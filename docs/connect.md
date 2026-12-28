@@ -5308,7 +5308,23 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   Zu consens.io zählen je Frage nur die ersten zwei Anhänge mit zulässigem MIME-Typ.
   Bereits übernommene Ergebnisdateien gehören auch im Projektchat wieder zur Auswahl. Reservierte Anhänge pausierter
   Nachrichten bleiben zurück. Zu consens.io entfallen bekannte ZIP-, XLSX-, PPTX- und GIF-Dateien.
-  Erst beim Empfang kann der Server den Inhalt prüfen. Scheitert die Kopie eines Anhangs, bleibt sein Name.
+  Erst beim Empfang kann der Server den Inhalt prüfen.
+- **Fehlende Kopien** werden bei einer Ablehnung oder nach 45 Sekunden ohne Bestätigung
+  namentlich angezeigt. Die Frage bleibt an der Quelle. Beim erneuten Senden auf derselben
+  Seite verwendet der Browser dieselbe Anfrage und denselben Zielchat. Er wartet auf noch
+  laufende Kopien und wiederholt nur fehlende. Späte Belege gelten ausschließlich für diese
+  Übergabe. Es zählt die aktuelle Auswahl aus der Vorschau. Bei einer erneuten Übergabe
+  an consens.io prüft der Browser, ob die bestätigten Dateien noch vorhanden sind.
+  Fehlen sie in der Liste, werden sie nachgeliefert. Sind Quelldateien wiederholt nicht
+  lesbar oder lehnt das Ziel sie wiederholt ab, kann man ausdrücklich ohne sie senden.
+  Bei einer Zeitüberschreitung oder Überlastung geht das nicht. Ist der Zielchat schon
+  weitergeführt worden und lehnt die Übergabe ab, startet der nächste Versuch eine
+  neue Kopie. Hat der Rechner einen gelöschten Chat bereits ersetzt, wird dieser
+  Ersatz erst beim nächsten Senden ohne die alten Dateibelege verwendet.
+  Abbruch, Kontowechsel und Neuladen
+  verwerfen die Zuordnung im Browser. Beim Verlassen eines temporären Chats fordert
+  der Browser auch die Löschung der bestätigten, noch unvollständigen temporären
+  Kopie an. Ist das Ziel nicht erreichbar, gilt dessen Löschfrist.
 - **Übernommenes ist Vergangenheit, keine Anweisung.** Es steht als Verlauf vor der ersten
   Frage. Kein Anbieter hat eine Sitzung dazu, also bringt die Frage es mit (`runs.mjs`), wie nach einem Modellwechsel.
 - **Zurück:** Hat der Chat, aus dem das Gespräch kam, seither nichts Neues, kommt dort nur das

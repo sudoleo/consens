@@ -302,6 +302,7 @@
     askedAt.clear();
     projects.clear();
     attachments.clear();
+    carriedFiles.clear();
     elsewhere.clear();
     newer.clear();
     shows.clear();
@@ -866,8 +867,9 @@
   // account (a token in a body, another chat's settings) travels along.
   const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
-  // `chat`: it came along with a conversation that goes on there (chat-handoff.js).
   const attachments = new Map();
+  // Carried ids are reused on other computers and in other chats.
+  const carriedFiles = new Map();
   const ROUTES = [
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
@@ -980,9 +982,9 @@
 
   // Remembers a file as this browser has it, for the signature of its message.
   // Resolves the bytes to send.
-  function attached(id, file, chat = "") {
+  function attached(id, file, book = attachments) {
     const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
-    if (App.connectKey) attachments.set(id, { name: headerName(file.name || ""), sum: App.connectKey.sum(bytes), chat });
+    if (App.connectKey) book.set(id, { name: headerName(file.name || ""), sum: App.connectKey.sum(bytes) });
     return bytes;
   }
 
@@ -991,11 +993,26 @@
   function upload(own, options, base) {
     const file = bodyOf(options);
     const id = file.carried?.id || crypto.randomUUID().replaceAll("-", "");
-    const bytes = attached(id, file, file.carried && own.chat);
+    const pending = file.carried ? new Map() : undefined;
+    const bytes = attached(id, file, pending);
     const headers = { ...options.headers, "Content-Type": "application/octet-stream",
       ...(file.carried?.answer ? { "X-File-Turn": file.carried.turn_id } : {}),
       "X-File-Name": encodeURIComponent(headerName(file.name || "")) };
-    return { device: own.device, file: id, url: `${base}/files/${own.chat}/${id}`,
+    const asked = generation, chat = chatId(own.device, own.chat);
+    function confirm(received) {
+      if (received?.id !== id) return false;
+      if (!pending) return true;
+      if (asked !== generation || options.signal?.aborted || received.size !== bytes.length
+          || !["ready", "partial"].includes(received.status)
+          || (file.carried.answer && received.turn_id !== file.carried.turn_id)) return false;
+      if (pending.has(id)) {
+        if (!carriedFiles.has(chat)) carriedFiles.set(chat, new Map());
+        carriedFiles.get(chat).set(id, pending.get(id));
+      }
+      return true;
+    }
+    return { device: own.device, file: id, confirm,
+      url: `${base}/files/${own.chat}/${id}`,
       options: { ...options, method: "PUT", headers, body: bytes } };
   }
 
@@ -1287,8 +1304,8 @@
   }
 
   // {id: {name, sum}} of those among them that this browser attached.
-  async function sums(ids) {
-    const known = await Promise.all(ids.filter(id => attachments.has(id)).map(async id => [id, { name: attachments.get(id).name, sum: await attachments.get(id).sum }]));
+  async function sums(ids, book = attachments) {
+    const known = await Promise.all(ids.filter(id => book.has(id)).map(async id => [id, { name: book.get(id).name, sum: await book.get(id).sum }]));
     return Object.fromEntries(known.filter(([, { sum }]) => sum));
   }
   // What the user saw here goes under the signature with the rest: the
@@ -1296,13 +1313,15 @@
   // compares both with what it has. Always sent, also to a program that does
   // not look at it: which one does could only be learned over the same line.
   // Files of earlier messages lie in front of the answer as well, so they stand beside the new ones.
-  async function vouched({ shown, ...body }) {
+  async function vouched({ shown, ...body }, chat) {
     if (shown) {
       const sum = await App.connectKey.sum(shown);
       return sum ? { ...body, shown: sum } : body;
     }
-    const files = [...body.file_ids || [], ...[...attachments].filter(([, file]) => file.chat && file.chat === body.chat_id).map(([id]) => id)];
-    return files.length && window.crypto?.subtle ? { ...body, attached: await sums([...new Set(files)]) } : body;
+    const earlier = body.chat_id && carriedFiles.get(chat);
+    if (!window.crypto?.subtle || (!body.file_ids?.length && !earlier?.size)) return body;
+    const attached = earlier ? await sums([...earlier.keys()], earlier) : {};
+    return { ...body, attached: { ...attached, ...await sums(body.file_ids || []) } };
   }
 
   // A message brings the instructions of its chat's project as they are now:
@@ -1322,7 +1341,7 @@
     // It is one account's: neither its words nor what comes back outlive it on this page.
     const still = value => { if (state.uid !== uid) throw new DOMException("Another account", "AbortError"); return value; };
     if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
-    const body = still(await vouched(await guided(own)));
+    const body = still(await vouched(await guided(own), own.chat));
     const response = still(await App.connectKey.sent({ uid, device: own.device, line: own.line, body, sign: own.sign },
       signed => fetch(own.url, { ...init, body: signed })));
     if (response.ok && own.line !== "POST /agent" && own.body.consens_cloud) projects.set(own.chat, { access: "own", id: "", name: "", ...projects.get(own.chat), cloud: true });
@@ -1338,7 +1357,7 @@
     if (own.answer) return Promise.resolve(own.answer);
     return (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options)).then(async response => {
       // Its message names a file by the id it got here, never by another one.
-      if (own.file && response.ok && (await response.clone().json().catch(() => null))?.file?.id !== own.file) return refusal(502, "");
+      if (own.confirm && response.ok && !own.confirm((await response.clone().json().catch(() => null))?.file)) return refusal(502, "");
       // A program that keeps no list of files has none to show.
       if (own.files && response.status === 404) return { ...refusal(404, ""), ok: true, status: 200, json: async () => ({ files: [] }) };
       return readResponse(response, own.device, own.chat);
@@ -1418,14 +1437,16 @@
 
   // A conversation goes on in a chat there (chat-handoff.js). This browser vouches for it where it may.
   async function carry(device, body, signal) {
+    const asked = generation;
     const token = await user()?.getIdToken();
+    if (asked !== generation || signal?.aborted) throw new DOMException("Canceled", "AbortError");
     const back = body.chat && chatId(device, body.chat);
     const raw = await App.withRequestDeadline(stop => App.connectKey.sent({ uid: state.uid, device, line: "POST /chats/carried", body, sign: signs(device, projects.get(back)) },
       text => fetch(`/connect/d/${encodeURIComponent(device)}/chats/carried`, { method: "POST", signal: stop,
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: text })), { signal, timeoutMs: 60000 });
     const response = readResponse(raw, device);
     const data = await response.json();
-    if (response.ok && !back) {
+    if (response.ok && !back && asked === generation && !signal?.aborted) {
       if (body.temporary) temporaryChats.add(data.chat_id);
       App.connectAccess?.began(data.chat_id);
     }

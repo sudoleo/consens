@@ -142,6 +142,49 @@ def test_a_message_written_while_an_answer_runs_takes_the_whole_of_it_along(page
     expect(page.locator(QUESTIONS)).to_have_count(2)
 
 
+@pytest.mark.parametrize("permanent", [False, True], ids=["retry", "omit after confirmation"])
+def test_only_the_unconfirmed_file_is_sent_again_before_the_first_question(page, permanent):
+    page.locator("#newRunButton").click()
+    pick(page, False)
+    for name in ("left.txt", "right.txt"):
+        attach(page, name)
+        ask(page, f"Keep {name}")
+        settled(page)
+    source = shown_id(page)
+    pick(page, True)
+    attempts = []
+
+    def upload(route):
+        if route.request.method != "PUT":
+            return route.continue_()
+        attempts.append((route.request.url, route.request.headers["x-file-name"]))
+        if attempts[-1][1] == "right.txt" and (permanent or len(attempts) <= 2):
+            return route.fulfill(status=409, json={"code": "refused"})
+        return route.continue_()
+
+    page.route("**/connect/d/*/files/*/*", upload)
+    page.locator("#questionInput").fill("Please recall")
+    page.locator("#sendButton").click()
+    settled(page)
+    expect(page.locator("#questionInput")).to_have_value("Please recall")
+    assert shown_id(page) == source
+    expect(page.locator("body")).to_contain_text("fehlt noch die Bestätigung")
+    assert sorted(name for _, name in attempts) == ["left.txt", "right.txt"]
+    page.wait_for_timeout(SAME_GESTURE)
+    page.locator("#sendButton").click()
+    if permanent:
+        dialog = page.locator("#appConfirmDialog[open]")
+        expect(dialog).to_contain_text("Ohne diese Dateien senden?")
+        expect(dialog).to_contain_text("right.txt")
+        expect(dialog).not_to_contain_text("left.txt")
+        dialog.locator(".confirm-accept").click()
+    settled(page)
+    expect(answer(page)).to_contain_text("Told: Keep left.txt / Keep right.txt")
+    assert shown_id(page).startswith("pc_")
+    assert len(attempts) == 3 and attempts[-1][1] == "right.txt" and attempts[-1] in attempts[:2]
+    assert len({url.rsplit("/", 1)[0] for url, _ in attempts}) == 1
+
+
 def test_two_presses_and_a_computer_that_goes_away_make_one_chat_or_none(page, world):
     first = begin(page, False, "Buy a bike")
     chats = "() => document.querySelectorAll('#bookmarksContainer .bookmark').length"

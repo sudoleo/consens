@@ -5681,8 +5681,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wartet Senden auf Bestätigung. Während der Auswahl (`runRegistry.choose`) kann eine wartende
   Nachricht ankommen. Ihre automatische Anzeige wartet auf die Entscheidung (`whenDecided`).
   Für Anhänge zu consens.io gelten `App.attachments.acceptsMime` und `maxFiles` je Frage
-  entsprechend `normalize_attachment_meta`. Erst `carry` übermittelt den gewählten Verlauf, kopiert die
-  dafür vorgesehenen Dateien und hängt den Lauf um (`App.runRegistry.move`).
+  entsprechend `normalize_attachment_meta`. Erst `carry` übermittelt den gewählten Verlauf.
+  Pro Übergabe hält die Seite Zielchat, offene Kopien und bestätigte Quell-IDs im Speicher.
+  Nach 45 Sekunden oder einer Ablehnung bleibt die Frage mit den fehlenden Dateinamen an
+  der Quelle. Erneutes Senden wartet auf laufende Kopien und holt nur fehlende nach.
+  Maßgeblich ist die zuletzt bestätigte Auswahl. Bei einem erneuten Versuch prüft
+  die Seite die bisherigen Belege gegen die Dateiliste von consens.io, weil ein
+  gelöschter Import dort unter derselben ID neu entstehen kann. Nach wiederholten
+  Lesefehlern oder Ablehnungen darf der Nutzer die betroffenen Dateien auslassen.
+  Bei einer Zeitüberschreitung oder Überlastung bleibt der Empfang unklar.
+  Legt der Rechner nach einer Löschung einen Ersatzchat an, behält die Seite für
+  das nächste Senden nur die Ziel- und Anfragekennung, keine Dateibelege.
+  Ein Konflikt mit dem Zielchat beendet die alte Zuordnung ebenso wie
+  Abbruch und Kontowechsel. Beim Verlassen eines temporären Chats löscht
+  `temporaryChat.discard` auch dessen noch nicht übernommene temporäre Kopie.
+  `connect.js` merkt die Prüfsummen übernommener Dateien erst nach Bestätigung
+  pro Rechner und Chat. Erst mit Belegen
+  für alle verbleibenden Dateien hängt die Seite den Lauf um (`App.runRegistry.move`).
   Den Übergang zeichnet `thread-history.js` `seam`. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite).
 - **`commands.js`**, **`command-palette.js`**, **`composer-slash.js`**,
   **`saved-prompts.js`**, **`read-aloud.js`** — Befehle nach Namen, ⌘/Strg+K, `/` im Nachrichtenfeld und

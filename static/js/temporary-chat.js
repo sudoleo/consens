@@ -24,6 +24,7 @@
 //   adopt(token, chatId)  the server created it; false when it was left meanwhile
 //   current()      {token, chatId} of the temporary chat of this tab, or null
 //   shown()        a temporary chat (or the armed switch) is on screen
+//   discard(chatId, uid)  delete an unfinished temporary import without leaving its source
 //   leave(reason)  ends it: its runs stop, the server deletes it (a promise)
 //   sync()         redraws the switch and the words (agent-mode.js)
 // Event: "consensio:temporary-chat" on window, detail {armed, chatId}
@@ -364,7 +365,7 @@
   window.addEventListener("consensio:auth-state", sync);
 
   App.temporaryChat = {
-    armed: () => armed && !session, arm, start, token, adopt, leave, sync, shown, unanswered,
+    armed: () => armed && !session, arm, start, token, adopt, leave, sync, shown, unanswered, discard: remove,
     current: () => (session ? { token: session.token, chatId: session.chatId } : null),
   };
 })();

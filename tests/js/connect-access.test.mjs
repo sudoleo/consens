@@ -541,7 +541,7 @@ describe('the signature', () => {
   });
 
   it('covers the files that came along with a conversation, in that chat alone', async () => {
-    const { App, calls } = await boot({ answer: path => (path.includes('/files/') ? [200, { file: { id: path.split('/').at(-1) } }] : null) });
+    const { App, calls } = await boot({ answer: path => (path.includes('/files/') ? [200, { file: { id: path.split('/').at(-1), size: 32, status: 'ready', turn_id: 'a'.repeat(32) } }] : null) });
     const bring = (id, answer) => App.connect.fetch(`/agent/chats/${OWN}/files`, { method: 'POST', body: JSON.stringify({ name: `${id[0]}.txt`, data: Buffer.from(id).toString('base64'), carried: { id, turn_id: 'a'.repeat(32), answer } }) });
     const [given, made] = ['1', '2'].map(letter => letter.repeat(32));
     await bring(given, false);
@@ -552,6 +552,20 @@ describe('the signature', () => {
     expect(await signedWell(App, calls[0])).toBe(true);
     await App.connect.fetch('/agent', message({ chat_id: OWN.slice(0, -1) + 'd' }));
     expect(calls[1].body).not.toHaveProperty('attached');
+  });
+
+  it('vouches only for the confirmed copy on the addressed computer, even when chat and file ids coincide', async () => {
+    const id = '1'.repeat(32), other = OWN.replace(DEVICE, 'd'.repeat(16));
+    const { App, calls } = await boot({ answer: path => path.includes('/files/') ? [path.startsWith('/files/') ? 200 : 409,
+      { file: { id, status: 'ready', size: 3 } }] : null });
+    const copy = (chat, name) => App.connect.fetch(`/agent/chats/${chat}/files`, { method: 'POST',
+      body: JSON.stringify({ name, data: 'YWJj', carried: { id, turn_id: '2'.repeat(32), answer: false } }) });
+    await copy(OWN, 'ours.txt');
+    await copy(other, 'theirs.txt');
+    await App.connect.fetch('/agent', message({ chat_id: other }));
+    expect(calls.at(-1).body).not.toHaveProperty('attached');
+    await App.connect.fetch('/agent', message());
+    expect(calls.at(-1).body.attached).toEqual({ [id]: { name: 'ours.txt', sum: sumOf('abc') } });
   });
 
   it('is for no file under another id than the one it was sent under', async () => {
