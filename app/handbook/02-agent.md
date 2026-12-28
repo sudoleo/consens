@@ -13,6 +13,8 @@ The answer goes on when the page is closed: it is in the chat afterwards.
 words: switch model, LLM, GPT, Claude, Gemini, DeepSeek, Grok, Kimi, Qwen, Mistral, Muse, which model, welches Modell, Modell wechseln, Modellauswahl, umstellen, default model, Standardmodell, best model, anderes Modell nehmen, wer antwortet mir, which AI is answering, welche KI ist das, schlaueres Modell, better model, stärkeres Modell, Modell unavailable, wo steht welches Modell, Modelle fehlen, use GPT instead
 The name of the model stands at the message field; tapping it opens the list. The choice counts from the next message on, also in the middle of a chat, and is remembered for new chats. A running answer keeps the model it began with.
 
+In the iPhone app the name stands at the top. Its menu begins with the models chosen last; the others are under [[All models]].
+
 The model that answers and the reviewers are chosen in the same place but are separate: changing one does not change the other. Models marked Pro need the Pro tier. If a chosen model is unavailable, the app picks another one for the next message and says so.
 
 With an own Claude or ChatGPT plan its models stand in the same list. In an open chat one can also pick a model of the other side (own plan or consens): a line above the field says so, and on sending the conversation goes along into a new chat there; the old one stays. Where that is not possible, for example with Google data in the chat, the list says [[Starts a new chat]].
@@ -21,7 +23,7 @@ With an own Claude or ChatGPT plan its models stand in the same list. In an open
 
 ## Reasoning: how long a model thinks {#reasoning}
 words: thinking, deep think, effort, Denkaufwand, nachdenken, Denktiefe, Reasoning-Stufe, low medium high extra high max, slower, gründlicher, schneller, länger denken, gründlicher nachdenken, thinking, länger überlegen, think harder, antwortet zu oberflächlich, Mathe, too quick, schneller antworten, faster, Denkstufe, Denkzeit
-[[Reasoning]] stands beside the model. [[Auto]] uses what suits the model. Lower levels answer faster, higher levels think longer about hard questions, take longer and use more of the allowance. High levels ([[High]], [[Extra high]], [[Max]]) need the Pro tier; otherwise consens answers [[High reasoning levels are available on Pro. Choose Auto or a lower level.]] Some models have one fixed level or none; then nothing can be chosen.
+[[Reasoning]] stands beside the model. [[Auto]] uses what suits the model. Lower levels answer faster, higher levels think longer about hard questions, take longer and use more of the allowance. High levels ([[High]], [[Extra high]], [[Max]]) need the Pro tier; otherwise consens answers [[High reasoning levels are available on Pro. Choose Auto or a lower level.]] Some models have one fixed level or none; then nothing can be chosen. In the iPhone app [[Reasoning]] is in the menu of the model’s name at the top and in the (+) menu.
 
 In [[Compare]], [[Reasoning]] is a switch in the (+) menu that makes all models think longer.
 

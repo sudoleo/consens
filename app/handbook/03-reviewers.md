@@ -33,6 +33,8 @@ words: findings, feedback loop, Hinweise weitergeben, Notizen, does the agent se
 words: which models check, Prüfer auswählen, Prüfer ändern, how many reviewers, wie viele Prüfer, add reviewer, remove reviewer, Anzahl, andere Prüfer nehmen, wer soll prüfen, mehr Prüfer, fewer reviewers, prüfende Modelle, change who checks, AIs cross-check, Prüfer austauschen, einen Prüfer rauswerfen
 At the message field: the small icons beside the model (“{{ compare_most }} AIs cross-check” or fewer), or type /reviewers in a running chat. Pick a preset or [[Custom]] and choose single models, up to {{ compare_most }}; with none, nobody checks. It counts from the next message, and the same models answer in [[Compare]].
 
+In the iPhone app: tap the line above the message field on the start screen that says who checks, or open [[Reviewers]] in the menu of the model’s name at the top or in the (+) menu.
+
 A reviewer from another company than the answering model is the better choice, because models of one company often share the same mistakes.
 
 ## Switch the reviewers off, or only in the workspace {#reviewers-off}

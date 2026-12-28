@@ -160,6 +160,18 @@
   // file does not speak counts as a browser, the careful side.
   if (App.native) document.documentElement.classList.add("native-app");
 
+  // "Reduce Transparency" and "Increase Contrast" of the phone, said by the
+  // app with every page and every change: inside an app WebKit does not answer
+  // the first media query, and the second not every time. An app that does
+  // not say it leaves the glass as it is (native-glass.css).
+  if (App.native?.can("transparency")) {
+    window.addEventListener("consens-native:transparency", event => {
+      const { reduced, contrast } = event.detail || {};
+      document.documentElement.classList.toggle("no-glass", reduced === true || contrast === true);
+      document.documentElement.classList.toggle("more-contrast", contrast === true);
+    });
+  }
+
   // Reserve the bar before the first frame, including when sign-in is slow.
   // Only the working navigation controller replaces the drawer controls.
   if (App.native?.can("navigation")) {

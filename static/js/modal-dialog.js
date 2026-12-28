@@ -187,8 +187,17 @@
   });
   // One whose content makes it wider or narrower keeps its middle.
   const measured = typeof ResizeObserver === "function" ? new ResizeObserver(entries => {
-    for (const { target } of entries) if (target.parentElement?.open) lean(target.parentElement);
+    for (const { target } of entries) if (target.parentElement?.open) {
+      lean(target.parentElement);
+      fitTall(target.parentElement);
+    }
   }) : null;
+
+  function fitTall(dialog) {
+    const surface = surfaceOf(dialog);
+    if (surface && phone() && dialog.dataset.presentation === "sheet") window.App.popover.fitTall?.(surface);
+    else surface?.removeAttribute("data-sheet-tall");
+  }
 
   // A sheet's grip (overlays.css .sheet-grip) and the finger on it. The
   // grip closes on a tap too, as a button: VoiceOver's double tap.
@@ -309,6 +318,7 @@
     else dialog.setAttribute("open", "");
     openDialogs.add(dialog);
     lean(dialog);
+    fitTall(dialog);
     if (surfaceOf(dialog)) measured?.observe(surfaceOf(dialog));
     focusInside(dialog, focus);
     return true;
