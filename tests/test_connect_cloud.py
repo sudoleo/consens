@@ -371,6 +371,7 @@ def test_the_computer_hears_that_the_user_is_needed_and_no_longer(server, cloud)
     step(computer, "on")
     cloud.frame("hold", hold={"id": "h1", "ask": "secret", "request": MARKER})
     heard = computer.next("helper_step")
+    key = heard.pop("question")
     assert heard == {"t": "helper_step", "id": ORDER, "waiting": "secret"}, "what is asked goes only to the user's page"
     # On a new line it is said again.
     computer.close()
@@ -380,7 +381,10 @@ def test_the_computer_hears_that_the_user_is_needed_and_no_longer(server, cloud)
     start(back, again=True)
     heard = back.next("helper_step") | back.next("helper_step")
     assert (heard["waiting"], heard["on"]) == ("secret", "Muse Ember 1.1")
-    cloud.frame("hold", hold=None, id="h1", decision="continue")
+    assert heard["question"] == key
+    cloud.frame("hold", hold={"id": "h2", "ask": "secret", "request": MARKER})
+    assert step(back, "question") != key
+    cloud.frame("hold", hold=None, id="h2", decision="continue")
     assert step(back, "waiting") is None
     cloud.over()
     assert end(back)[0]["text"] == RESULT

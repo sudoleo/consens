@@ -961,6 +961,24 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     assert len(told) <= 3
 
 
+def test_helper_news_passes_only_the_opaque_key_for_this_chat(server, monkeypatch):
+    told = []
+    monkeypatch.setattr(push, "enabled", lambda: True)
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(push, "over", lambda *news, last=False: told.append((*news, last)))
+    computer = server.connected()
+    key = "a" * 32
+    for invalid in ("", "word", [], None):
+        computer.send(t="news", chat=CHAT, kind="answered", question=invalid)
+    computer.send(t="news", chat=CHAT, kind="waiting", question=key, text=MARKER)
+    computer.send(t="news", chat=CHAT, kind="answered", question=key)
+    computer.send(t="news", chat=CHAT, kind="answered", question="main")
+    computer.send(t="news", chat=CHAT, kind="over", question=key)
+    until(lambda: len(told) >= 4)
+    chat = f"pc_{computer.id}_{CHAT}"
+    assert told == [(UID, chat, "waiting", key), (UID, chat, key, False), (UID, chat, "main", False), (UID, chat, key, True)]
+
+
 def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, monkeypatch):
     told, written = [], []
     monkeypatch.setattr(push, "tell", lambda *news: told.append(news))

@@ -206,6 +206,65 @@ describe("the notification", () => {
     expect(app.calls.notes[0]).toMatchObject({ title: "Price of gold", body: "Your answer is ready.", tag: "consens-run-r1" });
   });
 
+  it("keeps helper questions separate through queue changes and ignores a stale click", () => {
+    const tasks = { list: [{ id: "a", state: "running", title: "Test", request: "r-a", run: "own" }] };
+    const app = boot({ permission: "granted", tasks });
+    const opened = [];
+    app.window.auth = { currentUser: { uid: "one" } };
+    app.window.App.connectPanel = { openQuestion: (...args) => opened.push(args) };
+    tasks.changed();
+    app.hide();
+    const [a, b, c] = ["a", "b", "c"].map(letter => letter.repeat(32));
+    const waits = (...questions) => {
+      Object.assign(tasks.list[0], { state: "asking", questions });
+      tasks.changed();
+    };
+    waits(a, b);
+    waits(b, a);
+    waits(b);
+    waits(b, c);
+    expect(app.calls.notes).toHaveLength(3);
+    const [first, second, last] = app.calls.notes;
+    expect(first.closed).toBe(true);
+    first.onclick();
+    second.onclick();
+    expect(opened).toEqual([["a", b]]);
+    app.window.auth.currentUser = { uid: "two" };
+    last.onclick();
+    expect(opened).toHaveLength(1);
+  });
+
+  it("separates a new question from a revision and three waiting messages", () => {
+    const app = boot({ permission: "granted" });
+    app.run("r1", "running");
+    app.hide();
+    const notes = [];
+    const ask = (id, revision = 0) => app.run("r1", "running", { metadata: { hold: { id, revision }, notes } });
+    ask("first");
+    for (const id of ["1", "2", "3"]) {
+      notes.push({ id, text: "and this" });
+      ask("first");
+    }
+    ask("first", 1);
+    ask("second");
+    expect(app.calls.notes).toHaveLength(2);
+  });
+
+  it("tells the worker when another device answered one of two questions", () => {
+    const tasks = { list: [{ id: "a", state: "running", request: "r", run: "own" }] };
+    const app = boot({ permission: "granted", tasks });
+    const calls = [];
+    app.window.App.push = { active: () => true, supported: () => true, tell: (...args) => calls.push(args) };
+    tasks.changed();
+    app.hide();
+    const a = "a".repeat(32), b = "b".repeat(32);
+    Object.assign(tasks.list[0], { state: "asking", questions: [a, b] });
+    tasks.changed();
+    tasks.list[0].questions = [b];
+    tasks.changed();
+    expect(calls).toEqual([["a", "waiting", a], ["a", "waiting", b], ["a", "over", a]]);
+  });
+
   it("says that a run waits for the reader, and how it ended, in one place per run", () => {
     const app = boot({ permission: "granted" });
     app.run("r1", "running");

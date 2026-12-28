@@ -187,6 +187,8 @@ test("two identical helper questions after a power cut reject the old answer ind
   const first = await computer(t);
   const { server } = first;
   const chat = await newChat(server);
+  server.greeting.news = true;
+  first.app.runs.news.linked(true);
   const cut = server.request("POST", "/agent", question(chat, hand("choose", "choose")));
   const helpers = await until(() => {
     const list = live(cut)?.helpers;
@@ -194,11 +196,22 @@ test("two identical helper questions after a power cut reject the old answer ind
   });
   const running = async (id) => (await server.ask("GET", `/bookmarks/${id}/conversation`)).json.running;
   const [{ id, request }, other] = helpers;
+  const keys = helpers.map(one => one.question_key);
+  for (const key of keys) assert.match(key, /^[a-f0-9]{32}$/);
+  assert.notEqual(keys[0], keys[1]);
   const before = (await running(id)).hold;
   assert.equal((await running(other.id)).hold.request, before.request);
-  await computer(t, await powerCut(server, first));
+  await until(() => server.said.filter(one => one.t === "news" && one.chat === chat && one.kind === "waiting").length === 2);
+  // A hard loss of power cannot send the graceful shutdown's withdrawals.
+  first.app.runs.news.send = () => false;
+  const disk = await powerCut(server, first);
+  const from = server.said.length;
+  const restarted = await computer(t, disk);
   const [turn] = await turnsOf(server, chat);
-  assert.ok(entries(turn)[0].helpers.every(one => !one.waiting));
+  const withdrawn = server.said.slice(from).filter(one => one.t === "news" && one.chat === chat);
+  assert.deepEqual(new Set(withdrawn.map(one => one.question)), new Set(keys));
+  assert.deepEqual(withdrawn.map(one => one.kind), ["answered", "over"]);
+  assert.ok(entries(turn)[0].helpers.every(one => !one.waiting && !one.question_key));
   for (const helper of helpers) {
     const [child] = await turnsOf(server, helper.id);
     assert.equal(child.agent_activity.find(item => item.kind === "hold").state, "over");
@@ -210,13 +223,23 @@ test("two identical helper questions after a power cut reject the old answer ind
   assert.equal(next.hold.request, before.request);
   assert.notEqual(next.client_request_id, request);
   assert.notEqual(next.hold.id, before.id);
+  const questions = () => restarted.app.runs.tasks.describe(chat).questions;
+  const fresh = questions();
+  assert.equal(fresh.length, 2);
+  assert.notEqual(fresh[0], fresh[1]);
+  for (const key of fresh) {
+    assert.match(key, /^[a-f0-9]{32}$/);
+    assert.ok(!keys.includes(key));
+  }
   const decide = (key, run, hold, action) => server.ask("POST", `/agent/chats/${key}/requests/${run}/hold`, { id: hold.id, ...action });
   const yes = { action: "choose", choice: 1 };
   assert.equal((await decide(id, request, before, yes)).json.code, "not_running");
   assert.equal((await decide(id, next.client_request_id, before, yes)).json.code, "hold_over");
   assert.deepEqual((await running(id)).hold, next.hold);
+  assert.deepEqual(questions(), fresh);
   assert.equal((await decide(id, next.client_request_id, next.hold, { action: "deny" })).status, 200);
   assert.deepEqual((await running(other.id)).hold, sibling.hold);
+  assert.deepEqual(questions(), [fresh[1]]);
   assert.equal((await decide(other.id, sibling.client_request_id, sibling.hold, yes)).status, 200);
   const result = last(await resumed).data.response;
   assert.match(result, /"action":"deny"/);

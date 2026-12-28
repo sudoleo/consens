@@ -380,7 +380,7 @@ def told(hub, monkeypatch):
     push._held.clear()
     push._told.clear()
     monkeypatch.setattr(push, "enabled", lambda: True)
-    monkeypatch.setattr(push, "_pool", SimpleNamespace(submit=lambda _work, _uid, chat, kind: begun.append((chat, kind)) or push._room.release()))
+    monkeypatch.setattr(push, "_pool", SimpleNamespace(submit=lambda _work, _uid, chat, kind, *question: begun.append((chat, kind, *question)) or push._room.release()))
     return begun
 
 
@@ -431,6 +431,40 @@ def test_a_task_without_a_chat_waits_for_no_page(hub, told, monkeypatch):
 def test_without_an_open_page_the_message_goes_at_once(hub, told):
     push.tell(UID, "b_1", push.WAITING)
     assert told == [("b_1", "waiting")]
+
+
+def test_helper_questions_wait_independently_for_the_readers_word(hub, told, pages_had_their_time, monkeypatch):
+    monkeypatch.setattr(hub, "listening", lambda _uid: True)
+    a, b = "a" * 32, "b" * 32
+    for key in (a, b, a):
+        push.tell(UID, "b_1", push.WAITING, key)
+    push.over(UID, "b_1", a)
+    pages_had_their_time()
+    assert told == [("b_1", "waiting", b)]
+    assert not push.tell(UID, "b_1", push.WAITING, b)
+    push.over(UID, "b_1", b)
+    assert told[-1] == ("b_1", "over", b)
+    assert hub.news(UID) == {"b_1": "waiting"}
+    push.over(UID, "b_1")
+    assert hub.news(UID) == {}
+
+
+@pytest.mark.parametrize("delayed", [True, False])
+def test_main_question_retracts_without_cancelling_a_waiting_helper(hub, told, pages_had_their_time, monkeypatch, delayed):
+    key = "a" * 32
+    monkeypatch.setattr(hub, "listening", lambda _uid: delayed)
+    push.tell(UID, "b_1", push.WAITING, key)
+    push.tell(UID, "b_1", push.WAITING)
+    push.over(UID, "b_1", "main")
+    pages_had_their_time()
+    expected = [("b_1", "waiting", key)]
+    if not delayed:
+        expected += [("b_1", "waiting"), ("b_1", "over", "main")]
+    assert told == expected
+    assert hub.news(UID) == {"b_1": "waiting"}
+    push.over(UID, "b_1", key, last=True)
+    assert told == expected + [("b_1", "over", key)]
+    assert not push._told.get((UID, "b_1")) and not push._held and not hub.news(UID)
 
 
 def test_the_newer_of_two_waiting_messages_counts(hub, told, pages_had_their_time, monkeypatch):

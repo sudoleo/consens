@@ -165,6 +165,38 @@ def test_questions_only_survives_reload_and_filters_in_flight_messages(full_brow
         assert [note["tag"] for note in notes(context)] == [f"consens-chat-{CHAT}"]
 
 
+def test_answering_the_main_question_preserves_the_helper_banner(full_browser, phase4_server):
+    with app(full_browser, phase4_server, on=True) as (context, page, calls):
+        switched_on(page)
+        deliver = push_service(context, page, phase4_server)
+        page.goto(phase4_server + "/privacy", wait_until="domcontentloaded")
+        key = "a" * 32
+        tag = f"consens-chat-{CHAT}"
+        deliver(kind="waiting", chat=CHAT, question=key)
+        deliver(kind="waiting", chat=CHAT)
+        assert sorted(note["tag"] for note in notes(context)) == [tag, f"{tag}:{key}"]
+        deliver(kind="over", chat=CHAT, question="main")
+        assert [note["tag"] for note in notes(context)] == [f"{tag}:{key}"]
+        deliver(kind="over", chat=CHAT, question=key)
+        assert notes(context) == []
+
+
+def test_only_the_open_helper_question_remains_until_the_chat_finishes(full_browser, phase4_server):
+    with app(full_browser, phase4_server, on=True) as (context, page, calls):
+        switched_on(page)
+        deliver = push_service(context, page, phase4_server)
+        page.goto(phase4_server + "/privacy", wait_until="domcontentloaded")
+        first, second = "a" * 32, "b" * 32
+        tag = f"consens-chat-{CHAT}"
+        for key in (first, second, first):
+            deliver(kind="waiting", chat=CHAT, question=key)
+        assert sorted(note["tag"] for note in notes(context)) == [f"{tag}:{first}", f"{tag}:{second}"]
+        deliver(kind="over", chat=CHAT, question=first)
+        assert [note["tag"] for note in notes(context)] == [f"{tag}:{second}"]
+        deliver(kind="done", chat=CHAT)
+        assert [note["tag"] for note in notes(context)] == [tag]
+
+
 def test_a_message_shows_while_the_app_is_closed_and_the_click_opens_its_chat(full_browser, phase4_server):
     with app(full_browser, phase4_server, on=True) as (context, page, calls):
         switched_on(page)

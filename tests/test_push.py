@@ -140,6 +140,24 @@ def test_a_browser_gets_kind_and_chat_signed_by_us_and_nothing_else(db, keys, mo
     assert CHAT.encode() not in request.content
 
 
+def test_helper_questions_have_independent_topics_and_no_question_text(monkeypatch):
+    sent = []
+    monkeypatch.setattr(web_push, "send", lambda device, message, **options: sent.append((json.loads(message), options["topic"])))
+    for key in ("a" * 32, "b" * 32):
+        push._send(push.WEB, "device", {"over": True}, CHAT, push.WAITING, UID, key)
+    assert sent[0][1] != sent[1][1]
+    assert sent[0][0] == {"kind": "waiting", "chat": CHAT, "question": "a" * 32}
+
+
+def test_iphone_replaces_the_helper_question_with_the_end_of_the_chat(monkeypatch):
+    sent = []
+    monkeypatch.setattr(apns, "send", lambda device, **options: sent.append(options))
+    push._send(push.APNS, "device", {}, CHAT, push.WAITING, UID, "a" * 32)
+    push._send(push.APNS, "device", {}, CHAT, push.DONE, UID)
+    assert sent[0]["topic"] == sent[1]["topic"]
+    assert "question" not in sent[0]
+
+
 def test_the_iphone_gets_the_same_with_words_of_its_own(db, apple, monkeypatch):
     service = Service(monkeypatch, 200)
     phone = {"transport": "apns", "token": "ab" * 32, "environment": "development"}
@@ -324,6 +342,16 @@ def test_nobody_hears_of_it_after_signing_off_between_two_tries(db, keys, monkey
     assert len(service.requests) == 1
 
 
+@pytest.mark.parametrize("answered", [True, False])
+def test_retry_only_while_the_same_helper_question_is_open(db, keys, monkeypatch, answered):
+    service = Service(monkeypatch, None, 201)
+    push.devices.put(UID, ENDPOINT, web_device())
+    question = "a" * 32
+    monkeypatch.setattr(push.time, "sleep", lambda _: push.over(UID, CHAT, question if answered else "b" * 32))
+    push.tell(UID, CHAT, push.WAITING, question)
+    assert len(service.requests) == (1 if answered else 2)
+
+
 def test_questions_only_is_per_device_and_preserves_retractions(client, keys, apple, monkeypatch):
     phone = {"transport": "apns", "token": "ab" * 32}
     filtered = {**browser(), "over": True}
@@ -334,7 +362,7 @@ def test_questions_only_is_per_device_and_preserves_retractions(client, keys, ap
             assert response.status_code == status
     client.put("/api/my/push/devices", json=other, headers=headers())
     sent = []
-    monkeypatch.setattr(push, "_send", lambda transport, key, device, chat, kind, uid: sent.append((key, chat, kind)))
+    monkeypatch.setattr(push, "_send", lambda transport, key, device, chat, kind, uid, question: sent.append((key, chat, kind, question)))
     monkeypatch.setattr(push, "SHORT_RUN_SECONDS", 0)
     run = push.RunNews(UID, CHAT)
     run.frame("hold", {"hold": {"id": "h1"}})
@@ -345,11 +373,18 @@ def test_questions_only_is_per_device_and_preserves_retractions(client, keys, ap
     push.tell(UID, "", "missed")
 
     def events(address):
-        return [(chat, kind) for key, chat, kind in sent if key == device_id(address)]
+        return [(chat, kind) for key, chat, kind, question in sent if key == device_id(address) and not question]
 
     assert events(phone["token"]) == [(CHAT, "waiting"), ("", "missed")]
     assert events(ENDPOINT) == [(CHAT, "waiting"), (CHAT, "over"), ("", "missed")]
     assert events(other["endpoint"]) == [(CHAT, "waiting"), (CHAT, "done"), (CHAT, "failed"), ("", "missed")]
+    first, second = "a" * 32, "b" * 32
+    push.tell(UID, CHAT, push.WAITING, first)
+    push.tell(UID, CHAT, push.WAITING, second)
+    push.over(UID, CHAT, first)
+    assert [(kind, question) for key, chat, kind, question in sent if key == device_id(ENDPOINT) and question] == [
+        ("waiting", first), ("waiting", second), ("over", first),
+    ]
     client.put("/api/my/push/devices", json=phone, headers=headers())
     push.tell(UID, CHAT, push.DONE)
     assert events(phone["token"])[-1] == (CHAT, "done")

@@ -151,9 +151,11 @@ export class Tasks {
     const shared = { id, title: chat.title, updated_at: chat.updated_at };
     if (run) {
       const short = this.shortOf(run);
+      const questions = (run.helpers || []).map(({ helper }) => helper.question_key).filter(Boolean);
       return {
         ...shared, state: inLine(run) ? "queued" : "running", ...(short ? { short } : {}), request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
         since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(run.said ? { said: run.said } : {}), ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
+        ...(questions.length ? { questions } : {}),
         // Which folder of the person's it works in itself, not in a copy of it: whoever begins there meanwhile can choose a copy.
         ...(run.place?.path && !run.several && !run.side && !chat.twin && !chat.apart ? { works_in: run.place.id } : {}),
       };

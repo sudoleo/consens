@@ -271,6 +271,7 @@ export class Runs {
       }
       if (turn?.named) this.consens.over(turn.client_request_id, turn.stopped);
       if (turn?.status === "pending") {
+        if (!chat.parent) this.news.interrupted(chat.id, turn);
         this.kept.after(chat.id, turn);
         this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
       } else if (turn) {

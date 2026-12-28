@@ -37,7 +37,7 @@ function worker({ agent = CHROME, language = "en-US", kept = {}, windows = [], i
         if (old >= 0) open.splice(old, 1);
         open.push(note);
       },
-      getNotifications: async ({ tag }) => open.filter(note => note.tag === tag),
+      getNotifications: async ({ tag }) => open.filter(note => !tag || note.tag === tag),
     },
     skipWaiting: vi.fn(),
     addEventListener: (name, listener) => { listeners[name] = listener; },
@@ -53,8 +53,8 @@ function worker({ agent = CHROME, language = "en-US", kept = {}, windows = [], i
   return {
     self, listeners, shown, open, opened, windows, idb,
     push: message => fire("push", { data: message === undefined ? null : { json: () => (typeof message === "string" ? JSON.parse(message) : message) } }),
-    tell: (chat, kind) => fire("message", { data: { type: "tell", chat, kind } }),
-    over: chat => fire("message", { data: { type: "over", chat } }),
+    tell: (chat, kind, question) => fire("message", { data: { type: "tell", chat, kind, question } }),
+    over: (chat, question) => fire("message", { data: { type: "over", chat, question } }),
     click: note => fire("notificationclick", { notification: note }),
   };
 }
@@ -80,6 +80,82 @@ describe("what it shows", () => {
     await it.push("{broken");
     await it.push({ kind: "constructor", chat: "../x" });
     expect(it.shown.map(({ title, body, data }) => [title, body, data.chat])).toContainEqual(["consens.io", WORDS.en.done, ""]);
+  });
+
+  it("routes each helper question once across retries and closes just the answered one", async () => {
+    const it = worker();
+    const first = { chat: "c1", kind: "waiting", question: "a".repeat(32) };
+    const second = { ...first, question: "b".repeat(32) };
+    await it.push(first);
+    await it.push(second);
+    await it.push(first);
+    expect(it.shown.filter(note => !note.silent)).toHaveLength(2);
+    expect(it.open).toHaveLength(2);
+    await it.push({ ...first, kind: "over" });
+    expect(it.open).toHaveLength(1);
+    await it.click(it.open[0]);
+    expect(it.opened).toEqual([`/app#chat=c1&question=${second.question}`]);
+  });
+
+  it.each([CHROME, SAFARI])("a finished chat has no stale question in %s", async agent => {
+    const it = worker({ agent });
+    const question = "c".repeat(32);
+    await it.push({ chat: "c1", kind: "waiting", question });
+    await it.push({ chat: "c2", kind: "waiting", question: "b".repeat(32) });
+    await it.push({ chat: "c1", kind: "done" });
+    expect(it.open.map(note => note.data)).toEqual([{ chat: "c2", question: "b".repeat(32) }, { chat: "c1" }]);
+  });
+
+  it("Safari replaces a previous question even without a withdrawal", async () => {
+    const it = worker({ agent: SAFARI });
+    const first = { chat: "c1", kind: "waiting", question: "a".repeat(32) };
+    const next = { ...first, question: "b".repeat(32) };
+    await it.push(first);
+    await it.push(next);
+    await it.push(first);
+    expect(it.open.map(note => note.data)).toEqual([{ chat: "c1", question: next.question }]);
+  });
+
+  it.each(["push", "tell"])("Safari replaces the main question and a helper in either order via %s", async source => {
+    const it = worker({ agent: SAFARI });
+    const send = question => source === "push" ? it.push({ chat: "c1", kind: "waiting", question }) : it.tell("c1", "waiting", question);
+    const key = "a".repeat(32);
+    await send();
+    await send(key);
+    expect(it.open.map(note => note.data)).toEqual([{ chat: "c1", question: key }]);
+    await vi.advanceTimersByTimeAsync(61000);
+    await send();
+    expect(it.open.map(note => note.data)).toEqual([{ chat: "c1" }]);
+  });
+
+  it("a late repeat of the main question does not clear a newer Safari helper", async () => {
+    const it = worker({ agent: SAFARI });
+    const question = "c".repeat(32);
+    await it.tell("c1", "waiting");
+    await it.push({ chat: "c1", kind: "waiting", question });
+    await it.push({ chat: "c1", kind: "waiting" });
+    expect(it.open.map(note => note.data)).toEqual([{ chat: "c1", question }]);
+  });
+
+  it("a main withdrawal allows a delayed helper fallback through", async () => {
+    const it = worker();
+    const question = "d".repeat(32);
+    const pending = Promise.all([it.tell("c1", "waiting"), it.tell("c1", "waiting", question)]);
+    await vi.advanceTimersByTimeAsync(500);
+    await it.push({ chat: "c1", kind: "over", question: "main" });
+    await pending;
+    expect(it.open.map(note => note.data)).toEqual([{ chat: "c1", question }]);
+  });
+
+  it("withdraws just the main question while a helper is still waiting", async () => {
+    const it = worker({ kept: { questionsOnly: true } });
+    const question = "c".repeat(32);
+    await it.push({ chat: "c1", kind: "waiting", question });
+    await it.push({ chat: "c1", kind: "waiting" });
+    await it.push({ chat: "c1", kind: "over", question: "main" });
+    expect(it.open.map(note => note.data)).toEqual([{ chat: "c1", question }]);
+    await it.push({ chat: "c1", kind: "over", question });
+    expect(it.open).toEqual([]);
   });
 
   it("keeps one per chat", async () => {
@@ -113,6 +189,19 @@ describe("somebody is looking", () => {
 });
 
 describe("the page and the server saw the same", () => {
+  it("withdraws a delayed fallback for one helper without silencing its sibling", async () => {
+    const it = worker({ windows: [page()] });
+    const [a, b] = ["a".repeat(32), "b".repeat(32)];
+    const pending = Promise.all([it.tell("c1", "waiting", a), it.tell("c1", "waiting", b)]);
+    await vi.advanceTimersByTimeAsync(500);
+    await it.over("c1", a);
+    await pending;
+    await it.push({ chat: "c1", kind: "waiting", question: a });
+    expect(it.shown.map(note => note.data.question)).toEqual([b]);
+    await it.click(it.open[0]);
+    expect(it.windows[0].postMessage).toHaveBeenCalledWith({ type: "consens-open-chat", chat: "c1", question: b });
+  });
+
   it("is said once when the server was first", async () => {
     const it = worker({ windows: [page()] });
     await Promise.all([it.tell("c1", "done"), it.push({ kind: "done", chat: "c1" })]);
@@ -239,6 +328,23 @@ it("answers no request for a page", () => {
 });
 
 describe("questions only", () => {
+  it("keeps the other helper reachable when one private question is answered", async () => {
+    const it = worker({ kept: { questionsOnly: true } });
+    const first = "a".repeat(32), second = "b".repeat(32);
+    await it.push({ chat: "c1", kind: "waiting", question: first, request: "Private request" });
+    await it.tell("c1", "waiting", second);
+    await it.push({ chat: "c1", kind: "waiting", question: second });
+    await it.push({ chat: "c1", kind: "over", question: first });
+    await it.tell("c1", "failed");
+    expect(it.shown.filter(note => !note.silent).map(note => note.data)).toEqual([
+      { chat: "c1", question: first }, { chat: "c1", question: second },
+    ]);
+    expect(JSON.stringify(it.shown)).not.toContain("Private request");
+    expect(it.open).toHaveLength(1);
+    await it.click(it.open[0]);
+    expect(it.opened).toEqual([`/app#chat=c1&question=${second}`]);
+  });
+
   it.each([true, false])("opens the waiting chat once with an existing window = %s", async existing => {
     const there = page("https://consens.io/app#chat=other");
     const it = worker({ kept: { questionsOnly: true }, windows: existing ? [there] : [] });

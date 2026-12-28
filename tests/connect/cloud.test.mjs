@@ -74,6 +74,19 @@ test("an order goes to consens, is followed, and its files land in the chat befo
   await until(() => app.runs.idle);
 });
 
+test("stopping the cloud helper withdraws its waiting question", async t => {
+  const { server, told, ask, begun } = await setup(t, { greeting: { consens_helpers: true, consens_cloud: true, news: true } });
+  const { chat, answer } = await ask(order());
+  const { id } = await begun();
+  server.tell({ t: "helper_step", id, waiting: "browser", question: "a".repeat(20) });
+  const { question } = await until(() => told("news")[0]);
+  assert.match(question, /^[a-f0-9]{32}$/);
+  const { request } = live(answer).helpers[0];
+  await server.ask("POST", `/agent/chats/${id}/requests/${request}/stop`, {});
+  await answer.finish();
+  assert.deepEqual(told("news")[1], { t: "news", kind: "over", chat, question });
+});
+
 test("without @Cloud the person is asked once for the chat, and the yes stands in it", async (t) => {
   const { server, told, ask, begun, end, decide } = await setup(t);
   const first = await ask(order(ORDER, { title: "Second", task: "And this." }), { consens_cloud: undefined });

@@ -147,7 +147,7 @@ export class ConsensHelpers {
       if (!run || run.model !== CLOUD || !said.files?.length) this.send({ t: "helper_got", id });
       run?.settle(said);
     } else if (run && !run.over) {
-      if (said.waiting !== undefined) this.waits(run, said.waiting);
+      if (said.waiting !== undefined) this.waits(run, said.waiting && (said.question || said.waiting));
       if (run.model === CLOUD) for (const one of Array.isArray(said.steps) ? said.steps : []) if (/^[a-z_]{1,40}$/.test(one?.name)) run.writer.elsewhere(step(one));
       for (const thought of said.thoughts || []) run.writer.handle({ k: "reasoning", id: thought.id, text: thought.text });
       if (said.whole) run.writer.restate(said.text || "");

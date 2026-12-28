@@ -109,6 +109,33 @@
   const inProject = project => project.access !== "own" && Boolean(project.id);
   const helpersOf = view => view.turns.flatMap(turn => turn.helpers);
 
+  // The tap can reach us before the parent chat's live steps. A stale key
+  // never falls back to whichever helper happens to be waiting first.
+  let wanted = null;
+  function showQuestion() {
+    if (!wanted || !now || wanted.chat !== now.chat || !now.running) return;
+    if (wanted.uid !== uid() || now.uid !== uid() || Date.now() > wanted.until) { wanted = null; return; }
+    const helper = now.latest.helpers.find(one => one.waiting && one.request && one.questionKey === wanted.key);
+    if (!helper) return;
+    wanted = null;
+    // A helper that disappeared from the run no longer updates its row.
+    const questionTarget = () => now?.running && now.latest.helpers.find(one => one.id === helper.id);
+    App.connectHelpers.open(helper, now.device, document.getElementById("connectPanelButton"), { questionTarget });
+  }
+  async function openQuestion(chat, key) {
+    if (!uid() || !App.connect?.chat?.(chat) || !/^[a-f0-9]{32}$/.test(key)) return;
+    const target = wanted = { chat, key, uid: uid(), until: Date.now() + 30000 };
+    if (now?.chat !== chat || document.body.classList.contains("is-watch-view")) {
+      const shown = await window.openBookmark?.(chat);
+      if (target !== wanted) return;
+      if (shown === false) { wanted = null; return; }
+    }
+    showQuestion();
+  }
+  for (const event of ["input", "pointerdown", "keydown"]) {
+    document.addEventListener(event, () => { wanted = null; }, true);
+  }
+
   // `spec`: { chat, key, past() -> the turns before, turn, events, running } of
   // the chat on the page, null for any other one. `key` tells when `past` has
   // to be read again, for that copies the whole conversation.
@@ -127,6 +154,7 @@
     const turns = [...past.filter(turn => !latest.id || turn.id !== latest.id), latest];
     const ended = same && now.running && !spec.running;
     show({ chat: spec.chat, device: own.device, uid: uid(), key: spec.key, past, turns, latest, running: Boolean(spec.running), signature });
+    showQuestion();
     if (!same || ended) { askPlace(now); askGit(ended); showFiles(); }
   }
 
@@ -414,7 +442,7 @@
   }
 
   // A helper opened anywhere in the chat is read here, beside it. Its own window
-  // (connect-helpers.js) is for where there is no room, or another view has it.
+  // (helper-window.js) is for where there is no room, or another view has it.
   function take(chat, title, { leave, from, opens = true }) {
     if (!now || App.connect.chat(now.chat)?.device !== App.connect.chat(chat)?.device) return null;
     if (!helpersOf(now).some(helper => App.connect.chatId(now.device, helper.id) === chat)) return null;
@@ -658,6 +686,7 @@
   });
   document.addEventListener("consensio:reader-opening", () => shut());
   window.addEventListener("consensio:auth-state", event => {
+    if (wanted && wanted.uid !== event.detail?.uid) wanted = null;
     if (now && now.uid !== (event.detail?.uid || "")) { places.clear(); asking.clear(); shut(); show(null); }
   });
   App.connect?.subscribe?.(() => setTimeout(() => {
@@ -708,6 +737,6 @@
     draw();
   }
 
-  App.connectPanel = Object.freeze({ follow, open: openHere, take, back, shut, enter, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  App.connectPanel = Object.freeze({ follow, openQuestion, open: openHere, take, back, shut, enter, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

@@ -65,11 +65,15 @@
     return saved ? run.bookmark.id : undefined;
   }
 
-  const session = App.expectedSession?.();
-  let expected = inChat() && session?.verified ? read() || "" : "";
+  // Only a notification that started this page may ask for a helper.
+  // Remove its single-use target before history and drafts read the chat.
+  const link = inChat() && /^#chat=([\w-]{1,200})&question=([a-f0-9]{32})$/.exec(window.location.hash);
   // The first entry is counted too, so that a step back to it is known as one.
   let here = Number(window.history.state?.chatStep) || 0;
+  if (link) write(link[1], true);
   if (inChat()) count(here);
+  const session = App.expectedSession?.();
+  let expected = inChat() && session?.verified ? read() || "" : "";
   // What the address was last written or read for.
   let known = expected;
   let settled = !expected;
@@ -242,6 +246,8 @@
     const state = window.__consensioAuthState;
     if (settled || begun || !loaded) return;
     if (!state?.known) {
+      // A saved copy cannot confirm which helper still waits or whose account it is.
+      if (link) return;
       // A chat this browser has kept (kept-chats.js) need not wait until
       // Firebase has said who is signed in; if it is nobody, the page leaves it.
       if (!App.authState?.expecting || !await App.keptChats?.view(expected)) return;
@@ -255,6 +261,9 @@
     if (!left(id) && await window.openBookmark?.(id, { quiet: true, unasked: true }) === false && shown() === "") { giveUp(); return; }
     settled = true;
     sync();
+    if (link && link[1] === id && shown() === id && state?.uid && state.uid === session?.uid && state.uid === window.__consensioAuthState?.uid) {
+      App.connectPanel?.openQuestion?.(id, link[2]);
+    }
   }
   // Only the id is kept, in this tab: a chat of somebody else stays closed for
   // whoever signs in. In the store because Google's sign-in may leave the page.

@@ -15,6 +15,7 @@ the result.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import logging
 import re
@@ -321,7 +322,8 @@ class ConnectCloud(ConnectHelpers):
         elif kind == "hold":
             hold = data.get("hold")
             with order.lock:
-                order.waiting = str(hold.get("ask") or "confirm") if hold else None
+                order.waiting = (str(hold.get("ask") or "confirm"),
+                                 hashlib.sha256(str(hold["id"]).encode()).hexdigest()[:20]) if hold else None
         elif kind in {"final", "handover"}:
             return {"text": str(data.get("response") or "")}
         elif kind == "error":
@@ -357,7 +359,8 @@ class ConnectCloud(ConnectHelpers):
                        **({"text": _words(order.text), "whole": True} if order.restated else {"text": _words(order.unsaid)} if order.unsaid else {}),
                        **({} if order.told_on else {"on": order.on}),
                        # What it waits for, null once that is answered.
-                       **({"waiting": order.waiting} if order.waiting != order.told_waiting else {})}
+                       **(({"waiting": order.waiting[0], "question": order.waiting[1]} if order.waiting else {"waiting": None})
+                          if order.waiting != order.told_waiting else {})}
             order.unsaid, order.restated, order.thoughts, order.steps = "", False, [], {}
             order.told_waiting, order.told_on, order.told_at = order.waiting, True, self._clock()
             self._tell(order.uid, order.device_id, message)

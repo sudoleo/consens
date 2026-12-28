@@ -24,13 +24,22 @@ def test_a_reload_keeps_identical_questions_separate(browser, server, tmp_path):
         for row in rows.all():
             expect(row).to_contain_text("Wartet auf dich", timeout=20000)
 
+        # A tap with the page closed names a question, never a row number.
+        page.evaluate("""() => {
+            const run = App.runRegistry.visible();
+            const helpers = run.metadata.agentActivity.flatMap(step => step.helpers || []);
+            const key = helpers.findLast(one => one.title === "Banner").question_key;
+            if (!key) throw Error("missing question key");
+            // The test auth provider issues no JWT and has no browser persistence.
+            const apiKey = document.getElementById("appBootstrapConfig").dataset.firebaseApiKey || "";
+            localStorage.setItem(`firebase:authUser:${apiKey}:[DEFAULT]`, JSON.stringify({uid: auth.currentUser.uid}));
+            history.replaceState(history.state, "", "#chat=" + run.bookmark.id + "&question=" + key);
+        }""")
         page.reload()
         desk.ready()
-        page.locator(".sidebar .bookmark").first.click()
         # The expanded bar survives a reload in this tab.
         expect(page.locator("#helperBar .helper-bar-line")).to_have_attribute("aria-expanded", "true")
         expect(rows).to_have_count(2)
-        rows.filter(has_text="Banner").click()
         banner = reading(page, "Banner")
         expect(banner.locator(".agent-hold-title")).to_have_text("Which colour?")
         banner.get_by_role("button", name="Red", exact=True).click()

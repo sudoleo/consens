@@ -537,10 +537,19 @@ export class Helpers {
   }
 
   /** It waits for the person, or no longer does. */
-  asks({ parent: { one: { call, helper } }, holds, asks }) {
+  asks({ parent: { one }, holds, asks }) {
+    const { call, helper } = one;
     if (!unfinished(helper)) return;
-    if (holds.open || asks) helper.waiting = true;
-    else delete helper.waiting;
+    const question = holds.hold?.id || asks;
+    if (question) {
+      // The public link identifies one attempt without exposing the hold or its answer.
+      if (one.question !== question) helper.question_key = randomBytes(16).toString("hex");
+      helper.waiting = true;
+    } else {
+      delete helper.waiting;
+      delete helper.question_key;
+    }
+    one.question = question;
     this.show(call, true);
   }
 
@@ -572,6 +581,8 @@ export class Helpers {
     const done = turn.status === "completed";
     const { code = "provider_error", resets_at: resetsAt } = turn.agent_failure || {};
     delete helper.waiting;
+    delete helper.question_key;
+    delete one.question;
     Object.assign(helper, { state: done ? "done" : "failed", ended_at: new Date().toISOString(), step: null, gist: done ? gistOf(turn.assistant_response) : "", code: done ? "" : code, ...(resetsAt ? { resets_at: resetsAt } : {}) });
     // A successful probe may arrive while the refused program is still closing.
     if (helper.code === "limit_reached" && refusedAt) helper.refused_at = new Date(refusedAt).toISOString();
@@ -793,6 +804,7 @@ export class Helpers {
       const done = own?.status === "completed";
       if (this.runs.store.get(helper.id)?.copy) helper.copy = true;
       delete helper.waiting;
+      delete helper.question_key;
       Object.assign(helper, {
         state: done ? "done" : "failed", step: null, ended_at: own?.completed_at || own?.failed_at || new Date().toISOString(),
         gist: done ? gistOf(own.assistant_response) : "", code: done ? "" : own?.error_code || code,

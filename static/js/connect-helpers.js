@@ -35,6 +35,7 @@
     for (const item of (Array.isArray(raw) ? raw : []).slice(0, MOST)) {
       if (!/^[0-9a-f]{32}$/.test(item?.id || "") || !STATES.has(item.state)) continue;
       found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: item.family === "cloud" ? App.t("Cloud computer") : words(item.label, 80), on: item.family === "cloud" ? words(item.on, 80) : "",
+        questionKey: typeof item.question_key === "string" && /^[a-f0-9]{32}$/.test(item.question_key) ? item.question_key : "",
         request: words(item.request, 128), since: Date.parse(item.since || "") || 0, ended: Date.parse(item.ended_at || "") || 0,
         readOnly: item.read_only === true, waiting: item.waiting === true && item.state === "running", step: item.step && typeof item.step === "object" ? item.step : null, gist: words(item.gist, 200), code: words(item.code, 40),
         resets_at: words(item.resets_at, 40), copy: item.copy === true, wakes: item.wakes === true && !works(item) });
@@ -189,11 +190,17 @@
     }
     if (App.later?.ready?.("helper-window") === false) {
       const user = window.auth?.currentUser, chat = App.connectPanel?.chat?.();
+      const { questionKey, request: attempt } = helper;
       const request = pending = { helper, device };
       const loaded = await App.later.load("helper-window");
       if (request !== pending) return;
       cancel();
       if (!loaded || user !== window.auth?.currentUser || chat !== App.connectPanel?.chat?.() || opener?.isConnected === false) return;
+      // A notification names one question. A row click follows the helper across attempts.
+      if (options.questionTarget) {
+        const matches = one => one?.waiting && one.questionKey === questionKey && one.request === attempt;
+        if (!matches(request.helper) || !matches(options.questionTarget())) return;
+      }
       helper = request.helper;
     }
     App.helperWindow.open(helper, device, opener, options);

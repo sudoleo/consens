@@ -34,7 +34,7 @@ function boot({ key = KEY, uid = "u1", permission = "default", answer = "granted
         return state.subscription;
       },
     },
-    getNotifications: async ({ tag }) => calls.notes.filter(note => note.tag === tag),
+    getNotifications: async ({ tag }) => calls.notes.filter(note => !tag || note.tag === tag),
     unregister: async () => { calls.order.push("unregister"); state.registration = null; return true; },
   };
   if (subscribed) { state.subscription = make(...subscribed); state.registration = registration; }
@@ -241,7 +241,7 @@ describe("whose device it is", () => {
     expect(app.calls.order.slice(-4)).toEqual(["unsubscribe", "unregister", "register /push-worker.js /app", "PUT"]);
     expect(app.calls.requests.at(-1)).toMatchObject({ method: "PUT", who: "Bearer token-u2" });
     expect(app.record().uid).toBe("u2");
-    expect(app.kept.get("titles")).toEqual({ c2: "Mine" });
+    await vi.waitFor(() => expect(app.kept.get("titles")).toEqual({ c2: "Mine" }));
   });
 
   it("whoever logs out while it signs on leaves nothing behind", async () => {
@@ -292,7 +292,10 @@ describe("what stands on the device", () => {
       chats: [{ id: "c1", title: "", query: "Which  heat\npump?", timestamp: "2026-12-01" }, { id: "c2", title: "x".repeat(200), timestamp: "2026-12-02" }],
       runs: [run("new"), run("secret", { config: { temporary: true } })],
     });
-    const titles = app.kept.get("titles");
+    const titles = await vi.waitFor(() => {
+      expect(app.kept.has("titles")).toBe(true);
+      return app.kept.get("titles");
+    });
     expect(titles).toMatchObject({ c1: "Which heat pump?", new: "Run new" });
     expect(titles.c2).toHaveLength(80);
     expect(Object.keys(titles).sort()).toEqual(["c1", "c2", "new"]);
@@ -351,6 +354,18 @@ describe("with the open tab", () => {
     expect([kept, app.calls.opened]).toEqual([["c9"], []]);
   });
 
+  it("passes the exact helper key even in the current chat, only for the signed-on account", async () => {
+    const app = await signedOn();
+    const openQuestion = vi.fn();
+    app.App.connectPanel = { openQuestion };
+    app.select("c9");
+    const tap = { type: "consens-open-chat", chat: "c9", question: "b".repeat(32) };
+    app.said(tap);
+    app.App.authState = { known: true, uid: "other" };
+    app.said(tap);
+    expect(openQuestion.mock.calls).toEqual([["c9", tap.question]]);
+  });
+
   it("keeps the chat of a notification for after the sign-in", async () => {
     const app = await signedOn();
     const kept = [];
@@ -358,6 +373,15 @@ describe("with the open tab", () => {
     app.window.App.authState = { known: true, uid: "" };
     app.said({ type: "consens-open-chat", chat: "c9" });
     expect([kept, app.calls.opened]).toEqual([["c9"], []]);
+  });
+
+  it("hands a worker the same key for the question and its withdrawal", async () => {
+    const app = await signedOn();
+    const question = "c".repeat(32);
+    app.App.push.tell("c1", "waiting", question);
+    app.App.push.tell("c1", "over", question);
+    await settle();
+    expect(app.calls.posted).toEqual([{ type: "tell", chat: "c1", kind: "waiting", question }, { type: "over", chat: "c1", question }]);
   });
 
   it("hands on what was read on another device", async () => {
