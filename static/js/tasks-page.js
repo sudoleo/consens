@@ -8,7 +8,7 @@
   "use strict";
   const App = window.App = window.App || {};
   const SHOWN_DONE = 20;
-  const GROUPS = [["you", "Waiting for you", App.taskRows.CONTINUE], ["running", "Running"], ["queued", "Up next"], ["done", "Done"]];
+  const GROUPS = [["you", "Needs you", App.taskRows.CONTINUE], ["running", "Working"], ["queued", "Waiting"], ["done", "Done"]];
   let list = null;
   let frame = 0;
   let waiting = 0;

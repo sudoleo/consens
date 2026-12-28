@@ -566,7 +566,8 @@
     // New chat leaves Watches at once: its handler (app-init.js) puts the
     // focus into the composer, which the fade would still keep hidden.
     document.addEventListener("click", event => {
-      if (!openPage() || !event.target?.closest?.("#newRunButton")) return;
+      // The new chat that is laid behind a project's page (project-page.js) keeps the page.
+      if (!openPage() || window.App.projectPage?.laying() || !event.target?.closest?.("#newRunButton")) return;
       closeWatchDashboard({ animate: false });
     }, true);
     // A chat opened from the sidebar leaves Watches for that chat; its "…"

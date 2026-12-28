@@ -377,7 +377,7 @@
 
   // --- News of other chats ----------------------------------------------------------
 
-  const NEWS = { done: "Done, not opened yet", failed: "Waiting for you", asking: "Waiting for you" };
+  const NEWS = { done: "Done, not opened yet", failed: "Needs you", asking: "Needs you" };
 
   function chatInFront() {
     const registry = App.runRegistry;
@@ -479,7 +479,7 @@
     const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
     if (task.state === "queued" && task.short === "folder") return App.t("Waiting for this folder to be free");
     if (task.state === "queued") return App.t(task.short === "easy" ? "Waiting because you’re going easy on your computer" : task.short ? "Starts as soon as there is memory free" : "Starts as soon as there is room");
-    if (task.state === "asking") return inWords(task.asks) || App.t("Waiting for you");
+    if (task.state === "asking") return inWords(task.asks) || App.t("Needs you");
     if (task.state === "done") return inWords(task.gist);
     if (["failed", "later"].includes(task.state)) {
       const words = App.planLater?.line(task);

@@ -139,5 +139,9 @@
   "“{title}” was stopped": "„{title}“ wurde gestoppt",
   "“{title}” was stopped · {time}": "„{title}“ wurde gestoppt · {time}",
   "“{title}” broke off": "„{title}“ ist abgebrochen",
-  "“{title}” broke off · {time}": "„{title}“ ist abgebrochen · {time}"
+  "“{title}” broke off · {time}": "„{title}“ ist abgebrochen · {time}",
+  "Project options": "Projekt-Optionen",
+  "What should get done?": "Was soll passieren?",
+  "1 done": "1 fertig",
+  "{count} done": "{count} fertig"
 }

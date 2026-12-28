@@ -90,6 +90,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .tasks-sign { justify-self: center; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .tasks-sign.spinner { width: 14px; height: 14px; background: none; }
 .tasks-row:is([data-state="failed"], [data-state="asking"]) .tasks-sign { background: var(--partial-dot); }
+.tasks-row[data-state="failed"] .tasks-sign { background: var(--dispute); }
 .tasks-row[data-state="done"] .tasks-sign { background: var(--agree); }
 .tasks-copy { display: grid; gap: 1px; min-width: 0; }
 .tasks-name, .tasks-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -136,46 +137,99 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 }
 
 /* --- One project (project-page.js) ------------------------------------------------ */
-.project-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+/* Name, list, field: nothing else stands on it. The page is as wide as the field at its foot. */
+.project-page.watch-page:not(.is-empty) .watch-page-inner { max-width: var(--app-container-width); padding-bottom: 196px; }
+.project-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .project-head h1 {
   min-width: 0; margin: 0; overflow: hidden; color: var(--ink); text-align: left; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--font-size-2xl); font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.25;
 }
-.project-head > .folder-art { display: grid; width: 24px; height: 24px; color: var(--ink-2); }
-.project-head > .folder-art > svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.project-ways { display: flex; gap: 6px; }
-.project-head > .tasks-left { grid-column: 2 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-head > .tasks-left:empty { display: none; }
-#projectPageLead .tasks-section { margin-top: 20px; }
-/* Looks like the field it leads to, and is as tall as a line of it. */
-.project-ask {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box;
-  width: 100%; min-height: 56px; margin: 26px 0 0; padding: 0 12px 0 20px;
-  border: 0; border-radius: var(--radius-lg, 22px); background: var(--raise); color: var(--ink-3); cursor: text;
-  font: inherit; font-size: var(--font-size-base); text-align: left; transition: background-color var(--dur-press) var(--ease-standard);
+.project-ways { flex: none; display: flex; gap: 2px; margin-right: -8px; }
+.project-way {
+  position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-2); cursor: pointer;
 }
-.project-ask[hidden] { display: none; }
-.project-ask > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-ask > svg { flex: none; box-sizing: border-box; width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--well); color: var(--ink-2); }
-.project-ask:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.project-ask.is-under { margin-top: 6px; }
-.project-hint { margin: 10px 20px 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; }
-/* What nothing has gone on in for longer wears no dot: it says nothing new. */
-#projectPageBody .tasks-row[data-state="rest"] .tasks-sign { visibility: hidden; }
-#projectPageBody .tasks-row[data-state="rest"] .tasks-name { color: var(--ink-2); font-weight: var(--font-weight-regular); }
-@media (hover: hover) and (pointer: fine) { .project-ask:hover { background: var(--hover); color: var(--ink-2); } }
+.project-way[hidden] { display: none; }
+.project-way svg { width: 20px; height: 20px; }
+.project-way:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.project-way[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .project-way:hover { background: var(--hover); color: var(--ink); } }
+/* The project chat itself waits for the person. */
+.project-way[data-asks]::after {
+  content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot); box-shadow: 0 0 0 2px var(--ground);
+}
+
+/* A line for each: the name, and at the other edge one word. Colour only at the dot of what needs somebody. */
+.tasks-brief { margin-top: 0; }
+.tasks-brief .tasks-open { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 0; min-height: 44px; padding-block: 8px; }
+.tasks-brief .tasks-copy { grid-area: 1 / 1; padding-right: 20px; }
+.tasks-brief .tasks-sign { grid-area: 1 / 2; display: none; margin-right: 8px; }
+.tasks-brief .tasks-row:is([data-state="asking"], [data-state="failed"]) .tasks-sign { display: block; }
+.tasks-brief .tasks-time { grid-area: 1 / 3; min-width: 0; }
+.tasks-brief .tasks-mark { display: none; }
+.tasks-brief .tasks-name { font-weight: var(--font-weight-regular); }
+.tasks-brief .tasks-row[data-state="asking"] .tasks-time { color: var(--ink); font-weight: var(--font-weight-medium); }
+.project-page #projectPageOver .tasks-name { color: var(--ink-2); }
+.project-done {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 -12px; padding: 8px 12px;
+  border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink-3); cursor: pointer;
+  font: inherit; font-size: var(--font-size-base); text-align: left;
+}
+.project-done[hidden] { display: none; }
+.project-done svg { width: 12px; height: 12px; transition: transform var(--dur-press) var(--ease-standard); }
+.project-done[aria-expanded="true"] svg { transform: rotate(90deg); }
+.project-done:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .project-done:hover { color: var(--ink); } }
+.bookmark-menu-note { overflow: hidden; max-width: 260px; padding: 6px 10px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+[data-popover][data-sheet] > .bookmark-menu-note { max-width: none; padding: 2px 20px 6px; font-size: 13px; }
+/* The head of the page as a field (chat-projects.js startRename). */
+.project-head.is-renaming > h1 { display: none; }
+.project-head > input.bookmark-rename-input, .project-head > input.bookmark-rename-input:focus {
+  flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: var(--ink);
+  font: inherit; font-size: var(--font-size-2xl); font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.25; height: 1.25em;
+}
+
+/* The field is the composer of the chat behind the page, where every chat has it; of the chat itself nothing shows.
+   Hidden as a whole, because a rule for "everything else in it" keeps the later sheets in app.css
+   (scripts/frontend-styles.mjs). */
+body.is-project-view .container { display: block !important; }
+body.is-project-view:not(.is-project-empty) .container {
+  position: relative; z-index: 5; visibility: hidden; container-type: normal; height: 0; min-height: 0 !important; padding: 0; overflow: clip;
+}
+body.is-project-view:not(.is-project-empty) .input-section { visibility: visible; }
+body.is-project-view .input-section > :is(.composer-starters, .start-plans),
+body.is-project-view:not(.is-project-empty) .hero-greeting { display: none !important; }
+body.is-project-view .watch-back-to-chat { display: none !important; }
+/* The folder is the project: its name stands on the page already. */
+body.is-project-view.is-project-folder .composer-lead > .composer-access { display: none; }
+/* Nothing in it yet: the start screen with the project's name. */
+body.is-project-view.is-project-empty #projectPage { display: none; }
+@media (min-width: 641px) {
+  body.is-project-view:not(.is-project-empty) .input-section {
+    position: fixed; inset: auto 0 0 var(--app-sidebar-offset, 0px); z-index: 5; box-sizing: border-box;
+    width: min(var(--app-container-width), calc(100% - var(--app-sidebar-offset, 0px) - 48px)); margin: 0 auto; padding: 8px 0 20px; transform: none;
+  }
+  body.is-project-view:not(.is-project-empty) .input-section::before {
+    content: ""; position: absolute; inset: -20px -12px 0; z-index: -1; background: var(--composer-halo); pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px);
+  }
+}
 @media (max-width: 640px) {
-  .project-head h1 { font-size: 1.75rem; }
-  .project-head { column-gap: 10px; row-gap: 2px; }
-  /* The bar above has the new chat. */
-  .project-ways { grid-column: 1 / -1; grid-row: 3; }
-  .project-ways > #projectPageNew { display: none; }
-  .project-ways > #projectPageGuide { margin-top: 12px; }
-  .project-ask { margin-top: 20px; }
+  .project-head { margin-bottom: 12px; }
+  .project-head > :is(h1, input.bookmark-rename-input, input.bookmark-rename-input:focus) { font-size: 1.75rem; }
+  /* In the bar, where a chat has its own. */
+  .project-ways { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 5px); right: max(12px, env(safe-area-inset-right, 0px)); z-index: calc(var(--z-header) + 1); gap: 0; margin: 0; }
+  .project-way { width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }
+  .project-way svg { width: 22px; height: 22px; }
+  .project-way[data-asks]::after { top: 9px; right: 8px; }
+  .tasks-brief .tasks-open { min-height: 50px; }
+  .tasks-brief .tasks-time { font-size: var(--font-size-ui); }
+  body.is-project-view:not(.is-project-empty) .app-mobile-header .mobile-new-run { display: none; }
+  body.is-project-view .app-bottom-edge { display: none; }
 }
 
 /* Without a pointer that hovers a finger stops a task in its chat. */
 @media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }
 @media (forced-colors: active) {
-  .task-dot, .tasks-sign:not(.spinner), .tasks-stop::before { background: CanvasText; forced-color-adjust: none; }
+  .task-dot, .chat-sign > i, .tasks-sign:not(.spinner), .tasks-stop::before { background: CanvasText; forced-color-adjust: none; }
 }

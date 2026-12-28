@@ -2181,7 +2181,8 @@
     input.placeholder = blocker?.field ? blocker.field : registry.opening() ? 'Ask a follow-up'
       : passage ? App.t('Ask about passage {number}', { number: passage })
       : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
-      ? 'Ask a follow-up' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
+      ? App.chatProjects?.handsOut?.(basis.bookmarkId) ? 'What should get done?' : 'Ask a follow-up'
+      : App.chatProjects?.leads?.() ? 'What should get done?' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
         : App.askPlaceholder?.() ?? input.placeholder;
   }
   function runningPlaceholder(hold) {

@@ -4652,12 +4652,16 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .sidebar .chat-sign { color: var(--ink); }
 .chat-sign > svg { display: block; width: 16px; height: 16px; margin: -1.5px; fill: none; stroke: var(--agree); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chat-sign[data-state="spent"] > svg { stroke: var(--partial-dot); }
+.chat-sign > i { display: block; width: 7px; height: 7px; margin: 3px; border-radius: 50%; background: var(--partial-dot); }
+.chat-sign[data-state="failed"] > i { background: var(--dispute); }
 .chat-sign[hidden] { display: none; }
 /* One line where the project says nothing (chat-list.js). */
 .is-short > .bookmark { min-height: 36px; }
 .sidebar .is-short > .bookmark > p { grid-column: 1; }
 .is-short > .bookmark > .chat-about { grid-area: 1 / 2; }
 .is-short > .bookmark > .chat-about > :is(.folder-art, .chat-place) { display: none; }
+/* The dot at the end of the line says it: a word would take the name's room. A screen reader keeps the word. */
+.is-short > .bookmark:is([data-task="asking"], [data-task="failed"]:not([data-spent])) > .chat-about > .chat-state { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .is-plain > .bookmark > .chat-about > .chat-plan { display: none; }
 /* Beside the name the seconds have their room from the first one on, so that it stands still. */
 .is-short > .bookmark[data-task="running"] > .chat-about > .chat-state { box-sizing: border-box; min-width: calc(6.5ch + 8px); text-align: right; }
@@ -4718,8 +4722,6 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .chat-project:has(> .chat-project-toggle:focus-visible) { outline: var(--focus-ring); outline-offset: -2px; }
 .chat-project-name, .chat-project-hint { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* What tells two of the same name apart gives way last. */
-/* Its page stands beside the list (project-page.js). */
-body.is-project-view .sidebar .chat-project { background: var(--sidebar-active, var(--selected)); }
 .chat-project-hint { max-width: 60%; color: var(--ink-3); font-weight: var(--font-weight-regular); }
 .chat-project.is-renaming { cursor: text; }
 .chat-project.is-renaming > :is(.chat-project-toggle, .chat-project-new, .bookmark-menu-button) { display: none; }

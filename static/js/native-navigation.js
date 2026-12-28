@@ -26,7 +26,7 @@
     // Tasks is a page of History: it opens from there, and over a chat it
     // would otherwise have no bar and no way back.
     // The same goes for Usage.
-    if (listOpen() || document.body.matches(".is-tasks-view, .is-usage-view, .is-chats-view, .is-project-view")) return "history";
+    if (listOpen() || document.body.matches(".is-tasks-view, .is-usage-view, .is-chats-view")) return "history";
     // The switch names the view that was asked for, even while the page of a
     // quick tap before it is still on its way.
     return views.dataset.active === "watches" ? "watches" : "chat";

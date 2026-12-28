@@ -36,7 +36,7 @@
   const NEEDS = new Set(["asking", "failed", "done"]);
   const EXECUTING = new Set(["starting", "running"]);
   const GROUPS = Object.freeze([
-    { key: "you", label: "For you" }, { key: "running", label: "Running" },
+    { key: "you", label: "For you" }, { key: "running", label: "Working" },
   ]);
   const EARLIER = Object.freeze({ key: "earlier", label: "Earlier chats" });
 

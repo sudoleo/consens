@@ -6,7 +6,9 @@
 //   list(host, groups)  groups: [[key, heading, action?]], in their order.
 //                       action: { label, for(tasks), run(tasks) }: a button
 //                       beside the heading, for those of its tasks `for` names
-//                       `name`: every row is called that, not by its title
+//                       no heading, no section head
+//   list(host, groups, { state(task) })  one line for each: its name and that
+//                       word
 //     .draw(found)      found: {key: [task]}, tasks as in connect-tasks.js and
 //                       besides "seen" (ended today, looked at) and "rest"
 //                       (nothing has gone on there for longer)
@@ -22,7 +24,7 @@
   // In line for want of memory, or to spare the computer: the user can let it begin all the same.
   const waits = task => task?.state === "queued" && ["memory", "easy"].includes(task.short);
 
-  function list(host, groups, { name: called = "" } = {}) {
+  function list(host, groups, { state: stands = null } = {}) {
     const rows = new Map();
     const sections = new Map();
 
@@ -67,13 +69,13 @@
         made.stop.hidden = !works;
       }
       const later = App.planLater?.button(task);
-      made.go.hidden = !later && !waits(task) && !App.connectTasks.canResume(task);
+      made.go.hidden = Boolean(stands) || !later && !waits(task) && !App.connectTasks.canResume(task);
       say(made.go, later?.label || App.t(waits(task) ? "Start anyway" : "Continue"));
-      made.row.classList.toggle("has-time", Boolean(later));
+      made.row.classList.toggle("has-time", Boolean(later) && !stands);
       made.words.classList.toggle("is-uncertain", task.code === "session_uncertain");
-      say(made.name, called ? App.t(called) : task.title || App.t("New chat"));
-      say(made.words, ["seen", "rest"].includes(task.state) ? task.gist : App.connectTasks.line(task));
-      say(made.time, task.state === "running" ? App.connectTasks.age(task) : task.state === "rest" ? App.inbox?.when(task.ended) || "" : task.ended && !task.later ? App.format.time(task.ended) : "");
+      say(made.name, task.title || App.t("New chat"));
+      say(made.words, stands ? "" : ["seen", "rest"].includes(task.state) ? task.gist : App.connectTasks.line(task));
+      say(made.time, stands ? stands(task) : task.state === "running" ? App.connectTasks.age(task) : task.state === "rest" ? App.inbox?.when(task.ended) || "" : task.ended && !task.later ? App.format.time(task.ended) : "");
       if (made.plan !== task.plan) {
         made.plan = task.plan;
         made.mark.replaceChildren(...(App.connect.PROVIDERS[task.plan] ? [App.createModelMark(App.connect.PROVIDERS[task.plan].family)] : []));
@@ -91,17 +93,19 @@
 
     function sectionOf([key, label, action]) {
       if (sections.has(key)) return sections.get(key);
-      const section = element("section", "tasks-section");
+      const section = element("section", `tasks-section${stands ? " tasks-brief" : ""}`);
       section.dataset.group = key;
-      const heading = element("h2", "tasks-heading");
-      heading.id = `${host.id}-${key}`;
-      heading.textContent = label;
-      section.setAttribute("aria-labelledby", heading.id);
       const list = element("ul", "tasks-list");
-      // Where every row is called what the heading says, it is for screen readers alone.
-      const head = element("div", called ? "visually-hidden" : "tasks-section-head");
-      head.append(heading);
-      section.append(head, list);
+      const head = element("div", "tasks-section-head");
+      if (label) {
+        const heading = element("h2", "tasks-heading");
+        heading.id = `${host.id}-${key}`;
+        heading.textContent = label;
+        section.setAttribute("aria-labelledby", heading.id);
+        head.append(heading);
+        section.append(head);
+      }
+      section.append(list);
       const made = { section, list, all: null, found: [] };
       if (action) {
         made.all = element("button", "connect-btn is-quiet is-small tasks-go tasks-go-all");

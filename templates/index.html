@@ -1116,28 +1116,22 @@
     </div>
   </main>
 
-  <!-- One project (/app/project#<id>): its chats by how they stand, and its project chat (project-page.js). -->
+  <!-- One project (/app/project#<id>): its chats by how they stand. The field below them is the composer of its
+       project chat, which lies behind the page (project-page.js). -->
   <main id="projectPage" class="watch-page tasks-page project-page" hidden>
     <div class="watch-page-inner">
       <p id="projectPageEmpty" class="tasks-empty" role="status" data-i18n-skip hidden></p>
       <div id="projectPageInner" hidden>
         <header class="project-head">
-          <span id="projectPageArt" class="folder-art" aria-hidden="true"></span>
           <h1 id="projectPageTitle" tabindex="-1" translate="no" data-i18n-skip></h1>
           <div class="project-ways">
-            <button type="button" id="projectPageGuide" class="connect-btn is-quiet is-small" hidden>Instructions</button>
-            <button type="button" id="projectPageNew" class="connect-btn is-quiet is-small" hidden>New chat</button>
+            <button type="button" id="projectPageChat" class="project-way" aria-label="Project chat" title="Project chat" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5c4.7 0 8.5 3.2 8.5 7.2s-3.8 7.2-8.5 7.2c-.9 0-1.8-.1-2.6-.4L5 20.2l.9-3.5c-1.5-1.3-2.4-3-2.4-5 0-4 3.8-7.2 8.5-7.2Z"/></svg></button>
+            <button type="button" id="projectPageMenu" class="project-way" aria-label="Project options" title="Project options" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg></button>
           </div>
-          <p id="projectPagePlace" class="tasks-left" translate="no" data-i18n-skip></p>
         </header>
-        <div id="projectPageLead"></div>
-        <button type="button" id="projectPageAsk" class="project-ask" hidden>
-          <span id="projectPageAskWords" data-i18n-skip></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
-        </button>
-        <p id="projectPageHint" class="project-hint" hidden>The project chat gives each task a chat of its own and tells you what came of it.</p>
-        <p id="projectPageNone" class="tasks-empty" hidden>No chats in this project yet.</p>
         <div id="projectPageBody"></div>
+        <button type="button" id="projectPageDone" class="project-done" aria-expanded="false" aria-controls="projectPageOver" hidden><span data-i18n-skip></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg></button>
+        <div id="projectPageOver" hidden></div>
       </div>
     </div>
   </main>
