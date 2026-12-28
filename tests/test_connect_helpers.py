@@ -333,10 +333,15 @@ def test_stop_during_preparation_never_reaches_the_provider(server, consens, mon
     computer.send(t="helper_over", run="other", confirm=True)
     assert computer.next() == {"t": "helper_closed", "run": "other"}
     release.set()
-    done, steps = end(computer)
-    assert done["code"] == "cancelled" and not steps
+    heard = [computer.next()]
+    while heard[-1]["t"] != "helper_end":
+        heard.append(computer.next())
+    closed = {"t": "helper_closed", "run": "r-1"}
+    assert heard[-1]["code"] == "cancelled" and heard[:-1] in ([], [closed])
     computer.send(t="helper_got", id=helper.id)
-    assert computer.next()["t"] == "helper_closed"
+    # The pass that confirmed "other" goes on to this request and may already find its helper gone.
+    if closed not in heard:
+        assert computer.next() == closed
     assert not consens.models.asked
     assert not consens.book().get("used") and not consens.book()["pipeline_holds"]
 
