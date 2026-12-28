@@ -34,6 +34,7 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
             if (/\/(review|checks)$/.test(path) && state.refuse) throw state.refuse;
             if (path.endsWith("/git") && state.offline) throw new Error("offline");
             if (path.endsWith("/checks")) return { fixing: state.fixing };
+            if (state.overview && path.endsWith("/git")) return body.repository ? state.selected : state.overview;
             if (path.endsWith("/pull") && state.lookup) return state.lookup(body);
             if (path.endsWith("/pull") && body.number && state.choose) return state.choose(body.number);
             return path.endsWith("/pull") ? { pull: await state.pull, ...state.pullInfo } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
@@ -42,7 +43,7 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
         planChecker: { source: () => checker, modelOf: (_, plan) => `plan:${plan}:one` },
         aiConsent: { ensure: async () => true },
         connectAccess: { of: () => ({ key: { state: state.allowed ? "allowed" : "none" } }), unproven: () => "" },
-        connectPanel: { chat: () => CHAT, refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
+        connectPanel: { back: vi.fn(() => state.leave()), chat: () => CHAT, refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.leave = spec.leave; state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
         agentChat: { bringOver: (text, turn) => { state.said.push([text, turn]); } },
       };
     },
@@ -56,6 +57,122 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
 }
 
 describe("App.connectGit", () => {
+  it("shows exact folder names before project-files loads", async () => {
+    const { window, state, view, git } = boot();
+    delete window.App.fileDiff;
+    const folder = "with\\slash", extra = "two  spaces";
+    state.overview = { scope: { kind: "children", total: 3, choices: [extra] }, repositories: [
+      { ...STAND, folder, asks: false }, { folder: "broken\tname", unreadable: true },
+    ] };
+    git.follow(view);
+    await settle();
+    expect(git.rows(view).work.map(row => row.words)).toEqual([
+      "Direct Git folders", JSON.stringify(folder) + " · feat/vat", '"broken\\tname"', '"two\\u0020\\u0020spaces"',
+    ]);
+  });
+
+  it("shows the scope, reads an extra folder on demand and keeps exact names for its lines", async () => {
+    const { state, git, view, part } = boot();
+    const folder = "other\tshop", path = "preis\tneu.txt";
+    state.overview = { scope: { kind: "children", total: 3, choices: [folder] }, repositories: [
+      { folder: "broken", unreadable: true }, { ...STAND, folder: "first", asks: false },
+    ] };
+    state.selected = { scope: state.overview.scope, repositories: [{ ...STAND, folder, asks: false, files: [{ ...FILE, path }] }] };
+    git.follow(view);
+    await settle();
+    const { work } = git.rows(view);
+    expect(work.map(({ words, tail }) => [words, tail])).toEqual([
+      ["Direct Git folders", "2 of 3"], ["broken", "Unreadable"], ["first · feat/vat", "1 file not committed"], [JSON.stringify(folder), "Show Git status"],
+    ]);
+    expect(state.asked).toEqual([["POST", "/git", {}, true]]);
+    work.at(-1).run(null);
+    await settle();
+    expect(state.asked.at(-1)).toEqual(["POST", "/git", { repository: folder }, true]);
+    expect(part("stand").textContent).toContain("Open nested repositories as separate projects.");
+    expect(part("files").querySelector(".agent-changes-base").textContent).toBe(JSON.stringify(path));
+    part("files").querySelector(".agent-changes-file").click();
+    await settle();
+    expect(state.asked.at(-1)).toEqual(["POST", "/git/lines", { repository: folder, path, from: "" }, true]);
+    state.selected = { repositories: [] };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(part("stand").textContent).toBe("Git status unavailable.");
+    expect(state.body.querySelector("button")).toBeNull();
+  });
+
+  it("rechecks just the selected extra repository when refreshing its pull request", async () => {
+    const { state, git, view, part, press } = boot();
+    const folder = "extra";
+    state.overview = { scope: { kind: "children", total: 2, choices: [folder] }, repositories: [{ ...STAND, folder: "main", asks: false }] };
+    state.selected = { repositories: [{ ...STAND, folder, pull: PULL }] };
+    state.lookup = ({ refresh }) => ({ pull: refresh ? { ...PULL, state: "closed" } : PULL, stale: !refresh });
+    git.follow(view);
+    await settle();
+    git.rows(view).work.at(-1).run(null);
+    await settle();
+    state.asked.length = 0;
+    press("Refresh pull request");
+    await settle();
+    expect(state.asked).toEqual([["POST", "/git/pull", { repository: folder, soon: true, refresh: true }, true], ["POST", "/git", { repository: folder }, true]]);
+    expect(part("pull").textContent).toContain("Closed");
+  });
+
+  it("discards pending consent when a selected Git folder disappears, even if it comes back", async () => {
+    const { state, git, view, part, window } = boot();
+    const folder = "extra";
+    state.overview = { scope: { kind: "children", total: 2, choices: [folder] }, repositories: [{ ...STAND, folder: "main", asks: false }] };
+    const selected = { repositories: [{ ...STAND, folder, asks: false, pull: PULL }] };
+    state.selected = selected;
+    const consent = Promise.withResolvers();
+    window.App.aiConsent.ensure = vi.fn(() => consent.promise);
+    git.follow(view);
+    await settle();
+    git.rows(view).work.at(-1).run(null);
+    await settle();
+    part("pull").querySelector(".git-switch").click();
+    expect(window.App.aiConsent.ensure).toHaveBeenCalledOnce();
+    state.asked.length = 0;
+    for (const result of [{ repositories: [] }, selected]) {
+      state.selected = result;
+      git.follow(view, { fresh: true });
+      await settle();
+    }
+    consent.resolve(true);
+    await settle();
+    expect(state.asked.map(([, path]) => path)).toEqual(["/git", "/git"]);
+  });
+
+  it.each(["own", "folder"])("closes the repository and removes its actions on a switch to another %s", async access => {
+    const { git, view, state, window, open } = boot({ stand: { ...STAND, asks: false } });
+    await open();
+    expect(state.body.querySelector(".agent-changes-file")).toBeTruthy();
+    window.App.connect.project = () => ({ access, id: "2".repeat(12) });
+    git.follow(view, { fresh: true });
+    expect(window.App.connectPanel.back).toHaveBeenCalledOnce();
+    await settle();
+    expect(state.body.childElementCount).toBe(0);
+  });
+
+
+  it("drops a selected extra repository as soon as its project changes", async () => {
+    const { state, git, view, part, window } = boot();
+    const folder = "extra";
+    state.overview = { scope: { kind: "children", total: 2, choices: [folder] }, repositories: [{ ...STAND, folder: "main", asks: false }] };
+    state.selected = { repositories: [{ ...STAND, folder, asks: false, files: [FILE] }] };
+    git.follow(view);
+    await settle();
+    git.rows(view).work.at(-1).run(null);
+    await settle();
+    expect(part("files").querySelector(".agent-changes-file")).not.toBeNull();
+    state.asked.length = 0;
+    window.App.connect.project = () => ({ access: "folder", id: "2".repeat(12) });
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(state.asked).toEqual([["POST", "/git", {}, true]]);
+    expect(window.App.connectPanel.back).toHaveBeenCalledOnce();
+    expect(state.body.querySelector("button")).toBeNull();
+  });
+
   it("asks nobody whose program cannot say it, and nothing without an approved browser", async () => {
     for (const how of [{ able: false }, { allowed: false }]) {
       const { git, view, state } = boot(how);
@@ -427,6 +544,10 @@ describe("App.connectGit", () => {
     window.App.connect.project = () => ({ access: "folder", id: "2".repeat(12) });
     git.follow(view, { fresh: true });
     await settle();
+    expect(window.App.connectPanel.back).toHaveBeenCalledOnce();
+    expect(state.body.childElementCount).toBe(0);
+    git.rows(view).work[0].run(null);
+    await settle();
     reply.resolve({ pull: { ...pull, number: 17, into: "release" } });
     await settle();
     expect(part("pull").querySelector("button:enabled").textContent).toBe("#17 → release");
@@ -548,10 +669,53 @@ describe("App.connectGit", () => {
     press("Stop");
     expect(state.asked.at(-1).slice(0, 2)).toEqual(["POST", "/requests/r1/stop"]);
     state.stand = { ...STAND, review: { ...STAND.review, total: 1, open: [MARK], whole: { ...WHOLE, request: asked[2].client_request_id } } };
-    git.follow(view, { fresh: true });
     await settle();
     expect(git.rows(view).waits).toEqual([]);
     expect(part("review").textContent).toContain("Whole change checked by Claude");
+  });
+
+  it("updates the overview when a review that already started replies after going back", async () => {
+    const { open, state, window, press } = boot();
+    await open();
+    const reply = Promise.withResolvers();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    ask.mockImplementation((...args) => args[2].endsWith("/review") ? reply.promise : normal(...args));
+    press("Have ChatGPT check the whole change");
+    await settle();
+    expect(ask.mock.calls.at(-1)[2]).toMatch(/git\/review$/);
+    window.App.connectPanel.back();
+    state.asked.length = 0;
+    reply.resolve({});
+    await settle();
+    expect(state.asked[0]).toEqual(["POST", "/git", {}, true]);
+  });
+
+  it("rereads the same extra folder reopened before a review replies", async () => {
+    const { state, git, view, window, press, part } = boot();
+    const folder = "extra";
+    state.overview = { scope: { kind: "children", total: 2, choices: [folder] }, repositories: [{ ...STAND, folder: "main", asks: false }] };
+    state.selected = { repositories: [{ ...STAND, folder, asks: false }] };
+    git.follow(view);
+    await settle();
+    git.rows(view).work.at(-1).run(null);
+    await settle();
+    const reply = Promise.withResolvers();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    ask.mockImplementation((...args) => args[2].endsWith("/review") ? reply.promise : normal(...args));
+    press("Have ChatGPT check the whole change");
+    await settle();
+    expect(ask.mock.calls.at(-1)[2]).toMatch(/git\/review$/);
+    window.App.connectPanel.back();
+    await settle();
+    git.rows(view).work.at(-1).run(null);
+    await settle();
+    state.asked.length = 0;
+    state.selected.repositories[0].review = { ...STAND.review, whole: { ...WHOLE, status: "running" } };
+    reply.resolve({});
+    await settle();
+    expect(state.asked).toEqual([["POST", "/git", { repository: folder }, true]]);
+    expect(part("review").textContent).toContain("Stop");
+    window.close();
   });
 
   it("says what a check of the whole change did not read, and when it is out of date", async () => {

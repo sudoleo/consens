@@ -128,6 +128,41 @@ def level(page):
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 
 
+def test_choose_an_additional_repository_and_read_its_exact_file(browser, served, shop):
+    base, computer, _ = served
+    computer.let("step")
+    (shop / ".git").rename(shop.parent / "original.git")
+    (shop / "broken" / ".git").mkdir(parents=True)
+    for n in range(1, 14):
+        project = shop / f"shop-{n:02}"
+        git(shop, "init", "-qb", "main", str(project))
+        (project / "preis").write_text(f"unchanged in {n}\n", encoding="utf-8")
+    last = shop / "shop-13"
+    tab = last / "preis\tneu.txt"
+    tab.write_text("before\n", encoding="utf-8")
+    git(last, "add", ".")
+    git(last, "commit", "-qm", "base")
+    tab.write_text("after\n", encoding="utf-8")
+    git(last, "init", "-qb", "nested", "inside")
+    (last / "inside" / "secret.txt").write_text("inner\n", encoding="utf-8")
+    page = begin(browser, base, DESKTOP, depth="")
+    ask(page, TESTS)
+    ended(page, "Alle Tests sind grün")
+    if not page.locator("#connectPanel").is_visible():
+        page.locator("#connectPanelButton").click()
+    rows = page.locator("#connectPanel .connect-panel-row")
+    expect(rows.filter(has_text="Direkte Git-Unterordner")).to_contain_text("12 von 14", timeout=20_000)
+    expect(rows.filter(has_text="broken")).to_contain_text("Nicht lesbar")
+    rows.filter(has_text="shop-13").click()
+    level = page.locator('.connect-panel-scroll[data-kind="git"]')
+    expect(level.locator(".agent-changes-file")).to_have_count(1)
+    level.locator(".agent-changes-file", has_text=r"preis\tneu.txt").click()
+    expect(level.locator(".file-diff")).to_contain_text("after")
+    expect(level.locator(".file-diff")).to_contain_text("before")
+    assert page.failures == []
+    page.context.close()
+
+
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
 def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view):
     base, computer, github = served
@@ -137,7 +172,7 @@ def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view)
     until(lambda: computer.turns()[0].get("agent_review", {}).get("status") == "succeeded")
     assert computer.turns()[0]["agent_review"]["audit"]["process"][0]["line"] == 2
     git_level = level(page)
-    expect(git_level.locator(".git-stand")).to_have_text("2 Dateien nicht committet")
+    expect(git_level.locator(".git-stand .git-line")).to_have_text("2 Dateien nicht committet")
     expect(git_level.locator(".git-review")).to_contain_text("1 Anmerkung offen")
     expect(git_level.locator(".git-review")).to_contain_text("price.js · Zeile 2")
     git_level.locator(".agent-changes-file", has_text="price.js").first.click()

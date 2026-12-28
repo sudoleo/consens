@@ -1180,17 +1180,23 @@ export class Api {
    */
   async standing(asked, id) {
     this.access.admit(asked, { always: true });
+    const { repository } = asked.json;
+    if (repository !== undefined && typeof repository !== "string") return refuse(422, "invalid_request");
     const place = this.runs.placeOf(id);
     if (!place) return json(200, { repositories: [] });
-    const found = await this.repository.state(place, { into: (...of) => this.pulls.into(...of) });
+    const into = (...of) => this.pulls.into(...of);
+    const found = await this.repository.state(place, { repository, into });
+    if (this.runs.placeOf(id) !== place) return json(200, { repositories: [] });
     const wholes = found.repositories.map((one) => (one.files ? this.whole.of(place, one, id) : null));
     const reviews = this.objections.of(place, found.repositories.map(({ folder, names = new Set() }, index) => ({ folder, names, whole: wholes[index] })), id);
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
-      const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
+      if (one.unreadable) return one;
+      const from = await this.repository.origin(place, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
       const fixing = from && this.fixer.shown(from, pull?.number, pull);
       return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(fixing ? { fixing } : {}) };
     }));
+    if (this.runs.placeOf(id) !== place) return json(200, { repositories: [] });
     return json(200, { ...found, repositories });
   }
 
@@ -1200,7 +1206,7 @@ export class Api {
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
     const lines = place && await this.repository.lines(place, { repository, path: name, from, seen }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
-    return lines ? json(200, lines) : refuse(404, "changes_gone", "These changes are not available any more.");
+    return lines && this.runs.placeOf(id) === place ? json(200, lines) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 
   /** One of the plans reads all of the branch, on a click. It runs on here, and `/git` tells how far it is. */

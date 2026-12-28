@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 
 import { count, difference, textOf } from "./difference.mjs";
 import { BRANCH, gitOf, headOf, start } from "./folder.mjs";
-import { keptBack } from "./places.mjs";
+import { keptBack, realFolder } from "./places.mjs";
 import { childEnv } from "./policy.mjs";
 import { stepBack } from "./process.mjs";
 import { plainText } from "./proof.mjs";
@@ -32,6 +32,7 @@ const MOST_COMMITS = 30;
 const MOST_TIPS = 500;
 /** Of a folder with several repositories in it. */
 const MOST_REPOSITORIES = 12;
+const MOST_CHOICES = 100;
 /** New files are counted by reading them, which nobody waits minutes for. */
 const MOST_COUNTED = 200;
 const FILE_BYTES = 1024 * 1024;
@@ -86,6 +87,36 @@ const small = (file, most = 64 * 1024) => {
   }
 };
 const parts = (text) => text.split("\0").slice(0, -1);
+
+/** A tracked directory can become a separate repository. Cache only for one listing. */
+function boundary(folder, behindLink) {
+  const dirs = new Map();
+  return (name) => {
+    const parts = name.split("/");
+    if (parts.some((part) => !part || part === "." || part === ".." || (path.sep === "\\" && /[\\:]/.test(part)))) return false;
+    let dir = folder;
+    for (const part of parts.slice(0, -1)) {
+      dir = path.join(dir, part);
+      if (!dirs.has(dir)) {
+        try {
+          const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+          // A removed directory, or one replaced by a file, still has a deletion to show.
+          if (!stat || stat.isFile()) return true;
+          // Git still lists deletions under a replacement link. Only the base commit has their bytes.
+          if (stat.isSymbolicLink()) {
+            behindLink?.add(name);
+            return true;
+          }
+          dirs.set(dir, stat.isDirectory() && !fs.lstatSync(path.join(dir, ".git"), { throwIfNoEntry: false }));
+        } catch {
+          dirs.set(dir, false);
+        }
+      }
+      if (!dirs.get(dir)) return false;
+    }
+    return true;
+  };
+}
 
 /** Whether a repository keeps its objects itself. Git would also follow a link, or a list of other places, to what was never given to this chat. */
 function selfContained(common) {
@@ -259,8 +290,8 @@ function comparison({ names, settings, branch, commit }, into) {
 
 export class Repository {
   /** `tmp()`: a folder of ours. `home`: above it no repository is looked for. */
-  constructor({ home = "", tmp, git = null, log = () => {} }) {
-    Object.assign(this, { home, tmp, git, log, asking: new Map() });
+  constructor({ home = "", tmp, git = null, log = () => {}, usable = () => true }) {
+    Object.assign(this, { home, tmp, git, log, usable, asking: new Map() });
   }
 
   get program() {
@@ -272,12 +303,26 @@ export class Repository {
   }
 
   /** The repositories of a folder: the one it lies in, or those directly in it. */
-  within(folder) {
-    if (gitOf(folder, this.home)) return [""];
+  candidates(folder) {
     try {
-      return fs.readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && fs.existsSync(path.join(folder, entry.name, ".git"))).map(({ name }) => name).sort().slice(0, MOST_REPOSITORIES);
+      if (gitOf(folder, this.home) || fs.lstatSync(path.join(folder, ".git"), { throwIfNoEntry: false })) return [""];
+      return fs.readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !keptBack(entry.name) && fs.existsSync(path.join(folder, entry.name, ".git"))).map(({ name }) => name).sort();
     } catch {
       return [];
+    }
+  }
+
+  within(folder) {
+    return this.candidates(folder).slice(0, MOST_REPOSITORIES);
+  }
+
+  allowed(folder, repository, candidates = this.candidates(folder)) {
+    if (!candidates.includes(repository)) return false;
+    const place = path.join(folder, repository);
+    try {
+      return !repository || (realFolder(place) === place && this.usable(folder, place) && gitOf(place, this.home)?.root === place);
+    } catch {
+      return false;
     }
   }
 
@@ -285,19 +330,25 @@ export class Repository {
    * How `folder` stands. `into(address, branch, source)` may name another branch than the
    * main one that this one goes into. Two that ask at once get the same answer.
    */
-  async state(folder, { into = () => "" } = {}) {
+  async state(folder, { into = () => "", repository = null } = {}) {
     if (!this.program) return { repositories: [], missing: "git" };
-    if (this.asking.has(folder)) return this.asking.get(folder);
+    const key = JSON.stringify([folder, repository]);
+    if (this.asking.has(key)) return this.asking.get(key);
     const work = (async () => {
+      const all = this.candidates(folder);
+      const selected = repository === null ? all.slice(0, MOST_REPOSITORIES) : all.filter((name) => name === repository);
       const repositories = [];
-      for (const name of this.within(folder)) {
-        const found = await this.one(path.join(folder, name), into).catch((error) => { this.log(`git: ${error.exit ?? error.code ?? error.name}`); return null; });
-        repositories.push({ folder: name, ...(found || { unreadable: true }) });
-      }
-      return { repositories };
+      for (const name of selected) repositories.push(await this.status(folder, name, into, all));
+      const scope = { kind: all[0] === "" ? "folder" : "children", total: all.length, choices: all.slice(MOST_REPOSITORIES, MOST_REPOSITORIES + MOST_CHOICES) };
+      return { repositories, scope };
     })();
-    this.asking.set(folder, work);
-    return work.finally(() => this.asking.delete(folder));
+    this.asking.set(key, work);
+    return work.finally(() => this.asking.delete(key));
+  }
+
+  async status(folder, name, into, candidates) {
+    const found = this.allowed(folder, name, candidates) && await this.one(path.join(folder, name), into).catch((error) => { this.log(`git: ${error.exit ?? error.code ?? error.name}`); return null; });
+    return { folder: name, ...(found || { unreadable: true }) };
   }
 
   /** Does `work(ask, repository)` with a repository of our own that looks at the person's. */
@@ -311,6 +362,7 @@ export class Repository {
       const env = { ...childEnv(), GIT_DIR: own, GIT_WORK_TREE: root, GIT_INDEX_FILE: path.join(own, "index"), GIT_OBJECT_DIRECTORY: path.join(names.common, "objects"), GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" };
       const settings = await this.settings(names.common, own);
       const { commit, branch } = names.head;
+      if (!commit && !branch) return null;
       for (const dir of ["refs", "objects", "info"]) fs.mkdirSync(path.join(own, dir));
       fs.writeFileSync(path.join(own, "HEAD"), commit ? `${commit}\n` : "ref: refs/heads/none\n");
       const plain = [...settings].filter(([key, value]) => PLAIN.has(key) && /^[\w-]{0,20}$/.test(value)).map(([key, value]) => { const at = key.indexOf("."); return `[${key.slice(0, at)}]\n\t${key.slice(at + 1)} = ${value}\n`; });
@@ -356,7 +408,7 @@ export class Repository {
     return this.inside(folder, async (ask, about) => {
       const { settings, branch, commit, prefix } = about;
       const { remote, main, other, pushed, from, basis } = await this.against(ask, about, into);
-      const files = new Map();
+      const files = new Map(), behindLink = new Set(), belongs = boundary(folder, behindLink);
       // Refreshes our copy of the index as well, so that the comparison after it reads no file twice.
       const status = parts(await ask("status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty", "--", "."));
       const named = (name) => (prefix ? (name.startsWith(`${prefix}/`) ? name.slice(prefix.length + 1) : "") : name);
@@ -364,18 +416,27 @@ export class Repository {
       for (const line of status) {
         const kind = line[0];
         const name = named(kind === "?" ? line.slice(2) : line.split(" ").slice(kind === "u" ? 10 : 8).join(" "));
-        if (name && !name.endsWith("/")) open.set(name, kind);
+        if (name && !name.endsWith("/") && belongs(name)) open.set(name, kind);
       }
       // Status (without rename detection) covers every tracked difference against HEAD.
       // An untracked path never appears in git diff; it is counted separately below.
       const unchanged = from === commit && status.every((line) => line.startsWith("? "));
       const said = unchanged ? [] : parts(await ask("diff", ...DIFF, "--raw", "--numstat", "--abbrev=4", "-M", "-z", "--relative", from, "--"));
+      const separate = new Map();
       for (let at = 0; at < said.length; at += 1) {
         const raw = /^:\d+ \d+ [0-9a-f.]+ [0-9a-f.]+ ([A-Z])/.exec(said[at]);
         if (raw) {
           const moved = "RC".includes(raw[1]);
           const [first, second] = [said[at + 1], moved ? said[at + 2] : ""];
           at += moved ? 2 : 1;
+          const source = belongs(first);
+          if (moved && source !== belongs(second)) {
+            // Keep the side in this project, with its entire line count instead of a rename delta.
+            if (!source) separate.set(second, "added");
+            else if (raw[1] === "R") separate.set(first, "deleted");
+            continue;
+          }
+          if (!source) continue;
           files.set(second || first, { kind: raw[1] === "A" || raw[1] === "C" ? "added" : raw[1] === "D" ? "deleted" : "changed", added: 0, removed: 0, ...(raw[1] === "R" ? { from: first } : {}) });
           continue;
         }
@@ -384,6 +445,14 @@ export class Repository {
         const file = files.get(name || said[at + 2]);
         if (!name) at += 2;
         if (file && added !== "-") Object.assign(file, { added: Number(added), removed: Number(removed), lines: true });
+      }
+      if (separate.size) {
+        const counts = parts(await ask("diff", ...DIFF, "--numstat", "--no-renames", "-z", "--relative", from, "--"));
+        for (const line of counts) {
+          const [, added, removed, name] = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(line);
+          const kind = separate.get(name);
+          if (kind) files.set(name, { kind, added: Number(added) || 0, removed: Number(removed) || 0, lines: added !== "-" });
+        }
       }
       let counted = 0;
       for (const [name, kind] of open) {
@@ -400,7 +469,7 @@ export class Repository {
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
       const shown = order.slice(0, MOST_FILES).map(([name, file]) => {
-        const mark = fileMark(folder, name);
+        const mark = behindLink.has(name) ? undefined : fileMark(folder, name);
         if (!mark && open.get(name) === "?") Object.assign(file, { missing: true, added: 0 });
         const lines = Boolean(file.lines && !file.missing && (file.added || file.removed) && ![name, file.from || ""].some(keptBack));
         // A checkout can preserve file size and timestamps across different commits.
@@ -418,8 +487,11 @@ export class Repository {
 
   /** The changed lines of `files` (as `state` gives them) with a few around them, as `Map(path -> text)`: all of them in one question. One Git does not know yet, or that is no text, is missing. */
   async changed(folder, repository, files, { into = () => "" } = {}) {
+    if (!files.length || !this.allowed(folder, repository)) return new Map();
+    const place = path.join(folder, repository), belongs = boundary(place);
+    files = files.filter(({ path: name, from }) => belongs(name) && (!from || belongs(from)));
     if (!files.length) return new Map();
-    return this.inside(path.join(folder, repository), async (ask, about) => {
+    return this.inside(place, async (ask, about) => {
       const { from } = await this.against(ask, about, into);
       return patched(await ask("diff", ...DIFF, "-p", "-U3", "-M", "-z", "--src-prefix=a/", "--dst-prefix=b/", "--relative", from, "--", ...files.flatMap((one) => [one.from, one.path]).filter(Boolean).map((name) => `:(literal)${name}`)));
     });
@@ -427,14 +499,14 @@ export class Repository {
 
   /** The checkout can change while a repair waits for a slot. Read HEAD synchronously at dispatch. */
   atHead(folder, repository, branch, commit) {
-    const found = this.within(folder).includes(repository) && gitOf(path.join(folder, repository), this.home);
+    const found = this.allowed(folder, repository) && gitOf(path.join(folder, repository), this.home);
     const head = found && new Names(found).head;
     return head?.branch === branch && head.commit === commit;
   }
 
   /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch, commit }` or null. With a fork, that is asked for where the fork is from. */
   async origin(folder, repository = "") {
-    const found = this.program && this.within(folder).includes(repository) ? gitOf(path.join(folder, repository), this.home) : null;
+    const found = this.program && this.allowed(folder, repository) ? gitOf(path.join(folder, repository), this.home) : null;
     if (!found) return null;
     const names = new Names(found);
     const settings = await this.settings(names.common, this.tmp()).catch(() => new Map());
@@ -540,19 +612,22 @@ export class Repository {
 
   /** The lines of one of these files, or null where there are none to show. */
   async lines(folder, { repository = "", path: name, from = "", seen: expected }, { into = () => "" } = {}) {
-    if (!this.program || !this.within(folder).includes(repository) || [name, from].some((one) => keptBack(one) || one.split("/").includes(".."))) return null;
-    const place = path.join(folder, repository);
+    if (!this.program || !this.allowed(folder, repository)) return null;
+    const place = path.join(folder, repository), behindLink = new Set(), belongs = boundary(place, behindLink);
+    if ([name, from].some((one) => keptBack(one)) || !belongs(name) || (from && !belongs(from))) return null;
     return this.inside(place, async (ask, about) => {
       const { from: base, basis } = await this.against(ask, about, into);
       const was = await ask("cat-file", "blob", `${base}:./${from || name}`).catch(() => "");
-      const now = readPlain(place, name.split("/").join(path.sep), FILE_BYTES);
+      const deleted = behindLink.has(name);
+      if (deleted && (from || !was)) return null;
+      const now = deleted ? null : readPlain(place, name.split("/").join(path.sep), FILE_BYTES);
       if (now === null && !was) return { missing: true };
       if (expected && expected !== stamp(basis, base, now?.mark)) return null;
       const text = now?.bytes ? textOf(now.bytes) : now === null ? "" : null;
       if (text === null || was.includes("\0") || was.length > FILE_BYTES) return null;
       const plain = was && !was.includes("\r\n") ? text.replaceAll("\r\n", "\n") : text;
       const current = plain !== text && await this.stores(ask, name, plain) ? plain : text;
-      if (expected && fileMark(place, name) !== now?.mark) return null;
+      if (expected && !deleted && fileMark(place, name) !== now?.mark) return null;
       const names = new Names(about.names);
       if (comparison({ ...about, names, ...names.head }, into).basis !== basis) return null;
       return difference(was, current);
