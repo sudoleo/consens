@@ -27,6 +27,7 @@ import { Looks } from "./looks.mjs";
 import { Simulators } from "./simulator.mjs";
 import { SimulatorTools } from "./simulator_tool.mjs";
 import { Lookup } from "./lookup.mjs";
+import { ConsensChats } from "./consens_chats.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
 import { Naming } from "./naming.mjs";
@@ -195,7 +196,8 @@ export class App {
     });
     // One for the page and the AI: it learns from the store what changed, which tells only one.
     const search = new Search({ store: this.store });
-    const chats = new ChatTools(this.runs, this.letters, search);
+    this.consensChats = new ConsensChats(device);
+    const chats = new ChatTools(this.runs, this.letters, search, this.consensChats);
     this.runs.toolbox.parts.push(chats);
     this.coordination = this.runs.coordination = new Coordination({
       runs: this.runs, access: this.access, providers: this.providers, letters: this.letters, log, go: (chat, body, right) => this.api.asLater(chat, body, right), tell: (turn, position, most) => chats.told(turn, position, most),
@@ -289,7 +291,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, browser, beside }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_cloud: cloud, news, planned_news: planned, browser, beside }) {
     if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
@@ -301,6 +303,7 @@ export class App {
     this.pictures.able = pictures === true;
     this.cloud.able = cloud === true;
     this.memory.able = memory === true;
+    this.consensChats.able = chats === true;
     this.looks.beside = browser === true;
     /** Whether consens puts a chat beside the one that began it. */
     this.besides = beside === true;

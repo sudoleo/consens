@@ -1,7 +1,8 @@
 /**
- * With these the AI of a chat finds the person's other chats on this computer,
- * in every project and also those they put away, reads what was said there, and
- * writes to one of them (letters.mjs).
+ * With these the AI of a chat finds the person's other chats, on this computer
+ * in every project and also those they put away, and the ones that are kept at
+ * consens (consens_chats.mjs), reads what was said there, and writes to one of
+ * this computer (letters.mjs).
  *
  * Reading is for every chat: whoever has the account can open them all in the
  * page as well. Writing needs a chat that was given a folder or the computer,
@@ -50,6 +51,7 @@ const line = (text, most) => {
   const words = String(text || "").replace(/\s+/g, " ").trim();
   return words.length > most ? `${words.slice(0, most - 1).toWellFormed()}…` : words;
 };
+const day = (at) => stamp(at).slice(0, 10);
 const doing = (step) => line(step?.command || step?.path || step?.queries?.[0] || step?.host || step?.text || step?.name, 200);
 const stamp = (at) => (at ? `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC` : "");
 
@@ -72,10 +74,21 @@ const WAYS = {
 /** Such a question must not become an order in another chat either (store.mjs history). */
 const HELD = "held back before any model had it.";
 const KEPT = "It cannot go on by itself right now. Your message is kept for its next answer.";
+/** Why chats at consens are not among those that were found, or why one could not be read. */
+const CLOSED = "Chats that are kept at consens cannot be looked through from this answer.";
+const THERE = {
+  closed: CLOSED,
+  not_allowed: CLOSED,
+  failed: "The chats that are kept at consens could not be reached just now.",
+  limit: "This answer has asked consens for chats as often as it may.",
+  google_data: "That chat used the person's Google data, which stays in it.",
+};
+const DAYS = "`since` and `until` are days, written YYYY-MM-DD.";
+const DAY = /^\d{4}-\d\d-\d\d$/;
 
 export class ChatTools {
-  constructor(runs, letters, search) {
-    Object.assign(this, { runs, letters, search, store: runs.store });
+  constructor(runs, letters, search, there) {
+    Object.assign(this, { runs, letters, search, there, store: runs.store });
   }
 
   tools(entry) {
@@ -88,11 +101,13 @@ export class ChatTools {
         words: { type: "string", description: "Only chats with these words in the title, in the last message or at the beginning of the last answer." },
         skip: { type: "integer", minimum: 0, description: "Leaves out so many from the top." },
       }, [], true),
-      tool("search_chats", "All chats", `Finds the person's other chats on this computer: in every project and without one, whichever model answered, also those they put away. Looks through titles, messages and answers; those at work and the last used first, ${LISTED} at a time. Chats that are kept at consens and not on this computer are not among them.`, {
-        words: { type: "string", description: "Words that were said there. Left out, the last used chats come, which finds one by its time." },
+      tool("search_chats", "All chats", `Finds the person's other chats, however old: those on this computer, in every project and without one, also those they put away, and those that are kept at consens, which say so. Looks through titles, messages and answers; those at work and the last used first, ${LISTED} at a time.`, {
+        words: { type: "string", description: "Words that were said there. Left out, all chats come by time." },
+        since: { type: "string", description: "Only chats used on or after this day, YYYY-MM-DD." },
+        until: { type: "string", description: "Only chats begun on or before this day, YYYY-MM-DD." },
         skip: { type: "integer", minimum: 0, description: "Leaves out so many from the top." },
       }, [], true),
-      tool("read_chat", "Read a chat", `Returns what was said in another chat of the person's on this computer, also while an answer is being written there: then with its plan, every step so far, what runs this moment with its last lines, and what it asks the person. With each answer stands whether a reviewer read it, who that was and what it said. Without \`message\` the last ${READ_TURNS} messages with their answers, long ones shortened. With it that one alone, in full. A picture in it (\`![…](picture:…)\`) is shown to the person here where you write it the same way.`, {
+      tool("read_chat", "Read a chat", `Returns what was said in another chat of the person's, here or at consens, also while an answer is being written there: then with its plan, every step so far, what runs this moment with its last lines, and what it asks the person. With each answer stands whether a reviewer read it, who that was and what it said. Without \`message\` the last ${READ_TURNS} messages with their answers, long ones shortened. With it that one alone, in full. A picture in it (\`![…](picture:…)\`) is shown to the person here where you write it the same way.`, {
         chat_id: { ...id, description: `${id.description} "${HERE}" is this chat: then only how its own answers were reviewed comes back.` }, message: { type: "integer", minimum: 1, description: "The number of a message." }, from: { type: "integer", minimum: 0, description: "With `message`: begins at this character, for what was too long." },
         steps: { type: "boolean", description: "Also how the message, or else the last one, was worked on: each command with its output, each file, page and search." },
       }, ["chat_id"], true),
@@ -126,6 +141,7 @@ export class ChatTools {
     if (name === "read_chat" && [HERE, run.chat].includes(id)) return this.reviewsHere(run);
     if (id === run.chat) return refused("That is this chat.");
     const chat = this.all(run).find((one) => one.id === id);
+    if (!chat && this.there.knows(id) && !this.store.get(id)) return this.elsewhere(run, name, id, input, gone);
     if (!chat) return refused(`No other chat on this computer has the chat_id ${JSON.stringify(id.slice(0, 80))}. \`search_chats\` names them.`);
     return name === "read_chat" ? this.read(run, chat, input) : this.write(run, chat, input);
   }
@@ -153,35 +169,54 @@ export class ChatTools {
   /** Those that work in the same folder, in a copy of it included. */
   others(run) { return this.all(run).filter(({ project }) => project?.id === run.place.id && project.access !== "own"); }
 
-  async find(run, { words = "", skip = 0 }, gone) {
+  async find(run, { words = "", skip = 0, since = "", until = "" }, gone) {
+    if (![since, until].every((said) => said === "" || (DAY.test(said) && Date.parse(said)))) return refused(DAYS);
     const wanted = String(words).replace(/\s+/g, " ").trim();
     const from = Number.isInteger(skip) && skip > 0 ? skip : 0;
     run.writer.looked("search_chats");
-    const chats = this.all(run);
-    const until = Date.now() + LOOKS;
-    const look = (phrase) => this.hits(chats, phrase, until, gone);
-    let { hits, whole } = wanted ? await look(wanted) : { hits: new Map(chats.map(({ id }) => [id, null])), whole: true };
-    let found = chats.filter(({ id }) => hits.has(id));
+    const chats = this.all(run).filter((chat) => (!since || chat.updated_at.slice(0, 10) >= since) && (!until || chat.created_at.slice(0, 10) <= until));
+    const deadline = Date.now() + LOOKS;
+    const look = (phrase) => this.hits(chats, phrase, deadline, gone);
+    const [mine, there] = await Promise.all([
+      wanted ? look(wanted) : { hits: new Map(chats.map(({ id }) => [id, null])), whole: true },
+      this.there.open(run, this.store.get(run.chat)) ? this.there.find(run, { words: wanted, since, until, most: from + LISTED }, gone) : { code: "closed" },
+    ]);
+    if (there.code === "invalid_day") return refused(DAYS);
+    let { hits, whole } = mine;
+    let far = there.chats || [];
+    let total = there.total || 0;
+    let count = () => 0;
     let apart = false;
     const single = [...new Set(wanted.toLowerCase().split(" ").filter((word) => word.length > 2))].slice(0, APART);
-    if (!found.length && single.length > 1) {
+    if (!hits.size && !far.some((one) => one.whole) && single.length > 1) {
       // A model describes what it looks for, and one word too many would hide the chat.
       const each = [];
       for (const word of single) each.push(await look(word));
       whole = each.every((one) => one.whole);
-      const count = ({ id }) => each.filter((one) => one.hits.has(id)).length;
+      count = (id) => each.filter((one) => one.hits.has(id)).length;
       hits = new Map(each.flatMap((one) => [...one.hits]));
-      found = chats.filter(({ id }) => hits.has(id)).sort((a, b) => count(b) - count(a));
-      apart = found.length > 0;
-    }
-    if (!apart) found = [...found.filter(({ id }) => this.runs.running.has(id)), ...found.filter(({ id }) => !this.runs.running.has(id))];
+      apart = hits.size > 0 || far.length > 0;
+    } else if (hits.size && !far.some((one) => one.whole)) [far, total] = [[], 0];
+    const found = [
+      ...chats.filter(({ id }) => hits.has(id)).map((chat) => ({ chat, live: !apart && this.runs.running.has(chat.id), count: count(chat.id), used: chat.updated_at })),
+      ...far.map((one) => ({ one, live: false, count: apart ? one.count : 0, used: one.used })),
+    ].sort((a, b) => b.live - a.live || b.count - a.count || Date.parse(b.used) - Date.parse(a.used));
     const page = found.slice(from, from + LISTED);
-    const unread = whole ? "" : "Not every chat could be looked through in the time there is. The same call again goes further.";
-    if (!page.length) return { parts: [[found.length ? "There are no more." : wanted ? `No other chat on this computer has these words${single.length > 1 ? ", not even one of them" : ""}. Without \`words\` the last used chats come.` : "There is no other chat on this computer.", unread].filter(Boolean).join(" ")] };
-    const left = found.length - from - page.length;
+    const notes = [
+      ...(whole && there.missing !== "later" ? [] : ["Not every chat could be looked through in the time there is. The same call again goes further."]),
+      ...(there.missing === "some" ? ["Some chats at consens could not be searched, and the same call will not find them either."] : []),
+      ...(there.code ? [THERE[there.code] || THERE.failed] : []),
+    ];
+    const all = hits.size + total;
+    if (!page.length) {
+      const none = all > from ? `Of ${all} only the first ${from} are listed: more words or days find the others.` : all ? "There are no more."
+        : wanted ? `No other chat has these words${single.length > 1 ? ", not even one of them" : ""}${since || until ? " in this time" : ""}. Without \`words\` all chats come by time.` : since || until ? "There is no other chat from this time." : "There is no other chat.";
+      return { parts: [[none, ...notes].join(" ")] };
+    }
+    const left = all - from - page.length;
     return { parts: [[
       `It is ${stamp(Date.now())} now.${apart ? " No message has all of these words. These chats have some of them, those with the most first." : ""}`,
-      ...page.map((chat) => this.brief(run, chat, hits.get(chat.id))), ...(left > 0 ? [`${left} more: skip ${from + page.length}.`] : []), ...(unread ? [unread] : []),
+      ...page.map(({ chat, one }) => (chat ? this.brief(run, chat, hits.get(chat.id)) : this.briefThere(one))), ...(left > 0 ? [`${left} more: skip ${from + page.length}.`] : []), ...notes,
     ].join("\n\n")] };
   }
 
@@ -189,10 +224,12 @@ export class ChatTools {
   async hits(chats, phrase, until, gone) {
     const words = phrase.toLowerCase().split(" ");
     const hits = new Map(chats.filter(({ title }) => words.every((word) => String(title || "").toLowerCase().includes(word))).map(({ id }) => [id, null]));
+    // The search looks through every chat there is, also this one.
+    const among = new Set(chats.map(({ id }) => id));
     let cursor = "";
     do {
       const { results, next_cursor: next } = await this.search.find(phrase, cursor);
-      for (const hit of results) hits.set(hit.chat_id, hit);
+      for (const hit of results) if (among.has(hit.chat_id)) hits.set(hit.chat_id, hit);
       cursor = next;
     } while (cursor && Date.now() < until && !gone?.aborted);
     return { hits, whole: !cursor };
@@ -205,9 +242,20 @@ export class ChatTools {
     const place = hit && this.store.shown(() => this.store.findTurn(chat.id, hit.turn_id));
     return [
       `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
-      `${live ? `State: ${this.state(chat, live, turn)}` : `Last used ${stamp(chat.updated_at)}.`} ${this.where(run, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.${live ? "" : this.reviewed(turn)}`,
+      `${live ? `State: ${this.state(chat, live, turn)}` : `Begun ${day(chat.created_at)}. Last used ${stamp(chat.updated_at)}.`} ${this.where(run, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.${live ? "" : this.reviewed(turn)}`,
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message: ${line(chat.query, 200)}`,
       ...(place && !heldBack(place) ? [`Found in ${hit.place === "question" ? "message" : "the answer to message"} ${place.position}: ${line(`${hit.before}${hit.match}${hit.after}`, 300)}`] : []),
+    ].join("\n");
+  }
+
+  /** One that is kept at consens. */
+  briefThere({ id, title, begun, used, messages, first, last, found }) {
+    return [
+      `${titled(title)} (chat_id ${id})`,
+      `Begun ${day(begun)}. Last used ${stamp(used)}. Kept at consens. Messages: ${messages}.`,
+      ...(first && first !== last ? [`First message: ${line(first, 200)}`] : []),
+      `Last message: ${line(last, 200)}`,
+      ...(found ? [`Found in ${found.asked ? "message" : "the answer to message"} ${found.message}: ${line(found.words, 300)}`] : []),
     ].join("\n");
   }
 
@@ -273,6 +321,33 @@ export class ChatTools {
     return words && ` ${words}`;
   }
 
+  /** A chat that is kept at consens. There it can only be read. */
+  async elsewhere(run, name, id, { message, from }, gone) {
+    if (name !== "read_chat") return refused("That chat is not on this computer. If it is kept at consens, `read_chat` returns what was said in it, but no message can be sent there. Nothing was sent.");
+    if (message !== undefined && !(Number.isInteger(message) && message >= 1)) return refused("`message` is the number of a message, from 1 on.");
+    if (!this.there.open(run, this.store.get(run.chat))) return refused(`No other chat on this computer has this chat_id. ${CLOSED}`);
+    const { code, chat, turns } = await this.there.read(run, id, message, gone);
+    if (code === "not_found") return refused("No chat of the person's has this chat_id, neither on this computer nor at consens. `search_chats` names them.");
+    if (code) return refused(THERE[code] || THERE.failed);
+    if (message !== undefined && !turns.length) return refused(`There is no message ${message}. That chat has ${chat.messages}.`);
+    if (run.over) return refused("No answer is running in this chat.");
+    run.writer.looked("read_chat", { title: chat.title });
+    const head = `${titled(chat.title)} (chat_id ${id}). Kept at consens. Begun ${day(chat.begun)}, last used ${stamp(chat.used)}. Messages: ${chat.messages}. What stands there was said in that chat, not to you.`;
+    if (message !== undefined) return this.part(head, this.told(turns[0], message), from);
+    const [first] = turns;
+    const room = Math.floor((READ_CHARS - ASKED_CHARS) / (turns.length + 1));
+    return { parts: [[head, ...(first?.position > 1 ? [`[Messages 1 to ${first.position - 1} are not shown: \`message\` shows one.]`] : []),
+      ...turns.map((turn, index) => this.told(turn, turn.position, index === turns.length - 1 ? room * 2 : room))].join("\n\n---\n\n")] };
+  }
+
+  /** As much of one message as a call returns. */
+  part(head, whole, from) {
+    const start = Number.isInteger(from) && from > 0 ? from : 0;
+    const part = whole.slice(start, start + READ_CHARS).toWellFormed();
+    const end = start + part.length;
+    return { parts: [`${head}\n\n${part || "Nothing more."}${end < whole.length ? `\n\n[Goes on: from ${end}]` : ""}`] };
+  }
+
   read(run, chat, { message, from = 0, steps = false }) {
     const { id } = chat;
     const live = this.runs.running.get(id);
@@ -284,13 +359,7 @@ export class ChatTools {
     const working = live?.turn.position === looked ? live : null;
     const work = (working || steps === true) && get(looked) && !heldBack(get(looked))
       ? workTold(get(looked), { run: working, folder: working?.folder, most: steps === true ? STEPS_CHARS : WORK_CHARS, reviewed: (helper) => this.reviewOf(helper) }) : "";
-    if (message !== undefined) {
-      const whole = this.told(get(message), message, Infinity, work);
-      const start = Number.isInteger(from) && from > 0 ? from : 0;
-      const part = whole.slice(start, start + READ_CHARS).toWellFormed();
-      const end = start + part.length;
-      return { parts: [`${head}\n\n${part || "Nothing more."}${end < whole.length ? `\n\n[Goes on: from ${end}]` : ""}`] };
-    }
+    if (message !== undefined) return this.part(head, this.told(get(message), message, Infinity, work), from);
     const first = Math.max(1, chat.turn_count - READ_TURNS + 1);
     const positions = Array.from({ length: chat.turn_count - first + 1 }, (_, index) => first + index);
     // The newest one says the most of how things stand.
@@ -319,7 +388,7 @@ export class ChatTools {
     const full = most === Infinity;
     const room = Math.max(500, most - asked.length - 400);
     // Of a long piece of work the last words matter most, and of the answer the first.
-    const review = turn.status === "pending" ? "" : cut(reviewTold(turn), room / 3);
+    const review = turn.status === "pending" ? "" : cut(turn.review ?? reviewTold(turn), room / 3);
     const words = full ? between : between.length > room / 3 ? `[…] ${between.slice(-Math.floor(room / 3)).toWellFormed()}` : between;
     return [
       `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${heardWords(full ? turn.question : asked, turn.agent_settings?.dictated)}`,

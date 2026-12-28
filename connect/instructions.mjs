@@ -88,7 +88,7 @@ const FORGETS = {
 
 /** With these a chat finds out who the others are (chats_tool.mjs). */
 const CHATS = {
-  search_chats: " `search_chats` finds the person's other chats on this computer, in every project and also those they put away, and `read_chat` returns what was said in one: what they speak of from before may stand there. It also says whether a reviewer read an answer and what came of it, with the chat_id \"this\" for the answers of this chat.",
+  search_chats: " `search_chats` finds the person's other chats, on this computer and at consens, however old, and `read_chat` returns what was said in one: what they speak of from before may stand there. It also says whether a reviewer read an answer and what came of it, with the chat_id \"this\" for the answers of this chat.",
   list_chats: " `list_chats` names those that work on this project now and says what each does.",
   message_chat: " `message_chat` writes to the agent in another chat.",
   start_chat: " `start_chat` begins a new one with a task.",

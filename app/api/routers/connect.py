@@ -42,6 +42,7 @@ from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAcc
 from app.services.connect_devices import (
     DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
+from app.services.connect_chats import connect_chats
 from app.services.connect_cloud import CLOUD_MODEL, available as cloud_available, connect_cloud
 from app.services.connect_helpers import KINDS as HELPER_KINDS, connect_helpers, known_models
 from app.services.connect_images import connect_images
@@ -66,6 +67,7 @@ def _gone(uid: str, device_id: str) -> None:
     connect_cloud.drop(uid, device_id)
     connect_images.drop(uid, device_id)
     connect_memory.drop(uid, device_id)
+    connect_chats.drop(uid, device_id)
     connect_views.drop(uid, device_id)
 
 
@@ -275,6 +277,7 @@ def list_computers(request: Request):
                    **({"consens_images": True} if line is not None and line.images and image_generation.enabled() else {}),
                    **({"consens_cloud": True} if line is not None and line.cloud and cloud else {}),
                    **({"consens_memory": True} if line is not None and line.memory else {}),
+                   **({"consens_chats": True} if line is not None and line.consens_chats else {}),
                    **({"files": True} if line is not None and line.files else {}),
                    **({"undo": line.undo} if line is not None and line.undo else {}),
                    **({"copies": line.copies} if line is not None and line.copies else {}),
@@ -684,6 +687,7 @@ async def computer_line(websocket: WebSocket):
     line.images = hello.get("consens_images") is True
     line.cloud = hello.get("consens_cloud") is True
     line.memory = hello.get("consens_memory") is True
+    line.consens_chats = hello.get("consens_chats") is True
     line.files = hello.get("files") is True
     line.projects = connect_state.projects_of(hello.get("projects"))
     line.undo = connect_state.undo_of(hello.get("undo"))
@@ -786,7 +790,7 @@ async def _cloud_of(line: Line) -> bool:
 
 async def _welcome(line: Line, providers, cloud: bool) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
-                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "browser": True, "beside": True,
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "consens_chats": True, "browser": True, "beside": True,
                      **({"consens_images": True} if image_generation.enabled() else {}),
                      **({"consens_cloud": True} if cloud else {}),
                      "checks": connect_access.automatic_checks(providers),
@@ -919,7 +923,7 @@ async def _listen(line: Line) -> None:
                 await line.end("protocol")
                 return
             if kind == "helper_over":
-                for service in (connect_images, connect_memory):
+                for service in (connect_images, connect_memory, connect_chats):
                     service.withdraw(line.device.uid, line.device.device_id, message["run"], over=True)
                 if message.get("confirm") is True:
                     closing.add(message["run"])
@@ -1181,6 +1185,19 @@ def _allow_memory(uid: str, device_id: str, payload: dict) -> str | None:
     return run if connect_memory.allow(uid, device_id, run) else None
 
 
+def _allow_chats(uid: str, device_id: str, payload: dict) -> str | None:
+    """Lets the agent on the computer look through the user's chats at consens
+    for this one answer (services/connect_chats.py), whatever it may do there:
+    they are read like a web page. The page says that it is no temporary chat
+    and no side question; several models that answer beside each other have no
+    such tool. Never a reason to refuse the message. Returns as
+    ``_allow_helpers``."""
+    run = payload.get("client_request_id")
+    if payload.get("models") or not isinstance(run, str) or not connect_paths.REQUEST.fullmatch(run):
+        return None
+    return run if connect_chats.allow(uid, device_id, run) else None
+
+
 def _allow_cloud(uid: str, device_id: str, run, *, asked: bool) -> str | None:
     """Lets the agent on the computer give orders for the user's cloud
     computer during this one answer (services/connect_cloud.py). ``asked``:
@@ -1212,6 +1229,8 @@ def _allow(line, uid: str, device_id: str, payload: dict) -> list:
             raise
     if payload.get("consens_memory") is True and line.memory:
         allowed.append((connect_memory, _allow_memory(uid, device_id, payload)))
+    if payload.get("consens_chats") is True and line.consens_chats:
+        allowed.append((connect_chats, _allow_chats(uid, device_id, payload)))
     if payload.get("consens_cloud") in ("named", True) and line.cloud:
         try:
             allowed.append((connect_cloud, _allow_cloud(uid, device_id, payload.get("client_request_id"),
@@ -1290,7 +1309,7 @@ async def pass_through(request: Request, device_id: str, path: str):
         if reason:
             return refuse(reason)
         # One that only asks for an answer it lost allows no new work.
-        if any(payload.get(name) for name in ("consens_models", "consens_images", "consens_memory", "consens_cloud")) and not payload.get("recover_only") and (
+        if any(payload.get(name) for name in ("consens_models", "consens_images", "consens_memory", "consens_chats", "consens_cloud")) and not payload.get("recover_only") and (
                 route.pattern == "agent" and line is not None):
             allowed = await run_sync(_allow, line, uid, device_id, payload)
     elif route.pattern == HOLD and line is not None and line.cloud:
