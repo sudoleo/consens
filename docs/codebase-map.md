@@ -14911,6 +14911,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
   Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend, bei unveränderten versionierten Dateien gegenüber dem Vergleichscommit genügt der Status), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
+  Bei `--numstat -z` enden nur die beiden Zähler am Tabulator. `patched` liest auch
+  die von Git maskierten Pfade der Patch-Kopfzeilen. `project-changes.js` verwendet
+  `App.changedFiles.displayName` nur für die Beschriftung. Die Zeilenabfrage behält den Originalpfad.
   Bei mehreren offenen Pull Requests wählt der Nutzer per signierter Nummer.
   `pull_choices.json` merkt sich je Repository, Quellfork, Branch und Anmeldung
   die letzte offene Nummer. Ein aktiver Reparaturauftrag bindet die Auswahl.

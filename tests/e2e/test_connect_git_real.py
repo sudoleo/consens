@@ -269,6 +269,26 @@ def test_failed_checks_go_to_the_ai_by_themselves_once_switched_on(browser, serv
     page.context.close()
 
 
+def test_git_preview_uses_the_original_name_with_a_tab(browser, served, shop):
+    base, _computer, _github = served
+    tab = shop / "preis\tneu.txt"
+    (shop / "preis").write_text("another file\n", encoding="utf-8")
+    tab.write_text("before\n", encoding="utf-8")
+    git(shop, "add", ".")
+    git(shop, "commit", "-qm", "Preise")
+    git(shop, "update-ref", "refs/remotes/origin/main", "HEAD")
+    tab.write_text("after\n", encoding="utf-8")
+    page = begin(browser, base, DESKTOP, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    panel = level(page)
+    panel.locator(".agent-changes-file", has_text=r"preis\tneu.txt").click()
+    expect(panel.locator(".file-diff")).to_contain_text("before")
+    expect(panel.locator(".file-diff")).to_contain_text("after")
+    assert page.failures == []
+    page.context.close()
+
+
 def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, shop):
     base, _computer, github = served
     git(shop, "commit", "--allow-empty", "-qm", "Ein erster Schritt")

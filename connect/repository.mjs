@@ -195,16 +195,25 @@ class Names {
   }
 }
 
+// Even with -z, Git quotes control characters in patch headers. With
+// core.quotePath=false non-ASCII letters are already present as UTF-8.
+function patchPath(value) {
+  const escapes = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", "\\": "\\", '"': '"' };
+  const name = value.startsWith('"') && value.endsWith('"')
+    ? value.slice(1, -1).replace(/\\([abtnvfr"\\]|[0-7]{3})/g, (_, key) => escapes[key] ?? String.fromCharCode(parseInt(key, 8))) : value;
+  return name.slice(2);
+}
+
 /** Git's own text of several changed files, taken apart: `@@ line 12` and then the lines, for a line's number is counted from there (worklog.mjs `lineOf`). */
 export function patched(text) {
   const found = new Map(), lines = text.split("\n");
   let name = "", old = "";
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at];
-    const [, was, now] = /^(?:--- (.+?)|\+\+\+ (.+?))\t?\r?$/.exec(line) || [];
+    const [, was, now] = /^(?:--- (.+?)|\+\+\+ (.+?))\t?\r?$/s.exec(line) || [];
     if (line.startsWith("diff --git ")) name = old = "";
-    else if (was) old = was === "/dev/null" ? "" : was.slice(2);
-    else if (now) name = now === "/dev/null" ? old : now.slice(2);
+    else if (was) old = was === "/dev/null" ? "" : patchPath(was);
+    else if (now) name = now === "/dev/null" ? old : patchPath(now);
     const [, before, start, after] = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line) || [];
     if (!start || !name) continue;
     let gone = Number(before ?? 1), here = Number(after ?? 1);
@@ -359,7 +368,8 @@ export class Repository {
           files.set(second || first, { kind: raw[1] === "A" || raw[1] === "C" ? "added" : raw[1] === "D" ? "deleted" : "changed", added: 0, removed: 0, ...(raw[1] === "R" ? { from: first } : {}) });
           continue;
         }
-        const [added, removed, name] = said[at].split("\t");
+        // Only the two counts are tab-delimited. An empty path introduces a rename pair.
+        const [, added, removed, name] = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(said[at]);
         const file = files.get(name || said[at + 2]);
         if (!name) at += 2;
         if (file && added !== "-") Object.assign(file, { added: Number(added), removed: Number(removed), lines: true });

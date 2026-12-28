@@ -21,7 +21,7 @@ const WHOLE = { status: "succeeded", request: "r1", chat: "1".repeat(32), by: "A
 
 function boot({ stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path], checker = "", author = "claude", blocked = {}, depths = ["work"] } = {}) {
   const state = { stand, pull, asked: [], said: [], body: null, git: able, allowed, tell: null, live: { known: true, done: false }, refuse: null };
-  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/line-selection.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-fix.js", "static/js/connect-git.js"], {
+  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/changed-files-gate.js", "static/js/line-selection.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-fix.js", "static/js/connect-git.js"], {
     body: '<div id="panel"></div>',
     before(win) {
       win.open = vi.fn();

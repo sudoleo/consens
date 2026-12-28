@@ -7182,15 +7182,20 @@ var Names = class {
     return null;
   }
 };
+function patchPath(value) {
+  const escapes = { a: "\x07", b: "\b", t: "	", n: "\n", v: "\v", f: "\f", r: "\r", "\\": "\\", '"': '"' };
+  const name = value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1).replace(/\\([abtnvfr"\\]|[0-7]{3})/g, (_, key) => escapes[key] ?? String.fromCharCode(parseInt(key, 8))) : value;
+  return name.slice(2);
+}
 function patched(text5) {
   const found = /* @__PURE__ */ new Map(), lines2 = text5.split("\n");
   let name = "", old = "";
   for (let at2 = 0; at2 < lines2.length; at2 += 1) {
     const line7 = lines2[at2];
-    const [, was, now2] = /^(?:--- (.+?)|\+\+\+ (.+?))\t?\r?$/.exec(line7) || [];
+    const [, was, now2] = /^(?:--- (.+?)|\+\+\+ (.+?))\t?\r?$/s.exec(line7) || [];
     if (line7.startsWith("diff --git ")) name = old = "";
-    else if (was) old = was === "/dev/null" ? "" : was.slice(2);
-    else if (now2) name = now2 === "/dev/null" ? old : now2.slice(2);
+    else if (was) old = was === "/dev/null" ? "" : patchPath(was);
+    else if (now2) name = now2 === "/dev/null" ? old : patchPath(now2);
     const [, before, start2, after] = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line7) || [];
     if (!start2 || !name) continue;
     let gone2 = Number(before ?? 1), here = Number(after ?? 1);
@@ -7344,7 +7349,7 @@ ${plain7.join("")}`);
           files.set(second || first, { kind: raw[1] === "A" || raw[1] === "C" ? "added" : raw[1] === "D" ? "deleted" : "changed", added: 0, removed: 0, ...raw[1] === "R" ? { from: first } : {} });
           continue;
         }
-        const [added, removed, name] = said5[at2].split("	");
+        const [, added, removed, name] = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(said5[at2]);
         const file = files.get(name || said5[at2 + 2]);
         if (!name) at2 += 2;
         if (file && added !== "-") Object.assign(file, { added: Number(added), removed: Number(removed), lines: true });
@@ -9760,7 +9765,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.17";
+var VERSION2 = "1.14.18";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
