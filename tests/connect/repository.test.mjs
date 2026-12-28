@@ -535,3 +535,41 @@ test("on the main commit, status alone settles a clean tree and untracked files"
   assert.equal((await first(repository, shop)).ahead, 1);
   assert.ok(calls.includes("diff"), "a clean tree may be ahead of its base");
 });
+
+test("numstat and both kinds of preview keep tabs, line breaks and trailing spaces", { skip: process.platform === "win32" }, async (t) => {
+  const home = tempDir(t), shop = path.join(home, "shop"), repository = asked(t, home);
+  git(home, "init", "-qb", "main", shop);
+  const files = ["normal.txt", "preis", "preis\tneu.txt", "ein\tfach.txt", "ende ", "als\ntext"];
+  for (const name of files) put(path.join(shop, name), "old\n");
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "base");
+  files.forEach((name, i) => put(path.join(shop, name), `file ${i}\n`.repeat(i + 1)));
+  const found = await first(repository, shop);
+  assert.deepEqual(found.sum, [21, 6]);
+  assert.equal(found.total, files.length);
+  const patches = await repository.changed(shop, "", found.files);
+  for (const [i, name] of files.entries()) {
+    const file = found.files.find((one) => one.path === name);
+    assert.deepEqual([file.added, file.removed, file.lines], [i + 1, 1, true]);
+    assert.deepEqual((await repository.lines(shop, file)).lines, [["-", "old"], ...Array(i + 1).fill(["+", `file ${i}`])]);
+    assert.match(patches.get(name), new RegExp(`\\+file ${i}`));
+  }
+  git(shop, "commit", "-qam", "counted");
+  git(shop, "mv", "preis\tneu.txt", "\tstart");
+  const moved = await first(repository, shop);
+  assert.equal(moved.files.find(file => file.path === "\tstart")?.from, "preis\tneu.txt");
+  assert.deepEqual(moved.sum, [0, 0]);
+});
+
+test("quoted Git headers and deletions keep the actual name of each file", { skip: process.platform === "win32" }, async t => {
+  const home = tempDir(t), shop = path.join(home, "shop"), repository = asked(t, home);
+  git(home, "init", "-qb", "main", shop);
+  const names = ['a"b', "tab\tdatei", "tab\\tdatei", "höhe\u2028zwei", "weg\nhier", "ende\x1f"];
+  for (const [i, name] of names.entries()) put(path.join(shop, name), "before " + i + "\n");
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "base");
+  for (const name of names) fs.unlinkSync(path.join(shop, name));
+  const found = await first(repository, shop);
+  const patches = await repository.changed(shop, "", found.files);
+  for (const [i, name] of names.entries()) assert.equal(patches.get(name), "@@ line 0\n-before " + i);
+});

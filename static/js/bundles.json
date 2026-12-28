@@ -411,7 +411,7 @@
         },
         {
           "file": "static/js/changed-files-gate.js",
-          "note": "App.changedFiles: the words for the panel and the latest list each answer needs once project-files arrives."
+          "note": "App.changedFiles: exact path labels for Git before project-files loads, the words for the panel and the latest list each answer needs once project-files arrives."
         },
         {
           "file": "static/js/connect-access.js",
@@ -1452,7 +1452,7 @@
         "static/js/connect-undo.js",
         {
           "file": "static/js/project-changes.js",
-          "note": "App.projectChanges: files an AI changed in the person's project, each with its difference. connect-helpers.js, connect-panel.js and connect-several.js ask it at runtime."
+          "note": "App.projectChanges: files an AI changed in the person's project, each with its difference. Needs App.changedFiles.displayName for path labels. connect-helpers.js, connect-panel.js and connect-several.js ask it at runtime."
         },
         {
           "file": "static/js/connect-copy.js",

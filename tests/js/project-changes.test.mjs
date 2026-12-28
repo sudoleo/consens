@@ -15,7 +15,7 @@ const FILES = [
 const DIFF = { lines: [[" ", "a"], ["-", "b"], ["+", "B"], ["+", "<b>x</b>"], ["@", "12 13"], [" ", "z"]], from: 4, cut: true };
 
 function boot(answer = () => ({ ok: false })) {
-  const { window, document } = loadScripts(["static/js/file-diff.js", "static/js/project-changes.js"], {
+  const { window, document } = loadScripts(["static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js"], {
     body: '<div id="host"></div>',
     before(win) {
       win.auth = { currentUser: { uid: "one", getIdToken: async () => "token" } };
@@ -50,6 +50,21 @@ describe("App.projectChanges", () => {
       "This is a link or a file that can’t be read.",
       "This file decides what an AI or a program may do here, so only you can change it.",
       "Your project has other changes at the same place. The AI has to combine them."]);
+  });
+
+  it("distinguishes escaped labels and asks for each original path", async () => {
+    const { changes, host, rows } = boot();
+    const paths = ["a\nb/preis\tneu", "a\nb/preis\\tneu", "ende ", "ende"];
+    const look = vi.fn(() => DIFF);
+    changes.draw(host, { files: paths.map(path => ({ ...FILES[0], path })), look });
+    const files = rows();
+    expect(files.map(row => row.querySelector(".agent-changes-base").textContent))
+      .toEqual(['"preis\\tneu"', '"preis\\\\tneu"', '"ende "', "ende"]);
+    expect(files[0].querySelector(".agent-changes-folder").textContent).toBe('"a\\nb"');
+    expect(files[0].querySelector(".agent-changes-name").title).toBe(JSON.stringify(paths[0]));
+    for (const row of files) row.click();
+    await settled();
+    expect(look.mock.calls.map(([file]) => file.path)).toEqual(paths);
   });
 
   it("says of a file before it is opened that the user changed the same place", () => {

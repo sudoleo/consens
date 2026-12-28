@@ -16,7 +16,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function boot({ project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
-  const env = loadScripts(["static/js/app-core.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-panel.js"], {
+  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-panel.js"], {
     body: '<button id="connectPanelButton" hidden></button>',
     before(win) {
       win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });

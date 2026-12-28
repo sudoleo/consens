@@ -13,7 +13,7 @@ const file = (path, more = {}) => ({ path, kind: 'changed', added: 2, removed: 1
 async function boot({ found = {}, answer = () => ({ files: [] }), ready = true, confirm = true, own = true, project = { copy: true }, follow = true } = {}) {
   const asked = [], bring = vi.fn();
   const state = { found: { files: [], left: 0, ...(own ? { own: true, commits: 0 } : {}), ...found } };
-  ctx = loadScripts(['static/js/file-diff.js', 'static/js/connect-undo.js', 'static/js/project-changes.js', 'static/js/connect-copy.js'], { body: '<div id="host"></div>', before(w) {
+  ctx = loadScripts(['static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/connect-undo.js', 'static/js/project-changes.js', 'static/js/connect-copy.js'], { body: '<div id="host"></div>', before(w) {
     w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), toast: vi.fn(), confirm: vi.fn(async () => confirm),
       connect: { user: () => 'u1', chat: id => ({ device: 'mac', chat: id.replace('pc_mac_', '') }), project: () => project, learn: vi.fn(), changed: vi.fn(),
         ask: async (...args) => {

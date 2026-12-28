@@ -1914,6 +1914,8 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
 - `POST …/git/lines {repository, path, from?}` → derselbe Unterschied wie bei
   [Geänderte Dateien](#geänderte-dateien), 404 `changes_gone` ohne Ansicht. Dateien mit
   Schlüsseln haben nie eine.
+  Die Dateiliste stellt Tabulatoren und Zeilenumbrüche im Namen als `\t` und `\n` dar.
+  Für die Zählung und beide Vorschauen gilt der vollständige Name einschließlich Leerzeichen am Ende.
 - `POST …/git/pull {repository, soon?, number?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
   Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
   jemand öffnet die Ebene) jede Sekunde. Fehlt `gh` oder ist niemand angemeldet, gibt es einfach keinen Pull Request

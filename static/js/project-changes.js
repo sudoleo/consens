@@ -128,8 +128,9 @@
   function item(own, file) {
     const node = element("li", `agent-changes-item is-${file.kind === "added" ? "new" : file.kind === "deleted" ? "gone" : "changed"}`);
     const cut = file.path.lastIndexOf("/") + 1;
-    const name = given(element("span", "agent-changes-name", [element("span", "agent-changes-base", [file.path.slice(cut)])]));
-    if (cut) name.append(element("span", "agent-changes-folder", [file.path.slice(0, cut - 1)]));
+    const name = given(element("span", "agent-changes-name", [element("span", "agent-changes-base", [App.changedFiles.displayName(file.path.slice(cut))])]));
+    if (cut) name.append(element("span", "agent-changes-folder", [App.changedFiles.displayName(file.path.slice(0, cut - 1))]));
+    name.title = App.changedFiles.displayName(file.path);
     const row = button("agent-changes-file", [App.fileDiff.mark(App.fileDiff.typeOf(file.path), "agent-changes-mark"), name], () => flip());
     row.dataset.focus = `file:${file.path}`;
     // Said before anybody opens it: the AI may leave only one of the two changes.
