@@ -7,6 +7,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
+import { liveInput } from "../../connect/answer.mjs";
 import { Awake } from "../../connect/awake.mjs";
 import { FINDINGS_OPEN } from "../../connect/corrections.mjs";
 import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
@@ -209,6 +210,11 @@ test("both providers hear a live question as urgent, but its receipt stays the p
     assert.deepEqual(emit.events.filter(event => event.k === "note"), [{ k: "note", id: "n1", text }]);
     assert.ok(!messages.some(item => item.method === "turn/interrupt"));
   }
+});
+
+test("where the model has the tool for it, a live message names that instead of the Markdown", () => {
+  assert.match(liveInput("zeig mal", true, true), /call `show_pictures`(?![^]*!\[description\])/);
+  assert.equal(liveInput("zeig mal", false, true), "zeig mal");
 });
 
 test("ChatGPT breaks off a step for the notes it has not read, and the same answer goes on", posix, async (t) => {

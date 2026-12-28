@@ -36,8 +36,11 @@ export function webSources(entries) {
 
 // Only the provider sees the reminder. Receipts, editing and retry all use
 // the original text, including when a provider reads several messages at once.
-export function liveInput(text, personal) {
-  return personal ? `[The person just wrote while you work. Answer any question now using the facts so far, before more tools or waiting. Apply new instructions immediately and keep following them. If asked to show pictures as you go, include the current one now with ![description](path). For every subsequent requested picture, put its own ![description](path) in the visible message that opens it, BEFORE the read or any parallel command. Use the actual file path. If unavailable, say what is missing. Continue the task unless asked otherwise.]\n${text}` : text;
+// `shows`: the model has a tool that puts pictures into the chat at once.
+export function liveInput(text, personal, shows = false) {
+  const pictures = shows ? "If asked to show pictures as you go, call `show_pictures` for the current one now and for every further one as soon as its file is there."
+    : "If asked to show pictures as you go, include the current one now with ![description](path). For every subsequent requested picture, put its own ![description](path) in the visible message that opens it, BEFORE the read or any parallel command.";
+  return personal ? `[The person just wrote while you work. Answer any question now using the facts so far, before more tools or waiting. Apply new instructions immediately and keep following them. ${pictures} Use the actual file path. If unavailable, say what is missing. Continue the task unless asked otherwise.]\n${text}` : text;
 }
 
 export class Answer {
