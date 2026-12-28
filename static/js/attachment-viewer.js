@@ -43,9 +43,15 @@
     small: function (item, ask) { return window.App.agentWorkspace?.pictureOnPage?.(item.fileId, ask) || ""; },
     go: function (index) { pageGallery(index); },
   }) : null;
+  let markup = null;
+  // A touch can synthesize a mouse press after the label has gained focus.
+  // The shorter toolbar can have moved the canvas out from under that point.
+  viewerBody?.addEventListener("mousedown", event => {
+    if (markup?.entering()) event.preventDefault();
+  });
   function zoomable(img) {
     if (viewerZoom) viewerZoom.detach();
-    viewerZoom = window.App?.imageZoom?.attach(img, { frame: viewerBody,
+    viewerZoom = window.App?.imageZoom?.attach(img, { frame: viewerBody, drawing: markup,
       active: function () { return Boolean(viewerOverlay?.hasAttribute("open")); } }) || null;
     return viewerZoom;
   }
@@ -152,7 +158,7 @@
     // it are in (they follow in the same task), and once its own size is
     // known, before it is painted at the size it loaded with.
     zoomable(img);
-    const loaded = img.complete && img.naturalWidth > 0;
+    const loaded = img === markup?.canvas || (img.complete && img.naturalWidth > 0);
     // The slide distance depends on the incoming card. Measure it before
     // picture-slides starts the transition, while the dialog is already open.
     if (viewerGallery && viewerOverlay?.hasAttribute("open") && (loaded || size)) place();
@@ -176,6 +182,9 @@
   function releaseViewerContent(paging) {
     const leaving = paging && viewerPicture ? viewerPicture.img : null;
     viewerPicture = null;
+    viewerBody.classList.remove("has-markup");
+    markup?.panel.remove();
+    markup = null;
     if (viewerZoom) {
       viewerZoom.detach();
       viewerZoom = null;
@@ -190,6 +199,8 @@
   }
 
   function settleViewerClose() {
+    // Committing a stroke redraws the tray, including the dialog's opener.
+    if (document.activeElement === document.body) markup?.restoreFocus();
     const token = ++viewerToken;
     const wait = window.App?.motion ? window.App.motion.ms("state") + 60 : 0;
     window.setTimeout(function () {
@@ -675,6 +686,28 @@
     return true;
   }
 
+  async function editDraft(att, img) {
+    const token = viewerToken;
+    const source = att.markup ? new Image() : img;
+    if (att.markup) source.src = "data:" + att.markup.original.mime + ";base64," + att.markup.original.data;
+    try {
+      await source.decode();
+      if (token !== viewerToken || !img.isConnected) return;
+      markup = window.App.imageMarkup.create(att, source, original => {
+        window.App.saveFile(base64ToBlob(original.data, original.mime), original.name);
+      });
+    } catch {
+      // A browser that cannot decode or draw still has the ordinary preview.
+      return;
+    }
+    if (!markup) return;
+    const { canvas, panel } = markup;
+    img.replaceWith(canvas);
+    viewerBody.classList.add("has-markup");
+    viewerCard.append(panel);
+    fitPicture(canvas, false, { width: canvas.width, height: canvas.height });
+  }
+
   function openAttachmentViewer(att) {
     if (!viewerOverlay || !viewerBody) return;
     const written = typeof att?.htmlSource === "string" && Boolean(window.App?.agentWorkspace?.pageFrame);
@@ -697,8 +730,9 @@
     const picture = shown && !runs && (mime.indexOf("image/") === 0 || att.picture === "svg");
     setStage(written || (shown && (picture || mime === "application/pdf" || runs)));
     if (!att.paged || !picture) hug(picture ? "wait" : null);
+    if (att.draftPicture) att.replacePicture = window.App.imageMarkup.editor(att);
     // One that lies in the message field already has nowhere to go.
-    viewerAtt = picture && !att.trigger?.closest?.("#attachmentBar") ? att : null;
+    viewerAtt = picture && !att.replacePicture && !att.trigger?.closest?.("#attachmentBar") ? att : null;
     if (viewerAdd) viewerAdd.hidden = !viewerAtt || !window.App.attachments.takesPictures?.();
 
     if (written) {
@@ -738,6 +772,7 @@
       viewerBody.appendChild(img);
       if (att.actions?.length) viewerBody.appendChild(pictureActions(att.actions));
       fitPicture(img, att.drawing, att);
+      if (att.replacePicture) editDraft(att, img);
     } else if (att.mime.indexOf("text/") === 0 && att.data.length * 3 / 4 <= TEXT_PREVIEW_BYTES) {
       try {
         viewerBody.appendChild(textPreview(base64Text(att.data), att.name));

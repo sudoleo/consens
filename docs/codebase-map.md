@@ -1571,7 +1571,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im richtigen Tab gespeichert wird. Jede lokale Datei hat eine zufällige Kennung je Anhang (`identity`,
   WeakMap am Original in der Ablage) und ein eigenes Ablaufdatum nach sieben
   Tagen. Beides bleibt beim Umschreiben und Neuladen erhalten und geht nie in
-  den Upload. `composerDrafts.drop` meldet auch während des Lesens gelöschte
+  den Upload. `stored` und `restored` übernehmen bei markierten Bildern auch
+  `markup` in den lokalen Entwurf und in die Rückgabe nach erneuter Anmeldung
+  desselben Kontos (`copy`). `composerDrafts.drop` meldet auch während des Lesens gelöschte
   Chats. Bei der Wiederherstellung zählt `composerDrafts.addFiles` laufende
   Lesevorgänge zum Dateilimit, im Feld über `App.attachments.freeSlots()`,
   im Hintergrund über `tray.reads`. Platzhalter belegen bereits einen Platz
@@ -4800,7 +4802,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   springt nicht mit (`touch-action: none` am Bild, Strg+Rad und `gesture*`
   abgefangen). Vergrößert verschieben die Pfeiltasten das Bild um ein
   Fünftel des Rahmens; eingepasst gehören sie der Seite (die Galerie blättert
-  damit). `attach(img, {frame, active})` → `{zoomed, reset, startAt, detach}`;
+  damit). `attach(img, {frame, active, drawing?})` → `{zoomed, reset, startAt, detach}`;
   `startAt(scale)` zeigt das Bild vergrößert ab seiner linken oberen Ecke;
   Klassen `is-zoomed` am Rahmen, `is-panning`/`is-settling` am Bild, das
   Aussehen steht beim Aufrufer. Am Handy schließt ein Zug nach unten die
@@ -4814,6 +4816,34 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `tests/js/composer-attachments.test.mjs`,
   `tests/e2e/test_agent_inline_pictures_frontend.py` (Strg+Rad, CDP-Pinch,
   Doppeltipp, Wischen).
+- **`image-markup.js`** (`App.imageMarkup.create`, Gruppe `picture-viewer`) —
+  Der Chip hält mit `draftPicture` die Datei und ihren Entwurf fest. Erst die
+  geladene Vorschau holt über `App.imageMarkup.editor` die Funktion `replacePicture`.
+  Der Aufruf prüft Entwurf, Ablage und Dateiinstanz auch beim Übernehmen.
+  Bilder wartender und pausierter Nachrichten bleiben in der Vorschau
+  schreibgeschützt (`reservedFiles` mit `waiting`). Jede Änderung ersetzt
+  die Datei durch eine eigene Instanz und zeichnet die Chips neu. Ein Finger
+  setzt Pfeile und Text in Bildkoordinaten, der zweite
+  verwirft den angefangenen Strich und zoomt (`image-zoom.js`). Nach jedem Pfeil,
+  bestätigten Text und Rückgängig wird das Canvas als PNG bzw. bei großen
+  Bildern als JPEG zum aktuellen Anhang. Bei der letzten Rücknahme kommen die
+  ursprünglichen Bytes zurück. Nur der Entwurf behält daneben `markup` mit
+  dem unmarkierten Anhang nach der Importverkleinerung (`original`, auch zum
+  Sichern) und den einzelnen Schritten (`marks`). Für denselben Tab speichert
+  `draft-files.js` beides mit der Datei, ausgenommen Drive und temporäre Chats.
+  `getAttachmentsPayload()` und `messageMeta()` lassen `markup` aus.
+  Scheitert ein Agent-Upload, erhält der Entwurf die bearbeitbare Fassung
+  zurück (`markedUploads`). Auch Compare hält bis zum Start der Modellanfragen
+  die bearbeitbaren Dateien separat (`markedDrafts` in `query-send.js`). Bei
+  Abbruch oder Ablehnung während der Vorbereitung kehren sie in den Entwurf
+  zurück. Der Offline-Versand entfernt beim Abschluss nur
+  die zuvor ausgewählten Dateiinstanzen. Aus der Offline-Warteschlange kommt
+  nur das fertige Bild zurück. Original und Schritte sind dort nicht gespeichert.
+  Hat ein anderer Tab einen Teil einer kombinierten Nachricht verschickt,
+  erhält der Entwurf die übrigen Dateiinstanzen samt Markierungen zurück.
+  Tests für konkurrierende Wechsel in
+  `tests/js/composer-drafts.test.mjs`, für Touch, Neuladen und Upload in
+  `tests/e2e/test_image_markup.py`.
 - **`attachment-viewer.js`** (`App.attachmentViewer.open/close`) — die Vorschau
   einer Datei; nachgeladen, geöffnet über `attachments.js`. „Add to chat“
   (`addToChat`) legt das gezeigte Bild in die nächste Nachricht

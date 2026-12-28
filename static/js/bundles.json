@@ -695,6 +695,7 @@
       "markup": "attachmentViewerModal",
       "provides": {"attachmentViewer": {"waits": ["open"], "until": {"close": null}}},
       "files": [
+        {"file": "static/js/image-markup.js", "note": "App.imageMarkup: draw on a draft picture and keep its editable copy local."},
         {
           "file": "static/js/image-zoom.js",
           "note": "App.imageZoom: pinch, double tap and keys zoom a picture in its preview. attachments.js attaches it to the picture of its viewer at runtime."

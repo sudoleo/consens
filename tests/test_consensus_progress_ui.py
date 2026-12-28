@@ -165,7 +165,7 @@ def test_a_run_that_never_happens_gives_the_message_back():
     # Nur der Entwurfsspeicher kennt den richtigen Chat und kann die Frage
     # mit neuerem Text und dessen Dateien zusammenführen.
     assert "text: context.metadata.draftQuestion ?? context.question, quote: context.metadata.quotedContext" in restore_block
-    assert "files: (context.attachments || []).map" in restore_block
+    assert "files: markedDrafts.get(context) || (context.attachments || []).map" in restore_block
     assert "window.App.composerDrafts?.giveBack(context, message);" in restore_block
     assert "composerOccupied" not in restore_block
 

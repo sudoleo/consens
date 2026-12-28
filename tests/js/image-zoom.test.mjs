@@ -81,6 +81,36 @@ describe('zooming into a picture (image-zoom.js)', () => {
     expect(visibleCentre({ scale: 3, x: -100, y: -75 }, BASE, FRAME)).toEqual({ x: 200, y: 150 });
   });
 
+  it('draws with the mouse at any scale, cancels cleanly and lets two fingers take over', () => {
+    const { window, img, frame } = boot();
+    const drawing = { enabled: () => true, start: vi.fn(), move: vi.fn(), end: vi.fn(), cancel: vi.fn() };
+    const zoom = window.App.imageZoom.attach(img, { frame, drawing });
+    const send = (type, options = {}) => img.dispatchEvent(pointer(window, type, { x: 175, y: 120, ...options }));
+    send('pointerdown', { kind: 'mouse' });
+    send('pointermove', { kind: 'mouse', x: 220 });
+    send('pointerup', { kind: 'mouse', x: 220 });
+    expect(drawing.end).toHaveBeenCalledOnce();
+    expect(drawing.move).toHaveBeenCalledOnce();
+    send('pointerdown');
+    send('pointercancel');
+    expect(drawing.cancel).toHaveBeenCalledOnce();
+    send('pointerdown');
+    send('pointerdown', { id: 2, x: 200 });
+    send('pointermove', { id: 2, x: 250 });
+    send('pointerup', { id: 2 });
+    send('pointerup');
+    expect(drawing.cancel).toHaveBeenCalledTimes(2);
+    expect(drawing.end).toHaveBeenCalledOnce();
+    expect(zoom.zoomed()).toBe(true);
+    const before = transformOf(img);
+    send('pointerdown', { kind: 'mouse' });
+    send('pointermove', { kind: 'mouse', x: 240 });
+    send('pointerup', { kind: 'mouse', x: 240 });
+    expect(drawing.end).toHaveBeenCalledTimes(2);
+    expectState(img, before);
+    zoom.detach();
+  });
+
   it('zooms with Ctrl + wheel (a trackpad pinch) instead of the page, and pans only an enlarged picture', () => {
     const { window, frame, img } = boot();
     window.App.imageZoom.attach(img, { frame });

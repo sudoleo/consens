@@ -10,7 +10,7 @@
 // DOM (#attachTrigger, #attachMenu, #attachFileInput, #attachmentBar, ...).
 // =====================================================================
 
-(function () {
+(function (window) {
   // Telemetrie-Wrapper (entspricht trackAppEvent in app-core.js).
   function trackAppEvent(eventName, eventData = {}) {
     if (typeof window.trackUmamiEvent === "function") {
@@ -608,7 +608,12 @@
       preview.addEventListener("click", function () {
         // The chip gets the focus back when the preview closes, also where
         // a click does not focus a button (Safari).
-        openAttachmentViewer(Object.assign({}, att, chip._picture ? window.App.agentWorkspace?.picturesFrom?.(chip) : null, { trigger: preview }));
+        const item = { ...att, ...(chip._picture && window.App.agentWorkspace?.picturesFrom?.(chip)), trigger: preview };
+        if (!readonly && att.data && !att.previewOnly) {
+          const own = tray;
+          item.draftPicture = { file: att, key: window.App.composerDrafts?.current(), here: () => tray === own, limit: ATTACH_MAX_BYTES };
+        }
+        openAttachmentViewer(item);
       });
       // Among the pictures of the chat that its viewer pages through.
       if (readonly && att.mime.indexOf("image/") === 0) {
@@ -706,6 +711,7 @@
         removeBtn.innerHTML = window.App?.closeIcon?.() || "";
         removeBtn.addEventListener("click", function (event) {
           event.stopPropagation();
+          if (window.pendingAttachments[index] !== att) return;
           window.pendingAttachments.splice(index, 1);
           renderAttachmentChips();
           const next = bar.querySelectorAll(".attachment-chip-remove")[Math.min(index, window.pendingAttachments.length - 1)];
@@ -1424,4 +1430,4 @@
   window.showBookmarkAttachments = function (attachmentsMeta) {
     window.App?.setThreadQuestionAttachments?.(attachmentsMeta);
   };
-})();
+})(window);

@@ -98,8 +98,12 @@
     return registry.isAuthCurrent(context);
   }
 
+  // Only a refused or cancelled comparison can return the editable draft.
+  // Never put originals in the payload, bookmark or run metadata.
+  const markedDrafts = new WeakMap();
   function clearSensitiveRunData(context) {
     if (!context) return;
+    markedDrafts.delete(context);
     context.credentials = null;
     context.attachments = [];
   }
@@ -350,7 +354,7 @@
 
   function restoreComposerAfterUnsentRun(context) {
     const message = { text: context.metadata.draftQuestion ?? context.question, quote: context.metadata.quotedContext,
-      files: (context.attachments || []).map(item => ({ ...item })) };
+      files: markedDrafts.get(context) || (context.attachments || []).map(item => ({ ...item })) };
     window.App.composerDrafts?.giveBack(context, message);
   }
 
@@ -429,6 +433,7 @@
 
       context.phase = "answers";
       context.metadata.unsent = false;
+      markedDrafts.delete(context);
       window.App.composerDrafts?.save();
       registry.update(context.runId, () => {});
       await Promise.all(context.config.providers.map(provider => runProvider(context, provider, idToken, effectivePrompt)));
@@ -500,6 +505,7 @@
     const useOwnKeys = document.getElementById("useOwnKeysSwitch")?.checked === true;
     const attachments = window.getAttachmentsPayload?.() || [];
     if (window.App.attachments?.overLimit?.(attachments)) return null;
+    const originals = window.pendingAttachments?.filter(file => !file.previewOnly && file.data);
     const attachmentMeta = attachments.map(comparisonAttachment);
     // Files are open to every account; they only need one.
     if (attachments.length && !window.auth?.currentUser) {
@@ -571,6 +577,7 @@
       throw error;
     }
 
+    if (originals?.some(file => file.markup)) markedDrafts.set(context, originals);
     context.bookmark.id = context.bookmark.id || bookmarkIdForRun(context.runId);
     context.credentials = Object.fromEntries(
       ["openrouterKey"].map(key => [key, storedKey(key)])

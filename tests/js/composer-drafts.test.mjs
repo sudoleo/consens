@@ -47,7 +47,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
   let app = null;
   app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js",
     "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js",
-    "static/js/agent-activity.js", "static/js/composer-quote.js", "static/js/attachments.js", "static/js/file-kinds.js", "static/js/agent-workspace.js",
+    "static/js/agent-activity.js", "static/js/composer-quote.js", "static/js/attachments.js", "static/js/image-markup.js", "static/js/file-kinds.js", "static/js/agent-workspace.js",
     ...scripts, "static/js/hold-guard.js", "static/js/agent-chat.js", "static/js/run-view.js", "static/js/query-send.js"], {
     body: BODY,
     before(window) {
@@ -309,6 +309,125 @@ describe("attachments of paused messages", () => {
     bookmark_meta: { id: bookmark } } });
   const resume = app => app.document.querySelector('#agentQueue [data-state="paused"] .agent-queue-now').click();
 
+  const shot = { name: "shot.png", mime: "image/png", size: 3, data: "YWJj" };
+  const marked = text => ({ ...shot, data: "ZGVm", markup: { original: shot, marks: [{ x: 2, y: 1, text }] } });
+  function preview(app, index = 0) {
+    const open = vi.fn();
+    app.window.App.attachmentViewer = { open };
+    app.document.querySelectorAll("#attachmentBar .attachment-chip-preview")[index].click();
+    return app.window.App.imageMarkup.editor(open.mock.calls[0][0]);
+  }
+
+  it("ignores stale screenshot edits and removals when the chat changes or the same tray moves", async () => {
+    const app = await tab(database());
+    app.attach(shot);
+    const edit = preview(app);
+    const remove = app.document.querySelector("#attachmentBar .attachment-chip-remove");
+    app.show("beta");
+    app.attach(shot);
+    remove.click();
+    expect(edit(marked("late"))).toBe(false);
+    expect(app.window.pendingAttachments).toEqual([shot]);
+    const editBeta = preview(app);
+    const message = app.window.App.composerDrafts.lift();
+    app.show("alpha");
+    app.window.App.composerDrafts.land(message);
+    expect(editBeta(marked("moved"))).toBe(false);
+    expect(app.window.pendingAttachments).toEqual([shot, shot]);
+    expect(preview(app, 1)(marked("alpha"))).toBe(true);
+    expect(app.window.pendingAttachments).toEqual([shot, marked("alpha")]);
+  });
+
+  it("keeps a marked screenshot with its queue entry and its identical twin editable across reload and receipt", async () => {
+    const db = database();
+    const app = await tab(db);
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.attach(shot);
+    const edit = preview(app);
+    expect(edit(marked("queued"))).toBe(true);
+    app.type("Read this");
+    await app.window.sendQuestion();
+    expect(edit(marked("late"))).toBe(false);
+    expect(preview(app)).toBeUndefined();
+    app.registry.cancel(app.registry.visible().runId, "user");
+    app.window.App.agentChat.syncComposer();
+    expect(preview(app)).toBeUndefined();
+    app.attach(shot);
+    expect(preview(app, 1)(marked("draft"))).toBe(true);
+    await vi.waitFor(() => expect([...db.records.values()][0]?.[0][1].map(f => f.markup)).toEqual(
+      [marked("queued").markup, marked("draft").markup]));
+    const paused = app.window.sessionStorage.getItem(saved);
+    const note = JSON.parse(paused).chats[0][1][0];
+    const storage = { [saved]: paused, "consensio.draftFiles.v1": app.window.sessionStorage.getItem("consensio.draftFiles.v1") };
+    const again = await tab(db, storage);
+    expect(preview(again)).toBeUndefined();
+    const change = preview(again, 1);
+    const key = "consensio.sentNotes.v1";
+    again.window.localStorage.setItem(key, JSON.stringify([[note.noteId, "another-request"]]));
+    again.window.dispatchEvent(new again.window.StorageEvent("storage", { key }));
+    expect(again.window.pendingAttachments).toEqual([marked("draft")]);
+    expect(change(marked("kept"))).toBe(true);
+    expect(again.window.pendingAttachments).toEqual([marked("kept")]);
+    expect(again.window.getAttachmentsPayload()).toEqual([{ ...shot, data: "ZGVm" }]);
+  });
+
+  it("a rejected upload returns the editable screenshot only to the chat that sent it", async () => {
+    const app = await tab(database());
+    app.attach(marked("alpha"));
+    app.type("Look");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const uploading = app.registry.visible();
+    expect(uploading.attachments).toEqual([{ ...shot, data: "ZGVm" }]);
+    app.show("beta");
+    app.attach(marked("beta"));
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(uploading.controllers.query).toBeNull());
+    expect(app.window.pendingAttachments).toEqual([marked("beta")]);
+    app.show("alpha");
+    expect(app.window.pendingAttachments[0]).toMatchObject({ ...marked("alpha"), error: "Page limit: 80 pages." });
+    expect(preview(app)(shot)).toBe(true);
+    expect(app.window.pendingAttachments).toEqual([shot]);
+  });
+
+  it("only shows upload errors from the latest attempt on editable pictures", async () => {
+    const app = await tab(database());
+    app.attach(marked("first"));
+    app.type("Look");
+    const first = app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.uploads[0].refuse();
+    await first;
+    expect(app.window.pendingAttachments).toEqual([{ ...marked("first"), error: "Page limit: 80 pages." }]);
+    app.attach(other);
+    const second = app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(2));
+    app.uploads[1].store();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(3));
+    app.uploads[2].refuse();
+    await second;
+    expect(app.window.pendingAttachments).toEqual([marked("first"), { ...other, error: "Page limit: 80 pages." }]);
+  });
+
+  it("a delayed outbox write cannot remove a later edit with identical bytes", async () => {
+    const app = await tab(database());
+    const saved = Promise.withResolvers();
+    const put = vi.fn(() => saved.promise);
+    app.window.App.connectOutbox = { takes: () => true, put, waiting: () => [] };
+    app.attach(marked("sent"));
+    app.type("Look");
+    const sending = app.window.sendQuestion();
+    await vi.waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(put.mock.calls[0][1].files).toEqual([{ ...shot, data: "ZGVm" }]);
+    expect(preview(app)(marked("later"))).toBe(true);
+    saved.resolve(true);
+    await sending;
+    expect(app.input.value).toBe("");
+    expect(app.window.pendingAttachments).toEqual([marked("later")]);
+  });
+
   it("keeps the paused file behind when the current draft starts another chat", async () => {
     const app = await stopWithFile();
     app.type("Unrelated");
@@ -483,7 +602,10 @@ describe("attachments of paused messages", () => {
     expect(app.window.localStorage.getItem("consensio.sentNotes.v1") || "").not.toContain(note);
   });
 
-  it.each(["upload", "post"])("returns only the unsent part when another tab sends the first file during %s", async phase => {
+  it.each([
+    ["upload", other], ["post", other], ["refusal", other],
+    ["upload", marked("second")], ["post", marked("second")], ["refusal", marked("second")],
+  ])("returns only the unsent part when another tab sends the first file during %s (case %#)", async (phase, remaining) => {
     const app = await tab(database());
     app.type("First");
     app.window.sendQuestion();
@@ -491,7 +613,7 @@ describe("attachments of paused messages", () => {
     app.attach();
     app.type("Check this claim");
     await app.window.sendQuestion();
-    app.attach(other);
+    app.attach(remaining);
     app.type("Check the second one");
     await app.window.sendQuestion();
     answer(app.runs[0]);
@@ -499,19 +621,20 @@ describe("attachments of paused messages", () => {
     const run = app.registry.visible();
     expect(run.metadata.sends).toHaveLength(2);
     const receipt = () => app.window.localStorage.setItem("consensio.sentNotes.v1", JSON.stringify([[run.metadata.sends[0], "other-request"]]));
-    if (phase === "upload") receipt();
+    if (phase !== "post") receipt();
     app.uploads[0].store();
     await vi.waitFor(() => expect(app.uploads).toHaveLength(2));
-    app.uploads[1].store();
+    if (phase === "refusal") app.uploads[1].refuse();
+    else app.uploads[1].store();
     if (phase === "post") {
       await vi.waitFor(() => expect(app.runs).toHaveLength(2));
       receipt();
       app.runs[1].resolve({ ok: false, status: 409, streamed: false, data: { error: "Busy", code: "busy", recoverable: false } });
     }
     await vi.waitFor(() => expect(run.controllers.query).toBeNull());
-    expect(app.runs).toHaveLength(phase === "upload" ? 1 : 2);
+    expect(app.runs).toHaveLength(phase === "post" ? 2 : 1);
     expect(app.input.value).toBe("Check the second one");
-    expect(app.files()).toEqual(["other.txt"]);
+    expect(app.window.pendingAttachments).toEqual([phase === "refusal" ? { ...remaining, error: "Page limit: 80 pages." } : remaining]);
   });
 
   it.each(["refuse", "stop"])("keeps a paused upload retryable after %s", async outcome => {

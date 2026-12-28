@@ -1,5 +1,5 @@
 {
-  "sources": "f260dffe5c9a",
+  "sources": "b515bd8aee22",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -243,6 +243,7 @@
     "static/js/helper-bar.js",
     "static/js/helper-window.js",
     "static/js/hold-guard.js",
+    "static/js/image-markup.js",
     "static/js/image-zoom.js",
     "static/js/inbox.js",
     "static/js/kept-chats.js",
@@ -789,7 +790,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.4baa1cc08771.js",
+      "src": "/static/dist/head.491f7100f08c.js",
       "module": false,
       "defer": false
     },
@@ -813,7 +814,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.08c617037e9a.js",
+      "src": "/static/dist/app.c6b27bb410a4.js",
       "module": false,
       "defer": true
     }
@@ -845,8 +846,8 @@
     },
     {
       "name": "picture-viewer",
-      "src": "/static/dist/later-picture-viewer.6b0f99a5fece.js",
-      "style": "/static/dist/later-picture-viewer.0c38876a6a79.css"
+      "src": "/static/dist/later-picture-viewer.d1e1bcc442c0.js",
+      "style": "/static/dist/later-picture-viewer.45eb5f1533a4.css"
     },
     {
       "name": "feedback",
@@ -1052,7 +1053,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.69784e7010b7.css",
+    "app": "/static/dist/app.b6d892e464a8.css",
     "home": "/static/dist/home.64349d9d510a.css",
     "landing": "/static/dist/landing.470af3961383.css",
     "public": "/static/dist/public.21cdd753846f.css"
@@ -1060,7 +1061,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "e884bebb4caa",
+      "hash": "9ee98e67ca75",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1186,9 +1187,9 @@
     }
   },
   "previous_assets": [
-    "app.cee6cdc9afec.css",
+    "app.69784e7010b7.css",
     "app.d0dc470690f1.css",
-    "app.4d182bc0d3f4.js",
+    "app.08c617037e9a.js",
     "app.d69c86352cd9.js",
     "auth.bda12da8d444.js",
     "auth.a0016e6af923.js",
@@ -1196,8 +1197,8 @@
     "demo.68369fcf214b.js",
     "firebase.0fe360b429d8.js",
     "firebase.2ee80b0f7216.js",
+    "head.4baa1cc08771.js",
     "head.45a379b7745d.js",
-    "head.dfab42e1a693.js",
     "home.70438387c812.css",
     "home.8af4a4c024ca.css",
     "landing.9ded29435bfc.css",
@@ -1270,10 +1271,10 @@
     "later-native-passages.88b10e7a867f.js",
     "later-native-passages.59b1ccfb03c7.js",
     "later-passage-check.de03020f91d7.js",
+    "later-picture-viewer.0c38876a6a79.css",
     "later-picture-viewer.e0f0758c17ce.css",
-    "later-picture-viewer.0e4a8663eb21.css",
+    "later-picture-viewer.6b0f99a5fece.js",
     "later-picture-viewer.d2b451890f82.js",
-    "later-picture-viewer.1fc3c3b86127.js",
     "later-plan-check-menu.2cf5457a48fa.css",
     "later-plan-check-menu.6fc5838e074d.js",
     "later-plan-check-menu.1cf5c9b7a121.js",

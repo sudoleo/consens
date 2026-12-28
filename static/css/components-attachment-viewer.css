@@ -145,7 +145,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   display: none;
 }
 
-.attachment-viewer-add svg {
+#attachmentViewerModal .attachment-viewer-add svg {
   width: 16px;
   height: 16px;
   fill: none;
@@ -296,7 +296,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   font-size: var(--font-size-micro);
 }
 
-.attachment-viewer-notice p {
+#attachmentViewerModal .attachment-viewer-notice p {
   margin: 0;
 }
 
@@ -555,7 +555,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
 .attachment-viewer-nav.is-prev { left: calc(var(--viewer-margin) + 8px); }
 .attachment-viewer-nav.is-next { right: calc(var(--viewer-margin) + 8px); }
 
-.attachment-viewer-nav > span {
+#attachmentViewerModal .attachment-viewer-nav > span {
   display: grid;
   place-items: center;
   width: 48px;
@@ -565,7 +565,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-state) var(--ease-standard), scale var(--dur-press) var(--ease-standard);
 }
 
-.attachment-viewer-nav svg {
+#attachmentViewerModal .attachment-viewer-nav svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -576,13 +576,13 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .attachment-viewer-nav:hover > span { background: var(--raise-hover); }
+  #attachmentViewerModal .attachment-viewer-nav:hover > span { background: var(--raise-hover); }
 }
 
-.attachment-viewer-nav:active > span { scale: 0.92; }
+#attachmentViewerModal .attachment-viewer-nav:active > span { scale: 0.92; }
 
 /* The first and the last picture: the arrow stays in its place, spent. */
-.attachment-viewer-nav[aria-disabled="true"] {
+#attachmentViewerModal .attachment-viewer-nav[aria-disabled="true"] {
   cursor: default;
 
   & > span {
@@ -719,13 +719,13 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .attachment-viewer-nav > span,
+  #attachmentViewerModal .attachment-viewer-nav > span,
   .attachment-viewer-small > img,
   .attachment-viewer-strip { transition: none; }
 }
 
 @media (forced-colors: active) {
-  .attachment-viewer-nav > span { border: 1px solid ButtonText; }
+  #attachmentViewerModal .attachment-viewer-nav > span { border: 1px solid ButtonText; }
   .attachment-viewer-small[aria-current] { outline: 2px solid Highlight; }
 }
 
@@ -904,6 +904,98 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6h17M9 6V3h6v3M6 6l1 14q0 1 1 1h8q1 0 1-1l1-14M10 10v7m4-7v7'/%3E%3C/svg%3E");
   }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body { padding: 8px 0 max(16px, env(safe-area-inset-bottom)); }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body.has-markup { padding-bottom: 8px; }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-image { max-height: none; border-radius: 0; }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-side { border-radius: 0; }
 }
+
+/* Draft pictures keep the controls outside the frame that clips a zoom. */
+#attachmentViewerModal .picture-markup {
+  flex: none;
+  padding: 8px 6px max(8px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line-soft);
+  background: var(--ground);
+}
+
+#attachmentViewerModal .picture-markup-hint {
+  color: var(--ink-2);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+#attachmentViewerModal .picture-markup-controls,
+#attachmentViewerModal .picture-markup-entry {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+
+#attachmentViewerModal .picture-markup [hidden] { display: none; }
+
+#attachmentViewerModal .picture-markup-controls button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 44px;
+  max-width: 84px;
+  min-height: 52px;
+  padding: 4px 1px;
+  font-size: var(--font-size-xs);
+  line-height: 1.15;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #attachmentViewerModal .picture-markup-controls button:enabled:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+#attachmentViewerModal .picture-markup-controls button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--ink);
+  border-color: var(--line-soft);
+}
+
+#attachmentViewerModal .picture-markup-controls svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+#attachmentViewerModal .picture-markup-entry {
+  gap: 6px;
+  min-height: 44px;
+}
+
+#attachmentViewerModal .picture-markup-entry input {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 30rem;
+  font: inherit;
+  font-size: 16px;
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--well);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+#attachmentViewerModal .picture-markup-entry button:last-child {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.attachment-viewer-body canvas.picture-markup-draw { cursor: crosshair; }
