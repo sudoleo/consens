@@ -74,6 +74,8 @@ SIGN_IN_ELSEWHERE = {
     "Finish signing in to {service} in the other window, then return here.",
     "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line.",
     "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line.",
+    "The sign-in didn’t work. On the computer, this line in Terminal does it too.",
+    "The sign-in didn’t work. On the computer, this line in PowerShell does it too.",
     "Opening the sign-in page…", "This server wants you to sign in.",
     "A tool needs more access. Sign in again to allow it.",
     "Update the app to sign in here, or do it in your browser.",
@@ -93,7 +95,7 @@ SIGN_IN_ELSEWHERE = {
 
 
 def test_one_style_for_logging_in_and_email():
-    assert offenders(re.compile(r"\b(log(in|out))\b", re.I)) == []
+    assert offenders(re.compile(r"\b(log(in|out))\b(?<!\bagy login)", re.I)) == []  # a command of Google's
     assert offenders(re.compile(r"\bsign(ed|ing)?[ -]?in\b", re.I), allow=SIGN_IN_ELSEWHERE) == []
     assert offenders(re.compile(r"\be-mail", re.I)) == []
 
