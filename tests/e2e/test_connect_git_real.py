@@ -269,6 +269,31 @@ def test_failed_checks_go_to_the_ai_by_themselves_once_switched_on(browser, serv
     page.context.close()
 
 
+def test_no_automatic_try_without_a_job_log(browser, served, shop):
+    base, computer, github = served
+    github.say({**check("test", "FAILURE"), "detailsUrl": ""}, headRefOid=git(shop, "rev-parse", "HEAD"))
+    page = begin(browser, base, DESKTOP, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    panel = level(page)
+    panel.get_by_role("switch", name="Rote Checks von selbst beheben").click()
+
+    def stopped():
+        saved = next(computer.home.glob("h/accounts/*/check_fixer.json"), None)
+        orders = json.loads(saved.read_text(encoding="utf-8"))["orders"] if saved else []
+        return orders and orders[0].get("why") == "no_logs" and orders[0]
+
+    order = until(stopped)
+    assert order["tries"] == 0
+    page.reload()
+    pull = level(page).locator(".git-pull")
+    expect(pull).to_contain_text("Kein Link zum Job", timeout=15_000)
+    expect(pull.get_by_role("button", name="Ohne Protokolle von der KI beheben lassen")).to_be_visible()
+    assert len(computer.turns()) == 1
+    assert page.failures == []
+    page.context.close()
+
+
 def test_a_failed_check_waits_for_github_approval(browser, served, shop):
     base, _computer, github = served
     github.say(check("test", "FAILURE"), check("deploy", "ACTION_REQUIRED"))

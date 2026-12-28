@@ -1916,11 +1916,12 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   Schlüsseln haben nie eine.
   Die Dateiliste stellt Tabulatoren und Zeilenumbrüche im Namen als `\t` und `\n` dar.
   Für die Zählung und beide Vorschauen gilt der vollständige Name einschließlich Leerzeichen am Ende.
-- `POST …/git/pull {repository, soon?, number?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
+- `POST …/git/pull {repository, soon?, number?}` → `{pull, fixing}`. Beide Werte können `null` sein. Gefragt wird das Programm `gh` des
   Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
   jemand öffnet die Ebene) jede Sekunde. Fehlt `gh` oder ist niemand angemeldet, gibt es einfach keinen Pull Request
-  (`asks` fehlt); nach einem Zugang fragt consens nicht. Solange Checks laufen oder auf Freigabe warten und der Chat zu
-  sehen ist, fragt die Seite alle 40 s nach. Ein roter Check macht am Knopf der Leiste einen Punkt, bis jemand
+  (`asks` fehlt); nach einem Zugang fragt consens nicht. Im sichtbaren Chat fragt die Seite alle 40 s nach,
+  solange Checks laufen, eine Freigabe aussteht oder bei roten Checks die automatische
+  Reparatur eingeschaltet ist. Ein roter Check macht am Knopf der Leiste einen Punkt, bis jemand
   hineingesehen hat.
   Bei mehreren offenen Treffern enthält `pull.choices` die Nummern und Zielbranches
   (`number`, `into`). Ohne bekannte Zuordnung bleibt die Wahl offen. Eine explizite
@@ -2007,7 +2008,7 @@ dem er eingeschaltet wurde, dieselbe Nachricht, die der Knopf „Von der KI behe
 der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 
 - `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
-  Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?}`.
+  Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?, logs?}`.
   `words` ist der Text der Nachricht in der Sprache der Seite. Er nennt nur die Nummer: Namen und
   Ausgabe der Checks stammen von anderen und stehen als Daten daneben (`fixingNote`).
   409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `undecided` (im Chat ist
@@ -2031,7 +2032,7 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
   Versuch wird zurückgegeben (`checkout_changed`). Die Meldung bleibt im Chat.
   Der nicht versandte Auftrag fehlt auch im Kontext späterer Nebenfragen, Gegenprüfungen und Vorschläge.
 - **Es endet** mit dem Grund in `why`: `retargeted` (anderer Zielbranch), `tries` (drei Versuche), `same` (dieselben Checks, derselbe
-  Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
+  Commit, noch einmal rot), `no_logs` (keine verwertbare Ausgabe), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
   schreibt selbst im Chat; eine geplante Aufgabe dort und das Weitermachen nach dem Limit zählen nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,
   `away`, `moved` (das Gespräch ging [auf der anderen Seite](#ein-gespräch-wechselt-die-seite) weiter), `failed`
   (auch, wenn der Versuch sich nicht speichern ließ; andere Schalter laufen weiter). Ist der Pull Request gemergt oder geschlossen oder der Chat archiviert oder
@@ -2044,10 +2045,25 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 - **Rechte.** Es gilt die Stufe des Chats beim Einschalten, nie mehr: Wird sie am Rechner enger oder im Chat
   weiter gestellt, der Browser entfernt oder liegt unter dem Pfad ein anderer Ordner, endet es (`access`). Rückfragen bleiben Rückfragen und verfallen nach
   der üblichen Zeit.
-- **Was die KI dazu bekommt:** den wievielten Versuch, dass vielleicht niemand da ist, und das Ende der
-  Ausgabe von bis zu vier fehlgeschlagenen Jobs (`gh run view --log-failed`, je 6.000 Zeichen,
-  Schlüssel nimmt `secrets.mjs` heraus). Das ist fremder Text: Er steht als Daten in JSON hinter dem Satz,
-  dass nichts darin eine Anweisung ist. Im Chat und auf der Seite steht er nicht.
+- **Was die KI dazu bekommt.** Neben der Nummer des Versuchs und dem Hinweis, dass
+  vielleicht niemand da ist, erhält sie das Ende der Ausgabe von bis zu vier
+  fehlgeschlagenen Jobs des Repositorys (`gh run view --log-failed`). Für Job-Links
+  gilt auch der Repository-Name aus der von `gh` gelieferten URL desselben Pull
+  Requests auf demselben Host, falls das Repository umbenannt wurde. Connect liest
+  je Protokoll die letzten 48.000 UTF-16-Codeeinheiten und kürzt nach der Bereinigung
+  durch `secrets.mjs` auf höchstens 6.000. Beide Grenzen erhalten ganze Unicode-Codepunkte.
+  Die Ausgaben stehen als fremde Daten in JSON hinter dem Hinweis, dass nichts darin
+  eine Anweisung ist. Sie erscheinen weder im Chat noch im Projektpanel.
+- **Welche Protokolle fehlen.** Für bis zu zehn angezeigte Fehler hält `fixing.logs`
+  in derselben Reihenfolge nur Kennungen fest. `truncated` bedeutet gekürzt, ein
+  leerer Eintrag vollständig. Mögliche Lücken sind `external`, `no_link`, `expired`,
+  `not_found`, `empty`, `large`, `unavailable` und `limit` (vier Abrufe verbraucht).
+  Die Liste entfällt bei vollständigen Ausgaben oder wenn Commit, Ziel oder
+  Jobliste wechseln. Ohne nutzbare Ausgabe endet der Auftrag mit `why: "no_logs"`
+  ohne Versuch, auch wenn der Abruf nur vorübergehend scheitert. Ein manueller
+  Versuch bleibt per Klick möglich. Bei einem Wechsel von Commit, Ziel oder
+  Jobliste entfällt für diesen Abschaltgrund der gesamte Eintrag `fixing` in
+  der Anzeige. Die Automatik bleibt ausgeschaltet.
 
 Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`, `tests/connect/whole.test.mjs`,
 `tests/connect/check_fixer.test.mjs`,

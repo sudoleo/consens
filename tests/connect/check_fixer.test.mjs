@@ -625,3 +625,118 @@ test("bot progress and approval requests never trigger a try, even after the wai
   assert.deepEqual([order.tries, logs.mock.callCount(), one.asked().length], [1, 1, before.length + 1]);
   assert.doesNotMatch(one.asked().at(-1), /Review in progress/);
 });
+
+test("no diagnostic output ends the order before reserving a try, and only the job labels leave the computer", { skip }, async (t) => {
+  const one = await setup(t);
+  const { fixer } = one.app;
+  t.mock.method(fixer, "again", () => {});
+  await one.turn();
+  const [order] = fixer.orders.values();
+  const before = one.asked();
+  one.says({ lint: "red", test: "red" });
+  const original = fixer.pulls.gh.bind(fixer.pulls);
+  t.mock.method(fixer.pulls, "gh", async (...args) => {
+    if (args[0][0] === "run") throw Object.assign(new Error(), { said: "log expired private-diagnostic" });
+    return original(...args);
+  });
+  await fixer.ring(order.id, Date.now());
+  assert.deepEqual([order.on, order.why, order.tries, order.last], [false, "no_logs", 0, null]);
+  assert.deepEqual(one.asked(), before);
+  const pull = async () => (await one.browser.send(one.server, `POST ${one.at}/pull`, {})).json;
+  const found = await pull();
+  assert.deepEqual(found.fixing.logs, ["expired", "expired"]);
+  assert.deepEqual(await one.shown(), found.fixing);
+  assert.doesNotMatch(JSON.stringify(found) + fs.readFileSync(fixer.file, "utf8"), /private-diagnostic/);
+  one.says({ lint: "red", test: "red" }, { job: 3 });
+  assert.equal((await pull()).fixing, null);
+});
+
+test("five failures keep their names and reasons, including an emoji at the log boundary", async (t) => {
+  const pulls = new Pulls({ program: "fake-gh" });
+  const gh = t.mock.method(pulls, "gh", async (args) => {
+    switch (args.at(-2)) {
+      case "1": throw Object.assign(new Error(), { said: "log expired private-diagnostic" });
+      case "2": return "x".repeat(60_000) + "😀" + "a".repeat(5997) + "😅";
+      case "3": return "test\tRun\t2026-01-01T10:00:00Z \x1b[0m\n";
+      case "4": return "test\tRun\t2026-01-01T10:00:00Z failed: ghp_" + "Z".repeat(40);
+      default: throw new Error("over budget");
+    }
+  });
+  const address = "https://github.com/a/b";
+  const jobs = Array.from({ length: 5 }, (_, i) => ({ name: "test " + i, url: `${i ? address : "https://external.invalid/a/b"}/actions/runs/1/job/${i}` }));
+  const logs = await pulls.logs(address, jobs);
+  assert.equal(gh.mock.callCount(), 4);
+  assert.deepEqual(logs, [
+    { name: "test 0", missing: "external" },
+    { name: "test 1", missing: "expired" },
+    { name: "test 2", text: "a".repeat(5997) + "😅", truncated: true },
+    { name: "test 3", missing: "empty" },
+    { name: "test 4", text: "failed: [removed]", truncated: false },
+  ]);
+  const note = fixingNote({ tried: 1, logs });
+  assert.match(note, /"missing":"expired"/);
+  assert.match(note, /"truncated":true/);
+  assert.doesNotMatch(note, /private-diagnostic|ghp_|�|\\ud[89ab][0-9a-f]{2}/i);
+  const extra = await pulls.logs(address, [...jobs, { name: "more", url: address + "/actions/runs/1/job/5" }]);
+  assert.equal(gh.mock.callCount(), 8);
+  assert.deepEqual(extra.at(-1), { name: "more", missing: "limit" });
+});
+
+test("the raw log cap also marks a short cleaned tail and cannot split a character", async (t) => {
+  const pulls = new Pulls({ program: "fake-gh" });
+  t.mock.method(pulls, "gh", async (args) => {
+    switch (args.at(-2)) {
+      case "1": return "😀" + " ".repeat(47_995) + "fail";
+      case "2": return "ghp_" + "Z".repeat(40);
+      case "3": throw Object.assign(new Error(), { exit: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
+      default: throw Object.assign(new Error(), { said: "log not found" });
+    }
+  });
+  const address = "https://github.com/a/b";
+  const jobs = ["raw", "secret", "large", "absent"].map((name, i) => ({ name, url: `${address}/actions/runs/1/job/${i + 1}` }));
+  assert.deepEqual(await pulls.logs(address, jobs), [
+    { name: "raw", text: "fail", truncated: true },
+    { name: "secret", missing: "empty" },
+    { name: "large", missing: "large" },
+    { name: "absent", missing: "not_found" },
+  ]);
+});
+
+test("the PR can name a renamed repository for its job logs on the same host", { skip }, async (t) => {
+  const one = await setup(t);
+  const { fixer } = one.app;
+  t.mock.method(fixer, "again", () => {});
+  await one.turn();
+  const [order] = fixer.orders.values();
+  const original = fixer.pulls.gh.bind(fixer.pulls);
+  const jobs = [];
+  t.mock.method(fixer.pulls, "gh", async (...args) => {
+    if (args[0][0] === "run") {
+      jobs.push(args[0].at(-2));
+      return "failed: expected 2 but got 3";
+    }
+    const [pull] = JSON.parse(await original(...args));
+    pull.url = "https://github.com/new/project/pull/7";
+    pull.statusCheckRollup.forEach((run, i) => {
+      const repo = ["github.com/new/project", "github.com/other/project", "external.invalid/new/project"][i];
+      run.detailsUrl = `https://${repo}/actions/runs/1/job/${i + 1}`;
+    });
+    return JSON.stringify([pull]);
+  });
+  one.says({ build: "red", lint: "red", test: "red" });
+  await fixer.ring(order.id, Date.now());
+  await until(() => !order.running);
+  assert.deepEqual(jobs, ["1"]);
+  assert.deepEqual(order.logs, ["", "external", "external"]);
+  assert.equal(order.tries, 1);
+});
+
+test("a PR link from another host or another PR cannot supply a job repository", async (t) => {
+  const pulls = new Pulls({ program: "fake-gh" });
+  const gh = t.mock.method(pulls, "gh", async () => "unexpected");
+  const jobs = [{ name: "test", url: "https://github.com/new/project/actions/runs/1/job/2" }];
+  for (const url of ["https://external.invalid/new/project/pull/7", "https://github.com/new/project/pull/8"]) {
+    assert.deepEqual(await pulls.logs("https://github.com/a/b", jobs, { number: 7, url }), [{ name: "test", missing: "external" }]);
+  }
+  assert.equal(gh.mock.callCount(), 0);
+});

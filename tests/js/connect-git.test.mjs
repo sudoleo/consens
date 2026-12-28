@@ -34,7 +34,7 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
             if (/\/(review|checks)$/.test(path) && state.refuse) throw state.refuse;
             if (path.endsWith("/checks")) return { fixing: state.fixing };
             if (path.endsWith("/pull") && body.number && state.choose) return state.choose(body.number);
-            return path.endsWith("/pull") ? { pull: await state.pull } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
+            return path.endsWith("/pull") ? { pull: await state.pull, ...state.pullInfo } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
           }) },
         // Which plan is there for a check, and which one wrote.
         planChecker: { source: () => checker, modelOf: (_, plan) => `plan:${plan}:one` },
@@ -92,6 +92,27 @@ describe("App.connectGit", () => {
     expect(window.open).toHaveBeenCalledWith(PULL.url, "_blank", "noopener");
     await open();
     expect(git.rows(view).waits).toEqual([]);
+  });
+
+  it("labels each partial or missing log and leaves a try without logs to a person", async () => {
+    const names = ["external", "lint", "test", "build", "extra"].map(name => ({ name }));
+    const pull = { ...PULL, checks: { total: 5, open: 0, failed: 5, names } };
+    const { git, view, state, open, part, press, window } = boot({ pull });
+    const fixing = { chat: "1".repeat(32), on: true, logs: ["external", "expired", "truncated", "empty", "limit"] };
+    state.pullInfo = { fixing };
+    await open();
+    expect([...part("pull").querySelectorAll("li")].map(node => node.textContent)).toEqual([
+      "external · No GitHub Actions job", "lint · Log expired", "test · Log shortened", "build · Log empty", "extra · Only 4 logs are fetched",
+    ]);
+    state.pullInfo = { fixing: { ...fixing, on: false, why: "no_logs", logs: ["external", "expired", "not_found", "unavailable", "<script>"] } };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(part("pull").textContent).toContain("A manual try counts towards your plan limit.");
+    expect(part("pull").textContent).not.toContain("<script>");
+    expect(state.said).toEqual([]);
+    press("Ask the AI to fix it without logs");
+    expect(state.said[0][0]).toBe("Checks of pull request #12 failed. Find out why, fix it and push.");
+    window.close();
   });
 
   it("shows stopped or inconclusive CI in the project row and details without a repair action", async () => {
