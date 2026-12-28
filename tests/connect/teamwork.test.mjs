@@ -767,6 +767,80 @@ test("two windows can retry two identical messages without losing or repeating e
   assert.equal(next.drivers.claude.log.length, 0);
 });
 
+test("forwarded notes follow their attempt through withdrawal, replacement, Stop and a late retry", async (t) => {
+  const { begin, app, server } = await agent(t);
+  const { run, call, write, end } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const old = run.helpers[0].helper;
+  assert.equal((await write(old, "choose hush")).status, 200);
+  const current = run.helpers[0].helper;
+  await until(() => current.waiting);
+  const { running } = (await server.ask("GET", `/bookmarks/${old.id}/conversation`)).json;
+  assert.deepEqual([running.asked_note_id, running.hold.ask], [NOTE, "choice"]);
+  assert.equal((await write(current, "choose hush")).status, 200);
+  assert.equal(app.runs.running.get(old.id).notes.size, 0, "a retry of the wake-up is not another note");
+  const note = "aaaaaaaaaaaa";
+  assert.equal((await write(old, "first", note)).status, 200);
+  const path = `/agent/chats/${old.id}/requests/${old.request}/notes/${note}`;
+  assert.equal((await server.ask("DELETE", path)).json.status, "withdrawn");
+  assert.equal(app.runs.running.get(old.id).notes.size, 0);
+  assert.equal((await write(old, "instead", "bbbbbbbbbbbb")).status, 200);
+  const wait = call("wait_for_helpers");
+  await until(() => run.waits.size === 1);
+  await call("stop_helper", { helper: 1 });
+  assert.match(await wait, /failed: stopped by you/);
+  assert.equal((await write(old, "first", note)).status, 409);
+  assert.equal((await write(old, "new task", "cccccccccccc")).status, 409);
+  assert.equal(app.store.get(old.id).turn_count, 2);
+  const turn = app.store.turn(old.id, 2);
+  assert.equal(turn.asked_note_id, NOTE);
+  assert.equal(current.waiting, undefined);
+  assert.deepEqual(turn.unread_notes, [{ id: "bbbbbbbbbbbb", text: "instead" }]);
+  assert.equal(run.helping, 0);
+  await end();
+});
+
+for (const [provider, model] of [["claude", OPUS], ["chatgpt", GPT]]) {
+  test(`notes spanning dispatch reach the helper in order at its first sign of work (${provider})`, async (t) => {
+    const { app, begin, drivers } = await agent(t);
+    const { run, call, write, end } = await begin();
+    const before = Promise.withResolvers(), after = Promise.withResolvers();
+    t.after(() => { before.resolve(); after.resolve(); });
+    let child;
+    const open = drivers[provider].open.bind(drivers[provider]);
+    drivers[provider].open = async (options) => {
+      const session = await open(options);
+      session.ask = async (text, emit, given) => {
+        child = session;
+        await before.promise;
+        const refused = await given.begin();
+        if (refused) return refused;
+        await after.promise;
+        emit({ k: "text", text: "Ready" });
+        return { k: "done", text: "Ready", session: session.id };
+      };
+      return session;
+    };
+    const delegation = call("delegate", tasksOf({ task: "hi", model }));
+    await until(() => child);
+    const { helper } = run.helpers[0];
+    const attempt = app.runs.running.get(helper.id);
+    assert.equal((await write(helper, "first")).status, 200);
+    assert.equal(child.notes.length, 0);
+    before.resolve();
+    await until(() => attempt.sentAt);
+    const second = "aaaaaaaaaaaa";
+    assert.equal((await write(helper, "second", second)).status, 200);
+    assert.equal(await app.runs.hurry(helper.id, second), false);
+    assert.equal(child.notes.length, 0);
+    assert.deepEqual(app.store.turn(helper.id, 1).unread_notes.map(note => note.text), ["first", "second"]);
+    after.resolve();
+    await delegation;
+    await end();
+    assert.deepEqual(child.notes.map(({ text }) => text), ["first", "second"]);
+  });
+}
+
 test("a withdrawal racing a helper restart never confirms taking back the question that starts it", async t => {
   const { app, server, begin } = await agent(t);
   const { answer, call, end, write } = await begin();

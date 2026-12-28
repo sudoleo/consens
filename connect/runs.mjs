@@ -2088,8 +2088,10 @@ export class Runs {
     if (run.several) return this.several.note(run, id, text);
     if (run.apart) return false;
     if (run.notes.has(id) && run.notes.get(id).text !== text) return false;
-    // Claude accepts notes as input even while the helper's first dispatch awaits approval.
-    const ready = run.session && (!run.parent || run.sentAt);
+    // Before dispatch Claude could take a note for the first question. After
+    // dispatch, a later note must not pass one still waiting for the first event.
+    const queued = run.parent && !letter && [...run.notes.values()].some((note) => note.early && !note.letter);
+    const ready = run.session && (!run.parent || (run.sentAt && !queued));
     // The same note again: its first delivery decides, however that went.
     if (letter && !run.notes.has(id)) {
       const note = { text, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };

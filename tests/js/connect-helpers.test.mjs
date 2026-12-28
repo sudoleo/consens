@@ -325,6 +325,38 @@ describe("App.connectHelpers", () => {
   };
   const settled = () => vi.advanceTimersByTimeAsync(200);
 
+  it("matches the wake-up by note id before a late receipt, even with identical follow-up text", async () => {
+    const first = { client_request_id: "req-1", question: "Start", consensus: "Done.", status: "completed" };
+    let receipt;
+    const { helpers, document, state, window } = boot({ answers: { conversation: { turns: [first] },
+      notes: () => state.notes.length === 1 ? new Promise(resolve => { receipt = resolve; }) : { status: "added" } } });
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "done", { wakes: true })]), MAC);
+    rows.firstElementChild.click();
+    await settled();
+    const dialog = document.getElementById("helperDialog");
+    for (let i = 0; i < 2; i += 1) {
+      dialog.querySelector(".helper-write input").value = "And December?";
+      dialog.querySelector("form").requestSubmit();
+      await settled();
+    }
+    const [firstNote, secondNote] = state.notes;
+    const [, second] = window.App.agentActivity.renderTurn.mock.lastCall[2].steering.items;
+    state.answers.conversation = { turns: [first], running: { client_request_id: "again", question: firstNote.text, asked_by: "user", asked_note_id: firstNote.note_id } };
+    helpers.update(rows, helpers.read([helper(1, "running", { request: "again", since: new Date().toISOString() })]), MAC);
+    await settled();
+    receipt({ status: "added", id: firstNote.note_id });
+    await settled();
+    const shown = () => window.App.agentActivity.render.mock.lastCall[1].steering.items.map(item => item.key);
+    expect(shown()).toEqual([second.key]);
+    state.watch.deliver("activity", { id: `m/note-${secondNote.note_id}`, text: secondNote.text, from_user: true }, 1);
+    await settled();
+    expect(shown()).toEqual([]);
+    expect(state.watch.requestId).toBe("again");
+    expect(state.notes).toHaveLength(2);
+  });
+
   it.each([true, false])("keeps a note in flight when the helper ends before the receipt (receipt first: %s)", async receiptFirst => {
     let finish;
     const { state, write, dialog, tell, window } = working({ notes: () => new Promise(resolve => { finish = resolve; }) });

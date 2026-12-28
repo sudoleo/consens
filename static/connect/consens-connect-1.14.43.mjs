@@ -9927,7 +9927,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.42";
+var VERSION2 = "1.14.43";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -23637,7 +23637,8 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     if (run2.several) return this.several.note(run2, id, text5);
     if (run2.apart) return false;
     if (run2.notes.has(id) && run2.notes.get(id).text !== text5) return false;
-    const ready = run2.session && (!run2.parent || run2.sentAt);
+    const queued = run2.parent && !letter && [...run2.notes.values()].some((note) => note.early && !note.letter);
+    const ready = run2.session && (!run2.parent || run2.sentAt && !queued);
     if (letter && !run2.notes.has(id)) {
       const note = { text: text5, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
       run2.notes.set(id, note);

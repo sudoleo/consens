@@ -740,6 +740,8 @@ immer zu sehen:
   Reißt der wartende `delegate`-Aufruf ab, vermerkt Connect eine technische Unterbrechung.
   Bei einer Prüfpause wartet ein lokaler Helfer vor dem ersten Versand auf die Freigabe.
   Nachrichten an ihn bleiben bis zum Arbeitsbeginn ungelesen und können zurückgenommen werden.
+  Wartet bei der Freigabe noch eine Nachricht, übergibt Connect sie vor den
+  danach eingetroffenen Nachrichten an das Programm des Helfers.
   Stopp auf einem Helfer, ein leeres Limit
   oder ein Fehler ist dessen Ergebnis. Der Agent erfährt den Grund und
   bei Limit oder Fehler den als unvollständig markierten Teiltext im selben
