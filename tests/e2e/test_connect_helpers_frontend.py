@@ -1,5 +1,6 @@
 """Helpers of a chat on the user's computer in the built page (docs/connect.md):
 their rows while they work, and the window a row opens."""
+import hashlib
 import re
 from urllib.parse import urlsplit
 
@@ -7,6 +8,8 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, at_rest, device, frame, open_app, phase4_server, pick, reading, shot, suffix, turn)
+
+from app.services import agent_audit
 
 ONE, TWO, THREE, FOUR = (f"{number:032x}" for number in (0xe1, 0xe2, 0xe3, 0xe4))
 STATEMENTS = "Lies die sechs Kontoauszüge und gib mir alle Buchungen als Tabelle."
@@ -345,6 +348,35 @@ def test_the_rows_stay_in_the_history_of_the_answer(browser, phase4_server):
         expect(kept).to_have_count(1)
         kept.click()
         expect(reading(page, "Kontoauszüge einlesen").locator(".helper-answer")).to_contain_text("312 Buchungen")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_a_helper_whose_work_was_checked_says_so(browser, phase4_server, view):
+    """The agent had another model read it (connect/helper_review.mjs): a step of the answer, and the review with the helper."""
+    done = team()[:1]
+    computer = Team(device())
+    answer = computer.turns[ONE][0]["assistant_response"]
+    claims, unplaced, _ = agent_audit.place_marks(answer, [("OpenAI", [{"quote": "9 Zeilen sind unklar", "kind": "doubtful", "note": "Es sind elf."}], False)])
+    digest = hashlib.sha256(answer.encode()).hexdigest()
+    computer.turns[ONE][0]["agent_review"] = {
+        "version": 1, "mode": "audit", "status": "succeeded", "source": "plan", "request_id": "r1", "answer_hash": digest, "answer_version": 1, "comparisons": [],
+        "created_at": _iso(), "for_agent": True, "versions": [{"id": 1, "text": answer, "hash": digest}],
+        "audit": {"reviewers": [{"provider": "openai", "provider_label": "OpenAI", "model": {"model": "gpt-5.6-sol", "label": "GPT-5.6 Sol"}, "status": "completed",
+                                 "summary": "Die Zahl der unklaren Zeilen stimmt nicht."}], "claims": claims, "unplaced": unplaced, "process": []}}
+    context, page, rows = begin(browser, phase4_server, view, computer, done)
+    try:
+        told(page, done, "succeeded")
+        step = {"version": 1, "id": "review-1/tool", "kind": "tool", "name": "review_helper", "title": done[0]["title"], "label": "GPT-5.6 Sol"}
+        frame(page, "activity", **step, status="running")
+        expect(page.locator(".agent-progress .agent-current-status")).to_have_text("GPT-5.6 Sol prüft „Kontoauszüge einlesen“…")
+        shot(page, f"helfer-wird-geprueft-{suffix(view)}")
+        rows.first.click()
+        window = reading(page, "Kontoauszüge einlesen")
+        expect(window.locator(".helper-activity")).to_contain_text("geprüft von ChatGPT")
+        expect(window.locator(".helper-activity")).to_contain_text("1 Anmerkung offen")
+        shot(page, f"helfer-geprueft-{suffix(view)}")
     finally:
         context.close()
 

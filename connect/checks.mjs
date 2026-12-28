@@ -85,12 +85,19 @@ export class Checks {
 
   /**
    * What the provider program of an answer reports. The work is written down
-   * only where somebody is to read it. A helper has no check of its own: what
-   * it does is part of the work of the answer it helps.
+   * only where somebody is to read it. What a helper does is part of the work
+   * of the answer it helps, and stands on its own as well for a reviewer that
+   * answer may ask to read it (helper_review.mjs).
    */
   heard(run, event) {
-    if (!run.parent) this.note(run, event);
-    else if (!run.parent.one.own && ["tool", "wrote"].includes(event.k)) this.note(run.parent.run, { ...event, helper: run.parent.one.number });
+    if (!run.parent) {
+      this.note(run, event);
+      return;
+    }
+    const { one, run: main } = run.parent;
+    if (one.own) return;
+    if (["tool", "wrote"].includes(event.k)) this.note(main, { ...event, helper: one.number });
+    if (this.depths.includes("work")) (one.log ||= new WorkLog({ folder: run.folder })).add(event);
   }
 
   /** A helper began or is over: what it was told, and what came back from it. */

@@ -125,10 +125,10 @@ const plain = (notes) => notes.map(({ model: _model, ...note }) => note);
 
 /** The names the person knows the reviewers of a plan by. */
 const PLANS = { anthropic: "Claude", openai: "ChatGPT" };
-const nameOf = ({ provider, provider_label: maker, model }, source) => (source === "plan" && PLANS[provider]) || model?.label || maker;
+export const nameOf = ({ provider, provider_label: maker, model }, source) => (source === "plan" && PLANS[provider]) || model?.label || maker;
 
 /** Whether the AI of the chat may hear of a review: after its pass over the notes, or where the page said so with the click (`for_agent`). */
-const heardOf = (review) => (review?.audit?.feedback ? review.audit.feedback.status === "done" : review?.for_agent === true && ["succeeded", "partial"].includes(review.status));
+export const heardOf = (review) => (review?.audit?.feedback ? review.audit.feedback.status === "done" : review?.for_agent === true && ["succeeded", "partial"].includes(review.status));
 
 /** What the reviewers said in the chat below an answer, as the models hear of it. */
 export function verdicts(turn) {
@@ -138,6 +138,27 @@ export function verdicts(turn) {
 }
 
 const squeezed = (text) => text.replace(/\s+/g, " ");
+
+/** What still stands of a review, the most severe first, as the models hear of it. `untold` keeps out what they know already. */
+export function openNotes(review, untold = () => true) {
+  const { claims = [], unplaced = [] } = review.audit;
+  // Nobody made findings of a click's notes yet, and one without a place in the answer is a note as well.
+  const feedback = review.audit.feedback || { findings: register({ claims, unplaced }).findings };
+  const loose = review.audit.feedback ? [] : unplaced.filter(({ mark }) => !claims.some(({ dissent }) => dissent.some((item) => item.mark === mark)));
+  const placed = review.audit.feedback ? claims : register({ claims, unplaced }).claims;
+  const quotes = new Map([...unplaced.map((item) => [item.finding, item.quote]), ...placed.flatMap((claim) => claim.dissent.map((item) => [item.finding, item.target || claim.anchor])).reverse()]);
+  // Delivered live notes are a trace. Only the final list says which
+  // objections still stand. A failed last round leaves provisional notes.
+  const work = (review.audit.process || []).map((mark) => ({
+    on: "work", entry: mark.entry, kind: mark.kind, voices: 1, notes: [mark], unconfirmed: mark.live,
+  }));
+  return [...(feedback.findings || []).filter(({ state, on }) => state === "open" && on !== "work"), ...work, ...loose.map((note) => ({ on: "answer", kind: note.kind, voices: 1, quote: note.quote, notes: [note] }))]
+    .filter(({ notes: [first] }) => untold(first?.note))
+    .sort((a, b) => Number(Boolean(a.unconfirmed)) - Number(Boolean(b.unconfirmed)) || rank(b) - rank(a))
+    .map(({ id, on, kind, entry, unconfirmed, voices, quote = quotes.get(id), notes: [first = {}] }) => ({
+      on, kind, reviewers: voices, ...(entry ? { entry } : {}), ...(unconfirmed ? { status: "unconfirmed" } : {}), ...(quote ? { quote: oneLine(quote, SENTENCE_CHARS) } : {}), note: first.note || "", ...(first.source ? { source: first.source } : {}),
+    }));
+}
 
 /**
  * What the next message tells the author about its last answer: the sentences
@@ -149,10 +170,8 @@ const squeezed = (text) => text.replace(/\s+/g, " ");
 export function followUp(turn, recorded, asked = "") {
   const review = turn?.agent_review;
   if (!heardOf(review)) return "";
-  const { claims = [], unplaced = [] } = review.audit;
-  // Nobody made findings of a click's notes yet, and one without a place in the answer is a note as well.
-  const feedback = review.audit.feedback || { findings: register({ claims, unplaced }).findings };
-  const loose = review.audit.feedback ? [] : unplaced.filter(({ mark }) => !claims.some(({ dissent }) => dissent.some((item) => item.mark === mark)));
+  // Nobody made findings of a click's notes yet.
+  const findings = review.audit.feedback?.findings || [];
   const message = squeezed(asked);
   const untold = (text) => !message.includes(squeezed(text || "\0"));
   const lines = [];
@@ -162,22 +181,11 @@ export function followUp(turn, recorded, asked = "") {
     : "The app recorded no live handoff of reviewer notes to the agent during the previous turn. The final verdict came afterwards.");
   const said = recorded ? verdicts(turn).filter(({ verdict }) => untold(verdict)) : [];
   if (said.length) lines.push(`${CONTEXT_VERDICT}${review.answer_version > 1 ? CONTEXT_BEFORE : ""}:`, JSON.stringify(said));
-  const changed = recorded ? feedback.findings.filter(({ state }) => state === "corrected").flatMap(({ before, after, also = [] }) => [{ before, after }, ...also]) : [];
+  const changed = recorded ? findings.filter(({ state }) => state === "corrected").flatMap(({ before, after, also = [] }) => [{ before, after }, ...also]) : [];
   if (changed.length) lines.push(CONTEXT_CORRECTED, JSON.stringify(changed));
-  const placed = review.audit.feedback ? claims : register({ claims, unplaced }).claims;
-  const quotes = new Map([...unplaced.map((item) => [item.finding, item.quote]), ...placed.flatMap((claim) => claim.dissent.map((item) => [item.finding, item.target || claim.anchor])).reverse()]);
-  // Delivered live notes are a trace. Only the final list says which
-  // objections still stand. A failed last round leaves provisional notes.
-  const work = (review.audit.process || []).map((mark) => ({
-    on: "work", entry: mark.entry, kind: mark.kind, voices: 1, notes: [mark], unconfirmed: mark.live,
-  }));
-  const open = [...feedback.findings.filter(({ state, on }) => state === "open" && on !== "work"), ...work, ...loose.map((note) => ({ on: "answer", kind: note.kind, voices: 1, quote: note.quote, notes: [note] }))]
-    .filter(({ notes: [first] }) => untold(first?.note))
-    .sort((a, b) => Number(Boolean(a.unconfirmed)) - Number(Boolean(b.unconfirmed)) || rank(b) - rank(a));
+  const open = openNotes(review, untold);
   if (open.length) {
-    lines.push(CONTEXT_OPEN, JSON.stringify(open.slice(0, OPEN_FINDINGS).map(({ id, on, kind, entry, unconfirmed, voices, quote = quotes.get(id), notes: [first = {}] }) => ({
-      on, kind, reviewers: voices, ...(entry ? { entry } : {}), ...(unconfirmed ? { status: "unconfirmed" } : {}), ...(quote ? { quote: oneLine(quote, SENTENCE_CHARS) } : {}), note: first.note || "", ...(first.source ? { source: first.source } : {}),
-    }))));
+    lines.push(CONTEXT_OPEN, JSON.stringify(open.slice(0, OPEN_FINDINGS)));
     if (open.length > OPEN_FINDINGS) lines.push(contextMore(open.length - OPEN_FINDINGS));
   }
   return lines.join("\n");

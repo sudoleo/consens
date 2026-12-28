@@ -78,7 +78,7 @@ const TOOL_WAIT = 24 * 3600;
 const TOOL_TOKENS = 25_000;
 
 /** What the agent of a chat can do with helpers (helpers.mjs), and last what helpers have among themselves (together.mjs). */
-const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "helpers_at_work"];
+const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "review_helper", "helpers_at_work"];
 /** And with programs that go on after its answer (projects_tool.mjs). */
 const PROJECT_TOOLS = ["start_project", "running_project"];
 /** And with the page of such a program (looks.mjs). */

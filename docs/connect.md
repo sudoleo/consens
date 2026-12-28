@@ -854,6 +854,25 @@ ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
   begonnen hat.
 - Bei mehreren Modellen zugleich gilt sie als gelesen, sobald eines sie hat.
 
+### Einen Helfer prüfen lassen
+
+Der Agent kann das Ergebnis eines fertigen Helfers von einem zweiten Modell lesen lassen (`review_helper {helper, model?}`,
+`connect/helper_review.mjs`), bevor er sich darauf stützt.
+
+- Es ist eine Prüfung wie jede andere (`Reviews.start`): Der Prüfer liest die Antwort des Helfers und seine Schritte samt
+  geänderten Zeilen (`Checks.heard` schreibt sie je Helfer mit, solange die Antwort läuft). Sie steht als `agent_review` im
+  Chat des Helfers, wo sein Fenster sie zeigt. Im Verlauf der Antwort steht der Schritt `review_helper` mit `title` und `label`.
+- **Nie von selbst**, weil sie das Abo zusätzlich verbraucht. Jedes Ergebnis wird höchstens einmal geprüft; derselbe Aufruf
+  noch einmal wartet auf die laufende Prüfung oder wiederholt ihr Ergebnis. Geht der Helfer mit `message_helper` weiter,
+  kennt er die Anmerkungen (`for_agent`), und sein neues Ergebnis kann wieder geprüft werden.
+- Ohne `model` liest der Prüfer, den der Nutzer für den Chat gewählt hat. Seine Worte an die Prüfer (`reviewer_instructions`) gelten auch
+  hier, und der Agent sieht sie nicht. Den Prüfer der eigenen Antwort kann der Agent weder wählen noch abschalten.
+- Es gelten dieselben Grenzen wie für jede Prüfung (`Checks.may`, `Gate`, `runs.full`); ist für kein Abo eine offen, fehlt das Werkzeug.
+  Ein leeres Abo wird nicht gefragt. Helfer bei consens lassen sich hier nicht prüfen.
+- Eine Nachricht des Nutzers beendet das Warten, nicht die Prüfung. Mit der Antwort endet auch sie.
+
+Tests: `tests/connect/helper_review.test.mjs`.
+
 ### Chats schreiben sich
 
 Die KI eines Chats findet alle anderen Chats des Nutzers auf diesem Computer, liest dort nach und schreibt ihnen
@@ -871,6 +890,11 @@ Tippen startete, passt sonst nicht zur Nachricht. Ein Chat, der noch keine Nachr
 | `search_chats` `{words?, skip?}` | alle Chats, zuletzt benutzte zuerst, 20 je Aufruf: Titel und Volltext (`search.mjs`, dieselbe Suche wie auf der Seite). Ohne Wörter die letzten. Hat keine Nachricht alle Wörter, kommen Chats mit den meisten davon. Nach 10 s sagt es, dass noch nicht alles durchsucht ist |
 | `read_chat` `{chat_id, message?, from?, steps?}` | die letzten fünf Nachrichten mit Antworten oder eine ganz, höchstens 40.000 Zeichen je Aufruf. Ein Bild daraus (`picture:…`) zeigt die Antwort hier noch einmal; `shown.mjs elsewhere` macht daraus eine Datei dieses Chats |
 | `message_chat` `{chat_id, message}` | bis 8.000 Zeichen. Das Ergebnis sagt, welchen Weg die Nachricht geht |
+
+**Ob ein Prüfer dabei war, steht bei jeder Antwort** (`connect/reviewed.mjs`), auch wenn keiner sie las: wer, wie viele Anmerkungen
+offen sind (dieselbe Zahl wie auf der Seite, `counted.mjs`) und wie viele Sätze danach verbessert wurden. `read_chat` bringt dazu, was der Prüfer sagte, außer der Nutzer
+gibt Anmerkungen nicht an die KI weiter. Bei einem laufenden Chat steht, wer danach prüft. Über die eigenen Antworten sagt es
+`read_chat` mit `chat_id: "this"`.
 
 **Ein laufender Chat ist lesbar, wie er gerade steht** (`connect/work_told.mjs`): sein Plan, seine Helfer, alle Schritte mit Ausgabe
 in ihrer Reihenfolge samt dem, was der Agent dazwischen sagte, der Befehl, der gerade läuft, mit seinen letzten Zeilen (`Writer.tails`), und was
@@ -2829,7 +2853,8 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   Rechner Antworten fasst, bleibt sie ungeprüft. Ab der dritten Antwort zählt freier
   Speicher ([Viele Aufgaben](#viele-aufgaben-gleichzeitig)): Was eine Prüfung gerade
   belegt, ist dort wie jedes andere Programm nicht frei.
-- **Helfer werden nicht einzeln geprüft.** Geprüft wird die Antwort des Chats. Ihr Protokoll
+- **Von selbst wird kein Helfer einzeln geprüft**, nur auf [Bestellung des Agenten](#einen-helfer-prüfen-lassen).
+  Geprüft wird die Antwort des Chats. Ihr Protokoll
   enthält, was jeder Helfer als Auftrag bekam, was er tat (Befehle, Dateien, Suchen, mit
   seiner Nummer) und was er zurückgab, nicht aber, was er dabei überlegt hat. Von einem
   Helfer bei consens sieht der Rechner nur Auftrag und Ergebnis.
@@ -4739,9 +4764,9 @@ wartet im Speicher und hält nur seinen eigenen Chat auf.
 
 **Werkzeuge für Helfer.** Beide Anbieterprogramme erreichen Helfer über einen eigenen
 MCP-Server im Programm (`connect/tools.mjs`), nur auf `127.0.0.1`, mit zufälligem Port
-und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es vier: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
+und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es fünf: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
 wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach,
-`stop_helper {helper}` beendet ihn. Jede geöffnete Sitzung hat ein eigenes Token, das
+`stop_helper {helper}` beendet ihn, `review_helper {helper, model?}` [lässt sein Ergebnis prüfen](#einen-helfer-prüfen-lassen). Jede geöffnete Sitzung hat ein eigenes Token, das
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
 werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine Ebene.
 - Eingabe `{tasks: [{title, task, model?}], up_to?, together?}`, `model` wie `model_id`, sonst das Modell des

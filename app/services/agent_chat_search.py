@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.observability import safe_exception
 from app.services.agent_tools import ReadOnlyTool
+from app.services.review_places import corrected_ids, places_of
 
 TOOL_NAME = "search_chats"
 # Chats a search looks through, newest first. An account may keep far more
@@ -38,6 +39,8 @@ QUESTION_CHARS = 300
 # for a page); a longer chat is read on from where the result says. Its
 # turns are read TURNS at a time, at most TURN_PAGES times: all of a chat's
 # (chat_store.MAX_TURNS_PER_CHAT), else its last part stayed out of reach.
+REVIEW_NOTES = 5
+NOTE_CHARS = 300
 TURNS = 40
 TURN_PAGES = 13
 ANSWER_CHARS = 4_000
@@ -64,6 +67,36 @@ def _clip(text, limit):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
+def review_told(turn):
+    """Who reviewed an answer and what still stands of it, for its message: that
+    nobody did is said as well, or the model could only guess. {} where the
+    chat's models were compared, which is no review. The reviewers' words come
+    along only where the user passes them on to the agent (``feedback``)."""
+    review = turn.get("agent_review")
+    if not isinstance(review, dict) or review.get("status") == "off":
+        return {"review": "No reviewer read this answer."}
+    audit = review.get("audit")
+    if review.get("mode") != "audit" or not isinstance(audit, dict):
+        return {}
+    rows = [row for row in audit.get("reviewers") or [] if isinstance(row, dict)]
+    done = [row for row in rows if row.get("status") == "completed"]
+    names = ", ".join(dict.fromkeys(
+        _clip((row.get("model") or {}).get("label") or row.get("provider_label") or row.get("provider"), 80)
+        for row in done or rows)) or "consens"
+    if review.get("status") == "running":
+        return {"review": f"{names}: the review is still running."}
+    if review.get("status") not in {"succeeded", "partial"} or not done:
+        return {"review": f"A review by {names} did not come about."}
+    places, corrected = places_of(audit), len(corrected_ids(audit))
+    told = {"review": f"Reviewed by {names}: {len(places) or 'no'} open note{'' if len(places) == 1 else 's'}"
+                      + (f", {corrected} corrected in the answer." if corrected else ".")}
+    if places and isinstance(audit.get("feedback"), dict):
+        notes = [place["items"][0] for place in places[:REVIEW_NOTES]]
+        told["open_notes"] = [{"kind": note.get("kind"), "note": _clip(note.get("note"), NOTE_CHARS),
+                               "quote": _clip(note.get("quote") or note.get("target"), NOTE_CHARS)} for note in notes]
+    return told
+
+
 class ChatSearch:
     """The tool of one message (DelegationLoop)."""
 
@@ -73,7 +106,7 @@ class ChatSearch:
     def tools(self):
         return [ReadOnlyTool(TOOL_NAME, (
             "Find the user's earlier chats in consens.io by words of their title, start date or latest question, "
-            "or open one by its chat_id to read its questions and answers, a long one in parts (from_message). "
+            "or open one by its chat_id to read its questions and answers with who reviewed each answer, a long one in parts (from_message). "
             "Read-only; chats with Google data are not included."), SearchChatsArgs, self.search,
             activity=self.activity)]
 
@@ -160,7 +193,7 @@ class ChatSearch:
             try:
                 page = self.loop.store._list_turn_snapshots(
                     self.loop.uid, chat_id, limit=TURNS, cursor=cursor,
-                    fields=("status", "question", "assistant_response", "consensus"))
+                    fields=("status", "question", "assistant_response", "consensus", "agent_review"))
             except ChatNotFound:
                 raise ValueError("No such chat: use a chat_id from a search_chats result.") from None
             for snapshot in page["snapshots"]:
@@ -176,7 +209,7 @@ class ChatSearch:
                     more = True
                     break
                 used += len(question) + len(answer)
-                messages.append({"question": question, "answer": answer})
+                messages.append({"question": question, "answer": answer, **review_told(turn)})
             cursor = page["next_cursor"] or ""
             if more or not cursor:
                 more = more or bool(page["has_more"])

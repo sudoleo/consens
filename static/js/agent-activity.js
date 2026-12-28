@@ -80,6 +80,8 @@
     // The other chats of the same project (connect/chats_tool.mjs).
     list_chats: ['Chats', 'Looking at the project’s other chats…', 'Looked at the project’s other chats'],
     read_chat: ['Chat', 'Reading another chat…', 'Read another chat'],
+    // One helper's work, read by a second model (connect/helper_review.mjs).
+    review_helper: ['Review'],
     message_chat: ['Message', 'Writing to another chat…', 'Wrote to another chat'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
@@ -220,39 +222,43 @@
   const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
+    const running = item.status === 'running', succeeded = item.status === 'succeeded';
     if (item.name === 'ask_several') {
       const asked = helpersOf(item);
       const left = item.waiting ?? busy(asked);
       if (item.status !== 'running') return App.t('{count} models answered', { count: asked.filter(helper => helper.state === 'done').length });
       return left > 1 ? App.t('{count} models are answering…', { count: left }) : 'One model is still answering…';
     }
-    if (item.name === 'delegate' && ['running', 'succeeded'].includes(item.status)) {
+    if (item.name === 'delegate' && (running || succeeded)) {
       const helpers = helpersOf(item);
-      if (item.status === 'running' && (helpers.length || item.waiting)) return waitingForHelpers(item.waiting || busy(helpers));
-      if (item.status === 'succeeded' && helpers.length > 1) return App.t('{count} helpers reported', { count: helpers.length });
-      if (item.status === 'succeeded' && helpers[0]?.title) return App.t('“{name}” reported', { name: shortTitle(helpers[0].title) });
+      if (running && (helpers.length || item.waiting)) return waitingForHelpers(item.waiting || busy(helpers));
+      if (succeeded && helpers.length > 1) return App.t('{count} helpers reported', { count: helpers.length });
+      if (succeeded && helpers[0]?.title) return App.t('“{name}” reported', { name: shortTitle(helpers[0].title) });
     }
-    if (item.status === 'succeeded' && textOnly && textOnlySteps[item.name]) return textOnlySteps[item.name];
+    if (succeeded && textOnly && textOnlySteps[item.name]) return textOnlySteps[item.name];
     // The agent's pass over the findings ran, but could not check what it
     // got (agent-review.js correctionUnchecked): not "Checked".
-    if (item.status === 'succeeded' && item.name === 'correct_answer' && App.agentReview?.correctionUnchecked?.(review)) {
+    if (succeeded && item.name === 'correct_answer' && App.agentReview?.correctionUnchecked?.(review)) {
       return 'Couldn’t check the reviewers’ notes';
     }
-    if (item.status === 'succeeded' && item.name === 'prepare_settings_change' && settingsOutcomes[item.outcome]) {
+    if (succeeded && item.name === 'prepare_settings_change' && settingsOutcomes[item.outcome]) {
       return settingsOutcomes[item.outcome];
     }
     if (item.name === 'call_mcp_tool' && item.mcp_server) {
       if (item.mcp_declined) return 'Permission declined';
       const action = [item.mcp_server, item.mcp_title].filter(Boolean).join(' · ');
-      if (item.status === 'running') return App.t('Using {tool}…', {tool: action});
-      if (item.status === 'succeeded') return App.t('Used {tool}', {tool: action});
+      if (running) return App.t('Using {tool}…', {tool: action});
+      if (succeeded) return App.t('Used {tool}', {tool: action});
       if (item.status === 'failed') return App.t('Couldn’t use {tool}', {tool: action});
     }
     if (item.name === 'own_tool' && ownToolSummary(item)) return ownToolSummary(item);
-    if (item.name === 'start_project' && item.project?.title && ['running', 'succeeded'].includes(item.status)) {
-      return App.t(item.status === 'running' ? 'Starting “{name}”…' : 'Started “{name}”', { name: String(item.project.title).slice(0, 60) });
+    if (item.name === 'start_project' && item.project?.title && (running || succeeded)) {
+      return App.t(running ? 'Starting “{name}”…' : 'Started “{name}”', { name: String(item.project.title).slice(0, 60) });
     }
-    if (item.chat?.title && item.status === 'succeeded' && ['read_chat', 'message_chat'].includes(item.name)) {
+    if (item.name === 'review_helper' && item.title && item.label && (running || succeeded)) {
+      return App.t(running ? '{model} is checking “{title}”…' : '{model} checked “{title}”', { model: item.label, title: shortTitle(item.title) });
+    }
+    if (item.chat?.title && succeeded && ['read_chat', 'message_chat'].includes(item.name)) {
       return App.t(item.name === 'read_chat' ? 'Read the chat “{title}”' : 'Wrote to “{title}”', { title: shortTitle(item.chat.title) });
     }
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
@@ -261,17 +267,17 @@
     if (item.name === 'find_pictures' && lookSummary(item)) return lookSummary(item);
     if (item.name === 'search_pictures' && foundSummary(item)) return foundSummary(item);
     if (item.name === 'open_workspace' && workspaceSummary(item)) return workspaceSummary(item);
-    if (item.name === 'search_chats' && item.opened && ['running', 'succeeded'].includes(item.status)) {
-      return item.status === 'running' ? 'Opening an earlier chat…' : 'Read an earlier chat';
+    if (item.name === 'search_chats' && item.opened && (running || succeeded)) {
+      return running ? 'Opening an earlier chat…' : 'Read an earlier chat';
     }
     if (item.name === 'web_search' && searchingLabel(item)) return searchingLabel(item);
-    if (item.status === 'running') return tools[item.name]?.[1] || 'Working on a step…';
+    if (running) return tools[item.name]?.[1] || 'Working on a step…';
     // No search of the call ran (the service did not answer, no time left).
-    if (item.name === 'web_search' && (item.status === 'failed' || (item.status === 'succeeded' && item.outcome === 'failed'))) {
+    if (item.name === 'web_search' && (item.status === 'failed' || (succeeded && item.outcome === 'failed'))) {
       return item.reason === 'refused' ? 'The provider refused the web search' : 'Couldn’t search the web';
     }
-    if (item.status === 'succeeded' && item.name === 'web_search') return searchSummary(item);
-    if (item.status === 'succeeded') return tools[item.name]?.[2] || `${toolName(item.name)} · Completed`;
+    if (succeeded && item.name === 'web_search') return searchSummary(item);
+    if (succeeded) return tools[item.name]?.[2] || `${toolName(item.name)} · Completed`;
     // Translated part by part: "{tool} · {state}" has no entry of its own.
     const state = {failed:'Failed', cancelled:'Stopped', blocked:'Skipped', unknown:'Usage unavailable'}[item.status] || 'Details';
     return `${App.t(toolName(item.name))} · ${App.t(state)}`;

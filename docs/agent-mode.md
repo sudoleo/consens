@@ -5949,8 +5949,10 @@ muss vorkommen, Groß-/Kleinschreibung egal) und nennt höchstens 10
 (`RESULTS`) mit Titel, Start, Zahl der Nachrichten, erster und letzter Frage
 (je 300 Zeichen); leer listet es die neuesten. Mit `chat_id` aus einem
 Treffer liefert es die Fragen und Antworten dieses Chats (die ersten 40
-Nachrichten, je Antwort 4.000, zusammen 24.000 Zeichen, sonst `more`). Der
-aktuelle Chat fehlt (er steht schon im Kontext), ebenso gelöschte Chats und
+Nachrichten, je Antwort 4.000, zusammen 24.000 Zeichen, sonst `more`), dazu
+`review`: wer die Antwort prüfte und wie viele Anmerkungen offen sind, auch wenn
+niemand sie prüfte; die Anmerkungen selbst (`open_notes`) nur, wo der Nutzer sie an
+den Agenten weitergibt. Der aktuelle Chat fehlt (er steht schon im Kontext), ebenso gelöschte Chats und
 **Chats mit Google-Daten**: Deren Inhalt ist nur für ihren Chat freigegeben
 und geroutet (`google_data` am Chat), er wandert nicht in einen anderen. Das
 Ergebnis ist Fremdinhalt wie jedes Werkzeugergebnis (nicht in

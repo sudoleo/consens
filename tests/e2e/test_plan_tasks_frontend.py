@@ -207,6 +207,9 @@ def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
         level(sheet, ".wc-row-reader")
         sheet.locator('.wc-choice[data-key="other"]').click()
         expect(sheet.locator('.wc-choice[data-key="other"]')).to_contain_text("Dein ChatGPT-Abo")
+        # Its own sign, as the plans have theirs.
+        logo = sheet.locator('.wc-choice[data-key="consens"] .model-picker-consens-mark')
+        assert "mark.svg" in logo.evaluate("one => getComputedStyle(one).maskImage") and logo.bounding_box()["width"] >= 16
         shot(page, f"neu-pruefer-{name}")
         level(sheet, ".wc-done")
         shot(page, f"neu-aufgabe-{name}")

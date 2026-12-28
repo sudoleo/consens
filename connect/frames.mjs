@@ -450,6 +450,17 @@ export class Writer {
     this.activity(step, `messages-${number}`, "tool", { name: "helper_messages", status: "succeeded", started_at: this.sheet.at, messages: [...messages] });
   }
 
+  /** Another model reads what a helper brought (helper_review.mjs). `label` names that model. */
+  reviewed(id, status, { helper, label }) {
+    this.closeThought();
+    this.acted = true;
+    const place = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
+    this.tools.set(id, place);
+    this.activity(place.step, "tool", "tool", {
+      name: "review_helper", status, started_at: new Date(place.at).toISOString(), title: helper.title, label, ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
   /** What this chat told another one (chats_tool.mjs), each an entry of its own. */
   told({ id, title }, text) {
     this.beside("message_chat", { chat: { id, title }, text });

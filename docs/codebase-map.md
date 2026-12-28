@@ -15059,6 +15059,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   denselben Inhalt unter derselben ID verwenden. Bei übernommenen Antworten
   ergänzt `Api.upload` einen fehlenden Verweis über `Carried.brought`
   ([Schreibfehler](connect.md#schreibfehler)).
+- `helper_review.mjs` (`HelperReviews`, Werkzeug `review_helper`): Der Agent lässt das Ergebnis eines Helfers von einem zweiten Modell
+  lesen ([Vertrag](connect.md#einen-helfer-prüfen-lassen)), mit `Reviews.start` und dem Protokoll, das `Checks.heard` je Helfer führt.
+  `reviewed.mjs` sagt den Modellen, ob und mit welchem Ergebnis ein Prüfer eine Antwort las (`chats_tool.mjs`, `work_told.mjs`).
+  Tests: `tests/connect/helper_review.test.mjs`.
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
@@ -16842,7 +16846,7 @@ app/services/
   chat_export.py             Ein Chat als ein Markdown-Dokument (load_turns, document) für GET /bookmarks/{id}/markdown
   saved_prompts.py           Eigene Prompts des Kontos in chat_state/saved_prompts (list/create/update/delete, MAX_PROMPTS 50)
   chat_text_search.py        Text der Chats für die Suche der Seitenleiste: gepackt in chat_texts schreiben (later, index_turns), search mit Ausschnitt, 10-min-Speicher je Konto, delete_for_chat/delete_for_account; siehe §4 „Suche im Text der Chats“
-  agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos nach Titel, Startdatum, letzter Frage finden (mit erster Frage) und einen per chat_id mit Fragen und Antworten lesen; nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
+  agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos nach Titel, Startdatum, letzter Frage finden (mit erster Frage) und einen per chat_id mit Fragen und Antworten lesen, dazu wer jede Antwort prüfte und was offen ist (`review_told`); nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
   agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; seit 2026-11-01 auch Fakten über consens.io), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
   agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS
   agent_source_evidence.py   Quellenauszüge für die Vergleichsergebnisse des Agenten: Google-Weiterleitungen beim Eintreffen einer Vergleichsantwort durch ihre Seiten ersetzt (resolve_redirects, 3 s), Zitattext + gestützter Satz je Vergleichsantwort, Seitenabruf ohne Suchtext, gepoolte Quellenliste mit Zeichenbudget (nur im Speicher)
