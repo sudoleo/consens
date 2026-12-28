@@ -181,9 +181,9 @@ class Names {
   }
 
   get head() {
-    const branch = headOf(this.git);
-    if (branch) return { branch, commit: this.commit(`refs/heads/${branch}`) };
     const said = start(path.join(this.git, "HEAD")).trim();
+    const branch = BRANCH.exec(said)?.[1];
+    if (branch) return { branch, commit: this.commit(`refs/heads/${branch}`) };
     return { branch: "", commit: COMMIT.test(said) ? said : "" };
   }
 
@@ -216,13 +216,16 @@ class Names {
   /** The branch everything goes into, as `{ name, ref, remote }`, or null. */
   main(remote, wish = "") {
     const there = (name) => (BRANCH.test(`ref: refs/heads/${name}`) && this.commit(`refs/remotes/${remote}/${name}`) ? { name, ref: `refs/remotes/${remote}/${name}`, remote } : null);
+    const local = (name) => (BRANCH.test(`ref: refs/heads/${name}`) && this.commit(`refs/heads/${name}`) ? { name, ref: `refs/heads/${name}`, remote: "" } : null);
+    // A named target that is missing locally is not evidence for a different branch.
+    if (wish) return (remote && there(wish)) || local(wish);
     if (remote) {
       const [, said] = new RegExp(`^ref: refs/remotes/${remote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(\\S+)$`).exec(small(path.join(this.common, "refs", "remotes", ...remote.split("/"), "HEAD"), 4096).trim()) || [];
-      const found = (wish && there(wish)) || (said && there(said)) || there("main") || there("master") || there("trunk");
+      if (said) return there(said);
+      const found = there("main") || there("master") || there("trunk");
       if (found) return found;
     }
-    for (const name of [wish, "main", "master", "trunk"]) if (name && this.commit(`refs/heads/${name}`)) return { name, ref: `refs/heads/${name}`, remote: "" };
-    return null;
+    return local("main") || local("master") || local("trunk");
   }
 }
 
@@ -284,7 +287,7 @@ function comparison({ names, settings, branch, commit }, into) {
   const wish = into(address, branch, source);
   const main = names.main(remote, wish);
   const other = main && names.commit(main.ref);
-  const basis = stamp(branch, commit, remote, main?.ref, other, main ? "" : wish);
+  const basis = stamp(branch, commit, remote, address, source, main?.ref, other, main ? "" : wish);
   return { remote, main, other, basis };
 }
 
@@ -406,7 +409,7 @@ export class Repository {
 
   async one(folder, into) {
     return this.inside(folder, async (ask, about) => {
-      const { settings, branch, commit, prefix } = about;
+      const { branch, commit, prefix } = about;
       const { remote, main, other, pushed, from, basis } = await this.against(ask, about, into);
       const files = new Map(), behindLink = new Set(), belongs = boundary(folder, behindLink);
       // Refreshes our copy of the index as well, so that the comparison after it reads no file twice.
@@ -468,6 +471,7 @@ export class Repository {
       const between = async (one, two) => one === two ? [0, 0] : (await ask("rev-list", "--left-right", "--count", `${one}...${two}`, ...here)).trim().split(/\s+/).map(Number);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
+      const unpushed = pushed && commit ? (await between(pushed, commit))[1] : null;
       const shown = order.slice(0, MOST_FILES).map(([name, file]) => {
         const mark = behindLink.has(name) ? undefined : fileMark(folder, name);
         if (!mark && open.get(name) === "?") Object.assign(file, { missing: true, added: 0 });
@@ -476,8 +480,8 @@ export class Repository {
         return { path: name, ...file, lines, seen: stamp(basis, from, mark), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) };
       });
       return {
-        branch: plainText(branch, 200), commit: commit.slice(0, 12), into: main?.name && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(main && main.name === branch),
-        ahead, behind, unpushed: pushed && commit ? (await between(pushed, commit))[1] : null, remote: Boolean(remote),
+        branch: plainText(branch, 200), commit: commit.slice(0, 12), basis, unknown: !other, into: other && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(other && main.name === branch),
+        ahead, behind, unpushed, remote: Boolean(remote),
         commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), COMMIT_CHARS) })),
         open: open.size, names: new Set(files.keys()), total: order.length, sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
         files: shown,
@@ -504,18 +508,22 @@ export class Repository {
     return head?.branch === branch && head.commit === commit;
   }
 
-  /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch, commit }` or null. With a fork, that is asked for where the fork is from. */
-  async origin(folder, repository = "") {
+  /** Read HEAD after the asynchronous settings lookup so its branch and commit belong together. */
+  async view(folder, repository, into = () => "") {
     const found = this.program && this.allowed(folder, repository) ? gitOf(path.join(folder, repository), this.home) : null;
     if (!found) return null;
     const names = new Names(found);
     const settings = await this.settings(names.common, this.tmp()).catch(() => new Map());
     const { branch, commit } = names.head;
-    if (!branch) return null;
+    const { basis } = comparison({ names, settings, branch, commit }, into);
     const remote = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
     const source = settings.get(`remote.${remote}.url`) || "";
-    const main = names.main(remote);
-    return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
+    const origin = branch && source && names.main(remote)?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
+    return { origin, basis };
+  }
+
+  async origin(folder, repository = "") {
+    return (await this.view(folder, repository))?.origin || null;
   }
 
   /** Git refreshes the index's timestamps even on status. Compare the entries, including conflict stages and gitlinks, in isolation. */

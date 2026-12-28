@@ -1187,16 +1187,30 @@ export class Api {
     const into = (...of) => this.pulls.into(...of);
     const found = await this.repository.state(place, { repository, into });
     if (this.runs.placeOf(id) !== place) return json(200, { repositories: [] });
-    const wholes = found.repositories.map((one) => (one.files ? this.whole.of(place, one, id) : null));
-    const reviews = this.objections.of(place, found.repositories.map(({ folder, names = new Set() }, index) => ({ folder, names, whole: wholes[index] })), id);
-    const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
-      if (one.unreadable) return one;
-      const from = await this.repository.origin(place, one.folder);
+    const checked = await Promise.all(found.repositories.map(async (one) => {
+      const { folder } = one;
+      const verify = () => one.unreadable ? null : this.repository.view(place, folder, into).catch(() => null);
+      let view = await verify();
+      // A commit or a PR lookup can move the comparison while Git counts files.
+      // Retry just this checkout once, without mutating the shared state() result.
+      if (view && view.basis !== one.basis) {
+        if (this.runs.placeOf(id) !== place || !this.repository.allowed(place, folder)) return { folder, unreadable: true };
+        one = await this.repository.status(place, folder, into);
+        view = this.runs.placeOf(id) === place ? await verify() : null;
+      }
+      if (!view) return { folder, unreadable: true };
+      if (view.basis !== one.basis) return { folder, basisChanged: true };
+      const from = view.origin;
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
       const fixing = from && this.fixer.shown(from, pull?.number, pull);
-      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(fixing ? { fixing } : {}) };
+      return { ...one, ...(from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(fixing ? { fixing } : {}) };
     }));
     if (this.runs.placeOf(id) !== place) return json(200, { repositories: [] });
+    const wholes = checked.map((one) => (one.files ? this.whole.of(place, one, id) : null));
+    const reviews = this.objections.of(place, checked.map(({ folder, names = new Set() }, index) => ({ folder, names, whole: wholes[index] })), id);
+    const repositories = checked.map(({ names: _, ...one }, index) => one.files
+      ? { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) } }
+      : one);
     return json(200, { ...found, repositories });
   }
 
@@ -1229,16 +1243,24 @@ export class Api {
   }
 
   async pull(asked, id) {
-    const { json: { repository = "", soon = false, refresh = false, number } } = asked;
-    if (typeof repository !== "string" || typeof soon !== "boolean" || typeof refresh !== "boolean"
+    const { json: { repository = "", soon = false, refresh = false, basis = "", number } } = asked;
+    if (typeof repository !== "string" || typeof soon !== "boolean" || typeof refresh !== "boolean" || typeof basis !== "string"
       || (number !== undefined && (!Number.isSafeInteger(number) || number < 1))) return refuse(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
-    const from = place && await this.repository.origin(place, repository);
+    const read = () => place && this.repository.view(place, repository, (...of) => this.pulls.into(...of)).catch(() => null);
+    const before = await read(), from = before?.origin;
+    if (this.runs.placeOf(id) !== place || (basis && basis !== before?.basis)) return json(200, { basisChanged: true, pull: null });
     const active = from && this.fixer.activeNumber(from);
     if (number && active && number !== active) return refuse(409, "not_possible");
     const key = from && this.pulls.key(from.address, from.branch, from.source);
     const answer = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number, active, refresh });
+    // An explicit choice can change the target, but only on the checkout it was made for.
+    if (from) {
+      const after = await read(), current = after?.origin;
+      if (this.runs.placeOf(id) !== place || current?.branch !== from.branch || current.commit !== from.commit || current.address !== from.address
+        || current.source !== from.source || (basis && !number && after.basis !== basis)) return json(200, { basisChanged: true, pull: null });
+    }
     if (from && key !== this.pulls.key(from.address, from.branch, from.source)) {
       return number ? refuse(409, "not_possible") : json(200, { pull: null, checkedAt: null, stale: true, fixing: null });
     }

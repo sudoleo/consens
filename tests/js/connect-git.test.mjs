@@ -43,7 +43,7 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
         planChecker: { source: () => checker, modelOf: (_, plan) => `plan:${plan}:one` },
         aiConsent: { ensure: async () => true },
         connectAccess: { of: () => ({ key: { state: state.allowed ? "allowed" : "none" } }), unproven: () => "" },
-        connectPanel: { back: vi.fn(() => state.leave()), chat: () => CHAT, refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.leave = spec.leave; state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
+        connectPanel: { back: vi.fn(() => state.leave()), retitle: (_, title) => { state.title = title; }, chat: () => CHAT, refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.leave = spec.leave; state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
         agentChat: { bringOver: (text, turn) => { state.said.push([text, turn]); } },
       };
     },
@@ -57,6 +57,275 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
 }
 
 describe("App.connectGit", () => {
+  it("refreshes the open level while a pull is pending and ignores its late answer after detaching", async () => {
+    const { git, view, state, window, part } = boot({ stand: { ...STAND, basis: "old", ahead: 3 } });
+    const slow = Promise.withResolvers();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    ask.mockImplementation((...args) => args[2].endsWith("/pull") ? slow.promise : normal(...args));
+    git.follow(view);
+    await settle();
+    git.rows(view).work[0].run(null);
+    await settle();
+    expect(part("stand").textContent).toContain("3 commits ahead");
+    expect(ask.mock.calls.at(-1)[3].basis).toBe("old");
+    state.stand = { ...STAND, branch: "", asks: false, basis: "new", open: 0, files: [], total: 0 };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(state.title).toBe("No branch");
+    expect(state.body.textContent).not.toContain("3 commits ahead");
+    expect(part("files").textContent).toBe("");
+    slow.resolve({ pull: PULL });
+    await settle();
+    expect(git.rows(view).work.map(row => row.words)).toEqual(["No branch"]);
+    expect(part("pull").textContent).toBe("");
+  });
+
+  it("rereads only the local comparison for a changed basis and marks an unavailable base", async () => {
+    const { git, view, state, window, part, open } = boot({ stand: { ...STAND, asks: false } });
+    await open();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    state.stand = { ...STAND, basis: "before", ahead: 3 };
+    const local = Promise.withResolvers();
+    ask.mockClear().mockImplementation((...args) => {
+      if (state.stand.basis === "after") return local.promise;
+      if (!args[2].endsWith("/pull")) return normal(...args);
+      state.stand = { ...STAND, basis: "after", into: "", unknown: true, pull: { ...PULL, into: "next" } };
+      return Promise.resolve({ pull: null, basisChanged: true });
+    });
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(ask.mock.calls.map(args => args[2].split("/").at(-1))).toEqual(["git", "pull", "git"]);
+    expect(state.title).toBe("Loading…");
+    expect(part("stand").textContent).toBe("");
+    expect(part("files").textContent).toBe("");
+    local.resolve({ repositories: [state.stand] });
+    await settle();
+    expect(part("stand").textContent).toContain("Comparison base unavailable");
+    expect(part("files").textContent).not.toContain("since main");
+    expect(part("pull").textContent).toContain("VAT");
+  });
+
+  it("refreshes the selected PR against its basis and discards the old files when it moves", async () => {
+    const pull = { ...PULL, choices: CHOICES };
+    const { state, git, view, part, press } = boot({ stand: { ...STAND, basis: "old", pull, stale: true, checkedAt: 1234 } });
+    state.lookup = ({ refresh }) => {
+      if (!refresh) return { pull, stale: true, checkedAt: 1234 };
+      state.stand = { ...STAND, basis: "new", into: "release", pull: { ...PULL, number: 17, into: "release", choices: CHOICES } };
+      return { basisChanged: true, pull: null };
+    };
+    git.follow(view);
+    await settle();
+    git.rows(view).work[1].run(null);
+    await settle();
+    expect(part("pull").querySelector("button[aria-pressed]:enabled")).toBeNull();
+    state.asked.length = 0;
+    press("Refresh pull request");
+    await settle();
+    expect(state.asked).toEqual([["POST", "/git/pull", { repository: "", basis: "old", refresh: true, soon: true }, true], ["POST", "/git", {}, true]]);
+    expect(part("files").textContent).toContain("since release");
+    expect(part("pull").textContent).not.toContain("Last known status");
+    expect(part("pull").querySelector('[aria-pressed="true"]').textContent).toBe("#17 → release");
+  });
+
+  it("discards a late manual refresh after changing branches", async () => {
+    const reply = Promise.withResolvers();
+    const { state, git, view, part, press } = boot({ stand: { ...STAND, basis: "old", pull: PULL, stale: true } });
+    state.lookup = ({ refresh }) => refresh ? reply.promise : { stale: true, pull: PULL };
+    git.follow(view);
+    await settle();
+    git.rows(view).work[1].run(null);
+    press("Refresh pull request");
+    state.stand = { ...STAND, branch: "other", basis: "new", asks: false };
+    git.follow(view, { fresh: true });
+    await settle();
+    state.asked.length = 0;
+    reply.resolve({ basisChanged: true, pull: null });
+    await settle();
+    expect(state.asked).toEqual([]);
+    expect(state.title).toBe("other");
+    expect(part("pull").textContent).toBe("");
+  });
+
+  it("keeps a moving comparison open without old files, actions or automatic lookups", async () => {
+    const { state, git, view, window, open, part, press } = boot({ stand: { ...STAND, basis: "old", pull: PULL }, pull: PULL });
+    const back = window.App.connectPanel.back = vi.fn();
+    const lines = Promise.withResolvers(), consent = Promise.withResolvers(), pull = Promise.withResolvers();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    ask.mockImplementation((...args) => args[2].endsWith("/lines") ? lines.promise : normal(...args));
+    window.App.aiConsent.ensure = () => consent.promise;
+    state.lookup = () => pull.promise;
+    await open();
+    const body = state.body, commit = part("ways").querySelector("button");
+    part("files").querySelector(".agent-changes-file").click();
+    part("pull").querySelector(".git-switch").click();
+    state.asked.length = 0;
+    state.stand = { folder: "", basisChanged: true };
+    git.follow(view, { fresh: true });
+    await settle();
+    commit.click();
+    pull.resolve({ basisChanged: true, pull: null });
+    lines.resolve({ lines: [["+", "old line"]] });
+    consent.resolve(true);
+    await settle();
+    expect(back).not.toHaveBeenCalled();
+    expect(state.said).toEqual([]);
+    expect(state.asked.map(([, path]) => path)).toEqual(["/git"]);
+    expect(git.rows(view).work.map(row => row.words)).toEqual(["Git comparison changed"]);
+    expect(state.body.textContent).toBe("Reload Git status");
+    state.stand = { ...STAND, basis: "new", asks: false, into: "release", ahead: 2 };
+    press("Reload Git status");
+    await settle();
+    expect(state.body).toBe(body);
+    expect(part("stand").textContent).toContain("2 commits ahead of release");
+    expect(state.asked.map(([, path]) => path)).toEqual(["/git", "/git"]);
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it("does not retry a moving comparison in a different project", async () => {
+    const { state, open, press, window } = boot({ stand: { folder: "", basisChanged: true } });
+    await open();
+    window.App.connect.project = () => ({ access: "folder", id: "2".repeat(12) });
+    state.asked.length = 0;
+    press("Reload Git status");
+    await settle();
+    expect(state.asked).toEqual([]);
+  });
+
+  it("ignores a delayed choice after a branch switch in the same project", async () => {
+    const reply = Promise.withResolvers();
+    const pull = { ...PULL, choices: CHOICES };
+    const { state, open, part, press, git, view } = boot({ stand: { ...STAND, basis: "old", pull }, pull });
+    await open();
+    state.choose = () => reply.promise;
+    press("#17 → release");
+    state.stand = { ...STAND, branch: "other", basis: "new", pull };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(part("pull").querySelector("button:enabled").textContent).toBe("#17 → release");
+    state.asked.length = 0;
+    reply.resolve({ pull: { ...pull, number: 17, into: "release" } });
+    await settle();
+    expect(state.asked).toEqual([]);
+    expect(state.title).toBe("other");
+    expect(part("pull").querySelector('[aria-pressed="true"]').textContent).toBe("#12 → main");
+    expect(part("files").textContent).toContain("since main");
+  });
+
+  it.each(["branch", "account"])("looks up the missing PR after switching the %s changes the basis", async kind => {
+    const { state, git, view } = boot({ stand: { ...STAND, basis: "old", into: "release", pull: { ...PULL, into: "release" } } });
+    state.lookup = ({ basis }) => {
+      if (basis === "new") return { pull: { ...PULL, number: 17 } };
+      state.stand = { ...STAND, branch: kind === "branch" ? "another" : STAND.branch, basis: "new" };
+      return { basisChanged: true, pull: null };
+    };
+    git.follow(view);
+    await settle();
+    expect(state.asked.filter(([, path]) => path === "/git/pull").map(([, , body]) => body.basis)).toEqual(["old", "new"]);
+    expect(git.rows(view).work[1].words).toBe("Pull request #17");
+  });
+
+  it("recovers a second folder's outstanding PR even with a cached result", async () => {
+    const first = { ...STAND, folder: "a", basis: "old" };
+    const second = { ...STAND, folder: "b", basis: "b", pull: PULL };
+    const { state, git, view } = boot({ stand: [first, second] });
+    const slow = Promise.withResolvers();
+    let calls = 0;
+    state.lookup = ({ repository }) => {
+      if (repository === "b") return ++calls === 1 ? slow.promise : { pull: { ...PULL, number: 19 } };
+      state.stand = [{ ...first, basis: "new", into: "release", pull: { ...PULL, into: "release" } }, second];
+      return { basisChanged: true, pull: null };
+    };
+    git.follow(view);
+    await settle();
+    slow.resolve({ pull: PULL });
+    await settle();
+    expect(state.asked.filter(([, path]) => path === "/git/pull").map(([, , body]) => body.repository)).toEqual(["a", "b", "b"]);
+    expect(git.rows(view).work.at(-1).words).toBe("Pull request #19");
+  });
+
+  it("stops automatic retries when the PR lookup keeps moving the comparison", async () => {
+    const { state, git, view } = boot({ stand: { ...STAND, basis: "old" } });
+    let calls = 0;
+    state.lookup = () => {
+      state.stand = { ...STAND, basis: String(++calls) };
+      return { basisChanged: calls < 4, pull: null };
+    };
+    git.follow(view);
+    await settle();
+    expect(calls).toBe(2);
+    expect(git.rows(view).work.map(row => row.words)).toEqual(["Git comparison changed"]);
+  });
+
+  it("does not revive a moving comparison when its sibling changes too", async () => {
+    const { state, git, view } = boot({ stand: ["a", "b"].map(folder => ({ ...STAND, folder, basis: folder })) });
+    let calls = 0;
+    state.lookup = () => ({ basisChanged: ++calls < 10, pull: null });
+    git.follow(view);
+    await settle();
+    expect(git.rows(view).work.map(row => row.words)).toEqual(["a · Git comparison changed", "b · Git comparison changed"]);
+    expect(calls).toBeLessThan(10);
+  });
+
+  it("resumes a cached PR in a third folder across overlapping local reads", async () => {
+    const choice = { ...PULL, choices: CHOICES };
+    const folders = ["a", "b", "c"].map(folder => ({ ...STAND, folder, basis: folder, pull: folder === "c" ? choice : PULL }));
+    const { state, git, view, press } = boot({ stand: folders });
+    const first = Promise.withResolvers(), sibling = Promise.withResolvers(), selected = Promise.withResolvers(), local = Promise.withResolvers();
+    git.follow(view);
+    await settle();
+    let calls = 0;
+    state.lookup = ({ repository, number }) => {
+      if (repository === "a") return first.promise;
+      if (repository === "b") return ++calls === 1 ? sibling.promise : { pull: { ...PULL, number: 19 } };
+      return number ? selected.promise : { pull: choice };
+    };
+    git.rows(view).work.find(row => row.key === "git:c").run(null);
+    await settle();
+    press("#17 → release");
+    state.overview = local.promise;
+    first.resolve({ basisChanged: true });
+    await settle();
+    const next = { ...choice, number: 17, into: "release" };
+    selected.resolve({ pull: next });
+    await settle();
+    state.overview = { repositories: [{ ...folders[0], basis: "a2" }, folders[1], { ...folders[2], basis: "c2", into: "release", pull: next }] };
+    local.resolve({ repositories: folders });
+    await settle();
+    sibling.resolve({ pull: PULL });
+    await settle();
+    expect(git.rows(view).work.find(row => row.key === "pull:b").words).toBe("Pull request #19");
+    expect(calls).toBe(2);
+  });
+
+  it("keeps other folders after a failed local reload", async () => {
+    const { state, git, view } = boot({ stand: [{ ...STAND, folder: "a", basis: "old" }, { ...STAND, folder: "b", asks: false }] });
+    state.lookup = () => {
+      state.offline = true;
+      return { basisChanged: true, pull: null };
+    };
+    git.follow(view);
+    await settle();
+    const rows = git.rows(view)?.work;
+    expect(rows?.map(row => row.words)).toEqual(["a", "b · feat/vat"]);
+    expect(rows[0].tail).toBe("Unreadable");
+  });
+
+  it("clears the extra folder's loading title after a failed local reload", async () => {
+    const { state, git, view, part } = boot();
+    state.overview = { scope: { kind: "children", total: 2, choices: ["extra"] }, repositories: [{ ...STAND, folder: "main", asks: false }] };
+    state.selected = { repositories: [{ ...STAND, folder: "extra", basis: "old" }] };
+    state.lookup = () => {
+      state.offline = true;
+      return { basisChanged: true, pull: null };
+    };
+    git.follow(view);
+    await settle();
+    git.rows(view).work.at(-1).run(null);
+    await settle();
+    expect(part("stand").textContent).toBe("Git status unavailable.");
+    expect(state.title).toBe("extra");
+  });
+
   it("shows exact folder names before project-files loads", async () => {
     const { window, state, view, git } = boot();
     delete window.App.fileDiff;

@@ -399,6 +399,18 @@ describe("App.connectPanel", () => {
     }
   });
 
+  it("changes the accessible title only for the open level without replacing its files", () => {
+    const { follow, window, document, panel } = boot();
+    follow();
+    const ui = window.App.connectPanel;
+    const body = ui.enter(null, { kind: "git", title: "feature" });
+    const title = document.getElementById(panel().getAttribute("aria-labelledby"));
+    ui.retitle("git", "No branch");
+    ui.retitle("project", "Shop");
+    expect(title.textContent).toBe("No branch");
+    expect(body.isConnected).toBe(true);
+  });
+
   it("a running project has its row first and opens one level down, from the chat as well", async () => {
     const { follow, button, window, words, panel } = boot();
     const listeners = [];

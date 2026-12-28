@@ -7167,9 +7167,9 @@ var Names = class {
     return new Set([...found].map((ref) => this.commit(ref)).filter(Boolean));
   }
   get head() {
-    const branch = headOf(this.git);
-    if (branch) return { branch, commit: this.commit(`refs/heads/${branch}`) };
     const said5 = start(path16.join(this.git, "HEAD")).trim();
+    const branch = BRANCH.exec(said5)?.[1];
+    if (branch) return { branch, commit: this.commit(`refs/heads/${branch}`) };
     return { branch: "", commit: COMMIT.test(said5) ? said5 : "" };
   }
   /** Display can omit a broken ref. A decision to delete cannot. */
@@ -7200,13 +7200,15 @@ var Names = class {
   /** The branch everything goes into, as `{ name, ref, remote }`, or null. */
   main(remote2, wish = "") {
     const there2 = (name) => BRANCH.test(`ref: refs/heads/${name}`) && this.commit(`refs/remotes/${remote2}/${name}`) ? { name, ref: `refs/remotes/${remote2}/${name}`, remote: remote2 } : null;
+    const local = (name) => BRANCH.test(`ref: refs/heads/${name}`) && this.commit(`refs/heads/${name}`) ? { name, ref: `refs/heads/${name}`, remote: "" } : null;
+    if (wish) return remote2 && there2(wish) || local(wish);
     if (remote2) {
       const [, said5] = new RegExp(`^ref: refs/remotes/${remote2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(\\S+)$`).exec(small(path16.join(this.common, "refs", "remotes", ...remote2.split("/"), "HEAD"), 4096).trim()) || [];
-      const found = wish && there2(wish) || said5 && there2(said5) || there2("main") || there2("master") || there2("trunk");
+      if (said5) return there2(said5);
+      const found = there2("main") || there2("master") || there2("trunk");
       if (found) return found;
     }
-    for (const name of [wish, "main", "master", "trunk"]) if (name && this.commit(`refs/heads/${name}`)) return { name, ref: `refs/heads/${name}`, remote: "" };
-    return null;
+    return local("main") || local("master") || local("trunk");
   }
 };
 function patchPath(value) {
@@ -7257,7 +7259,7 @@ function comparison({ names: names5, settings, branch, commit }, into) {
   const wish = into(address3, branch, source);
   const main2 = names5.main(remote2, wish);
   const other = main2 && names5.commit(main2.ref);
-  const basis = stamp(branch, commit, remote2, main2?.ref, other, main2 ? "" : wish);
+  const basis = stamp(branch, commit, remote2, address3, source, main2?.ref, other, main2 ? "" : wish);
   return { remote: remote2, main: main2, other, basis };
 }
 var Repository = class {
@@ -7382,7 +7384,7 @@ ${plain7.join("")}`);
   }
   async one(folder, into) {
     return this.inside(folder, async (ask, about) => {
-      const { settings, branch, commit, prefix } = about;
+      const { branch, commit, prefix } = about;
       const { remote: remote2, main: main2, other, pushed, from, basis } = await this.against(ask, about, into);
       const files = /* @__PURE__ */ new Map(), behindLink = /* @__PURE__ */ new Set(), belongs2 = boundary(folder, behindLink);
       const status = parts(await ask("status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty", "--", "."));
@@ -7438,6 +7440,7 @@ ${plain7.join("")}`);
       const between = async (one, two2) => one === two2 ? [0, 0] : (await ask("rev-list", "--left-right", "--count", `${one}...${two2}`, ...here)).trim().split(/\s+/).map(Number);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
+      const unpushed = pushed && commit ? (await between(pushed, commit))[1] : null;
       const shown = order.slice(0, MOST_FILES).map(([name, file]) => {
         const mark2 = behindLink.has(name) ? void 0 : fileMark(folder, name);
         if (!mark2 && open4.get(name) === "?") Object.assign(file, { missing: true, added: 0 });
@@ -7447,11 +7450,13 @@ ${plain7.join("")}`);
       return {
         branch: plainText(branch, 200),
         commit: commit.slice(0, 12),
-        into: main2?.name && (main2.name !== branch || main2.remote) ? main2.name : "",
-        main: Boolean(main2 && main2.name === branch),
+        basis,
+        unknown: !other,
+        into: other && (main2.name !== branch || main2.remote) ? main2.name : "",
+        main: Boolean(other && main2.name === branch),
         ahead,
         behind,
-        unpushed: pushed && commit ? (await between(pushed, commit))[1] : null,
+        unpushed,
         remote: Boolean(remote2),
         commits: commits.map((line7) => ({ id: line7.slice(0, line7.indexOf(" ")), title: plainText(line7.slice(line7.indexOf(" ") + 1), COMMIT_CHARS) })),
         open: open4.size,
@@ -7479,18 +7484,21 @@ ${plain7.join("")}`);
     const head = found && new Names(found).head;
     return head?.branch === branch && head.commit === commit;
   }
-  /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch, commit }` or null. With a fork, that is asked for where the fork is from. */
-  async origin(folder, repository2 = "") {
+  /** Read HEAD after the asynchronous settings lookup so its branch and commit belong together. */
+  async view(folder, repository2, into = () => "") {
     const found = this.program && this.allowed(folder, repository2) ? gitOf(path16.join(folder, repository2), this.home) : null;
     if (!found) return null;
     const names5 = new Names(found);
     const settings = await this.settings(names5.common, this.tmp()).catch(() => /* @__PURE__ */ new Map());
     const { branch, commit } = names5.head;
-    if (!branch) return null;
+    const { basis } = comparison({ names: names5, settings, branch, commit }, into);
     const remote2 = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
     const source = settings.get(`remote.${remote2}.url`) || "";
-    const main2 = names5.main(remote2);
-    return source && main2?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
+    const origin = branch && source && names5.main(remote2)?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
+    return { origin, basis };
+  }
+  async origin(folder, repository2 = "") {
+    return (await this.view(folder, repository2))?.origin || null;
   }
   /** Git refreshes the index's timestamps even on status. Compare the entries, including conflict stages and gitlinks, in isolation. */
   async indexState(folder, known4) {
@@ -9855,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.23";
+var VERSION2 = "1.14.24";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -26169,16 +26177,26 @@ var Api = class {
     const into = (...of) => this.pulls.into(...of);
     const found = await this.repository.state(place3, { repository: repository2, into });
     if (this.runs.placeOf(id) !== place3) return json(200, { repositories: [] });
-    const wholes = found.repositories.map((one) => one.files ? this.whole.of(place3, one, id) : null);
-    const reviews = this.objections.of(place3, found.repositories.map(({ folder, names: names5 = /* @__PURE__ */ new Set() }, index) => ({ folder, names: names5, whole: wholes[index] })), id);
-    const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
-      if (one.unreadable) return one;
-      const from = await this.repository.origin(place3, one.folder);
+    const checked = await Promise.all(found.repositories.map(async (one) => {
+      const { folder } = one;
+      const verify4 = () => one.unreadable ? null : this.repository.view(place3, folder, into).catch(() => null);
+      let view = await verify4();
+      if (view && view.basis !== one.basis) {
+        if (this.runs.placeOf(id) !== place3 || !this.repository.allowed(place3, folder)) return { folder, unreadable: true };
+        one = await this.repository.status(place3, folder, into);
+        view = this.runs.placeOf(id) === place3 ? await verify4() : null;
+      }
+      if (!view) return { folder, unreadable: true };
+      if (view.basis !== one.basis) return { folder, basisChanged: true };
+      const from = view.origin;
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
       const fixing = from && this.fixer.shown(from, pull?.number, pull);
-      return { ...one, review: { ...reviews[index], ...wholes[index] ? { whole: wholes[index].shown } : {} }, ...from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}, ...pull ? { pull: publicPull(pull) } : {}, ...fixing ? { fixing } : {} };
+      return { ...one, ...from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}, ...pull ? { pull: publicPull(pull) } : {}, ...fixing ? { fixing } : {} };
     }));
     if (this.runs.placeOf(id) !== place3) return json(200, { repositories: [] });
+    const wholes = checked.map((one) => one.files ? this.whole.of(place3, one, id) : null);
+    const reviews = this.objections.of(place3, checked.map(({ folder, names: names5 = /* @__PURE__ */ new Set() }, index) => ({ folder, names: names5, whole: wholes[index] })), id);
+    const repositories = checked.map(({ names: _, ...one }, index) => one.files ? { ...one, review: { ...reviews[index], ...wholes[index] ? { whole: wholes[index].shown } : {} } } : one);
     return json(200, { ...found, repositories });
   }
   async standingLines(asked2, id) {
@@ -26213,15 +26231,21 @@ var Api = class {
     return refusal3 ? refuse3(refusal3 === "folder_gone" || refusal3 === "changes_gone" ? 404 : 409, refusal3) : json(200, { status: "running" });
   }
   async pull(asked2, id) {
-    const { json: { repository: repository2 = "", soon = false, refresh = false, number: number3 } } = asked2;
-    if (typeof repository2 !== "string" || typeof soon !== "boolean" || typeof refresh !== "boolean" || number3 !== void 0 && (!Number.isSafeInteger(number3) || number3 < 1)) return refuse3(422, "invalid_request");
+    const { json: { repository: repository2 = "", soon = false, refresh = false, basis = "", number: number3 } } = asked2;
+    if (typeof repository2 !== "string" || typeof soon !== "boolean" || typeof refresh !== "boolean" || typeof basis !== "string" || number3 !== void 0 && (!Number.isSafeInteger(number3) || number3 < 1)) return refuse3(422, "invalid_request");
     this.access.admit(asked2, { always: true });
     const place3 = this.runs.placeOf(id);
-    const from = place3 && await this.repository.origin(place3, repository2);
+    const read4 = () => place3 && this.repository.view(place3, repository2, (...of) => this.pulls.into(...of)).catch(() => null);
+    const before = await read4(), from = before?.origin;
+    if (this.runs.placeOf(id) !== place3 || basis && basis !== before?.basis) return json(200, { basisChanged: true, pull: null });
     const active = from && this.fixer.activeNumber(from);
     if (number3 && active && number3 !== active) return refuse3(409, "not_possible");
     const key = from && this.pulls.key(from.address, from.branch, from.source);
     const answer = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number: number3, active, refresh });
+    if (from) {
+      const after = await read4(), current = after?.origin;
+      if (this.runs.placeOf(id) !== place3 || current?.branch !== from.branch || current.commit !== from.commit || current.address !== from.address || current.source !== from.source || basis && !number3 && after.basis !== basis) return json(200, { basisChanged: true, pull: null });
+    }
     if (from && key !== this.pulls.key(from.address, from.branch, from.source)) {
       return number3 ? refuse3(409, "not_possible") : json(200, { pull: null, checkedAt: null, stale: true, fixing: null });
     }

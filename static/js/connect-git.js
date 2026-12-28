@@ -76,8 +76,10 @@
     return { pull: readPull(raw), choices };
   }
   function readRepository(raw) {
+    const basisChanged = raw.basisChanged === true;
+    if (basisChanged) raw = { folder: raw.folder };
     const review = raw.review || {};
-    return { folder: words(raw.folder), unreadable: raw.unreadable === true, commit: words(raw.commit, 64), branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
+    return { folder: words(raw.folder), basisChanged, basis: words(raw.basis, 64), unknown: raw.unknown === true, unreadable: raw.unreadable === true, commit: words(raw.commit, 64), branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
       pushed: Number.isSafeInteger(raw.unpushed), unpushed: number(raw.unpushed), remote: raw.remote === true, asks: raw.asks === true, open: number(raw.open), total: number(raw.total),
       commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), ...readPulls(raw.pull), ...freshness(raw), looking: raw.asks === true && !raw.pull, fixing: App.connectFix.read(raw.fixing),
       files: list(raw.files).slice(0, 300).filter(one => words(one.path, 1000) && ["added", "changed", "deleted"].includes(one.kind)).map(one => ({ path: words(one.path, 1000), from: words(one.from, 1000), kind: one.kind,
@@ -106,7 +108,7 @@
     return own && own.of === level.extra.of ? level.extra : null;
   }
 
-  function follow(view, { fresh = false } = {}) {
+  function follow(view, { fresh = false, local = false } = {}) {
     const other = now?.chat !== view.chat;
     now = view;
     if (level?.chat === view.chat && level.of !== folderOf(view.chat)) {
@@ -118,10 +120,17 @@
     if (unable) return;
     let own = active(view.chat);
     if (!own) chats.set(view.chat, own = { of: folderOf(view.chat), repositories: null, at: 0 });
-    if (own.asking || (!fresh && !other && Date.now() - own.at < FRESH_MS)) { own.again ||= Boolean(own.asking && fresh); return; }
-    own.asking = look(view, own, fresh).finally(() => {
+    if (own.asking) {
+      if (fresh) own.again = { fresh: true, local: local && own.local && (own.again?.local ?? true) };
+      return;
+    }
+    if (!fresh && !other && Date.now() - own.at < FRESH_MS) return;
+    own.local = local;
+    own.asking = look(view, own, fresh, local).finally(() => {
       own.asking = null;
-      if (own.again && now?.chat === view.chat && active(view.chat) === own) { own.again = false; follow(now, { fresh: true }); }
+      const again = own.again;
+      own.again = null;
+      if (again && now?.chat === view.chat && active(view.chat) === own) follow(now, again);
     });
   }
 
@@ -131,52 +140,78 @@
   }));
 
   const listing = (view, own) => ask(view.chat, "", own.repository ? { repository: own.repository } : {});
-  async function look(view, own, soon) {
+  async function look(view, own, soon, local) {
     const uid = App.connect.user();
     const request = own.request = {};
     clearTimeout(own.timer);
     const still = () => uid === App.connect.user() && active(view.chat) === own && own.request === request;
     const found = await listing(view, own).catch(() => null);
-    if (!still()) return;
+    // A queued read needs the original requests and choices, not an intermediate snapshot.
+    if (!still() || (own.again && now?.chat === view.chat && able(now))) return;
     own.at = Date.now();
     own.retryLocal = !found;
     if (!found && !own.repository) {
-      for (const one of own.repositories || []) if (one.asks) Object.assign(one, { stale: true, refreshing: false });
+      for (const one of own.repositories || []) {
+        if (one.pending) Object.assign(one, { unreadable: true, pending: false });
+        else if (one.asks) Object.assign(one, { stale: true, refreshing: false });
+      }
       if (own.repositories) schedule(view, own, still);
       return changed(view.chat);
     }
-    own.repositories = list(found?.repositories).filter(one => !own.repository || one.folder === own.repository).map(readRepository);
+    // The local read supersedes every pending response, including those for siblings.
+    const previous = new Map(own.repositories?.map(one => [one.folder, one]));
+    const resume = new Set();
+    own.repositories = list(found?.repositories).filter(one => !own.repository || one.folder === own.repository).map(raw => {
+      const one = readRepository(raw), before = previous.get(one.folder);
+      if (local && one.asks && (one.looking || before?.request || before?.choosing)) {
+        // A newly discovered PR can itself change the target. Read that target
+        // locally, but stop if the checkout keeps moving without a cached PR.
+        if (one.looking && (before?.basisChanged || (before?.pending && before.recovering))) return readRepository({ folder: one.folder, basisChanged: true });
+        one.recovering = true;
+        resume.add(one);
+      }
+      return one;
+    });
     own.scope = found?.scope;
     changed(view.chat);
     App.connectWhole.follow(view, own.repositories, () => { if (now?.chat === view.chat && active(view.chat) === own) follow(now, { fresh: true }); });
-    pulls(view, own, still, soon);
+    // A slow pull must not block a newer local status request.
+    if (still() && !own.again) pulls(view, own, still, soon, null, local ? resume : null);
+  }
+
+  const lookup = (chat, one, options) => ask(chat, "/pull", { repository: one.folder, ...options, ...(one.basis ? { basis: one.basis } : {}) }).catch(() => null);
+
+  // The next local read can take time too. No old counts or lines during that gap.
+  function reload(chat, repositories, local = true) {
+    for (const one of repositories) Object.assign(one, readRepository({ folder: one.folder }), { pending: true, request: null });
+    changed(chat);
+    if (now?.chat === chat) follow(now, { fresh: true, local });
   }
 
   // The pull requests come after the rest: they are not on this computer.
-  async function pulls(view, own, still, soon = false, target = null) {
+  async function pulls(view, own, still, soon = false, target = null, resume = null) {
     clearTimeout(own.timer);
-    const repositories = target ? [target] : (own.repositories || []).filter(one => one.asks && !one.choosing && !one.refreshing);
+    const repositories = target ? [target] : (own.repositories || []).filter(one => (!resume || resume.has(one)) && one.asks && !one.choosing && !one.refreshing);
     await Promise.all(repositories.map(async one => {
       const request = one.request = {};
-      const found = await ask(view.chat, "/pull", { repository: one.folder, soon, ...(target ? { refresh: true } : {}) }).catch(() => null);
+      const found = await lookup(view.chat, one, { soon, ...(target ? { refresh: true } : {}) });
       if (!still() || one.request !== request) return;
+      if (found?.basisChanged) return reload(view.chat, [one]);
       if (target && found) {
         // A terminal can change branches without telling the page. Verify the local
         // branch before showing a refreshed PR or enabling actions for it.
         const listed = await listing(view, own).catch(() => null);
         if (!still() || one.request !== request) return;
         const local = list(listed?.repositories).find(item => item.folder === one.folder);
-        if (!local || local.unreadable || local.branch !== one.branch) {
+        if (!local || local.unreadable || local.branch !== one.branch || (one.basis && local.basis !== one.basis)) {
           one.refreshing = false;
-          if (listed) {
-            if (now?.chat === view.chat) follow(now, { fresh: true });
-            return;
-          }
+          if (listed) return reload(view.chat, [one], Boolean(one.basis));
           own.retryLocal = true;
           return changed(view.chat);
         }
       }
-      one.refreshing = one.looking = false;
+      one.request = null;
+      one.recovering = one.refreshing = one.looking = false;
       if (found) {
         // An account change can clear the PR and its timestamp together. Keep only
         // the fact that this snapshot once had a result.
@@ -203,7 +238,7 @@
     if (!own || level?.chat !== view.chat || level.of !== own.of || !able(view)) return;
     // The button survives an identical redraw, but the cached repository object does not.
     const one = own.repositories?.find(item => item.folder === level.folder);
-    if (!one?.asks || !one.stale || one.refreshing || level.choosing) return;
+    if (!one?.asks || !one.stale || one.refreshing || one.choosing) return;
     if (own.asking) {
       const panel = level;
       own.asking.then(() => { if (panel === level && !own.asking && active(view.chat) === own) refresh(); });
@@ -248,7 +283,7 @@
     return App.connectFix.news(one) || (pull.checks.failed && !one.fixing?.on ? checksOf(pull) : "") || (pull.conflict ? t("Conflicts with {branch}", { branch: pull.into }) : "");
   }
   const troubleKey = one => JSON.stringify([one.folder, one.pull.url, one.pull.commit, one.pull.checks.approval ? "approval" : [one.pull.checks.failed, App.connectFix.news(one)]]);
-  const nameOf = one => [App.changedFiles.displayName(one.folder), one.branch || t("No branch")].filter(Boolean).join(" · ");
+  const nameOf = one => [App.changedFiles.displayName(one.folder), one.pending ? t("Loading…") : one.basisChanged ? t("Git comparison changed") : one.branch || t("No branch")].filter(Boolean).join(" · ");
 
   function rows(view) {
     const own = stateOf(view.chat);
@@ -319,7 +354,7 @@
   function action(label, run, className = "text-link") {
     const node = given(element("button", className, [label]));
     node.type = "button";
-    node.addEventListener("click", run);
+    node.addEventListener("click", event => { if (node.isConnected) run(event); });
     return node;
   }
 
@@ -361,27 +396,42 @@
     }
     if (!one || one.unreadable) {
       level.selection = null;
+      App.connectPanel.retitle("git", App.changedFiles.displayName(level.folder));
       const message = own?.repositories === null ? t("Reading Git status…") : t("Git status unavailable.");
       put("stand", message, () => [line(message)]);
       for (const name of ["ways", "pull", "review"]) put(name, null, () => []);
       App.projectChanges.clear(level.parts.files);
       return;
     }
-    const key = JSON.stringify([one.branch, one.commit, one.into]);
+    App.connectPanel.retitle("git", nameOf(one));
+    if (one.pending || one.basisChanged) {
+      level.selection = null;
+      put("stand", one.basisChanged, () => {
+        if (!one.basisChanged) return [];
+        const panel = level, own = active(panel.chat);
+        return [action(t("Reload Git status"), () => {
+          if (level === panel && now?.chat === panel.chat && active(panel.chat) === own && !own.asking && able(now)) follow(now, { fresh: true });
+        })];
+      });
+      for (const part of ["ways", "pull", "review"]) put(part, null, () => []);
+      App.projectChanges.clear(level.parts.files);
+      return;
+    }
+    const key = JSON.stringify([one.branch, one.commit, one.into, one.basis]);
     if (level.selection?.key !== key) level.selection = { key };
     const number = one.pull?.number;
     if (level.selection.pull?.number !== number || level.selection.pull?.stale !== one.stale) {
       level.selection.pull = { number, stale: one.stale };
     }
-    put("stand", [one.branch, one.ahead, one.behind, one.into, one.commits, openWords(one), one.total, own.scope?.kind], () => [
+    put("stand", [one.branch, one.unknown, one.ahead, one.behind, one.into, one.commits, openWords(one), one.total, own.scope?.kind], () => [
       ...(level.extra ? [line(one.branch || t("No branch"))] : []), ...standOf(one),
       ...(own.scope ? [line(t("Open nested repositories as separate projects."), "git-from")] : []),
     ]);
-    const ways = running || level.choosing ? [] : waysOf(one);
-    put("ways", [ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
-    put("pull", [key, one.pull, one.choices, one.stale, one.stale && one.checkedAt, Boolean(one.refreshing), level.choosing, level.refused, running, App.connectFix.key(now, one)], () => [
+    const ways = running || one.choosing ? [] : waysOf(one);
+    put("ways", [key, ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
+    put("pull", [key, one.pull, one.choices, one.stale, one.stale && one.checkedAt, Boolean(one.refreshing), one.choosing, one.refused, running, App.connectFix.key(now, one)], () => [
       ...(one.stale ? [line(lastKnown(one)), Object.assign(action(t("Refresh pull request"), refresh), { disabled: Boolean(one.refreshing) })] : []),
-      ...choicesOf(one), ...(one.pull && !level.choosing ? pullOf(one, running) : []),
+      ...choicesOf(one), ...(one.pull && !one.choosing ? pullOf(one, running) : []),
     ]);
     put("review", [key, one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
     const notes = new Map();
@@ -389,7 +439,7 @@
     const about = file => (file.missing ? "This file is no longer here." : file.clash ? "Conflict" : notes.has(file.path) ? "Note" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
     const panel = level, { chat } = panel;
     const noteSource = JSON.stringify([chat, level.of, "git", one.folder]);
-    const source = JSON.stringify([noteSource, one.branch, one.commit, one.into]);
+    const source = JSON.stringify([noteSource, one.branch, one.commit, one.into, one.basis]);
     App.projectChanges.draw(level.parts.files, { source, noteSource, drafts: level.drafts, total: one.total,
       title: one.into ? counted(one.total, "1 file changed since {branch}", "{count} files changed since {branch}", { branch: one.into }) : "",
       files: one.files.map(file => ({ path: file.path, from: file.from, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", seen: file.seen, word: about(file), told: file.missing || file.clash || notes.has(file.path), notes: notes.get(file.path)?.map(({ line: at, note }) => [at, note]), running })),
@@ -403,7 +453,7 @@
   }
 
   function standOf(one) {
-    const said = [one.into && one.ahead ? counted(one.ahead, "1 commit ahead of {branch}", "{count} commits ahead of {branch}", { branch: one.into }) : "",
+    const said = [one.unknown ? t("Comparison base unavailable") : "", one.into && one.ahead ? counted(one.ahead, "1 commit ahead of {branch}", "{count} commits ahead of {branch}", { branch: one.into }) : "",
       one.into && one.behind ? counted(one.behind, "1 commit behind {branch}", "{count} commits behind {branch}", { branch: one.into }) : "", openWords(one)].filter(Boolean);
     if (!said.length) return [line(one.total ? "" : t("Everything is committed."))];
     if (!one.commits.length) return [line(said.join(" · "))];
@@ -465,12 +515,12 @@
     const items = one.choices.map(({ number, into }) => {
       const current = one.pull?.number === number;
       const button = action(`#${number} → ${into}`, () => choose(number));
-      button.disabled = Boolean(locked || one.stale || one.refreshing || level.choosing || current);
+      button.disabled = Boolean(locked || one.stale || one.refreshing || one.choosing || current);
       button.setAttribute("aria-pressed", String(current));
       return element("li", "", current ? [button, " ✓"] : [button]);
     });
     const parts = [line(locked ? t("Turn off automatic fixes to switch pull requests.") : t("Choose a pull request")), element("ul", "git-checks", items)];
-    if (level.refused && !locked) {
+    if (one.refused && !locked) {
       const error = line(t("Couldn’t select that pull request. Try again."));
       error.setAttribute("role", "alert");
       parts.push(error);
@@ -481,21 +531,21 @@
   async function choose(number) {
     const panel = level, own = panel && active(panel.chat);
     const one = own?.repositories?.find(item => item.folder === panel.folder);
-    if (!one || one.stale || one.refreshing || panel.choosing || one.fixing?.on || !one.choices.some(item => item.number === number)) return;
+    if (!one || one.stale || one.refreshing || one.choosing || one.fixing?.on || !one.choices.some(item => item.number === number)) return;
     one.request = null;
-    one.choosing = panel.choosing = true;
-    panel.refused = false;
+    one.choosing = true;
+    one.refused = false;
     render();
-    const found = await ask(panel.chat, "/pull", { repository: one.folder, number }).catch(() => null);
-    one.choosing = panel.choosing = false;
-    if (active(panel.chat) !== own) return changed(panel.chat);
-    const selected = readPulls(found?.pull);
-    panel.refused = selected.pull?.number !== number || selected.pull.state !== "open";
-    if (!panel.refused) {
-      Object.assign(one, selected, freshness(found), { fixing: App.connectFix.read(found.fixing) });
-      // The commits and changed files depend on the target branch too.
-      if (now?.chat === panel.chat) follow(now, { fresh: true });
+    const found = await lookup(panel.chat, one, { number });
+    one.choosing = false;
+    if (active(panel.chat) !== own || !own.repositories.includes(one) || one.pending) return;
+    const { pull } = readPulls(found?.pull);
+    if (found?.basisChanged || (pull?.number === number && pull.state === "open")) {
+      // The new target and its counts must first appear together. Older computers
+      // still need the separate pull lookup after selecting a target.
+      return reload(panel.chat, [one], Boolean(found.basisChanged || one.basis));
     }
+    one.refused = true;
     changed(panel.chat);
   }
 

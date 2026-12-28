@@ -128,6 +128,40 @@ def level(page):
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 
 
+def test_choosing_another_target_replaces_the_comparison_and_its_checks(browser, served, shop):
+    base, _computer, github = served
+    (shop / "README.md").write_text("# Rösterei Nord\n", encoding="utf-8")
+    git(shop, "commit", "-qam", "Nord")
+    git(shop, "branch", "release")
+    github.answer.write_text(json.dumps([
+        {**PULL, "statusCheckRollup": [check("test", "SUCCESS")]},
+        {**PULL, "number": 17, "baseRefName": "release", "url": "https://github.com/rosterei/shop/pull/17",
+         "statusCheckRollup": [check("test", "ACTION_REQUIRED")]},
+    ]), encoding="utf-8")
+    page = begin(browser, base, DESKTOP, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    panel = level(page)
+    readme = panel.locator(".agent-changes-file", has_text="README.md")
+    readme.click()
+    expect(panel.locator(".file-diff .takes-note.is-added")).to_contain_text("Rösterei Nord")
+    release = panel.get_by_role("button", name="#17 → release")
+    release.click()
+    expect(release).to_have_attribute("aria-pressed", "true")
+    expect(panel.locator(".git-pull")).to_contain_text("Checks warten auf Freigabe bei GitHub")
+    expect(panel.locator(".git-files")).to_contain_text("seit release")
+    expect(readme).to_have_count(0)
+    expect(panel.locator(".takes-note")).to_have_count(0)
+    main = panel.get_by_role("button", name="#12 → main")
+    main.click()
+    expect(main).to_have_attribute("aria-pressed", "true")
+    expect(panel.locator(".git-files")).to_contain_text("seit main")
+    expect(readme).to_be_visible()
+    expect(panel.locator(".git-pull")).to_contain_text("Checks grün")
+    assert page.failures == []
+    page.context.close()
+
+
 def test_choose_an_additional_repository_and_read_its_exact_file(browser, served, shop):
     base, computer, _ = served
     computer.let("step")

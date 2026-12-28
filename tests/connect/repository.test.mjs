@@ -60,6 +60,161 @@ test("a branch beside its main one: commits, what is open, and every line togeth
   assert.deepEqual(fs.readdirSync(repository.tmp()), []);
 });
 
+test("the comparison follows the qualified target, including a changed default, and never substitutes another for an unknown one", async (t) => {
+  const { home, shop } = project(t), repo = asked(t, home);
+  git(shop, "tag", "main", "HEAD");
+  git(shop, "tag", "feat/preis", "refs/heads/main");
+  const initial = await first(repo, shop);
+  assert.equal(initial.commit, git(shop, "rev-parse", "refs/heads/feat/preis").slice(0, 12));
+  assert.deepEqual([initial.into, initial.ahead], ["main", 1]);
+  git(shop, "update-ref", "refs/remotes/origin/next", "HEAD");
+  git(shop, "remote", "set-head", "origin", "next");
+  const next = await first(repo, shop);
+  assert.deepEqual([next.into, next.ahead], ["next", 0]);
+  assert.notEqual(next.basis, initial.basis);
+  const target = await first(repo, shop, { into: () => "main" });
+  assert.deepEqual([target.into, target.ahead], ["main", 1]);
+  const unknown = await first(repo, shop, { into: () => "unfetched" });
+  assert.deepEqual([unknown.unknown, unknown.into, unknown.ahead, unknown.total], [true, "", 0, 2]);
+  git(shop, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/missing");
+  assert.equal((await first(repo, shop)).unknown, true);
+});
+
+async function movingComparison(t) {
+  const { server, app, browser, project: shop, folder } = await granted(t);
+  git(shop, "init", "-q", "-b", "main");
+  git(shop, "commit", "--allow-empty", "-qm", "base");
+  git(shop, "remote", "add", "origin", "https://github.com/a/b");
+  git(shop, "switch", "-qc", "feature");
+  put(path.join(shop, "one.txt"), "one\n");
+  git(shop, "add", "one.txt");
+  git(shop, "commit", "-qm", "one");
+  git(shop, "branch", "release");
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" } }));
+  const stand = async () => (await browser.send(server, `POST /agent/chats/${chat}/git`, {})).json.repositories;
+  const { repository, pulls } = app.api;
+  const view = repository.view.bind(repository);
+  const before = (await stand())[0];
+  const between = (change) => {
+    let calls = 0;
+    repository.view = (...args) => {
+      change(++calls);
+      return view(...args);
+    };
+    return () => calls;
+  };
+  return { app, shop, folder, stand, repository, pulls, before, between };
+}
+
+test("a commit between status and verification replaces the comparison and its files", async (t) => {
+  const { shop, stand, before, between } = await movingComparison(t);
+  const calls = between(n => {
+    if (n !== 1) return;
+    put(path.join(shop, "two.txt"), "two\n");
+    git(shop, "add", "two.txt");
+    git(shop, "commit", "-qm", "two");
+  });
+  const [after] = await stand();
+  assert.equal(calls(), 2);
+  assert.notEqual(after.basis, before.basis);
+  assert.equal(after.commit, git(shop, "rev-parse", "HEAD").slice(0, 12));
+  assert.equal(after.ahead, 2);
+  assert.deepEqual(after.files.map(file => file.path), ["one.txt", "two.txt"]);
+  assert.notEqual(after.files[0].seen, before.files[0].seen);
+});
+
+test("a newly known PR target replaces the counts and files from the default branch", async (t) => {
+  const { pulls, stand, before, between } = await movingComparison(t);
+  assert.deepEqual([before.into, before.ahead, before.total], ["main", 1, 1]);
+  const pull = { state: "open", number: 7, into: "release" };
+  const calls = between(() => { pulls.kept = () => pull; });
+  const [after] = await stand();
+  assert.equal(calls(), 2);
+  assert.notEqual(after.basis, before.basis);
+  assert.deepEqual([after.into, after.ahead, after.files, after.pull], ["release", 0, [], pull]);
+});
+
+test("a second change exposes only the folder and retry state", async (t) => {
+  const { pulls, stand, between } = await movingComparison(t);
+  const calls = between(n => { pulls.into = () => n === 1 ? "release" : "main"; });
+  assert.deepEqual(await stand(), [{ folder: "", basisChanged: true }]);
+  assert.equal(calls(), 2);
+});
+
+test("a failed retry and a failed initial read both stay unreadable", async (t) => {
+  const { pulls, repository, stand, between } = await movingComparison(t);
+  const calls = between(() => {
+    pulls.into = () => "release";
+    repository.one = async () => null;
+  });
+  assert.deepEqual(await stand(), [{ folder: "", unreadable: true }]);
+  assert.deepEqual(await stand(), [{ folder: "", unreadable: true }]);
+  assert.equal(calls(), 1);
+});
+
+test("a change cannot trigger another read after the project is withdrawn", async (t) => {
+  const { app, folder, pulls, repository, stand, between } = await movingComparison(t);
+  const read = t.mock.method(repository, "one");
+  between(() => {
+    pulls.into = () => "release";
+    app.access.removeFolder(folder);
+  });
+  assert.deepEqual(await stand(), []);
+  assert.equal(read.mock.callCount(), 1);
+});
+
+test("a delayed pull lookup cannot follow the previous branch into detached HEAD", async (t) => {
+  const { server, app, browser, project: shop, folder } = await granted(t);
+  const chat = await newChat(server), at = `/agent/chats/${chat}/git`;
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" } }));
+  git(shop, "init", "-q", "-b", "main");
+  git(shop, "commit", "--allow-empty", "-qm", "base");
+  git(shop, "remote", "add", "origin", "https://github.com/a/b");
+  git(shop, "switch", "-qc", "feature");
+  put(path.join(shop, "one.txt"), "one\n");
+  git(shop, "add", "one.txt");
+  git(shop, "commit", "-qm", "one");
+  git(shop, "tag", "feature", "refs/heads/main");
+  const start = Promise.withResolvers(), answer = Promise.withResolvers();
+  let calls = 0;
+  app.api.pulls.asks = () => true;
+  app.api.pulls.of = async () => { calls += 1; start.resolve(); return answer.promise; };
+  const stand = async () => (await browser.send(server, `POST ${at}`, {})).json.repositories[0];
+  const before = await stand();
+  assert.deepEqual([before.branch, before.ahead, before.total], ["feature", 1, 1]);
+  const request = () => browser.send(server, `POST ${at}/pull`, { basis: before.basis, refresh: true });
+  const pending = request();
+  await start.promise;
+  git(shop, "switch", "-q", "--detach", "refs/heads/main");
+  answer.resolve({ number: 7, state: "open", into: "main" });
+  assert.deepEqual((await pending).json, { basisChanged: true, pull: null });
+  const after = await stand();
+  assert.deepEqual([after.branch, after.ahead, after.total, after.pull, after.asks], ["", 0, 0, undefined, undefined]);
+  assert.equal((await request()).json.basisChanged, true);
+  assert.equal(calls, 1);
+
+  git(shop, "switch", "-q", "-c", "another", "refs/heads/feature");
+  git(shop, "branch", "release", "HEAD");
+  const current = await stand();
+  const target = { number: 8, state: "open", into: "release" };
+  app.api.pulls.of = async () => {
+    app.api.pulls.kept = () => target;
+    return target;
+  };
+  assert.deepEqual((await browser.send(server, `POST ${at}/pull`, { basis: current.basis })).json, { basisChanged: true, pull: null });
+  const rebased = await stand();
+  assert.deepEqual([rebased.into, rebased.ahead, rebased.total, rebased.pull], ["release", 0, 0, target]);
+  assert.equal((await browser.send(server, `POST ${at}/lines`, { path: "one.txt", seen: current.files[0].seen })).status, 404);
+
+  app.api.pulls.of = async () => {
+    git(shop, "commit", "--allow-empty", "-qm", "another change");
+    return { number: 7, state: "open", into: "main" };
+  };
+  const choice = await browser.send(server, `POST ${at}/pull`, { basis: rebased.basis, number: 7 });
+  assert.deepEqual(choice.json, { basisChanged: true, pull: null });
+});
+
 test("a change of the same length in the second it was committed in is seen", async (t) => {
   const { home, shop } = project(t);
   const repository = asked(t, home), file = path.join(shop, "src", "größe.js"), second = new Date("2026-12-25T10:00:00Z");

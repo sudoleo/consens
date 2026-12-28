@@ -1905,7 +1905,7 @@ Nachricht, sie liegen zu lassen. Namen von Ordnern, Branches und Dateien stehen 
 Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest die KI selbst.
 
 - `POST /agent/chats/{chat}/git {repository?}` → `{repositories: [{folder, branch, commit, into, main,
-  ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?, checkedAt?, stale?}],
+  basis, unknown, ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?, checkedAt?, stale?}],
   scope?, missing?}`. Bei `scope.kind: "folder"` liegt der Chat im Repository und `folder`
   ist leer. Bei `"children"` zählt `scope.total` die sichtbaren direkten Unterordner mit
   `.git`, einschließlich unlesbarer Einträge (`unreadable`). Die Übersicht liest die ersten
@@ -1916,6 +1916,20 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   `into` ist der Branch, in den dieser
   gehört: das Ziel des offenen Pull Requests, sonst der Hauptbranch. `unpushed` ist `null`, wenn der
   Branch noch nie gepusht wurde. Höchstens 300 Dateien stehen in `files`, `total` zählt alle.
+  `basis` kennzeichnet Branch, Commit und das lokal bekannte Vergleichsziel. Fehlt ein explizites
+  Ziel oder der gemeinsame Ausgangspunkt, meldet die Seite `unknown` als fehlende Vergleichsbasis
+  und zeigt nur die offenen Änderungen. Das gilt auch, wenn etwa `origin/HEAD` noch
+  auf einen gelöschten Branch verweist. Git holt dafür keine Daten vom Server.
+  Wechselt die Basis beim Lesen, liest Connect das betroffene Repository im bestätigten
+  Ordner einmal neu. Bei einem weiteren Wechsel kommt nur `{folder, basisChanged: true}`
+  zurück. Die Git-Ebene bleibt offen und bietet das Neuladen an. Alte Aktionen,
+  Bestätigungen und Dateien stehen dabei nicht mehr zur Verfügung. Ein Lesefehler
+  liefert weiterhin `{folder, unreadable: true}`.
+  Bei einer veralteten `basis` liefert `/git/pull` nur `{basisChanged: true, pull: null}`.
+  Dann und nach einer erfolgreichen PR-Auswahl liest die Seite den lokalen Vergleich neu.
+  Fehlt danach der PR oder stand für einen anderen Ordner noch eine Antwort aus,
+  fragt sie diese PRs gezielt nach. Bei erneutem Wechsel ohne Ergebnis bietet sie
+  das manuelle Neuladen an.
   `seen` verknüpft Branch, Commit, Vergleichsbasis und Dateimetadaten. Bei einer Änderung
   entfernt die Seite die alten Zeilen sofort und liest aufgeklappte Dateien neu. Antworten auf
   ersetzte Einträge verwirft sie auch nach der Rückkehr zur vorherigen Version.
@@ -1926,7 +1940,7 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   Verschwindet eine neue Datei, meldet Connect `{missing: true}`. Dateien mit Schlüsseln haben nie eine Vorschau.
   Die Dateiliste stellt Tabulatoren und Zeilenumbrüche im Namen als `\t` und `\n` dar.
   Für die Zählung und beide Vorschauen gilt der vollständige Name einschließlich Leerzeichen am Ende.
-- `POST …/git/pull {repository, soon?, number?, refresh?}` → `{pull, fixing, checkedAt?, stale?}`. Pull Request und Reparaturstatus können `null` sein. Gefragt wird das Programm `gh` des
+- `POST …/git/pull {repository, soon?, number?, basis?, refresh?}` → `{pull, fixing, checkedAt?, stale?}`. Pull Request und Reparaturstatus können `null` sein. Gefragt wird das Programm `gh` des
   Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
   jemand öffnet die Ebene) jede Sekunde. Mit `refresh: true` fragt Connect den gewählten Branch
   sofort ab oder nutzt die laufende Abfrage oder Auswahl. Fehlt `gh`, fehlt auch `asks`.
