@@ -84,7 +84,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `WebSignIn`
   (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
-  `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
+  `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `TransparencyRelay`, `Haptics`,
   `NetworkWatch`, `StartPages` (die aufgehobene Seite), `AppTabBar`, `Shortcuts` (App Intents) und `Door`
   (was von außen kommt, bis die Hülle es nimmt).
 - **Icon, Zeichen und Farben** erzeugt `scripts/render_brand_assets.py` aus
@@ -486,6 +486,36 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   Teilen-Menü selbst prüft man von Hand
   ([smoke-checklist.md](smoke-checklist.md)).
 
+## Glas oder fest
+
+Eine Regel für jede Fläche, ob Swift oder Web sie zeichnet:
+
+- **Glas ist, was schwebt und bedient wird:** Leisten, Knöpfe über der Seite,
+  Menüs, Blätter von unten, kleine Dialoge und der kurze Hinweis.
+- **Ruhig und fest ist, was man liest:** Chat, Listen, Einstellungen und jede
+  Seite über den ganzen Schirm.
+- Kein Glas auf Glas (Felder und Knöpfe in einem Blatt sind ein Hauch Tinte)
+  und kein Glas als Schmuck.
+- **Im Browser gibt es kein Glas**, auch nicht am Handy.
+
+Die App nimmt das Glas von iOS (`glassEffect`, `UIMenu`). Was die Seite öffnet,
+zeichnet `static/css/native-glass.css` nach, nur unter `html.native-app`, mit
+den Maßen des Systems: 8 pt vom Rand, 34 pt Ecken, unten passend zum Display,
+20 % Abdunkelung. Eine neue Fläche braucht dafür nichts, solange sie ein Blatt
+von `App.popover` oder `App.modalDialog` ist.
+
+- **Ein hohes Blatt steht.** Ab 80 % der Höhe (`data-sheet-tall`,
+  `App.popover.fitTall`) und über der Tastatur ist es fest und liegt am Rand
+  an, wie die großen Blätter von iOS.
+- **Lesbar über allem:** Schrift hat über Schwarz wie über Weiß mindestens
+  4,5:1 (`tests/js/overlays.test.mjs` rechnet nach). Wer das Glas klarer
+  macht, muss die graue Schrift dunkler machen.
+- **„Transparenz reduzieren“ und „Kontrast erhöhen“** sagt die App der Seite
+  (Fähigkeit `transparency`, `html.no-glass`, `html.more-contrast`): WebKit
+  meldet in einer App `prefers-reduced-transparency` gar nicht und
+  `prefers-contrast` nicht jedes Mal (Simulator, iOS 27.2). Beides macht
+  die Flächen fest, bei Kontrast mit klarer Kante.
+
 ## Native Chat-Bedienung
 
 - `ChatSession` hält Entwurf und Auswahl im Speicher. `ChatComposer`
@@ -615,11 +645,17 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   nur ein grauer Rand. **+ › Beispielfragen** zeigt die aktuellen
   Vorschläge und übernimmt nur Text. Ausgeblendete Einträge verfallen auch
   in einem bereits geöffneten Menü.
-  Bei einem eigenen Abo öffnet „Prüfer“ die Auswahl mit den Angaben zu
-  Anbieter und Verbrauch. Das native Untermenü „Prüfstufe“ zeigt für einen
-  aktiven Prüfer die unterstützten Stufen mit Erklärung und Häkchen, falls
-  es eine Wahl gibt. `nativeModelMenu` liefert die Einträge an die bestehende
-  Brücke. Ältere Clients behalten die Web-Menüs.
+- **Das Modell-Menü** in der Kopfzeile nennt höchstens fünf Modelle mit dem
+  Zeichen des Anbieters (`mark`), zuletzt gewählte zuerst; jedes verbundene
+  Abo und consens sind dabei. Darunter „Alle Modelle“, „Nachdenken“ und
+  „Prüfer“ mit ihrem Wert. Die Prüfer eines eigenen Abos stehen dort und an der
+  Zeile über dem Feld als Liste, je Quelle eine Zeile mit ihrem Modell, das
+  antwortende Abo zuletzt, dazu „Modell“ und „Prüfstufe“. Nur wer eine Quelle
+  zum ersten Mal wählt, bekommt das Blatt der Seite: Dort steht, wer was liest
+  und wessen Limit es kostet. Die Zeile selbst nennt den Prüfer und den Ordner;
+  passt beides nicht, nur den Prüfer. Alle Einträge kommen aus
+  `nativeModelMenu` über die bestehende Brücke. Ältere Clients behalten die
+  Web-Menüs.
 - **Anmelden** öffnet direkt den Dialog mit beiden Reitern. Im leeren
   Gastchat steht **Demo** neben dem Abspielsymbol. Während die Seite
   die Beispielfrage schreibt, ist das Feld schreibgeschützt. Die Kopfzeile
@@ -822,6 +858,7 @@ App-Version**.
 | `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
+| `transparency` | keine Anfrage: die App sendet `consens-native:transparency` mit `{reduced, contrast}` nach jedem `ready` und bei jeder Änderung | keine | `native-bridge.js` setzt `html.no-glass` und `html.more-contrast` („Glas oder fest“); eine Anfrage ist `unsupported` |
 | `push` | `{action: "status"}`, `"ask"` (die Frage von iOS, nur nach einem Tipp), `"register"` oder `"unregister"` | `register`: `{token, environment}`, ohne Erlaubnis `failed`; sonst `{permission: "default" | "granted" | "denied", connected}` | `App.native.push(action)`, nur über `native-push.js` („Mitteilungen“) |
 | `live-activity` | `{action: "start", chat, since}` (`since` in ms) oder `{action: "end", chat}` | `start`: `{token, environment}`, sonst `{}`; `failed`, wo iOS keine erlaubt | `App.native.liveActivity(action, chat, since)`, nur über `native-live.js` („Live-Anzeige“) |
 | `widget-access` | `{action: "status"}`, `{action: "connect", token}` (`cns_ops_` und 43 Zeichen), `{action: "disconnect"}`; alles andere `invalid` | `{connected, tokenId?}`: `tokenId` ist der SHA-256 des Schlüssels, nie der Schlüssel; Schlüsselbund verweigert `failed` | `App.native.widgetAccess(...)` auf der Admin-Seite verbindet das Widget (unten, „Das Widget“) |

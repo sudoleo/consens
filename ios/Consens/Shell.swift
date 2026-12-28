@@ -84,6 +84,7 @@ final class Shell {
     @ObservationIgnored private var haptics: Haptics?
     @ObservationIgnored private var keyboard: KeyboardRelay?
     @ObservationIgnored private var keyboardDelivery: Task<Void, Never>?
+    @ObservationIgnored private var transparency: TransparencyRelay?
     @ObservationIgnored private var keyboardEdge: KeyboardMotion?
     /// Counts the taps on the bar. The page can still report the view of
     /// an earlier tap while the latest is on its way.
@@ -306,6 +307,7 @@ final class Shell {
         keyboard = KeyboardRelay(
             webView: webView, tell: { [weak self] motion in self?.tell(motion) },
             dismissed: { [weak self] in self?.blurField() })
+        transparency = TransparencyRelay { [weak self] state in self?.tell(state) }
     }
 
     private func requestTimeout(for url: URL) -> TimeInterval {
@@ -516,6 +518,15 @@ final class Shell {
         }
     }
 
+    /// For the page's own glass (native-bridge.js).
+    private func tell(_ state: Transparency) {
+        Task { [page] in
+            _ = try? await page.callJavaScript(
+                "window.dispatchEvent(new CustomEvent(name, { detail }))",
+                arguments: ["name": Transparency.eventName, "detail": state.detail])
+        }
+    }
+
     /// The field lets go once the keyboard was pulled away, so the page
     /// looks as it does without one.
     private func blurField() {
@@ -689,6 +700,7 @@ final class Shell {
             guard let completed = await Presenter.share(content) else { return .refused(.failed) }
             return .done(completed: completed)
         case .ready:
+            transparency?.report()
             if let keptPage {
                 let current = visit
                 let usable = await StartPages.canShow(keptPage, in: page)

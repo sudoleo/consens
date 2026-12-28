@@ -92,6 +92,9 @@
 @import url('./css/commands.css');
 @import url('./css/native-passages.css');
 @import url('./css/passage-notes.css');
+/* Sheets, dialogs and notices in the iPhone app, over every module's own
+   surface. */
+@import url('./css/native-glass.css');
 /* Raw HTML (Settings > Display): last, so its tokens win on equal
    specificity. */
 @import url('./css/raw-display.css');

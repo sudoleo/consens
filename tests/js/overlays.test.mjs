@@ -58,6 +58,9 @@ describe("no browser windows and no full-screen glass (E1, G1)", () => {
       for (const rule of walkRules(parseCss(css))) {
         for (const [, value] of rule.body.matchAll(/(?:-webkit-)?backdrop-filter\s*:\s*([^;}]+)/g)) {
           if (value.trim() === "none") continue;
+          // The iPhone app's sheets are glass (native-glass.css), a browser's never.
+          if (file === "static/css/native-glass.css" && ["var(--glass-filter)", "blur(9px)"].includes(value.trim())
+            && splitSelectors(rule.selector).every(selector => /^html\.native-app\S*:not\(\.raw-display\) body$/.test(selector))) continue;
           for (const selector of splitSelectors(rule.selector)) {
             const menu = file === "static/css/overlays.css" && (selector.endsWith("[data-popover]:not([data-sheet])")
               || selector === "body #memorySelectionMenu"
@@ -80,6 +83,29 @@ describe("no browser windows and no full-screen glass (E1, G1)", () => {
     const material = read("static/css/overlays.css");
     expect(material).toMatch(/@media not \(prefers-reduced-transparency: reduce\)\s*\{\s*html:not\(\.raw-display\) body \{[^}]*--menu-filter: [^;]*blur/);
     expect(material).toMatch(/@media \(prefers-contrast: more\), \(forced-colors: active\)\s*\{[^}]*--menu-filter: none/);
+  });
+
+  it("keeps the app's glass readable over anything, and solid where the person asks for it", () => {
+    const css = read("static/css/native-glass.css");
+    // Every rule of the file belongs to the app alone.
+    for (const rule of walkRules(parseCss(css))) {
+      if (/^html/.test(rule.selector)) for (const selector of splitSelectors(rule.selector)) expect(selector).toMatch(/^html\.native-app/);
+    }
+    expect(css).toMatch(/html\.native-app\.no-glass:not\(\.raw-display\) body \{[^}]*--glass-filter: none/);
+    const light = value => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    const token = (block, name) => block.match(new RegExp(`--${name}: ([^;]+);`))[1];
+    const [day, night] = ["body", "body.dark-mode"].map(body => css.split(`html.native-app:not(.raw-display) ${body} {`)[1].split("}")[0]);
+    for (const block of [day, night]) {
+      const [tone, , , alpha] = token(block, "glass-fill").match(/[\d.]+/g).map(Number);
+      const brightness = Number(token(block, "glass-filter").match(/brightness\(([\d.]+)\)/)[1]);
+      const ink = parseInt(token(block, "glass-ink-3").slice(1, 3), 16);
+      // The claim's card has no dimming under it: black and white as they are.
+      for (const behind of [0, 255]) {
+        const surface = tone * alpha + Math.min(255, behind * brightness) * (1 - alpha);
+        expect(contrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it("keeps one scrim token behind every modal layer", () => {

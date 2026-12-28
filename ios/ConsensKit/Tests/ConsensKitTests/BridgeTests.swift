@@ -371,6 +371,22 @@ import UniformTypeIdentifiers
     }
 }
 
+/// transparency.json is shared with tests/js/native-bridge.test.mjs.
+@Suite struct TransparencyTests {
+    @Test func tellsThePageAsTheFixtureSays() throws {
+        let fixture = try #require(try Fixture.json("transparency") as? [String: Any])
+        #expect(fixture["event"] as? String == Transparency.eventName)
+        let states = [
+            "reduced": Transparency(reduced: true, contrast: false),
+            "contrast": Transparency(reduced: false, contrast: true),
+            "usual": Transparency(reduced: false, contrast: false),
+        ]
+        for (name, state) in states {
+            #expect(state.detail as NSDictionary == fixture[name] as? NSDictionary)
+        }
+    }
+}
+
 /// keyboard.json is shared with tests/js/composer-keyboard.test.mjs: the
 /// detail made here is the one the page is given there.
 @Suite struct KeyboardMotionTests {

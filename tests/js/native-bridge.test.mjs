@@ -25,6 +25,19 @@ function inApp(reply = replies.done, manifest = fixture("manifest")) {
 }
 
 describe("native bridge", () => {
+  it("does without glass while the phone reduces transparency or raises contrast", () => {
+    const { event, reduced, contrast, usual } = fixture("transparency");
+    const { window, document } = inApp();
+    const say = detail => window.dispatchEvent(new window.CustomEvent(event, { detail }));
+    const marks = () => ["no-glass", "more-contrast"].filter(name => document.documentElement.classList.contains(name));
+    say(reduced);
+    expect(marks()).toEqual(["no-glass"]);
+    say(contrast);
+    expect(marks()).toEqual(["no-glass", "more-contrast"]);
+    say(usual);
+    expect(marks()).toEqual([]);
+  });
+
   it("is absent in a browser", () => {
     const { window } = loadScripts(["static/js/native-bridge.js"]);
     expect(window.App.native).toBeNull();

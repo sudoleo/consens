@@ -1,0 +1,226 @@
+/* ==========================================================================
+   Glass in the iPhone app (docs/ios-app.md, "Glas oder fest")
+
+   What floats and is operated is glass there: the app draws its bars, its
+   field and its menus with the system's, and the sheets, dialogs and notices
+   the page opens over them get the same look here. What is read (the chat,
+   lists, settings, a page over the whole screen) stays solid.
+   Only html.native-app: no browser has glass, not on a phone either. The app
+   needs iOS 26, so nothing here is prefixed.
+
+   The numbers are measured beside the system's own menu and half sheet
+   (iOS 27, 402pt wide). WebKit does not answer prefers-reduced-transparency
+   inside an app, and prefers-contrast not every time, so the app says it itself
+   (html.no-glass, html.more-contrast, native-bridge.js).
+   ========================================================================== */
+
+html.native-app:not(.raw-display) body {
+  --glass-fill: rgb(255 255 255 / .7);
+  /* Brighter again behind the sheet: dimmed white through white is grey. */
+  --glass-filter: saturate(180%) blur(16px) brightness(1.2);
+  --glass-solid: #fdfdfd;
+  --glass-edge: rgb(0 0 0 / .07);
+  --glass-shine: rgb(255 255 255 / .85);
+  --glass-shadow: 0 2px 10px rgb(0 0 0 / .05), 0 14px 44px rgb(0 0 0 / .16);
+  --glass-tint: rgb(0 0 0 / .055);
+  --glass-tint-strong: rgb(0 0 0 / .1);
+  --glass-ink-3: #404040;
+  --glass-inset: 8px;
+  --glass-radius: 34px;
+  /* In step with the display's own corners where it has round ones. */
+  --glass-radius-foot: max(var(--glass-radius), min(46px, calc(env(safe-area-inset-bottom, 0px) * 2)));
+  --glass-foot: max(calc(env(safe-area-inset-bottom, 0px) - var(--glass-inset)), 12px);
+  --scrim: rgb(0 0 0 / .2);
+}
+
+html.native-app:not(.raw-display) body.dark-mode {
+  --glass-fill: rgb(38 38 38 / .72);
+  --glass-filter: saturate(180%) blur(16px) brightness(.65);
+  --glass-solid: #1c1c1c;
+  --glass-edge: rgb(255 255 255 / .13);
+  --glass-shine: rgb(255 255 255 / .08);
+  --glass-shadow: 0 2px 10px rgb(0 0 0 / .2), 0 16px 48px rgb(0 0 0 / .5);
+  --glass-tint: rgb(255 255 255 / .075);
+  --glass-tint-strong: rgb(255 255 255 / .14);
+  --glass-ink-3: #bebebe;
+  --scrim: rgb(0 0 0 / .48);
+}
+
+html.native-app.no-glass:not(.raw-display) body {
+  --glass-fill: var(--glass-solid);
+  --glass-filter: none;
+}
+
+html.native-app.more-contrast:not(.raw-display) body {
+  --glass-edge: var(--ink);
+  --glass-shine: transparent;
+  --glass-ink-3: var(--ink);
+}
+
+/* --- One surface ---------------------------------------------------------
+   Inside, nothing is glass again: fields and buttons are a tint of the ink,
+   which is what --raise means on glass. */
+html.native-app:not(.raw-display) body {
+  & [data-popover][data-sheet]:not([data-sheet="ghost"]),
+  & dialog.modal[data-presentation="sheet"] > .modal-content:not([data-sheet="ghost"]),
+  & .memory-edit-backdrop > .memory-edit-dialog,
+  & .agent-google-overlay > .agent-google-sheet,
+  & .source-sheet.is-modal,
+  & .toast,
+  & [data-popover]:is(.model-picker-menu, .attach-menu, .bookmark-menu, .email-popup, .consensus-actions-menu,
+      .agent-files-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu, .sidebar-quota):not([data-sheet]) {
+    --raise: var(--glass-tint);
+    --raise-hover: var(--glass-tint-strong);
+    --ink-3: var(--glass-ink-3);
+    --connect-surface: transparent;
+    border: 0 !important;
+    background: var(--glass-fill) !important;
+    box-shadow: inset 0 0 0 .5px var(--glass-edge), inset 0 1px 0 var(--glass-shine), var(--glass-shadow) !important;
+    backdrop-filter: var(--glass-filter);
+  }
+
+  /* The level that slides away is words only, over the new level's glass. */
+  & [data-sheet="ghost"] {
+    --ink-3: var(--glass-ink-3);
+    backdrop-filter: none;
+  }
+}
+
+/* --- A sheet floats, a tall one stands -----------------------------------
+   As the system does it: off the edges and round on all sides while the page
+   is still in view, solid and on the edges once it covers nearly all of it
+   (data-sheet-tall, popover.js) or stands on the keyboard. */
+@media (max-width: 640px) {
+  html.native-app:not(.raw-display) body {
+    & [data-popover][data-sheet]:not([data-sheet-tall], [data-sheet-keyboard]) {
+      inset: auto var(--glass-inset) calc(var(--sheet-bottom) + var(--glass-inset)) !important;
+      padding-bottom: var(--glass-foot) !important;
+      border-radius: var(--glass-radius) var(--glass-radius) var(--glass-radius-foot) var(--glass-radius-foot) !important;
+    }
+
+    & dialog.modal[data-presentation="sheet"] > .modal-content:not([data-sheet-tall]) {
+      right: var(--glass-inset);
+      bottom: var(--glass-inset);
+      left: var(--glass-inset);
+      width: auto !important;
+      max-width: none !important;
+      padding-bottom: var(--glass-foot);
+      border-radius: var(--glass-radius) var(--glass-radius) var(--glass-radius-foot) var(--glass-radius-foot) !important;
+    }
+
+    /* Past its own height, or a rim of it stays in view. In percent:
+       popover.js reads how far a rising sheet has come. */
+    & [data-popover][data-sheet="start"]:not([data-sheet-tall]),
+    & [data-popover][data-sheet="out"]:not([data-sheet-tall]) { translate: 0 112% !important; }
+    & dialog.modal[data-presentation="sheet"]:not([open]) > .modal-content { translate: 0 112%; }
+    @starting-style {
+      & dialog.modal[data-presentation="sheet"][open] > .modal-content { translate: 0 112%; }
+    }
+
+    & [data-popover][data-sheet]:is([data-sheet-tall], [data-sheet-keyboard]):not([data-sheet="ghost"]),
+    & dialog.modal[data-presentation="sheet"] > .modal-content[data-sheet-tall],
+    &.keyboard-open dialog.modal[data-presentation="sheet"] > .modal-content:not([data-sheet="ghost"]) {
+      background: var(--glass-solid) !important;
+      box-shadow: inset 0 1px 0 var(--glass-shine) !important;
+      backdrop-filter: none;
+    }
+    & [data-popover][data-sheet]:is([data-sheet-tall], [data-sheet-keyboard]) {
+      border-radius: var(--glass-radius) var(--glass-radius) 0 0 !important;
+    }
+    & dialog.modal[data-presentation="sheet"] > .modal-content[data-sheet-tall],
+    &.keyboard-open dialog.modal[data-presentation="sheet"] > .modal-content {
+      right: 0;
+      bottom: 0;
+      left: 0;
+      border-radius: var(--glass-radius) var(--glass-radius) 0 0 !important;
+    }
+    /* Its surface goes on under the keyboard's floating bar. */
+    & [data-popover][data-sheet][data-sheet-keyboard]:not([data-sheet="ghost"]) {
+      box-shadow: 0 calc(100vh + var(--glass-radius)) 0 100vh var(--glass-solid) !important;
+    }
+    &.keyboard-open dialog.modal[data-presentation="sheet"][open] {
+      box-shadow: 0 100vh 0 100vh var(--glass-solid);
+    }
+  }
+}
+
+/* --- Edges of what scrolls inside -----------------------------------------
+   No band of colour over glass: rows blur away under the grip and at the
+   foot, as under the system's bars. */
+html.native-app:not(.raw-display) body {
+  & .sheet-grip,
+  & [data-sheet].model-picker-menu > :is(.model-picker-head, .model-picker-custom-head, .model-picker-back-option),
+  & [data-sheet].has-rail .model-picker-list > :is(.model-picker-head, .model-picker-custom-head, .model-picker-back-option) {
+    background: transparent;
+  }
+  & .sheet-grip::before { background: var(--ink); opacity: .22; }
+  & [data-sheet][data-sheet-up] :is(.model-picker-head, .model-picker-custom-head, .model-picker-back-option) {
+    backdrop-filter: blur(9px);
+    box-shadow: none;
+  }
+  & [data-sheet] .model-picker-head > .model-picker-back-option { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  & [data-sheet] .model-picker-checker-start { background: none; box-shadow: none; }
+
+  & [data-sheet] > .sheet-grip::after,
+  & [data-sheet] > .sheet-end::before {
+    background: none !important;
+    backdrop-filter: blur(9px);
+  }
+  & [data-sheet] > .sheet-grip::after {
+    top: 0;
+    z-index: -1;
+    height: 48px;
+    mask-image: linear-gradient(#000 45%, transparent);
+  }
+  & [data-sheet] > .sheet-end::before {
+    bottom: calc(-1 * var(--glass-foot)) !important;
+    height: calc(var(--glass-foot) + 24px) !important;
+    mask-image: linear-gradient(transparent, #000 60%);
+  }
+
+  /* Hairlines end short of the edge on both sides, as in the system's menu. */
+  & [data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="option"], .attach-menu-item,
+    .attach-menu-toggle, .bookmark-menu-item, .agent-files-menu-item, .model-picker-option) {
+    background-size: calc(100% - var(--sheet-text-edge) - 20px) 1px !important;
+  }
+}
+
+/* --- Buttons over a page ---------------------------------------------------
+   Those the page draws where the chat has the app's own header. */
+@media (max-width: 640px) {
+  html.native-app.native-tabs-ready:not(.raw-display) body {
+    & :is(#nativeHistoryHeader #newRunButton, #nativeKeyboardDone, #watchDashNew),
+    & #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden]),
+    & dialog.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close {
+      border: 0;
+      background: var(--glass-fill);
+      box-shadow: inset 0 0 0 .5px var(--glass-edge), inset 0 1px 0 var(--glass-shine), 0 2px 12px rgb(0 0 0 / .07);
+      backdrop-filter: var(--glass-filter);
+    }
+    & #watchDashNew {
+      min-height: 44px;
+      padding-inline: 18px;
+      border-radius: var(--radius-pill);
+      font-size: 16px;
+    }
+  }
+}
+
+/* --- Single places ------------------------------------------------------- */
+html.native-app:not(.raw-display) body {
+  /* An icon in the surface's tone on ink: on glass that tone has no body. */
+  & [data-presentation="sheet"] :is(.helper-send, .helper-foot button, .project-strip-action.is-main) { color: var(--glass-solid); }
+
+  /* The sentence stays free over its card: no dimming, so the glass takes
+     its edge from the shadow. */
+  & .claim-popover.is-sheet { --cx-card-bg: transparent; --cx-card-chip: var(--glass-tint-strong); }
+
+  & .toast {
+    border-radius: 24px;
+    --hover: var(--glass-tint);
+  }
+
+  & #appConfirmDialog[data-presentation="sheet"] .confirm-modal-actions > .confirm-cancel {
+    background: var(--glass-tint) !important;
+  }
+}

@@ -108,6 +108,10 @@ def menu_items(rows):
         yield from menu_items(row.get("children", []))
 
 
+def titled(rows, title):
+    return next(row for row in menu_items(rows) if row.get("title") == title)
+
+
 def test_helpers_follow_the_native_field_and_only_open_current_rows(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True, lang="de") as page:
         page.evaluate("""() => {
@@ -163,19 +167,23 @@ def test_native_menus_keep_the_start_clear_and_choose_only_current_actions(brows
         page.wait_for_function("() => snapshots.at(-1).reviewers === '2 AIs cross-check'", timeout=4000)
         assert page.evaluate("snapshots.at(-1).providers") == "openai,anthropic"
         key, rows = native_menu(page, "model")
-        assert [row["title"] for row in rows] == ["Model", "Reasoning", "Reviewers"]
-        efforts = {row["title"]: row for row in rows[1]["children"]}
+        assert [row["title"] for row in rows[1]["children"]] == ["Reasoning", "Reviewers"]
+        models = rows[0]["children"]
+        assert models[-1]["title"] == "All models" and len(models) <= 6
+        assert models[0]["checked"]
+        efforts = {row["title"]: row for row in titled(rows, "Reasoning")["children"]}
         assert efforts["High"]["disabled"] and "run" not in efforts["High"]
         assert command(page, "choice", key=key, index=efforts["Low"]["run"])
         expect(page.locator("#agentReasoningEffort")).to_have_value("low")
         assert not command(page, "choice", key=key, index=efforts["Low"]["run"])
         key, rows = native_menu(page, "model")
-        choice = next(row for row in menu_items(rows[0]["children"]) if "GPT-5.6" in row["title"])
+        choice = next(row for row in menu_items(titled(rows, "All models")["children"]) if "GPT-5.6" in row["title"])
         assert command(page, "choice", key=key, index=choice["run"])
         expect(page.locator("#agentModelDropdown")).to_have_value("gpt-5.6-sol")
         expect(page.locator("[data-sheet=in]")).to_have_count(0)
         key, rows = native_menu(page, "model")
-        reviewers = next(row for row in rows if row["title"] == "Reviewers")
+        assert "GPT-5.6" in rows[0]["children"][0]["title"], "what was chosen last leads"
+        reviewers = titled(rows, "Reviewers")
         key, rows = native_menu(page, "reviewers")
         assert rows[0]["title"] == reviewers["children"][0]["title"]
         before = rows[0]
@@ -184,7 +192,7 @@ def test_native_menus_keep_the_start_clear_and_choose_only_current_actions(brows
         page.wait_for_function("() => snapshots.at(-1).reviewers === 'Reviewers off'", timeout=4000)
         assert page.evaluate("snapshots.at(-1).providers") == ""
         key, rows = native_menu(page, "model")
-        assert not next(row for row in rows if row["title"] == "Reviewers")["children"][0]["checked"]
+        assert not titled(rows, "Reviewers")["children"][0]["checked"]
         key, rows = native_menu(page, "options")
         assert {"Camera", "Photos", "Files"} <= {row.get("title") for row in menu_items(rows)}
         ahead = page.evaluate("App.nativeChat.menusAhead(snapshots.at(-1)).options")

@@ -16,7 +16,7 @@ from test_connect_frontend import (
     DARK, DESKTOP, MAC, MENU, PHONE_DARK, _iso, ask, device, frame, open_app, open_models, pick, provider, shot, suffix, turn,
 )
 from test_connect_access import Station
-from test_ios_navigation import command, host, native_menu
+from test_ios_navigation import command, host, menu_items, native_menu, titled
 from test_plan_review_frontend import HAIKU, SEEK
 
 from app.services import agent_audit
@@ -296,7 +296,7 @@ def test_native_plan_depth_and_reviewer(browser, phase4_server):
         pick(page, ASTRA)
         page.wait_for_function("() => snapshots.at(-1)?.menus && document.querySelector('#composerModelPicker.own-plan')")
         key, rows = native_menu(page, "model")
-        depth = next(row for row in rows if row["title"] == "Prüfstufe")
+        depth = titled(rows, "Prüfstufe")
         assert depth["detail"] == "Normal"
         assert [item["title"] for item in depth["children"]] == ["Schnell", "Normal", "Gründlich"]
         assert [item["detail"] for item in depth["children"]] == list(DEPTHS["de"].values())
@@ -304,16 +304,22 @@ def test_native_plan_depth_and_reviewer(browser, phase4_server):
         assert command(page, "choice", key=key, index=depth["children"][2]["run"])
         assert page.evaluate("App.planChecker.view().depth") == "along"
         key, rows = native_menu(page, "reviewers")
-        assert next(row for row in rows if row["title"] == "Prüfstufe")["detail"] == "Gründlich"
-        reviewer = next(row for row in rows if row["title"] == "Prüfer")
-        assert command(page, "choice", key=key, index=reviewer["run"])
-        expect(page.locator(MENU).locator('[data-focus-key="checker-switch"]')).to_be_visible()
-        page.locator(MENU).locator('[data-focus-key="checker-switch"]').click()
-        expect(page.locator(MENU).locator('[data-picker-level="checker-depth"]')).to_have_count(0)
+        assert titled(rows, "Prüfstufe")["detail"] == "Gründlich"
+        # Every source is one row with its own model, the plan that answers last.
+        sources = rows[1]["children"]
+        assert [row["detail"] for row in sources][0] == "Claude-Abo" and sources[-1]["detail"] == "ChatGPT-Abo"
+        assert len({row["title"] for row in sources}) == len(sources) == 3
+        assert [row["checked"] for row in sources] == [True, False, False]
+        # One nobody agreed to yet says first who reads and whose limit it uses.
+        assert command(page, "choice", key=key, index=sources[-1]["run"])
+        expect(page.locator(MENU).locator('[data-focus-key="checker-start"]')).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.locator(MENU)).to_have_count(0)
         page.wait_for_function("() => App.nativeNavigation.chatInFront() && snapshots.at(-1).surface === 'start'")
-        assert not any(row["title"] == "Prüfstufe" for row in native_menu(page, "model")[1])
+        key, rows = native_menu(page, "reviewers")
+        assert rows[0]["title"] == "Prüfer" and rows[0]["checked"]
+        assert command(page, "choice", key=key, index=rows[0]["run"])
+        assert not any(row.get("title") == "Prüfstufe" for row in menu_items(native_menu(page, "model")[1]))
     finally:
         context.close()
 

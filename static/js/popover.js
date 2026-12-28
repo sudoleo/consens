@@ -387,6 +387,7 @@
     } else {
       // Establish the lower edge before the first frame. One CSS transition
       // can reverse during either leg, including a tap while still rising.
+      fitTall(element);
       void element.offsetHeight;
       element.setAttribute("data-sheet", "in");
     }
@@ -568,6 +569,14 @@
     record.listeners = [];
   }
 
+  // A sheet that covers nearly the whole page stands on its edges, a lower
+  // one floats (native-glass.css). Two bounds: standing it is wider and so a
+  // little lower, which must not make it float again.
+  function fitTall(surface) {
+    const share = surface.offsetHeight / (window.innerHeight || Infinity);
+    surface.toggleAttribute("data-sheet-tall", share > (surface.hasAttribute("data-sheet-tall") ? 0.74 : 0.8));
+  }
+
   // The soft edges show only where there is more to scroll to.
   function edges(record) {
     const { el } = record;
@@ -618,6 +627,7 @@
   // second level), its height glides to the new one instead of jumping.
   function glideHeight(record) {
     if (current !== record || record.leaving || record.gliding) return;
+    fitTall(record.el);
     const height = record.el.getBoundingClientRect().height;
     const before = record.height;
     record.height = height;
@@ -881,7 +891,7 @@
       delete el.__sheetPopover;
     }
     if (record.addedTabindex) el.removeAttribute("tabindex");
-    for (const name of ["data-sheet", "data-sheet-up", "data-sheet-down", "data-sheet-typing", "data-sheet-keyboard",
+    for (const name of ["data-sheet", "data-sheet-up", "data-sheet-down", "data-sheet-tall", "data-sheet-typing", "data-sheet-keyboard",
       "data-sheet-turning", "data-sheet-dragging"]) el.removeAttribute(name);
     for (const property of ["translate", "display", "--sheet-keyboard", "--sheet-room"]) el.style.removeProperty(property);
     if (el.isConnected) void getComputedStyle(el).display;
@@ -1173,5 +1183,5 @@
   }
 
   App.popover = { register, unregister, opened, closed, isOpen, anyOpen, closeAll, menuKeys, focusItem, leave, aim,
-    triggerOf, recentTrigger, turn, sheet, pull, phone };
+    triggerOf, recentTrigger, turn, sheet, pull, phone, fitTall };
 })();

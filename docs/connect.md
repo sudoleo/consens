@@ -5632,8 +5632,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Gemerkt wird je Seite in diesem Browser.
 - Auf der leeren Startseite am Handy zeigt das Feld kein Modell. Dort nennt die Zeile
   unter der Begrüßung („2 KIs prüfen mit“) stattdessen „ChatGPT-Abo“, und ein Tipp
-  öffnet die Modelle. In der iPhone-App kommt dieselbe Auswahl über
-  `nativeModelMenu`, samt der Zeile zur Einrichtung; die App selbst kennt nichts davon.
+  öffnet die Modelle. In der iPhone-App steht das Modell in der Kopfzeile, die Zeile nennt dort,
+  wer prüft, und den Ordner. Beide Menüs kommen aus `nativeModelMenu`, samt der Zeile zur
+  Einrichtung unter „Alle Modelle“; die App selbst kennt nichts davon.
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
   am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude. Das Fenster
   beantwortet auf einen Blick, wo wie viel übrig ist: je Limit eine Zeile mit Balken und

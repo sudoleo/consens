@@ -1667,6 +1667,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Vorrang hat. Chat, Verlauf, Watches und Profil teilen sich eine Seite,
   ihre Entwürfe und ihren Anmeldestatus. `watch.js` ersetzt beim Wechsel
   den Verlaufseintrag der App. Der Browser behält seinen Zurück-Weg.
+  `native-glass.css` (nach allen Komponenten, vor `raw-display.css`) macht Blätter, Dialoge und Hinweise
+  in der App zu Glas ([Regel](ios-app.md#glas-oder-fest)).
   `native-navigation.css` berücksichtigt bis 640 px die übergebene Höhe
   (`--native-tab-height`) und den unteren Schutzbereich. Erst nach
   Bestätigung (`html.native-tabs-ready`) ersetzen die Tabs das Menü auf
@@ -14749,8 +14751,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Prüfnachricht nennt den Zeitpunkt der Übergabe. `review-message.js` kombiniert
   `live_review` mit `feedback.findings[].delivered`, wenn sowohl während der Arbeit
   als auch nach der Antwort Hinweise übergeben wurden. Auf dem iPhone liefert `nativeModelMenu` dieselben
-  Stufen als Untermenü mit Häkchen. Die Prüferwahl öffnet die gemeinsame Ansicht mit
-  den Informationen zur Freigabe und zum Verbrauch.
+  Stufen als Untermenü mit Häkchen, dazu die Prüfer selbst (`nativeCheckerMenu`). Nur eine Quelle ohne
+  Freigabe öffnet die gemeinsame Ansicht mit den Informationen dazu.
   Was die Prüfer der eigenen Abos von der Arbeit sehen
   („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit (geänderte Zeilen aus den Dateiwerkzeugen, `connect/wrote.mjs`); `connect/secrets.mjs`
   nimmt Schlüssel vorher heraus (`cleanUrl` für eine ganze Adresse, `withoutSecrets` für Text, `cleaned` für
@@ -15230,7 +15232,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
 [`docs/connect.md`](connect.md#der-einstieg)):
 - `row()` für die letzte Zeile der Modellauswahl (`model-picker.js`
-  `renderConnectRow`, in der iPhone-App `nativeModelMenu().connect`), `card(code, …)`
+  `renderConnectRow`, in der iPhone-App unter „Alle Modelle“), `card(code, …)`
   und `draw(offer)` für die Karte des leeren Kontingents (`agent-chat.js`
   `#agentPlanCard`), `spent(code)` (meint der Code das leere Tageskontingent?), `wish/want/settle/opened` für den Wunsch vom Handy.
 - `static/js/plan-hint.js` (`App.planHint`, Gruppe `plan-hint` in `later`; `plan-offer.js` lädt sie
