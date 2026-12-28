@@ -176,7 +176,7 @@ test("a wheel acknowledged after the first capture still refreshes a page with n
   assert.deepEqual(pictures, ["before", "after"]);
 });
 
-test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
+async function stillPage(t) {
   const { one, place, value } = await screen(t, { "/": TALL });
   const watcher = new Watcher(one);
   watcher.say({ k: "go", address: place.origin });
@@ -188,10 +188,15 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
     return last.s === 2 && performance.now() - last.at >= 600 && !one.camera.busy && !one.camera.due;
   });
   await sharpAndStill();
-  const { width, height } = pictureOf(watcher.pictures.at(-1).bytes);
-  assert.deepEqual([width, height, watcher.pictures.at(-1).s], [1400, 1000, 2]);
   const now = () => one.page.now.still({ width: 700, height: 500, scale: 2, quality: 80 });
   const stale = async () => value(APART(watcher.pictures.at(-1).bytes, await now()));
+  return { one, watcher, value, sharpAndStill, stale };
+}
+
+test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
+  const { watcher, stale } = await stillPage(t);
+  const { width, height } = pictureOf(watcher.pictures.at(-1).bytes);
+  assert.deepEqual([width, height, watcher.pictures.at(-1).s], [1400, 1000, 2]);
   assert.ok(await stale() < 30, "the page as it is now");
   const quiet = watcher.pictures.length;
   watcher.press(20, 115);
@@ -209,8 +214,12 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   took.sort((a, b) => a - b);
   t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms`);
   assert.ok(took[6] < 300, String(took));
-  // The sharp picture of the last click may still be taken, and a slow machine needs as long for it as this whole scroll.
-  await until(() => !one.camera.busy && !one.camera.due);
+});
+
+test("scrolling delivers the due frames and ends with a sharp picture", real, async (t) => {
+  // A click can keep the camera busy with sharp captures for the entire scroll.
+  // Start from a still page without any preceding mouse or keyboard input.
+  const { one, watcher, value, sharpAndStill, stale } = await stillPage(t);
   // How much the browser draws and when is up to the machine, so no share of it can be asked for (the pace itself
   // has a test with a clock of its own below). But a new frame that comes when the next picture is due has to arrive.
   let drawn = 0, owed = 0, last = "";
