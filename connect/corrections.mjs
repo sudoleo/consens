@@ -11,6 +11,7 @@
  * can carry the chat away; the mark beside the sentence would show the same one.
  */
 import { charAt, charBefore, fold, locateQuote, readReply, sentenceIndex, sentencesOf, severity, shorten, sourceUrl } from "./marks.mjs";
+import { CATALOG } from "./providers/catalog.mjs";
 
 const FINAL_FINDINGS = 5;
 const OPEN_FINDINGS = 5;
@@ -124,7 +125,7 @@ export function marked(answer, findings) {
 const plain = (notes) => notes.map(({ model: _model, ...note }) => note);
 
 /** The names the person knows the reviewers of a plan by. */
-const PLANS = { anthropic: "Claude", openai: "ChatGPT" };
+const PLANS = Object.fromEntries(Object.values(CATALOG).map(({ name, maker }) => [maker.provider, name]));
 export const nameOf = ({ provider, provider_label: maker, model }, source) => (source === "plan" && PLANS[provider]) || model?.label || maker;
 
 /** Whether the AI of the chat may hear of a review: after its pass over the notes, or where the page said so with the click (`for_agent`). */

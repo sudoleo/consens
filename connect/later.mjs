@@ -15,6 +15,7 @@
 import { above, keyed, publicProject } from "./access.mjs";
 import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { calledTool, resumable } from "./resume.mjs";
 import { helping } from "./tasks.mjs";
@@ -157,7 +158,7 @@ export class Later {
 
   /** The plans a question goes to, and the one that reads the answer. */
   asked(turn, check) {
-    return [...new Set([...this.plans(turn), /^plan:(claude|chatgpt):/.exec(check?.model_id || "")?.[1]].filter(Boolean))];
+    return [...new Set([...this.plans(turn), planModel(check?.model_id).provider].filter(Boolean))];
   }
 
   orderOf(turn, at, given) {
@@ -315,7 +316,7 @@ export class Later {
     const unchanged = () => sameTarget(this.store.known(chat), target);
     if (!unchanged() || (order.folder_at && access === "own")) return "folder";
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
-    const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
+    const { provider: reader } = planModel(order.check?.model_id);
     const code = await this.go(chat, {
       chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? order.question : turn.question, timezone: order.timezone,
       ...(goesOn ? { resume: true, turn: turn.id } : { file_ids: files }), ...selection, ...(several ? { models: several } : {}), project: { id, access },

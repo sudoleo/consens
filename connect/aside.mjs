@@ -4,10 +4,9 @@
  * and what the person may write next (next.mjs). It has no tools, takes no
  * place from an answer, and nobody hears of it when it fails.
  */
+import { CATALOG } from "./providers/catalog.mjs";
 import { withoutSecrets } from "./secrets.mjs";
 
-/** Smallest first. A list of a plan says of no model how large it is. */
-const SMALL = { claude: [/haiku/i, /sonnet/i], chatgpt: [/\bnano\b/i, /\bluna\b/i, /\bmini\b/i, /\bterra\b/i] };
 const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 /** What an end says of the plan itself. How busy the provider is, only answers tell (slots.mjs): this must not cost one its place. */
 const OF_THE_PLAN = ["limit_reached", "signed_out", "not_eligible"];
@@ -22,7 +21,7 @@ export const asData = (text, most) => Array.from(oneLine(withoutSecrets(String(t
 
 /** The smallest model of a plan with its lowest effort, or null for an empty list. Where no name tells, the last one: providers list their strongest first. */
 export function smallest(provider, models) {
-  const model = SMALL[provider].map((name) => models.find(({ id, label }) => name.test(id) || name.test(label))).find(Boolean) || models.at(-1);
+  const model = CATALOG[provider].small.map((name) => models.find(({ id, label }) => name.test(id) || name.test(label))).find(Boolean) || models.at(-1);
   return model ? { model: model.id, effort: EFFORTS.find((effort) => model.efforts?.includes(effort)) || "" } : null;
 }
 
