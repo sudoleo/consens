@@ -49,18 +49,21 @@ struct ChatComposer: UIViewRepresentable {
         /// from the first letter on.
         private var roomy = false
         private var measuredText = false
-        private var resizes = 0
+        private var draftSpring: UIViewPropertyAnimator?
         private var named = false
         private var longDraft = false
         private var compactHeight: CGFloat = 50
         private var naturalHeight: CGFloat = 50
         private var stops = DraftStops(compact: 50, open: 50)
-        private var opened = false
+        private var opened = false {
+            didSet { if opened != oldValue { describeHandle() } }
+        }
         private var dragStart: CGFloat?
         private var distanceFromEnd: CGFloat = 0
         private var detent = false
         private var room: CGFloat?
         private var trayHeight: CGFloat = 0
+        private var handleInset: CGFloat = 0
         private var placeholder = ""
         private var suggestion: String?
         private var latestInset: Int?
@@ -273,16 +276,26 @@ struct ChatComposer: UIViewRepresentable {
             Task { [weak self] in self?.chat.focusIfRequested() }
         }
 
+        private var grip: CGRect {
+            guard draftSpring != nil, let moving = handle.layer.presentation() else { return handle.frame }
+            return moving.frame
+        }
+
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             !isHidden
                 && (glass.frame.contains(point) || (latest.isEnabled && latest.frame.contains(point))
                     || (!helpers.isHidden && helpers.frame.contains(point))
                     || (reviewers.isEnabled && reviewers.frame.contains(point))
-                    || (!handle.isHidden && handle.frame.contains(point)))
+                    || (!handle.isHidden && grip.contains(point)))
         }
 
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             let hit = super.hitTest(point, with: event)
+            // UIKit hit-tests the destination as soon as the spring starts.
+            if draftSpring != nil, !handle.isHidden, !isHidden, alpha > 0.01, isUserInteractionEnabled {
+                if grip.contains(point) { return handle }
+                if hit === handle { return nil }
+            }
             // The empty inner margin of the capsule is also a writing target.
             if (hit === glass || hit === glass.contentView) && input.isEditable { return input }
             return hit
@@ -419,7 +432,7 @@ struct ChatComposer: UIViewRepresentable {
             // The WebKit height contract ends at 480. Leave the header,
             // a quotation or attachments and the jump button reachable.
             let top = safeAreaInsets.top + 74 + trayHeight + (latestInset == nil ? 0 : 64)
-            return min(Self.maximumOpenHeight, floor(glass.frame.maxY - top))
+            return min(Self.maximumOpenHeight, glass.frame.maxY - top)
         }
 
         private func resize() {
@@ -427,38 +440,46 @@ struct ChatComposer: UIViewRepresentable {
             self.room = room
             let font = input.font
             let line = ((font?.lineHeight ?? 22) + (font?.leading ?? 0)).rounded()
-            let canOpen = longDraft && room >= compactHeight + Self.handleSpace + max(32, line)
-            let extra = canOpen ? Self.handleSpace : 0
+            // The handle needs at least one line of usable travel. Its margin
+            // shrinks with the remaining space, as do the tray and button gaps.
+            let extra = longDraft ? min(Self.handleSpace, max(0, room - compactHeight - max(32, line))) : 0
             textTop.constant = textInset + extra
-            handle.isHidden = !canOpen
-            updateReviewers()
-            placeLatest()
-            if !canOpen {
-                dragStart = nil
-                opened = false
+            if handleInset != extra {
+                handleInset = extra
+                handle.isHidden = extra == 0
+                handle.alpha = extra / Self.handleSpace
+                updateReviewers()
+                placeLatest()
             }
+            if handle.isHidden { dragStart = nil }
+            // When the handle runs out of room there is still a line left
+            // to give back. Keep following the keyboard until fully compact.
+            if !longDraft || room <= compactHeight { opened = false }
             let compact = compactHeight + extra
-            var open = room
-            if canOpen, naturalHeight + extra > room {
-                // In a scrolling draft the next line should not appear
-                // half cut off, especially at accessibility text sizes.
-                open = compact + floor((room - compact) / line) * line
+            // Only align the fixed stop to whole lines. Rounding the moving
+            // keyboard edge would jerk the handle back one line at a time.
+            var limit = Self.maximumOpenHeight
+            if naturalHeight + extra > limit {
+                limit = compact + floor((limit - compact) / line) * line
             }
-            stops = DraftStops(compact: compact, open: max(open, compact))
+            stops = DraftStops(compact: compact, open: max(min(room, limit), compact))
             guard dragStart == nil else { return }
             let target = opened ? stops.open : stops.compact
+            applyHeight(target, progress: opened ? 1 : 0)
+            chat.measured(target)
+        }
+
+        private func describeHandle() {
             let locale = language.map { Locale(identifier: $0.rawValue) } ?? .current
             handle.accessibilityLabel =
                 opened
                 ? String(localized: "Collapse draft", locale: locale)
                 : String(localized: "Expand draft", locale: locale)
-            applyHeight(target, progress: opened ? 1 : 0)
-            chat.measured(target)
         }
 
         private func applyHeight(_ height: CGFloat, progress: CGFloat) {
             handle.show(progress: progress)
-            let scroll = naturalHeight + (handle.isHidden ? 0 : Self.handleSpace) > height
+            let scroll = naturalHeight + handleInset > height
             if input.isScrollEnabled != scroll {
                 input.isScrollEnabled = scroll
                 if !input.isScrollEnabled { input.setContentOffset(.zero, animated: false) }
@@ -473,10 +494,31 @@ struct ChatComposer: UIViewRepresentable {
             settle(open: !opened)
         }
 
+        /// Both Auto Layout and the text view already hold their destination.
+        /// Interrupt only the draft spring, leaving keyboard travel intact.
+        private func catchDraft() {
+            guard let spring = draftSpring else { return }
+            let height = glass.layer.presentation()?.bounds.height ?? fieldHeight.constant
+            let end = input.layer.presentation()?.bounds.maxY ?? input.bounds.maxY
+            draftSpring = nil
+            spring.stopAnimation(true)
+            UIView.performWithoutAnimation {
+                applyHeight(height, progress: stops.position(height))
+                layoutIfNeeded()
+                if input.isScrollEnabled { input.contentOffset.y = max(0, end - input.bounds.height) }
+                input.resizing = false
+            }
+        }
+
         @objc private func pullDraft(_ pan: UIPanGestureRecognizer) {
-            switch pan.state {
+            pullDraft(pan.state, translation: pan.translation(in: self).y, velocity: pan.velocity(in: self).y)
+        }
+
+        func pullDraft(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat = 0) {
+            switch state {
             case .began:
                 guard !handle.isHidden else { return }
+                catchDraft()
                 dragStart = fieldHeight.constant
                 distanceFromEnd = max(0, input.contentSize.height - input.bounds.maxY)
                 detent = opened
@@ -484,14 +526,14 @@ struct ChatComposer: UIViewRepresentable {
                 fallthrough
             case .changed:
                 guard let dragStart else { return }
-                let raw = dragStart - pan.translation(in: self).y
+                let raw = dragStart - translation
                 let target = stops.shouldOpen(raw, wasOpen: detent)
                 if target != detent {
                     detent = target
                     chat.haptics?.play(.selection)
                 }
                 if !UIAccessibility.isReduceMotionEnabled {
-                    applyHeight(stops.following(raw), progress: stops.position(raw))
+                    applyHeight(stops.following(raw, from: dragStart), progress: stops.position(raw))
                     layoutIfNeeded()
                     // Reveal earlier lines above the thumb. Keep the last
                     // visible line still while the top moves around it.
@@ -501,10 +543,10 @@ struct ChatComposer: UIViewRepresentable {
                 }
             case .ended:
                 guard let dragStart else { return }
-                let projected = dragStart - pan.translation(in: self).y - pan.velocity(in: self).y * 0.13
+                let projected = dragStart - translation - velocity * 0.13
                 let target = stops.shouldOpen(projected, wasOpen: detent)
                 if target != detent { chat.haptics?.play(.selection) }
-                settle(open: target, speed: -pan.velocity(in: self).y)
+                settle(open: target, speed: -velocity)
             case .cancelled, .failed:
                 if dragStart != nil { settle(open: opened) }
             default: break
@@ -513,6 +555,7 @@ struct ChatComposer: UIViewRepresentable {
 
         /// `speed`: how fast the finger was opening the draft, in points per second.
         private func settle(open: Bool, speed: CGFloat = 0) {
+            catchDraft()
             dragStart = nil
             opened = open
             let push = stops.push(speed, from: fieldHeight.constant, open: open)
@@ -524,21 +567,23 @@ struct ChatComposer: UIViewRepresentable {
                     self.input.scrollRectToVisible(caret.insetBy(dx: 0, dy: -6), animated: false)
                 }
             }
-            if UIAccessibility.isReduceMotionEnabled {
+            if UIAccessibility.isReduceMotionEnabled || !UIView.areAnimationsEnabled || window == nil {
                 UIView.performWithoutAnimation(changes)
             } else {
                 // A layer mask takes the final bounds immediately. Let
                 // UIKit clip the moving lines until the spring finishes.
                 input.resizing = true
-                resizes += 1
-                let resize = resizes
-                UIView.animate(
-                    springDuration: 0.32, bounce: 0.12, initialSpringVelocity: push,
-                    options: [.allowUserInteraction, .beginFromCurrentState], animations: changes
-                ) { [weak self] _ in
-                    // The next pull or tap can come before this one has settled.
-                    if let self, resize == resizes { input.resizing = false }
+                let timing = UISpringTimingParameters(
+                    duration: 0.32, bounce: 0.12, initialVelocity: CGVector(dx: push, dy: push))
+                let spring = UIViewPropertyAnimator(duration: 0, timingParameters: timing)
+                draftSpring = spring
+                spring.addAnimations(changes)
+                spring.addCompletion { [weak self, weak spring] _ in
+                    guard let self, draftSpring === spring else { return }
+                    draftSpring = nil
+                    input.resizing = false
                 }
+                spring.startAnimation()
             }
         }
 
@@ -702,10 +747,6 @@ struct ChatComposer: UIViewRepresentable {
             }
             plus.accessibilityLabel = String(localized: "Chat options", locale: locale)
             latest.accessibilityLabel = String(localized: "Scroll to the latest message", locale: locale)
-            if language != spoken && longDraft {
-                room = nil
-                setNeedsLayout()
-            }
             updateTray(controls, fades: !turns)
             // The page speaks before it is ready. Until then the row keeps
             // the words of the last start, as the header does.
@@ -715,7 +756,9 @@ struct ChatComposer: UIViewRepresentable {
             mic.accessibilityLabel = String(localized: "Dictate", locale: locale)
             let next = launching ? .disabled : chat.submit
             if next != action || language != spoken || glyph.image == nil {
+                let needsLabel = language != spoken || handle.accessibilityLabel == nil
                 language = spoken
+                if needsLabel { describeHandle() }
                 updateAction(next, locale: locale)
             }
             // The words of a sent question have to be gone before the field
@@ -773,8 +816,8 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func placeLatest() {
-            helpers.handle = handle.isHidden ? 0 : 10
-            if let latestInset { latestBottom.constant = -(handle.isHidden ? 10 : 20) - CGFloat(latestInset) }
+            helpers.handle = handleInset
+            if let latestInset { latestBottom.constant = -10 - handleInset - CGFloat(latestInset) }
         }
 
         /// Leaving a chat takes its text away in one frame. A button that

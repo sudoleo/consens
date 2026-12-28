@@ -987,6 +987,11 @@
       { duration: motionMs("release"), easing: App.motion?.ease?.("out") || "ease-out" });
   }
 
+  function sheetOffset(translate, height) {
+    const y = translate?.split(" ")[1] || "0";
+    return (parseFloat(y) || 0) * (y.endsWith("%") ? height / 100 : 1);
+  }
+
   // The hand on a sheet, for popover sheets and dialog sheets alike
   // (modal-dialog.js): the grip or the head pulls always, the content only
   // when it stands at its top and the finger goes down. The surface follows
@@ -1032,8 +1037,7 @@
           dy > 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight - 1);
         if (gesture.active) {
           // Catch a rising or returning sheet where the finger meets it.
-          const yPart = getComputedStyle(surface).translate?.split(" ")[1] || "0";
-          gesture.origin = (parseFloat(yPart) || 0) * (yPart.endsWith("%") ? gesture.height / 100 : 1);
+          gesture.origin = sheetOffset(getComputedStyle(surface).translate, gesture.height);
           surface.setAttribute("data-sheet-dragging", "");
         }
       }
@@ -1077,19 +1081,29 @@
 
       // Retarget the CSS transition itself. A separate animation would
       // keep moving under the next finger and compete with the return.
-      const left = Math.max(1, done.height - done.offset);
+      const animations = surface.getAnimations?.() || [];
+      const native = document.documentElement.classList.contains("native-app");
+      let end = dismissed ? done.height : 0;
+      if (native && dismissed) {
+        // A floating iPhone sheet must also clear the gap under it. Read
+        // the actual CSS destination, including that extra travel.
+        const slide = animations.find(animation => animation.transitionProperty === "translate");
+        end = sheetOffset(slide?.effect?.getKeyframes?.().at(-1)?.translate, done.height) || end;
+      }
+      const left = Math.max(1, Math.abs(end - done.offset));
       const duration = dismissed
         ? Math.round(Math.max(motionMs("press") / 2, Math.min(
           motionMs("sheet-out") * Math.sqrt(left / done.height),
           speed > 0 ? 1.6 * left / speed : Infinity)))
         : motionMs("release");
       // The first tangent of the curve continues the finger's speed.
-      const slope = Math.min(1, 0.3 * Math.max(0, speed) * duration / left);
-      const easing = dismissed ? `cubic-bezier(0.3, ${slope}, 0.65, 1)` : App.motion?.ease?.("out") || "ease-out";
+      const toward = native ? Math.sign(end - done.offset) * speed : speed;
+      const slope = Math.min(1, 0.3 * Math.max(0, toward) * duration / left);
+      const easing = dismissed || native ? `cubic-bezier(0.3, ${slope}, 0.65, 1)` : App.motion?.ease?.("out") || "ease-out";
       // A dialog's scrim is its ::before, which only the subtree lists.
       const dimming = (backdrop?.getAnimations?.({ subtree: true }) || [])
         .filter(animation => (animation.effect?.target ?? backdrop) === backdrop);
-      for (const animation of [...(surface.getAnimations?.() || []), ...dimming]) {
+      for (const animation of [...animations, ...dimming]) {
         if (["translate", "opacity", "display", "overlay"].includes(animation.transitionProperty)) {
           animation.effect?.updateTiming?.({ duration, easing });
         }

@@ -36,14 +36,19 @@ struct ChatMenuEntry: Decodable {
         return disabled == true || (0...4095).contains(run ?? -1)
     }
 
-    /// A menu shows a picture at its own size, and the marks are larger. One
-    /// that takes the ink keeps doing so.
+    // The same bundled marks occur in all three menus. Rasterizing their
+    // vectors on every opening competes with the first frames of the menu.
+    private static let logos = NSCache<NSString, UIImage>()
+
     private static func logo(_ family: String) -> UIImage? {
+        if let ready = logos.object(forKey: family as NSString) { return ready }
         guard let image = UIImage(named: family == "consens" ? "Mark" : "reviewer-" + family) else { return nil }
         let box = CGRect(x: 0, y: 0, width: 22, height: 22)
         let frame = AVMakeRect(aspectRatio: image.size, insideRect: box)
-        return UIGraphicsImageRenderer(size: box.size).image { _ in image.draw(in: frame) }
+        let logo = UIGraphicsImageRenderer(size: box.size).image { _ in image.draw(in: frame) }
             .withRenderingMode(image.renderingMode == .alwaysTemplate ? .alwaysTemplate : .alwaysOriginal)
+        logos.setObject(logo, forKey: family as NSString)
+        return logo
     }
 
     func element(_ choose: @escaping (Int) -> Void) -> UIMenuElement {

@@ -21,6 +21,14 @@
   // tap set off. However late that frame comes, it draws one frame's travel:
   // counted from the tap, 60ms of rendering were over half of the way.
   const FIRST_FRAME_MS = 16;
+  // A busy WebKit page can miss the rest of the ride. Resume at the
+  // last observed cadence: a fixed 16 ms would double a ProMotion step.
+  let nativeFrameMs = FIRST_FRAME_MS;
+  function nativeStep(elapsed) {
+    if (elapsed == null || elapsed > 50) return nativeFrameMs;
+    if (elapsed > 0 && elapsed <= 34) nativeFrameMs = elapsed;
+    return elapsed;
+  }
   let onTap = false;
   // "head": the current question to the top; "end": the end of the thread;
   // "message": the end too, no further than a message sent into the running
@@ -394,7 +402,8 @@
     }
     const end = maxTop(), y = window.scrollY, gap = end - y;
     if (gap > .5) {
-      const elapsed = attachLast ? Math.min(50, now - attachLast) : 16;
+      const gapMs = attachLast ? now - attachLast : null;
+      const elapsed = nativeChat() ? nativeStep(gapMs) : Math.min(50, gapMs ?? FIRST_FRAME_MS);
       const step = motion.matches ? gap : catchUp(gap, elapsed);
       write(Math.min(end, Math.ceil(y + step)));
     }
@@ -594,10 +603,15 @@
       if (destination === null) destination = end;
       if (end !== null && destination !== null) goal = limit - (end - destination);
     }
+    const native = nativeChat();
+    if (native && jump !== "latest" && !onTap && started !== null) {
+      const elapsed = now - started - previousProgress * travel;
+      started += elapsed - nativeStep(elapsed);
+    }
     // Send has a deadline, streaming does not. Let its destination
     // follow new lines at the same pace as after landing, even when
     // a whole paragraph arrives in the very last frame.
-    if (jump === "end" && nativeChat() && !motion.matches) {
+    if (jump === "end" && native && !motion.matches) {
       if (destination !== null && goal > destination) {
         const elapsed = Math.min(50, now - started - previousProgress * travel);
         goal = Math.min(goal, destination + catchUp(goal - destination, elapsed));
@@ -611,7 +625,7 @@
       if (Math.abs(target - y) > .5) write(target);
       finish(); return;
     }
-    if (jump === "latest" && nativeChat()) {
+    if (jump === "latest" && native) {
       onTap = false;
       if (glideStep(target, y, now)) frame = window.requestAnimationFrame(step);
       else { glide = null; finish(); }
@@ -624,7 +638,7 @@
       onTap = false;
     }
     const progress = Math.min(1, Math.max(0, now - started) / travel);
-    if (nativeChat()) {
+    if (native) {
       // A late answer can move the destination mid-flight. Ease from
       // the position already on screen, so the new distance is spread
       // across the remaining frames instead of added in a single jump.
@@ -726,6 +740,7 @@
     detach();
     App.composerKeyboard?.anchor?.();
     jump = kind;
+    nativeFrameMs = FIRST_FRAME_MS;
     destination = null;
     onTap = false;
     const sending = kind !== "latest", layer = App.motion?.ms("layer") ?? 320;

@@ -32,7 +32,7 @@
   "Skip to main content": "Zum Inhalt springen",
   "Search chats": "Chats durchsuchen",
   "Search chats…": "Chats durchsuchen…",
-  "Your saved chats will appear here.": "Hier findest du deine gespeicherten Chats.",
+  "Your open chats appear here.": "Hier siehst du deine offenen Chats.",
   "Log in to see your chats on this iPhone.": "Melde dich an, um deine Chats auf diesem iPhone zu sehen.",
   "About early access": "Über den Early Access",
   "<0>Free</0> <1>Early access</1>": "<0>Free</0> <1>Early Access</1>",
@@ -847,6 +847,7 @@
   "The answer is there.": "Die Antwort ist da.",
   "{n} chats settled": "{n} Chats erledigt",
   "Chat settled": "Chat erledigt",
-  "Settled chats are under All chats": "Erledigte Chats findest du unter „Alle Chats“",
+  "Now in All chats": "Jetzt in „Alle Chats“",
+  "{n} chats now in All chats": "{n} Chats in „Alle Chats“",
   "The chat could not be changed.": "Der Chat konnte nicht geändert werden."
 }

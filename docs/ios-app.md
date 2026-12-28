@@ -273,8 +273,11 @@ sucht sie im Fenster):
   unter der Liste an seiner Lesestelle. Bei langen Antworten baut sie
   zunächst nur die nächsten Nachrichten auf. Nach dem ersten Bild reagiert
   die Seite für 600 ms auf Größenänderungen. Eine Berührung beendet das
-  Nachführen sofort. Senden bewegt den Chat in bis
-  zu 200 ms. Über mehrere Bildschirme hinweg gleiten nur die letzten 120 px.
+  Nachführen sofort. Beim Senden gleitet der Chat bis zu 200 ms. Wenn die
+  Seite länger als 50 ms kein Bild zeichnen konnte, geht es im zuletzt
+  gemessenen Bildtakt weiter. Ohne Messung rechnet die Seite mit 16 ms.
+  Das gilt auch beim Nachführen einer
+  laufenden Antwort. Über mehrere Bildschirme hinweg gleiten nur die letzten 120 px.
   Bei der Sprungtaste scrollt iOS selbst (rund 0,3 s, höchstens der letzte
   Bildschirm), im Takt des Displays und auch, während die Seite rechnet
   (`ChatRideTests.swift`).
@@ -333,7 +336,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Eine begonnene Eingabe oder ein Dialog hat Vorrang.
 - Beim Ziehen über die Leiste folgt die Markierung dem Finger. Ein
   Auswahl-Impuls bestätigt den Übergang in ein anderes Feld. 5 pt Spiel
-  verhindern Flattern an einer Grenze. Erst beim Loslassen wechselt die
+  verhindern Flattern an einer Grenze. Nur die Markierung folgt jedem
+  Pixel. Sie gleitet auch beim Loslassen genau in der Tabmitte zur
+  Ruhegröße zurück. Erst beim Loslassen wechselt die
   Seite. Abseits der Leiste oder zurück im Ausgangsfeld bleibt sie stehen,
   auch der Fokus. Den Impuls gibt immer die App, `detail.previewed` hält
   deshalb bei jedem Tipp den zweiten im Web zurück.
@@ -353,8 +358,10 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   ganzen Chat und jede Zeile neu berechnen. Sie folgen deshalb erst nach dem
   ersten Bild der Bewegung (`reachOnlyFront` in `app-init.js`). Aus demselben
   Grund behält `body` bei offenem Verlauf sein `touch-action`
-  (`native-navigation.css`). Watches steht sofort an ihrer
-  Stelle, und unter Profil bleibt sie, bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
+  (`native-navigation.css`). Solange die nächste Ansicht lädt, bleibt die
+  bisherige stehen. Erst dann ersetzt Watches die Liste oder Profil
+  blendet darüber ein. Zurück aus dem Profil füllt der Verlauf schon beim
+  ersten Bild die ganze Breite. Zurück aus Watches steht der Chat ohne Einblenden da.
   Profil und Verlauf dunkeln
   den Chat beim Wechsel nicht ab. Eingabefeld und Kopfzeile des Chats gehen
   mit dem Tipp auf einen anderen Tab (`Shell.showsChat`), nicht erst mit der
@@ -373,7 +380,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
   demselben „Rückgängig“. Weit nach links gezogen bleibt nur Erledigt stehen
   (mit einem kurzen Tippen in der Hand), und Loslassen erledigt den Chat. Die Zeile folgt dem Finger einmal pro Bild, ohne
-  die Liste neu zu sortieren. Ein erneuter Zug übernimmt die gerade sichtbare
+  die Liste neu zu sortieren. Beim Loslassen zählt das Tempo des Fingers an
+  der zuletzt gezeichneten Position. Die Aktion wartet auf das Ende der
+  Bewegung. Ein erneuter Zug übernimmt die gerade sichtbare
   Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
   das Menü. Auf der Kopfzeile eines Projekts bewirkt er nichts, ihr Menü kommt beim
@@ -504,6 +513,11 @@ den Maßen des Systems: 8 pt vom Rand, 34 pt Ecken, unten passend zum Display,
 20 % Abdunkelung. Eine neue Fläche braucht dafür nichts, solange sie ein Blatt
 von `App.popover` oder `App.modalDialog` ist.
 
+- Beim Herunterziehen berechnet `App.popover.pull` den restlichen Weg
+  aus dem CSS-Ziel. Bei einem schwebenden Blatt gehört dazu der Abstand zum
+  Bildschirmrand. Auch die Rückfahrt übernimmt das Tempo beim Loslassen.
+  `SwipeMotionTests` prüft die Übergabe in WebKit ebenso wie die Gesten auf
+  Absätzen und Verlaufszeilen.
 - **Ein hohes Blatt steht.** Ab 80 % der Höhe (`data-sheet-tall`,
   `App.popover.fitTall`) und über der Tastatur ist es fest und liegt am Rand
   an, wie die großen Blätter von iOS.
@@ -554,13 +568,21 @@ von `App.popover` oder `App.modalDialog` ist.
   wieder hinein, misst es die genaue Höhe und den Umbruch wie sonst.
   `DraftStops` berücksichtigt Geschwindigkeit
   und Richtung beim Loslassen, und das Feld läuft im Tempo des Fingers
-  weiter. `trayHeight` im Aufruf `chat-controls`
+  weiter. Beim erneuten Greifen einer laufenden Bewegung übernimmt
+  `ChatComposer` die sichtbare Höhe des Felds und die letzte sichtbare
+  Textzeile aus den Präsentationsschichten von UIKit. Federt das Feld
+  gerade über einen Anschlag, bremst es nur den weiteren Zug. Nur der feste obere
+  Anschlag richtet sich an ganzen Zeilen aus. Unter einer beweglichen
+  Tastatur ändern sich Höhe und Platz für den Griff stufenlos.
+  `trayHeight` im Aufruf `chat-controls`
   reserviert optional Platz für Zitate, Anhänge und die Warteschlange.
   Die Seite erhält die Zielhöhe beim Einrasten. Bei reduzierter Bewegung
   entfällt das Nachfedern.
 - Für ein Zitat einen Absatz oder einen einfachen Listenpunkt nach links
   ziehen. Erst das Loslassen nach dem Auswahl-Impuls übernimmt die Stelle.
-  Zurückziehen hebt die Auswahl auf. Die Tastatur bleibt dabei geschlossen.
+  Zurückziehen hebt die Auswahl auf. Wer den zurückgleitenden Absatz
+  erneut zieht, greift ihn an seiner sichtbaren Position. Die Tastatur
+  bleibt dabei geschlossen.
   Für einzelne Wörter die iOS-Auswahl und **Dazu fragen** verwenden. Das Feld gehört
   dann dieser Stelle („Frage zu Stelle 2“): Was man tippt, wird ihr Kommentar, bei
   der nächsten Stelle beginnt es leer. Welche
@@ -633,7 +655,9 @@ von `App.popover` oder `App.modalDialog` ist.
   springt danach auf seine Größe. Beim Öffnen fragt die App mit `menu` noch
   einmal nach (erst das lädt Google Drive) und ersetzt die Zeilen, falls sich
   in den ersten 200 ms etwas geändert hat. Die Tastatur bleibt dabei offen.
-  Gleicher Inhalt behält seinen Schlüssel; eine Auswahl verbraucht ihn. Die
+  Gleicher Inhalt behält seinen Schlüssel. Die App verwendet in diesem
+  Fall die vorbereiteten Menüeinträge weiter und hält gerenderte
+  Anbieterzeichen im Bildcache. Eine Auswahl verbraucht den Schlüssel. Die
   Seite validiert jede Auswahl über Schlüssel, Index und den weiterhin
   passenden Pfad. Kennt eine ältere Seite `menusAhead` nicht, entsteht das
   Menü beim Öffnen. Auf dem Start steht `ReviewersRow` über dem
