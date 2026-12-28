@@ -825,7 +825,7 @@ test("disabled pauses the same pairing, then welcome restores only approved and 
   server.welcome({ providers: ["claude", "chatgpt"] });
   await until(() => app.providers.allowed.length === 2);
   assert.deepEqual(spent.look().plans, ["claude"]);
-  assert.deepEqual(spent.look().days, before.days);
+  assert.deepEqual(spent.look({ timezone: "UTC" }).days, before.days);
   await spent.settled();
 });
 
