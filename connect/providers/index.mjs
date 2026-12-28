@@ -14,12 +14,12 @@ import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller, ClaudeKeeper } from "../vendor.mjs";
+import { PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { lendKeys } from "./server_keys.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
 
-export const PROVIDERS = ["claude", "chatgpt"];
 const EMPTY = { state: "absent", detail: "", account: "", plan: "", models: [], usage: [], usage_at: "" };
 const LOOK_AGAIN = 10_000;
 const USAGE_AGAIN = 60_000;

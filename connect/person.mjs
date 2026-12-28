@@ -7,7 +7,8 @@ import { LEVELS, Refusal, above } from "./access.mjs";
 import { Extras } from "./extras.mjs";
 import { noSpace } from "./paths.mjs";
 import { plainText, visible } from "./proof.mjs";
-import { PROVIDERS, setCommands } from "./providers/index.mjs";
+import { PROVIDERS } from "./providers/catalog.mjs";
+import { setCommands } from "./providers/index.mjs";
 
 const text = (value) => (typeof value === "string" ? value : "");
 

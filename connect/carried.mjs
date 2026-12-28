@@ -18,6 +18,7 @@
 import { keyed } from "./access.mjs";
 import { validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { ID, deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
 import { fileName } from "./workspace.mjs";
@@ -66,7 +67,7 @@ function readTurn(raw, now) {
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, SOURCES).map(readSource).filter(Boolean);
   const at = moment(raw.created_at, now), names = readNames(raw.place_names);
   return {
-    schema_version: 1, id: raw.id, provider: /^plan:(claude|chatgpt):/.exec(model)?.[1] || "consens", status: raw.status, brings: true, question, mode: "Agent", execution_mode: "agent",
+    schema_version: 1, id: raw.id, provider: planModel(model).provider || "consens", status: raw.status, brings: true, question, mode: "Agent", execution_mode: "agent",
     deep_search: false, selected_models: [model], consensus_model: model, created_at: at, updated_at: at, ...(raw.status === "completed" ? { completed_at: moment(raw.completed_at, at) } : { failed_at: at }),
     client_request_id: raw.id, assistant_response: words(raw.answer), agent_activity: [], agent_reasoning_truncated: false,
     agent_settings: { model_id: model, label: short(raw.label, 80), reasoning_effort: "default", file_ids: attachments.map(({ id }) => id), selection: { model_id: model, reasoning_effort: "default" } },

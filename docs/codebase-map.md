@@ -15817,7 +15817,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)). Weitere Aufrufe derselben Modellnachricht lehnt das
   `PreToolUse`-Hook so lange ab (`refused`). ChatGPT bekommt jede Nachricht sofort (`chatgpt.mjs note`).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
-  `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
+  `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos. `catalog.mjs`
+  ist die eine Liste der Anbieter: Name, Marke, kleine Modelle und worin sich ihre Programme für den Rest
+  unterscheiden (`keepsStart`, `opensByCommand`, `takesMemory`). `planModel` liest `plan:<Anbieter>:<Modell>`;
+  eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,
+  sondern in `policy.mjs`: Ohne gemessene Sandbox fragt bei jedem Anbieter jeder Befehl.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
   Meldung zur angeforderten ID in `result.errors` oder als eigene Zeile auf
   `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Während `begin`
