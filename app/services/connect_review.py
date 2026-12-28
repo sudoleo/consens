@@ -32,6 +32,7 @@ from app.services.agent_provider_limits import provider_cooldowns
 from app.services.agent_runtime import agent_capacity
 from app.services.agent_tokens import input_estimate, minimum_output
 from app.services.agent_tools import search_tools
+from app.services.connect_access import PLANS
 from app.services.llm.agent_client import AgentCompletion, ModelOutputLimit
 from app.services.llm.base import get_date_context
 from app.services.llm.mock_llm import mock_llm_enabled, mock_review_text
@@ -46,8 +47,6 @@ REVIEWED_CHARS = 100_000
 SUMMARY_CHARS = 20_000
 # What a search may add to a request must still fit the model's window.
 SEARCH_ROOM_TOKENS = 20_000
-# Whose family an answer comes from: "other AIs" are none of its maker's.
-FAMILIES = {"claude": "anthropic", "chatgpt": "openai"}
 # "Other AIs" are two, unless the user's own lineup says otherwise.
 DEFAULT_REVIEWERS = 2
 # The run's place among the account's agent runs (agent_background), whose
@@ -142,7 +141,7 @@ def reviewer_ids(written_by, chosen=None) -> dict[str, str]:
     """Family to model, never of the answer's family. ``chosen``: the lineup
     the user made, checked by whoever of it may, which can be nobody. None is
     the default preset: at least DEFAULT_REVIEWERS."""
-    family = FAMILIES[written_by]
+    family = PLANS[written_by].family
 
     def maker(provider, model_id):
         """Who made it, also an open model under another name; "" when it cannot check this answer."""

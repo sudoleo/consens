@@ -1,4 +1,4 @@
-"""Who may use the own Claude and ChatGPT plans (docs/connect.md).
+"""Which plans of their own people can use, and who may (docs/connect.md).
 
 One main switch and one per provider, the narrower one counts. Every route,
 every connecting computer and every message asks here: a provider can be
@@ -9,13 +9,29 @@ from __future__ import annotations
 
 import os
 import re
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from app.core.security import is_connect_tester, is_user_admin
 
-PROVIDERS = ("claude", "chatgpt")
+
+class Plan(NamedTuple):
+    switch: str
+    # Whose models answer, by the key in config.PROVIDERS.
+    family: str
+
+
+# In the order in which every list shows them. The program on the computer and
+# the page have the same ones, each with what it needs to know of them
+# (connect/providers/catalog.mjs, static/js/connect.js; tests/test_connect_plans.py).
+PLANS = {
+    "claude": Plan("CONNECT_CLAUDE", "anthropic"),
+    "chatgpt": Plan("CONNECT_CHATGPT", "openai"),
+}
+PROVIDERS = tuple(PLANS)
+# One of them as a group of a regular expression.
+ONE_OF_THEM = f"({'|'.join(PROVIDERS)})"
 MAIN_SWITCH = "CONNECT_ACCESS"
-PROVIDER_SWITCHES = {"claude": "CONNECT_CLAUDE", "chatgpt": "CONNECT_CHATGPT"}
 CLOUD_SWITCH = "CONNECT_CLOUD"
 CHECK_SWITCH = "CONNECT_CHECK_OFF"
 CHECK_SOURCES = ("other", "same", "consens")
@@ -42,7 +58,7 @@ def open_providers(uid: str, *, is_admin: bool | None = None) -> tuple[str, ...]
     if not uid:
         return ()
     main = _level(MAIN_SWITCH)
-    levels = {provider: _LEVELS[min(main, _level(name))] for provider, name in PROVIDER_SWITCHES.items()}
+    levels = {provider: _LEVELS[min(main, _level(plan.switch))] for provider, plan in PLANS.items()}
     asked = set(levels.values())
     admin = bool(is_user_admin(uid) if is_admin is None and asked & {"admin", "testers"} else is_admin)
     opened = {"all"} | ({"admin", "testers"} if admin
@@ -64,13 +80,13 @@ def reads_account() -> bool:
     """Whether ``open_providers`` looks at the account now, which may read the
     database. Without it the answer is safe to ask for on the event loop."""
     main = _level(MAIN_SWITCH)
-    return any(_LEVELS[min(main, _level(name))] in {"admin", "testers"} for name in PROVIDER_SWITCHES.values())
+    return any(_LEVELS[min(main, _level(plan.switch))] in {"admin", "testers"} for plan in PLANS.values())
 
 
 def open_to_everyone(provider: str) -> bool:
     """Whether public pages may speak of this plan. Reads the switches alone,
     no account and no database."""
-    return min(_level(MAIN_SWITCH), _level(PROVIDER_SWITCHES[provider])) == _LEVELS.index("all")
+    return min(_level(MAIN_SWITCH), _level(PLANS[provider].switch)) == _LEVELS.index("all")
 
 
 def public_plans() -> str:
@@ -80,12 +96,15 @@ def public_plans() -> str:
 
 
 def named(providers: tuple[str, ...]) -> str:
-    return "both" if len(providers) > 1 else "".join(providers)
+    """Only Claude and ChatGPT have sentences behind their words. Any other word
+    would be read as ChatGPT by the pages, so another plan has none."""
+    spoken = [provider for provider in ("claude", "chatgpt") if provider in providers]
+    return "both" if len(spoken) == 2 else "".join(spoken)
 
 
 def automatic_checks(providers: tuple[str, ...]) -> dict[str, list[str]]:
-    """Which reviewers may check by themselves, per answering provider: the
-    other plan, the same one, consens' models. ``CONNECT_CHECK_OFF`` closes
+    """Which reviewers may check by themselves, per answering provider: another
+    plan, the same one, consens' models. ``CONNECT_CHECK_OFF`` closes
     some; the click on an answer's button is never closed here."""
     closed = _closed_checks()
     if closed is None:
