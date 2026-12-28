@@ -15554,6 +15554,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Gleichzeitige Starts kompilieren den Helfer nur einmal. Jeder Chat startet ihn mit seiner Geräte-ID.
   `tests/connect/simulator.test.mjs` nutzt auf allen Systemen Node als Xcode-Ersatz.
   `tests/connect/simulator.real.mjs` und `tests/e2e/test_connect_simulator_real.py` nutzen echtes Xcode.
+- `doctor.mjs` (`examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
+  `gauges.mjs` (`diskSpace`) den freien Platz für Connect-Daten, Chatverläufe des verbundenen Kontos
+  und Arbeitsdateien [am jeweiligen Speicherort](connect.md#das-programm-im-einzelnen).
+  Für die Anbieter nutzt es den Dienststatus oder bei gestopptem Dienst nur lokale Hinweise.
+  Tests in `tests/connect/doctor.test.mjs` und `tests/connect/install.test.mjs`.
 - `gauges.mjs` (`Gauges.now()`): wie viel von Prozessor, Speicher und Platte frei ist, für `GET /load`
   ([Vertrag](connect.md#auslastung)). Misst nur auf Frage, einmal für alle; den Speicher liest es bei `strain.mjs`.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen

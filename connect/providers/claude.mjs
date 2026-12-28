@@ -45,22 +45,25 @@ export function newEnough(version, minimum = MINIMUM_CLAUDE) {
   return true;
 }
 
-/**
- * launchd and systemd start us with a bare PATH, so the usual places are
- * looked up as well. `outdated` marks one that is too old to be locked in.
- */
-export async function findClaude({ env = process.env, home = os.homedir(), hint = "" } = {}) {
+/** launchd and systemd start us with a bare PATH, so the usual places are looked up as well. */
+export function* claudePrograms({ env = process.env, home = os.homedir(), hint = "" } = {}) {
   const name = process.platform === "win32" ? "claude.exe" : "claude";
   const files = [
-    ...(hint ? [hint] : []),
+    ...(typeof hint === "string" && hint ? [hint] : []),
     ...[path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
       ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"].map((folder) => path.join(folder, name)),
   ];
   // npm puts a script beside its packages there, which only a shell can start; the program itself lies in the package.
   if (process.platform === "win32") files.push(...files.map((file) => path.join(path.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
-  let old = null;
   for (const file of new Set(files)) {
-    if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
+    if (path.isAbsolute(file) && fs.existsSync(file)) yield file;
+  }
+}
+
+/** `outdated` marks one that is too old to be locked in. */
+export async function findClaude({ env = process.env, ...options } = {}) {
+  let old = null;
+  for (const file of claudePrograms({ env, ...options })) {
     const { code, stdout } = await run(file, ["--version"], { env: childEnv(env) });
     if (code !== 0) continue;
     const found = { command: file, version: stdout.trim().split(" ")[0] };

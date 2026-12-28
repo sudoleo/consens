@@ -4923,6 +4923,25 @@ nächste Start genau den Ordner weg, auf den der Verweis zeigt.
 Jede Anbietersitzung bekommt darin einen exklusiv angelegten Ordner. Dadurch kann das
 Aufräumen nach einer Anmeldung oder Prüfung keine gleichnamige laufende Sitzung treffen.
 
+**Speicher prüfen** mit `consens-connect doctor`. Der Bericht nennt den freien Platz für
+Connect-Daten (`CONSENS_HOME`, auch `--home`), Chatverläufe des verbundenen Kontos
+(`accounts/<Konto>/chats`) und Arbeitsdateien (`CONSENS_FILES`, sonst `~/consens`).
+Connect folgt Ordnerverweisen und misst für noch fehlende Ordner am nächsten vorhandenen
+Elternordner. Fehlen dort die Rechte zum Anlegen, bleibt der Platz unbekannt. Das gilt
+auch bei einem defekten Verweis oder fehlender Messung. Ein fehlendes Laufwerk kann der
+Bericht nicht von einem neuen Ordner unter einem beschreibbaren Elternordner unterscheiden.
+Wie bei der Auslastung warnt Connect unter 10 GiB, bei kleinen Laufwerken unter 10 %.
+Die Messung ist keine Schreibprobe und erfasst keine zusätzlichen Kontingente.
+
+Eine fehlende `settings.json` ist normal. Connect folgt Verweisen auf die Datei. Ist sie
+unlesbar oder beschädigt, meldet Connect das und prüft die übrigen Punkte weiter.
+Es unterscheidet unlesbare oder unvollständige Verbindungsdaten von einer fehlenden
+Verbindung. Es legt keine Ordner an, liest für die Messung
+keine Projektdateien und ändert weder Einstellungen noch Anmeldungen. Bei laufendem Dienst
+zeigt der Bericht dessen letzten Stand zu den Anbietern. Ein aufgebrauchtes Limit allein
+ist kein Installationsfehler. Ohne Dienst prüft der Bericht nur, ob Claude Code zu finden ist
+und ob eine Anmeldung für ChatGPT hinterlegt ist. Er startet kein Anbieterprogramm.
+
 **Nach einem harten Ende** (Absturz, Strom weg) räumt der nächste Start auf, bevor er eine
 Leitung öffnet oder etwas beantwortet:
 - Claude Code und Codex überleben das Programm und arbeiten zu Ende, was sie begonnen

@@ -4,11 +4,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { tell } from "./control.mjs";
+import { diskSpace } from "./gauges.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { readDevice, wasRevoked } from "./pair.mjs";
 import { readJson } from "./paths.mjs";
-import { CodexProgram } from "./programs.mjs";
-import { RealChatGPT, RealClaude, sandboxReady } from "./providers/index.mjs";
+import { claudePrograms } from "./providers/claude.mjs";
+import { PROVIDERS, sandboxReady } from "./providers/index.mjs";
+import { ChatGPTAccount } from "./providers/siwc.mjs";
 import { run, system } from "./process.mjs";
 import { VERSION } from "./version.mjs";
 
@@ -61,14 +63,85 @@ function pendingCopies(device) {
   return pending;
 }
 
+/** An absent folder would be created on its nearest ancestor's drive. A broken link must never fall back to that drive. */
+async function storageFolder(target) {
+  let dir = target;
+  for (;;) {
+    try {
+      await fs.promises.lstat(dir);
+      break;
+    } catch (error) {
+      const parent = path.dirname(dir);
+      if (error.code !== "ENOENT" || parent === dir) throw error;
+      dir = parent;
+    }
+  }
+  const real = await fs.promises.realpath(dir);
+  if (!(await fs.promises.stat(real)).isDirectory()) throw new Error("not a folder");
+  // A missing volume may leave only its mount parent, e.g. /Volumes on the system disk.
+  if (dir !== target) await fs.promises.access(real, fs.constants.W_OK | fs.constants.X_OK);
+  return real;
+}
+
+async function disk(place, dir, statfs) {
+  const space = await diskSpace(async () => statfs(await storageFolder(dir)));
+  if (!space) return [false, "doctor.disk_unknown", { place }];
+  if (!space.free) return [false, "doctor.disk_full", { place }];
+  const mib = Math.floor(space.free / 1024 ** 2);
+  return [!space.low, space.low ? "doctor.disk_low" : "doctor.disk", { place, free: mib ? `${mib} MiB` : "<1 MiB" }];
+}
+
+function settings(paths, found) {
+  try {
+    const file = fs.lstatSync(paths.settings, { throwIfNoEntry: false });
+    if (!file) return {};
+    const target = file.isSymbolicLink() ? fs.statSync(paths.settings) : file;
+    if (!target.isFile()) {
+      found.push([false, "doctor.settings_read"]);
+      return null;
+    }
+    const value = readJson(paths.settings, {});
+    if (value && typeof value === "object" && !Array.isArray(value) && (value.claude == null || typeof value.claude === "string")) return value;
+    found.push([false, "doctor.settings_damaged"]);
+  } catch (error) {
+    found.push([false, error.code === "damaged" ? "doctor.settings_damaged" : "doctor.settings_read"]);
+  }
+  return null;
+}
+
+/** Running provider programs can create sessions or rotate tokens. Without the service, report only local evidence. */
+async function provider(id, paths, config, live, drivers) {
+  try {
+    let status;
+    if (drivers) status = await drivers[id].look();
+    else if (live?.providers?.[id]) status = live.providers[id];
+    else if (id === "claude") {
+      if (!config) return [null, "doctor.claude_settings"];
+      const found = claudePrograms({ hint: config.claude }).next().value;
+      return found ? [null, "doctor.claude_found"] : [false, "state.absent.claude"];
+    } else {
+      status = new ChatGPTAccount(paths.chatgpt).status();
+      if (status.state === "ready") return [null, "doctor.chatgpt_login"];
+    }
+    return [status.state === "limited" ? null : status.state === "ready", ...describe(id, status)];
+  } catch {
+    return [false, ...describe(id, { state: "error", detail: "provider_error" })];
+  }
+}
+
 /** Lines of [good, message key, values]; `good` null is only information. */
-export async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady }) {
+export async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady, statfs = fs.promises.statfs }) {
   const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os.type()} ${os.release()} ${process.arch}` }]];
-  const device = readDevice(paths);
+  let device;
+  try {
+    device = readDevice(paths, { strict: true });
+    if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
+  } catch (error) {
+    found.push([false, error.code === "damaged" ? "doctor.pair_damaged" : "doctor.pair_read"]);
+  }
   const live = await tell(paths, "status", { timeout: 5000 });
-  if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
-  else if (!live) found.push([false, "stopped"]);
-  else {
+  if (device && !live) found.push([false, "stopped"]);
+  if (device && live) {
     if (live.keptOther) found.push([null, "doctor.copy_kept"]);
     found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
     found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
@@ -78,17 +151,19 @@ export async function examine({ paths, service, base, drivers, request = globalT
     const reached = await request(`${device?.base || base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(10_000) }).then((answer) => answer.status < 500, () => false);
     found.push([reached, reached ? "doctor.reach" : "doctor.no_reach"]);
   }
-  const own = drivers || { claude: new RealClaude({ paths }), chatgpt: new RealChatGPT({ paths, program: new CodexProgram(paths.programs) }) };
-  for (const [id, driver] of Object.entries(own)) {
-    const state = await driver.look().catch(() => ({ state: "error", detail: "provider_error" }));
-    found.push([state.state === "ready", ...describe(id, state)]);
-  }
+  const config = settings(paths, found);
+  if (!drivers && PROVIDERS.some(id => live?.providers?.[id])) found.push([null, "doctor.service_state"]);
+  for (const id of drivers ? Object.keys(drivers) : PROVIDERS) found.push(await provider(id, paths, config, live, drivers));
   const shielded = await sandbox();
   found.push([shielded, shielded ? "doctor.sandbox" : "doctor.no_sandbox"]);
   if (!shielded && process.platform === "linux") found.push([null, "doctor.sandbox_linux"]);
   const sleeps = await minutes().catch(() => null);
   if (sleeps !== null) found.push(sleeps ? [null, "doctor.sleep", { minutes: sleeps }] : [null, "doctor.no_sleep"]);
   if (process.platform === "darwin") found.push([null, "doctor.lid"]);
+  const checks = [disk("home", paths.home, statfs)];
+  if (device) checks.push(disk("chats", path.join(device.dir, "chats"), statfs));
+  checks.push(disk("files", paths.files, statfs));
+  found.push(...await Promise.all(checks));
   return found;
 }
 
