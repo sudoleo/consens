@@ -218,6 +218,11 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet {
 .connect-check { position: absolute; right: 0; bottom: 10px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--agree); color: #fff; box-shadow: 0 0 0 4px var(--connect-stage-foot); }
 .dark-mode .connect-check { color: #08130f; }
 .connect-check svg { width: 18px; height: 18px; }
+/* A third plan needs the room below, and its sign has to fit on the screen. */
+.connect-stage.is-low { height: 142px; }
+.connect-stage.is-low > .connect-laptop { margin-block: -24px -34px; scale: 0.72; }
+.connect-screen.is-full { gap: 8px; }
+.connect-screen.is-full > .connect-logo { width: 44px; height: 44px; }
 
 .connect-body { flex: 1 0 auto; display: flex; flex-direction: column; padding: 26px 20px 0; }
 .connect-body:first-child { padding-top: 40px; }

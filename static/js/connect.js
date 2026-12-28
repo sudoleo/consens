@@ -15,13 +15,14 @@
   // How the plans are named and signed in to, in the order they are shown.
   // `family` is their place in the model registry (marks), `maker` how a
   // computer names who made them; names of products are not translated.
-  // `program`: what the user installs and signs in to themselves, with the
-  // pages that say how.
+  // `program`: what the user signs in to on the computer itself, with the pages
+  // that say how. `installs`: from which form of that ability on a computer can
+  // put it there on a click, `signsIn` from which it can open its sign-in.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", maker: "Anthropic", usage: "https://claude.ai/settings/usage",
       title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan",
       invite: "Use your Claude plan in consens", idle: "Nothing is running. What Claude does on your computer shows up here.",
-      program: "Claude Code", setup: "https://code.claude.com/docs/en/setup", signIn: "https://code.claude.com/docs/en/authentication" }),
+      program: "Claude Code", installs: 1, setup: "https://code.claude.com/docs/en/setup", signIn: "https://code.claude.com/docs/en/authentication" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", maker: "OpenAI", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
@@ -31,7 +32,7 @@
       title: "Gemini, through your plan", using: "Using Gemini plan", short: "Gemini plan", where: "Gemini plan on {computer}", plan: "Your Gemini plan", connect: "Connect Gemini", turn: "Switch to Gemini", join: "Connect a Gemini plan",
       invite: "Use your Gemini plan in consens", idle: "Nothing is running. What Gemini does on your computer shows up here.",
       program: "Antigravity CLI", // i18n-ignore
-      setup: "https://antigravity.google/docs/install", signIn: "https://antigravity.google/docs/cli/using",
+      installs: 2, signsIn: 2, setup: "https://antigravity.google/docs/cli/getting-started", signIn: "https://antigravity.google/docs/cli/authentication",
       // What is not offered or promised with it (docs/connect.md "Was mit Gemini nicht geht"): improving an
       // answer after a check, summarizing on a click, a history of its use, a chapter in /help/connect.
       lacks: Object.freeze({ refining: true, shortening: true, history: true, guide: true }) }),
@@ -151,8 +152,8 @@
       shorten: raw.shorten >= 1,
       // Whether a message can bring the instructions of the chat's project (plan-project.js).
       guides: raw.guides >= 1,
-      // Whether it can put Claude Code there when somebody asks for it (connect-setup.js).
-      installs: raw.installs >= 1,
+      // Which programs of the plans it can put there, and open the sign-in of (connect-setup.js).
+      installs: Number.isInteger(raw.installs) ? raw.installs : 0,
       // Whether it can tell how a chat's project stands in Git (connect-git.js).
       git: raw.git >= 1,
       // Whether a conversation from somewhere else can go on there (chat-handoff.js).
@@ -717,7 +718,8 @@
     }
     if (code === "sandbox_unavailable") {
       return partial("The answer couldn’t start",
-        t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars),
+        plan === "gemini" ? t("Usually this is because the project has its own hooks, plugins, servers or agents. {program} would start them on {computer} without asking you, so nothing was run.", { ...vars, program: PROVIDERS.gemini.program })
+          : t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars),
         [other]);
     }
     if (code === "update_required") {

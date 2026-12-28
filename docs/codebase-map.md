@@ -15030,8 +15030,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, am Handy
   `.hero-greeting`; laufender Chat `.app-top-actions`, am Handy `.app-mobile-header`.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
-  Fassung, Settings › Connections, „Installieren“ für Claude Code (`install`, am Rechner
-  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
+  Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
+  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
   Der Start prüft den Aufruf und bewahrt ihn über die Anmeldung im Tab auf.

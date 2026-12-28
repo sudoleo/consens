@@ -35,6 +35,20 @@ if (args.join(" ") === "usage --json") {
   process.exit(0);
 }
 note("seen.jsonl", { args, env: process.env, cwd: process.cwd() });
+/** `login` and `logout` print and leave as 1.6.4 did; how a sign-in with an account ends is not known. */
+if (args[0] === "logout") {
+  fs.writeFileSync(path.join(here, "fake.json"), JSON.stringify({ ...fake, signedOut: true }));
+  process.exit(0);
+}
+if (args[0] === "login") {
+  process.stdout.write("Opening your browser to sign in with Google...\nIf the browser doesn't open automatically, visit:\n\n  https://accounts.google.com/o/oauth2/auth?state=secret\n");
+  if (fake.login === "refused") leave("Error: login cancelled");
+  // Whatever keeps it open lasts longer than any test.
+  if (fake.login === "open") await new Promise((resolve) => { setTimeout(resolve, 60_000); });
+  const { signedOut: _out, ...rest } = fake;
+  fs.writeFileSync(path.join(here, "fake.json"), JSON.stringify({ ...rest, ...fake.then }));
+  process.exit(0);
+}
 
 const say = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -209,6 +223,7 @@ const DO = {
   }),
   "session/close": () => ({}),
   "session/new": async ({ mcpServers }) => {
+    if (fake.shut) throw new Error(fake.shut);
     servers = mcpServers;
     if (fake.slow) await new Promise((resolve) => { setTimeout(resolve, 300); });
     return { sessionId: SESSION, ...state() };

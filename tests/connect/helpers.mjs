@@ -511,7 +511,8 @@ export function program(t, name, behaviour = {}) {
   set(behaviour);
   const workspace = path.join(dir, "work");
   fs.mkdirSync(workspace);
-  const read = (file) => fs.readFileSync(path.join(bin, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  // What stands behind the last line break is still being written.
+  const read = (file) => fs.readFileSync(path.join(bin, file), "utf8").split("\n").slice(0, -1).map((line) => JSON.parse(line));
   return { dir, bin, command, workspace, tmp: path.join(dir, "tmp"), set, seen: () => read("seen.jsonl"), said: () => read("said.jsonl") };
 }
 
