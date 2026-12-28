@@ -205,20 +205,23 @@ class Line {
   }
 
   request(method, params, limit = REQUEST_TIMEOUT) {
-    return new Promise((resolve, reject) => {
-      this.next += 1;
-      const id = this.next;
-      const timer = limit ? setTimeout(() => {
-        this.calls.delete(id);
-        reject(new Error("timeout"));
-      }, limit) : null;
-      const settle = (done) => (value) => {
-        clearTimeout(timer);
-        done(value);
-      };
-      this.calls.set(id, { resolve: settle(resolve), reject: settle(reject) });
-      if (!this.send({ id, method, params })) this.calls.get(id).reject(new Error("exit"));
-    });
+    return new Promise((resolve, reject) => this.call(method, params, resolve, reject, limit));
+  }
+
+  // A refused prompt must be settled before a thought on the next line of the same block.
+  call(method, params, resolve, reject, limit = 0) {
+    const id = ++this.next;
+    const timer = limit ? setTimeout(() => {
+      this.calls.delete(id);
+      reject(new Error("timeout"));
+    }, limit) : null;
+    const settle = (done) => (value) => {
+      clearTimeout(timer);
+      done(value);
+    };
+    const call = { resolve: settle(resolve), reject: settle(reject) };
+    this.calls.set(id, call);
+    if (!this.send({ id, method, params }) && this.calls.delete(id)) call.reject(new Error("exit"));
   }
 
   async begin() {
@@ -370,6 +373,7 @@ class GeminiTurn {
     this.breaks = 0;
     /** What the person wrote meanwhile and the model has not read yet. */
     this.notes = new Map();
+    this.refusedNotes = new Set();
     /** How far the model is in its round, and how many rounds have begun. */
     this.place = PLACES.nothing;
     this.rounds = 0;
@@ -409,6 +413,7 @@ class GeminiTurn {
 
   /** While nothing runs and nothing is said, a round is under way already, and that one goes without the note. */
   take(id, text) {
+    this.refusedNotes.delete(id);
     this.notes.set(id, { text, round: this.rounds + (this.place >= PLACES.step && !this.since.size ? 1 : 0) });
   }
 
@@ -636,7 +641,7 @@ export class GeminiSession {
     turn.sent = true;
     // Beside other work a step can run for minutes without a word, and then nobody waits for the service.
     if (!beside) turn.retries.asked();
-    this.line.request("session/prompt", { sessionId: this.thread, prompt }, 0).then(({ stopReason }) => {
+    this.line.call("session/prompt", { sessionId: this.thread, prompt }, ({ stopReason }) => {
       turn.closed();
       if (this.turn !== turn) return;
       if (stopReason === "end_turn") for (const id of notes) turn.read(id);
@@ -650,7 +655,7 @@ export class GeminiSession {
       if (this.turn !== turn) return;
       // The work does not end over a word that was thrown in. It stays unread, and the page asks it by itself afterwards.
       if (beside && !carries && !turn.stopping && this.alive) {
-        for (const id of notes) turn.notes.delete(id);
+        for (const id of notes) if (turn.notes.delete(id)) turn.refusedNotes.add(id);
         this.answered(turn);
       } else this.failed(turn, turn.stopping ? "cancelled" : code);
     });
@@ -766,7 +771,7 @@ export class GeminiSession {
   async hurry(id) {
     const { turn } = this;
     if (!turn || turn.leaving) return false;
-    if (!turn.notes.has(id)) return true;
+    if (!turn.notes.has(id)) return !turn.refusedNotes.has(id);
     turn.breaking = turn.hurried ? turn.breaking : new Promise((resolve) => {
       turn.hurried = resolve;
       turn.breaks += 1;
@@ -774,7 +779,8 @@ export class GeminiSession {
       this.takeBack();
       setTimeout(resolve, CANCEL_GRACE, false).unref();
     });
-    return await turn.breaking || !turn.notes.has(id);
+    const hurried = await turn.breaking;
+    return !turn.refusedNotes.has(id) && (hurried || !turn.notes.has(id));
   }
 
   async shorten() { return { k: "failed", code: "not_shortened", session: this.thread }; }

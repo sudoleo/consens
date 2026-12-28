@@ -393,6 +393,10 @@ export class FakeSession {
       if (batches > 1) this.hurried = false;
     }
     if (this.stopping) {
+      if (wants("late commentary")) {
+        say(" late");
+        emit({ k: "aside", text: answer });
+      }
       await sleep(wants("stuck") ? 10_000 : wants("linger") ? 1500 : 0);
       return failed("cancelled");
     }

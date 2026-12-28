@@ -153,6 +153,33 @@ test("a note counts as read no earlier than the model can have had it", posix, a
   }
 });
 
+test("a prompt refusal precedes the next thought even in one block of lines", posix, async (t) => {
+  const session = gemini(t, program(t, "agy")), emit = collect();
+  const answer = session.ask("hang", emit);
+  await until(() => emit.text() === "begun");
+  let prompt;
+  const send = t.mock.method(session.line, "send", ({ id }) => { prompt = id; return true; });
+  await session.note("n1", "also B");
+  send.mock.restore();
+  session.line.message({ id: prompt, error: { code: -32602, message: "Invalid params" } });
+  session.line.message({ method: "session/update", params: { sessionId: session.id,
+    update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "About A" } } } });
+  assert.ok(!emit.events.some(({ k }) => k === "note"));
+  session.stop();
+  await answer;
+});
+
+test("Send now cannot confirm a refused Gemini note", posix, async (t) => {
+  const session = gemini(t, program(t, "agy", { refuses: true })), emit = collect();
+  const answer = session.ask("hang", emit);
+  await until(() => emit.text() === "begun");
+  await session.note("n1", "also B");
+  await until(() => session.turn.open === 1);
+  assert.equal(await session.hurry("n1"), false);
+  session.stop();
+  await answer;
+});
+
 test("a note the program does not take ends nothing and stays unread", posix, async (t) => {
   const session = gemini(t, program(t, "agy", { refuses: true })), emit = collect();
   const answer = session.ask("pause", emit);

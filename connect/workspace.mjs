@@ -349,7 +349,7 @@ export function placeAttachment(folder, file, source) {
 }
 
 /** Every plain file with what tells whether it changed. Links are never followed. */
-export function snapshot(folder) {
+export function snapshot(folder, shown) {
   const files = new Map();
   let left = MAX_ENTRIES;
   const visit = (dir, depth) => {
@@ -370,7 +370,9 @@ export function snapshot(folder) {
       if (entry.isDirectory() && depth < MAX_DEPTH) visit(full, depth + 1);
       if (!entry.isFile()) continue;
       try {
-        const { size, mtimeMs, ino } = fs.lstatSync(full);
+        const stat = fs.lstatSync(full);
+        if (shown?.get(full) === markOf(stat)) continue;
+        const { size, mtimeMs, ino } = stat;
         files.set(path.relative(folder, full), `${size} ${mtimeMs} ${ino}`);
       } catch { /* gone again */ }
     }
@@ -379,8 +381,8 @@ export function snapshot(folder) {
   return files;
 }
 
-export function changedFiles(folder, before) {
-  const after = snapshot(folder);
+export function changedFiles(folder, before, shown) {
+  const after = snapshot(folder, shown);
   return [...after.keys()].filter((name) => after.get(name) !== before.get(name)).sort();
 }
 

@@ -15731,7 +15731,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `Writer.preview` zeigen. Die Vorschau darf aus dem separaten Bildordner kommen oder muss in der Frage
   als Datei des Arbeitsordners benannt sein. Beim Vergleich der Ordner zählt
   der nativ aufgelöste Pfad, auch bei Windows-Kurznamen. Prüfung und Übernahme
-  vergleichen die Dateiversion am geöffneten Handle. Die erste Prüfung liest
+  vergleichen die Dateiversion am geöffneten Handle. Beim Abschluss überspringt
+  `Runs.collect` nur die tatsächlich gezeigte Version. Eine zwischenzeitlich
+  überarbeitete Datei bleibt als Ergebnis verfügbar. Die erste Prüfung liest
   keine Bilddaten. Auch ohne Begleittext bleiben die Bilder in der
   Aktivität und beim Nachlesen erhalten. Die Oberfläche ergänzt die Bildreihe am selben Schritt,
   ohne schon geladene Bilder auszutauschen. Tests in `shown.test.mjs`, `agent-calm-progress.test.mjs`,
@@ -15945,7 +15947,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Sitzung als `session_lost` gemeldet werden. Bei Codex zählen nach der Freigabe
   nur eindeutige Meldungen zur eigenen Thread-ID in `turn/start` oder
   `turn/completed`. Tests in `tests/connect/{providers,endurance}.test.mjs`.
-  `Runs.ask` setzt `sentAt` erst nach der letzten Freigabe in `begin`. Bei
+  `Runs.ask` setzt `sentAt` erst nach der letzten Freigabe in `begin`. Frühe
+  Ergänzungen warten in Haupt- und Helferläufen bis zum ersten Arbeitszeichen
+  nach dem Versand. Gemini verarbeitet die Ablehnung einer Ergänzung vor der
+  nächsten Meldung im selben Datenblock. „Jetzt senden“ kann diese Nachricht
+  nicht als gelesen bestätigen. Beim Anbieterwechsel haben aktuelle Anhänge
+  Vorrang vor früheren im Textbudget. Nach Stopp verändern weder weiterer
+  Antworttext noch Kommentare den sichtbaren Stand. Bei
   `session_lost` darf `Runs.drive` nur vor dem Versand und ohne Arbeitszeichen
   einmal mit eigenem Verlauf neu ansetzen. Danach bedeutet `session_uncertain`
   eine manuell fortsetzbare Antwort mit Prüfhinweis. Verspätete Ereignisse des

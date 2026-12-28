@@ -135,7 +135,7 @@ export class Shown {
     this.known = new Map();
     this.placed = new Set();
     /** What the bytes of a picture were, so that the same file is not handed over once more (runs.mjs `collect`). */
-    this.names = new Set();
+    this.versions = new Map();
     this.count = 0;
     this.previewed = new Set();
     /** Those shown by themselves since the person last wrote: once is enough until they ask again. */
@@ -311,9 +311,10 @@ export class Shown {
       const bytes = wrong ? converted(file.bytes, MAX_FILE, this.about().tmp) : file.bytes;
       const kind = bytes && pictureOf(bytes);
       if (!kind) return undefined;
-      this.names.add(real);
       const given = path.basename(name);
-      return this.keep(bytes, { name: wrong ? `${given.slice(0, given.length - path.extname(given).length)}.${kind.ending}` : given, ...kind, origin: { source: "vm", path: name.split(path.sep).join("/"), caption } });
+      const saved = this.keep(bytes, { name: wrong ? `${given.slice(0, given.length - path.extname(given).length)}.${kind.ending}` : given, ...kind, origin: { source: "vm", path: name.split(path.sep).join("/"), caption } });
+      if (saved && file.mark) this.versions.set(real, file.mark);
+      return saved;
     });
   }
 
