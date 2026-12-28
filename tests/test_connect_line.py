@@ -37,7 +37,7 @@ from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core import security
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
-from app.services import account_changes, account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, push
+from app.services import account_changes, account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, live_board, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive
 from app.services.connect_devices import FirestoreConnectDevices
@@ -959,6 +959,33 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     computer.send(t="pong", n=0)
     time.sleep(0.3)
     assert len(told) <= 3
+
+
+def test_what_runs_on_a_computer_reaches_the_iphones_display_until_its_line_is_gone(server, monkeypatch):
+    heard = []
+    assert "live" not in server.connected().welcome
+    monkeypatch.setattr(router_module.apns, "configured", lambda: True)
+    monkeypatch.setattr(live_board, "computer", lambda *said: heard.append(said))
+    monkeypatch.setattr(live_board, "computer_away", lambda uid, device, now=False: heard.append((uid, device, now)))
+    computer = server.connected()
+    assert computer.welcome["live"] is True
+    runs = [{"chat": CHAT, "name": "Taxes", "state": "working", "age": 3}]
+    computer.send(t="live", runs=runs)
+    computer.send(t="live")
+    until(lambda: len(heard) == 2)
+    assert heard == [(UID, computer.id, runs), (UID, computer.id, None)]
+    # Another line of the same computer took over: it is not away.
+    again = Computer(server, computer.token)
+    again.next("welcome")
+    computer.close()
+    time.sleep(0.2)
+    assert len(heard) == 2
+    again.close()
+    until(lambda: len(heard) == 3)
+    assert heard[-1] == (UID, computer.id, False)
+    # Removed for good.
+    router_module._gone(UID, computer.id)
+    assert heard[-1] == (UID, computer.id, True)
 
 
 def test_helper_news_passes_only_the_opaque_key_for_this_chat(server, monkeypatch):

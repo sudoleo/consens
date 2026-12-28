@@ -9,8 +9,9 @@ const ID = "f".repeat(64);
 const settle = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms));
 
 function boot({ uid = "u1", served = true, capable = true, permission = "default", answer = "granted", registered = false,
-  token = "0a1b", storage = {}, answers = {}, reaches = true } = {}) {
-  const phone = { permission, registered, token };
+  token = "0a1b", storage = {}, answers = {}, reaches = true, start = null } = {}) {
+  // `start`: where a display can be begun, null in an app that has none, an Error where iOS did not say.
+  const phone = { permission, registered, token, start };
   const calls = { order: [], requests: [], toasts: [] };
   let hidden = false;
   const state = () => ({ ok: true, permission: phone.permission, connected: phone.registered });
@@ -42,7 +43,14 @@ function boot({ uid = "u1", served = true, capable = true, permission = "default
         return new Response(status === 204 ? null : JSON.stringify({ id: ID }), { status });
       };
       w.App = {
-        native: { can: name => capable && name === "push", push }, t: text => text, trackAppEvent() {},
+        native: {
+          can: name => capable && (name === "push" || (name === "live-runs" && phone.start !== null)), push,
+          liveRuns: async action => {
+            calls.live = (calls.live || []).concat(action);
+            if (phone.start instanceof Error) throw phone.start;
+            return { ok: true, ...(phone.start ? { token: phone.start, environment: "production" } : {}) };
+          },
+        }, t: text => text, trackAppEvent() {},
         toast: options => calls.toasts.push(options), authState: { known: true, uid },
         runRegistry: { list: () => [], get: () => null, visible: () => null, isVisible: () => false, isExecuting: () => false },
       };
@@ -188,6 +196,22 @@ describe("notifications in the iPhone app", () => {
     await app.account("u2");
     expect(app.calls.order).toEqual(["status", "unregister", "register", "PUT"]);
     expect(app.record().uid).toBe("u2");
+  });
+
+  it("tells the server where a display can be begun, and only what changed of it", async () => {
+    const app = await signedOn({ start: "5afe" });
+    expect(app.calls.live).toEqual(["address"]);
+    expect(app.calls.requests.at(-1).body).toEqual({ transport: "apns", token: "0a1b", environment: "production", start_token: "5afe" });
+    expect(app.App.push.deviceId()).toBe(ID);
+    const again = options => signedOn({ storage: kept({ start_token: "5afe" }), registered: true, ...options });
+    expect((await again({ start: "5afe" })).calls.requests).toEqual([]);
+    // iOS took too long: what it said last still stands.
+    expect((await again({ start: new Error("") })).calls.requests).toEqual([]);
+    expect((await again({ start: "beef" })).calls.requests.at(-1).body.start_token).toBe("beef");
+    // Switched off in iOS.
+    expect((await again({ start: "" })).calls.requests.at(-1).body).toEqual({ transport: "apns", token: "0a1b", environment: "production" });
+    await app.App.push.leave();
+    expect(app.App.push.deviceId()).toBe("");
   });
 
   it("silences a phone whose switch was forgotten", async () => {

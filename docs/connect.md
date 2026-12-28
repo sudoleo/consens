@@ -393,11 +393,14 @@ Rechner → Server
   [der Cloud-Rechner](#der-cloud-rechner-als-helfer)
 - `news {chat, kind, task?}`: Eine Antwort ist zu Ende oder wartet, für die
   [Mitteilungen](#mitteilungen)
+- `live {runs}`: alles, was gerade läuft, wartet oder ungelesen zu Ende ist, für die
+  [Live-Anzeige](#live-anzeige)
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_handbook?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_handbook?: true, consens_cloud?: true, news?: true, planned_news?: true, live?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
+  `live`: Der Server will `live` hören;
   `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite)
   Immer die erste Nachricht: Kommt etwas davor, beendet das Programm die Leitung (`protocol`)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
@@ -5422,6 +5425,31 @@ nach 35 Minuten noch nicht verschickt ist, und alles von einem getrennten Comput
 
 Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`, `app/services/planned_news.py`. Tests:
 `tests/connect/news.test.mjs`, `tests/test_connect_line.py`, `tests/test_planned_news.py`.
+
+### Live-Anzeige
+
+Die Live-Anzeige der iPhone-App zählt auch, was auf dem Computer läuft
+([Ablauf](ios-app.md#live-anzeige)). Trägt `welcome` `live: true`, schickt das Programm
+
+`live {runs: [{chat, name?, state, age?, quiet?}]}`
+
+mit der Kennung des Chats (32 hex), dem Anfang seines Namens aus der Liste (höchstens 60
+Zeichen), `working`, `waiting`, `done` oder `failed`, dem Alter in Sekunden (nicht der Uhrzeit:
+Die Uhr des Computers kann falsch gehen) und `quiet`, wenn die Antwort von selbst begann. Sonst
+kein Wort aus dem Chat. Der Name geht über Apple auf den Sperrbildschirm.
+
+- Immer alles auf einmal, nach jedem `welcome` und sobald sich ein Zustand oder ein Name ändert, mehrere
+  Änderungen zusammengefasst. Ein Chat, der fehlt, läuft nicht mehr. So kann nach einer
+  verlorenen Leitung oder einem neuen Server-Prozess nichts Altes stehen bleiben.
+- Helfer zählen für den Chat, dem sie helfen. Temporäre Chats fehlen, ebenso Chats, die
+  weitergehen, sobald das Abo wieder frei ist.
+- Der Server hält den Stand nur im Arbeitsspeicher und nur, solange etwas läuft. Ein Ende
+  zählt er nur, wenn er die Antwort laufen sah. Ohne Leitung gilt ein laufender Stand noch 90 s.
+- Ältere Programme sagen nichts: Ihre Antworten fehlen in der Anzeige, sonst ändert sich nichts.
+
+Code: `connect/standing.mjs`, `_listen` in `app/api/routers/connect.py`,
+`app/services/live_board.py`. Tests: `tests/connect/standing.test.mjs`,
+`tests/test_connect_line.py`, `tests/test_live_board.py`.
 
 ## Ein Gespräch wechselt die Seite
 

@@ -53,7 +53,7 @@ def _fixed() -> dict[str, str]:
     from app.core import config as cfg
     from app.services import (agent_delegation, agent_files, agent_images, agent_memory,
                               agent_vm_time, agent_watches, agent_workspace, chat_projects, chat_store,
-                              connect_devices, dictation, mcp_connections, memory_connections, memory_import,
+                              connect_devices, dictation, live_board, mcp_connections, memory_connections, memory_import,
                               persistence_guard, push_devices, saved_prompts, share_snapshots, sign_in_links,
                               telegram_watch, user_settings)
     connect, page = "connect/", "static/js/"
@@ -112,6 +112,7 @@ def _fixed() -> dict[str, str]:
         "dictation_seconds": dictation.MAX_SECONDS,
         "dictation_minutes": dictation.ACCOUNT_SECONDS / 60,
         "push_devices": push_devices.MAX_DEVICES,
+        "display_minutes": live_board.KEPT_SECONDS / 60,
         "mcp_servers": int(re.search(r"\d+", mcp_connections.LIMIT)[0]),
         "calendars": _source(page + "agent-google.js", "MAX_CALENDARS"),
         # Own plans: what the server allows

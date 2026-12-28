@@ -33,7 +33,7 @@ from cachetools import TTLCache
 from app.core import i18n
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
-from app.services import account_changes, account_language, apns, live_activity, web_push
+from app.services import account_changes, account_language, apns, live_activity, live_board, web_push
 from app.services.push_devices import APNS, WEB, FirestorePushDevices
 
 DONE, WAITING, FAILED = "done", "waiting", "failed"
@@ -89,11 +89,29 @@ def known(uid: str) -> None:
     """The account's devices changed: whatever was remembered is over."""
     with _none_lock:
         _none.pop(uid, None)
+    live_board.known(uid)
+
+
+def startable(uid: str) -> dict:
+    """The account's iPhones on which a display can begin while the app is
+    closed, with the address for that (live_board.py)."""
+    if not apns.configured():
+        return {}
+    with _none_lock:
+        if uid in _none:
+            return {}
+    found = devices.list(uid)
+    if not found:
+        with _none_lock:
+            _none[uid] = True
+    return {key: {"token": device["start_token"], "environment": device.get("environment")}
+            for key, device in found.items() if device.get("transport") == APNS and device.get("start_token")}
 
 
 def forget(uid: str) -> None:
     """The account is being deleted."""
     known(uid)
+    live_board.forget(uid)
     with _said_lock:
         waiting = [_held.pop(key)[0] for key in list(_held) if key[0] == uid]
         for key in [key for key in _told if key[0] == uid]:
@@ -151,6 +169,8 @@ def over(uid: str, chat: str, question: str = "", *, last: bool = False) -> None
     in it is answered."""
     if not CHAT_RE.fullmatch(str(chat or "")):
         return
+    if not question:
+        live_board.seen(uid, chat)
     # The parent's own message has no key. Reading the chat clears every key.
     target = "" if question == "main" else question
     with _said_lock:
@@ -280,8 +300,8 @@ class RunNews:
     (a temporary one) and for a Watch's run, which has its own messages
     (agent_watches.turn_ended)."""
 
-    def __init__(self, uid: str, chat: str, *, silent: bool = False):
-        self.uid, self.chat, self.silent = uid, chat, silent
+    def __init__(self, uid: str, chat: str, *, silent: bool = False, name: str = ""):
+        self.uid, self.chat, self.silent, self.name = uid, chat, silent, name
         self.began = time.monotonic()
         self.over = False
         self._asked: set = set()
@@ -293,7 +313,7 @@ class RunNews:
     def frame(self, kind: str, data) -> None:
         if self.silent or self.over or not isinstance(data, dict):
             return
-        self.live = self.live or live_activity.Run(self.uid, self.chat)
+        self.live = self.live or live_activity.Run(self.uid, self.chat, self.name)
         if kind == "hold":
             hold = data.get("hold")
             self.live.say(live_activity.WAITING if isinstance(hold, dict) else live_activity.WORKING)
@@ -319,8 +339,10 @@ class RunNews:
 
     def _ended(self, news) -> None:
         self.over = True
-        self.live.end()
-        if news and time.monotonic() - self.began >= SHORT_RUN_SECONDS:
+        if time.monotonic() - self.began < SHORT_RUN_SECONDS:
+            news = None
+        self.live.end(news or "")
+        if news:
             tell(self.uid, self.chat, news)
         else:
             self._answered()

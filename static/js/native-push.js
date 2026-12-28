@@ -41,12 +41,20 @@
     await forget();
     await told;
   }
+  // Where the server can begin the display of the running answers while the
+  // app is closed (native-live.js), "" for none. iOS may take its time: then
+  // the one it gave last stands.
+  async function startAddress(record) {
+    if (!App.native.can("live-runs")) return "";
+    try { return (await App.native.liveRuns("address")).token || ""; } catch (_) { return record?.start_token || ""; }
+  }
   async function signOn(uid, questionsOnly) {
-    const { token, environment } = await App.native.push("register");
+    const before = readRecord();
+    const [{ token, environment }, start] = await Promise.all([App.native.push("register"), startAddress(before)]);
     registered = true;
     const record = readRecord();
-    if (!(fresh(record, uid, questionsOnly) && record.token === token)) {
-      const saved = await registerDevice(uid, questionsOnly, { token }, { transport: "apns", environment });
+    if (!(fresh(record, uid, questionsOnly) && record.token === token && (record.start_token || "") === start)) {
+      const saved = await registerDevice(uid, questionsOnly, { token, ...(start ? { start_token: start } : {}) }, { transport: "apns", environment });
       if (!saved) { await forget(); return false; }
     }
     on = true;
@@ -97,6 +105,7 @@
     permission: () => permission,
     ask: () => App.native.push("ask").then(state => { heard(state); return permission; }),
     active: () => on,
+    deviceId: () => (on && readRecord()?.id) || "",
     sync, leave,
     // The server tells the phone; a page in the background has nothing to add.
     tell() {},

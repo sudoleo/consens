@@ -323,6 +323,20 @@ import UniformTypeIdentifiers
         #expect(commands.last == .liveActivity(.end(chat: "chat_1-A")))
     }
 
+    @Test func liveRunsDecodeAsTheFixtureSays() throws {
+        let calls = try #require(try Fixture.json("live-runs") as? [[String: Any]])
+        let commands = try calls.map { call in
+            try BridgeRequest.decode(JSONSerialization.data(withJSONObject: try #require(call["request"]))).get()
+        }
+        guard case .liveRuns(.start(let shown)) = commands.first, let since = shown.since else {
+            Issue.record("Expected a start")
+            return
+        }
+        #expect(abs(since - min(1_798_000_000, Date.now.timeIntervalSince1970)) < 1)
+        #expect(shown == RunsActivity.ContentState(working: 1, chat: "chat_1-A", since: since))
+        #expect(commands.dropFirst() == [.liveRuns(.end), .liveRuns(.address)])
+    }
+
     @Test(arguments: try Fixture.refusals())
     func refusesWhatItCannotDo(_ refusal: Refusal) {
         #expect(BridgeRequest.decode(refusal.request) == .failure(refusal.failure), "\(refusal.why)")
@@ -357,6 +371,7 @@ import UniformTypeIdentifiers
         #expect(BridgeReply.shared(nil) == .done())
         replies["pushState"] = .push(.undecided, registered: false)
         replies["pushAddress"] = .registered(token: "0a1b", environment: .development)
+        replies["displayAddress"] = .registered(token: "0a1b", environment: .development, key: "k1")
         let returned = try #require(fixture["returned"]?["callback"] as? String)
         let callback = try #require(URL(string: returned))
         #expect(callback.scheme == Bridge.signInScheme)

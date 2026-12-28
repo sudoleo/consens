@@ -40,5 +40,9 @@
   {"why": "push with an action the app does not have", "request": {"v": 1, "type": "push", "payload": {"action": "badge"}}, "failure": "invalid"},
   {"why": "live-activity that says no start", "request": {"v": 1, "type": "live-activity", "payload": {"action": "start", "chat": "c"}}, "failure": "invalid"},
   {"why": "live-activity for no chat", "request": {"v": 1, "type": "live-activity", "payload": {"action": "end", "chat": "a/b"}}, "failure": "invalid"},
-  {"why": "live-activity with an action the app does not have", "request": {"v": 1, "type": "live-activity", "payload": {"action": "pause", "chat": "c"}}, "failure": "invalid"}
+  {"why": "live-activity with an action the app does not have", "request": {"v": 1, "type": "live-activity", "payload": {"action": "pause", "chat": "c"}}, "failure": "invalid"},
+  {"why": "live-runs without a payload", "request": {"v": 1, "type": "live-runs"}, "failure": "invalid"},
+  {"why": "live-runs that starts for no chat", "request": {"v": 1, "type": "live-runs", "payload": {"action": "start", "since": 1798000000000}}, "failure": "invalid"},
+  {"why": "live-runs that says no start", "request": {"v": 1, "type": "live-runs", "payload": {"action": "start", "chat": "c"}}, "failure": "invalid"},
+  {"why": "live-runs with an action the app does not have", "request": {"v": 1, "type": "live-runs", "payload": {"action": "pause"}}, "failure": "invalid"}
 ]

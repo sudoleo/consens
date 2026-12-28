@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        if !ConsensApp.hostsTests { Task { await RunsDisplay.shared.watch() } }
         return true
     }
 
