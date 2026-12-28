@@ -4232,15 +4232,24 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   (`tab`). `answer.id` muss zur aktuellen `state.dialog.id` passen, auch bei zwei Fragen mit gleichem Wortlaut.
   Ein Klick schließt eine laufende Zeicheneingabe im bisherigen Feld ab. Nach Tabwechsel oder Verbindungsabbruch
   verwirft die Leiste verspätete Eingaben. Beim Wiederverbinden nimmt sie erst mit dem ersten `state` wieder Eingaben an.
-- **Bilder** (`Camera`): Solange sich wenig ändert, je Änderung ein scharfes Bild in der Auflösung des Bildschirms (bis 2×), bei
-  Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
+- **Bilder** (`Camera`): Je Änderung ein scharfes Bild in der Auflösung des Bildschirms (bis 2×), beim Scrollen und bei
+  schneller, anhaltender Bewegung die Einzelbilder des Browsers (Film) und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
+  Der Film hat nur die halbe Auflösung. Jeder Wechsel zwischen beidem ist deshalb auch an Text zu sehen, der stillsteht,
+  und mehrere hintereinander sind ein Flackern. Gezählt wird
+  deshalb nur, was die Seite selbst zeichnet: Jede Aufnahme löst eigene Einzelbilder aus und verdeckt die der Seite, und
+  mitgezählt sähe eine langsame Hintergrundanimation wie schnelle Bewegung aus. Kommen 10 Einzelbilder in einer Sekunde
+  zusammen, setzt die Kamera mit Aufnahmen kurz aus und zählt (`moves`, `MOTION`). Folgen 12 Bilder im Abstand von höchstens
+  60 ms, beginnt der Film und läuft weiter, solange es 15 je Sekunde sind. Sonst endet das Zählen mit dem ersten größeren
+  Abstand, und bis zum nächsten Mal vergehen 2 bis 8 s (`AGAIN`), nach einer Pause der Seite von 2 s wieder von vorn.
+  Aus demselben Grund senkt erst die zweite späte Bestätigung (`seen`) in Folge die Schärfe: Eine einzelne kommt von einem
+  beschäftigten Rechner, nicht von einer langsamen Leitung.
   Beim Scrollen wartet die scharfe Aufnahme auf eine Pause von 120 ms. Jede weitere Bewegung
   verschiebt sie, auch wenn der Browser das letzte Videobild auslässt. Eine Empfangsbestätigung
   zieht die Aufnahme nicht vor.
   Nach einem bestätigten Loslassen der Maustaste fordert die Kamera im selben Tab ein scharfes
-  Bild an. So sieht man den Klick auch dann, wenn der Browser das letzte Videobild auslässt.
+  Bild an, während eines Films erst nach dessen Ende. So sieht man den Klick auch dann, wenn der Browser das letzte Videobild auslässt.
   Je Fenster entsteht nur ein Bild auf einmal. Während einer vergrößerten Aufnahme und beim
   Zurückschalten überspringt die Kamera Videobilder, die nur einen Ausschnitt zeigen können.
   Endet die Bewegung in dieser Zeit, folgt das scharfe Bild nach der Freigabe des Fensters.
