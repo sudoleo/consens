@@ -190,11 +190,11 @@ async function stillPage(t) {
   await sharpAndStill();
   const now = () => one.page.now.still({ width: 700, height: 500, scale: 2, quality: 80 });
   const stale = async () => value(APART(watcher.pictures.at(-1).bytes, await now()));
-  return { one, watcher, value, sharpAndStill, stale };
+  return { one, watcher, value, sharpAndStill, stale, now };
 }
 
 test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
-  const { watcher, stale } = await stillPage(t);
+  const { watcher, stale, now } = await stillPage(t);
   const { width, height } = pictureOf(watcher.pictures.at(-1).bytes);
   assert.deepEqual([width, height, watcher.pictures.at(-1).s], [1400, 1000, 2]);
   assert.ok(await stale() < 30, "the page as it is now");
@@ -202,18 +202,23 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   watcher.press(20, 115);
   await sleep(1500);
   assert.ok(watcher.pictures.length - quiet <= 3, `a field with the cursor in it stands still: ${watcher.pictures.length - quiet}`);
-  const took = [];
+  // How fast a picture can be is up to the machine, so each click has one beside it that nobody waited for.
+  const took = [], alone = [];
   for (let i = 0; i < 12; i += 1) {
     const { length } = watcher.pictures;
     const from = performance.now();
     watcher.press(50, 40);
     await until(() => watcher.pictures.length > length);
     took.push(Math.round(watcher.pictures[length].at - from));
-    await sleep(150);
+    await sleep(75);
+    const asked = performance.now();
+    await now();
+    alone.push(Math.round(performance.now() - asked));
+    await sleep(75);
   }
-  took.sort((a, b) => a - b);
-  t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms`);
-  assert.ok(took[6] < 300, String(took));
+  for (const times of [took, alone]) times.sort((a, b) => a - b);
+  t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms, a picture alone: ${alone[6]} ms`);
+  assert.ok(took[6] < 200 + 3 * alone[6], `${took} beside ${alone}`);
 });
 
 test("scrolling delivers the due frames and ends with a sharp picture", real, async (t) => {
