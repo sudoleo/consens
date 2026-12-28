@@ -570,7 +570,7 @@
   // reviewer read there that the plan that answered refines (model-picker.js).
   function wishes(check, automatic = false) {
     const device = App.connect.devices().find(item => item.id === check.device);
-    return (automatic || App.planChecker?.source?.()) && device?.check && App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {};
+    return (automatic || App.planChecker?.source?.()) && device?.check && App.userSettings?.get?.("findings_to_agent") !== false && !App.connect.PROVIDERS?.[check.writer]?.lacks?.refining ? { findings_to_agent: true } : {};
   }
 
   // Whether the AI of the chat hears with the next message what the reviewer

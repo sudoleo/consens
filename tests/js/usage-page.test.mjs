@@ -126,6 +126,22 @@ it('waits for the selected computer after a tab switch, even when another answer
   expect(big.textContent).toBe('123');
 });
 
+it('promises and asks nothing for a plan whose use nobody writes down', async () => {
+  const { w, d, connect, requests, reply } = page();
+  await reply(0, totals());
+  const asked = requests.length;
+  connect.allowed = () => ['gemini'];
+  connect.changed({ account: true });
+  expect(requests).toHaveLength(asked);
+  for (const part of ['.usage-invite', '.usage-main']) expect(d.querySelector(part).hidden).toBe(true);
+  expect(d.querySelector('.usage-source')).toBeNull();
+  connect.devices = () => [];
+  connect.allowed = () => ['claude', 'gemini'];
+  w.App.connect.PROVIDERS.gemini = { name: 'Gemini' };
+  connect.changed({ account: true });
+  expect(d.querySelector('.usage-invite').textContent).toContain('Connect Claude, and this page shows');
+});
+
 it('allows withdrawing a suspended source but counts only the available plan', async () => {
   const { d, connect, requests, reply, claude } = page();
   connect.allowed = () => ['chatgpt'];

@@ -12,6 +12,7 @@ import { correctable, correctedAnswer, correctionRequest, marked, movedMarks, pu
 import { hashOf } from "./frames.mjs";
 import { groundOf } from "./gate.mjs";
 import { privateDir, sessionDir, sweep } from "./paths.mjs";
+import { CATALOG } from "./providers/catalog.mjs";
 
 /** As long as consens' own agent gets; the page waits a little longer (agent-review.js CHECKING_LIMIT_MS). */
 const LONGEST = 120_000;
@@ -57,7 +58,7 @@ export class Mender {
     this.opened.delete(chat);
     const session = this.runs.store.get(chat)?.sessions[turn.provider];
     // A helper's answer belongs to nobody but the answer it helps.
-    if (!entry?.opened || (parent && !parent.one.own) || !session?.id || session.seen !== turn.position) return;
+    if (!CATALOG[turn.provider].bare || !entry?.opened || (parent && !parent.one.own) || !session?.id || session.seen !== turn.position) return;
     this.opened.set(chat, { turn: turn.id, ground: groundOf(run, true), who, session: session.id, tools: entry.door ? { place, remembers: entry.remembers } : null, ...entry.opened });
     if (this.opened.size > KEPT) this.opened.delete(this.opened.keys().next().value);
   }

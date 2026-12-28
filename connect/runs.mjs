@@ -1298,8 +1298,9 @@ export class Runs {
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
       entry.beside = { servers, tools: door && { url: door.url, token: door.token } };
       const opening = this.drivers[provider].open({
-        ...entry.opened, ...entry.beside, tmp, session: known?.id || "", plan: known ? this.planned(chatId, turn.position) : [],
+        ...entry.opened, ...entry.beside, owner: who, tmp, session: known?.id || "", plan: known ? this.planned(chatId, turn.position) : [],
         onSuggestion: suggests ? (text) => this.suggesting.heard(entry, text) : null,
+        onTitle: run.parent || run.side || run.several ? null : (text) => this.naming?.said(chatId, text, provider),
         memory: offered && CATALOG[provider].takesMemory ? { tool: offered.tool, call: (input, gone) => this.memory.call(entry, MEMORY_TOOL, input, gone) } : null,
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation keeps the session ready.

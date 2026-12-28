@@ -433,6 +433,7 @@
     plan_checker_depth: patternSetting("consensio.planCheckerDepth.v1", /^(answer|work|along)$/),
     plan_checker_claude: patternSetting("consensio.planCheckerClaude.v1", /^[\w.:-]{1,80}$/),
     plan_checker_chatgpt: patternSetting("consensio.planCheckerChatgpt.v1", /^[\w.:-]{1,80}$/),
+    plan_checker_gemini: patternSetting("consensio.planCheckerGemini.v1", /^[\w.:-]{1,80}$/),
   });
   const NAMES = Object.freeze(Object.keys(DEFINITIONS));
 
@@ -524,7 +525,7 @@
   // Account sync reads the definitions directly. Opening a chat must never
   // publish its lineup as a new default or rewrite another chat's choice.
   const reviewerKeys = ["reviewers", "compare_models", "consensus_preset", "consensus_model",
-    "plan_checker", "plan_checker_depth", "plan_checker_claude", "plan_checker_chatgpt"];
+    "plan_checker", "plan_checker_depth", "plan_checker_claude", "plan_checker_chatgpt", "plan_checker_gemini"];
   const reviewKey = uid => "consensio.chatReviewers.v1:" + uid;
   const choices = new Map();
   let current = null, owner = "";

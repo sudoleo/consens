@@ -193,6 +193,9 @@ Läufen lohnt mehr:
 - Server: `AGENT_STORM=100-160 AGENT_STORM_STEPS=40 venv/bin/python -m pytest -q
   tests/test_agent_storm.py` (rund 4 min)
 
+**Gemini mit einem echten Konto, von Hand:** `node tests/connect/gemini_trial.mjs` geht nach `agy login` einmal durch alles, was
+bei Gemini zählt ([connect.md](connect.md#gemini-über-googles-agy)). Es verbraucht Kontingent und läuft in keiner Suite.
+
 Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 `cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft
 [`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, die echten Programme der Anbieter auch auf Linux, nachts und auf Abruf ([CI](#ci)): Format und Clippy,

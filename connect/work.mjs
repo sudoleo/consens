@@ -11,7 +11,7 @@ import { system } from "./process.mjs";
 import { forgetToken, readDevice } from "./pair.mjs";
 import { onlyLess } from "./person.mjs";
 import { CodexProgram } from "./programs.mjs";
-import { RealChatGPT, RealClaude } from "./providers/index.mjs";
+import { RealChatGPT, RealClaude, RealGemini } from "./providers/index.mjs";
 import { RESTART, Updater, newer } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 
@@ -44,6 +44,7 @@ export function widenPath() {
 export const realDrivers = ({ paths, log, entry }) => ({
   claude: new RealClaude({ paths, log }),
   chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
+  gemini: new RealGemini({ paths, log }),
 });
 
 export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again, onConnected }) {

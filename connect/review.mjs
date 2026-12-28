@@ -332,7 +332,7 @@ export class Reviews {
   }
 
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. `search`: whether it may look on the web (naming.mjs may not). */
-  async reader(chat, { provider, model, effort }, instructions, { once = false, search = true } = {}) {
+  async reader(chat, { provider, model, effort, who }, instructions, { once = false, search = true } = {}) {
     const { runs } = this;
     const folder = sessionDir(runs.tmp());
     let left;
@@ -342,7 +342,7 @@ export class Reviews {
     const clear = () => { sweep(folder); left(); };
     try {
       const session = await runs.drivers[provider].open({
-        chat, workspace: privateDir(path.join(folder, "empty")), tmp: privateDir(path.join(folder, "t")), home: folder,
+        chat, owner: who, workspace: privateDir(path.join(folder, "empty")), tmp: privateDir(path.join(folder, "t")), home: folder,
         model, effort, commands: false, session: "", instructions, review: true, once, search,
       });
       return {

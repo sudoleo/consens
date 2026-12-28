@@ -1322,7 +1322,7 @@
     }
     const running = select.dataset.running === 'true' && RUNNING_NOTE;
     // The other plan turns with the one that answers: said once that is so.
-    const turns = checker.id === 'other' && window.App.t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
+    const turns = checker.turns && window.App.t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
     const note = running || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
     if (note) state.menu.append(el('p', 'model-picker-plan-note model-picker-checker-note', note));
     for (const source of checker.all) {
@@ -1353,9 +1353,9 @@
   }
 
   // Who gets what and which limit it uses: read once, before agreeing.
-  // Without "Pass notes to the agent" nobody refines, and nothing is said of it.
+  // Where nobody refines (plan-checker.js), nothing is said of it.
   function checkerTerms(source, writer) {
-    const t = window.App.t, { name: provider } = source, refines = window.App.userSettings?.get?.('findings_to_agent') !== false;
+    const t = window.App.t, { name: provider } = source, refines = window.App.planChecker.refines();
     // The chosen scope is visible next to the confirmation button.
     if (source.depths?.length > 1) {
       return [...(refines ? [t('{provider} can revise the answer once based on feedback.', { provider: writer })] : []),
@@ -1459,8 +1459,7 @@
     work: ['Normal', 'Also checks commands and file changes at the end.'],
     along: ['Thorough', 'Checks work in stages. Sends verified errors at the next tool step and can pause risky actions.'],
   };
-  // Without "Pass notes to the agent" nothing reaches the AI while it works (connect/along.mjs).
-  const depthNote = id => window.App.t(id === 'along' && window.App.userSettings?.get?.('findings_to_agent') === false
+  const depthNote = id => window.App.t(id === 'along' && !window.App.planChecker.refines()
     ? 'Reads along live and pauses the work if there’s a risk.' : CHECK_DEPTHS[id][1]);
 
   function depthRow(select, state, source) {

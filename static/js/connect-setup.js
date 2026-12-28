@@ -17,8 +17,6 @@
   const scene = App.connectScene;
   if (!connect || !scene) return;
   const { PROVIDERS } = connect;
-  const CLAUDE_SETUP = "https://code.claude.com/docs/en/setup";
-  const CLAUDE_SIGN_IN = "https://code.claude.com/docs/en/authentication";
   // A line's life counts from its arrival: against `expires_at`, a computer
   // whose clock runs fast would see every new line as over.
   const LINE_LASTS = 10 * 60000;
@@ -314,8 +312,7 @@
 
   function invitation() {
     const plans = connect.allowed();
-    return plans.length > 1 ? "Use your Claude and ChatGPT plans in consens"
-      : plans[0] === "claude" ? "Use your Claude plan in consens" : "Use your ChatGPT plan in consens";
+    return plans.length > 1 ? connect.ofSeveral("Use your Claude and ChatGPT plans in consens", "Use your own plans in consens") : (PROVIDERS[plans[0]] || PROVIDERS.chatgpt).invite;
   }
 
   // A file for the Mac; for Windows a page of the Store, which stands beside
@@ -526,22 +523,26 @@
     return [scene.logo(plan), words, right];
   }
 
-  // Claude signs in on its own: a quiet word and the way to its guide. The
-  // program can be put there from here, where the computer knows how.
-  function claudeRowIn(provider, way = null) {
-    if (provider.state === "installing") return planRowIn("claude", "Being set up", spinner());
-    if (way && provider.state === "absent") return planRowIn("claude", claudeRow(provider)[0], way);
-    const [hint, href] = claudeRow(provider);
+  // A plan with a program of the user's own signs in there: a quiet word and
+  // the way to its guide. Claude's can be put there from here (`way`), where
+  // the computer knows how.
+  function programRowIn(plan, provider, way = null) {
+    if (provider.state === "installing") return planRowIn(plan, "Being set up", spinner());
+    const [hint, href] = programRow(plan, provider);
+    if (way && provider.state === "absent") return planRowIn(plan, hint, way);
     const guide = href ? link("connect-link connect-plan-link", "Show how", href) : node("span");
-    if (href) guide.setAttribute("aria-label", [PROVIDERS.claude.name, t("Show how")].join(": "));
-    return planRowIn("claude", hint, guide);
+    if (href) guide.setAttribute("aria-label", [PROVIDERS[plan].name, t("Show how")].join(": "));
+    return planRowIn(plan, hint, guide);
   }
-  function claudeRow({ state, detail }) {
+  function programRow(plan, { state, detail, unheard }) {
+    const { program, setup, signIn } = PROVIDERS[plan];
+    if (unheard) return ["The consens app there is out of date", null];
     if (detail === "not_eligible") return ["Not with this account", null];
-    if (state === "absent") return ["Claude Code is missing", CLAUDE_SETUP];
-    if (detail === "update_required") return ["Claude Code is out of date", CLAUDE_SETUP];
+    if (state === "absent") return [t("{program} is missing", { program }), setup];
+    if (detail === "update_required") return [t("{program} is out of date", { program }), setup];
     if (state === "error") return ["Doesn’t work right now", null];
-    return ["Not signed in yet", CLAUDE_SIGN_IN];
+    if (detail === "account_unnamed") return ["Sign out there and in again", signIn];
+    return ["Not signed in yet", signIn];
   }
 
   const MISSED = { provider_busy: "Anthropic isn’t reachable right now.", disk_full: "There’s no space left on this computer." };
@@ -602,9 +603,9 @@
       } else if (plan === "claude") {
         claude = claudeState();
         if (claude.state === "absent" && claude.detail) { missed = true; note ||= MISSED[claude.detail] || "That didn’t work. Try again."; }
-        rows.append(claudeRowIn(claude, computer().installs ? button("connect-btn is-quiet is-small", "Install", () => install(flow.device)) : null));
+        rows.append(programRowIn(plan, claude, computer().installs ? button("connect-btn is-quiet is-small", "Install", () => install(flow.device)) : null));
         rows.lastChild.querySelector("button")?.setAttribute("data-focus", "install");
-      }
+      } else if (PROVIDERS[plan].program) rows.append(programRowIn(plan, planState(plan)));
       else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
       else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "Not with this account", quiet("Other account", () => login(plan, flow.device), "login")));
@@ -614,7 +615,7 @@
       }
     }
     const placing = computer().installs && ["absent", "installing"].includes(claude?.state);
-    const said = note ? foot(node("span", "is-error", note), missed && link("connect-link", "Show how", CLAUDE_SETUP)) : placing
+    const said = note ? foot(node("span", "is-error", note), missed && link("connect-link", "Show how", PROVIDERS.claude.setup)) : placing
       ? foot(node("span", "", "Claude Code comes straight from Anthropic, for your user account only.")) : foot(undecided() ? data("span", "", App.connectAccess.undecided(flow.device)) : node("span", "", words.awake));
     const next = claude?.state === "signed_out" && flow.placing?.done ? claudeSignIn() : null;
     // The line to copy takes the place of the picture, or it would stand below the edge.
@@ -1000,6 +1001,8 @@
     if (!host || !connect.allowed().length) return;
     const devices = connect.devices();
     host.dataset.connected = String(devices.length > 0);
+    const heading = host.querySelector(":scope > strong"), named = t(connect.ofSeveral("Claude and ChatGPT", "Claude, ChatGPT and Gemini"));
+    if (heading && heading.textContent !== named) heading.textContent = host.dataset.label = named;
     // Not while a name is being typed.
     if (settings.renaming && host.querySelector(".connect-rename")) return;
     const focused = host.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
@@ -1110,9 +1113,10 @@
     if (!device.online || device.updateRequired) return planRowIn(plan, signedIn ? tariff : "Not signed in yet", node("span"));
     if (signedIn) return openRow(device, plan, tariff);
     if (plan === "claude") {
-      return claudeRowIn(provider, device.installs && action(device, "install-claude", "Set up", event => open({ opener: event.currentTarget, plan, device: device.id }),
+      return programRowIn(plan, provider, device.installs && action(device, "install-claude", "Set up", event => open({ opener: event.currentTarget, plan, device: device.id }),
         "connect-btn is-quiet is-small"));
     }
+    if (PROVIDERS[plan].program) return programRowIn(plan, provider);
     const way = label => action(device, "login-chatgpt", label, event => open({ opener: event.currentTarget, plan, device: device.id }),
       "connect-btn is-quiet is-small");
     if (state === "installing") return planRowIn(plan, "Being set up", spinner());

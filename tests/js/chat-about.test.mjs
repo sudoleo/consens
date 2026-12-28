@@ -10,14 +10,14 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const CLAUDE = "pc_mac_1", OWN = "c1";
 
 function boot({ inbox = false } = {}) {
-  const state = { tasks: {}, standing: {}, runs: {} };
+  const state = { author: "claude", tasks: {}, standing: {}, runs: {} };
   const { window, document } = loadScripts(["static/js/run-clock.js", "static/js/chat-about.js"], {
     body: `<div id="bookmarksContainer">${[CLAUDE, OWN].map((id) => `<div class="bookmark" data-id="${id}"><p>${id}</p><span class="run-entry-status"></span></div>`).join("")}</div>`,
     before(win) {
-      win.MODEL_FAMILIES = [{ icon: "/static/icons/chat_icons/claude.png", iconClass: "" }, { icon: "/static/icons/chat_icons/chatgpt.png", iconClass: "chatgpt-logo" }];
+      win.MODEL_FAMILIES = [["anthropic", "claude"], ["openai", "chatgpt"], ["gemini", "gemini-icon"]].map(([provider, file]) => ({ provider, icon: `/static/icons/chat_icons/${file}.png`, iconClass: file === "chatgpt" ? "chatgpt-logo" : "" }));
       win.App = {
         t: (text) => text,
-        connect: { PROVIDERS: { claude: { name: "Claude" } }, author: (id) => (id === CLAUDE ? "claude" : "") },
+        connect: { PROVIDERS: { claude: { name: "Claude", family: "anthropic" }, gemini: { name: "Gemini", family: "gemini" } }, author: (id) => (id === CLAUDE ? state.author : "") },
         connectTasks: { get: (id) => state.tasks[id], line: (task) => task.words || "" },
         connectFolders: { decorate: vi.fn() },
         chatProjects: { folderGlyph: () => "<svg></svg>" },
@@ -47,6 +47,14 @@ describe("App.chatAbout", () => {
     // Out of the project again, without a word about where it stood.
     dress(CLAUDE, null);
     expect(says(CLAUDE)).toEqual(["No project", "Claude"]);
+  });
+
+  it("has the sign of the plan's maker, whatever its file is called", () => {
+    const { dress, state } = boot();
+    const sign = () => dress(CLAUDE, null).querySelector("img.chat-plan").getAttribute("src");
+    expect(sign()).toBe("/static/icons/chat_icons/claude.png");
+    state.author = "gemini";
+    expect(sign()).toBe("/static/icons/chat_icons/gemini-icon.png");
   });
 
   it("touches nothing on a row that already says it", () => {

@@ -14,9 +14,10 @@ import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller, ClaudeKeeper } from "../vendor.mjs";
-import { PROVIDERS } from "./catalog.mjs";
+import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
+import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
 
@@ -245,14 +246,62 @@ export class RealChatGPT {
   forget() { /* its records lie in the chat's own folder and went with it */ }
 }
 
+export class RealGemini {
+  constructor({ paths, log = () => {} }) {
+    Object.assign(this, { paths, log, program: null });
+  }
+
+  async look() {
+    this.program = await findGemini();
+    if (!this.program) return EMPTY;
+    if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
+    const status = { ...EMPTY, ...await geminiStatus(this.program.command) };
+    if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
+    if (status.state !== "ready") return status;
+    try {
+      return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
+    } catch (error) {
+      const code = geminiFailure(error);
+      if (code === "signed_out") return { ...EMPTY, state: code, detail: code };
+      this.log("look_failed", { provider: "gemini", code });
+      return { ...status, models: null };
+    }
+  }
+
+  /** The sign-in lies in the system's keychain, where nothing shows a change. It is asked for before every question anyway (gate.mjs `last`). */
+  marks() { return ""; }
+
+  whose() {
+    return this.program && !this.program.outdated ? geminiStatus(this.program.command) : this.look();
+  }
+
+  /** `agy` answers for whoever is signed in at that moment, so the name is asked for behind it. */
+  async usage(_session, owner) {
+    if (!this.program || this.program.outdated) return null;
+    const { command } = this.program, windows = await readGeminiUsage({ command });
+    return windows && (await geminiStatus(command)).owner === owner ? windows : null;
+  }
+
+  async open({ owner, workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, search = true, onTitle }) {
+    if (!this.program || this.program.outdated) throw Object.assign(new Error("absent"), { code: "signed_out" });
+    // It has no switch for its web search, and a copy of a session that can touch nothing is not built yet. Better none than one that can do more than it should.
+    if (mend || !search) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
+    return new GeminiSession({ command: this.program.command, dir: path.join(home, "gemini"), workspace, reads, tmp, model, effort, commands, access, session, instructions, tools, review, onTitle, usage: () => this.usage(null, owner), log: this.log });
+  }
+
+  forget() { /* its records lie in the chat's own folder and went with it */ }
+}
+
 export class Providers {
   /** `session(id, owner)` is a provider program that is running anyway for this account, or null. */
   constructor({ drivers, paths, scope = "", session = () => null, onChange = () => {}, log = () => {} }) {
     Object.assign(this, { drivers, paths, scope, session, onChange, log });
     this.allowed = [];
-    this.suspended = new Set();
+    /** A computer can have fewer drivers than there are plans. */
+    this.ids = PROVIDERS.filter((id) => drivers[id]);
+    this.suspended = new Set(this.ids.filter((id) => CATALOG[id].waits));
     this.known = this.remembered();
-    this.states = Object.fromEntries(PROVIDERS.map((id) => {
+    this.states = Object.fromEntries(this.ids.map((id) => {
       const { usage = [], usage_at = "" } = this.known[id] || {};
       return [id, { ...EMPTY, usage, usage_at }];
     }));
@@ -286,9 +335,14 @@ export class Providers {
     await this.refresh();
   }
 
+  /** The plans whose programs may be started. */
+  awake() {
+    return this.ids.filter((id) => !CATALOG[id].waits || this.allowed.includes(id));
+  }
+
   // A grant can return before a previous poll or a warm session has answered.
   restrict(allowed) {
-    for (const id of PROVIDERS) {
+    for (const id of this.ids) {
       if (allowed.includes(id)) continue;
       this.suspended.add(id);
       if (!this.allowed.includes(id)) continue;
@@ -330,7 +384,7 @@ export class Providers {
    * provider programs, and not even then if nothing can have changed.
    */
   async seen(only) {
-    await Promise.all((only ? [only] : PROVIDERS).map((id) => {
+    await Promise.all((only ? [only] : this.awake()).map((id) => {
       const since = Date.now() - (this.looked[id] || 0);
       const settled = ["ready", "limited"].includes(this.states[id].state) && this.drivers[id].marks() === this.marks[id];
       return since > (settled ? FULL_LOOK : LOOK_AGAIN) ? this.refresh(id) : this.looking[id];
@@ -349,7 +403,7 @@ export class Providers {
   }
 
   async refresh(only) {
-    await Promise.all((only ? [only] : PROVIDERS).map((id) => {
+    await Promise.all((only ? [only] : this.awake()).map((id) => {
       if (this.looking[id] && this.drivers[id].marks() === this.marks[id]) return this.looking[id];
       const looking = this.look(id).finally(() => { if (this.looking[id] === looking) this.looking[id] = null; });
       this.looking[id] = looking;
@@ -444,7 +498,7 @@ export class Providers {
    * that goes out only later, for `chosen`. Taken before anything waits.
    */
   now() {
-    return Object.fromEntries(PROVIDERS.map((id) => {
+    return Object.fromEntries(this.ids.map((id) => {
       const marks = this.drivers[id].marks();
       return [id, { marks, turns: this.generation(id), pending: marks !== this.sure[id] }];
     }));
@@ -563,7 +617,7 @@ export class Providers {
 
   /** Never fails and at most once a minute, whoever asks: without an answer the last known state stays. */
   async askUsage(only) {
-    await Promise.all((only ? [only] : PROVIDERS).map((id) => {
+    await Promise.all((only ? [only] : this.awake()).map((id) => {
       if (this.asking[id] || !this.maySay(id)) return this.asking[id];
       const age = Date.now() - Math.max(this.asked[id] || 0, Date.parse(this.states[id].usage_at) || 0);
       if (age >= 0 && age < USAGE_AGAIN) return null;
@@ -679,7 +733,7 @@ export class Providers {
 
   /** Keep the model visible to the agent even when it cannot start another helper. */
   offers() {
-    return PROVIDERS.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
+    return this.ids.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
       .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id) })));
   }
 

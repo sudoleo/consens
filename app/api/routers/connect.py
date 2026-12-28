@@ -308,7 +308,8 @@ def list_computers(request: Request):
             "reviewers": {provider: list(reviewer_ids(provider)) for provider in providers},
             "apps": connect_access.app_downloads(), "mail": mailer.is_configured(),
             # Whoever may use a plan may read its guide /help/connect, also before it is public (pages.py).
-            **({"help": True} if providers else {})}
+            # It has one for the plans with sentences of their own.
+            **({"help": True} if connect_access.named(providers) else {})}
 
 
 @router.post("/agent/connect/setup-mail")

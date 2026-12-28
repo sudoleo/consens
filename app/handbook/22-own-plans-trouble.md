@@ -5,7 +5,8 @@ Computer not reachable, signed out, limits, updates, folders, copies, and what t
 words: konnte nicht beginnen, nichts gesendet, startet gar nicht, couldn't start, nothing was sent, not sent, computer busy, ausgelastet, dieser computer ist nicht mehr verbunden, no longer connected
 needs: own_plans
 Nothing was run and the text is not lost.
-- [[The answer couldn’t start]]: consens could not make sure that the AI stays within this chat's access. Ask a consens model instead.
+- [[The answer couldn’t start]]: consens could not make sure that the AI stays within this chat's access. Ask a consens model instead.{% if has.gemini_plan %} Gemini does not start in a folder that brings hooks, tools, plugins or agents of its own for it: take Claude or ChatGPT there.{% endif %}
+
 - [[{computer} is busy right now]]: too much is running there; try again later.
 - [[This computer is no longer connected]]: it was removed or connected anew. Go on in a new chat.
 - [[A model you named with @ isn’t available right now]], [[Pictures can’t be made right now]], [[Your cloud computer isn’t available right now]]: leave that part out, or try again later.
@@ -27,13 +28,15 @@ words: signed out, abgemeldet, sign in again, login expired, falsches Konto, acc
 needs: own_plans
 - ChatGPT: [[Settings]] → [[Connections]] → [[Sign in]]; the page opens on the computer.
 - Claude: open Claude Code on that computer and sign in there. A free Claude account or an API key is not enough.
+{% if has.gemini_plan %}- Gemini: run `agy login` in the terminal of that computer.
+{% endif %}
 - [[This {provider} plan can’t be used here]]: the provider does not allow this account in other apps. For an account from work or school ask the administrator, or use another account.
 - [[{provider} may be logged in with another account now]]: a planned message was held back so that it does not run on the wrong account. Check the account, then send again.
 
 ## The limit of the plan is used up {#plan-limit-reached}
 words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder
 needs: own_plans
-The message says when it is free again, if the provider names a time. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic or OpenAI.
+The message says when it is free again, if the provider names a time. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}.
 
 [[Your ChatGPT limit for consens is used up]]: ChatGPT lets people set a limit for each app; it can be raised in the settings of ChatGPT, even if the plan itself still has room.
 
@@ -42,6 +45,8 @@ words: update, version, veraltet, needs a newer, aktualisieren, neue Version, up
 needs: own_plans
 - consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Many updates install by themselves.
 - Claude Code: open a terminal on that computer and run `claude update`.
+{% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
+{% endif %}
 
 Some features appear only once the program there is new enough; the page then says so.
 

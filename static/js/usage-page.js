@@ -140,7 +140,9 @@
     }
   }
 
-  const tells = device => device.online && device.spends;
+  // Whose use the computers write down.
+  const countedPlans = () => App.connect.allowed().filter(plan => sums.PLANS.includes(plan));
+  const tells = device => device.online && device.spends && countedPlans().length > 0;
   function look() {
     clearTimeout(timer);
     // Authentication can precede /user_status. Connect rejects requests during
@@ -613,7 +615,7 @@
     connect.type = "button";
     connect.addEventListener("click", () => {
       if (!signedIn()) App.openAuthModal?.("login", connect);
-      else App.connectSetup.open({ plan: App.connect.allowed()[0], opener: connect });
+      else App.connectSetup.open({ plan: countedPlans()[0], opener: connect });
     });
     card.append(inviteWords, connect);
 
@@ -777,8 +779,8 @@
   // Why there is nothing to see of the plans, or "".
   function inviteWords(devices) {
     if (!signedIn()) return window.__consensioAuthState?.known === true ? t("Log in to see what you have used.") : "";
-    if (!App.connect.allowed().length || App.connect.status() !== "ready") return "";
-    const [plan, more] = App.connect.allowed();
+    const [plan, more] = countedPlans();
+    if (!plan || App.connect.status() !== "ready") return "";
     if (!devices.length && !more) return t("Connect {provider}, and this page shows what your plan uses on your computer.", { provider: nameOf(plan) });
     if (!devices.length) return t("Connect Claude or ChatGPT, and this page shows what your plans use on your computer.");
     if (devices.some(({ id }) => told.get(id)?.answer)) return "";
@@ -795,7 +797,7 @@
       if (owner) recall();
     }
     build();
-    const devices = signedIn() ? App.connect.devices() : [];
+    const devices = signedIn() && countedPlans().length ? App.connect.devices() : [];
     made.limitsPart.hidden = known && !signedIn();
     if (signedIn()) drawLimits(made.limits);
     else {

@@ -19,6 +19,12 @@ class Plan(NamedTuple):
     switch: str
     # Whose models answer, by the key in config.PROVIDERS.
     family: str
+    # What an empty switch says. "off" keeps a plan that nobody has opened yet
+    # from making every other one depend on whether the role can be read.
+    unset: str = "admin"
+    # The widest level its switch can set. Below "all" while no public page
+    # (help, privacy, terms) speaks of the plan.
+    most: str = "all"
 
 
 # In the order in which every list shows them. The program on the computer and
@@ -27,6 +33,7 @@ class Plan(NamedTuple):
 PLANS = {
     "claude": Plan("CONNECT_CLAUDE", "anthropic"),
     "chatgpt": Plan("CONNECT_CHATGPT", "openai"),
+    "gemini": Plan("CONNECT_GEMINI", "gemini", unset="off", most="testers"),
 }
 PROVIDERS = tuple(PLANS)
 # One of them as a group of a regular expression.
@@ -43,12 +50,16 @@ CHECK_DEPTHS = ("work", "along")
 _LEVELS = ("off", "admin", "testers", "all")
 
 
-def _level(name: str) -> int:
-    value = os.environ.get(name, "").strip().lower()
-    if not value:
-        return _LEVELS.index("admin")
+def _level(name: str, unset: str = "admin") -> int:
+    value = os.environ.get(name, "").strip().lower() or unset
     # A misspelt value must never open anything.
     return _LEVELS.index(value) if value in _LEVELS else 0
+
+
+def _level_of(provider: str) -> int:
+    """The narrower of the main switch and the plan's own."""
+    plan = PLANS[provider]
+    return min(_level(MAIN_SWITCH), _level(plan.switch, plan.unset), _LEVELS.index(plan.most))
 
 
 def open_providers(uid: str, *, is_admin: bool | None = None) -> tuple[str, ...]:
@@ -57,8 +68,7 @@ def open_providers(uid: str, *, is_admin: bool | None = None) -> tuple[str, ...]
     decides and it cannot be read."""
     if not uid:
         return ()
-    main = _level(MAIN_SWITCH)
-    levels = {provider: _LEVELS[min(main, _level(plan.switch))] for provider, plan in PLANS.items()}
+    levels = {provider: _LEVELS[_level_of(provider)] for provider in PROVIDERS}
     asked = set(levels.values())
     admin = bool(is_user_admin(uid) if is_admin is None and asked & {"admin", "testers"} else is_admin)
     opened = {"all"} | ({"admin", "testers"} if admin
@@ -79,14 +89,13 @@ def cloud_open(uid: str) -> bool:
 def reads_account() -> bool:
     """Whether ``open_providers`` looks at the account now, which may read the
     database. Without it the answer is safe to ask for on the event loop."""
-    main = _level(MAIN_SWITCH)
-    return any(_LEVELS[min(main, _level(plan.switch))] in {"admin", "testers"} for plan in PLANS.values())
+    return any(_LEVELS[_level_of(provider)] in {"admin", "testers"} for provider in PROVIDERS)
 
 
 def open_to_everyone(provider: str) -> bool:
     """Whether public pages may speak of this plan. Reads the switches alone,
     no account and no database."""
-    return min(_level(MAIN_SWITCH), _level(PLANS[provider].switch)) == _LEVELS.index("all")
+    return _level_of(provider) == _LEVELS.index("all")
 
 
 def public_plans() -> str:

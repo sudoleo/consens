@@ -4,14 +4,14 @@ Projects on the computer, approvals, Git, copies, undo, several answers, checkin
 ## Models and limits of the own plan {#plan-models-limits}
 words: five-hour limit, weekly limit, Wochenlimit, Fünf-Stunden-Limit, how much left, wie viel übrig, switch Claude ChatGPT, reasoning, Limits, plan models, Verbrauch Abo, Opus fehlt, nur Sonnet, why can't I pick Opus, welche Modelle habe ich im Abo, five hours, fünf Stunden, wie viel habe ich noch vom Abo, weekly, how much of my plan is left, wo ist Opus, missing model
 needs: own_plans
-The models of the plans are in the model list at the message field. In a chat one can switch between Claude and ChatGPT on the same computer; a consens model starts a new chat. Which models there are depends on the plan.
+The models of the plans are in the model list at the message field. In a chat one can switch between Claude{% if has.gemini_plan %}, ChatGPT and Gemini{% else %} and ChatGPT{% endif %} on the same computer; a consens model starts a new chat. Which models there are depends on the plan.
 
-[[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. These are limits of Anthropic or OpenAI; use outside consens counts too. In the iPhone app they are in the (+) menu and under [[All models]] in the menu of the model’s name.
+[[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. These are limits of Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}; use outside consens counts too. In the iPhone app they are in the (+) menu and under [[All models]] in the menu of the model’s name.
 
 ## Ask before a step, or full auto {#plan-approvals}
 words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
 needs: own_plans
-With [[Your folders]] and [[Full auto]] off, the AI asks before a command or address outside the folder. ChatGPT also asks before commands inside it that do more than read, and so does Claude on Windows and Linux. With [[No folder]] some commands are asked about too, depending on the AI and the computer.
+With [[Your folders]] and [[Full auto]] off, the AI asks before a command or address outside the folder. ChatGPT also asks before commands inside it that do more than read, and so does Claude on Windows and Linux. {% if has.gemini_plan %}Gemini asks before every command and before opening a page, also with [[No folder]]. {% endif %}With [[No folder]] some commands are asked about too, depending on the AI and the computer.
 
 The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow in this chat]] for this command or [[Don’t ask again in this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
 
@@ -64,14 +64,14 @@ On a Mac with Xcode the AI can start an app in the simulator, look at it and use
 ## Skills and own tools on the computer {#plan-skills}
 words: MCP, skills, Claude skills, Codex tools, Werkzeuge, plugin, slash commands, enable tool, einschalten, CLAUDE.md, AGENTS.md, meine eigenen Skills, MCP vom Rechner, my Claude Code tools, Skill fehlt, use my MCP, skills not showing, eigene Tools am Rechner
 needs: own_plans
-Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer can be used in chats with access to the whole computer. Each must be switched on once at the computer; it is off again when its content changes. [[Settings]] → [[Connections]] → the computer → [[Skills and tools]] lists them (only if the whole computer is allowed there): [[Turn on]] asks for the yes at the computer, [[Turn off]] works at once. If a tool needs a sign-in, the chat shows it.
+Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer can be used in chats with access to the whole computer. Each must be switched on once at the computer; it is off again when its content changes. [[Settings]] → [[Connections]] → the computer → [[Skills and tools]] lists them (only if the whole computer is allowed there): [[Turn on]] asks for the yes at the computer, [[Turn off]] works at once. If a tool needs a sign-in, the chat shows it.{% if has.gemini_plan %} Gemini cannot use them.{% endif %}
 
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
 In these chats nobody checks by itself until one chooses it. Below an answer: [[Have consens check this]] or another plan. Or choose a reviewer beside the model, then every new answer is checked: the other plan (best, because it is a different AI), the same plan, or consens.
 
-[[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback.
+[[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback{% if has.gemini_plan %} (not Gemini){% endif %}.
 
 In the iPhone app the line above the message field on the start screen opens the reviewers; in a chat they are in the menu of the model’s name. [[Model and depth]] there sets which model checks and how thoroughly.
 
@@ -112,7 +112,7 @@ Type @ in the message:
 ## Long chats: summarize {#plan-context}
 words: context window, context full, Kontext voll, compact, zusammenfassen, chat too long, vergisst, forgets, summarize chat, fills, Gespräch zu lang, vergisst die Hälfte, forgets what I said, eindampfen, kürzer machen, compress, chat getting long, vergisst was ich gesagt habe, running out of context, conversation too long, lost track
 needs: own_plans
-Tapping the model at the message field shows [[This chat]] with how full it is for the AI. When it gets full, earlier messages are summarized for the AI; everything stays readable. [[Summarize chat]] does it right away and uses a little of the plan. For a new topic a new chat is better.
+Tapping the model at the message field shows [[This chat]] with how full it is for the AI. When it gets full, earlier messages are summarized for the AI; everything stays readable. [[Summarize chat]] does it right away and uses a little of the plan{% if has.gemini_plan %} (not with Gemini){% endif %}. For a new topic a new chat is better.
 
 ## Several tasks at once, and going easy on the computer {#plan-load}
 words: slow computer, Computer langsam, memory, RAM, Arbeitsspeicher, lüfter, fan, battery, Akku, queue, in line, wartet, starts as soon as there is room, schonen, performance, Tasks page, Lüfter dreht hoch, laut, Laptop heiß, fan is loud, computer gets hot, Rechner lahm, drei Sachen parallel, wartet in der Schlange, slows my computer, Akku leer, everything is slow, ruckelt
@@ -124,4 +124,4 @@ How many answers run together depends on the memory of the computer (fewer on ba
 ## Instructions, memory and notes in these chats {#plan-instructions}
 words: custom instructions own plan, project instructions, CLAUDE.md, memory own plan, Gedächtnis im eigenen Abo, Anweisungen, rules, hält sich nicht an CLAUDE.md, ignores my rules, Regeln im Projekt, follows AGENTS.md, kennt mein Gedächtnis nicht
 needs: own_plans
-The instructions of a consens project also apply in its chats on the computer; where the chat can reach the person's own files, consens asks before sending them along. CLAUDE.md and AGENTS.md at the top of the chosen folder both apply, for Claude and for ChatGPT; those in subfolders and CLAUDE.local.md are not passed on. The memory of consens is used only in chats that have no folder and never had wider access.
+The instructions of a consens project also apply in its chats on the computer; where the chat can reach the person's own files, consens asks before sending them along. CLAUDE.md and AGENTS.md at the top of the chosen folder both apply, for Claude and for ChatGPT{% if has.gemini_plan %}; with Gemini those rules and GEMINI.md{% endif %}; those in subfolders and CLAUDE.local.md are not passed on. The memory of consens is used only in chats that have no folder and never had wider access.

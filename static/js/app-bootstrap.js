@@ -777,7 +777,7 @@
         // As agent-mode.js draws it: visible under a phone's greeting only.
         document.body.classList.add("asks-own-plan");
         label.parentElement.classList.add("own-plan");
-        label.textContent = plan.plan === "claude" ? "Claude plan" : "ChatGPT plan";
+        label.textContent = { claude: "Claude plan", gemini: "Gemini plan" }[plan.plan] || "ChatGPT plan";
         label.dataset.short = window.App.t?.(label.textContent) ?? label.textContent;
         label.hidden = false;
         label.parentElement.setAttribute("aria-label", label.textContent);

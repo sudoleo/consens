@@ -15,13 +15,26 @@
   // How the plans are named and signed in to, in the order they are shown.
   // `family` is their place in the model registry (marks), `maker` how a
   // computer names who made them; names of products are not translated.
+  // `program`: what the user installs and signs in to themselves, with the
+  // pages that say how.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", maker: "Anthropic", usage: "https://claude.ai/settings/usage",
-      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan" }),
+      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan",
+      invite: "Use your Claude plan in consens", idle: "Nothing is running. What Claude does on your computer shows up here.",
+      program: "Claude Code", setup: "https://code.claude.com/docs/en/setup", signIn: "https://code.claude.com/docs/en/authentication" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", maker: "OpenAI", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
-      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan" }),
+      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan",
+      invite: "Use your ChatGPT plan in consens", idle: "Nothing is running. What ChatGPT does on your computer shows up here." }),
+    gemini: Object.freeze({ id: "gemini", name: "Gemini", family: "gemini", maker: "Google", usage: "https://antigravity.google/docs/plans",
+      title: "Gemini, through your plan", using: "Using Gemini plan", short: "Gemini plan", where: "Gemini plan on {computer}", plan: "Your Gemini plan", connect: "Connect Gemini", turn: "Switch to Gemini", join: "Connect a Gemini plan",
+      invite: "Use your Gemini plan in consens", idle: "Nothing is running. What Gemini does on your computer shows up here.",
+      program: "Antigravity CLI", // i18n-ignore
+      setup: "https://antigravity.google/docs/install", signIn: "https://antigravity.google/docs/cli/using",
+      // What is not offered or promised with it (docs/connect.md "Was mit Gemini nicht geht"): improving an
+      // answer after a check, summarizing on a click, a history of its use, a chapter in /help/connect.
+      lacks: Object.freeze({ refining: true, shortening: true, history: true, guide: true }) }),
   });
   const ORDER = Object.keys(PROVIDERS);
   // Nothing after the "#": the computer is not known yet (entry, while loading).
@@ -98,8 +111,9 @@
   }
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
-    const providers = {};
-    for (const id of state.allowed) providers[id] = readProvider(raw.providers?.[id]);
+    const providers = {}, told = record(raw.providers) ? raw.providers : {};
+    // `unheard`: its program speaks of other plans and not of this one, so it is from before it.
+    for (const id of state.allowed) providers[id] = { ...readProvider(told[id]), ...(raw.online === true && !told[id] && Object.keys(told).length ? { unheard: true } : {}) };
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
@@ -419,15 +433,19 @@
     if (provider.state === "installing" || provider.state === "signing_in") {
       return { kind: "signing_in", words: t("{provider} is being set up on {computer}.", { provider: name, computer: device.name }) };
     }
-    // Only Claude Code is the user's own program to install and to update; the
-    // ChatGPT one comes with the sign-in.
-    if (plan === "claude" && provider.state === "absent") {
-      return { kind: "missing", words: t("Claude Code isn’t installed on {computer}.", { computer: device.name }) };
+    if (provider.unheard) return { kind: "old", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
+    const { program } = PROVIDERS[plan];
+    if (program && provider.state === "absent") {
+      return { kind: "missing", words: t("{program} isn’t installed on {computer}.", { program, computer: device.name }) };
     }
-    if (plan === "claude" && provider.detail === "update_required") {
-      return { kind: "outdated", words: t("Claude Code on {computer} is out of date.", { computer: device.name }) };
+    if (program && provider.detail === "update_required") {
+      return { kind: "outdated", words: t("{program} on {computer} is out of date.", { program, computer: device.name }) };
     }
     if (provider.detail === "not_eligible") return { kind: "not_eligible", words: t("This {provider} plan can’t be used here.", { provider: name }) };
+    // Nobody could tell whether the next answer comes from the same account.
+    if (program && provider.detail === "account_unnamed") {
+      return { kind: "signed_out", words: t("{program} on {computer} doesn’t say which account is signed in. Sign out there and in again.", { program, computer: device.name }) };
+    }
     return { kind: "signed_out", words: t("{provider} is signed out on {computer}.", { provider: name, computer: device.name }) };
   }
 
@@ -515,8 +533,10 @@
     return opener => App.connectSetup?.open({ opener, plan: part.plan, device: part.models[0].device_id });
   }
 
+  // What is said of several plans names the first two. With another one open it speaks of plans.
+  const ofSeveral = (named, general) => (state.allowed.some(plan => ORDER.indexOf(plan) > 1) ? general : named);
   function connectLabel() {
-    return state.allowed.length > 1 ? "Connect Claude or ChatGPT" : state.allowed[0] === "claude" ? "Connect Claude" : "Connect ChatGPT";
+    return state.allowed.length > 1 ? ofSeveral("Connect Claude or ChatGPT", "Connect a plan") : (PROVIDERS[state.allowed[0]] || PROVIDERS.chatgpt).connect;
   }
 
   // --- What is left ---------------------------------------------------------
@@ -637,7 +657,7 @@
   // `unsent`: the message never left and is back in the field.
   function card(failure, { retry = true, answered = false, unsent = false, device = "" } = {}) {
     const view = cardOf(failure, { retry, answered, device });
-    if (view && failure.plan !== CONSENS) view.help = guide(failure.code || failure.error_code);
+    if (view && failure.plan !== CONSENS && !PROVIDERS[failure.plan]?.lacks?.guide) view.help = guide(failure.code || failure.error_code);
     if (view && unsent) view.body = [view.body, t("Your message is back in the field.")].filter(Boolean).join(" ");
     return view;
   }
@@ -1141,9 +1161,9 @@
     const turn = App.agentChat?.shownTurn?.();
     const own = chat(turn?.plan_chat), context = turn?.agent_context;
     if (!own || !context) return null;
-    const share = context.used / context.window;
-    return { ...own, id: turn.plan_chat, plan: planOfTurn(turn.agent_settings?.model_id), turn, share, words: percent(share),
-      can: turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
+    const share = context.used / context.window, plan = planOfTurn(turn.agent_settings?.model_id);
+    return { ...own, id: turn.plan_chat, plan, turn, share, words: percent(share),
+      can: !PROVIDERS[plan]?.lacks?.shortening && turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
   }
 
   function readTurn(raw, device, chatId) {
@@ -1222,8 +1242,9 @@
     if (project && (inFiles(project) || projects.get(id)?.keyed)) project.keyed = true;
     const before = projects.get(id);
     if (project) projects.set(id, project);
-    // Switched on another page: every surface that says it draws again.
-    if (project && before && Boolean(before.auto) !== Boolean(project.auto)) setTimeout(emit);
+    // Every surface that says it draws again: switched on another page, or the
+    // open chat was drawn before the computer said where it works.
+    if (project && (before ? Boolean(before.auto) !== Boolean(project.auto) : [App.agentChat?.openChat?.(), App.agentChat?.nextChat?.()].includes(id))) setTimeout(emit);
     return project;
   }
 
@@ -1545,7 +1566,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral,
     firstReady,
   };
 })();

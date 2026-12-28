@@ -179,11 +179,19 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         assert box.locator(".file-diff-line.is-added .file-diff-number").inner_text() == "3"
         desk.shot("dateien")
 
-        # After a reload the chat, its folder and the key are still there. A no goes on without.
+        # After a reload the chat, its folder and the key are still there, also
+        # where the chat is open before the computer's list of chats is there. A no goes on without.
+        late, holding = [], [True]
+        page.route("**/connect/d/*/bookmarks?*", lambda route: late.append(route) if holding else route.continue_())
         page.reload()
         desk.ready()
         page.locator(".sidebar .bookmark").first.click()
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert", timeout=20000)
+        assert late
+        expect(chip).to_have_count(0)
+        holding.clear()
+        for held in late:
+            held.continue_()
         expect(chip).to_contain_text("shop")
         sends(page, "allow")
         card.locator(".agent-hold-deny").click(timeout=20000)

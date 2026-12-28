@@ -22,6 +22,7 @@ async function working(t, words, { more, checks } = {}) {
   drivers.claude.pace = 60;
   drivers.chatgpt.pace = 20;
   const chat = await newChat(server);
+  const opened = t.mock.method(drivers.chatgpt, "open").mock;
   const asked = server.ask("POST", "/agent", question(chat, words, wish(more)));
   const run = await until(() => app.runs.running.get(chat));
   const hold = () => until(() => run.holds.hold);
@@ -31,13 +32,14 @@ async function working(t, words, { more, checks } = {}) {
     const { agent_review: found } = turn;
     return found && found.status !== "running" && (found.audit.feedback?.status ?? "done") === "done" && turn;
   });
-  return { ...made, chat, asked, run, hold, decide, review, readers: () => drivers.chatgpt.log.filter(({ instructions }) => /as it grows/.test(instructions)) };
+  return { ...made, chat, asked, run, hold, decide, review, owners: () => opened.calls.map(({ arguments: [{ owner }] }) => owner), readers: () => drivers.chatgpt.log.filter(({ instructions }) => /as it grows/.test(instructions)) };
 }
 
 test("one that reads along has the last word in the session that read the work", async (t) => {
-  const { asked, review, readers, drivers, app } = await working(t, "steps");
+  const { asked, review, readers, drivers, app, owners } = await working(t, "steps");
   const { data } = (await asked).frames.at(-1);
   assert.equal(data.turn.status, "completed");
+  assert.deepEqual(owners(), [app.runs.gate.account("chatgpt")]);
   const turn = await review();
   assert.deepEqual([turn.agent_review.status, turn.agent_review.audit.feedback.counts.corrected], ["succeeded", 1]);
   const rounds = readers().map(({ text }) => JSON.parse(text));
