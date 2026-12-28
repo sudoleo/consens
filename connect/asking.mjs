@@ -88,7 +88,7 @@ export async function geminiPermission({ kind, input, cwd, title, files, own, op
   if (["edit", "delete"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
   let request = null;
   // Shown is what will run, so without the words of the command there is nothing to say yes to.
-  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), ...placeOf(folder, cwd) };
+  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), ...placeOf(realFolder(folder) || folder, cwd) };
   if (kind === "fetch") request = pageHost(input.Url || input.url);
   if (!request) return answer(false);
   const said = await hold(request, withdrawn);

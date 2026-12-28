@@ -7,7 +7,7 @@ import test from "node:test";
 import { geminiQuestion, real } from "../../connect/asking.mjs";
 import { Holds } from "../../connect/holds.mjs";
 import { geminiSettings } from "../../connect/policy.mjs";
-import { GeminiSession, filesOf, findGemini, geminiStatus, geminiWindows, readGeminiModels, startsPrograms } from "../../connect/providers/gemini.mjs";
+import { GeminiSession, filesOf, findGemini, geminiStatus, geminiWindows, ownTool, placesOf, readGeminiModels, startsPrograms } from "../../connect/providers/gemini.mjs";
 import { Providers, RealGemini } from "../../connect/providers/index.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { accountKey, maskAccount } from "../../connect/text.mjs";
@@ -236,6 +236,9 @@ test("a command says where it runs, and a yes for the folder of the chat is none
   assert.equal(emit.events.find(({ k }) => k === "tool").cwd, elsewhere);
   saved.push({ command: "make clean", folder: "" });
   assert.deepEqual(hold.asked.map((request) => holds.known(request)), ["continue", "", ""]);
+  fs.symlinkSync(elsewhere, path.join(fake.workspace, "link"));
+  await session.ask("run `make clean` in `link`", collect(), { hold });
+  assert.equal(hold.asked.at(-1).outside, true, "it leads out of the folder");
   assert.equal((await session.ask("stray `ls`", collect(), { hold })).code, "session_uncertain", "it ran somewhere else than it said");
 });
 
@@ -323,19 +326,24 @@ test("the files of a step are found wherever they stand, and those of a server's
   assert.deepEqual(files({ ImagePaths: ["/a", "/b"], Prompt: "x" }), ["/a", "/b"]);
   assert.deepEqual(files({ Edits: [{ TargetFile: "/a", Text: "x" }, { Where: { Directories: ["/c"] } }] }), ["/a", "/c"]);
   assert.deepEqual(files({ Files: { first: "/a" }, Path: "/b" }), ["/a", "/b"]);
-  assert.deepEqual(files({ Files: [{ Name: "a.js" }], Filename: "b.js" }), ["a.js", "b.js"]);
+  assert.deepEqual(files({ Files: [{ Path: "/a", Status: "modified" }] }), ["/a"]);
+  // What stands in a file is none, whatever it begins with.
+  assert.deepEqual(files({ TargetFile: "/a", old_string: "../lib/a.js", Lines: ["/usr/bin/env node"], ReplacementChunks: [{ Old: "/usr" }], Cwd: "/" }), ["/a"]);
   assert.deepEqual(files({ ServerName: "consens", ToolName: "delegate", Arguments: { path: "/a" } }), []);
   assert.deepEqual(files({ Arguments: { Path: "/a" } }), ["/a"]);
   assert.deepEqual(filesOf({ content: [{ type: "content", content: { type: "resource_link", uri: "file:///a" } }, { type: "content", content: { type: "resource_link", uri: "https://example.org/a" } }] }), ["file:///a"]);
 });
 
-test("a value that leads somewhere counts whatever it is called, and words never do", posix, (t) => {
-  const files = (rawInput) => filesOf({ rawInput }), there = tempDir(t);
-  for (const value of [`${there}/x`, `${there}/**/*.js`, "/", "~/x", "../x", "file:///x"]) assert.deepEqual(files({ Target: value }), [value]);
-  // No file of this computer, but what is looked for in one.
-  for (const value of ["/api/users-of-nobody", "// a note", "a/b", "https://example.org/a"]) assert.deepEqual(files({ Pattern: value }), [], value);
-  assert.deepEqual(files({ Path: "https://example.org/a" }), []);
-  for (const name of ["Query", "CommandLine", "TargetContent", "Instruction", "toolSummary"]) assert.deepEqual(files({ [name]: `${there}/x` }), [], name);
+test("what is read counts by where it leads, whatever it is called, and words never do", posix, async (t) => {
+  const places = (rawInput) => placesOf({ rawInput }), there = tempDir(t);
+  for (const value of [`${there}/x`, `${there}/**/*.js`, "/", "~/x", "../x", "file:///x"]) assert.deepEqual(places({ Target: value }), [value]);
+  for (const value of ["/api/users-of-nobody", "// a note", "a/b", "https://example.org/a"]) assert.deepEqual(places({ Target: value }), [], value);
+  for (const name of ["Query", "CommandLine", "TargetContent", "Instructions", "toolSummary", "Pattern", "SearchTerm", "Excludes", "old_string"]) assert.deepEqual(places({ [name]: `${there}/x` }), [], name);
+  assert.deepEqual(places({ Context: { Text: [{ Where: "/" }] } }), ["/"], "words can stand above a place");
+  // The arguments of its own tools can stand there bare.
+  assert.ok(ownTool({ kind: "other", title: "mcp_consens_delegate", rawInput: { tasks: [{ task: "/usr/bin/env", address: "/" }] } }));
+  const ends = async (wish) => (await gemini(t, program(t, "agy"), { tools: TOOLS }).ask(wish, collect(), { hold: asking() })).code;
+  assert.deepEqual(await Promise.all(["own bare", `find \`${there}\``, "find `src`"].map(ends)), [undefined, "session_uncertain", undefined]);
 });
 
 test("a drive that is not there leads nowhere and holds nothing up", (t) => {

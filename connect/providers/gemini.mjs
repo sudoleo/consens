@@ -245,9 +245,10 @@ const STATES = { pending: "running", in_progress: "running", completed: "succeed
 const strings = (...values) => [...new Set(values.filter((value) => typeof value === "string" && value))];
 
 const partsOf = ({ content }, type) => (Array.isArray(content) ? content : []).filter((part) => part?.type === type);
-const NAMES_A_FILE = /(?:path|file|filename|folder|dir|directory|destination|cwd)s?$|directories$/i;
-/** Words, whatever they begin with. */
-const PROSE = /(?:text|content|prompt|query|command|commandline|instruction|description|summary|action|message|reason|url)s?$/i;
+const NAMES_A_FILE = /(?:path|file|folder|dir|directory|destination)s?$|directories$/i;
+/** The last word of a name behind which stand words, or what is looked for, whatever they begin with. */
+const PROSE = new Set(["text", "content", "prompt", "query", "command", "commandline", "line", "code", "string", "instruction", "description", "summary", "action", "message", "reason", "title", "url", "pattern", "regex", "term", "include", "exclude"]);
+const isProse = (name) => PROSE.has(name.split(/[_-]|(?<=[a-z])(?=[A-Z])/).at(-1).toLowerCase().replace(/s$/, ""));
 const IS_FILE = /^file:/i;
 
 /** Whether a value leads somewhere by itself, whatever it is called: one that begins at the root only where its first folder exists, for "/api/users" is no file. */
@@ -258,18 +259,21 @@ function isPlace(value) {
   return !first || fs.existsSync(path.join(root, first));
 }
 
-/** Everything below a name like "Path" or "Files", however deep it lies, and every other value that is a place. */
-function named(value, counts = false) {
-  if (typeof value === "string") return (counts && (IS_FILE.test(value) || !/^\w[\w+.-]+:\/\//.test(value))) || isPlace(value) ? [value] : [];
+/** Every text in `value`, with the name of its field and whether one above that names files, as in "Files". */
+function textsIn(value, name = "", below = false) {
+  if (typeof value === "string") return [{ value, name, below }];
   if (!value || typeof value !== "object") return [];
-  if (Array.isArray(value)) return value.flatMap((one) => named(one, counts));
+  if (Array.isArray(value)) return value.flatMap((one) => textsIn(one, name, below));
   // What is handed to a tool of a server is that tool's business and names no file of the step.
-  return Object.entries(value).flatMap(([key, one]) => (PROSE.test(key) || (key === "Arguments" && value.ServerName !== undefined) ? [] : named(one, counts || NAMES_A_FILE.test(key))));
+  return Object.entries(value).flatMap(([key, one]) => (key === "Arguments" && value.ServerName !== undefined ? [] : textsIn(one, key, below || NAMES_A_FILE.test(name))));
 }
+
+/** Where a step leads besides: whatever is a place and not words. Not for what it writes, where a value like that can be what stands in the file. */
+export const placesOf = (step) => strings(...textsIn(step.rawInput).filter(({ value, name }) => !isProse(name) && isPlace(value)).map(({ value }) => value));
 
 /** The files a step names, wherever it names them. */
 export const filesOf = (step) => strings(
-  ...named(step.rawInput),
+  ...textsIn(step.rawInput).filter(({ value, name, below }) => NAMES_A_FILE.test(name) || (below && !isProse(name) && (path.isAbsolute(value) || isPlace(value)))).map(({ value }) => value),
   ...(Array.isArray(step.locations) ? step.locations : []).map((place) => place?.path), ...partsOf(step, "diff").map((part) => part.path),
   ...partsOf(step, "content").map(({ content }) => content?.uri || content?.resource?.uri).filter((uri) => IS_FILE.test(uri)),
 );
@@ -304,8 +308,11 @@ export function ownTool(step) {
   return OWN_TOOLS.includes(server === undefined ? /^mcp_consens_(\w+)$/.exec(step.title || "")?.[1] : server === "consens" && tool);
 }
 
-/** Where a command runs. */
-const cwdOf = ({ rawInput }, workspace) => path.resolve(workspace, String(rawInput?.Cwd || ""));
+/** Where a command really runs. */
+const cwdOf = ({ rawInput }, workspace) => {
+  const given = String(rawInput?.Cwd || workspace);
+  return leads(workspace, given) || path.resolve(workspace, given);
+};
 
 /** What a yes was for. A step that turns into another one afterwards has none. */
 const meant = (step, workspace) => JSON.stringify([kindOf(step), step.rawInput?.CommandLine, cwdOf(step, workspace), addressOf(step)]);
@@ -313,7 +320,7 @@ const meant = (step, workspace) => JSON.stringify([kindOf(step), step.rawInput?.
 function describe(tool, workspace) {
   const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES[tool.status] || "running";
   if (ownTool(tool)) return null;
-  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? cwdOf(tool, workspace) : null, ...(wordsOf(tool) ? { output: wordsOf(tool) } : {}) };
+  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? path.resolve(workspace, String(rawInput.Cwd)) : null, ...(wordsOf(tool) ? { output: wordsOf(tool) } : {}) };
   const paths = filesOf(tool).map((file) => shownPath(workspace, file));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
   if (kind === "read") return { name: "read", state, path: paths[0] || "" };
@@ -350,7 +357,7 @@ class GeminiTurn {
     this.open = 0;
     /** Whether one of them went out: from then on something may have happened. */
     this.sent = false;
-    /** Whether the model did anything since the last of them ended. */
+    /** Whether the model did anything since the last of them had its answer. */
     this.moves = false;
     /** Why it ended early, while another question is still open. */
     this.reason = "";
@@ -449,7 +456,7 @@ class GeminiTurn {
     }
   }
 
-  /** One question to the model is over. What comes now belongs to the others. */
+  /** One question to the model has its answer. What comes now belongs to the others. */
   closed() {
     this.open -= 1;
     this.moves = false;
@@ -580,8 +587,8 @@ export class GeminiSession {
   /** Whether a step could be done without a yes, or had one for just this. */
   may(step) {
     const kind = kindOf(step), files = filesOf(step), changes = CHANGES.includes(kind);
-    const inOne = (...dirs) => files.map((file) => leads(this.workspace, file)).every((file) => file && dirs.some((dir) => lies(dir, file)));
-    if (this.access === "all" && !this.review) return true;
+    const inOne = (...dirs) => (changes ? files : [...files, ...placesOf(step)]).map((file) => leads(this.workspace, file)).every((file) => file && dirs.some((dir) => lies(dir, file)));
+    if ((this.access === "all" && !this.review) || ownTool(step)) return true;
     if (["read", "search"].includes(kind)) return this.review ? kind === "search" && !files.length : inOne(...this.readable);
     // Nobody knows what else it does, but the files it names it has at least read.
     if (!changes && !["execute", "fetch"].includes(kind)) return inOne(...this.readable);
@@ -637,7 +644,7 @@ export class GeminiSession {
       const code = geminiFailure(error);
       // After all else has ended, what was thrown in can carry the work. With a plan that is used up nobody can tell whether it did.
       const carries = turn.open === 1 && (turn.moves || code === "limit_reached");
-      turn.closed();
+      turn.open -= 1;
       if (this.turn !== turn) return;
       // The work does not end over a word that was thrown in. It stays unread, and the page asks it by itself afterwards.
       if (beside && !carries && !turn.stopping && this.alive) {

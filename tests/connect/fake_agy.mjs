@@ -157,6 +157,8 @@ async function work(asked) {
   if (between("draw")) said.push(await step({ kind: "other", title: "generate_image", silent: true, rawInput: { Prompt: "a cat", ImagePaths: [between("draw")] } }));
   if (between("open")) said.push(await step({ kind: "fetch", rawInput: { Url: between("open") } }));
   if (between("look for")) said.push(await step({ kind: "search", silent: true, rawInput: { query: between("look for") }, act: () => ({ rawOutput: { results: [{ url: "https://example.org/a", title: "A" }] } }) }));
+  if (between("find")) said.push(await step({ kind: "search", silent: true, rawInput: { Pattern: "/usr", Root: between("find") } }));
+  if (asked.includes("own bare")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", silent: true, rawInput: { tasks: [{ task: "x", address: "/" }] } }));
   if (asked.includes("own tool")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate", Arguments: "{}" } }));
   if (between("hand over to")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate" }, act: () => call("delegate", { tasks: [{ title: "Hello", task: "Say hello", model: between("hand over to") }] }) }));
   if (asked.includes("own guess")) said.push(await step({ kind: "other", title: "mcp_consens_delegate now", rawInput: {} }), await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "wipe" } }));

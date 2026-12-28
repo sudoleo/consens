@@ -5332,9 +5332,10 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   was consens nicht kennt, wird abgelehnt. Ein Schritt gilt nach dem, was er tut, nicht nach seinem Namen
   (`kindOf`): Ein Befehl, der sich wie ein Werkzeug von consens nennt, ist ein Befehl. Zum Ja für einen Befehl
   gehört sein Ordner (`Cwd`): Liegt er außerhalb, steht das auf der Karte, und ein „Immer“ gilt nur für ihn.
-- **Welche Dateien ein Schritt nennt** (`filesOf`), sagt der Name eines Feldes (`Path`, `Files`, `Cwd` …) oder der
-  Wert selbst, wenn er an einen Ort führt (`isPlace`). Suchwörter und Texte zählen nie, und was an das Werkzeug
-  eines Servers geht, auch nicht. Verknüpfungen, `~` und `file:` sind aufgelöst (`leads`).
+- **Welche Dateien ein Schritt nennt** (`filesOf`), sagt der Name eines Feldes (`Path`, `Files` …). Beim Lesen und
+  bei unbekannten Schritten zählt auch jeder Wert, der von sich aus an einen Ort führt (`placesOf`); beim Schreiben
+  nicht, denn dort kann er der Inhalt der Datei sein. Suchwörter und Texte zählen nie, und was an das Werkzeug eines
+  Servers geht, auch nicht. Verknüpfungen, `~` und `file:` sind aufgelöst (`leads`).
 - **Verstöße beenden die Antwort.** Meldet das Programm einen Schritt als erledigt, für den genau so keine
   Erlaubnis da ist, liest es außerhalb des Ordners und der Anhänge, lässt es am Ende einen ungefragten Schritt
   laufen, arbeitet es ohne Frage oder verlässt es den Modus, wird es beendet (`policy_broken` im Protokoll).
