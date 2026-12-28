@@ -1271,6 +1271,24 @@ xcrun devicectl device install app --device <UDID> ios/build/device/Build/Produc
   ein `PRODUCT_BUNDLE_IDENTIFIER` auf der Kommandozeile gälte dagegen für
   jedes Ziel, auch das Widget.
 
+**Zu TestFlight** (App-Eintrag `io.consens.app` in App Store Connect):
+
+```sh
+xcodebuild archive -project ios/Consens.xcodeproj -scheme Consens -configuration Release -destination 'generic/platform=iOS' -archivePath <Ordner>/Consens.xcarchive -allowProvisioningUpdates
+xcodebuild -exportArchive -archivePath <Ordner>/Consens.xcarchive -exportPath <Ordner>/upload -exportOptionsPlist <Datei> -allowProvisioningUpdates
+```
+
+- Die Optionsdatei nennt `method` `app-store-connect`, `destination` `upload`,
+  `teamID`, `signingStyle` `automatic`, `uploadSymbols` und
+  `manageAppVersionAndBuildNumber` (beide `true`). Damit vergibt Xcode die nächste
+  freie Build-Nummer; `CURRENT_PROJECT_VERSION` bleibt 1, und mit dieser Nummer
+  lehnt Apple den Upload ab. `destination` `export` legt dasselbe Paket nur lokal ab.
+- `testFlightInternalTestingOnly` weglassen: Ein so markierter Build lässt sich
+  externen Testern (öffentlicher Link) nicht geben.
+- Interne Tester sind Mitglieder des Teams in App Store Connect und brauchen
+  keine Prüfung. Externe brauchen für den ersten Build Apples Beta-Prüfung samt
+  Testkonto.
+
 Im Simulator signiert Xcode ohne Profil und gibt App und Widget die
 Entitlements als simulierte mit. Der Schlüsselbund prüft die Gruppe dort
 trotzdem (`WidgetStoreTests.swift`).
@@ -1287,6 +1305,5 @@ enthält. Welche Daten die App sammelt, gehört in App Store Connect.
 Offen, in dieser Reihenfolge:
 
 1. Mit Apple anmelden (Pflicht neben Google-Login), Universal Links
-   (`/.well-known/apple-app-site-association`, Fähigkeit `universal-links`),
-   TestFlight.
+   (`/.well-known/apple-app-site-association`, Fähigkeit `universal-links`).
 2. Der App-Store-Eintrag.
