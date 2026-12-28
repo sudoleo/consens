@@ -2189,6 +2189,10 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nach einer fertigen Antwort öffnet „Models“ den Picker normal — es gibt
       keine Entscheidung mehr, die ihn sperren könnte.
 - [ ] Bookmarks laden/aufklappen, Chat-Suche filtert.
+- [ ] Projektseite (Rechner verbunden, Ordner erlaubt): „Projekte“ › Projekt öffnet sie; das Feld führt in einen neuen Chat mit
+      „Was soll in … passieren?“. Zwei Aufgaben auf einmal verteilen lassen: Beide stehen als eigene Chats auf der Seite, eine Rückfrage
+      oben unter „Wartet auf dich“, und der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst. „Alle anhalten“
+      beendet alles, danach beginnt nichts von allein. Am Handy ebenso, samt Zurück über die Seitenleiste.
 - [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
       alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
       Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts

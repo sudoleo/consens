@@ -232,7 +232,7 @@ def test_the_list_looks_into_a_project_and_back(browser, phase4_server, name):
         assert seen(page) == ["Vier Tage Lissabon", "Nachtzug oder Flug"]
         expect(page.locator("#bookmarksContainer > .chat-list-heading:visible")).to_have_count(0)
         snap(page, f"ins-projekt-{name}")
-        head.locator(".chat-project-toggle").click()
+        head.locator(".chat-project-back").click()
         expect(head).to_have_count(0)
         assert seen(page) == everything
         head = look_into(page, "consens")
@@ -250,7 +250,7 @@ def test_a_new_chat_begins_where_the_list_looks(browser, phase4_server):
         expect(page.locator("body")).to_have_class(re.compile("project-armed"))
         assert page.evaluate("() => App.chatProjects.armed()") == TRIP
         # With the keys: the arrow of the head goes back, and its focus to the way in.
-        page.locator(".chat-project-toggle").focus()
+        page.locator(".chat-project-back").focus()
         page.keyboard.press("Enter")
         expect(page.locator("#sidebarProjects")).to_be_focused()
         page.locator("#newRunButton").click()
@@ -263,7 +263,8 @@ def test_a_new_chat_begins_where_the_list_looks(browser, phase4_server):
 def test_without_a_project_every_chat_is_one_line(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name, Scene("leer"))
     try:
-        expect(page.locator("#sidebarProjects")).to_be_hidden()
+        # The entry stays: it is the way to the first one.
+        expect(page.locator("#sidebarProjects")).to_be_visible()
         rows = page.evaluate(MEASURE)
         assert {row["box"]["height"] for row in rows} == {46 if name.startswith("handy") else 36}
         # Two of them were answered by a plan: then each says by whom.

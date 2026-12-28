@@ -230,7 +230,7 @@ def test_a_new_run_in_a_project_runs_above_and_counts(browser, phase4_server):
         }""")
         chat = page.locator('#bookmarksContainer .bookmark[data-id="new-receipts"]')
         expect(chat).to_be_visible()
-        page.locator(".chat-project-toggle").click()
+        page.locator(".chat-project-back").click()
         page.mouse.move(900, 500)
         expect(chat).to_have_attribute("data-inbox", "running")
         expect(chat.locator(".chat-place")).to_have_text("Steuer 2026")

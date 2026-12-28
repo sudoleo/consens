@@ -11424,11 +11424,11 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   farbig bei offenen, arbeitenden, wartenden und berührten Chats.
   Eine Zeile je Chat (`#bookmarksContainer.is-short`) genügt, wo das Projekt nichts sagt: im Konto ohne
   Projekt und beim Blick in eines. Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
-  **Blick in ein Projekt.** Der Eintrag „Projects“ (`#sidebarProjects`, nur wenn es eines gibt) öffnet ein
+  **Blick in ein Projekt.** Der Eintrag „Projects“ (`#sidebarProjects`, für alle Angemeldeten) öffnet ein
   `.bookmark-menu.is-project-picker` mit allen als `menuitemradio`, zuletzt benutzte zuerst, darunter „New
-  project“. Die Wahl (`look(id)`, `viewed()`) zeigt in der Liste nur die Chats des Projekts unter seiner Kopfzeile
-  `.chat-project` (`data-place`; eigene dazu `data-project-id`, Ordner die Klasse `connect-folder`): zurück und
-  Name (`.chat-project-toggle`), neuer Chat (`.chat-project-new`), „…“ (eigenes: New chat · Instructions ·
+  project“. Die Wahl (`look(id)`, `viewed()`) öffnet die Projektseite und zeigt in der Liste nur die Chats des Projekts unter seiner Kopfzeile
+  `.chat-project` (`data-place`; eigene dazu `data-project-id`, Ordner die Klasse `connect-folder`): zurück zu allen Chats
+  (`.chat-project-back`), Name, der zur Projektseite führt (`.chat-project-toggle`), neuer Chat (`.chat-project-new`), „…“ (eigenes: New chat · Instructions ·
   Rename · Delete project; Ordner: New chat · Hide project). Ein leeres eigenes Projekt zeigt die Zeile „New chat“
   (`.chat-project-empty`). Die Chats der übrigen bleiben als `.is-folded` in der Seite. Eine Suche geht
   immer durch alle Chats, und der Projektname gehört zum Suchtext jedes seiner Chats. Der Blick endet mit dem Laden der Seite.
@@ -11457,6 +11457,19 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   ([connect.md](connect.md#projekte-von-consens)): `placeOf`, `file`, `join`, `left`, `absent`.
   Tests: `tests/js/chat-about.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/js/chat-list.test.mjs`,
   `tests/e2e/test_sidebar_projects_frontend.py`, `tests/e2e/test_chat_projects.py`.
+- **Projektseite** (`static/js/project-page.js`, `App.projectPage`, nachgeladene Gruppe `tasks`, `/app/project#<Projekt>`,
+  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten; `App.watch.openProject(id)` öffnet sie, gerufen aus dem Menü
+  „Projects“, beim Anlegen und vom Namen in der Seitenleiste. Oben der Projektchat und ein Feld, das zu ihm führt
+  (`#projectPageAsk`), darunter die Chats nach Zustand: Waiting for you · Running · Up next · Done (heute) · Earlier (acht, dann „Show
+  all“). Die Zeilen sind die der Aufgaben-Seite (`static/js/task-rows.js`, `App.taskRows`), welche Chats dazugehören, sagt
+  `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`). „Stop
+  all“ hält das ganze Projekt an.
+  **Projektchat** ([Vertrag](connect.md#koordinierender-chat)): `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
+  `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
+  Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
+  Fähigkeit `coordinates` und ein Ordner gewählt sind; sonst wird es ein gewöhnlicher Chat des Projekts. `canLead(id)` nennt den Rechner,
+  ohne ihn bietet die Seite nichts an.
+  Tests: `tests/js/project-page.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/e2e/test_project_page_real.py`.
 - **Anweisungen eines Projekts.** `static/js/project-instructions.js` (`App.projectInstructions`):
   „Instructions“ im Menü des Projekts öffnet `#projectInstructionsDialog` (`App.modalDialog`, Oberfläche
   von `App.confirm`, am Handy ein Blatt; ein Feld fester Höhe, Cancel · Save). Die Liste kennt nur, ob es
@@ -15797,6 +15810,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`queued` und `short === "folder"`), weist `message_chat` den Absender darauf hin, den Ordner freizugeben,
   bevor er auf eine Antwort wartet. Auf der Seite zeichnen `agent-activity.js` (`chatLink`), `thread-history.js markWatchRun` und
   `connect-rounds.js` (`sent`), von wem etwas kam. Tests: `tests/connect/letters.test.mjs`, `tests/e2e/test_connect_letters_real.py`.
+- `coordinate.mjs` (`Coordination`) ist der Chat, der Aufgaben eines Projekts an eigene Chats gibt ([Vertrag](connect.md#koordinierender-chat)):
+  `start` beginnt einen, `model` wählt sein Modell (die eine Stelle dafür), `settle` schickt das Ergebnis über `letters.mjs report`
+  zurück, `stop` hält ein Projekt an, `follow` nimmt den begonnenen Chats, was dem Projektchat genommen wird. `chats_tool.mjs` hat dazu `start_chat`,
+  `toolbox.mjs` und `policy.mjs COORDINATING` sagen, welche Werkzeuge er hat. Der Server ordnet neue Chats ein (`connect.py _beside`,
+  `chat_projects.place_beside`). Tests: `tests/connect/coordinate.test.mjs`.
 - `listed.mjs` (unter welchem Namen macOS das Programm bei den Freigaben führt), `app_names.mjs` (wie die App ihre
   Dinge in der Sprache der Person nennt; für den Agenten in der Cloud `app/services/app_names.py`, in `read_settings`)
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
@@ -15967,7 +15985,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#weitermachen-sobald-es-wieder-geht)). So ein Chat hat in `connect-tasks.js`
   den Zustand `later`. `row` ist die Zeile „Nach einem Limit weiter“ in Einstellungen ›
   Verbindungen (`connect-approve.js` `rows`), `always` schaltet das um. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
-- `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
+- `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`) aus den Zeilen von `task-rows.js`, die auch die
+  Projektseite benutzt, `tasks-button.js` den Eintrag `#sidebarTasks`
   unter „Neuer Chat“. Er nennt zuerst offene Rückfragen, dann laufende und
   eingereihte Aufgaben. Bei einer Rückfrage hat der Punkt Vorrang vor dem Spinner.
   Am Handy setzt `mobile-header.js` ihn und darunter „Projects“ an den Anfang von `.sidebar-content`: Beide scrollen mit dem Verlauf.

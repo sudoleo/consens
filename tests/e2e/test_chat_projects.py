@@ -32,9 +32,9 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     _open_sidebar(page)
     shots = Path('test-results')
 
-    # No project yet: nothing in the sidebar speaks of one.
+    # No project yet: the entry offers the first one, and no row speaks of any.
     entry, chats = page.locator('#sidebarProjects'), page.locator('#bookmarksContainer')
-    expect(entry).to_be_hidden()
+    expect(entry).to_be_visible()
     expect(chats).to_contain_class('is-short')
 
     row = page.locator(f'.bookmark[data-id="{first["bookmark"]}"]')
@@ -78,7 +78,7 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     expect(row).to_be_visible()
     expect(other).to_be_hidden()
     page.locator('#appSidebar').screenshot(path=str(shots / 'projects-sidebar-look.png'))
-    project.locator('.chat-project-toggle').click()
+    project.locator('.chat-project-back').click()
     expect(project).to_have_count(0)
     expect(other).to_be_visible()
 
@@ -103,7 +103,7 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     page.locator('.bookmark-menu-item[data-action="delete"]').click()
     expect(project).to_have_count(0)
     expect(row).to_be_visible()
-    expect(entry).to_be_hidden()
+    expect(entry).to_be_visible()
     with page.expect_response(lambda r: '/projects/' in r.url and r.request.method == 'DELETE', timeout=15000) as deleted:
         pass
     assert deleted.value.ok, deleted.value.text()

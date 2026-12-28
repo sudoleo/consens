@@ -365,7 +365,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -373,6 +373,7 @@ Rechner → Server
   [einen Lauf öffnen](#einen-lauf-als-chat-öffnen) und [eine Aufgabe übernehmen](#eine-aufgabe-übernehmen) (3),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
+  `coordinates`: [Koordinierender Chat](#koordinierender-chat),
   `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
@@ -396,13 +397,15 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true, beside?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
-  `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite)
+  `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite;
+  `beside`: Er ordnet einen Chat neben dem ein, der ihn [begonnen hat](#koordinierender-chat))
   Immer die erste Nachricht: Kommt etwas davor, beendet das Programm die Leitung (`protocol`)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_closed {run}` bestätigt auf Wunsch den Abschluss der Helfer dieser Anfrage.
+- `beside {chat}`: Der Chat steht dort, wo er hingehört ([Koordinierender Chat](#koordinierender-chat))
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?, steps?, waiting?}`, `helper_end {id, text, cut,
   sources: [{url, title}], files?}` oder `helper_end {id, code}`
 - `req {id, method, path, query, type, length, gzip?}`, dann `chunk`/`end` für den Körper
@@ -514,6 +517,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
   Oberfläche; löscht Verlauf und Sitzungen, den Arbeitsordner nur, wenn er leer
   ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
+- `POST /chats/stop {chats}` → `{chats}`: hält ein Projekt an, höchstens 200 Kennungen
+  ([Koordinierender Chat](#koordinierender-chat)). Ohne Unterschrift, denn es beendet nur
 - `POST /chats/warm {chat_id?, model_id, reasoning_effort, project?, timezone, check?, suggest_next?}`
   → `{chat_id}`: Der Nutzer schreibt gerade ([Beim Schreiben öffnen](#beim-schreiben-öffnen))
 - `POST /agent` → SSE mit `accepted, started, delta, activity, reset, final,
@@ -978,6 +983,59 @@ anderen Chat. Eine so begonnene Antwort, die fertig ist, schickt keine [Mitteilu
 bei jedem Hin und Her; der Chat gilt als ungelesen. Fehler und Rückfragen melden sich.
 
 Tests: `tests/connect/letters.test.mjs`, im Browser `tests/e2e/test_connect_letters_real.py`.
+
+### Koordinierender Chat
+
+Für den Nutzer heißt er **Projektchat**: ein Chat des Projekts, der Aufgaben an eigene Chats gibt, ihnen schreibt und
+hört, was dabei herauskam (`connect/coordinate.mjs`). Er entsteht mit seiner ersten Nachricht: `POST /agent` mit
+`coordinates: true`, unterschrieben, mit einem Ordner als Projekt, ohne eigene Kopie und an ein Modell. Danach ist er es
+immer (`coordinates` im Chat und in `bookmark_meta`); eine spätere Nachricht macht keinen dazu. Er begann, weil der Nutzer
+es wollte: Kein Chat wird von selbst zum Projektchat, und nur er hat `start_chat`.
+
+| Werkzeug | |
+|---|---|
+| `start_chat` `{title, task, model?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
+| `message_chat`, `read_chat`, `list_chats` | wie in [jedem anderen Chat](#chats-schreiben-sich). Schreibt der Projektchat, kommt auch das Ergebnis dieser Antwort von selbst |
+
+**Ein begonnener Chat ist ein gewöhnlicher Chat des Nutzers.** Er steht in derselben Liste, hat dieselbe Warteschlange für den
+Ordner, dieselben Rückfragen, denselben Prüfer (`check` des Projektchats) und dieselben Projekt-Anweisungen (`guide`). Der
+Nutzer liest mit, schreibt dort, stoppt ihn. Er selbst beginnt keine weiteren.
+
+**Der Projektchat ändert im Ordner nichts.** Er liest das Projekt und arbeitet in seinem eigenen Ordner (`projectOf`, `placeOf`,
+`reads`), ohne Browser, laufende Projekte, Simulator oder Full Auto für die eigene Arbeit. Deshalb belegt er den Ordner nicht und kann antworten, während andere
+arbeiten. Chats im Ordner arbeiten nacheinander; mit `own_copy` beginnt ein Chat sofort in
+[eigener Kopie](#ein-chat-in-eigener-kopie), und was er ändert, übernimmt der Nutzer dort. Zwei Chats schreiben so nie in dieselbe Datei.
+
+**Nie mehr Rechte.** Ein begonnener Chat bekommt Stufe und Full Auto des Projektchats, nie mehr. Wird dem Projektchat etwas
+genommen, verlieren es auch seine Chats (`follow`), bis der Nutzer dort selbst geschrieben hat: Ab dann gehört der Chat ihm (`started_by.taken`)
+und behält, was er dort gab. Konto und Verbindung gelten wie bei [allem, was von selbst beginnt](#was-von-selbst-beginnt).
+
+**Was zurückkommt.** Ein Chat schuldet dem Projektchat eine Antwort (`owes`), sobald der ihm etwas gab. Ist sie vorbei, auch
+ihre Prüfung und eine bestellte Fortsetzung nach einem Limit, schickt das Programm einen Brief (`kind: "report"`): wie sie endete,
+was der Prüfer sagte und den Text, höchstens 8.000 Zeichen. Er geht den Weg jeder [Nachricht zwischen Chats](#chats-schreiben-sich) und weckt den
+Projektchat. Was der Nutzer selbst stoppte, weckt niemanden; es liegt für die nächste Antwort bereit (`rests`). Bricht eine
+Antwort ab, kommt das mit dem Grund, und später noch einmal, wenn der Nutzer sie weitergehen ließ. Auf der Seite nennt
+`agent_settings.from_chats` dazu `state` (`done`, `failed`, `stopped`): „„Versandkosten“ ist fertig“.
+
+**Nichts läuft endlos.** Von einer Nachricht des Nutzers bis zur nächsten beginnt der Projektchat höchstens 20 Chats und wird höchstens
+20-mal geweckt (`MOST_STARTED`, `MOST_WOKEN`, gezählt in `spree`). Danach wartet alles auf die nächste Nachricht. Bei leerem
+Limit bricht nichts anderes weg als sonst: Der Chat wartet wie jeder andere, und nachgeholt wird nur, was der Nutzer bestellt hat.
+Eine Mitteilung schickt erst das letzte Wort des Projektchats, nicht jeder Chat für sich (`worthTelling`).
+
+**Alle anhalten.** `POST /chats/stop` beendet zuerst die Projektchats unter den genannten, dann, was sie begonnen haben, auch
+Chats, die der Browser noch nicht kennt, nimmt bestellte Fortsetzungen zurück und lässt liegende Nachrichten ruhen. Danach beginnt nichts von selbst.
+
+**Einordnen.** In einem Ordner gehört der neue Chat von selbst zum Projekt. Liegt der Projektchat in einem eigenen
+[Projekt von consens](#projekte-von-consens), schickt das Programm `beside {chat, of}` und wiederholt es bei jeder neuen Leitung,
+bis der Server mit `beside {chat}` bestätigt (`started_by.placed`). Der Server legt den Chat neben den anderen
+(`chat_projects.place_beside`), außer der Nutzer hat ihn schon woanders eingeordnet. Titel und Inhalt sieht er dabei nicht.
+
+**Welches Modell eine Aufgabe bekommt,** entscheidet eine Stelle, unmittelbar bevor ihr Chat beginnt
+(`Coordination.model`). Der Wunsch bleibt am Chat (`started_by.wish`, leer ohne einen), damit eine spätere Verteilung auf mehrere Abos
+eine feste Wahl von einer freien unterscheiden kann. Heute gilt: der Wunsch, sonst das Modell des Projektchats.
+
+Tests: `tests/connect/coordinate.test.mjs`, im Browser `tests/e2e/test_project_page_real.py`. Die Seite dazu:
+[codebase-map.md](codebase-map.md), „Projektseite“.
 
 ### Modelle von consens als Helfer
 
@@ -2420,7 +2478,8 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
 - **Rückfragen eines Helfers** stehen in seinem eigenen Chat (`hold` dort, `…/hold` mit dessen
   Kennung und `request`). Sein Eintrag trägt `waiting: true` und einen zufälligen
   `question_key` pro offener Frage. Die Aufgabe in `/tasks` trägt `waiting: true` und
-  unter `questions` die Kennungen aller offenen Helferfragen. Die Seite zeigt
+  unter `questions` die Kennungen aller offenen Helferfragen, bei einer eigenen Rückfrage der KI
+  unter `asks` deren Anfang (300 Zeichen), damit die Listen sagen, worum es geht. Die Seite zeigt
   die Karte dort, wo man ihn liest: im Fenster des Helfers, bei mehreren Modellen
   unter der Antwort. Ein „immer“ gilt nur in diesem Chat, weder im Chat, dem er hilft, noch bei
   anderen Helfern. Während er wartet, gibt er seinen Platz ab.
@@ -5690,8 +5749,8 @@ Projekt. Einer, den es nirgends mehr gibt, zeigt nichts an.
 zu 100 Projekt-Chats über die neuesten 50 hinaus. Sieht die Liste in ein Projekt hinein und fehlt ihm ein Chat, blättert
 `connect-chats.js` in den Listen der Rechner nach ihm, je Chat einmal.
 
-**Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, in das ihn der Nutzer gelegt
-hat, sonst im [Projekt seines Ordners](#ordner-sind-projekte). Ein eigenes Projekt hat keinen
+**Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, in das ihn der Nutzer oder sein
+[Projektchat](#koordinierender-chat) gelegt hat, sonst im [Projekt seines Ordners](#ordner-sind-projekte). Ein eigenes Projekt hat keinen
 eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
 dem der neueste Abo-Chat des Projekts arbeitet (`connect-access.js along`); der Knopf am Feld zeigt ihn
 und ändert ihn wie immer. Mehr Zugriff als dieser Chat bekommt er dadurch nie.
