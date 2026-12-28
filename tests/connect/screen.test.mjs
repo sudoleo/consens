@@ -521,6 +521,34 @@ test("text stands still in front of a background that moves, also while the pers
   }
 });
 
+test("a rest forgets the slow motion before it, and scrolling does not interrupt a film", async (t) => {
+  const { screen, pass } = drawnPage(t);
+  await pass(40_000, 100);
+  await pass(5000, 0);
+  // Two hitches, as a busy computer has them.
+  const begun = await pass(6000, 20, (gone) => { if (gone === 1100 || gone === 1700) t.mock.timers.tick(70); });
+  assert.ok(begun.indexOf("film") >= 0 && begun.at(-1) === "film", begun.join(" "));
+  const film = await pass(6000, 20, (gone) => { if (gone > 1000 && gone < 3500) screen.scrolled = Date.now(); });
+  assert.deepEqual([...new Set(film)], ["film"]);
+});
+
+test("fast motion that begins while the person is at work becomes a film as well", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<div id=b style="position:fixed;left:0;top:50px;width:80px;height:80px;background:#345"></div>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.at(-1)?.s === 2);
+  await value("void setInterval(() => { b.style.left = performance.now() / 5 % 600 + 'px'; }, 20)");
+  const end = Date.now() + 15_000;
+  let film = 0;
+  // Many in a row: a single one of them would be a flash and no film.
+  while (film < 15 && Date.now() < end) {
+    one.last = Date.now();
+    await sleep(50);
+    film = watcher.pictures.length - 1 - watcher.pictures.findLastIndex(({ s }) => s);
+  }
+  assert.ok(film >= 15, `${film} of ${watcher.pictures.length}`);
+});
+
 test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {
   const screen = new Screen({ chat: "c1" });
   const pictures = [];

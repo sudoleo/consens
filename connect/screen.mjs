@@ -28,11 +28,11 @@ const FLYING = 2;
  * When the film counts for more than sharp pictures: while somebody scrolls, and once `changes` frames in a row came
  * within `gap` of each other, for as long as there are `least` in a second. The film has half the points, so each
  * change between the two shows on whatever stands still. That is why it takes more to begin one than to go on with it.
- * From `many` frames a second on it is worth a look, which ends after `listen` at the latest.
+ * From `many` frames a second on, of which a picture hides some, it is worth a look, which ends after `listen` at the latest.
  */
-const MOTION = { many: 20, listen: 1000, changes: 12, gap: 60, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 30_000 };
+const MOTION = { many: 10, listen: 1000, changes: 12, gap: 60, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 30_000 };
 /** From one look at the motion that found none until the next one, twice as long each time. */
-const AGAIN = { first: 2000, most: 16_000 };
+const AGAIN = { first: 2000, most: 8000 };
 /** So long after a sharp picture Chrome may still draw the page cut off: up to 33 ms were measured on Linux without a graphics card. */
 const RESTORED = 100;
 /** Between two pictures, while somebody does something and while nobody does. */
@@ -279,6 +279,7 @@ class Camera {
     this.look(MOTION.settled);
     const now = Date.now();
     const scrolls = now - this.screen.scrolled <= MOTION.scrolled;
+    if (scrolls && this.filming) this.filming = now;
     if (!scrolls) this.moves(now, enlarged || transition ? 0 : drawn, one.scaled || 0);
     if (!scrolls && !this.filming) {
       this.still(this.listening ? MOTION.quiet : 0);
@@ -300,6 +301,8 @@ class Camera {
    * page draws by itself (`drawn`, 0 for any other frame) until two of them are too far apart.
    */
   moves(now, drawn, scaled) {
+    // What moved before a rest says nothing about what moves after it.
+    if (now - (this.drew.at(-1) || 0) > 2000) Object.assign(this, { again: 0, patience: AGAIN.first });
     this.drew = [...this.drew.filter((at) => now - at < 1000), now];
     const last = this.own.at(-1) || 0;
     if (drawn) this.own = [...this.own.filter((at) => drawn - at < 1000), drawn];
@@ -343,7 +346,7 @@ class Camera {
   // Seeing a frame or finishing a capture unblocks a missed shot. Neither
   // should bring forward a sharp picture scheduled for the end of motion.
   resume() {
-    if (this.due && !this.timer) this.still(0);
+    if (this.due && !this.timer) this.still(this.listening ? MOTION.quiet : 0);
   }
 
   async take() {

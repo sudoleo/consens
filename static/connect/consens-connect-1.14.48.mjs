@@ -29869,8 +29869,8 @@ import crypto from "node:crypto";
 var [PICTURE2, WORDS5] = [1, 2];
 var MOST_HEARD = 1024 * 1024;
 var FLYING = 2;
-var MOTION = { many: 20, listen: 1e3, changes: 12, gap: 60, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 3e4 };
-var AGAIN7 = { first: 2e3, most: 16e3 };
+var MOTION = { many: 10, listen: 1e3, changes: 12, gap: 60, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 3e4 };
+var AGAIN7 = { first: 2e3, most: 8e3 };
 var RESTORED = 100;
 var PACE3 = { busy: 33, idle: 200, awake: 2e3 };
 var BUDGET = { most: 6e7, second: 7e5 };
@@ -30099,6 +30099,7 @@ var Camera = class {
     this.look(MOTION.settled);
     const now2 = Date.now();
     const scrolls = now2 - this.screen.scrolled <= MOTION.scrolled;
+    if (scrolls && this.filming) this.filming = now2;
     if (!scrolls) this.moves(now2, enlarged || transition ? 0 : drawn, one.scaled || 0);
     if (!scrolls && !this.filming) {
       this.still(this.listening ? MOTION.quiet : 0);
@@ -30118,6 +30119,7 @@ var Camera = class {
    * page draws by itself (`drawn`, 0 for any other frame) until two of them are too far apart.
    */
   moves(now2, drawn, scaled) {
+    if (now2 - (this.drew.at(-1) || 0) > 2e3) Object.assign(this, { again: 0, patience: AGAIN7.first });
     this.drew = [...this.drew.filter((at2) => now2 - at2 < 1e3), now2];
     const last = this.own.at(-1) || 0;
     if (drawn) this.own = [...this.own.filter((at2) => drawn - at2 < 1e3), drawn];
@@ -30163,7 +30165,7 @@ var Camera = class {
   // Seeing a frame or finishing a capture unblocks a missed shot. Neither
   // should bring forward a sharp picture scheduled for the end of motion.
   resume() {
-    if (this.due && !this.timer) this.still(0);
+    if (this.due && !this.timer) this.still(this.listening ? MOTION.quiet : 0);
   }
   async take() {
     const { one, screen } = this;

@@ -4208,10 +4208,10 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Der Film hat nur die halbe Auflösung. Jeder Wechsel zwischen beidem ist deshalb auch an Text zu sehen, der stillsteht,
   und mehrere hintereinander sind ein Flackern. Gezählt wird
   deshalb nur, was die Seite selbst zeichnet: Jede Aufnahme löst eigene Einzelbilder aus und verdeckt die der Seite, und
-  mitgezählt sähe eine langsame Hintergrundanimation wie schnelle Bewegung aus. Kommen 20 Einzelbilder in einer Sekunde
+  mitgezählt sähe eine langsame Hintergrundanimation wie schnelle Bewegung aus. Kommen 10 Einzelbilder in einer Sekunde
   zusammen, setzt die Kamera mit Aufnahmen kurz aus und zählt (`moves`, `MOTION`). Folgen 12 Bilder im Abstand von höchstens
   60 ms, beginnt der Film und läuft weiter, solange es 15 je Sekunde sind. Sonst endet das Zählen mit dem ersten größeren
-  Abstand, und bis zum nächsten Mal vergehen 2 bis 16 s (`AGAIN`).
+  Abstand, und bis zum nächsten Mal vergehen 2 bis 8 s (`AGAIN`), nach einer Pause der Seite von 2 s wieder von vorn.
   Aus demselben Grund senkt erst die zweite späte Bestätigung (`seen`) in Folge die Schärfe: Eine einzelne kommt von einem
   beschäftigten Rechner, nicht von einer langsamen Leitung.
   Beim Scrollen wartet die scharfe Aufnahme auf eine Pause von 120 ms. Jede weitere Bewegung
