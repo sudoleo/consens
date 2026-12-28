@@ -118,10 +118,10 @@ async function provider(id, paths, config, live, drivers) {
       if (!config) return [null, "doctor.claude_settings"];
       const found = claudePrograms({ hint: config.claude }).next().value;
       return found ? [null, "doctor.claude_found"] : [false, "state.absent.claude"];
-    } else {
+    } else if (id === "chatgpt") {
       status = new ChatGPTAccount(paths.chatgpt).status();
       if (status.state === "ready") return [null, "doctor.chatgpt_login"];
-    }
+    } else status = { state: "error", detail: "provider_error" };
     return [status.state === "limited" ? null : status.state === "ready", ...describe(id, status)];
   } catch {
     return [false, ...describe(id, { state: "error", detail: "provider_error" })];
@@ -152,7 +152,7 @@ export async function examine({ paths, service, base, drivers, request = globalT
   }
   const config = settings(paths, found);
   if (!drivers && PROVIDERS.some(id => live?.providers?.[id])) found.push([null, "doctor.service_state"]);
-  for (const id of drivers ? Object.keys(drivers) : PROVIDERS) found.push(await provider(id, paths, config, live, drivers));
+  for (const id of drivers ? Object.keys(drivers) : plansOf(live)) found.push(await provider(id, paths, config, live, drivers));
   const shielded = await sandbox();
   found.push([shielded, shielded ? "doctor.sandbox" : "doctor.no_sandbox"]);
   if (!shielded && process.platform === "linux") found.push([null, "doctor.sandbox_linux"]);
@@ -166,10 +166,14 @@ export async function examine({ paths, service, base, drivers, request = globalT
   return found;
 }
 
+/** The plans to speak of. One that `waits` (catalog.mjs) is not mentioned to anybody consens has not opened it for. */
+export const plansOf = (live) => PROVIDERS.filter((id) => !CATALOG[id].waits || Boolean(live?.allowed?.includes(id)));
+
 /** The message for one plan's state, for `status` and `doctor` alike. */
 export function describe(id, { state, detail, account }) {
   const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
   if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];
+  if (id === "gemini" && detail === "update_required") return [`state.${detail}.${id}`, values];
   if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];
   return [`state.${state}`, values];
 }

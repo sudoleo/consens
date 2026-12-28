@@ -68,6 +68,7 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const FAKE_MODELS = {
   claude: [{ id: "opus", label: "Claude Opus", efforts: ["low", "high"], default: true }, { id: "sonnet", label: "Claude Sonnet", efforts: ["low"], default: false }],
   chatgpt: [{ id: "gpt-test", label: "GPT Test", efforts: ["low", "medium"], default: true }],
+  gemini: [{ id: "gemini-test", label: "Gemini Test", efforts: ["low", "high"], default: true }],
 };
 
 /** What the reviewer says to a question with "verdict" in it. */

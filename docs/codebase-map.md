@@ -14651,7 +14651,7 @@ Die Chats liegen auf dem Computer des Nutzers. Der Server kennt Konto, Rechner u
 Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 
 - Schalter (`connect_access.py`): `CONNECT_ACCESS`, `CONNECT_CLAUDE`,
-  `CONNECT_CHATGPT` = `off | admin | testers | all`, leer = `admin`, der engere zählt.
+  `CONNECT_CHATGPT`, `CONNECT_GEMINI` = `off | admin | testers | all`, leer = `admin`, der engere zählt.
   `testers`: Admins und Konten mit `users/{uid}.connect_tester`
   (`security.is_connect_tester`, dieselben Konto-Flags wie Stufe und Rolle).
   Gefragt in jeder Route und alle 5 s je offener Leitung (Rolle und Testgruppe aus dem
@@ -15825,10 +15825,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `behind.mjs`: Wartet eine Nachricht, macht der laufende Befehl von Claude der Antwort Platz und läuft dahinter
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)). Weitere Aufrufe derselben Modellnachricht lehnt das
   `PreToolUse`-Hook so lange ab (`refused`). ChatGPT bekommt jede Nachricht sofort (`chatgpt.mjs note`).
-- `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
+- `providers/`: `claude.mjs`, `chatgpt.mjs` und `gemini.mjs` treiben die Programme der Anbieter
+  (Gemini über `agy acp`, mit seinen Grenzen: [`connect.md`](connect.md#gemini)),
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos. `catalog.mjs`
   ist die eine Liste der Anbieter: Name, Marke, kleine Modelle und worin sich ihre Programme für den Rest
-  unterscheiden (`keepsStart`, `opensByCommand`, `placesCommands`, `takesMemory`). `planModel` liest `plan:<Anbieter>:<Modell>`;
+  unterscheiden (`keepsStart`, `opensByCommand`, `placesCommands`, `takesMemory`, `bare`, `waits`). `planModel` liest `plan:<Anbieter>:<Modell>`;
   eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,
   sondern in `policy.mjs`: Ohne gemessene Sandbox fragt bei jedem Anbieter jeder Befehl, außer der Chat darf
   den ganzen Computer.
@@ -18290,7 +18291,7 @@ alte Gemini-ADC-JSON ist entfernt.
   `FIRESTORE_EMULATOR_HOST` sowie die in `app/core/e2e_profile.py` fest
   allowgelisteten Demo-Projekt-ID. Das Profil ist in Produktion verboten und
   in der normalen `.env` deaktiviert.
-- Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
+- Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT`, `CONNECT_GEMINI` (§4 „Eigene
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
   `CONNECT_CLOUD`: Cloud-Rechner in diesen Chats, leer = nur Admins.
   `CONNECT_CHECK_OFF`: was nicht von selbst prüft, leer = alles offen.

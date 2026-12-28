@@ -22,10 +22,13 @@ async function boot(access) {
 describe('the plans', () => {
   it('say all of themselves, each with a family and a maker of its own', async () => {
     const plans = Object.entries((await boot({})).PROVIDERS);
-    for (const [id, plan] of plans) {
-      expect(Object.keys(plan)).toEqual(Object.keys(plans[0][1]));
+    for (const [id, { program, setup, signIn, silent, ...plan }] of plans) {
+      expect(Object.keys(plan)).toEqual(Object.keys(plans.find(([, one]) => !one.program)[1]));
       expect(plan.id).toBe(id);
       expect(Object.values(plan).every(Boolean)).toBe(true);
+      // Whoever has to install something hears where, and where to sign in.
+      expect([setup, signIn].map(Boolean)).toEqual([Boolean(program), Boolean(program)]);
+      expect([undefined, true]).toContain(silent);
     }
     for (const field of ['name', 'family', 'maker']) expect(new Set(plans.map(([, plan]) => plan[field])).size).toBe(plans.length);
   });
@@ -36,7 +39,7 @@ describe('the plans', () => {
       expect([connect.planOf(`plan:${id}:some-model[1m]`), connect.planOf(`plan:${id}:some-model#dev_1`), connect.planOfFamily(family)]).toEqual([id, id, id]);
     }
     for (const other of [undefined, null, '', 'plan:claude', 'plan:claude:', 'plan:unknown:model', 'plan:constructor:model', 'claude']) expect(connect.planOf(other)).toBe('');
-    for (const other of [undefined, null, '', 'gemini', 'claude']) expect(connect.planOfFamily(other)).toBe('');
+    for (const other of [undefined, null, '', 'qwen', 'claude']) expect(connect.planOfFamily(other)).toBe('');
   });
 
   it('read each other’s answers, whether the other one is open or not', async () => {
@@ -45,6 +48,19 @@ describe('the plans', () => {
     ctx.window.close();
     const one = await boot({ claude: true, chatgpt: false });
     expect([one.otherPlan('claude'), one.otherPlan('chatgpt')]).toEqual(['chatgpt', 'claude']);
+    ctx.window.close();
+    // A third one changes nothing for the first two and is read by the first that is open.
+    const three = await boot({ claude: true, chatgpt: true, gemini: true });
+    expect(['claude', 'chatgpt', 'gemini'].map(three.otherPlan)).toEqual(['chatgpt', 'claude', 'claude']);
+  });
+
+  it('with a program of the user’s own say what is missing on which computer', async () => {
+    const connect = await boot({ gemini: true });
+    const words = provider => connect.blocked({ name: 'Mac', online: true, providers: { gemini: { state: 'absent', detail: '', usage: [], ...provider } } }, 'gemini');
+    expect(words({})).toEqual({ kind: 'missing', words: 'Antigravity CLI isn’t installed on Mac.' });
+    expect(words({ state: 'error', detail: 'update_required' })).toEqual({ kind: 'outdated', words: 'Antigravity CLI on Mac is out of date.' });
+    expect(words({ state: 'signed_out' })).toEqual({ kind: 'signed_out', words: 'Gemini is signed out on Mac.' });
+    expect(words({ state: 'ready' })).toBe(null);
   });
 
   it('are listed in one place', () => {

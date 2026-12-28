@@ -196,6 +196,7 @@ class UserSettings(_Strict):
     plan_checker_depth: Optional[Literal["answer", "work", "along"]] = None
     plan_checker_claude: Optional[str] = Field(default=None, pattern=r"^[\w.:-]{1,80}$")
     plan_checker_chatgpt: Optional[str] = Field(default=None, pattern=r"^[\w.:-]{1,80}$")
+    plan_checker_gemini: Optional[str] = Field(default=None, pattern=r"^[\w.:-]{1,80}$")
 
     @field_validator("system_prompt")
     @classmethod

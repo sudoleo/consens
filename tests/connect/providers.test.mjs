@@ -18,30 +18,13 @@ import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readCla
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { accountKey, maskAccount } from "../../connect/text.mjs";
-import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { collect, computer, newChat, program, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const SECRETS = {
   ANTHROPIC_API_KEY: "sk-ant-x", ANTHROPIC_BASE_URL: "https://evil.example", CLAUDE_CODE_OAUTH_TOKEN: "x", CLAUDE_CONFIG_DIR: "/x",
   CLAUDE_CODE_USE_BEDROCK: "1", OPENAI_API_KEY: "x", CODEX_HOME: "/x", GITHUB_TOKEN: "x", AWS_SECRET_ACCESS_KEY: "x", NODE_OPTIONS: "--require /x", SSH_AUTH_SOCK: "/x",
 };
-
-/** A copy of the fake with a folder of its own, where it notes what it was started with. */
-function program(t, name, behaviour = {}) {
-  const dir = tempDir(t);
-  const bin = path.join(dir, "bin");
-  fs.mkdirSync(bin);
-  const script = path.join(bin, `${name}.mjs`);
-  fs.copyFileSync(`tests/connect/fake_${name}.mjs`, script);
-  const command = path.join(bin, name);
-  fs.writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
-  const set = (value) => fs.writeFileSync(path.join(bin, "fake.json"), JSON.stringify(value));
-  set(behaviour);
-  const workspace = path.join(dir, "work");
-  fs.mkdirSync(workspace);
-  const read = (file) => fs.readFileSync(path.join(bin, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  return { dir, bin, command, workspace, tmp: path.join(dir, "tmp"), set, seen: () => read("seen.jsonl"), said: () => read("said.jsonl") };
-}
 
 function claude(t, fake, more = {}) {
   // Process cleanup identifies a session by its private temporary directory, even in a shared workspace.
@@ -56,11 +39,6 @@ function chatgpt(t, fake, more = {}) {
   t.after(() => session.close());
   return session;
 }
-
-const collect = () => {
-  const events = [];
-  return Object.assign((event) => events.push(event), { events, text: () => events.filter((event) => event.k === "text").map((event) => event.text).join("") });
-};
 
 test("no key, token or setting of the user's shell reaches a provider program", posix, async (t) => {
   const env = childEnv({ ...SECRETS, PATH: "/bin", HOME: "/h", LC_CTYPE: "x" });

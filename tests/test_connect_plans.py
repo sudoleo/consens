@@ -15,7 +15,7 @@ FAMILIES = {name: plan.family for name, plan in connect_access.PLANS.items()}
 def test_every_plan_belongs_to_a_known_family():
     assert set(FAMILIES.values()) <= set(cfg.PROVIDERS) and len(set(FAMILIES.values())) == len(FAMILIES)
     assert len({plan.switch for plan in connect_access.PLANS.values()}) == len(FAMILIES)
-    assert share_snapshots.PLANS == {"claude": "Anthropic", "chatgpt": "OpenAI"}
+    assert share_snapshots.PLANS == {"claude": "Anthropic", "chatgpt": "OpenAI", "gemini": "Gemini"}
 
 
 @pytest.mark.parametrize("file, listed, plan, family", [

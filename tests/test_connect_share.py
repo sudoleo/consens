@@ -102,7 +102,7 @@ def test_a_shared_consens_answer_does_not_carry_that_note(share_app):  # noqa: F
     {"sources": SOURCES * (connect_share.MAX_SOURCES + 1)},
     {"sources": [{**SOURCES[0], "folder": "Steuer"}]},
     {"sources": [{"url": "https://example.com/" + "a" * 2000}]},
-    {"plan": "gemini"}, {"label": "x" * 121}, {"pictures": 100}, {"pictures": -1}, {"pictures": True},
+    {"plan": "another"}, {"label": "x" * 121}, {"pictures": 100}, {"pictures": -1}, {"pictures": True},
     # Nothing that says where the chat lives has a field to arrive in.
     {"chat_id": "a" * 32}, {"folder": "Steuer"}, {"device": "Wohnzimmer-Mac"}, {"agent_activity": []}, {"model_responses": {}},
     {"differences_data": {}}, {"is_public_indexed": True},

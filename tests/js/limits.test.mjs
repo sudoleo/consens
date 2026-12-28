@@ -130,6 +130,12 @@ describe('the sources', () => {
     expect(limits.ring('chatgpt', 'c').pot).not.toBe(limits.ring('chatgpt', 'b').pot);
   });
 
+  it('says of a plan that keeps it to itself that nobody knows what is left', async () => {
+    const { limits } = await boot([computer('a', 'MacBook', { gemini: plan({ usage: [], usage_at: '' }) })], { plans: { gemini: true } });
+    expect(limits.ring('gemini', 'a')).toEqual({ share: null, state: 'old', label: 'Gemini doesn’t say how much of your plan is left.' });
+    expect(limits.plans().sources.map(({ name, rows }) => [name, rows])).toEqual([['Gemini', []]]);
+  });
+
   it('never infers identity from the same mask or an invalid or missing tag', async () => {
     const { limits } = await boot([subscription, 'b'.repeat(24), '', '', 'invalid', 'invalid'].map((tag, i) =>
       computer(String(i), 'Computer ' + i, { claude: plan({ subscription: tag }) })));

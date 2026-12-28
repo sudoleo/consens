@@ -15,13 +15,23 @@
   // How the plans are named and signed in to, in the order they are shown.
   // `family` is their place in the model registry (marks), `maker` how a
   // computer names who made them; names of products are not translated.
+  // `program`: what the user installs and signs in to themselves, with the
+  // pages that say how. `silent`: it does not say how much of the plan is left.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", maker: "Anthropic", usage: "https://claude.ai/settings/usage",
-      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan" }),
+      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan",
+      invite: "Use your Claude plan in consens", idle: "Nothing is running. What Claude does on your computer shows up here.",
+      program: "Claude Code", setup: "https://code.claude.com/docs/en/setup", signIn: "https://code.claude.com/docs/en/authentication" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", maker: "OpenAI", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
-      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan" }),
+      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan",
+      invite: "Use your ChatGPT plan in consens", idle: "Nothing is running. What ChatGPT does on your computer shows up here." }),
+    gemini: Object.freeze({ id: "gemini", name: "Gemini", family: "gemini", maker: "Google", usage: "https://antigravity.google/docs/plans",
+      title: "Gemini, through your plan", using: "Using Gemini plan", short: "Gemini plan", where: "Gemini plan on {computer}", plan: "Your Gemini plan", connect: "Connect Gemini", turn: "Switch to Gemini", join: "Connect a Gemini plan",
+      invite: "Use your Gemini plan in consens", idle: "Nothing is running. What Gemini does on your computer shows up here.",
+      program: "Antigravity CLI", // i18n-ignore
+      setup: "https://antigravity.google/docs/install", signIn: "https://antigravity.google/docs/cli/using", silent: true }),
   });
   const ORDER = Object.keys(PROVIDERS);
   // Nothing after the "#": the computer is not known yet (entry, while loading).
@@ -415,13 +425,12 @@
     if (provider.state === "installing" || provider.state === "signing_in") {
       return { kind: "signing_in", words: t("{provider} is being set up on {computer}.", { provider: name, computer: device.name }) };
     }
-    // Only Claude Code is the user's own program to install and to update; the
-    // ChatGPT one comes with the sign-in.
-    if (plan === "claude" && provider.state === "absent") {
-      return { kind: "missing", words: t("Claude Code isn’t installed on {computer}.", { computer: device.name }) };
+    const { program } = PROVIDERS[plan];
+    if (program && provider.state === "absent") {
+      return { kind: "missing", words: t("{program} isn’t installed on {computer}.", { program, computer: device.name }) };
     }
-    if (plan === "claude" && provider.detail === "update_required") {
-      return { kind: "outdated", words: t("Claude Code on {computer} is out of date.", { computer: device.name }) };
+    if (program && provider.detail === "update_required") {
+      return { kind: "outdated", words: t("{program} on {computer} is out of date.", { program, computer: device.name }) };
     }
     if (provider.detail === "not_eligible") return { kind: "not_eligible", words: t("This {provider} plan can’t be used here.", { provider: name }) };
     return { kind: "signed_out", words: t("{provider} is signed out on {computer}.", { provider: name, computer: device.name }) };
@@ -512,7 +521,7 @@
   }
 
   function connectLabel() {
-    return state.allowed.length > 1 ? "Connect Claude or ChatGPT" : state.allowed[0] === "claude" ? "Connect Claude" : "Connect ChatGPT";
+    return state.allowed.length > 1 ? "Connect Claude or ChatGPT" : (PROVIDERS[state.allowed[0]] || PROVIDERS.chatgpt).connect;
   }
 
   // --- What is left ---------------------------------------------------------

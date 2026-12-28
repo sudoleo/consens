@@ -306,7 +306,7 @@
       if (about) head.append(element("span", "", about));
       const gauges = element("div", "usage-gauges");
       gauges.append(...source.rows.map(gauge));
-      if (!source.rows.length) gauges.append(element("p", "usage-quiet", t(source.limited ? "Usage limit reached" : "No details yet")));
+      if (!source.rows.length) gauges.append(element("p", "usage-quiet", source.limited ? t("Usage limit reached") : App.connect.PROVIDERS[source.plan]?.silent ? t("{provider} doesn’t say how much of your plan is left.", { provider: source.name }) : t("No details yet")));
       group.append(head, gauges);
       return group;
     }));

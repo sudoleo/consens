@@ -27,6 +27,7 @@ class Plan(NamedTuple):
 PLANS = {
     "claude": Plan("CONNECT_CLAUDE", "anthropic"),
     "chatgpt": Plan("CONNECT_CHATGPT", "openai"),
+    "gemini": Plan("CONNECT_GEMINI", "gemini"),
 }
 PROVIDERS = tuple(PLANS)
 # One of them as a group of a regular expression.

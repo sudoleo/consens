@@ -497,3 +497,26 @@ export function png(width, height, fill = () => 128) {
   for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) rows[y * (width + 1) + x + 1] = fill(x, y);
   return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows, { level: 1 })), chunk("IEND", Buffer.alloc(0))]);
 }
+
+/** A copy of the fake with a folder of its own, where it notes what it was started with. */
+export function program(t, name, behaviour = {}) {
+  const dir = tempDir(t);
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  const script = path.join(bin, `${name}.mjs`);
+  fs.copyFileSync(`tests/connect/fake_${name}.mjs`, script);
+  const command = path.join(bin, name);
+  fs.writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+  const set = (value) => fs.writeFileSync(path.join(bin, "fake.json"), JSON.stringify(value));
+  set(behaviour);
+  const workspace = path.join(dir, "work");
+  fs.mkdirSync(workspace);
+  const read = (file) => fs.readFileSync(path.join(bin, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  return { dir, bin, command, workspace, tmp: path.join(dir, "tmp"), set, seen: () => read("seen.jsonl"), said: () => read("said.jsonl") };
+}
+
+/** Takes the events of an answer. */
+export const collect = () => {
+  const events = [];
+  return Object.assign((event) => events.push(event), { events, text: () => events.filter((event) => event.k === "text").map((event) => event.text).join("") });
+};

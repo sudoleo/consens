@@ -49,8 +49,7 @@
   function draw(plans) {
     const marks = node("span", "start-plans-marks", ...plans.map(plan => App.createModelMark(PROVIDERS[plan].family)));
     marks.setAttribute("aria-hidden", "true");
-    const title = node("p", "start-plans-title", plans.length > 1 ? "Use your Claude and ChatGPT plans in consens"
-      : plans[0] === "claude" ? "Use your Claude plan in consens" : "Use your ChatGPT plan in consens");
+    const title = node("p", "start-plans-title", plans.length > 1 ? "Use your Claude and ChatGPT plans in consens" : PROVIDERS[plans[0]].invite);
     title.id = "planHintTitle";
     const label = connect.connectLabel();
     const way = button("connect-btn is-small is-light start-plans-connect", label, () => open(way),

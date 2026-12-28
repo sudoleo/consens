@@ -71,6 +71,48 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
   return said.action === "continue" ? yes() : no(refusal(said));
 }
 
+/**
+ * What `agy acp` asks before a step, as the protocol's own answer: which of the
+ * offered options, or null where none fits. It never takes one that would hold
+ * for more than this step. `own`: a tool of this program, which checks for itself.
+ */
+export async function geminiPermission({ kind, input, title, files, own, options }, { folder, access, commands, there, hold, withdrawn, tell }) {
+  const option = (wanted) => (Array.isArray(options) ? options : []).find((one) => one?.kind === wanted && typeof one.optionId === "string")?.optionId;
+  const answer = (yes) => {
+    const allowed = yes && there() && option("allow_once"), optionId = allowed || option("reject_once");
+    return optionId ? { yes: Boolean(allowed), optionId } : null;
+  };
+  if (access === "read") return answer(false);
+  if (access === "all" || own) return answer(true);
+  if (["edit", "delete", "move"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
+  let request = null;
+  // Shown is what will run, so without the words of the command there is nothing to say yes to.
+  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), folder: "" };
+  if (kind === "fetch") request = pageHost(input.Url || input.url);
+  if (!request) return answer(false);
+  const said = await hold(request, withdrawn);
+  if (said.action !== "continue" && said.text) tell(refusal(said));
+  return answer(said.action === "continue");
+}
+
+/** A question of `agy`'s with fixed answers, which comes as a form. A form that wants anything else is none for here. */
+export async function geminiQuestion({ message, requestedSchema: form }, { hold, withdrawn, tell }) {
+  const content = {};
+  for (const [name, field] of Object.entries(form?.properties || {}).slice(0, 4)) {
+    const multiple = field?.type === "array", offered = multiple ? field.items : field;
+    const choices = (offered?.oneOf || offered?.anyOf || (offered?.enum || []).map((value) => ({ const: value }))).filter((one) => typeof one?.const === "string").slice(0, 10);
+    if (!choices.length) return { action: "decline" };
+    const said = await hold({ question: String(field.description || field.title || message || ""), options: choices.map((one) => ({ label: String(one.title || one.const), description: String(one.description || "") })), multiple }, withdrawn);
+    if (said.action !== "choose") {
+      if (said.text) tell(`The person's answer: ${said.text}`);
+      return { action: "decline" };
+    }
+    const picked = said.picked.map((index) => choices[index].const);
+    content[name] = multiple ? picked : picked[0];
+  }
+  return Object.keys(content).length ? { action: "accept", content } : { action: "decline" };
+}
+
 /** The tool Codex gets for a question of its own; its built-in one is not finished. */
 export const ASK_USER = {
   name: "ask_user",

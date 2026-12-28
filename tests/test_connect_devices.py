@@ -65,6 +65,7 @@ BOTH = ("claude", "chatgpt")
     ("tester", "testers", "testers", (), (), ()),
 ])
 def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch, main, claude, chatgpt, admin, tester, user):
+    monkeypatch.setenv("CONNECT_GEMINI", "off")
     for name, value in (("CONNECT_ACCESS", main), ("CONNECT_CLAUDE", claude), ("CONNECT_CHATGPT", chatgpt)):
         monkeypatch.delenv(name, raising=False) if value is None else monkeypatch.setenv(name, value)
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
@@ -76,6 +77,17 @@ def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch
     assert connect_access.open_providers("") == ()
     # Public pages speak of a plan only where nobody at all is left out.
     assert connect_access.open_to_everyone("chatgpt") is ("chatgpt" in user)
+
+
+def test_a_plan_without_a_switch_is_open_to_the_operator_alone(monkeypatch):
+    for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
+        monkeypatch.setenv(name, "all")
+    monkeypatch.delenv("CONNECT_GEMINI", raising=False)
+    monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
+    assert connect_access.open_providers("admin") == ("claude", "chatgpt", "gemini")
+    assert connect_access.open_providers(UID) == BOTH
+    # No public page has a sentence about it.
+    assert not connect_access.open_to_everyone("gemini") and connect_access.public_plans() == "both"
 
 
 @pytest.mark.parametrize("tier", ["free", "plus", "pro"])
@@ -103,9 +115,9 @@ def test_an_unreadable_role_is_no_refusal_and_no_access(monkeypatch):
     monkeypatch.setattr(connect_access, "is_user_admin", unavailable)
     with pytest.raises(security.TierStatusUnavailable):
         connect_access.open_providers(UID)
-    for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
+    for name in ("CONNECT_ACCESS", *(plan.switch for plan in connect_access.PLANS.values())):
         monkeypatch.setenv(name, "all")
-    assert connect_access.open_providers(UID) == ("claude", "chatgpt")
+    assert connect_access.open_providers(UID) == connect_access.PROVIDERS
 
 
 # --- pairing ------------------------------------------------------------------
@@ -343,7 +355,7 @@ def test_what_a_computer_says_is_cut_to_its_form():
                    "usage": [{"window": "five_hour", "used": 7, "resets_at": "2026-12-22T18:00:00+01:00"},
                              {"window": "seven_day", "used": float("nan")}, {"window": "year", "used": 0}], "usage_at": "2026-12-22T10:00:00.123Z", "secret": "x"},
         "chatgpt": {"state": ["ready"], "detail": "limit_reached", "account": "s…e@e…e.com", "usage": 3, "usage_at": "soon"},
-        "gemini": {"state": "ready"}})
+        "another": {"state": "ready"}})
     claude, chatgpt = said["claude"], said["chatgpt"]
     assert set(said) == {"claude", "chatgpt"} and "secret" not in claude
     assert claude["detail"] == "" and claude["account"] == "" and claude["plan"] == "max"

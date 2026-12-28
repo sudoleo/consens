@@ -9,7 +9,7 @@ import { isMainThread } from "node:worker_threads";
 import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
-import { describe, examine } from "./doctor.mjs";
+import { describe, examine, plansOf } from "./doctor.mjs";
 import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
@@ -254,7 +254,7 @@ class Cli {
     if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
     if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
     if (live.stopping) this.say("status.stopping");
-    for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe(id, state));
+    for (const id of plansOf(live)) if (live.providers[id] && (!live.allowed.length || live.allowed.includes(id))) this.say(...describe(id, live.providers[id]));
     return 0;
   }
 
@@ -300,7 +300,9 @@ class Cli {
   }
 
   async commands([value, only]) {
-    const ids = only ? [only] : PROVIDERS;
+    const named = plansOf(await tell(this.paths, "status"));
+    // A no holds for a plan that opens later as well.
+    const ids = only ? [only] : value === "off" ? PROVIDERS : named;
     if ((value && !["on", "off"].includes(value)) || ids.some((id) => !PROVIDERS.includes(id))) {
       this.say("commands.usage", { plans: PROVIDERS.join("|") });
       return 2;
@@ -323,7 +325,7 @@ class Cli {
       }
     }
     const own = readJson(this.paths.settings, {})?.commands || {};
-    for (const id of PROVIDERS) {
+    for (const id of new Set([...named, ...(only ? [only] : [])])) {
       this.say({ contained: "commands.on", asks: "commands.asks" }[commandMode({ provider: id, sandbox, allowed: own[id] })] || "commands.off", { name: CATALOG[id].name });
     }
     if (value) this.say("commands.next");

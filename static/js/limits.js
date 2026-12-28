@@ -135,14 +135,14 @@
   // What the ring shows while a plan answers the next message: its window
   // that ends first. `share` is null as long as nobody knows.
   function ring(plan, device, now = Date.now()) {
-    const provider = App.connect.PROVIDERS[plan].name;
+    const { name: provider, silent } = App.connect.PROVIDERS[plan];
     const selected = device && App.connect.devices().find(item => item.id === device);
     const key = selected && keyOf(selected, plan);
     const found = key && measurements(plan).get(key)?.device;
     const at = found ? stateTime(found, plan) : 0;
     const old = !found?.online || !at || now - at > OLD_MS;
     const row = (found ? rowsOf(found, plan, at, old, now) : []).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
-    if (!row) return { share: null, state: "old", label: t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
+    if (!row) return { share: null, state: "old", label: silent ? t("{provider} doesn’t say how much of your plan is left.", { provider }) : t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
     const vars = { provider, share: row.left };
     const until = Date.parse(App.connect.usage(found, plan).find(item => item.window === row.id).resetsAt);
     return { share: row.share, state: row.state, pot: `${plan}:${key}:${row.id}`, until, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)

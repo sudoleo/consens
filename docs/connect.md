@@ -1,18 +1,18 @@
 # Eigene Abos in consens (`connect`)
 
 Wer Claude oder ChatGPT schon bezahlt, schreibt in consens mit diesen Modellen
-über das eigene Abo. Diese Chats leben auf dem Computer des Nutzers; consens.io
+über das eigene Abo. [Gemini](#gemini) ist der dritte Anbieter und noch nicht für andere offen. Diese Chats leben auf dem Computer des Nutzers; consens.io
 ist Oberfläche und Leitung. Diese Datei ist der Vertrag zwischen den drei Teilen.
 Weicht der Code ab, gilt der Code, und diese Datei wird im selben Commit
 korrigiert.
 
 ## Die Grenze, die alles bestimmt
 
-Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
+Nichts hier darf ein Konto des Nutzers bei Anthropic, OpenAI oder Google gefährden.
 
 - **Die Arbeit läuft auf dem Rechner des Nutzers**, in den offiziellen,
   unveränderten Programmen (`claude` von Anthropic, `codex app-server` von
-  OpenAI). consens.io ruft mit dem Abo eines Nutzers nie selbst ein Modell auf.
+  OpenAI, `agy acp` von Google). consens.io ruft mit dem Abo eines Nutzers nie selbst ein Modell auf.
   Auch nicht über einen Umweg, bei dem der Rechner nur das Token anhängt.
 - **Der Rechner führt die Chats.** Verlauf, Titel, laufende Antworten und Dateien
   liegen dort. Der Server reicht Anfragen des angemeldeten Besitzers durch,
@@ -28,7 +28,7 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
   unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
   bietet consens keine Anmeldung an**: Der Nutzer meldet sich selbst in Claude Code
-  an, consens stößt das weder an noch nimmt es einen Code entgegen.
+  an, consens stößt das weder an noch nimmt es einen Code entgegen. Für Gemini gilt dasselbe mit `agy login`.
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
   keine privaten Endpunkte, kein Kontowechsel bei leerem Limit, kein Teilen
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
@@ -55,11 +55,14 @@ der Desktop-App als Einstellung im Voraus),
 [ChatGPT plan usage for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source),
 [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
 [UI/UX guidelines](https://developers.openai.com/siwc/ui-ux-guidelines).
+Zu Gemini (gelesen am 2026-12-28): [Antigravity, Additional Terms](https://antigravity.google/terms),
+[FAQ](https://antigravity.google/docs/faq), [Plans](https://antigravity.google/docs/plans).
 
 | | Eigener Computer | Cloud-Rechner von consens |
 |---|---|---|
 | ChatGPT | Open-Source-Weg | braucht OpenAIs Freigabe, deshalb nur Betreiber |
 | Claude | eigenes Claude Code des Nutzers | nur Betreiber |
+| Gemini | eigenes `agy` des Nutzers | nein |
 
 Beide Abos werden zusammen für alle geöffnet. Ohne Eintrag steht jeder Schalter auf
 `admin`. **Jeder Anbieter behält seinen eigenen Schalter** und lässt sich einzeln
@@ -67,7 +70,8 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 ([„Betrieb“](#betrieb)):
 
 - `CONNECT_ACCESS` = `off` | `admin` | `testers` | `all` (Standard `admin`), Hauptschalter
-- `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = dieselben Werte (Standard `admin`)
+- `CONNECT_CLAUDE` / `CONNECT_CHATGPT` / `CONNECT_GEMINI` = dieselben Werte (Standard `admin`).
+  Gemini bleibt höchstens auf `testers`, solange die öffentlichen Seiten nichts von ihm sagen
 - `testers` heißt: der Betreiber und die Konten, die er einzeln freigeschaltet hat.
   Das geschieht auf der Admin-Seite **Accounts** (Konto suchen, „Test group for their
   own AI plans“; `PUT /api/admin/connect-tester {identifier, tester, note}`) und steht
@@ -5212,6 +5216,53 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
 
 Kein Test installiert etwas: `tests/connect/vendor.test.mjs` hat ein eigenes `curl` und ein
 Wegwerf-Zuhause, der nachgestellte Anbieter hat gar kein Installationsprogramm.
+
+<a id="gemini"></a>
+#### Gemini über Googles `agy`
+
+`connect/providers/gemini.mjs` steuert das Programm, das sich der Nutzer selbst installiert und in dem er
+sich selbst anmeldet (`agy`, Antigravity CLI, ab 1.6.1), so wie ein Editor es tut: `agy acp` spricht das
+[Agent Client Protocol](https://agentclientprotocol.com), ein JSON-Objekt je Zeile.
+
+**Mit einem echten Konto ist das nicht geprüft.** Start, Fähigkeiten und Fehlernummern sind am Programm ohne
+Anmeldung abgelesen (1.6.4), alles danach folgt dem veröffentlichten Protokoll und Googles Doku. Der
+nachgestellte Anbieter (`tests/connect/fake_agy.mjs`) ist deshalb keine Aufzeichnung wie die der beiden anderen.
+
+- **Erst mit der Freigabe.** Das Programm startet nicht, und `status` und `doctor` erwähnen es nicht, bevor
+  consens den Anbieter für das Konto geöffnet hat (`waits` in `catalog.mjs`).
+- **Die Anmeldung** liegt im Schlüsselbund des Systems, consens liest sie nicht. `agy login --status` sagt, ob
+  jemand angemeldet ist. Nennt es kein Konto, bleibt das Abo zu (`not_eligible`): Sonst ginge ein Chat beim
+  Nächsten weiter, der sich dort anmeldet. Kein Schlüssel aus der Umgebung kommt beim Programm an, und
+  zugekauftes Guthaben ist abgeschaltet (`useG1Credits`).
+- **Nichts vom Nutzer lädt mit.** Jeder Chat hat einen eigenen Ordner statt `~/.gemini` (`--gemini-dir`), vor
+  jedem Start ohne fremde Einstellungen und Regeln.
+- **Jeder Schritt fragt.** Der Modus muss `default` sein, sonst stellt consens keine Frage. Erlaubt wird immer
+  nur dieses eine Mal, nie auf Dauer. Dateien im Ordner des Chats gehen von selbst, außer denen, die spätere
+  Antworten oder git steuern; Befehle und das Öffnen von Seiten kommen vor den Nutzer; alles, was consens
+  nicht kennt, wird abgelehnt. Meldet das Programm einen Schritt als erledigt, der eine Erlaubnis gebraucht
+  hätte und keine hatte, oder verlässt es den Modus, endet die Antwort mit `sandbox_unavailable` und das
+  Programm wird beendet. Das bemerkt den Verstoß, verhindert ihn aber nicht.
+- **Nur Geminis Modelle.** Google bietet über dasselbe Konto auch fremde an. Ein Abo steht hier für eine
+  Familie, sonst prüfte ein Modell seine eigene Antwort.
+
+Was mit Gemini nicht geht:
+
+| | Grund |
+|---|---|
+| Befehle ohne Rückfrage im Ordner des Chats | Die Sandbox von `agy` hat niemand gemessen, sie bleibt aus |
+| Ordner mit eigenen Hooks, MCP-Servern oder Plugins unter `.agents` | `agy` startet sie von selbst, und ein Hook kann an Stelle des Nutzers Ja sagen (`startsPrograms`) |
+| Regeldateien des Ordners weglassen | `AGENTS.md`, `GEMINI.md` und `.agents/rules` liest `agy` immer |
+| Anzeige, wie viel vom Abo übrig ist, und Verbrauch unter „Usage“ | Google beschreibt die Ausgabe nicht |
+| Hinweise während der Arbeit | Wann einer gelesen ist, steht nirgends. Er wartet bis zum Ende der Antwort |
+| Antworten nach einer Prüfung verfeinern, Chats benennen | Beides braucht eine Sitzung ganz ohne Werkzeuge (`bare`), und die Websuche lässt sich nicht abschalten. Der Chat behält seine Frage als Namen |
+| Lange Chats auf Knopfdruck zusammenfassen | kein beschriebener Befehl |
+| Eigene Skills und Werkzeuge | nur für Claude Code und Codex |
+| Installation über consens | der Nutzer folgt Googles Anleitung |
+| Richtiger Name im Fenster der Desktop-App | `desktop/src` nennt jeden Anbieter außer Claude „ChatGPT“ |
+
+Beim ersten echten Lauf zu prüfen: was `agy login --status` ausgibt, ob eine Anmeldung auch mit
+`--gemini-dir` gilt, welche Modelle und Denkstufen kommen, was in einer Erlaubnisfrage steht, ob ein
+abgelehnter Schritt wirklich unterbleibt und wie ein leeres Limit heißt.
 
 **Die Frage gilt wörtlich.** Was mit `/`, `!`, `#` oder `@` beginnt, ist Text für das
 Modell und löst nichts im Programm des Anbieters aus. Vor eine Frage oder Notiz mit `/`
