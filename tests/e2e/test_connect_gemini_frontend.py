@@ -6,6 +6,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
+from test_connect_access import Station, fits, picture
 from test_connect_frontend import (
     CHATS,
     DESKTOP,
@@ -21,6 +22,7 @@ from test_connect_frontend import (
     open_models,
     phase4_server,  # noqa: F401 - pytest finds the server here
     pick,
+    provider,
     settled,
     shot,
     side,
@@ -161,10 +163,10 @@ def test_the_menu_of_the_iphone_app_has_it_too(browser, phase4_server):  # noqa:
 
 STATES = {
     "old": (None, "Das consens-Programm dort ist veraltet", None),
-    "absent": (gemini("absent"), "Antigravity CLI fehlt noch", "/docs/install"),
-    "outdated": (gemini("error", "update_required"), "Antigravity CLI ist veraltet", "/docs/install"),
-    "signed_out": (gemini("signed_out", "signed_out"), "Noch nicht angemeldet", "/docs/cli/using"),
-    "unnamed": (gemini("signed_out", "account_unnamed"), "Dort einmal ab- und wieder anmelden", "/docs/cli/using"),
+    "absent": (gemini("absent"), "Antigravity CLI fehlt noch", "/docs/cli/getting-started"),
+    "outdated": (gemini("error", "update_required"), "Antigravity CLI ist veraltet", "/docs/cli/getting-started"),
+    "signed_out": (gemini("signed_out", "signed_out"), "Noch nicht angemeldet", "/docs/cli/authentication"),
+    "unnamed": (gemini("signed_out", "account_unnamed"), "Dort einmal ab- und wieder anmelden", "/docs/cli/authentication"),
     "not_eligible": (gemini("signed_out", "not_eligible"), "Nicht mit diesem Konto", None),
 }
 
@@ -185,6 +187,92 @@ def test_what_is_missing_has_its_word_and_its_guide(browser, phase4_server, stat
             shot(page, f"gemini-{state}-{suffix(view)}")
         finally:
             context.close()
+
+
+def able(**providers):
+    """A computer that can put Google's program there and open its sign-in."""
+    return {**device(**providers), "access": 1, "installs": 2}
+
+
+@pytest.mark.parametrize("state, label", [("absent", "Einrichten"), ("signed_out", "Anmelden"), ("unnamed", "Neu anmelden"),
+                                          ("not_eligible", "Anderes Konto"), ("outdated", None)])
+def test_a_computer_that_can_do_it_has_a_button_for_it(browser, phase4_server, state, label):  # noqa: F811
+    for view in (DESKTOP, PHONE):
+        context, page = open_app(browser, phase4_server, Station(able(gemini=STATES[state][0]), access=ALL), view)
+        try:
+            row = open_plans(page).locator(".connect-plan", has_text="Gemini")
+            expect(row.get_by_role("button")).to_have_count(1 if label else 0)
+            expect(row.get_by_role("link")).to_have_count(0 if label else 1)
+            if label:
+                expect(row.get_by_role("button")).to_contain_text(label)
+                row.get_by_role("button").click()
+                expect(page.locator("#connectDialog").get_by_role("button", name=re.compile("^Gemini: "))).to_be_visible()
+            shot(page, f"gemini-kann-{state}-{suffix(view)}")
+        finally:
+            context.close()
+
+
+@VIEWS
+def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, view):  # noqa: F811
+    """Each only after its click and signed. What Google's page asks for never comes back here."""
+    station = Station(able(gemini=gemini("absent")), access=ALL, known="allowed")
+    context, page = open_app(browser, phase4_server, station, view, handheld=view[0] < 700)
+    dialog = page.locator("#connectDialog")
+    press = lambda name: dialog.get_by_role("button", name=f"Gemini: {name}").click()  # noqa: E731
+    now = lambda *said: station.devices[0]["providers"].update(gemini=gemini(*said))  # noqa: E731
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
+        expect(dialog).to_contain_text("Antigravity CLI kommt direkt von Google und wird nur für dein Benutzerkonto installiert.")
+        picture(page, "gemini-1-fehlt", view)
+        assert not [call for call in station.calls if "gemini" in call[1]], "nothing before the click"
+        press("Installieren")
+        expect(dialog).to_contain_text("Wird eingerichtet")
+        assert "POST /providers/gemini/install" in station.signed
+        picture(page, "gemini-2-kommt", view)
+        now("absent", "disk_full")
+        expect(dialog).to_contain_text("Auf diesem Computer ist kein Platz mehr.", timeout=8000)
+        expect(dialog.get_by_role("link", name="So geht’s")).to_have_attribute("href", "https://antigravity.google/docs/cli/getting-started")
+        press("Installieren")
+        expect(dialog).to_contain_text("Wird eingerichtet")
+        now("signed_out", "signed_out")
+        expect(dialog.get_by_role("button", name="Gemini: Anmelden")).to_be_visible(timeout=8000)
+        expect(dialog.locator(".connect-command")).to_have_count(0)
+        picture(page, "gemini-3-anmelden", view)
+        assert "POST /providers/gemini/login" not in station.signed, "nobody is sent to Google's page unasked"
+        press("Anmelden")
+        expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        assert "POST /providers/gemini/login" in station.signed
+        picture(page, "gemini-4-wartet", view)
+        now("signed_out", "provider_error")
+        expect(dialog).to_contain_text("Die Anmeldung hat nicht geklappt.", timeout=8000)
+        expect(dialog.locator(".connect-command code")).to_have_text('PATH="$HOME/.local/bin:$PATH" agy login')
+        picture(page, "gemini-5-klappt-nicht", view)
+        assert fits(page)
+        press("Anmelden")
+        expect(dialog.locator(".connect-command")).to_have_count(0)
+        now()
+        expect(dialog).to_contain_text("Alles bereit", timeout=8000)
+        picture(page, "gemini-6-bereit", view)
+        assert fits(page)
+    finally:
+        context.close()
+
+
+def test_two_programs_that_are_missing_share_one_line(browser, phase4_server):  # noqa: F811
+    station = Station(able(claude=provider("claude", "absent"), gemini=gemini("absent")), access=ALL)
+    context, page = open_app(browser, phase4_server, station, PHONE)
+    dialog = page.locator("#connectDialog")
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
+        expect(dialog).to_contain_text("Die Programme kommen direkt von Anthropic und Google und werden nur für dein Benutzerkonto installiert.")
+        expect(dialog.get_by_role("button", name=re.compile(": Installieren$"))).to_have_count(2)
+        dialog.get_by_role("button", name="Gemini: Installieren").click()
+        expect(dialog).to_contain_text("Antigravity CLI kommt direkt von Google")
+        expect(dialog.get_by_role("button", name="Claude: Installieren")).to_be_visible()
+        shot(page, "gemini-beide-fehlen")
+        assert fits(page)
+    finally:
+        context.close()
 
 
 def test_a_stopped_message_names_gemini(browser, phase4_server):  # noqa: F811

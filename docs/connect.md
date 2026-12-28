@@ -28,7 +28,9 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic, OpenAI oder Google gefähr
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
   unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
   bietet consens keine Anmeldung an**: Der Nutzer meldet sich selbst in Claude Code
-  an, consens stößt das weder an noch nimmt es einen Code entgegen. Für Gemini gilt dasselbe mit `agy login`.
+  an, consens stößt das weder an noch nimmt es einen Code entgegen. Für Gemini startet das Programm auf dem
+  Rechner nach einem Klick Googles eigenes, unverändertes `agy login`: Es öffnet Googles Seite selbst, nimmt die
+  Antwort selbst entgegen und behält den Zugang ([Gemini einrichten](#gemini-einrichten)).
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
   keine privaten Endpunkte, kein Kontowechsel bei leerem Limit, kein Teilen
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
@@ -56,7 +58,9 @@ der Desktop-App als Einstellung im Voraus),
 [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
 [UI/UX guidelines](https://developers.openai.com/siwc/ui-ux-guidelines).
 Zu Gemini (gelesen am 2026-12-28): [Antigravity, Additional Terms](https://antigravity.google/terms),
-[FAQ](https://antigravity.google/docs/faq), [Plans](https://antigravity.google/docs/plans).
+[FAQ](https://antigravity.google/docs/faq), [Plans](https://antigravity.google/docs/plans),
+[Getting started](https://antigravity.google/docs/cli/getting-started),
+[Authentication](https://antigravity.google/docs/cli/authentication).
 
 | | Eigener Computer | Cloud-Rechner von consens |
 |---|---|---|
@@ -371,7 +375,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 2, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -379,7 +383,7 @@ Rechner → Server
   [einen Lauf öffnen](#einen-lauf-als-chat-öffnen) und [eine Aufgabe übernehmen](#eine-aufgabe-übernehmen) (3),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
-  `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto),
+  `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
   [Rechner schonen](#rechner-schonen) (2),
@@ -541,6 +545,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
+- `POST /providers/gemini/install`, `POST /providers/gemini/login` → 202: [Gemini einrichten](#gemini-einrichten)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
 - `POST /schedules/open {task, run, title?}` → 201 `{chat_id, bookmark_meta}`: siehe
@@ -5280,7 +5285,7 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
 - **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Die Seite nennt danach die Zeile fürs
   Terminal mit vollem Pfad, weil ein schon offenes Terminal den Namen noch nicht kennt. Sie
   startet Claude Code nicht und sieht nur, wann es angemeldet ist.
-- **Fähigkeit.** `hello` trägt `installs: 1`, `GET /agent/connect` reicht die Zahl weiter, solange
+- **Fähigkeit.** `hello` trägt `installs` (ab 1), `GET /agent/connect` reicht die Zahl weiter, solange
   der Rechner verbunden ist. Ohne sie zeigt die Seite wie bisher den Weg zur Anleitung.
 
 Kein Test installiert etwas: `tests/connect/vendor.test.mjs` hat ein eigenes `curl` und ein
@@ -5289,8 +5294,8 @@ Wegwerf-Zuhause, der nachgestellte Anbieter hat gar kein Installationsprogramm.
 <a id="gemini"></a>
 #### Gemini über Googles `agy`
 
-`connect/providers/gemini.mjs` steuert das Programm, das sich der Nutzer selbst installiert und in dem er
-sich selbst anmeldet (`agy`, Antigravity CLI, ab 1.6.1), so wie ein Editor es tut: `agy acp` spricht das
+`connect/providers/gemini.mjs` steuert Googles Programm auf dem Rechner des Nutzers, in dem er
+selbst angemeldet ist (`agy`, Antigravity CLI, ab 1.6.1), so wie ein Editor es tut: `agy acp` spricht das
 [Agent Client Protocol](https://agentclientprotocol.com), ein JSON-Objekt je Zeile.
 
 **Mit einem echten Konto ist das nicht geprüft.** Start, Fähigkeiten, Fehlernummern, die Antworten ohne
@@ -5304,8 +5309,8 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   den Exit-Code, ob jemand angemeldet ist, und nennt dabei die Adresse des Kontos (beide Ausgaben werden
   gelesen, denn Google beschreibt nur den Code). Fehlt sie, bleibt das Abo zu (`signed_out`, `account_unnamed`)
   und die Oberfläche bittet, sich dort einmal ab- und wieder anzumelden: Ohne Namen fiele ein Wechsel des
-  Kontos zwischen zwei Fragen nicht auf, und ein Chat ginge beim Nächsten weiter. Abmelden geht nur dort
-  (`agy logout`). Kein Schlüssel aus der Umgebung kommt beim Programm an, und zugekauftes Guthaben ist
+  Kontos zwischen zwei Fragen nicht auf, und ein Chat ginge beim Nächsten weiter. Ein Konto, für das Google das
+  Programm nicht anbietet, meldet `not_eligible`. Abmelden ohne neue Anmeldung geht nur dort (`agy logout`). Kein Schlüssel aus der Umgebung kommt beim Programm an, und zugekauftes Guthaben ist
   abgeschaltet (`useG1Credits`).
 - **Wie viel übrig ist** sagt `agy usage --json` ([Doku](https://antigravity.google/docs/cli/commands/usage), ein eigener
   kurzer Aufruf ohne Modell): `command.data.groups[].buckets[]` mit `window` (`5h`, `weekly`),
@@ -5352,7 +5357,44 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   älteres Programm auf dem Rechner Gemini noch nicht, steht dort, dass es veraltet ist (`unheard`), und nicht, dass
   `agy` fehle.
 
-Was mit Gemini nicht geht:
+<a id="gemini-einrichten"></a>
+##### Gemini einrichten
+
+Dieselben Zeilen, Worte und Regeln wie bei [Claude Code](#claude-code-einrichten), auch hier nur auf Klick, von einem
+erlaubten Gerät und unterschrieben. Was anders ist:
+
+- **„Installieren“** (`vendor.mjs GeminiInstaller`) startet Googles unverändertes Installationsprogramm
+  (`antigravity.google/cli/install.sh`, unter Windows `install.ps1`). Es prüft seinen Download selbst und legt
+  nur das Programm ab: `~/.local/bin/agy`, unter Windows `%LOCALAPPDATA%\agy\bin\agy.exe`. Die Antigravity-App
+  kommt nicht mit.
+- **Die Shell-Dateien des Nutzers bleiben, wie sie sind.** Googles Programm trägt sich sonst in `.zshrc` und
+  andere ein und nimmt dort ältere Aliase heraus. Unter Windows schalten das Googles eigene Schalter ab
+  (`--skip-path`, `--skip-aliases`). `install.sh` kennt sie nicht, bekommt deshalb ein `HOME`, das nur für die
+  Installation da ist, und mit `--dir` den Zielordner. Im Terminal heißt das Programm danach nur dann `agy`, wenn
+  `~/.local/bin` schon im Pfad steht; consens findet es ohne das.
+- **Platz und Reste.** Gebraucht werden rund 800 MB, nach der Installation gut 300. Gearbeitet wird im Ordner von consens
+  (`install`), weil ein temporärer Ordner im Arbeitsspeicher liegen kann. Er geht danach wieder, ebenso ein halb
+  kopiertes Programm. Das Installationsprogramm nennt eine volle Platte nicht, deshalb wird der Platz nach einem
+  Fehler gemessen.
+- **„Anmelden“** (`GeminiSignIn`) startet `agy login`. Es öffnet Googles Seite im Browser dieses Rechners und hört
+  selbst, wie es ausging. Seine Ausgabe enthält die Adresse der Seite und wird ungelesen verworfen; consens kennt
+  nur den Exit-Code. Stand `signing_in`, höchstens zehn Minuten, „Erneut öffnen“ beginnt von vorn.
+  Ohne Bildschirm (Linux ohne `DISPLAY` und `WAYLAND_DISPLAY`) bleibt nur das Terminal.
+- **Ein Konto, das nicht geht** (`account_unnamed`, `not_eligible`): Vor der neuen Anmeldung läuft `agy logout`, sonst
+  nähme `agy login` dasselbe Konto wieder.
+- **Klappt es nicht,** steht `signed_out` mit dem Grund in `detail` (`provider_error`, `cancelled`), und die Seite zeigt die
+  Zeile fürs Terminal mit dem Ort des Programms.
+- **Aktuell bleibt es von selbst** (`GeminiKeeper`) nach denselben Regeln wie Claude Code, mit `agy update`: `agy acp`
+  sieht nie nach einer neuen Fassung, anders als `agy` im Terminal. Nur für die Datei an Googles eigenem Ort und nie mit
+  `AGY_CLI_DISABLE_AUTO_UPDATE`.
+- **Fähigkeit.** `installs: 2`. Ein älteres Programm zeigt den Weg zu Googles Anleitung.
+
+An 1.6.4 gemessen sind auf einem Mac die Installation mit dem echten Installationsprogramm in einem Wegwerf-Zuhause, `agy update` und
+wie `agy login` startet und sich beenden lässt. Offen sind das Ende einer echten Anmeldung und
+Windows und Linux. Kein Test holt etwas von Google: `tests/connect/vendor_gemini.test.mjs`.
+
+##### Was mit Gemini nicht geht
+
 
 | | Grund |
 |---|---|
@@ -5366,10 +5408,10 @@ Was mit Gemini nicht geht:
 | Antworten nach einer Prüfung verfeinern (auch keine Anmerkungen des Prüfers während der Arbeit, sie stehen an der Antwort und gehen mit der nächsten Nachricht mit), einen Chat nachträglich benennen | Beides braucht eine Sitzung ganz ohne Werkzeuge (`bare`), und die Websuche lässt sich nicht abschalten. Nennt `agy` keinen Namen, behält der Chat seine Frage |
 | Lange Chats auf Knopfdruck zusammenfassen | kein beschriebener Befehl |
 | Eigene Skills und Werkzeuge | nur für Claude Code und Codex |
-| Installation über consens | der Nutzer folgt Googles Anleitung, auf die jede Zeile verweist |
+| Das Konto wechseln, solange das Abo nutzbar ist | nur in `agy` (`agy logout`, `agy login`) |
 
 **Der Probelauf mit einem echten Konto** (nur von Hand, rund zehn kurze Fragen aus dem Kontingent dessen, der
-angemeldet ist): erst `agy login`, dann
+angemeldet ist): erst anmelden (in consens oder mit `agy login`), dann
 
     node tests/connect/gemini_trial.mjs --look    Anmeldung, Modelle und Rest, ohne eine Frage
     node tests/connect/gemini_trial.mjs           alle Schritte
@@ -5385,6 +5427,7 @@ angeglichen. Dass der Ablauf selbst stimmt, prüft `tests/connect/gemini_trial.t
 
 Dabei anzusehen:
 
+- ob „Anmelden“ in consens bis zum Ende durchläuft, auch mit einem Konto ohne Berechtigung und danach mit einem anderen
 - was `agy login --status` ausgibt und ob eine Anmeldung auch mit `--gemini-dir` gilt
 - was `agy usage --json` ausgibt und ob die Prozente zu denen in `agy` passen
 - welche Modelle und Denkstufen kommen und wie ein leeres Limit heißt

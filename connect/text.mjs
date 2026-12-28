@@ -134,8 +134,8 @@ const MESSAGES = {
   ],
   "state.signed_out.chatgpt": ["ChatGPT: nicht angemeldet. Anmelden: {command} login", "ChatGPT: not signed in. Sign in: {command} login"],
   "state.absent.gemini": [
-    "Gemini: Googles Programm agy ist nicht installiert. Anleitung: https://antigravity.google/docs/install",
-    "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/install",
+    "Gemini: Googles Programm agy ist nicht installiert. Anleitung: https://antigravity.google/docs/cli/getting-started",
+    "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/cli/getting-started",
   ],
   "state.account_unnamed.gemini": [
     "Gemini: Googles Programm agy sagt nicht, welches Konto angemeldet ist. Einmal ab- und wieder anmelden: agy logout, dann agy login",

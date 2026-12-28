@@ -3373,6 +3373,7 @@
    "The code has ten characters, for example K7QXM-3PRTA.",
    "The link is on its way to {address}. It goes on here by itself then.",
    "The same number appears on your computer. Allow this browser there only if they match.",
+   "The sign-in didn’t work. On the computer, this line in Terminal does it too.",
    "This Mac is out of space. Free some up, then try again.",
    "This applies from the next question on.",
    "This computer is currently connected to {account}. That connection will be replaced, its chats stay stored.",
@@ -3411,7 +3412,6 @@
    "Chat history",
    "ChatGPT: Sign-in saved. Validity was not checked online.",
    "ChatGPT: not signed in. Sign in: {command} login",
-   "Claude Code comes straight from Anthropic, for your user account only.",
    "Claude, ChatGPT and Gemini",
    "Claude: Claude Code is not installed. Instructions: https://code.claude.com/docs/en/setup",
    "Claude: no Claude plan signed in. Sign in: claude auth login",
@@ -3419,7 +3419,7 @@
    "Continue with ChatGPT",
    "Downloading OpenAI's ChatGPT program, about 150 MB.",
    "Gemini: Google's program agy does not say which account is signed in. Sign out and in again: agy logout, then agy login",
-   "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/install",
+   "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/cli/getting-started",
    "Gemini: no Google account signed in. Sign in: agy login",
    "Hardly noticeable",
    "Install consens from the Microsoft Store",
@@ -3649,12 +3649,14 @@
    "Still listed on consens.io",
    "Taken away: {name}",
    "The computer couldn’t be disconnected. Try again.",
+   "The programs come straight from {maker} and {other}, for your user account only.",
    "The running program is not answering right now. Try again in a moment.",
    "This computer holds {count} chats from your plans. They exist only here. Delete them too? (y/n)",
    "You can disconnect the computer in Settings.",
    "consens connect has been removed.",
    "consens uses “node”. Other apps do too. Check which folder is requested.",
-   "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there."
+   "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there.",
+   "{program} comes straight from {maker}, for your user account only."
   ],
   "plan-models-limits": [
    "Ask a consens model",
@@ -3668,6 +3670,7 @@
    "Switch to ChatGPT",
    "Switch to Claude",
    "Switch to Gemini",
+   "The account can’t be identified",
    "Your {provider} plan has {share} of its five-hour limit left.",
    "Your {provider} plan has {share} of its weekly limit left.",
    "{name}: this plan cannot be used here."
@@ -4519,7 +4522,8 @@
    "consens.io cannot be reached from this computer.",
    "consens.io cannot be reached right now. Check the internet connection and try again.",
    "{computer} is asleep, switched off or offline. Wake it up, then try again.",
-   "{computer} isn’t reachable, so its chats stayed as they were."
+   "{computer} isn’t reachable, so its chats stayed as they were.",
+   "{maker} isn’t reachable right now."
   ],
   "plan-signed-out": [
    "It is free again now.",
@@ -4538,7 +4542,6 @@
    "{provider} may be logged in with another account now"
   ],
   "plan-limit-reached": [
-   "Anthropic isn’t reachable right now.",
    "Doesn’t work right now",
    "Messages to ChatGPT count towards your plan. Below each answer you can have other AIs check it.",
    "Messages to ChatGPT count towards your plan. From {time} other AIs can check answers too.",
@@ -4640,6 +4643,7 @@
    "The line is valid for {minutes} more minutes.",
    "The link from the browser is no longer valid.",
    "The name couldn’t be saved. Try again.",
+   "The sign-in didn’t work. On the computer, this line in PowerShell does it too.",
    "The “.consens” folder in your home folder can’t be written to.",
    "There is no space left on this computer. Free up some space and try again.",
    "There is no space left on your computer.",
@@ -4688,6 +4692,7 @@
    "This project is too large for a copy of its own",
    "This will delete the copy. The chat will continue in the project.",
    "Three projects are running in this chat already. Stop one first.",
+   "Usually this is because the project has its own hooks, plugins, servers or agents. {program} would start them on {computer} without asking you, so nothing was run.",
    "Work in the project directly",
    "{count} files are in the project now.",
    "{count} files are only in this copy.",
@@ -5757,7 +5762,6 @@
    "Gemini plan on {computer}",
    "Gemini, through your plan",
    "Gemini: Google's program agy does not say which account is signed in. Sign out and in again: agy logout, then agy login",
-   "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/install",
    "Gemini: Google's program agy is too old. Update it: agy update",
    "Gemini: no Google account signed in. Sign in: agy login",
    "Nothing is running. What Gemini does on your computer shows up here.",

@@ -132,6 +132,7 @@ export async function readGeminiModels({ command, dir, env = process.env }) {
 }
 
 const WORDS = [
+  [/not eligible for/i, "not_eligible"],
   [/quota|RESOURCE_EXHAUSTED|usage limit|limit reached/i, "limit_reached"],
   [/not (?:signed|logged) in|authentication required|unauthenticated/i, "signed_out"],
   [/context window|too (?:large|long)/i, "too_large"],

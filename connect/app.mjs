@@ -202,7 +202,7 @@ export class App {
     this.runs.toolbox.parts.push(new ChatTools(this.runs, this.letters, search, this.consensChats));
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, search, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, search, install: (plan) => this.installProgram(plan, awake), signIn: () => this.providers.drivers.gemini?.signIn?.serve(this.providers), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -262,7 +262,7 @@ export class App {
     // A browser that asked before a restart still waits for its yes.
     this.windows?.look();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
-    this.cleaner = setInterval(() => { this.clean(); this.keepClaude(); }, CLEAN_EVERY);
+    this.cleaner = setInterval(() => { this.clean(); this.keepPrograms(); }, CLEAN_EVERY);
     this.guarded = Math.min(30_000, this.unlinkedLimit);
     this.checked = Date.now();
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); this.names.all(); }, this.guarded);
@@ -334,15 +334,16 @@ export class App {
   }
 
   /** Only while nothing is going on, and never awaited by anything. */
-  async keepClaude() {
-    const { claude } = this.providers.drivers;
-    if (!this.idle || !this.providers.allowed.includes("claude") || !claude.keeper) return;
-    if (await claude.keeper.keep(claude.program) && !this.runs.shut) await this.providers.refresh("claude");
+  async keepPrograms() {
+    for (const id of this.providers.allowed) {
+      const { keeper, program } = this.providers.drivers[id] || {};
+      if (this.idle && keeper && await keeper.keep(program) && !this.runs.shut) await this.providers.refresh(id);
+    }
   }
 
-  async installClaude(awake) {
+  async installProgram(id, awake) {
     const free = awake.hold();
-    await this.providers.drivers.claude.installer?.serve(this.providers);
+    await this.providers.drivers[id]?.installer?.serve(this.providers);
     free();
   }
 
@@ -433,7 +434,7 @@ export class App {
     this.windows?.close();
     this.spent.stop();
     this.providers.stop();
-    this.providers.drivers.claude.installer?.stop();
+    for (const { installer } of Object.values(this.providers.drivers)) installer?.stop();
     this.views.stop();
     this.extras.logins.end();
     this.simulators.close();

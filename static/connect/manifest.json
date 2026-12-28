@@ -1,7 +1,7 @@
 {
-  "version": "1.14.52",
-  "file": "consens-connect-1.14.52.mjs",
-  "sha256": "601ce9064141cd6e83d7b931a5398311c8195ded2a4bfd64b9f18df50f33a722",
-  "size": 2001338,
-  "signature": "LsCmN8p6j4ZvLZe4aubQxrG3IoEprvgNq6bd9pXl8ubiJV7nRuzaKWSTdR9f6FxoxcFWe6larDocvKh8OjlRBQ=="
+  "version": "1.14.53",
+  "file": "consens-connect-1.14.53.mjs",
+  "sha256": "3834048a1c11da9c562e7fa6c3de07422679a5b89be462efde31bef1b2406fbf",
+  "size": 2008341,
+  "signature": ""
 }

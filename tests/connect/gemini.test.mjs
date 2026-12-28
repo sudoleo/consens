@@ -582,6 +582,13 @@ test("an answer shows its thoughts, plan, search and how full the chat is, and w
   assert.ok(!JSON.stringify(log).includes("blue"));
 });
 
+test("an account Google has no plan for is said to be one, and not that it is ready", posix, async (t) => {
+  const fake = program(t, "agy", { shut: "This account is not eligible for Antigravity." });
+  const driver = new RealGemini({ paths: locate({ CONSENS_HOME: tempDir(t) }), find: async () => ({ command: fake.command }) });
+  const { state, detail, models } = await driver.look();
+  assert.deepEqual([state, detail, models], ["error", "not_eligible", []]);
+});
+
 test("the plan's models are Gemini's alone, and reading them asks none", posix, async (t) => {
   const fake = program(t, "agy");
   const models = await readGeminiModels({ command: fake.command, dir: path.join(fake.dir, "look") });

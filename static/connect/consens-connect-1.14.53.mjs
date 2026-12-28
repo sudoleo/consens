@@ -1394,7 +1394,7 @@ var FAILURES = {
   provider_busy: "The provider is busy.",
   checkout_changed: "The pull request or local changes could no longer be confirmed. No attempt was used.",
   provider_error: "The provider reported an error.",
-  sandbox_unavailable: "The protection for commands is not available on this computer.",
+  sandbox_unavailable: "It was not certain that the AI stays within this chat's access: the protection for commands is missing on this computer, or the project brings hooks, servers or plugins that would start without a question.",
   busy: "Another answer is still running on this computer.",
   cancelled: "This response was stopped.",
   hold_timeout: "Stopped, because nobody decided whether the work goes on.",
@@ -6114,8 +6114,8 @@ var MESSAGES = {
   ],
   "state.signed_out.chatgpt": ["ChatGPT: nicht angemeldet. Anmelden: {command} login", "ChatGPT: not signed in. Sign in: {command} login"],
   "state.absent.gemini": [
-    "Gemini: Googles Programm agy ist nicht installiert. Anleitung: https://antigravity.google/docs/install",
-    "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/install"
+    "Gemini: Googles Programm agy ist nicht installiert. Anleitung: https://antigravity.google/docs/cli/getting-started",
+    "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/cli/getting-started"
   ],
   "state.account_unnamed.gemini": [
     "Gemini: Googles Programm agy sagt nicht, welches Konto angemeldet ist. Einmal ab- und wieder anmelden: agy logout, dann agy login",
@@ -6353,9 +6353,9 @@ function say(key, lang = language(), values = {}) {
 }
 
 // connect/vendor.mjs
-import fs20 from "node:fs";
-import os10 from "node:os";
-import path19 from "node:path";
+import fs26 from "node:fs";
+import os13 from "node:os";
+import path25 from "node:path";
 import { spawn as spawn3 } from "node:child_process";
 
 // connect/providers/claude.mjs
@@ -9148,165 +9148,25 @@ async function readClaudeUsage({ timeout = USAGE_LIMIT, ...options2 }) {
   return windowsOf(usage);
 }
 
-// connect/vendor.mjs
-var INSTALLER = { posix: "https://claude.ai/install.sh", win32: "https://claude.ai/install.ps1" };
-var LIMIT = 15 * 6e4;
-var TAIL = 4e3;
-var FULL = /no space left|ENOSPC|not enough space|disk (?:is )?full/i;
-var failed = (code2) => Object.assign(new Error(code2), { code: code2 });
-var targetOf = (home, platform = process.platform) => path19.join(home, ".local", "bin", platform === "win32" ? "claude.exe" : "claude");
-function work(command2, args, { env, cwd, signal }) {
-  return new Promise((resolve) => {
-    const child = spawn3(command2, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
-    stepBack(child);
-    let said5 = "";
-    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => {
-      said5 = (said5 + chunk).slice(-TAIL);
-    });
-    const end = () => killTree(child.pid, "SIGKILL");
-    signal.addEventListener("abort", end, { once: true });
-    if (signal.aborted) end();
-    const finish = (code2) => {
-      signal.removeEventListener("abort", end);
-      resolve({ code: code2, said: said5 });
-    };
-    child.on("error", () => finish(-1));
-    child.on("close", finish);
-  });
-}
-async function fetched(folder, options2) {
-  const file = path19.join(folder, "install.sh");
-  const loaders = [["curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-o", file, INSTALLER.posix]], ["wget", ["-q", "-O", file, INSTALLER.posix]]];
-  for (const [command2, args] of loaders) {
-    const { code: code2, said: said5 } = await work(command2, args, options2);
-    if (code2 === 0) return file;
-    if (FULL.test(said5)) throw failed("disk_full");
-    if (code2 !== -1) break;
-  }
-  throw failed("provider_busy");
-}
-async function official(options2) {
-  if (process.platform === "win32") return work(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; irm ${INSTALLER.win32} | iex`], options2);
-  const file = await fetched(options2.cwd, options2);
-  if (!/^#!.*\b(?:ba)?sh\b/.test(fs20.readFileSync(file, "utf8").slice(0, 100))) throw failed("provider_busy");
-  return work("bash", [file], options2);
-}
-var DAY = 24 * 60 * 6e4;
-var SOON = 60 * 6e4;
-var OFF = ["DISABLE_AUTOUPDATER", "DISABLE_UPDATES"];
-var on = (value) => /^(?:1|true|yes|on)$/i.test(String(value ?? ""));
-var ClaudeKeeper = class {
-  constructor({ home = os10.homedir(), env = process.env, ask = (command2, options2) => run(command2, ["update"], options2), now: now2 = Date.now, log: log2 = () => {
-  } } = {}) {
-    Object.assign(this, { home, env, ask, now: now2, log: log2, due: 0, busy: null });
-  }
-  /** Homebrew, npm and the like have their own way, and what they put there is not Claude Code's to change. */
-  own(command2) {
-    try {
-      const versions = fs20.realpathSync(path19.join(this.home, ".local", "share", "claude", "versions"));
-      return process.platform === "win32" ? path19.resolve(command2).toLowerCase() === targetOf(this.home).toLowerCase() : fs20.realpathSync(command2).startsWith(versions + path19.sep);
-    } catch {
-      return false;
-    }
-  }
-  off() {
-    const own2 = readJson(path19.join(this.home, ".claude", "settings.json"), {})?.env;
-    return OFF.some((name) => on(this.env[name]) || on(own2?.[name]));
-  }
-  /** An answer could not begin because the model wants a newer one. */
-  hurry() {
-    this.due = Math.min(this.due, (this.asked || 0) + SOON);
-  }
-  /** `program` as `findClaude` returned it. Resolves to whether there is another version now. */
-  keep(program) {
-    if (this.busy || !program || this.now() < this.due) return this.busy || Promise.resolve(false);
-    this.asked = this.now();
-    this.due = this.asked + (program.outdated ? SOON : DAY);
-    if (process.getuid?.() === 0 || this.off() || !this.own(program.command)) return Promise.resolve(false);
-    this.busy = this.update(program.command).catch((error) => {
-      this.log("claude_update_failed", { error: error.code || error.name });
-      return false;
-    }).finally(() => {
-      this.busy = null;
-    });
-    return this.busy;
-  }
-  async update(command2) {
-    const mark2 = () => {
-      const { mtimeMs, size: size3 } = fs20.statSync(command2);
-      return `${fs20.realpathSync(command2)} ${mtimeMs} ${size3}`;
-    };
-    const before = mark2();
-    const { code: code2 } = await this.ask(command2, { env: childEnv(this.env), cwd: os10.tmpdir(), timeout: LIMIT });
-    if (code2 !== 0) this.log("claude_update_failed", { code: code2 });
-    return mark2() !== before;
-  }
-};
-var ClaudeInstaller = class {
-  /** `run` does the work and `find` looks for what is there: tests bring their own, so that none of them ever installs anything. */
-  constructor({ home = os10.homedir(), env = process.env, run: run2 = official, find = findClaude, limit = LIMIT, log: log2 = () => {
-  } } = {}) {
-    Object.assign(this, { home, env, run: run2, find, limit, log: log2 });
-    this.running = null;
-  }
-  /** Resolves once Claude Code is there and starts. Throws an error whose `code` says why not. Pressed twice, it is one installation. */
-  install() {
-    this.running ||= this.begin().finally(() => {
-      this.running = null;
-      this.ending = null;
-    });
-    return this.running;
-  }
-  async begin() {
-    this.ending = new AbortController();
-    const { signal } = this.ending;
-    const { home, env } = this;
-    if (await this.find({ home, env })) return;
-    if (fs20.lstatSync(targetOf(home), { throwIfNoEntry: false })) throw failed("provider_error");
-    if (process.getuid?.() === 0) throw failed("provider_error");
-    const timer = setTimeout(() => this.ending?.abort(), this.limit);
-    let folder = "";
-    try {
-      folder = fs20.mkdtempSync(path19.join(os10.tmpdir(), "consens-claude-"));
-      const { code: code2, said: said5 } = await this.run({ env: childEnv(env), cwd: folder, signal });
-      if (signal.aborted) throw failed("cancelled");
-      if (await this.find({ home, env })) return;
-      this.log("claude_install_failed", { code: code2 });
-      throw failed(FULL.test(said5) ? "disk_full" : "provider_error");
-    } catch (error) {
-      if (signal.aborted) throw failed("cancelled");
-      throw noSpace(error) ? failed("disk_full") : error;
-    } finally {
-      clearTimeout(timer);
-      if (folder) fs20.rmSync(folder, { recursive: true, force: true });
-    }
-  }
-  /** The same as the page sees it: at work, then there, or not there with the reason. */
-  async serve(providers) {
-    const { claude } = providers.drivers;
-    if (!providers.allowed.includes("claude") || providers.states.claude.state === "installing") return;
-    claude.missed = "";
-    providers.set("claude", { state: "installing", detail: "" });
-    await this.install().catch((error) => {
-      claude.missed = error.code || "provider_error";
-    });
-    providers.set("claude", { state: "absent", detail: claude.missed });
-    await providers.refresh("claude");
-  }
-  stop() {
-    this.ending?.abort();
-  }
-};
-
-// connect/providers/chatgpt.mjs
-import { randomUUID as randomUUID4 } from "node:crypto";
+// connect/providers/gemini.mjs
 import fs25 from "node:fs";
 import os12 from "node:os";
 import path24 from "node:path";
+import { fileURLToPath } from "node:url";
+
+// connect/version.mjs
+var VERSION = "1.14.53";
+var PROTOCOL = 2;
+
+// connect/providers/chatgpt.mjs
+import { randomUUID as randomUUID4 } from "node:crypto";
+import fs24 from "node:fs";
+import os11 from "node:os";
+import path23 from "node:path";
 
 // connect/programs.mjs
-import fs21 from "node:fs";
-import path20 from "node:path";
+import fs20 from "node:fs";
+import path19 from "node:path";
 import { createHash as createHash7 } from "node:crypto";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -9328,12 +9188,12 @@ var CodexProgram = class {
     this.working = null;
   }
   get folder() {
-    return path20.join(this.dir, `codex-${this.pins.version}`);
+    return path19.join(this.dir, `codex-${this.pins.version}`);
   }
   get command() {
     const [triple] = this.pins.packages[this.platform] || [];
-    const file = triple && path20.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
-    return file && fs21.existsSync(file) ? file : null;
+    const file = triple && path19.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
+    return file && fs20.existsSync(file) ? file : null;
   }
   /** The program's path. The first call downloads it, about 150 MB. */
   ensure() {
@@ -9347,18 +9207,18 @@ var CodexProgram = class {
     const [, checksum] = this.pins.packages[this.platform] || [];
     if (!checksum) throw Object.assign(new Error("platform"), { code: "provider_error" });
     privateDir(this.dir);
-    const work3 = fs21.mkdtempSync(path20.join(this.dir, "new-"));
+    const work3 = fs20.mkdtempSync(path19.join(this.dir, "new-"));
     try {
-      const archive = path20.join(work3, "codex.tgz");
+      const archive = path19.join(work3, "codex.tgz");
       await this.download(archive, checksum);
-      const folder = privateDir(path20.join(work3, "content"));
+      const folder = privateDir(path19.join(work3, "content"));
       const { code: code2 } = await run(system("tar"), ["-xzf", archive, "-C", folder], { timeout: 18e4 });
       if (code2 !== 0) throw Object.assign(new Error("unpack"), { code: "provider_error" });
-      fs21.rmSync(this.folder, { recursive: true, force: true });
+      fs20.rmSync(this.folder, { recursive: true, force: true });
       replace(folder, this.folder);
       if (!this.command) throw Object.assign(new Error("content"), { code: "provider_error" });
-      for (const name of fs21.readdirSync(this.dir)) {
-        if (name.startsWith("codex-") && path20.join(this.dir, name) !== this.folder) sweep(path20.join(this.dir, name));
+      for (const name of fs20.readdirSync(this.dir)) {
+        if (name.startsWith("codex-") && path19.join(this.dir, name) !== this.folder) sweep(path19.join(this.dir, name));
       }
       return this.command;
     } finally {
@@ -9382,7 +9242,7 @@ var CodexProgram = class {
             done(null, chunk);
           }
         });
-        await pipeline(response.body, measure, fs21.createWriteStream(target, { mode: 384 }));
+        await pipeline(response.body, measure, fs20.createWriteStream(target, { mode: 384 }));
         if (hash3.digest("base64") === checksum) return;
         failure3 = new Error("checksum");
       } catch (error) {
@@ -9394,15 +9254,15 @@ var CodexProgram = class {
 };
 
 // connect/spent.mjs
-import fs22 from "node:fs";
-import os11 from "node:os";
-import path21 from "node:path";
+import fs21 from "node:fs";
+import os10 from "node:os";
+import path20 from "node:path";
 import { createHash as createHash8, randomUUID as randomUUID2 } from "node:crypto";
 var HOUR = 36e5;
-var DAY2 = 24 * HOUR;
+var DAY = 24 * HOUR;
 var DAYS = 90;
-var KEEP = (DAYS + 1) * DAY2;
-var VERSION = 1;
+var KEEP = (DAYS + 1) * DAY;
+var VERSION2 = 1;
 var PLANS2 = ["claude", "chatgpt"];
 var LONG = [1e5, 272e3];
 var LONGEST_LINE = 64 * 1024 ** 2;
@@ -9509,16 +9369,16 @@ async function* recordsIn(dir, signal, depth2 = 7) {
   signal.throwIfAborted();
   let found = [];
   try {
-    found = await fs22.promises.readdir(dir, { withFileTypes: true });
+    found = await fs21.promises.readdir(dir, { withFileTypes: true });
   } catch {
   }
   for (const one of found) {
     signal.throwIfAborted();
-    if (one.isDirectory() && depth2) yield* recordsIn(path21.join(dir, one.name), signal, depth2 - 1);
-    else if (one.isFile() && one.name.endsWith(".jsonl")) yield path21.join(dir, one.name);
+    if (one.isDirectory() && depth2) yield* recordsIn(path20.join(dir, one.name), signal, depth2 - 1);
+    else if (one.isFile() && one.name.endsWith(".jsonl")) yield path20.join(dir, one.name);
   }
 }
-var names = async (dir) => fs22.promises.readdir(dir).catch(() => []);
+var names = async (dir) => fs21.promises.readdir(dir).catch(() => []);
 function dayIn(zone) {
   let format;
   try {
@@ -9529,8 +9389,8 @@ function dayIn(zone) {
   const known4 = /* @__PURE__ */ new Map();
   return (hour) => known4.get(hour) || known4.set(hour, format.format(hour * HOUR)).get(hour);
 }
-var historyOwner = (device) => device?.id && `${device.id}:${device.key || path21.basename(device.dir || "")}`;
-var historyFiles = (paths, plan) => ({ spent: path21.join(paths.history, `${plan}.json`), spentOwn: path21.join(paths.history, `${plan}.jsonl`) });
+var historyOwner = (device) => device?.id && `${device.id}:${device.key || path20.basename(device.dir || "")}`;
+var historyFiles = (paths, plan) => ({ spent: path20.join(paths.history, `${plan}.json`), spentOwn: path20.join(paths.history, `${plan}.jsonl`) });
 function forgetHistory(paths, device, log2) {
   if (!device?.id) return;
   try {
@@ -9538,7 +9398,7 @@ function forgetHistory(paths, device, log2) {
       const current = readJson(paths.device, null, { damaged: null });
       const owner = historyOwner(device);
       if (current?.token && current.token !== device.token && historyOwner(current) === owner) return;
-      const file = path21.join(paths.history, "access.json");
+      const file = path20.join(paths.history, "access.json");
       if (readJson(file, null, { damaged: null })?.owner !== owner) return;
       try {
         forgetIn(file, { owner, plans: [], revision: randomUUID2() });
@@ -9548,13 +9408,13 @@ function forgetHistory(paths, device, log2) {
       let complete3 = true;
       for (const name of PLANS2.flatMap((plan) => Object.values(historyFiles(paths, plan)))) {
         try {
-          fs22.rmSync(name, { force: true });
+          fs21.rmSync(name, { force: true });
         } catch (error) {
           complete3 = false;
           log2("spent_failed", { step: "erase", error: code(error) });
         }
       }
-      if (complete3) fs22.rmSync(file, { force: true });
+      if (complete3) fs21.rmSync(file, { force: true });
     });
   } catch (error) {
     log2("spent_failed", { step: "erase", error: code(error) });
@@ -9564,7 +9424,7 @@ var pendingWithdrawals = /* @__PURE__ */ new Map();
 var Spent = class {
   constructor({ paths, device, allowed = PLANS2, log: log2 = () => {
   }, current = () => true, ...options2 }) {
-    this.file = path21.join(paths.history, "access.json");
+    this.file = path20.join(paths.history, "access.json");
     this.owner = historyOwner(device);
     this.allowed = allowed;
     this.approved = [];
@@ -9574,7 +9434,7 @@ var Spent = class {
       return !this.stopped;
     };
     this.log = log2;
-    this.options = { ...options2, log: log2, current: this.current, chats: path21.join(device.dir, "chats") };
+    this.options = { ...options2, log: log2, current: this.current, chats: path20.join(device.dir, "chats") };
     this.readers = /* @__PURE__ */ new Map();
     this.queue = Promise.resolve();
     this.files = (plan) => historyFiles(paths, plan);
@@ -9584,7 +9444,7 @@ var Spent = class {
     sweepUnfinished(paths.history);
     for (const file of [paths.spent, paths.spentOwn]) {
       try {
-        fs22.rmSync(file, { force: true });
+        fs21.rmSync(file, { force: true });
       } catch (error) {
         log2("spent_failed", { step: "erase", error: code(error) });
       }
@@ -9606,7 +9466,7 @@ var Spent = class {
     return next;
   }
   erase(plan) {
-    for (const file of Object.values(this.files(plan))) fs22.rmSync(file, { force: true });
+    for (const file of Object.values(this.files(plan))) fs21.rmSync(file, { force: true });
     this.toErase.delete(plan);
   }
   start(plan) {
@@ -9633,7 +9493,7 @@ var Spent = class {
     this.initial = null;
     this.approved = plans;
     this.revision = next.revision;
-    if (!on2 && fs22.statSync(this.file, { throwIfNoEntry: false })) forgetIn(this.file, next);
+    if (!on2 && fs21.statSync(this.file, { throwIfNoEntry: false })) forgetIn(this.file, next);
     pendingWithdrawals.delete(this.accessKey);
     if (!on2) this.erase(plan);
     return true;
@@ -9660,7 +9520,7 @@ var Spent = class {
     try {
       let kept = this.approval();
       if (!kept && this.initial && !this.revision) {
-        fs22.rmSync(this.file, { force: true });
+        fs21.rmSync(this.file, { force: true });
         kept = this.initial;
       }
       this.activate(allowed, kept);
@@ -9722,12 +9582,12 @@ var Spent = class {
 };
 var Reader2 = class {
   /** `strained()`: whether the computer has no room for this now. */
-  constructor({ paths, plan, chats, enqueue, current, home = os11.homedir(), env = process.env, strained = () => false, log: log2 = () => {
+  constructor({ paths, plan, chats, enqueue, current, home = os10.homedir(), env = process.env, strained = () => false, log: log2 = () => {
   }, clock = Date.now, times = {} }) {
     Object.assign(this, { paths, plan, chats, enqueue, strained, log: log2, clock, times: { ...TIMES, ...times } });
-    this.claude = [path21.join(env.CLAUDE_CONFIG_DIR || path21.join(home, ".claude"), "projects")];
-    const codex = env.CODEX_HOME || path21.join(home, ".codex");
-    this.codex = ["sessions", "archived_sessions"].map((name) => path21.join(codex, name));
+    this.claude = [path20.join(env.CLAUDE_CONFIG_DIR || path20.join(home, ".claude"), "projects")];
+    const codex = env.CODEX_HOME || path20.join(home, ".codex");
+    this.codex = ["sessions", "archived_sessions"].map((name) => path20.join(codex, name));
     this.abort = new AbortController();
     this.current = () => !this.abort.signal.aborted && current();
     this.asked = 0;
@@ -9737,9 +9597,9 @@ var Reader2 = class {
   note(plan, model, parts2) {
     if (!parts2.some(count2)) return;
     try {
-      const size3 = fs22.statSync(this.paths.spentOwn, { throwIfNoEntry: false })?.size || 0;
-      if (size3 > OWN_BYTES) writePrivate(this.paths.spentOwn, fs22.readFileSync(this.paths.spentOwn, "utf8").slice(-OWN_BYTES / 2).replace(/^[^\n]*\n/, ""));
-      fs22.appendFileSync(this.paths.spentOwn, `${JSON.stringify({ t: this.clock(), p: plan, m: modelOf(model), u: parts2.map(count2) })}
+      const size3 = fs21.statSync(this.paths.spentOwn, { throwIfNoEntry: false })?.size || 0;
+      if (size3 > OWN_BYTES) writePrivate(this.paths.spentOwn, fs21.readFileSync(this.paths.spentOwn, "utf8").slice(-OWN_BYTES / 2).replace(/^[^\n]*\n/, ""));
+      fs21.appendFileSync(this.paths.spentOwn, `${JSON.stringify({ t: this.clock(), p: plan, m: modelOf(model), u: parts2.map(count2) })}
 `, { mode: 384 });
     } catch (error) {
       this.log("spent_failed", { step: "note", error: code(error) });
@@ -9776,7 +9636,7 @@ var Reader2 = class {
     } catch (error) {
       this.log("spent_failed", { step: "load", error: code(error) });
     }
-    if (kept.version !== VERSION) kept = {};
+    if (kept.version !== VERSION2) kept = {};
     this.files = /* @__PURE__ */ new Map();
     for (const [key, entry3] of Object.entries(kept.files || {})) {
       if (entry3.previous?.parts) {
@@ -9821,7 +9681,7 @@ var Reader2 = class {
       for (const id of ids) at2 = bytes2.writeUIntBE(id, at2, 6);
       return [day2, bytes2.toString("base64")];
     }));
-    writePrivate(this.paths.spent, JSON.stringify({ version: VERSION, files: Object.fromEntries(this.files), rows: Object.fromEntries(this.rows), seen }), this.current);
+    writePrivate(this.paths.spent, JSON.stringify({ version: VERSION2, files: Object.fromEntries(this.files), rows: Object.fromEntries(this.rows), seen }), this.current);
     this.saved = now2;
   }
   /** The sessions of Claude Code that belong to chats of consens. */
@@ -9830,7 +9690,7 @@ var Reader2 = class {
     for (const chat of await names(this.chats)) {
       this.abort.signal.throwIfAborted();
       try {
-        for (const { provider: provider2, id } of sessionsOf(JSON.parse(await fs22.promises.readFile(path21.join(this.chats, chat, "chat.json"), "utf8")))) if (provider2 !== "chatgpt") ids.add(id);
+        for (const { provider: provider2, id } of sessionsOf(JSON.parse(await fs21.promises.readFile(path20.join(this.chats, chat, "chat.json"), "utf8")))) if (provider2 !== "chatgpt") ids.add(id);
       } catch {
       }
     }
@@ -9843,7 +9703,7 @@ var Reader2 = class {
     const oldest = this.clock() - KEEP;
     const add3 = async (file, plan, about) => {
       signal.throwIfAborted();
-      const stat = await fs22.promises.stat(file, { bigint: true }).catch(() => null);
+      const stat = await fs21.promises.stat(file, { bigint: true }).catch(() => null);
       if (!stat || stat.mtimeMs < oldest) return;
       const state = snapshot2(stat);
       const entry3 = this.files.get(about.key);
@@ -9852,25 +9712,25 @@ var Reader2 = class {
       all.push({ file, plan, ...state, new: state.size - (same6 && entry3.at <= state.size ? entry3.at : 0), ...about });
     };
     const keyed2 = (text6) => short3(text6).toString(36);
-    if (fs22.existsSync(this.paths.spentOwn)) await add3(this.paths.spentOwn, "own", { key: "own", ours: 1, part: 1 });
+    if (fs21.existsSync(this.paths.spentOwn)) await add3(this.paths.spentOwn, "own", { key: "own", ours: 1, part: 1 });
     signal.throwIfAborted();
     if (this.plan === "claude") {
       const ours = await this.ours();
       for (const root of this.claude) {
         for await (const file of recordsIn(root, signal)) {
-          const parts2 = path21.relative(root, file).split(path21.sep);
-          const session = parts2.length > 2 ? parts2[1] : path21.basename(file, ".jsonl");
+          const parts2 = path20.relative(root, file).split(path20.sep);
+          const session = parts2.length > 2 ? parts2[1] : path20.basename(file, ".jsonl");
           await add3(file, "claude", { key: keyed2(parts2.join("/")), ...ours.has(session) ? { ours: 1 } : {}, ...parts2.length > 2 ? { part: 1 } : {} });
         }
       }
     } else {
       const homes = this.codex.map((dir) => [dir, 0]);
-      for (const chat of await names(this.chats)) homes.push([path21.join(this.chats, chat, "codex"), 1]);
+      for (const chat of await names(this.chats)) homes.push([path20.join(this.chats, chat, "codex"), 1]);
       for (const [dir, own2] of homes) {
         for await (const file of recordsIn(dir, signal)) {
-          if (!path21.basename(file).startsWith("rollout-")) continue;
-          const archived = own2 ? path21.relative(dir, file).split(path21.sep).includes("archived_sessions") : dir === this.codex[1];
-          await add3(file, "chatgpt", { key: keyed2(path21.basename(file)), archived, ...own2 ? { ours: 1 } : {} });
+          if (!path20.basename(file).startsWith("rollout-")) continue;
+          const archived = own2 ? path20.relative(dir, file).split(path20.sep).includes("archived_sessions") : dir === this.codex[1];
+          await add3(file, "chatgpt", { key: keyed2(path20.basename(file)), archived, ...own2 ? { ours: 1 } : {} });
         }
       }
     }
@@ -9925,7 +9785,7 @@ var Reader2 = class {
   /** Reads what is new in one record. Only whole lines count; the rest waits for the next look. */
   async take({ file, plan, key, archived, ours = 0, part: part2 = 0 }, over, moved2, adjust) {
     const book = BOOKS[plan];
-    const handle = await fs22.promises.open(file, "r");
+    const handle = await fs21.promises.open(file, "r");
     try {
       this.abort.signal.throwIfAborted();
       const state = snapshot2(await handle.stat({ bigint: true }));
@@ -9974,9 +9834,9 @@ var Reader2 = class {
       if (!rest.length) delete entry3.previous;
       Object.assign(entry3, state);
       if (plan === "own" && size3 > OWN_BYTES / 4) {
-        const latest3 = snapshot2(fs22.statSync(file, { bigint: true }));
+        const latest3 = snapshot2(fs21.statSync(file, { bigint: true }));
         if (latest3.identity !== identity || latest3.changed !== state.changed || latest3.size !== size3 || !this.current()) return;
-        fs22.rmSync(file, { force: true });
+        fs21.rmSync(file, { force: true });
         this.files.delete(key);
       }
     } finally {
@@ -10012,7 +9872,7 @@ var Reader2 = class {
     if ((plan || file.plan) !== this.plan) return;
     const now2 = this.clock();
     const dated = Number.isFinite(at2);
-    if (dated && (at2 <= now2 - KEEP || at2 > now2 + DAY2)) return;
+    if (dated && (at2 <= now2 - KEEP || at2 > now2 + DAY)) return;
     const hour = Math.floor((dated ? at2 : now2) / HOUR);
     if (error || !dated) {
       const key2 = [hour, dated ? "at" : "unknown", error || "date"].join("|");
@@ -10113,10 +9973,6 @@ var Reader2 = class {
     };
   }
 };
-
-// connect/version.mjs
-var VERSION2 = "1.14.52";
-var PROTOCOL = 2;
 
 // connect/websearch.mjs
 var RESPONSES = "https://api.openai.com/v1";
@@ -10263,15 +10119,15 @@ ${list7}` : ""}`;
 }
 
 // connect/providers/siwc.mjs
-import fs24 from "node:fs";
+import fs23 from "node:fs";
 import http2 from "node:http";
-import path23 from "node:path";
+import path22 from "node:path";
 import { createHash as createHash10, createPublicKey as createPublicKey2, randomBytes as randomBytes6, randomUUID as randomUUID3, timingSafeEqual, verify as verify2 } from "node:crypto";
 
 // connect/control.mjs
-import fs23 from "node:fs";
+import fs22 from "node:fs";
 import net2 from "node:net";
-import path22 from "node:path";
+import path21 from "node:path";
 import { createHash as createHash9 } from "node:crypto";
 var readAddress = (text6, base) => URL.canParse(text6, base) ? new URL(text6, base) : null;
 var CLAIM_STALE = 15e3;
@@ -10280,12 +10136,12 @@ var LINE = 2e4;
 function address2(paths) {
   const key = createHash9("sha256").update(paths.home).digest("hex").slice(0, 16);
   if (process.platform === "win32") return `\\\\.\\pipe\\consens-connect-${key}`;
-  const file = path22.join(paths.home, "connect.sock");
+  const file = path21.join(paths.home, "connect.sock");
   return Buffer.byteLength(file) < 100 ? file : `/tmp/consens-${key}.sock`;
 }
 function appSetUp(paths) {
   const { app } = readJson(paths.settings, {}, { damaged: {} }) || {};
-  return typeof app === "string" && app !== "" && fs23.existsSync(app);
+  return typeof app === "string" && app !== "" && fs22.existsSync(app);
 }
 function tell(paths, command2, { timeout = 6e4 } = {}) {
   return new Promise((resolve) => {
@@ -10338,7 +10194,7 @@ async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
 }
 async function open2(paths, commands) {
   const place3 = address2(paths);
-  fs23.mkdirSync(paths.home, { recursive: true, mode: 448 });
+  fs22.mkdirSync(paths.home, { recursive: true, mode: 448 });
   const serve2 = () => new Promise((resolve, reject) => {
     const server = net2.createServer((socket) => {
       let text6 = "";
@@ -10359,7 +10215,7 @@ async function open2(paths, commands) {
     });
     server.once("error", reject);
     server.listen(place3, () => {
-      if (process.platform !== "win32") fs23.chmodSync(place3, 384);
+      if (process.platform !== "win32") fs22.chmodSync(place3, 384);
       resolve(server);
     });
   });
@@ -10372,11 +10228,11 @@ async function open2(paths, commands) {
       if (error.code !== "EADDRINUSE" || process.platform === "win32" || await taken2(paths)) return null;
     }
     try {
-      fs23.writeFileSync(claim, "", { flag: "wx", mode: 384 });
+      fs22.writeFileSync(claim, "", { flag: "wx", mode: 384 });
     } catch (error) {
       if (noSpace(error)) throw error;
       if (error.code !== "EEXIST") return null;
-      if (Date.now() - (fs23.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs23.rmSync(claim, { force: true });
+      if (Date.now() - (fs22.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs22.rmSync(claim, { force: true });
       await new Promise((resolve) => {
         setTimeout(resolve, 50);
       });
@@ -10384,13 +10240,13 @@ async function open2(paths, commands) {
     }
     try {
       if (await taken2(paths)) return null;
-      fs23.rmSync(place3, { force: true });
+      fs22.rmSync(place3, { force: true });
       return await serve2();
     } catch (error) {
       if (noSpace(error)) throw error;
       return null;
     } finally {
-      fs23.rmSync(claim, { force: true });
+      fs22.rmSync(claim, { force: true });
     }
   }
 }
@@ -10435,17 +10291,17 @@ async function locked2(file, work3, { regardless = false } = {}) {
   const deadline = Date.now() + 45e3;
   for (; ; ) {
     try {
-      fs24.closeSync(fs24.openSync(file, "wx", 384));
+      fs23.closeSync(fs23.openSync(file, "wx", 384));
       break;
     } catch (error) {
       if (regardless && noSpace(error)) return work3();
       if (error.code !== "EEXIST") throw error;
       let age = 0;
       try {
-        age = Date.now() - fs24.statSync(file).mtimeMs;
+        age = Date.now() - fs23.statSync(file).mtimeMs;
       } catch {
       }
-      if (age > LOCK_STALE2) fs24.rmSync(file, { force: true });
+      if (age > LOCK_STALE2) fs23.rmSync(file, { force: true });
       else if (Date.now() > deadline) throw new SignInError("provider_busy");
       else await new Promise((resolve) => {
         setTimeout(resolve, 100);
@@ -10455,7 +10311,7 @@ async function locked2(file, work3, { regardless = false } = {}) {
   try {
     return await work3();
   } finally {
-    fs24.rmSync(file, { force: true });
+    fs23.rmSync(file, { force: true });
   }
 }
 var ChatGPTAccount = class {
@@ -10464,13 +10320,13 @@ var ChatGPTAccount = class {
     this.endpoints = endpoints;
     this.request = request;
     this.attempt = null;
-    this.lockFile = path23.join(dir, "refresh.lock");
-    this.renewed = path23.join(dir, "renewed.json");
+    this.lockFile = path22.join(dir, "refresh.lock");
+    this.renewed = path22.join(dir, "renewed.json");
     this.unsaved = null;
   }
   get file() {
-    const active = readJson(path23.join(this.dir, "active.json"), null, { damaged: null });
-    return /^[a-f0-9]{16}$/.test(active?.account || "") ? path23.join(this.dir, `${active.account}.json`) : null;
+    const active = readJson(path22.join(this.dir, "active.json"), null, { damaged: null });
+    return /^[a-f0-9]{16}$/.test(active?.account || "") ? path22.join(this.dir, `${active.account}.json`) : null;
   }
   /** Each token works once, so the newest place counts: memory, then what a full disk kept from moving, then the file. */
   record() {
@@ -10483,19 +10339,19 @@ var ChatGPTAccount = class {
   settle() {
     if (this.unsaved) {
       writeJson(this.file, this.unsaved);
-      fs24.rmSync(this.renewed, { force: true });
+      fs23.rmSync(this.renewed, { force: true });
       this.unsaved = null;
     } else if (this.file && readJson(this.renewed, null, { damaged: null })?.client_id) replace(this.renewed, this.file);
-    else fs24.rmSync(this.renewed, { force: true });
+    else fs23.rmSync(this.renewed, { force: true });
   }
   save(record3) {
     this.settle();
     const account = createHash10("sha256").update(record3.client_id).digest("hex").slice(0, 16);
-    writeJson(path23.join(this.dir, `${account}.json`), record3);
-    writeJson(path23.join(this.dir, "active.json"), { account });
+    writeJson(path22.join(this.dir, `${account}.json`), record3);
+    writeJson(path22.join(this.dir, "active.json"), { account });
   }
   hostId() {
-    const file = path23.join(this.dir, "host.json");
+    const file = path22.join(this.dir, "host.json");
     const known4 = readJson(file, null, { damaged: null })?.ext_agent_host_id;
     if (known4) return known4;
     const id = `urn:uuid:${randomUUID3()}`;
@@ -10740,7 +10596,7 @@ var ChatGPTAccount = class {
   forgetAccount() {
     this.unsaved = null;
     const { file } = this;
-    for (const name of [file, this.renewed, path23.join(this.dir, "active.json")]) if (name) fs24.rmSync(name, { force: true });
+    for (const name of [file, this.renewed, path22.join(this.dir, "active.json")]) if (name) fs23.rmSync(name, { force: true });
   }
   /** The registration stays: signing in again reuses the issued client and this host's id. */
   forgetTokens() {
@@ -10749,7 +10605,7 @@ var ChatGPTAccount = class {
     const { client_id, email, issuer, subject, ext_agent_host_id } = record3;
     this.unsaved = null;
     forgetIn(this.file, { client_id, email, issuer, subject, ext_agent_host_id });
-    fs24.rmSync(this.renewed, { force: true });
+    fs23.rmSync(this.renewed, { force: true });
   }
   /** Resolves to false when OpenAI could not be reached and only this computer forgot the tokens. */
   async signOut({ attempts = 3, pause: pause6 = 1e3 } = {}) {
@@ -11201,8 +11057,8 @@ var ChatGPTSession = class {
     privateDir(tmp);
     privateDir(codexHome);
     const gitFile = writeGit({ access, tmp });
-    const login = access === "folder" && commands && !review && !mend2 ? writeGitLogin({ base: gitFile, dir: path24.join(codexHome, "git"), folder: workspace, env }) : "";
-    writePrivate(path24.join(codexHome, "config.toml"), codexConfig({
+    const login = access === "folder" && commands && !review && !mend2 ? writeGitLogin({ base: gitFile, dir: path23.join(codexHome, "git"), folder: workspace, env }) : "";
+    writePrivate(path23.join(codexHome, "config.toml"), codexConfig({
       workspace,
       tmp,
       tokenCommand,
@@ -11399,7 +11255,7 @@ var ChatGPTSession = class {
     });
   }
   async open() {
-    await this.request("initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION2 }, capabilities: { experimentalApi: true } });
+    await this.request("initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION }, capabilities: { experimentalApi: true } });
     this.lines.send({ method: "initialized" });
     const shared = {
       cwd: this.workspace,
@@ -11561,9 +11417,9 @@ function attachmentsFor(files, { commands, limit = 1e5 } = {}) {
   const images = [];
   let text6 = "";
   for (const { name, source } of files) {
-    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs25.readFileSync(source, "base64")}`);
+    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs24.readFileSync(source, "base64")}`);
     else if (!commands) {
-      const content = fs25.readFileSync(source);
+      const content = fs24.readFileSync(source);
       if (content.length + text6.length <= limit && !content.includes(0)) text6 += `
 
 <file name=${JSON.stringify(name)}>
@@ -11573,25 +11429,25 @@ ${content}
   }
   return { images, text: text6 };
 }
-async function findCodex({ env = process.env, home = os12.homedir() } = {}) {
+async function findCodex({ env = process.env, home = os11.homedir() } = {}) {
   const name = process.platform === "win32" ? "codex.exe" : "codex";
-  const folders2 = [path24.join(home, ".local", "bin"), ...(env.PATH || "").split(path24.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"];
-  const files = folders2.map((folder) => path24.join(folder, name));
+  const folders2 = [path23.join(home, ".local", "bin"), ...(env.PATH || "").split(path23.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"];
+  const files = folders2.map((folder) => path23.join(folder, name));
   if (process.platform === "win32") {
     const [triple] = CODEX.packages[`win32-${process.arch}`] || [];
-    if (triple) files.push(...folders2.map((folder) => path24.join(folder, "node_modules", "@openai", "codex", "node_modules", "@openai", `codex-win32-${process.arch}`, "vendor", triple, "bin", name)));
+    if (triple) files.push(...folders2.map((folder) => path23.join(folder, "node_modules", "@openai", "codex", "node_modules", "@openai", `codex-win32-${process.arch}`, "vendor", triple, "bin", name)));
   }
   for (const file of new Set(files)) {
-    if (!path24.isAbsolute(file) || !fs25.existsSync(file)) continue;
+    if (!path23.isAbsolute(file) || !fs24.existsSync(file)) continue;
     const { code: code2 } = await run(file, ["--version"], { env: childEnv(env) });
     if (code2 === 0) return file;
   }
   return null;
 }
-async function readCodexUsage({ command: command2, owner, env = childEnv(), cwd = os12.tmpdir(), timeout = USAGE_LIMIT2, signal }) {
+async function readCodexUsage({ command: command2, owner, env = childEnv(), cwd = os11.tmpdir(), timeout = USAGE_LIMIT2, signal }) {
   if (signal?.aborted) return null;
   const requests = [
-    ["initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION2 } }],
+    ["initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION } }],
     ["account/read", {}],
     ["account/rateLimits/read", { excludeResetCreditDetails: true }]
   ];
@@ -11627,10 +11483,6 @@ async function readCodexUsage({ command: command2, owner, env = childEnv(), cwd 
 }
 
 // connect/providers/gemini.mjs
-import fs26 from "node:fs";
-import os13 from "node:os";
-import path25 from "node:path";
-import { fileURLToPath } from "node:url";
 var MINIMUM_GEMINI = "1.6.1";
 var REQUEST_TIMEOUT2 = 3e4;
 var CANCEL_GRACE = 5e3;
@@ -11640,19 +11492,19 @@ var LEAVING2 = 2e3;
 var MOST_MODELS = 12;
 var ASKS = "default";
 var refused2 = (code2) => Object.assign(new Error(code2), { code: code2 });
-async function findGemini({ env = process.env, home = os13.homedir() } = {}) {
+async function findGemini({ env = process.env, home = os12.homedir() } = {}) {
   const windows = process.platform === "win32";
   const folders2 = [
-    path25.join(home, ".local", "bin"),
-    ...windows ? [path25.join(env.LOCALAPPDATA || path25.join(home, "AppData", "Local"), "agy", "bin")] : [],
-    ...(env.PATH || "").split(path25.delimiter).filter(Boolean),
+    path24.join(home, ".local", "bin"),
+    ...windows ? [path24.join(env.LOCALAPPDATA || path24.join(home, "AppData", "Local"), "agy", "bin")] : [],
+    ...(env.PATH || "").split(path24.delimiter).filter(Boolean),
     "/opt/homebrew/bin",
     "/usr/local/bin"
   ];
   let old = null;
-  for (const file of new Set(folders2.map((folder) => path25.join(folder, windows ? "agy.exe" : "agy")))) {
-    if (!path25.isAbsolute(file) || !fs26.existsSync(file)) continue;
-    const { code: code2, stdout } = await run(file, ["--version"], { env: childEnv(env), cwd: os13.tmpdir() });
+  for (const file of new Set(folders2.map((folder) => path24.join(folder, windows ? "agy.exe" : "agy")))) {
+    if (!path24.isAbsolute(file) || !fs25.existsSync(file)) continue;
+    const { code: code2, stdout } = await run(file, ["--version"], { env: childEnv(env), cwd: os12.tmpdir() });
     if (code2 !== 0) continue;
     if (newEnough(stdout, MINIMUM_GEMINI)) return { command: file };
     old ||= { command: file, outdated: true };
@@ -11661,7 +11513,7 @@ async function findGemini({ env = process.env, home = os13.homedir() } = {}) {
 }
 var ADDRESS2 = /[^\s<>"'(),;:]+@[^\s<>"'(),;:@]+\.[a-z]{2,}/i;
 async function geminiStatus(command2, env = childEnv()) {
-  const { code: code2, stdout, stderr } = await run(command2, ["login", "--status"], { env, cwd: os13.tmpdir() });
+  const { code: code2, stdout, stderr } = await run(command2, ["login", "--status"], { env, cwd: os12.tmpdir() });
   const nobody2 = { account: "", plan: "" };
   if (code2 === 1) return { ...nobody2, state: "signed_out", detail: "signed_out" };
   if (code2 !== 0) return { ...nobody2, state: "error", detail: "provider_error" };
@@ -11683,7 +11535,7 @@ function geminiWindows(said5) {
   return [...windows.values()];
 }
 async function readGeminiUsage({ command: command2, env = childEnv() }) {
-  const { code: code2, stdout } = await run(command2, ["usage", "--json"], { env, cwd: os13.tmpdir(), timeout: USAGE_LIMIT3 });
+  const { code: code2, stdout } = await run(command2, ["usage", "--json"], { env, cwd: os12.tmpdir(), timeout: USAGE_LIMIT3 });
   try {
     return code2 === 0 ? geminiWindows(JSON.parse(stdout)) : null;
   } catch {
@@ -11695,8 +11547,8 @@ var valuesOf = (option) => (Array.isArray(option?.options) ? option.options : []
 var effortOf = ({ value }) => ({ extra: "xhigh" })[value.toLowerCase()] || value.toLowerCase();
 var ofGemini = ({ value, name }) => validModel(value) && /^gemini/i.test(value) && /^gemini/i.test(name || value);
 async function readGeminiModels({ command: command2, dir, env = process.env }) {
-  const cwd = privateDir(path25.join(dir, "empty"));
-  const line7 = new Line({ command: command2, cwd, env: childEnv(env), dir: path25.join(dir, "home"), settings: geminiSettings({ review: true }) });
+  const cwd = privateDir(path24.join(dir, "empty"));
+  const line7 = new Line({ command: command2, cwd, env: childEnv(env), dir: path24.join(dir, "home"), settings: geminiSettings({ review: true }) });
   try {
     await line7.begin();
     const session = await line7.request("session/new", { cwd, mcpServers: [] });
@@ -11713,6 +11565,7 @@ async function readGeminiModels({ command: command2, dir, env = process.env }) {
   }
 }
 var WORDS3 = [
+  [/not eligible for/i, "not_eligible"],
   [/quota|RESOURCE_EXHAUSTED|usage limit|limit reached/i, "limit_reached"],
   [/not (?:signed|logged) in|authentication required|unauthenticated/i, "signed_out"],
   [/context window|too (?:large|long)/i, "too_large"],
@@ -11725,21 +11578,21 @@ function geminiFailure(error) {
   const { code: code2, message: message3 = "" } = error?.detail || {};
   return NUMBERS[code2] || WORDS3.find(([pattern2]) => pattern2.test(String(message3)))?.[1] || "provider_error";
 }
-var STARTS = [...[".agents", ".agent"].flatMap((folder) => ["hooks.json", "mcp_config.json", "plugins.json", "plugins", "sidecars.json", "agents.json", "agents"].map((name) => path25.join(folder, name))), path25.join(".gemini", "config.json")];
+var STARTS = [...[".agents", ".agent"].flatMap((folder) => ["hooks.json", "mcp_config.json", "plugins.json", "plugins", "sidecars.json", "agents.json", "agents"].map((name) => path24.join(folder, name))), path24.join(".gemini", "config.json")];
 function startsPrograms(folder) {
   const way = [folder];
-  while (path25.dirname(way.at(-1)) !== way.at(-1)) way.push(path25.dirname(way.at(-1)));
-  const root = way.findIndex((at2) => fs26.existsSync(path25.join(at2, ".git")));
-  return way.slice(0, Math.max(root, 0) + 1).some((at2) => STARTS.some((name) => fs26.existsSync(path25.join(at2, name))));
+  while (path24.dirname(way.at(-1)) !== way.at(-1)) way.push(path24.dirname(way.at(-1)));
+  const root = way.findIndex((at2) => fs25.existsSync(path24.join(at2, ".git")));
+  return way.slice(0, Math.max(root, 0) + 1).some((at2) => STARTS.some((name) => fs25.existsSync(path24.join(at2, name))));
 }
 var Line = class {
   constructor({ command: command2, dir, settings: settings2, cwd, env, tmp = "", orphans = true, onUpdate = () => {
   }, onRequest = null, onExit = () => {
   } }) {
     Object.assign(this, { onUpdate, onRequest, calls: /* @__PURE__ */ new Map(), next: 0 });
-    privateDir(path25.join(dir, "antigravity-cli"));
-    for (const name of ["config", "AGENTS.md", "GEMINI.md"]) fs26.rmSync(path25.join(dir, name), { recursive: true, force: true });
-    writePrivate(path25.join(dir, "antigravity-cli", "settings.json"), JSON.stringify(settings2, null, 2));
+    privateDir(path24.join(dir, "antigravity-cli"));
+    for (const name of ["config", "AGENTS.md", "GEMINI.md"]) fs25.rmSync(path24.join(dir, name), { recursive: true, force: true });
+    writePrivate(path24.join(dir, "antigravity-cli", "settings.json"), JSON.stringify(settings2, null, 2));
     this.lines = new JsonLines(command2, ["acp", "--gemini-dir", dir, "--disable-telemetry"], {
       cwd,
       env,
@@ -11790,7 +11643,7 @@ var Line = class {
   async begin() {
     const { protocolVersion } = await this.request("initialize", {
       protocolVersion: 1,
-      clientInfo: { name: "consens-connect", title: "consens", version: VERSION2 },
+      clientInfo: { name: "consens-connect", title: "consens", version: VERSION },
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } }
     });
     if (protocolVersion !== 1) throw refused2("update_required");
@@ -11816,9 +11669,9 @@ var isProse = (name) => PROSE.has(name.split(/[_-]|(?<=[a-z])(?=[A-Z])/).at(-1).
 var IS_FILE = /^file:/i;
 function isPlace(value) {
   if (IS_FILE.test(value) || /^(?:~|\.\.)(?:[/\\]|$)/.test(value)) return true;
-  if (!path25.isAbsolute(value)) return false;
-  const { root } = path25.parse(value), [first] = path25.normalize(value).slice(root.length).split(path25.sep);
-  return !first || fs26.existsSync(path25.join(root, first));
+  if (!path24.isAbsolute(value)) return false;
+  const { root } = path24.parse(value), [first] = path24.normalize(value).slice(root.length).split(path24.sep);
+  return !first || fs25.existsSync(path24.join(root, first));
 }
 function textsIn(value, name = "", below = false) {
   if (typeof value === "string") return [{ value, name, below }];
@@ -11828,7 +11681,7 @@ function textsIn(value, name = "", below = false) {
 }
 var placesOf = (step2) => strings(...textsIn(step2.rawInput).filter(({ value, name }) => !isProse(name) && isPlace(value)).map(({ value }) => value));
 var filesOf = (step2) => strings(
-  ...textsIn(step2.rawInput).filter(({ value, name, below }) => NAMES_A_FILE.test(name) || below && !isProse(name) && (path25.isAbsolute(value) || isPlace(value))).map(({ value }) => value),
+  ...textsIn(step2.rawInput).filter(({ value, name, below }) => NAMES_A_FILE.test(name) || below && !isProse(name) && (path24.isAbsolute(value) || isPlace(value))).map(({ value }) => value),
   ...(Array.isArray(step2.locations) ? step2.locations : []).map((place3) => place3?.path),
   ...partsOf(step2, "diff").map((part2) => part2.path),
   ...partsOf(step2, "content").map(({ content }) => content?.uri || content?.resource?.uri).filter((uri) => IS_FILE.test(uri))
@@ -11837,7 +11690,7 @@ var wordsOf3 = (step2) => partsOf(step2, "content").map((part2) => part2.content
 function leads(workspace, name) {
   try {
     if (IS_FILE.test(name)) return real(fileURLToPath(name));
-    return real(/^~(?=[/\\]|$)/.test(name) ? path25.join(os13.homedir(), name.slice(1)) : path25.resolve(workspace, name));
+    return real(/^~(?=[/\\]|$)/.test(name) ? path24.join(os12.homedir(), name.slice(1)) : path24.resolve(workspace, name));
   } catch {
     return "";
   }
@@ -11858,13 +11711,13 @@ function ownTool(step2) {
 }
 var cwdOf = ({ rawInput }, workspace) => {
   const given2 = String(rawInput?.Cwd || workspace);
-  return leads(workspace, given2) || path25.resolve(workspace, given2);
+  return leads(workspace, given2) || path24.resolve(workspace, given2);
 };
 var meant = (step2, workspace) => JSON.stringify([kindOf(step2), step2.rawInput?.CommandLine, cwdOf(step2, workspace), addressOf(step2)]);
 function describe2(tool, workspace) {
   const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES2[tool.status] || "running";
   if (ownTool(tool)) return null;
-  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? path25.resolve(workspace, String(rawInput.Cwd)) : null, ...wordsOf3(tool) ? { output: wordsOf3(tool) } : {} };
+  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? path24.resolve(workspace, String(rawInput.Cwd)) : null, ...wordsOf3(tool) ? { output: wordsOf3(tool) } : {} };
   const paths = filesOf(tool).map((file) => shownPath(workspace, file));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
   if (kind === "read") return { name: "read", state, path: paths[0] || "" };
@@ -12003,11 +11856,11 @@ var GeminiSession = class {
     this.unknown = new Unknown("gemini", log2);
     this.asked = /* @__PURE__ */ new Map();
     this.granted = /* @__PURE__ */ new Map();
-    this.readable = [workspace, ...reads2, tmp, path25.join(dir, "antigravity-cli")];
+    this.readable = [workspace, ...reads2, tmp, path24.join(dir, "antigravity-cli")];
     if (startsPrograms(workspace)) throw refused2("sandbox_unavailable");
     privateDir(tmp);
     const gitFile = writeGit({ access, tmp });
-    const login = access === "folder" && commands && !review ? writeGitLogin({ base: gitFile, dir: path25.join(dir, "git"), folder: workspace, env }) : "";
+    const login = access === "folder" && commands && !review ? writeGitLogin({ base: gitFile, dir: path24.join(dir, "git"), folder: workspace, env }) : "";
     this.line = new Line({
       command: command2,
       dir,
@@ -12107,7 +11960,7 @@ var GeminiSession = class {
     if (this.access === "all" && !this.review || ownTool(step2)) return true;
     if (["read", "search"].includes(kind)) return this.review ? kind === "search" && !files.length : inOne(...this.readable);
     if (!changes && !["execute", "fetch"].includes(kind)) return inOne(...this.readable);
-    if (changes && !this.locked && files.length && inOne(path25.join(this.dir, "antigravity-cli", "brain"))) return true;
+    if (changes && !this.locked && files.length && inOne(path24.join(this.dir, "antigravity-cli", "brain"))) return true;
     return this.granted.get(step2.toolCallId) === meant(step2, this.workspace) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
   }
   async serve(id, method, params) {
@@ -12307,6 +12160,272 @@ ${this.instructions}
   }
   close() {
     this.line.close();
+  }
+};
+
+// connect/vendor.mjs
+var INSTALLER = { posix: "https://claude.ai/install.sh", win32: "https://claude.ai/install.ps1" };
+var GEMINI_INSTALLER = { posix: "https://antigravity.google/cli/install.sh", win32: "https://antigravity.google/cli/install.ps1" };
+var LIMIT = 15 * 6e4;
+var TAIL = 4e3;
+var FULL = /no space left|ENOSPC|not enough space|disk (?:is )?full/i;
+var UNREACHED = /could not connect|failed to download/i;
+var GEMINI_ROOM = 8e8;
+var failed = (code2) => Object.assign(new Error(code2), { code: code2 });
+var targetOf = (home, platform = process.platform) => path25.join(home, ".local", "bin", platform === "win32" ? "claude.exe" : "claude");
+var geminiTarget = (home, env = process.env, platform = process.platform) => platform === "win32" ? path25.join(env.LOCALAPPDATA || path25.join(home, "AppData", "Local"), "agy", "bin", "agy.exe") : path25.join(home, ".local", "bin", "agy");
+function work(command2, args, { env, cwd, signal, mute = false }) {
+  return new Promise((resolve) => {
+    const child = spawn3(command2, args, { env, cwd, stdio: mute ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    stepBack(child);
+    let said5 = "";
+    for (const stream of mute ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => {
+      said5 = (said5 + chunk).slice(-TAIL);
+    });
+    const end = () => killTree(child.pid, "SIGKILL");
+    signal.addEventListener("abort", end, { once: true });
+    if (signal.aborted) end();
+    const finish = (code2) => {
+      signal.removeEventListener("abort", end);
+      resolve({ code: code2, said: said5 });
+    };
+    child.on("error", () => finish(-1));
+    child.on("close", finish);
+  });
+}
+async function fetched(url, options2) {
+  const file = path25.join(options2.cwd, "install.sh");
+  const loaders = [["curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-o", file, url]], ["wget", ["-q", "-O", file, url]]];
+  for (const [command2, args] of loaders) {
+    const { code: code2, said: said5 } = await work(command2, args, options2);
+    if (code2 === 0) {
+      if (!/^#!.*\b(?:ba)?sh\b/.test(fs26.readFileSync(file, "utf8").slice(0, 100))) break;
+      return file;
+    }
+    if (FULL.test(said5)) throw failed("disk_full");
+    if (code2 !== -1) break;
+  }
+  throw failed("provider_busy");
+}
+var powershell = (args, options2) => work(POWERSHELL, ["-NoProfile", "-NonInteractive", ...args], options2);
+async function claudeOfficial(options2) {
+  if (process.platform === "win32") return powershell(["-Command", `$ErrorActionPreference = 'Stop'; irm ${INSTALLER.win32} | iex`], options2);
+  return work("bash", [await fetched(INSTALLER.posix, options2)], options2);
+}
+async function geminiOfficial({ target, ...options2 }) {
+  if (process.platform !== "win32") return work("bash", [await fetched(GEMINI_INSTALLER.posix, options2), "--dir", path25.dirname(target)], { ...options2, env: { ...options2.env, HOME: options2.cwd } });
+  const file = path25.join(options2.cwd, "install.ps1");
+  const { code: code2, said: said5 } = await powershell(["-Command", `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; iwr -UseBasicParsing ${GEMINI_INSTALLER.win32} -OutFile $env:CONSENS_INSTALLER`], { ...options2, env: { ...options2.env, CONSENS_INSTALLER: file } });
+  if (code2 !== 0) throw failed(FULL.test(said5) ? "disk_full" : "provider_busy");
+  if (/^\s*</.test(fs26.readFileSync(file, "utf8"))) throw failed("provider_busy");
+  return powershell(["-ExecutionPolicy", "Bypass", "-File", file, "--skip-path", "--skip-aliases"], options2);
+}
+var DAY2 = 24 * 60 * 6e4;
+var SOON = 60 * 6e4;
+var on = (value) => /^(?:1|true|yes|on)$/i.test(String(value ?? ""));
+var Keeper = class {
+  constructor({ home = os13.homedir(), env = process.env, ask = (command2, options2) => run(command2, ["update"], options2), now: now2 = Date.now, log: log2 = () => {
+  } } = {}) {
+    Object.assign(this, { home, env, ask, now: now2, log: log2, due: 0, busy: null });
+  }
+  /** An answer could not begin because the model wants a newer one. */
+  hurry() {
+    this.due = Math.min(this.due, (this.asked || 0) + SOON);
+  }
+  /** `program` as its `find…` returned it. Resolves to whether there is another version now. */
+  keep(program) {
+    if (this.busy || !program || this.now() < this.due) return this.busy || Promise.resolve(false);
+    this.asked = this.now();
+    this.due = this.asked + (program.outdated ? SOON : DAY2);
+    if (process.getuid?.() === 0 || this.off() || !this.own(program.command)) return Promise.resolve(false);
+    this.busy = this.update(program.command).catch((error) => {
+      this.log(`${this.id}_update_failed`, { error: error.code || error.name });
+      return false;
+    }).finally(() => {
+      this.busy = null;
+    });
+    return this.busy;
+  }
+  async update(command2) {
+    const mark2 = () => {
+      const { mtimeMs, size: size3 } = fs26.statSync(command2);
+      return `${fs26.realpathSync(command2)} ${mtimeMs} ${size3}`;
+    };
+    const before = mark2();
+    const { code: code2 } = await this.ask(command2, { env: childEnv(this.env), cwd: os13.tmpdir(), timeout: LIMIT });
+    if (code2 !== 0) this.log(`${this.id}_update_failed`, { code: code2 });
+    return mark2() !== before;
+  }
+};
+var ClaudeKeeper = class extends Keeper {
+  id = "claude";
+  /** Homebrew, npm and the like have their own way, and what they put there is not Claude Code's to change. */
+  own(command2) {
+    try {
+      const versions = fs26.realpathSync(path25.join(this.home, ".local", "share", "claude", "versions"));
+      return process.platform === "win32" ? path25.resolve(command2).toLowerCase() === targetOf(this.home).toLowerCase() : fs26.realpathSync(command2).startsWith(versions + path25.sep);
+    } catch {
+      return false;
+    }
+  }
+  off() {
+    const own2 = readJson(path25.join(this.home, ".claude", "settings.json"), {})?.env;
+    return ["DISABLE_AUTOUPDATER", "DISABLE_UPDATES"].some((name) => on(this.env[name]) || on(own2?.[name]));
+  }
+};
+var GeminiKeeper = class extends Keeper {
+  id = "gemini";
+  /** Only the file itself where Google puts it: a link leads to something another program sees to. */
+  own(command2) {
+    const target = geminiTarget(this.home, this.env), same6 = (file) => process.platform === "win32" ? path25.resolve(file).toLowerCase() : path25.resolve(file);
+    return same6(command2) === same6(target) && Boolean(fs26.lstatSync(target, { throwIfNoEntry: false })?.isFile());
+  }
+  off() {
+    return on(this.env.AGY_CLI_DISABLE_AUTO_UPDATE);
+  }
+};
+var Installer = class {
+  /** `run` does the work and `find` looks for what is there: tests bring their own, so that none of them ever installs anything. */
+  constructor({ home = os13.homedir(), env = process.env, run: official, find, limit = LIMIT, log: log2 = () => {
+  } }) {
+    Object.assign(this, { home, env, run: official, find, limit, log: log2 });
+    this.running = null;
+  }
+  /** Resolves once the program is there and starts. Throws an error whose `code` says why not. Pressed twice, it is one installation. */
+  install() {
+    this.running ||= this.begin().finally(() => {
+      this.running = null;
+      this.ending = null;
+    });
+    return this.running;
+  }
+  /** A folder to work in, which goes afterwards. */
+  folder() {
+    return fs26.mkdtempSync(path25.join(os13.tmpdir(), "consens-claude-"));
+  }
+  /** Why it did not work, by what the installer said. */
+  reason(said5) {
+    return FULL.test(said5) ? "disk_full" : "provider_error";
+  }
+  /** It ended before it was done. */
+  broken() {
+  }
+  async begin() {
+    this.ending = new AbortController();
+    const { signal } = this.ending;
+    const { home, env, target } = this;
+    if (await this.find({ home, env })) return;
+    if (fs26.lstatSync(target, { throwIfNoEntry: false })) throw failed("provider_error");
+    if (process.getuid?.() === 0) throw failed("provider_error");
+    const timer = setTimeout(() => this.ending?.abort(), this.limit);
+    let folder = "";
+    try {
+      folder = this.folder();
+      const { code: code2, said: said5 } = await this.run({ env: childEnv(env), cwd: folder, signal, target });
+      if (code2 !== 0) this.broken();
+      if (signal.aborted) throw failed("cancelled");
+      if (await this.find({ home, env })) return;
+      this.log(`${this.id}_install_failed`, { code: code2 });
+      throw failed(this.reason(said5));
+    } catch (error) {
+      if (signal.aborted) throw failed("cancelled");
+      throw noSpace(error) ? failed("disk_full") : error;
+    } finally {
+      clearTimeout(timer);
+      if (folder) fs26.rmSync(folder, { recursive: true, force: true });
+    }
+  }
+  /** The same as the page sees it: at work, then there, or not there with the reason. */
+  async serve(providers) {
+    const { id } = this, driver = providers.drivers[id];
+    if (!providers.allowed.includes(id) || ["installing", "signing_in"].includes(providers.states[id].state)) return;
+    driver.missed = "";
+    providers.set(id, { state: "installing", detail: "" });
+    await this.install().catch((error) => {
+      driver.missed = error.code || "provider_error";
+    });
+    providers.set(id, { state: "absent", detail: driver.missed });
+    if (providers.allowed.includes(id)) await providers.refresh(id);
+  }
+  stop() {
+    this.ending?.abort();
+  }
+};
+var ClaudeInstaller = class extends Installer {
+  id = "claude";
+  constructor(options2 = {}) {
+    super({ run: claudeOfficial, find: findClaude, ...options2 });
+  }
+  get target() {
+    return targetOf(this.home);
+  }
+};
+var GeminiInstaller = class extends Installer {
+  id = "gemini";
+  /** `dir`: a folder of this program's. It is too much for a temporary folder that lies in memory, as some Linux have it. */
+  constructor({ dir, ...options2 }) {
+    super({ run: geminiOfficial, find: findGemini, ...options2 });
+    this.dir = dir;
+  }
+  get target() {
+    return geminiTarget(this.home, this.env);
+  }
+  folder() {
+    const folder = path25.join(this.dir, "install");
+    fs26.rmSync(folder, { recursive: true, force: true });
+    return privateDir(folder);
+  }
+  /** It copies the program straight to its place, and half of one would keep the next try away for good. Nothing lay there before. */
+  broken() {
+    fs26.rmSync(this.target, { force: true });
+  }
+  /** It keeps to itself that the disk was full. */
+  reason(said5) {
+    const full2 = [this.dir, this.home].some((place3) => {
+      const { bavail, bsize } = fs26.statfsSync(place3);
+      return bavail * bsize < GEMINI_ROOM;
+    });
+    return FULL.test(said5) || full2 ? "disk_full" : UNREACHED.test(said5) ? "provider_busy" : "provider_error";
+  }
+};
+var OPEN_FOR = 10 * 6e4;
+var GeminiSignIn = class {
+  constructor({ env = process.env, run: start2 = (command2, args, options2) => work(command2, args, { ...options2, mute: true }), limit = OPEN_FOR, log: log2 = () => {
+  } } = {}) {
+    Object.assign(this, { env, run: start2, limit, log: log2, ending: null });
+  }
+  /** "" when somebody is signed in, or why not. `anew`: the account that is signed in cannot be used, and Google's program lets go of it first. */
+  async login(command2, { signal, anew }) {
+    const options2 = { env: childEnv(this.env), cwd: os13.tmpdir(), signal };
+    if (process.platform === "linux" && !options2.env.DISPLAY && !options2.env.WAYLAND_DISPLAY) return "provider_error";
+    if (anew) await this.run(command2, ["logout"], options2);
+    const { code: code2 } = signal.aborted ? {} : await this.run(command2, ["login"], options2);
+    if (signal.aborted) return "cancelled";
+    if (code2 !== 0) this.log("gemini_login_failed", { code: code2 });
+    return code2 === 0 ? "" : "provider_error";
+  }
+  /** As the page sees it. Asked again while it waits, the page opens anew: its tab may be closed. */
+  async serve(providers) {
+    const { gemini } = providers.drivers, { state, detail } = providers.states.gemini;
+    if (!providers.allowed.includes("gemini") || !gemini.program || gemini.program.outdated || !["signed_out", "signing_in", "error"].includes(state)) return;
+    this.stop();
+    const ending = this.ending = new AbortController();
+    const anew = ["account_unnamed", "not_eligible"].includes(detail);
+    gemini.unsigned = "";
+    providers.set("gemini", { state: "signing_in", detail: "" });
+    const timer = setTimeout(() => ending.abort(), this.limit);
+    const unsigned = await this.login(gemini.program.command, { signal: ending.signal, anew });
+    clearTimeout(timer);
+    if (this.ending !== ending) return;
+    this.ending = null;
+    gemini.unsigned = unsigned;
+    providers.set("gemini", { state: "signed_out", detail: unsigned });
+    if (providers.allowed.includes("gemini")) await providers.look("gemini");
+  }
+  stop() {
+    const { ending } = this;
+    this.ending = null;
+    ending?.abort();
   }
 };
 
@@ -12550,21 +12669,23 @@ var RealChatGPT = class {
 };
 var RealGemini = class {
   constructor({ paths, log: log2 = () => {
-  } }) {
-    Object.assign(this, { paths, log: log2, program: null });
+  }, find = findGemini }) {
+    Object.assign(this, { paths, log: log2, find, program: null, installer: new GeminiInstaller({ dir: paths.gemini, log: log2 }), keeper: new GeminiKeeper({ log: log2 }), signIn: new GeminiSignIn({ log: log2 }) });
   }
   async look() {
-    this.program = await findGemini();
-    if (!this.program) return EMPTY2;
+    this.program = await this.find();
+    if (!this.program) return { ...EMPTY2, detail: this.missed || "" };
     if (this.program.outdated) return { ...EMPTY2, state: "error", detail: "update_required" };
     const status = { ...EMPTY2, ...await geminiStatus(this.program.command) };
     if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
-    if (status.state !== "ready") return status;
+    if (status.state === "ready") this.unsigned = "";
+    if (status.state !== "ready") return { ...status, detail: status.detail === "signed_out" && this.unsigned || status.detail };
     try {
       return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
     } catch (error) {
       const code2 = geminiFailure(error);
       if (code2 === "signed_out") return { ...EMPTY2, state: code2, detail: code2 };
+      if (code2 === "not_eligible") return { ...status, state: "error", detail: code2 };
       this.log("look_failed", { provider: "gemini", code: code2 });
       return { ...status, models: null };
     }
@@ -12646,6 +12767,7 @@ var Providers = class {
         this.signing = null;
         this.drivers.chatgpt.cancelLogin?.();
       }
+      this.drivers[id].signIn?.stop();
     }
     this.allowed = allowed;
     for (const id of allowed) {
@@ -22633,7 +22755,7 @@ var ToolServer = class {
   say(door, method, params) {
     if (method === "initialize") {
       const asked2 = params?.protocolVersion;
-      return { protocolVersion: VERSIONS.includes(asked2) ? asked2 : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "consens", version: VERSION2 } };
+      return { protocolVersion: VERSIONS.includes(asked2) ? asked2 : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "consens", version: VERSION } };
     }
     if (method === "ping") return {};
     if (method === "tools/list") return { tools: door.tools() };
@@ -26599,10 +26721,11 @@ var page = (query, standard, most) => {
 var Api = class {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
   constructor({ store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, spent, later: later2, fixer, letters: letters2, search, install = () => {
+  }, signIn = () => {
   }, terminal = false, windows = null, show: show2 = showFolder, forgetSessions = () => {
   }, log: log2 = () => {
   } }) {
-    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, spent, later: later2, fixer, letters: letters2, search, install, terminal, windows, show: show2, forgetSessions, log: log2 });
+    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, spent, later: later2, fixer, letters: letters2, search, install, signIn, terminal, windows, show: show2, forgetSessions, log: log2 });
     this.copySession = randomBytes24(32).toString("hex");
     this.shortening = new Shortening(runs4);
     this.objections = new Objections({ store, place: (id) => runs4.placeOf(id) });
@@ -26647,7 +26770,8 @@ var Api = class {
       ["PATCH", "/planned/(?<task>[0-9a-f]{32})", this.replan],
       ["POST", "/planned/(?<task>[0-9a-f]{32})/run", this.runPlanned],
       ["DELETE", "/planned/(?<task>[0-9a-f]{32})", this.unplan],
-      ["POST", "/providers/claude/install", this.installClaude],
+      ["POST", "/providers/(?<plan>[a-z]+)/install", this.installProgram],
+      ["POST", "/providers/gemini/login", this.signInToGemini],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part2}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part2}/start`, this.startAnyway],
@@ -27867,9 +27991,15 @@ var Api = class {
     return success({});
   }
   /** Puts a program on this computer, so only an approved browser asks for it. How it goes, the state of the provider says. */
-  installClaude(asked2) {
+  installProgram(asked2) {
     this.access.admit(asked2, { always: true });
-    this.install();
+    this.install(asked2.plan);
+    return json(202, {});
+  }
+  /** Opens the maker's page in the browser of this computer. Nothing of the sign-in itself comes back here. */
+  signInToGemini(asked2) {
+    this.access.admit(asked2, { always: true });
+    this.signIn();
     return json(202, {});
   }
   /** The programs that go on after an answer of this chat (hosting.mjs). */
@@ -28365,7 +28495,7 @@ import { createHash as createHash17 } from "node:crypto";
 // connect/logins.mjs
 import fs49 from "node:fs";
 import path52 from "node:path";
-var OPEN_FOR = 10 * 6e4;
+var OPEN_FOR2 = 10 * 6e4;
 var START_FOR = 9e4;
 var UNDER_WAY = /* @__PURE__ */ new Set(["opening", "open"]);
 var nameOf4 = (id, provider2) => `${id} ${provider2}`;
@@ -28410,7 +28540,7 @@ var Logins = class {
    */
   constructor({ configFor, enter = null, openPage: openPage2 = null, onChange = () => {
   }, log: log2 = () => {
-  }, openFor = OPEN_FOR, startFor = START_FOR }) {
+  }, openFor = OPEN_FOR2, startFor = START_FOR }) {
     Object.assign(this, { configFor, enter, openPage: openPage2, onChange, log: log2, openFor, startFor });
     this.known = /* @__PURE__ */ new Map();
     this.times = /* @__PURE__ */ new Map();
@@ -29157,7 +29287,7 @@ var Link = class {
     this.heard = Date.now();
     let socket;
     try {
-      socket = new this.Socket(this.url, { headers: { authorization: `Bearer ${this.token}`, "user-agent": `consens-connect/${VERSION2}` } });
+      socket = new this.Socket(this.url, { headers: { authorization: `Bearer ${this.token}`, "user-agent": `consens-connect/${VERSION}` } });
     } catch {
       this.later();
       return;
@@ -29168,7 +29298,7 @@ var Link = class {
       this.send({
         t: "hello",
         protocol: PROTOCOL,
-        version: VERSION2,
+        version: VERSION,
         name: this.name,
         platform: this.platform,
         providers: {},
@@ -29188,7 +29318,7 @@ var Link = class {
         later: 2,
         shorten: 1,
         guides: 1,
-        installs: 1,
+        installs: 2,
         git: 1,
         carried: 1,
         auto: 1,
@@ -34367,7 +34497,7 @@ async function post(base, address3, body, request) {
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(2e4),
-      headers: { "content-type": "application/json", "user-agent": `consens-connect/${VERSION2}` },
+      headers: { "content-type": "application/json", "user-agent": `consens-connect/${VERSION}` },
       body: JSON.stringify(body)
     });
   } catch {
@@ -34452,7 +34582,7 @@ async function complete({ paths, code: code2, verifier, base = BASE, ask = askTe
       name: computerName(),
       platform: PLATFORM,
       arch: process.arch,
-      version: VERSION2
+      version: VERSION
     }, request);
     if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
     if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
@@ -36702,7 +36832,7 @@ var ViewLine = class {
   }
   connect() {
     if (this.socket || this.retry || !this.views.wanted) return;
-    const socket = new this.Socket(this.url, { headers: { authorization: `Bearer ${this.token}`, "user-agent": `consens-connect/${VERSION2}` } });
+    const socket = new this.Socket(this.url, { headers: { authorization: `Bearer ${this.token}`, "user-agent": `consens-connect/${VERSION}` } });
     this.socket = socket;
     this.heard = Date.now();
     socket.binaryType = "arraybuffer";
@@ -37412,7 +37542,8 @@ var App = class {
       fixer: this.fixer,
       letters: this.letters,
       search,
-      install: () => this.installClaude(awake),
+      install: (plan) => this.installProgram(plan, awake),
+      signIn: () => this.providers.drivers.gemini?.signIn?.serve(this.providers),
       terminal,
       windows: this.windows,
       log: log2,
@@ -37482,7 +37613,7 @@ var App = class {
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => {
       this.clean();
-      this.keepClaude();
+      this.keepPrograms();
     }, CLEAN_EVERY);
     this.guarded = Math.min(3e4, this.unlinkedLimit);
     this.checked = Date.now();
@@ -37554,14 +37685,15 @@ var App = class {
     }
   }
   /** Only while nothing is going on, and never awaited by anything. */
-  async keepClaude() {
-    const { claude } = this.providers.drivers;
-    if (!this.idle || !this.providers.allowed.includes("claude") || !claude.keeper) return;
-    if (await claude.keeper.keep(claude.program) && !this.runs.shut) await this.providers.refresh("claude");
+  async keepPrograms() {
+    for (const id of this.providers.allowed) {
+      const { keeper, program } = this.providers.drivers[id] || {};
+      if (this.idle && keeper && await keeper.keep(program) && !this.runs.shut) await this.providers.refresh(id);
+    }
   }
-  async installClaude(awake) {
+  async installProgram(id, awake) {
     const free = awake.hold();
-    await this.providers.drivers.claude.installer?.serve(this.providers);
+    await this.providers.drivers[id]?.installer?.serve(this.providers);
     free();
   }
   bye(reason) {
@@ -37594,7 +37726,7 @@ var App = class {
   note(reason = "") {
     const providers = Object.fromEntries(Object.entries(this.providers?.shown() || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
     try {
-      writeJson(this.paths.status, { pid: process.pid, version: VERSION2, online: Boolean(this.link?.up), reason, at: (/* @__PURE__ */ new Date()).toISOString(), providers });
+      writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: (/* @__PURE__ */ new Date()).toISOString(), providers });
     } catch (error) {
       this.log("save_failed", { error: error.code || error.name });
     }
@@ -37645,7 +37777,7 @@ var App = class {
     this.windows?.close();
     this.spent.stop();
     this.providers.stop();
-    this.providers.drivers.claude.installer?.stop();
+    for (const { installer } of Object.values(this.providers.drivers)) installer?.stop();
     this.views.stop();
     this.extras.logins.end();
     this.simulators.close();
@@ -37900,7 +38032,7 @@ function trusted(manifest, key = RELEASE_KEY) {
 }
 var bundleName = (version) => `consens-connect-${version}.mjs`;
 var Updater = class {
-  constructor({ paths, base, key = RELEASE_KEY, version = VERSION2, request = globalThis.fetch, log: log2 = () => {
+  constructor({ paths, base, key = RELEASE_KEY, version = VERSION, request = globalThis.fetch, log: log2 = () => {
   } }) {
     Object.assign(this, { base, key, version, request, log: log2 });
     this.dir = paths.app;
@@ -38100,7 +38232,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
     finish = resolve;
   });
   const door = await listen(paths, {
-    status: () => ({ pid: process.pid, version: VERSION2, update: { ...updater.check, pending: pending2 }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
+    status: () => ({ pid: process.pid, version: VERSION, update: { ...updater.check, pending: pending2 }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
     login: () => {
       app.providers.login();
       return { started: true };
@@ -38120,8 +38252,8 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
   let stopped = false;
   let asking = false;
   let asked2 = 0;
-  let announced2 = VERSION2;
-  let checked = VERSION2;
+  let announced2 = VERSION;
+  let checked = VERSION;
   let refused17 = false;
   let checkedRefused = false;
   const due = () => checked !== announced2 || refused17 && !checkedRefused;
@@ -38157,7 +38289,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
     if (stopped) return;
     pending2 = !updater.settle();
     if (pending2) retry = setTimeout(settle2, pause6);
-    else if (refused17 || newer(announced2, VERSION2)) update();
+    else if (refused17 || newer(announced2, VERSION)) update();
   };
   app = new App({
     paths,
@@ -38191,7 +38323,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
   if (process.connected) process.once("disconnect", () => finish(0));
   survive(log2);
-  log2("started", { version: VERSION2 });
+  log2("started", { version: VERSION });
   await app.start();
   const code2 = await ended2;
   stopped = true;
@@ -38245,7 +38377,7 @@ var Desktop = class {
       setTimeout(resolve, 100);
     });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", pid: process.pid, version: VERSION2, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
+      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => {
         this.app?.providers.login();
         return { started: Boolean(this.app) };
@@ -38274,7 +38406,7 @@ var Desktop = class {
     } catch (error) {
       this.log("save_failed", { error: error.code || error.name });
     }
-    this.log("started", { version: VERSION2, host: "desktop" });
+    this.log("started", { version: VERSION, host: "desktop" });
     this.begin();
     const over = leaving(this.paths);
     if (over) this.then(() => this.leave(over));
@@ -38333,7 +38465,7 @@ var Desktop = class {
   }
   welcome(version) {
     this.outdated = false;
-    this.newest = newer(version, VERSION2) ? version : "";
+    this.newest = newer(version, VERSION) ? version : "";
     this.tell();
   }
   bye(reason) {
@@ -38399,7 +38531,7 @@ var Desktop = class {
     const { app, attempt: attempt2 } = this;
     const connection2 = this.connection();
     return {
-      version: VERSION2,
+      version: VERSION,
       language: language(),
       connection: connection2,
       account: this.device?.account || "",
@@ -38810,7 +38942,7 @@ async function provider(id, paths, config, live, drivers) {
   }
 }
 async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady, statfs: statfs2 = fs68.promises.statfs }) {
-  const found = [[null, "doctor.version", { version: VERSION2, node: process.versions.node, system: `${os34.type()} ${os34.release()} ${process.arch}` }]];
+  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os34.type()} ${os34.release()} ${process.arch}` }]];
   let device;
   try {
     device = readDevice(paths, { strict: true });
@@ -39508,7 +39640,7 @@ var Cli = class {
     }
   }
   version() {
-    this.print(VERSION2);
+    this.print(VERSION);
     return 0;
   }
   help() {
