@@ -6,7 +6,7 @@
 .agent-composer-notice.computer-strain { flex-wrap: nowrap; align-items: flex-start; gap: 10px; margin: 0 0 6px; padding: 2px 4px 2px 12px; font-size: var(--font-size-ui); animation: computer-strain-in var(--dur-layer, 240ms) var(--ease-out, ease-out); }
 @keyframes computer-strain-in { from { opacity: 0; } }
 /* Beside the first line, however many there are. */
-.computer-strain-dot { width: 7px; height: 7px; flex: none; margin-top: calc(var(--strain-air) + 0.725em - 3.5px); border-radius: 50%; background: var(--partial-dot); }
+.computer-strain-dot { width: 7px; height: 7px; flex: none; margin-top: calc(var(--strain-air) + 0.725em - 3.5px); border-radius: 50%; background: var(--ink); }
 /* Nothing is wrong there: it waits because the user wants it to. */
 .computer-strain[data-level="easy"] > .computer-strain-dot { background: var(--ink-3); }
 .computer-strain-words { flex: 1 1 auto; min-width: 0; padding: var(--strain-air) 0; overflow-wrap: anywhere; }

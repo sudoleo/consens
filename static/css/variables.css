@@ -63,14 +63,12 @@
   /* Agreement traffic light — shared by run, marks, dots and diff rails.
      One meaning, one hue: the sentence marks (components-consensus-visuals.css)
      take their hue from these, the -bg tints sit on the same hue. Every
-     value is text-safe (>= 4.5:1) on ground and raise and on its own tint. */
+     value is text-safe (>= 4.5:1) on ground and raise and on its own tint.
+     It judges what an answer says. What waits for the person is ink. */
   --agree: #217863;
   --agree-bg: #e0efea;
   --partial: #896512;
   --partial-bg: #fbebcf;
-  /* The amber of a dot. Dark enough for text it turns brown; a dot needs only
-     3:1 and never stands without words. */
-  --partial-dot: #e07400;
   --dispute: #ad4b57;
   --dispute-bg: #fbe7e8;
   /* The light a streamed answer's newest letters arrive in, the house green
@@ -223,7 +221,6 @@
   --agree-bg: rgba(109, 192, 164, 0.17);
   --partial: #dcb163;
   --partial-bg: rgba(220, 177, 99, 0.17);
-  --partial-dot: #f0a03a;
   --dispute: #f07f76;
   --dispute-bg: rgba(240, 127, 118, 0.17);
   /* On the dark ground the light is brighter than the ink it cools to. */

@@ -601,7 +601,7 @@
       connect: row && { label: provider.connect, hint: row.hint, run: opener => App.connectSetup?.open({ opener, plan, device: row.device || "" }) } };
   }
 
-  // Green: it answers now. Amber: the user can do something. Grey: it is away.
+  // Green: it answers now. Ink: the user can do something. Grey: it is away.
   const toneOf = kind => (!kind ? "on" : ["offline", "gone"].includes(kind) ? "away" : "off");
 
   // What is left at a glance: the window that ends first.

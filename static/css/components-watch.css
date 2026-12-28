@@ -608,8 +608,7 @@ body.is-view-settle.is-watch-view .watch-page {
 /* Why a row is new: a dot before its time. */
 .aw-sign { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; vertical-align: 1px; background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .aw-sign:is(.is-found, .is-goal) { background: var(--agree); }
-.aw-sign.is-needs { background: var(--dispute); }
-.aw-sign:is(.is-failed, .is-unrun) { background: var(--partial-dot); }
+.aw-sign:is(.is-needs, .is-failed, .is-unrun) { background: var(--ink); }
 .aw-text { display: grid; gap: 1px; min-width: 0; }
 .aw-title, .aw-line { overflow: hidden; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .aw-title { color: var(--ink); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); }
