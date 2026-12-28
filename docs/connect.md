@@ -4832,7 +4832,11 @@ in `tests/e2e/test_connect_projects_real.py`.
   letzte Zeilen, „Neu starten“ samt Befehl), nicht mehr da, Computer nicht erreichbar, Gerät
   noch nicht erlaubt, lädt ungewöhnlich lange, in einem anderen Fenster offen, zu viel geladen,
   Browser ohne Cookie im Rahmen (dann der eigene Tab). Eine stehende Seite
-  bleibt lesbar, während der Computer weg ist. Läuft die Freigabe ab, holt die Seite einmal
+  bleibt mit dem Namen des fehlenden Computers lesbar. Eingaben sind gesperrt. Beim Wiederverbinden
+  fragt die Ansicht den Projektstand ab, auch in temporären Chats. Läuft das Projekt seit derselben
+  Startzeit, bleibt die fertige Seite stehen. Eine unterbrochene Seite lädt am letzten Pfad erneut.
+  Ist das Projekt beendet, erscheint der Grund. Das Aufwachen startet keinen Befehl.
+  Läuft die Freigabe ab, holt die Seite einmal
   eine neue; ein Entwicklungsserver, der gerade neu beginnt, wird viermal abgewartet.
 - **Tabs.** Kann der Rechner den [Browser neben dem Chat](#der-browser-neben-dem-chat), stehen oben dessen Tabs, das Projekt
   ist einer davon.

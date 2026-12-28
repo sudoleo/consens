@@ -15829,6 +15829,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`; `later`: `project-view`) ist die Ansicht
   darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
   Zuständen und dem Zeigen (`lineNotes.pointed`).
+  Solange der Rechner fehlt, bleibt der letzte Stand lesbar und der Rahmen inaktiv.
+  Beim Wiederverbinden prüft `look` den Stand des Projekts einschließlich Startzeit (`since`).
+  Nur eine vollständig geladene Seite desselben Starts bleibt erhalten.
   `connect/view.mjs` bindet die Freigabe an den Eintrag dieses Starts. Vor dem ersten Byte prüft
   `Running.accepts` mit `listening.mjs` beide Endpunkte der angenommenen Verbindung im Prozessbaum.
   Für den TCP-Aufbau bleiben höchstens fünf Sekunden. Adresssuche, Aufbau und Bestätigung

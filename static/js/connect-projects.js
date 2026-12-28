@@ -17,7 +17,7 @@
 
   function read(raw) {
     if (!ID.test(raw?.id) || !STATES.has(raw.state)) return null;
-    return { id: raw.id, state: raw.state, title: text(raw.title, 60) || t("Project"), code: text(raw.code, 40), port: Number.isInteger(raw.port) ? raw.port : 0,
+    return { id: raw.id, state: raw.state, since: Number.isFinite(raw.since) ? raw.since : 0, title: text(raw.title, 60) || t("Project"), code: text(raw.code, 40), port: Number.isInteger(raw.port) ? raw.port : 0,
       command: text(raw.command, 8000), output: text(raw.output, 4000), limited: raw.limited === true, outside: raw.outside === true };
   }
   const list = raw => (Array.isArray(raw) ? raw : []).map(read).filter(Boolean);
@@ -27,8 +27,9 @@
     // The stream says how they stand, without the command and the last words.
     const old = new Map((known.get(chat) || []).map(one => [one.id, one]));
     const next = projects.map(one => (one.command || old.get(one.id)?.state !== one.state ? one : { ...old.get(one.id), ...one, command: old.get(one.id).command, output: old.get(one.id).output, limited: old.get(one.id).limited, outside: old.get(one.id).outside }));
-    known.set(chat, next);
-    if (JSON.stringify(next) !== before) changed(chat);
+    const different = JSON.stringify(next) !== before;
+    if (different || !known.has(chat)) known.set(chat, next);
+    if (different) changed(chat);
   }
   function changed(chat) {
     for (const node of document.querySelectorAll(".project-lines")) if (node._chat === chat) fill(node);
@@ -53,9 +54,11 @@
     return App.connect.ask(own.device, method, `/agent/chats/${own.chat}/projects${rest}`, body, { sign });
   }
   // With the command and the last words. A temporary chat is in no stream, so it asks this way alone.
-  async function look(chat) {
+  async function look(chat, current = () => true) {
+    const before = known.get(chat);
     const { projects } = await ask(chat, "GET", "");
-    take(chat, list(projects));
+    // A stop or a newer report may have arrived while this list was on its way.
+    if (current() && known.get(chat) === before) take(chat, list(projects));
     return of(chat);
   }
   async function stop(chat, id) {
