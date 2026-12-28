@@ -130,6 +130,8 @@
       shorten: raw.shorten >= 1,
       // Whether a message can bring the instructions of the chat's project (plan-project.js).
       guides: raw.guides >= 1,
+      // Whether a chat there can hand the tasks of its project to chats of their own (chat-projects.js "The project chat").
+      coordinates: raw.coordinates >= 1,
       // Whether it can put Claude Code there when somebody asks for it (connect-setup.js).
       installs: raw.installs >= 1,
       // Whether it can tell how a chat's project stands in Git (connect-git.js).
@@ -875,7 +877,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "coordinates", "check", "schedules", "raises", "suggest_next"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   // Carried ids are reused on other computers and in other chats.
@@ -1167,10 +1169,11 @@
     return turn;
   }
 
-  // Another chat on the same computer, as this page opens it.
+  // Another chat on the same computer, as this page opens it. `state`: not its agent wrote, the
+  // app says how an answer there ended (connect/coordinate.mjs).
   function readPlace(raw, device) {
     const id = record(raw) ? chatId(device, raw.id) : "";
-    return id ? { id, title: text(raw.title, 300) } : null;
+    return id ? { id, title: text(raw.title, 300), ...(["done", "failed", "stopped"].includes(raw.state) ? { state: raw.state } : {}) } : null;
   }
 
   function readActivity(item, device) {
@@ -1218,6 +1221,7 @@
       title_source: raw.title_source === "generated" ? "generated" : "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
+      ...(raw.coordinates === true ? { coordinates: true } : {}),
       ...(raw.archived === true ? { archived: true, archived_at: raw.archived_at || null } : {}) };
   }
 

@@ -13,6 +13,7 @@
 //                          { id: key, name, hint, folder, rows }. `taken`: names
 //                          the account's own projects have
 //   start(folder)          a new chat with this folder picked
+//   pick(device)           a model of this computer's plans for the next message
 //   takeOut(key, rows), bringBack(key)
 //                          out of the list until a chat begins in it; nothing
 //                          happens on the computer
@@ -116,16 +117,20 @@
     App.folderIcons?.decorate(host, device, id);
   }
 
-  // By the plan model that was picked last or else the first one of that computer that can answer.
-  function start({ device, id, name }) {
-    // Asked in the new chat: what is picked there is not what the open one has.
-    document.getElementById("newRunButton")?.click();
+  // The plan model that was picked last or else the first one of that computer that can answer.
+  function pick(device) {
     const picked = App.connect.entry(App.agentChat?.pick?.());
     const model = picked?.device_id === device ? null : App.connect.firstReady(undefined, device) || App.connect.firstKnown(device);
     if (model) App.agentChat?.choosePlan?.(model);
+  }
+
+  function start({ device, id, name }) {
+    // Asked in the new chat: what is picked there is not what the open one has.
+    document.getElementById("newRunButton")?.click();
+    pick(device);
     App.connectAccess?.choose("folder", { id, name }, device);
   }
 
-  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, projects, start, takeOut, bringBack, decorate,
+  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, projects, start, pick, takeOut, bringBack, decorate,
     clear() { App.folderIcons?.clear(); kept.clear(); out.clear(); saveOut(); App.chatProjects?.forgetFolders(); } });
 })();

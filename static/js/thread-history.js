@@ -947,8 +947,8 @@
       question.classList.toggle("is-watch-run", scheduled);
       const clock = clockOf(sentAt);
       const chats = run?.chats || [];
-      const from = title => window.App.t(clock ? "From the chat “{title}” · {time}" : "From the chat “{title}”", { title: title || window.App.t("(untitled)"), time: clock });
-      const words = chats.length ? chats.map(({ title }) => from(title)).join(", ") : scheduled && clock
+      const from = chat => window.App.agentActivity.cameFrom(chat, clock);
+      const words = chats.length ? chats.map(from).join(", ") : scheduled && clock
         ? window.App.t(run.checks ? "Sent by itself · {time}" : run.plan ? "Scheduled run · {time}" : "Scheduled Watch run · {time}", { time: clock })
         : window.App.t(run?.checks ? "Sent by itself" : run?.plan ? "Scheduled run" : "Scheduled Watch run");
       // Screen readers hear it by its heading ("Your message" otherwise).
@@ -965,7 +965,7 @@
         // The heading says the same, but only this leads to the chat it came from.
         if (chats.length) label.removeAttribute("aria-hidden");
         else label.setAttribute("aria-hidden", "true");
-        if (chats.length) label.replaceChildren(...chats.map(chat => window.App.agentActivity.chatLink(from(chat.title), chat)));
+        if (chats.length) label.replaceChildren(...chats.map(chat => window.App.agentActivity.chatLink(from(chat), chat)));
         else label.textContent = words;
       }
       if (live) this.syncThread();

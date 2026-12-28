@@ -1116,6 +1116,32 @@
     </div>
   </main>
 
+  <!-- One project (/app/project#<id>): its chats by how they stand, and its project chat (project-page.js). -->
+  <main id="projectPage" class="watch-page tasks-page project-page" hidden>
+    <div class="watch-page-inner">
+      <p id="projectPageEmpty" class="tasks-empty" role="status" data-i18n-skip hidden></p>
+      <div id="projectPageInner" hidden>
+        <header class="project-head">
+          <span id="projectPageArt" class="folder-art" aria-hidden="true"></span>
+          <h1 id="projectPageTitle" tabindex="-1" translate="no" data-i18n-skip></h1>
+          <div class="project-ways">
+            <button type="button" id="projectPageGuide" class="connect-btn is-quiet is-small" hidden>Instructions</button>
+            <button type="button" id="projectPageNew" class="connect-btn is-quiet is-small" hidden>New chat</button>
+          </div>
+          <p id="projectPagePlace" class="tasks-left" translate="no" data-i18n-skip></p>
+        </header>
+        <div id="projectPageLead"></div>
+        <button type="button" id="projectPageAsk" class="project-ask" hidden>
+          <span id="projectPageAskWords" data-i18n-skip></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
+        <p id="projectPageHint" class="project-hint" hidden>The project chat gives each task a chat of its own and tells you what came of it.</p>
+        <p id="projectPageNone" class="tasks-empty" hidden>No chats in this project yet.</p>
+        <div id="projectPageBody"></div>
+      </div>
+    </div>
+  </main>
+
   <!-- All chats (/app/chats), where the sidebar is an inbox (chats-page.js). -->
   <main id="chatsPage" class="watch-page chats-page" hidden>
     <div class="watch-page-inner">

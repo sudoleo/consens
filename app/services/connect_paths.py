@@ -78,6 +78,8 @@ ROUTES = (
     Route("POST", "chats/warm", body="json"),
     # A conversation that began somewhere else goes on there (connect/carried.mjs).
     Route("POST", "chats/carried", body="json"),
+    # The user stops a project: all of its chats that are at work (connect/coordinate.mjs).
+    Route("POST", "chats/stop", body="json"),
     Route("DELETE", "chats/{chat}"),
     Route("POST", "chats/{chat}/seen", body="json"),
     Route("GET", "tasks", answer="stream"),

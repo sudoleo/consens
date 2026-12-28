@@ -101,6 +101,12 @@ def guides_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def coordinates_of(value: object) -> int:
+    """Which form of "a chat has others do the work on a project" the program
+    knows (connect/coordinate.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def installs_of(value: object) -> int:
     """Which form of "put Claude Code on this computer" the program knows
     (connect/vendor.mjs), 0 for none."""

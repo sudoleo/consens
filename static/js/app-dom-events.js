@@ -11,7 +11,8 @@
         ? field
         : document.getElementById(document.body.classList.contains("is-tasks-view") ? "tasksPageTitle"
           : document.body.classList.contains("is-usage-view") ? "usagePageTitle"
-          : document.body.classList.contains("is-chats-view") ? "chatsPageTitle" : watches ? "watchDashTitle" : "appHeading");
+          : document.body.classList.contains("is-chats-view") ? "chatsPageTitle"
+          : document.body.classList.contains("is-project-view") ? "projectPageTitle" : watches ? "watchDashTitle" : "appHeading");
       if (target && target !== field) target.tabIndex = -1;
       target?.focus();
       return;

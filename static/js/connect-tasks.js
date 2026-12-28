@@ -68,6 +68,7 @@
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     const later = raw.state === "failed" ? at(raw.later) : 0;
     return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+      asks: raw.waiting === true ? text(raw.asks, 300) : "",
       questions: raw.waiting === true && Array.isArray(raw.questions)
         ? raw.questions.slice(0, 16).filter(key => typeof key === "string" && /^[a-f0-9]{32}$/.test(key)) : [],
       since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
@@ -329,6 +330,7 @@
       if (said?.state === "asking" && (!run.requestIdentity || run.requestIdentity === said.request)) {
         if (own.state === "running") own.state = "asking";
         own.questions = said.questions;
+        own.asks = said.asks;
         own.request = said.request;
       }
       own.worksIn = said?.worksIn || "";
@@ -477,7 +479,7 @@
     const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
     if (task.state === "queued" && task.short === "folder") return App.t("Waiting for this folder to be free");
     if (task.state === "queued") return App.t(task.short === "easy" ? "Waiting because you’re going easy on your computer" : task.short ? "Starts as soon as there is memory free" : "Starts as soon as there is room");
-    if (task.state === "asking") return App.t("Waiting for you");
+    if (task.state === "asking") return inWords(task.asks) || App.t("Waiting for you");
     if (task.state === "done") return inWords(task.gist);
     if (["failed", "later"].includes(task.state)) {
       const words = App.planLater?.line(task);

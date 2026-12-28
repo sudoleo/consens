@@ -2555,6 +2555,8 @@ function bookmarkMeta(bookmark) {
     ...(bookmark?.news ? { news: bookmark.news, news_turn: bookmark.news_turn || "", gist: bookmark.gist || "", ...(bookmark.news_spent === true ? { news_spent: true } : {}) } : {}),
     ...(bookmark?.snooze_version ? { snooze_until: bookmark.snooze_until, snooze_version: bookmark.snooze_version } : {}),
     ...(bookmark?.seen_at ? { seen_at: bookmark.seen_at } : {}),
+    // The project chat, which hands out tasks (chat-projects.js leadOf).
+    ...(bookmark?.coordinates === true ? { coordinates: true } : {}),
   };
 }
 

@@ -244,6 +244,19 @@ def move_plan_chats(db, uid: str, chats: list[str], project_id: str | None) -> N
     _change_all(db, uid, change)
 
 
+def place_beside(db, uid: str, chat: str, other: str) -> None:
+    """Puts a chat of a user's computer into the project of the chat that
+    began it, unless one of the two has been moved since."""
+    def change(projects, plan_chats, _):
+        if other in plan_chats and chat not in plan_chats and len(plan_chats) < MAX_PLAN_CHATS:
+            plan_chats[chat] = plan_chats[other]
+
+    _, placed = overview(db, uid)
+    # Most projects are folders: of those nothing is kept here.
+    if other in placed and chat not in placed:
+        _change_all(db, uid, change)
+
+
 def load_instructions(db, uid: str, project_id: str) -> str:
     """"" for a project without any, also for one that is gone: its text
     leaves in the same transaction."""

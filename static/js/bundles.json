@@ -872,20 +872,30 @@
     },
     {
       "name": "tasks",
-      "note": "The page Tasks. tasks-button.js has its way in, watch.js the route.",
+      "note": "The pages Tasks and Project. tasks-button.js has the way into the one, chat-projects.js into the other, watch.js the routes.",
       "opens": [
         "#sidebarTasks"
       ],
       "paths": [
-        "/app/tasks"
+        "/app/tasks",
+        "/app/project"
       ],
       "provides": {
-        "tasksPage": { "waits": ["render"] }
+        "tasksPage": { "waits": ["render"] },
+        "projectPage": { "waits": ["render"] }
       },
       "files": [
         {
+          "file": "static/js/task-rows.js",
+          "note": "App.taskRows: the rows of chats in groups by how they stand, for the two pages after it. Uses App.connectTasks, App.connect, App.planLater and App.inbox."
+        },
+        {
           "file": "static/js/tasks-page.js",
           "note": "App.tasksPage: draws App.connectTasks as one list on /app/tasks and follows its changes."
+        },
+        {
+          "file": "static/js/project-page.js",
+          "note": "App.projectPage: draws the chats of one project on /app/project#<id>, and the way to its project chat (App.chatProjects.startLead)."
         }
       ]
     },

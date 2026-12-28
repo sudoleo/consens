@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_changes, account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_screens, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
+from app.services import account_changes, account_language, agent_apps, agent_memory, agent_quota, chat_projects, connect_access, connect_paths, connect_screens, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
 from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
@@ -112,6 +112,9 @@ _checks = ThreadPoolExecutor(max_workers=8, thread_name_prefix="connect-checks")
 _full_told = TTLCache(maxsize=1, ttl=3600)
 # Up to 50 tasks can end in one minute, each after a question or two.
 NEWS_PER_MINUTE = 120
+# Of a program that says again what consens did not confirm.
+BESIDE_PER_MINUTE = 120
+_placing: set[asyncio.Future] = set()
 _CHAT = re.compile(r"[0-9a-f]{32}")
 # Where the user answers what an answer on their computer asks them.
 HOLD = "agent/chats/{chat}/requests/{request}/hold"
@@ -278,6 +281,7 @@ def list_computers(request: Request):
                    **({"later": line.later} if line is not None and line.later else {}),
                    **({"shorten": line.shorten} if line is not None and line.shorten else {}),
                    **({"guides": line.guides} if line is not None and line.guides else {}),
+                   **({"coordinates": line.coordinates} if line is not None and line.coordinates else {}),
                    **({"installs": line.installs} if line is not None and line.installs else {}),
                    **({"git": line.git} if line is not None and line.git else {}),
                    **({"carried": line.carried} if line is not None and line.carried else {}),
@@ -687,6 +691,7 @@ async def computer_line(websocket: WebSocket):
     line.later = connect_state.later_of(hello.get("later"))
     line.shorten = connect_state.shorten_of(hello.get("shorten"))
     line.guides = connect_state.guides_of(hello.get("guides"))
+    line.coordinates = connect_state.coordinates_of(hello.get("coordinates"))
     line.installs = connect_state.installs_of(hello.get("installs"))
     line.git = connect_state.git_of(hello.get("git"))
     line.carried = connect_state.carried_of(hello.get("carried"))
@@ -780,7 +785,7 @@ async def _cloud_of(line: Line) -> bool:
 
 async def _welcome(line: Line, providers, cloud: bool) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
-                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "browser": True,
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "browser": True, "beside": True,
                      **({"consens_images": True} if image_generation.enabled() else {}),
                      **({"consens_cloud": True} if cloud else {}),
                      "checks": connect_access.automatic_checks(providers),
@@ -828,6 +833,32 @@ def _news(line: Line, message: dict) -> None:
         push.tell(line.device.uid, name, kind)
     if task:
         planned_news.write(line.device.uid, line.device.device_id, name, kind, task)
+
+
+def _beside(line: Line, message: dict) -> None:
+    """A chat there began another one: that one belongs into the same project
+    of the user here. The computer says it again until it hears back."""
+    chat, other = message.get("chat"), message.get("of")
+    if not all(chat_projects.valid_plan_chat(one) for one in (chat, other)):
+        return
+    try:
+        api_uid_limiter.check(line.device.uid, "connect_beside", BESIDE_PER_MINUTE)
+    except ApiUidRateLimitExceeded:
+        return
+    # A slow database must not hold up what else the line says.
+    task = asyncio.ensure_future(_place_beside(line, chat, other))
+    _placing.add(task)
+    task.add_done_callback(_placing.discard)
+
+
+async def _place_beside(line: Line, chat: str, other: str) -> None:
+    try:
+        await _in_background(chat_projects.place_beside, db_firestore, line.device.uid, chat, other)
+        await line.send({"t": "beside", "chat": chat})
+    except LineError:
+        pass
+    except Exception as error:
+        logging.warning("Connect chat not placed device=%s category=%s", line.device.device_id, safe_exception(error))
 
 
 async def _until_over(line: Line, beside: list) -> None:
@@ -889,6 +920,8 @@ async def _listen(line: Line) -> None:
                     closing.add(message["run"])
         elif kind == "news":
             _news(line, message)
+        elif kind == "beside":
+            _beside(line, message)
         # A stop can take time. Keep reading the line and confirm on the last result or the next heartbeat.
         if closing and kind in {"helper_over", "helper_got", "pong"}:
             for run in tuple(closing):

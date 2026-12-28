@@ -83,6 +83,8 @@
     // One helper's work, read by a second model (connect/helper_review.mjs).
     review_helper: ['Review'],
     message_chat: ['Message', 'Writing to another chat…', 'Wrote to another chat'],
+    // A chat of its own for a task of the project (connect/coordinate.mjs).
+    start_chat: ['Chat', 'Starting a chat…', 'Started a chat'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // Why there is no picture, a fact about the call and never a reproach.
@@ -219,6 +221,14 @@
     link.addEventListener('click', () => window.openBookmark?.(id));
     return link;
   }
+  // Whose words a message has that nobody typed: another chat's, or how an answer there ended. With `clock`, when.
+  function cameFrom({ title, state }, clock = '') {
+    const by = { title: title ? shortTitle(title) : App.t('(untitled)'), time: clock };
+    if (state === 'done') return App.t(clock ? '“{title}” is done · {time}' : '“{title}” is done', by);
+    if (state === 'stopped') return App.t(clock ? '“{title}” was stopped · {time}' : '“{title}” was stopped', by);
+    if (state === 'failed') return App.t(clock ? '“{title}” broke off · {time}' : '“{title}” broke off', by);
+    return App.t(clock ? 'From the chat “{title}” · {time}' : 'From the chat “{title}”', by);
+  }
   const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
@@ -258,8 +268,8 @@
     if (item.name === 'review_helper' && item.title && item.label && (running || succeeded)) {
       return App.t(running ? '{model} is checking “{title}”…' : '{model} checked “{title}”', { model: item.label, title: shortTitle(item.title) });
     }
-    if (item.chat?.title && succeeded && ['read_chat', 'message_chat'].includes(item.name)) {
-      return App.t(item.name === 'read_chat' ? 'Read the chat “{title}”' : 'Wrote to “{title}”', { title: shortTitle(item.chat.title) });
+    if (item.chat?.title && succeeded && ['read_chat', 'message_chat', 'start_chat'].includes(item.name)) {
+      return App.t(item.name === 'read_chat' ? 'Read the chat “{title}”' : item.name === 'start_chat' ? 'Started the chat “{title}”' : 'Wrote to “{title}”', { title: shortTitle(item.chat.title) });
     }
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
@@ -2270,7 +2280,7 @@
     p.className = className;
     const who = document.createElement('span');
     who.className = 'agent-user-note-who';
-    who.textContent = helper || (chat ? App.t('From the chat “{title}”', { title: shortTitle(chat.title || App.t('(untitled)')) }) : agent ? 'Agent' : 'You');
+    who.textContent = helper || (chat ? cameFrom(chat) : agent ? 'Agent' : 'You');
     if (helper || chat) who.dataset.i18nSkip = '';
     else if (!agent) p.dataset.own = '';
     const words = document.createElement('span');
@@ -2460,7 +2470,7 @@
       if (parts?.lines || parts?.quote) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
       else words.textContent = String(message.text).slice(0, message.chat ? 8000 : 4000);
       if (message.agent) {
-        const from = message.chat && App.t('From the chat “{title}”', { title: shortTitle(message.chat.title || App.t('(untitled)')) });
+        const from = message.chat && cameFrom(message.chat);
         const by = from ? chatLink(from, message.chat) : document.createElement('span');
         by.classList.add('agent-user-message-by');
         if (!from) by.textContent = 'Agent';
@@ -3590,5 +3600,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { chatLink, planOf, planList, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { chatLink, cameFrom, planOf, planList, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();

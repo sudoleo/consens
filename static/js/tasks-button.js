@@ -64,6 +64,7 @@
       chats();
       if (chatsOpen()) App.chatsPage.render();
       // Drawn before the page fades in, not after it.
+      if (document.getElementById("projectPage")?.hidden === false) App.projectPage.render();
       if (isOpen()) App.tasksPage.render();
       else App.connectTasks.look();
     });

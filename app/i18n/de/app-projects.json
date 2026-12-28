@@ -121,5 +121,22 @@
   "Stay": "Bleiben",
   "Leave this page? What you typed there may be lost.": "Diese Seite verlassen? Was du dort eingegeben hast, kann verloren gehen.",
   "Leave this page?": "Diese Seite verlassen?",
-  "The page asks": "Die Seite fragt"
+  "The page asks": "Die Seite fragt",
+  "{name}. Project page": "{name}. Projektseite",
+  "Project chat": "Projektchat",
+  "What should get done in {name}?": "Was soll in {name} passieren?",
+  "Another task…": "Weitere Aufgabe…",
+  "The project chat gives each task a chat of its own and tells you what came of it.": "Der Projektchat gibt jeder Aufgabe einen eigenen Chat und sagt dir, was dabei herauskam.",
+  "No chats in this project yet.": "In diesem Projekt gibt es noch keine Chats.",
+  "This project isn’t here anymore.": "Dieses Projekt gibt es hier nicht mehr.",
+  "Stop all": "Alle anhalten",
+  "Starting a chat…": "Startet einen Chat…",
+  "Started a chat": "Hat einen Chat gestartet",
+  "Started the chat “{title}”": "Hat den Chat „{title}“ gestartet",
+  "“{title}” is done": "„{title}“ ist fertig",
+  "“{title}” is done · {time}": "„{title}“ ist fertig · {time}",
+  "“{title}” was stopped": "„{title}“ wurde gestoppt",
+  "“{title}” was stopped · {time}": "„{title}“ wurde gestoppt · {time}",
+  "“{title}” broke off": "„{title}“ ist abgebrochen",
+  "“{title}” broke off · {time}": "„{title}“ ist abgebrochen · {time}"
 }

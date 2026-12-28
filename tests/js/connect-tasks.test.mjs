@@ -216,6 +216,8 @@ describe("App.connectTasks", () => {
     await settle();
     streams[0].say({ all: true, tasks: [said(1, "running", { waiting: true }), said(2, "queued", { waiting: true })] });
     expect(tasks.line(tasks.get(chat(1)))).toBe("Waiting for you");
+    streams[0].say({ tasks: [said(1, "running", { waiting: true, asks: "Do you still use Analytics?" })] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("Do you still use Analytics?");
   });
 
   it("takes only known fields, bounded, and nothing that is no task", async () => {

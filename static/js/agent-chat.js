@@ -1962,7 +1962,7 @@
         bookmarkId: context.metadata.requestSent ? context.bookmark.id : null,
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
-        projectId: context.config.projectId || null, mcpServers: context.config.mcpServers,
+        projectId: context.config.projectId || null, coordinates: context.config.coordinates === true, mcpServers: context.config.mcpServers,
         replaces: context.metadata.requestSent && context.metadata.agentTurnId || context.metadata.replaces || "",
       } });
     }
@@ -5616,7 +5616,9 @@
     const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
     if (asked() !== clicked) return;
     // Another chat is at work there: whether this one gets a copy is asked at the field, and nothing goes out yet.
-    const ownCopy = planProject && !retry?.resume && !retry?.alone
+    // The project chat reads the folder and works beside it, so it needs no copy.
+    const coordinates = Boolean(planProject) && !several.length && (retry ? retry.coordinates === true : !home && App.chatProjects?.leads?.() === true);
+    const ownCopy = planProject && !coordinates && !retry?.resume && !retry?.alone
       ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !paused && !several.length && following?.text !== draft) : false;
     if (ownCopy === null) {
       held = paused ? () => resumeMessages(paused.chat, paused.item, paused) : () => send(null, { retry });
@@ -5706,7 +5708,7 @@
             mcpServers,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
-            temporary, projectId, ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}),
+            temporary, projectId, ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}), ...(coordinates ? { coordinates } : {}),
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
@@ -5891,6 +5893,7 @@
         ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),
+        ...(context.config.coordinates && !context.config.temporary ? { coordinates: true } : {}),
       };
       if (check) body.check = check;
       context.metadata.findingsToAgent = refinesAnswer(body);

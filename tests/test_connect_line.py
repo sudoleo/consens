@@ -298,7 +298,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git", "carried", "auto", "browser", "simulator", "load", "usage", "warm"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "coordinates", "installs", "git", "carried", "auto", "browser", "simulator", "load", "usage", "warm"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -977,6 +977,30 @@ def test_helper_news_passes_only_the_opaque_key_for_this_chat(server, monkeypatc
     until(lambda: len(told) >= 4)
     chat = f"pc_{computer.id}_{CHAT}"
     assert told == [(UID, chat, "waiting", key), (UID, chat, key, False), (UID, chat, "main", False), (UID, chat, key, True)]
+
+
+def test_a_chat_that_another_one_began_goes_into_the_same_project(server, monkeypatch):
+    placed = []
+    other = "c" * 32
+
+    def place(db, uid, chat, beside):
+        placed.append((uid, chat, beside))
+        if chat != CHAT:
+            raise RuntimeError("no database")
+
+    monkeypatch.setattr(router_module.chat_projects, "place_beside", place)
+    computer = server.connected()
+    assert computer.welcome["beside"] is True
+    for wrong in ({"chat": "x", "of": other}, {"chat": CHAT}, {"chat": CHAT, "of": 7}):
+        computer.send(t="beside", **wrong)
+    computer.send(t="beside", chat=CHAT, of=other)
+    # Said only once it is so: the computer asks again for whatever it did not hear about.
+    assert computer.next("beside")["chat"] == CHAT
+    computer.send(t="beside", chat="d" * 32, of=other)
+    until(lambda: len(placed) == 2)
+    computer.send(t="beside", chat=CHAT, of=other)
+    assert computer.next("beside")["chat"] == CHAT
+    assert placed == [(UID, CHAT, other), (UID, "d" * 32, other), (UID, CHAT, other)]
 
 
 def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, monkeypatch):
