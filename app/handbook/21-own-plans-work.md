@@ -1,0 +1,125 @@
+# Own Claude or ChatGPT plan: working with it
+Projects on the computer, approvals, Git, copies, undo, several answers, checking, planned tasks, browser and simulator.
+
+## Models and limits of the own plan {#plan-models-limits}
+words: five-hour limit, weekly limit, Wochenlimit, Fünf-Stunden-Limit, how much left, wie viel übrig, switch Claude ChatGPT, reasoning, Limits, plan models, Verbrauch Abo, Opus fehlt, nur Sonnet, why can't I pick Opus, welche Modelle habe ich im Abo, five hours, fünf Stunden, wie viel habe ich noch vom Abo, weekly, how much of my plan is left, wo ist Opus, missing model
+needs: own_plans
+The models of the plans are in the model list at the message field. In a chat one can switch between Claude{% if has.gemini_plan %}, ChatGPT and Gemini{% else %} and ChatGPT{% endif %} on the same computer; a consens model starts a new chat. Which models there are depends on the plan.
+
+[[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. These are limits of Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}; use outside consens counts too.
+
+## Ask before a step, or full auto {#plan-approvals}
+words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
+needs: own_plans
+With [[Your folders]] and [[Full auto]] off, the AI asks before a command or address outside the folder. ChatGPT also asks before commands inside it that do more than read, and so does Claude on Windows and Linux. {% if has.gemini_plan %}Gemini asks before every command and before opening a page, also with [[No folder]]. {% endif %}With [[No folder]] some commands are asked about too, depending on the AI and the computer.
+
+The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow in this chat]] for this command or [[Don’t ask again in this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
+
+[[Full auto]] in the folder button switches the questions off for that chat: commands then run without asking and can reach files outside the folder. If the computer allows the whole computer, it is on in new folder chats until one switches it off; the last choice counts for new chats. It needs a device that is allowed on the computer.
+
+## See, undo and bring back file changes {#plan-undo}
+words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen
+needs: own_plans
+Below an answer stand the files it changed, with the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
+
+If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.
+
+## Two chats in one project: copies {#plan-copies}
+words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated
+needs: own_plans
+Chats that write in the same folder wait for each other. To work at the same time, switch on [[In a copy of its own]] in the folder button. If another chat already works in the folder, the message field offers the choice: [[In a copy of its own]] or [[Directly in the project]].
+
+Its changes reach the project only with [[Bring into the project]] below the answer. If the project has changed at the same place, [[Have the AI combine them]]. [[Bring into the copy]] fetches what is new in the project, [[Take the files out of the project again]] undoes bringing them in. [[Discard the copy]] deletes the copy with everything that is only in it. Commits made in the copy stay there until they are pushed or merged.
+
+Up to {{ copies }} copies on a computer, projects of up to {{ copy_files }} files. If a copy is missing (for example on a disconnected drive), reconnect the drive or [[Create a new copy]].
+
+## Git, commits and pull requests {#plan-git}
+words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen
+needs: own_plans
+In a folder with Git, the panel beside the chat ([[This chat]]) shows branch, open files and the pull request with its checks. Its buttons ask the AI to [[Commit]], [[Commit and push]], [[Open a pull request]] or bring in the newest main branch; it uses the Git and GitHub login of the computer.
+
+Failed checks: read the log there, rerun a job, or [[Fix failed checks automatically]]: the AI then tries up to {{ fix_tries }} times and pushes, as long as the computer is on; it stops when the same checks fail again without a new commit, at the limit of the plan, when one writes in the chat oneself, or when the computer was away for more than 2 hours. [[Checks need approval on GitHub]]: somebody has to allow them there. [[Choose a pull request]]: several belong to the folder. [[Have the AI fix it]] does it once, [[Have the AI combine them]] solves conflicts with the main branch. [[Have {provider} check the whole change]] lets an own plan read the complete change once. All of it counts towards the plan.
+
+## Run and look at a project {#plan-run-project}
+words: dev server, localhost, website ansehen, preview, start project, npm run dev, Projekt starten, View, live ansehen, auf dem Handy ansehen, point at something, zeigen, phone preview, zeig mir die Seite, app laufen lassen, show me the page you built, start the server, Seite läuft nicht mehr, am Handy testen, open localhost on my phone, wie sieht es aus, see it live
+needs: own_plans
+Ask for the project to be started; [[View]] then stands under the answer and shows it beside the chat, on the phone too. [[Point at something]] lets one tap a part of the page and write what should change. Only the account can open it, on a device that is allowed on the computer.
+
+Up to {{ projects_per_chat }} per chat and {{ projects_running }} on a computer (half as many with less than 12 GB of memory). A project nobody looks at is stopped after {{ project_hours }} hours ({{ project_battery_minutes }} minutes on battery), and when it needs too much memory. [[Start again]] or ask in the chat. Content the project loads from other addresses is off until one presses [[Allow]]. [[Another project is open in another window]]: one can be shown at a time; [[Show here]] brings it over. [[Too much was loaded]]: more than fits in an hour; try later.
+
+## The browser of the AI {#plan-browser}
+words: web browser, open website, Chrome, Browser öffnen, Webseite testen, screenshot, log in website, Tabs, click, internet, page, sieht er meine Passwörter im Browser, Seite im Internet öffnen, open a page for me, sein Browser, uses my Chrome, surfen, klickt auf der Seite, go to a website
+needs: own_plans
+The AI has an invisible browser on the computer for public web pages and projects it started. It needs Chrome, Edge, Brave or Chromium there. It starts without the person's logins and types no passwords or payment details; whoever signs in there oneself lets the AI use that page while it is open. Downloads, choosing files and addresses in the home or company network do not work there. With [[Your folders]] it asks before a new address, unless [[Full auto]] is on.
+
+The browser icon at the top of the chat shows it beside the chat (as does [[Open browser]] at a picture of a page in the steps), and one can use it oneself: address field, up to {{ browser_tabs }} tabs. While the person has it, the AI waits until [[Hand back]].
+
+## iPhone simulator {#plan-simulator}
+words: Xcode, iOS simulator, app testen, Simulator öffnen, Swift, iPhone App entwickeln, run app, mobile development, iPhone auf dem Bildschirm, iOS app zeigen, simulator does not start, see my iOS app
+needs: own_plans
+On a Mac with Xcode the AI can start an app in the simulator, look at it and use it; it opens beside the chat, where one can tap, turn the device, switch to dark and comment on a part. It needs a simulator in Xcode (Settings → Components) and Xcode opened once. Claude needs a chat with a folder or the whole computer for it; without the whole computer it asks before building, unless [[Full auto]] is on. It works with projects one builds, not with apps from the App Store.
+
+[[Xcode is missing]]: it is free in the App Store of the Mac. [[Xcode isn’t set up yet]]: open it once and finish its setup. [[This Xcode is new to us]]: consens cannot show the simulators of this version yet.
+
+## Skills and own tools on the computer {#plan-skills}
+words: MCP, skills, Claude skills, Codex tools, Werkzeuge, plugin, slash commands, enable tool, einschalten, CLAUDE.md, AGENTS.md, meine eigenen Skills, MCP vom Rechner, my Claude Code tools, Skill fehlt, use my MCP, skills not showing, eigene Tools am Rechner
+needs: own_plans
+Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer can be used in chats with access to the whole computer. Each must be switched on once at the computer; it is off again when its content changes. [[Settings]] → [[Connections]] → the computer → [[Skills and tools]] lists them (only if the whole computer is allowed there): [[Turn on]] asks for the yes at the computer, [[Turn off]] works at once. If a tool needs a sign-in, the chat shows it.{% if has.gemini_plan %} Gemini cannot use them.{% endif %}
+
+## Have an answer checked {#plan-reviewers}
+words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
+needs: own_plans
+In these chats nobody checks by itself until one chooses it. Below an answer: [[Have consens check this]] or another plan. Or choose a reviewer beside the model, then every new answer is checked: the other plan (best, because it is a different AI), the same plan, or consens.
+
+[[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback{% if has.gemini_plan %} (not Gemini){% endif %}.
+
+A plan that checks uses its own limit; consens uses the daily allowance, reads the chat but not the files, and checks once the chat is open.
+
+## Several models answer the same task {#plan-several}
+words: ask several at once, compare answers, mehrere antworten, parallel models, Varianten, best of, two models, go on with this, vergleichen Claude ChatGPT, beide gleichzeitig machen lassen, let both try, Claude und ChatGPT gegeneinander, wer macht es besser, zwei Lösungen, several versions, run it with both
+needs: own_plans
+In the model list: [[Ask several at once]], up to {{ several }} models of the own plans on the same computer. In a project each works in a copy of its own. Look at the answers, then [[Go on with this]] at the best one; its changes can be brought into the project. The others remain readable. Every model uses its plan's limit.
+
+## Continue after a limit {#plan-later}
+words: resume automatically, limit reached continue, automatisch weitermachen, weiter wenn Limit frei, wait for reset, später fortsetzen, continue by itself, over night, macht er nachts weiter, carry on by itself, while I'm asleep, von selbst weiter, wenn das Limit wieder da ist, pick up later, resume after the limit, muss ich wieder kommen, weiterlaufen lassen
+needs: own_plans
+When the limit of a plan stops an answer, the button names the time at which the chat can go on: one click and it continues once at that time; if the computer is off then, up to {{ later_hours }} hours later, after a weekly limit up to 3 days. If the provider names no time, this button is missing. [[Settings]] → [[Connections]] → the computer → [[Continue after a limit]] or [[Always continue by itself]] on the card does it always: up to {{ later_rounds }} times in a row, within a day. It is off at first. [[Don’t continue]] cancels.
+
+It does not go on if the account, the access or the folder has changed; the chat then says why.
+
+## Planned tasks on the own plan {#plan-tasks}
+words: schedule, cron, Automatisierung, geplante Aufgabe, jeden Morgen, regelmäßig, daily task, recurring, automate, run every day, Zeitplan, Claude schedule, ChatGPT tasks, take over, jeden Morgen meinen Code prüfen, nightly job, automatisch jeden Tag am Rechner, run every night, wöchentlich ausführen, recurring job on my computer, zu bestimmter Zeit am Rechner
+needs: own_plans
+[[Scheduled]] → [[New]] and choose the own plan, or ask in the chat. A task has a text, a schedule, a model, a folder and, if wanted, a reviewer. A repeating task can report only when there is news and, in a folder, run only when the last Git commit has changed. Setting one up needs a browser that is allowed on the computer. Up to {{ planned }} tasks per computer.
+
+It runs only while the computer is on and connected; a run missed by more than {{ watch_late_hours }} hours is skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes. When the account, the folder or the access changes, the task is switched off until one resumes it.
+
+[[Same local Git commit. Skipped without asking a model.]] is no fault: nothing had changed. [[Run now]] starts one at once. Tasks planned in the Claude or ChatGPT app are shown too, not those from chatgpt.com. [[Take over into consens]] copies one; then pause the original there, or it runs twice.
+
+## Bring in consens: @ models, pictures, cloud computer {#plan-mention}
+words: @, mention, at sign, erwähnen, @Image, @Bild, @Cloud, picture in own plan, Bild im eigenen Abo, consens model as helper, Datei erwähnen, files with @, anderes Modell im Chat dazuholen, bring another model in, Klammeraffe, ein Bild machen im Claude Chat, picture with my own plan, bestimmte Datei nennen, refer to a file
+needs: own_plans
+Type @ in the message:
+- a file or folder of the project;
+- another model of the own plans on this computer: it does that part and uses that plan;
+- a model of consens (at most 4 in a message): it does that part and reports back. What it is given goes to consens and uses the daily allowance;
+- @Image: a picture is made; description and photo go through consens and use the allowance; the picture is saved on the computer;
+{% if has.cloud_computer %}- @Cloud: a task for the workspace, the computer in the cloud, away from the own computer.
+{% endif %}
+
+## Long chats: summarize {#plan-context}
+words: context window, context full, Kontext voll, compact, zusammenfassen, chat too long, vergisst, forgets, summarize chat, fills, Gespräch zu lang, vergisst die Hälfte, forgets what I said, eindampfen, kürzer machen, compress, chat getting long, vergisst was ich gesagt habe, running out of context, conversation too long, lost track
+needs: own_plans
+Tapping the model at the message field shows [[This chat]] with how full it is for the AI. When it gets full, earlier messages are summarized for the AI; everything stays readable. [[Summarize chat]] does it right away and uses a little of the plan{% if has.gemini_plan %} (not with Gemini){% endif %}. For a new topic a new chat is better.
+
+## Several tasks at once, and going easy on the computer {#plan-load}
+words: slow computer, Computer langsam, memory, RAM, Arbeitsspeicher, lüfter, fan, battery, Akku, queue, in line, wartet, starts as soon as there is room, schonen, performance, Tasks page, Lüfter dreht hoch, laut, Laptop heiß, fan is loud, computer gets hot, Rechner lahm, drei Sachen parallel, wartet in der Schlange, slows my computer, Akku leer, everything is slow, ruckelt
+needs: own_plans
+How many answers run together depends on the memory of the computer (fewer on battery); the rest wait in line and start by themselves. The page [[Tasks]] shows what is running and what comes next; [[Start anyway]] lets one begin that waits only for memory or to spare the computer.
+
+[[Go easy on this computer]] ([[Limits]] → the computer, or [[Settings]] → [[Connections]] → the computer) leaves more room for other programs: at most two answers at a time, big commands one after the other. It costs nothing extra; several tasks just finish later. When memory gets tight, consens says so and shows what uses it; quitting a large program helps most. If one command uses far too much, consens ends just that command and the answer goes on.
+
+## Instructions, memory and notes in these chats {#plan-instructions}
+words: custom instructions own plan, project instructions, CLAUDE.md, memory own plan, Gedächtnis im eigenen Abo, Anweisungen, rules, hält sich nicht an CLAUDE.md, ignores my rules, Regeln im Projekt, follows AGENTS.md, kennt mein Gedächtnis nicht
+needs: own_plans
+The instructions of a consens project also apply in its chats on the computer; where the chat can reach the person's own files, consens asks before sending them along. CLAUDE.md and AGENTS.md at the top of the chosen folder both apply, for Claude and for ChatGPT{% if has.gemini_plan %}; with Gemini those rules and GEMINI.md{% endif %}; those in subfolders and CLAUDE.local.md are not passed on. The memory of consens is used only in chats that have no folder and never had wider access.

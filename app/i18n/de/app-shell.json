@@ -845,10 +845,8 @@
   "Error": "Fehler",
   "Waiting for your answer": "Wartet auf deine Antwort",
   "The answer is there.": "Die Antwort ist da.",
-  "{n} chats settled. You’ll find them under All chats.": "{n} Chats erledigt. Du findest sie unter „Alle Chats“.",
-  "{n} chats settled. You’ll find them under Archived chats.": "{n} Chats erledigt. Du findest sie unter „Archivierte Chats“.",
-  "Chat settled. You’ll find it under All chats.": "Chat erledigt. Du findest ihn unter „Alle Chats“.",
-  "Chat settled. You’ll find it under Archived chats.": "Chat erledigt. Du findest ihn unter „Archivierte Chats“.",
+  "{n} chats settled": "{n} Chats erledigt",
+  "Chat settled": "Chat erledigt",
   "Settled chats are under All chats": "Erledigte Chats findest du unter „Alle Chats“",
   "The chat could not be changed.": "Der Chat konnte nicht geändert werden."
 }

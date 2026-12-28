@@ -50,6 +50,9 @@ node_modules
 # die globale *json-Regel: ohne es bliebe die Seite in Prod englisch.
 !app/i18n/*/*.json
 
+# Suchstoff und Abdeckungsliste des Handbuchs, zur Laufzeit gelesen.
+!app/handbook/*.json
+
 # iPhone-App (docs/ios-app.md): Asset-Kataloge und Brücken-Fixtures sind
 # JSON und gehören ins Repo, die Build-Ausgaben von Xcode und SwiftPM und die
 # persönlichen Xcode-Einstellungen nicht.

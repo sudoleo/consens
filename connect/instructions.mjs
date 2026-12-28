@@ -55,6 +55,9 @@ const HERE = "This chat runs on the person's own computer, in the program consen
 /** The switch does not say what it belongs to, so nobody would find it by themselves. */
 const permissions = (name) => `macOS lets the person decide whether what you run may control the computer, record the screen or open protected folders. In System Settings > Privacy & Security, consens is listed as ${JSON.stringify(name)}.`;
 
+/** A program may keep the tool from its model until that looks for one (handbook.mjs). */
+const HANDBOOK = "`read_handbook` tells what consens.io itself can do, where things are in it and what to do when something there fails.";
+
 const FIRST_VISIT = "Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.";
 /** In a folder of the person's an address could carry away what was read (policy.mjs, websearch.mjs). Gemini's program asks in a chat's own folder as well. */
 const WEB = {
@@ -184,11 +187,11 @@ export function projectRules(folder) {
  * `listed`: the name macOS shows for this program (listed.mjs). `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
- * `raise`: that of access_tool.mjs is there. `chats`: which of chats_tool.mjs are.
+ * `raise`: that of access_tool.mjs is there, `handbook`: that of handbook.mjs. `chats`: which of chats_tool.mjs are.
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -197,6 +200,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
       : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS]), EARLIER]),
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language) ? namesTold(language) : "",
+    handbook ? HANDBOOK : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...(side ? [SIDE] : access === "read" ? [HERE,
       `You share the working folder with the other model. You have read-only access. Inspect files with ${CATALOG[provider].reads}. You can search the web. You cannot edit files, run commands or message other helpers. Report findings to the model that asked you.`,

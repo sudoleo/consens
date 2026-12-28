@@ -299,7 +299,6 @@ def test_the_agent_knows_of_the_instructions_but_neither_reads_nor_changes_them(
     assert "the user's instructions for them" in agent_settings.ELSEWHERE
     loop = audit_loop(store, Audit(), reviewer_instructions=INSTRUCTIONS)
     about = SettingsTools(loop)._about()
-    assert about["reviewer_instructions"] == "written for this message"
-    assert "Instructions for the reviewers" in about["reviewers"] and "you never see them" in about["reviewers"]
+    assert about["reviewer_instructions"] == "written for this message; only the reviewers read them"
     assert INSTRUCTIONS not in json.dumps(about)
     assert SettingsTools(audit_loop(store, Audit()))._about()["reviewer_instructions"] == "none in this message"

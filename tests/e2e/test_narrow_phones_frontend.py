@@ -87,8 +87,10 @@ def test_a_notice_keeps_its_last_word(browser, phase4_server, view):  # noqa: F8
         expect(notice.locator(".toast-action")).to_be_in_viewport(ratio=1)
         assert page.evaluate(ROW, [".toast-text", ".toast-action"])["over"] == []
         # Short words stay on one line with their button.
-        page.evaluate("() => { App.toast.current().update({ message: 'Chat gelöscht.' }); }")
-        assert view[0] == 320 or notice.bounding_box()["height"] <= 56
+        page.evaluate("() => { App.toast.current().update({ message: 'Chat settled' }); }")
+        expect(notice.locator(".toast-text")).to_have_text("Chat erledigt")
+        assert notice.bounding_box()["height"] <= 56
+        shot(page, f"schmal-hinweis-kurz-{view[0]}")
     finally:
         context.close()
 

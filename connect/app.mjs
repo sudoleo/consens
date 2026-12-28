@@ -26,6 +26,7 @@ import { Looks } from "./looks.mjs";
 import { Simulators } from "./simulator.mjs";
 import { SimulatorTools } from "./simulator_tool.mjs";
 import { Lookup } from "./lookup.mjs";
+import { Handbook } from "./handbook.mjs";
 import { ConsensChats } from "./consens_chats.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
@@ -161,6 +162,8 @@ export class App {
     this.runs.toolbox.parts.push(this.cloud);
     this.memory = this.runs.memory = new Memory(this.runs, device);
     this.runs.toolbox.parts.push(this.memory);
+    this.handbook = this.runs.handbook = new Handbook(this.runs, device);
+    this.runs.toolbox.parts.push(this.handbook);
     this.planned = this.runs.plans = new Planned({
       file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
     });
@@ -282,7 +285,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_cloud: cloud, news, planned_news: planned, browser }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, browser }) {
     if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
@@ -294,6 +297,7 @@ export class App {
     this.pictures.able = pictures === true;
     this.cloud.able = cloud === true;
     this.memory.able = memory === true;
+    this.handbook.able = handbook === true;
     this.consensChats.able = chats === true;
     this.looks.beside = browser === true;
     this.runs.news.linked(news === true, planned === true);

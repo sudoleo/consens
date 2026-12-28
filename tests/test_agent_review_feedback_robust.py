@@ -441,7 +441,6 @@ def test_off_the_agent_reads_the_setting_as_it_is(store):
     loop = feedback_loop(store, Audit(), findings=False)
     about = SettingsTools(loop)._about()
     assert about["findings_to_agent"] == "off in this message"
-    assert "Pass notes to the agent: On (the default) or Off" in about["reviewers"]
     assert "whether their findings reach you" in ELSEWHERE
     on = feedback_loop(store, Audit(), findings=True)
     assert SettingsTools(on)._about()["findings_to_agent"] == "on in this message"

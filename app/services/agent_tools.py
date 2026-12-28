@@ -266,7 +266,7 @@ class ToolRegistry:
             return value
         try:
             # A call without arguments may stream none at all; that is an
-            # empty object (read_settings takes no arguments).
+            # empty object (read_settings needs no argument).
             value = json.loads(raw if raw.strip() else "{}", object_pairs_hook=unique)
         except json.JSONDecodeError as exc:
             raise ValueError(f"{tool.name} arguments are not valid JSON ({exc.msg}); send one JSON object.") from exc
