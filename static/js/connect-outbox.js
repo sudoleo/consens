@@ -198,7 +198,8 @@
         delete rest.meta;
         delete rest.sums;
       }
-      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
+      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files,
+        spoken: [...(old.spoken || []), ...(fresh.spoken || [])] };
     });
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;
@@ -229,7 +230,7 @@
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
     App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved || item.body?.bookmark_id || id, released: !item.moved && (lost || isNew(id)) } },
-      { text: named ? "" : text, quote, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
+      { text: named ? "" : text, quote, spoken: item.spoken, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
   }
 
   // `key`: the message the row showed. Another tab may have changed it since.
@@ -367,7 +368,7 @@
       const user = window.auth?.currentUser;
       if (!user || user.uid !== whose.uid) return await leave();
       const headers = { Authorization: `Bearer ${await still(user.getIdToken())}` };
-      const message = { question: item.text, client_request_id: item.id };
+      const message = { question: item.text, client_request_id: item.id, ...(item.spoken?.length ? { dictated: true } : {}) };
       const extra = plan ? {} : { ...item.body, google_selection: null, google_data_consent: false };
       let chat = item.chat || (isNew(id) ? "" : id);
       if (item.tried) {

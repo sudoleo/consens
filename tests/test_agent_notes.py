@@ -389,3 +389,47 @@ def test_taking_back_needs_the_chat_s_owner_and_a_message(api):
     url = f"/agent/chats/{chat}/requests/req-1/notes"
     assert client.delete(f"{url}/not-a-note", headers=AUTH).status_code == 404
     assert client.delete(f"/agent/chats/{'f' * 32}/requests/req-1/notes/0123456789ab", headers=AUTH).status_code == 404
+
+
+def test_a_dictated_message_says_so_to_the_models_and_shows_the_words_alone(api):
+    from app.services.agent_runs import note_words
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    url = f"/agent/chats/{chat}/requests/req-1/notes"
+    client.post(url, json={"text": "Read the male.", "dictated": True}, headers=AUTH)
+    client.post(url, json={"text": "Typed."}, headers=AUTH)
+    root = store.check_delegation(UID, chat, turn_id, loop.run_token)
+    assert [note.get("dictated") for note in root["user_notes"]] == [True, None]
+    loop._receive_notes(root)
+    assert loop._take_notes("completion:1") is True
+    heard = note_words("Read the male.", True)
+    assert heard.endswith("]\nRead the male.") and "dictated" in heard
+    said = [m["content"] for m in loop.messages if str(m.get("content")).startswith(USER_NOTE_OPEN)]
+    assert said == [f"{USER_NOTE_OPEN}\n{heard}", f"{USER_NOTE_OPEN}\nTyped."]
+    # The chat's next message repeats both as they were sent.
+    assert loop.completion.user_notes == [heard, "Typed."]
+    assert [entry["content"] for entry in loop.answer_conversation[-2:]] == ["Read the male.", "Typed."]
+    assert [e["text"] for e in loop.completion.activity if e.get("from_user")] == ["Read the male.", "Typed."]
+
+
+def test_a_dictated_way_out_of_a_pause_is_a_dictated_message(api):
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    store.set_hold(UID, chat, turn_id, {"id": "a1b2c3d4e5f6", "kind": "harm"})
+    answer = client.post(f"/agent/chats/{chat}/requests/req-1/hold", headers=AUTH,
+                         json={"id": "a1b2c3d4e5f6", "action": "steer", "text": "Read the male.", "dictated": True})
+    assert answer.status_code == 200
+    [note] = store.receipt_ref(UID, chat, turn_id).get().to_dict()["user_notes"]
+    assert (note["text"], note["dictated"]) == ("Read the male.", True)
+
+
+def test_the_reviewers_read_in_the_work_log_that_a_message_was_dictated(store, fake_vm):
+    from app.services.agent_runs import DICTATED_NOTE, note_words, with_app_context
+    script = LongAgent([[("vm_exec", {"command": "make"})]])
+    loop = vm_loop(store, script)
+    loop.messages[-1]["content"] = with_app_context("Read the male.", DICTATED_NOTE)
+    loop._receive_notes({"user_notes": [{"id": "n1", "text": "Shorter.", "dictated": True}]})
+    list(loop.run())
+    logged = [text for _entry, text in loop.work_log.entries_after(0)]
+    assert any(DICTATED_NOTE in text and text.endswith("Read the male.") for text in logged)
+    assert f"{USER_NOTE_OPEN}\n{note_words('Shorter.', True)}" in logged

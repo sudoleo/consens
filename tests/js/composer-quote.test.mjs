@@ -23,7 +23,7 @@ const COMPOSER = `
 `;
 
 function boot() {
-  const { window, document } = loadScripts(["static/js/composer-quote.js"], {
+  const { window, document } = loadScripts(["static/js/dictated-text.js", "static/js/composer-quote.js"], {
     body: COMPOSER,
   });
   return { window, document, quote: window.App.quote };
@@ -195,7 +195,7 @@ describe("App.quote", () => {
   });
 
   it("survives a page that has no composer markup at all", () => {
-    const bare = loadScripts(["static/js/composer-quote.js"]);
+    const bare = loadScripts(["static/js/dictated-text.js", "static/js/composer-quote.js"]);
 
     expect(() => bare.window.App.quote.set("text")).not.toThrow();
     expect(bare.window.App.quote.text()).toBe("text");

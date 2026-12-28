@@ -553,7 +553,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || right?.letters ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, agreed: right?.agreed,
+      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || right?.letters ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, agreed: right?.agreed,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -1027,7 +1027,7 @@ export class Api {
     const run = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
-    if (await this.runs.note(id, request, { id: note, text })) {
+    if (await this.runs.note(id, request, { id: note, text, dictated: body.dictated === true })) {
       this.fixer.spoken(owner.id);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now = await this.runs.hurry(id, note);

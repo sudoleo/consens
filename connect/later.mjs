@@ -317,7 +317,7 @@ export class Later {
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
     const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
     const code = await this.go(chat, {
-      chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? order.question : turn.question, timezone: order.timezone,
+      chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? order.question : turn.question, dictated: !goesOn && turn.agent_settings.dictated === true, timezone: order.timezone,
       ...(goesOn ? { resume: true, turn: turn.id } : { file_ids: files }), ...selection, ...(several ? { models: several } : {}), project: { id, access },
       ...(target ? { own_copy: true } : {}),
       // Whoever is signed in there now was not asked for a check.

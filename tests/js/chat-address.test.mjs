@@ -22,7 +22,7 @@ const token = uid => `x.${Buffer.from(JSON.stringify({ user_id: uid })).toString
 function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], drafts, native = false } = {}) {
   let body = null;
   const ctx = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/composer-autosize.js", "static/js/app-bootstrap.js",
-    "static/js/run-registry.js", "static/js/chat-address.js", "static/js/composer-drafts.js"], { body: BODY, before(window) {
+    "static/js/run-registry.js", "static/js/chat-address.js", "static/js/dictated-text.js", "static/js/composer-drafts.js"], { body: BODY, before(window) {
     // The head bundle runs before there is a body.
     window.document.head.innerHTML = META;
     body = window.document.body;

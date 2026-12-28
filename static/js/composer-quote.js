@@ -116,8 +116,8 @@
     // On a failed send restore the words and notes without DOM ranges
     // from a previous rendering of the answer.
     const items = Array.isArray(raw) ? raw : [{ text: raw }];
-    state.items = items.map(({ text, comment, asked }) => ({
-      text: normalize(text), comment: String(comment || ""), ...(asked ? { asked: true } : {})
+    state.items = items.map(({ text, comment, asked, spoken }) => ({
+      text: normalize(text), comment: String(comment || ""), ...(asked ? { asked: true } : {}), ...(spoken ? { spoken } : {})
     })).filter(item => item.text);
     render();
     return state.text;
@@ -141,6 +141,8 @@
     const item = asked(), { input } = els();
     if (!item || !input?.value.trim()) return;
     delete item.asked;
+    const spoken = [...(item.spoken || []), ...window.App.dictated.pieces(input)];
+    if (spoken.length) item.spoken = spoken;
     item.comment = joined(item.comment, input.value);
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -197,8 +199,10 @@
   }
   function passages() {
     if (state.items.length < 2 && !state.items[0]?.comment && !asked()) return state.text;
-    return state.items.map(({ text, comment, asked }) => ({ text, comment, ...(asked ? { asked } : {}) }));
+    return state.items.map(({ text, comment, asked, spoken }) => ({ text, comment, ...(asked ? { asked } : {}), ...(spoken ? { spoken } : {}) }));
   }
+  // What of the comments was dictated in the field (settle) and still stands there.
+  const spoken = () => state.items.flatMap(item => (item.spoken || []).filter(piece => item.comment.includes(piece)));
 
   function clear() {
     lineNotes()?.clear();
@@ -343,6 +347,7 @@
     join,
     reword: (message, text) => composeDrafts([{ ...draft(message), text }]),
     withLines,
+    spoken,
     compose,
     frame,
     split,

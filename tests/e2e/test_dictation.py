@@ -266,8 +266,9 @@ def test_stop_sends_the_selected_edit_in_the_current_chat(browser, phase4_server
         wait_for_sound(page)
         assert stop.bounding_box()["x"] + stop.bounding_box()["width"] <= width
         assert not page.evaluate("App.letterClouds?.state().running")
-        with page.expect_response("**/agent", timeout=6000):
+        with page.expect_response("**/agent", timeout=6000) as answered:
             stop.click()
+        assert answered.value.request.post_data_json["dictated"] is True
         expect(field).to_have_value("")
         assert page.evaluate("track.readyState") == "ended"
         assert sent == ["Start My words end"]
