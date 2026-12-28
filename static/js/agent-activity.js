@@ -1102,6 +1102,10 @@
   const isNote = item => item.kind === 'progress' && !isMessage(item) && String(item.id).endsWith('/note') && Boolean(item.text?.trim() || item.pictures?.length);
   // Its words were the answer's first ones until the step came.
   const wasAnswer = (events, note) => events.some(item => item.id === `${note.step_id}/retract`);
+  // A run that ended without an answer, stopped or broken off: the last thing
+  // the agent said stands in its place, the way there stays folded.
+  const lastWords = (events, running, answerText) => running || String(answerText || '').trim() ? null
+    : events.findLast(item => isNote(item) && item.text?.trim() && !item.summary_source && !item.from_helper) || null;
   // The run as it is told while it works: each thing the agent said, whole
   // and for good, and under it one line that counts the finished steps up to
   // the next. The step at work is the status line's. `at`: its place among
@@ -2349,7 +2353,7 @@
   // line above the field already shows it; sent: when, Date.now(); change(edit): edited separately or
   // gone, null where nobody could do that any more), keys: event id -> key of the one
   // it read, label: what happens to them, hurry: the immediate action or null }.
-  function messagesOf(events, steering, folded) {
+  function messagesOf(events, steering, folded, last) {
     const found = new Map();
     let asked = false;
     events.forEach((item, at) => {
@@ -2357,7 +2361,7 @@
       // message, and an answer the model had ended with (`ended`). Never
       // promote a thought, a helper's report or a later step.
       if (folded && isNote(item)) {
-        if (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended)) found.set(item.id, { id: item.id, said: item.text, at });
+        if (item === last || (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended))) found.set(item.id, { id: item.id, said: item.text, at });
         asked = false;
       }
       if (item.kind !== 'progress' || !isAddressed(item) || !item.text) return;
@@ -2786,14 +2790,6 @@
     for (const [id, fold] of folds) if (!used.has(id)) { fold.remove(); folds.delete(id); }
     return inside;
   }
-  // A run that ended without an answer, stopped or broken off: what the agent
-  // said on the way is all there is to read, so its history stands open.
-  const leftOpen = (events, running, answerText) => !running && !String(answerText || '').trim() && events.some(isNote);
-  function standOpen(view) {
-    view.disclosureTarget = true;
-    view.history.inert = false;
-    view.details.open = true;
-  }
   // A step behind a line that counts it, live and in the history.
   function stepNode(item) {
     if (vmTools.has(item.name)) return stepView('agent-activity-tool agent-vm', item);
@@ -3005,7 +3001,6 @@
       });
     }
     const view = host._agentActivity;
-    if (fresh && leftOpen(events, running, answerText)) standOpen(view);
     clearTimeout(view.workTimer);
     view.wakeAfter = null;
     const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length));
@@ -3152,7 +3147,7 @@
     view.details.classList.toggle('is-brief', brief);
     const counted = stands ? view.stoodMs : elapsedMs;
     updateClock(view, running && Number.isFinite(counted) ? Math.max(0, counted - waited) : counted, stands ? null : now,
-      settled ? 'succeeded' : status === 'failed' && !running && String(answerText || '').trim() ? 'broken' : status, note);
+      settled ? 'succeeded' : status === 'failed' && !running && (String(answerText || '').trim() || lastWords(events, running, answerText)) ? 'broken' : status, note);
     renderRunDetails(view, shownSettings);
     view.details.classList.toggle("is-running", running);
     // A provider can leave its first sentence on screen while it writes a
@@ -3177,7 +3172,7 @@
     // Completion collapses a manually opened live history only offscreen
     // (below). Later explicit expansion is preserved across saved-turn and usage updates.
     const finished = view.running && !running;
-    const openEnd = finished && leftOpen(events, running, answerText);
+    const last = lastWords(events, running, answerText);
     view.running = running;
     // Stable paragraphs keep earlier updates readable and prevent a live region
     // from announcing the entire history again whenever a new paragraph arrives.
@@ -3254,7 +3249,7 @@
       lines = [...lines.slice(0, at + 1), { id: 'start-progress', kind: 'start', item: activeTool }, ...lines.slice(at + 1)];
     }
     // With every step in the live lines, the messages stand over them.
-    const all = messagesOf(events, steering, !running && String(answerText || '').trim());
+    const all = messagesOf(events, steering, !running && (String(answerText || '').trim() || last), last);
     const below = steering?.under && answerText ? all.filter(message => message.waits && !view.placed.has(message.id)) : [];
     const messages = all.filter(message => !below.includes(message));
     // One that went back to the field is off the page. Read after all, it comes in anew.
@@ -3263,8 +3258,6 @@
     const closes = view.telling && !telling;
     view.telling = telling;
     if (telling || (calm && running && !answering)) lines = converse(view, lines, messages, answering);
-    // The same words go on in the history, in one frame.
-    else if (openEnd) { land(view, messages, answering, below, true); clearPreview(view); standOpen(view); }
     else if (closes) closeTale(view, messages, answering, below);
     else land(view, messages, answering, below);
     if (steering?.under) stay(view, steering.under, below);
@@ -3423,7 +3416,7 @@
           if (height) view.previewMotion = motion(view.preview, [{ height: '0px', overflow }, { height: `${height}px`, overflow }], () => {}, SETTLE_MS);
         }
       }
-    } else if (closes || openEnd) { /* gone already */ }
+    } else if (closes) { /* gone already */ }
     else if (answering || pictured) clearPreview(view);
     else hidePreview(view);
     view.answered = answering;
@@ -3560,7 +3553,7 @@
     // A history the reader opened stays open while it is on screen: closing
     // it there moved the answer below. Above the viewport the correction in
     // render() keeps the reading position, so it can tidy itself up.
-    if (finished && !openEnd && (offscreenUpdate || !view.details.open)) disclosure(view, false);
+    if (finished && (offscreenUpdate || !view.details.open)) disclosure(view, false);
   }
 
   // options.vmRestore: what the VM's restore action does (agent-chat.js).

@@ -9240,8 +9240,8 @@ mit der das Modell schon geendet hatte (`ended`), beides sofern sie bereits als 
 und Helferberichte gehören nicht dazu. Im geöffneten Verlauf steht dieser Text nur
 an seiner ursprünglichen Stelle. Beim Einklappen geht die Seite um die Höhe zurück (`chatScroll.foldAbove`), höchstens
 bis zur Frage, sodass die Antwort beim Lesen stehen bleibt; den Rest gleitet sie hinauf.
-Endet ein Lauf ohne Antwort (Stopp, Abbruch), steht stattdessen der Verlauf offen
-(`leftOpen`), auch nach dem Neuladen: Das Gesagte ist dann alles, was es zu lesen gibt.
+Endet ein Lauf ohne Antwort (Stopp, Abbruch), klappt der Verlauf genauso ein. An der Stelle
+der Antwort bleibt das Letzte stehen, was der Agent gesagt hat (`lastWords`), auch nach dem Neuladen.
 
 Dauert ein Schritt länger, steht seine Zeit hinter ihren
 Worten (`stepTime`: „Running the tests · 30s“, dann jede volle Minute). `workTimer`
@@ -9343,8 +9343,8 @@ Die Live-Absätze verwenden stabile DOM-Knoten in einem höflich angekündigten
 `role=log`; die rotierende 64er-Grenze für Hilfsereignisse entfernt keine
 Fortschrittsmeldungen oder bestätigten Toolschritte. Token-Warten ergänzt einen
 sichtbaren Hinweis.
-Bei Abschluss, Fehler oder Stop verschwindet die Live-Anzeige (ohne Antwort übernimmt der
-offene Verlauf, siehe „Das Ende“); ein vom Leser
+Bei Abschluss, Fehler oder Stop verschwindet die Live-Anzeige (ohne Antwort bleiben
+die letzten Worte, siehe „Das Ende“); ein vom Leser
 geöffneter Verlauf bleibt offen, solange er im Bild ist, und klappt nur oberhalb
 des Viewports zu (siehe „Keine Verschiebung“). Manuelles Öffnen über Pfeil/Enter
 zeigt die vollständigen Absätze, bestätigte Tools und Usage; spätere Projektionen

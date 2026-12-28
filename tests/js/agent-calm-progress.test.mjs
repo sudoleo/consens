@@ -317,27 +317,30 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("leaves what was said open when the run ends without an answer, also once it is loaded again", () => {
+  it("folds the way and leaves the last words when the run ends without an answer, also once it is loaded again", () => {
     const { app, activity, events, render, preview, host } = setup();
     activity.receive(events, note("completion:0", "I look for the four bugs."));
     activity.receive(events, tool({ name: "vm_exec", status: "succeeded", command: "npm test" }));
+    activity.receive(events, note("completion:1", "Two are fixed, I go on with the third."));
+    activity.receive(events, tool({ id: "completion:2:call/tool", name: "vm_exec", status: "succeeded", command: "npm test" }));
     render();
     render({ running: false, status: "cancelled" });
-    const open = at => [at.querySelector(".agent-activity").open, at.querySelector(".agent-activity-history").inert, at.querySelector(".agent-activity-content").textContent.includes("four bugs")];
-    expect([open(host), preview().childElementCount]).toEqual([[true, false, true], 0]);
-    // The reader may still fold it, and it stays that way.
-    host.querySelector("summary").click();
-    render({ running: false, status: "cancelled" });
-    expect(host.querySelector(".agent-activity").open).toBe(false);
+    const left = at => [at.querySelector(".agent-activity").open, [...at.querySelector(".agent-user-messages").children].map(node => node.textContent)];
+    const last = ["Two are fixed, I go on with the third."];
+    expect([left(host), preview().childElementCount]).toEqual([[false, last], 0]);
     const later = app.document.createElement("div");
     host.after(later);
-    activity.renderTurn(later, { status: "failed", error_code: "cancelled", agent_activity: events });
-    expect(open(later)).toEqual([true, false, true]);
+    activity.renderTurn(later, { status: "failed", error_code: "interrupted", agent_activity: events, agent_duration_ms: 9000 });
+    expect(left(later)).toEqual([false, last]);
+    expect(later.querySelector(".agent-activity-title").textContent).toMatch(/^Broke off/);
+    // Opened, the way is there in full.
+    later.querySelector("summary").click();
+    expect(later.querySelector(".agent-activity-content").textContent).toContain("four bugs");
     // With an answer, however it ended, the answer is what there is to read.
     const answered = app.document.createElement("div");
     host.after(answered);
     activity.renderTurn(answered, { status: "failed", error_code: "cancelled", agent_activity: events, consensus: "Two of them are" });
-    expect(answered.querySelector(".agent-activity").open).toBe(false);
+    expect(left(answered)).toEqual([false, []]);
     for (const at of [host, later, answered]) activity.dispose(at);
   });
 
