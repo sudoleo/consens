@@ -190,7 +190,7 @@ describe("single-model agent chat", () => {
 
   async function mcpDraft() {
     const {window:w, document:d} = boot({
-      scripts: ['static/js/temporary-chat.js', 'static/js/agent-mcp.js', 'static/js/chat-branch.js'],
+      scripts: ['static/js/temporary-chat.js', 'static/js/agent-mcp.js', 'static/js/answer-copy.js', 'static/js/chat-branch.js'],
       body: BODY + '<button id="attachMcpOption"></button><div id="mcpSettings"></div><div id="mcpGroup"></div>' +
         '<button id="mcpAdd"></button><div id="mcpStatus"></div><div id="mcpList"></div>',
       setup(w) {

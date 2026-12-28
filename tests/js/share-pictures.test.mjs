@@ -4,7 +4,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const CHAT = "a".repeat(32), TURN = "b".repeat(32), JPEG = "data:image/jpeg;base64,";
 function setup({ plan = true, text = "Result", size = 0, made_images = 0 } = {}) {
   const calls = [], drawn = [];
-  const { window } = loadScripts(["answer-share", "share-pictures", "share-dialog", "link-credentials", "plan-share"].map(file => `static/js/${file}.js`), {
+  const { window } = loadScripts(["answer-copy", "answer-share", "share-pictures", "share-dialog", "link-credentials", "plan-share"].map(file => `static/js/${file}.js`), {
     body: `<section><div id="agentAnswerBody"></div></section>
       <dialog id="shareModal"><h2 id="shareModalTitle"></h2><div id="shareModalBody"></div></dialog>`,
     before(win) {
