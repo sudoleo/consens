@@ -864,8 +864,12 @@ def test_a_new_chat_is_listed_while_its_first_answer_runs(api, runs, live, monke
     assert entry["responses"]["consensus"] == ""
     monkeypatch.setattr(bookmarks, "db_firestore", store.db)
     monkeypatch.setattr(bookmarks, "verify_user_token", lambda token: UID)
+    turn = store._turn_ref(UID, chat_id, entry["turn_id"])
+    turn.update({"agent_settings": {**turn.get().to_dict()["agent_settings"], "dictated": True}})
     page = bookmarks.load_bookmark_conversation.__wrapped__(_request(), "bm_new", cursor="", limit=50)
     assert page["turns"] == [] and page["running"]["client_request_id"] == "new-chat"
+    # Sent again from there, it is still the message that was dictated.
+    assert page["running"]["agent_settings"]["dictated"] is True
     gate.open.set()
     _idle(runs)
     done = _entry(store, "bm_new").to_dict()

@@ -12,6 +12,7 @@ import { lineDiff, places } from "./diff.mjs";
 import { TOOLS } from "./frames.mjs";
 import { onlyLooks } from "./quiet.mjs";
 import { cleanUrl, holdsKeys, namesKeyFile, withoutSecrets } from "./secrets.mjs";
+import { heardWords } from "./spoken.mjs";
 import { shownPath, slashed } from "./text.mjs";
 
 const ENTRY_CHARS = 12_000;
@@ -121,9 +122,9 @@ export class WorkLog {
   /** What a saved turn shows of its work: for an answer whose provider program is long gone. `said`: also its words in between. */
   static of(turn, folder, { said = false } = {}) {
     const log = new WorkLog({ folder });
-    for (const { kind, id, name, status, text, items, from_user: added, from_chat: chat, pictures, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
+    for (const { kind, id, name, status, text, items, from_user: added, dictated, from_chat: chat, pictures, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
-      if (added) log.add({ k: "note", text });
+      if (added) log.add({ k: "note", text: heardWords(text, dictated) });
       else if (chat) log.add({ k: "letter", text });
       else if (said && kind === "progress" && (text || pictures?.length) && /\/note(?:-|$)/.test(id)) log.add({ k: "aside", text: `${text || ""}${namedPictures(pictures)}` });
       else if (name === "update_plan") log.add({ k: "plan", items });

@@ -16,7 +16,7 @@ function boot({ own = OWN, live = NEW, hidden = false, session = {}, deferFetch 
   virtualConsole.on("jsdomError", error => {
     if (/navigation/i.test(error.message)) state.reloads += 1;
   });
-  const { window } = loadScripts(["static/js/composer-drafts.js", "static/js/app-update.js"], {
+  const { window } = loadScripts(["static/js/dictated-text.js", "static/js/composer-drafts.js", "static/js/app-update.js"], {
     virtualConsole,
     body: `<style>.modal{display:none}</style>
       <meta id="appBootstrapConfig" data-app-build="${own}">

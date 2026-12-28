@@ -13,6 +13,8 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { ownWords } from "./spoken.mjs";
+
 /** As long as consens' own agent waits (agent_delegation.HOLD_TIMEOUT_SECONDS). */
 export const PAUSE_SECONDS = 1800;
 
@@ -53,7 +55,7 @@ export function pausable(run, stop, still = () => {}) {
     run.resume = (text = "") => {
       if (run.paused !== paused) return;
       run.paused = null;
-      if (text) run.writer.handle({ k: "note", id: randomUUID(), text });
+      if (text) run.writer.handle({ k: "note", id: randomUUID(), text: ownWords(text), dictated: text !== ownWords(text) });
       done({ text });
     };
     // Going on must not look like leave for something that happened already.
