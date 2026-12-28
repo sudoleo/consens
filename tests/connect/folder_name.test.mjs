@@ -51,6 +51,28 @@ test("the folder gets the title once nothing of the chat is open, and the chat g
   assert.equal(now().folder, to, "a name it has once stays");
 });
 
+test("a file an answer named by its full path still opens in the renamed folder", async (t) => {
+  const { app, server, browser, chat, now, from, to, idle } = await begun(t, { on: granted });
+  const ask = async (said) => { const { json } = await browser.send(server, `POST /agent/chats/${chat}/file`, { path: said }); return json.code || json.text; };
+  assert.equal(await ask(`${from}/plan.md:1`), "Colosseum");
+  await idle();
+  app.names.all();
+  assert.equal(now().folder, to);
+  assert.deepEqual([await ask(`${from}/plan.md:1`), await ask(`${to}/plan.md`), await ask("plan.md")], ["Colosseum", "Colosseum", "Colosseum"]);
+  assert.deepEqual([await ask(`${from}/../plan.md`), await ask(`${from}-other/plan.md`)], ["file_gone", "file_gone"]);
+});
+
+test("a folder with a Python environment keeps its name: its programs know the path it was made at", async (t) => {
+  for (const at of ["venv", "shop/.venv"]) {
+    const { app, now, from, to, idle } = await begun(t);
+    fs.mkdirSync(path.join(from, at), { recursive: true });
+    fs.writeFileSync(path.join(from, at, "pyvenv.cfg"), "home = /usr/bin");
+    await idle();
+    app.names.all();
+    assert.deepEqual([now().folder, fs.existsSync(to), now().naming], [from, false, undefined], at);
+  }
+});
+
 test("what an answer did can be taken back in the renamed folder", async (t) => {
   const { app, server, browser, chat, turn, now, to, idle } = await begun(t, { on: granted });
   await idle();

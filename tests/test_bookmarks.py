@@ -1533,6 +1533,21 @@ def test_new_content_brings_a_settled_chat_back_but_a_pin_or_a_name_does_not():
     assert stored["archived"] is False and stored["archived_at"] is None
 
 
+def test_the_same_answer_saved_again_leaves_a_settled_chat_settled():
+    """An answer is saved when it stands, after its review and when it is
+    recovered. Only its first save, or another turn, is new content."""
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q1", "turn_id": "t1", "responses": {"consensus": "An answer"}},
+                               "b2": {"query": "Q2", "turn_id": "t2", "responses": {"consensus": ""}},
+                               "b3": {"query": "Q3", "turn_id": "t3", "responses": {"consensus": "An answer"}}})
+    for bookmark_id, turn_id in (("b1", "t1"), ("b2", "t2"), ("b3", "t4")):
+        _settle(database, bookmark_id, True)
+        _write_bookmark(database, bookmark_id, {"timestamp": LIST_START + timedelta(hours=1), "turn_id": turn_id,
+                                                "responses": {"consensus": "An answer, corrected"}})
+
+    assert _archive_ids(database) == ["b1"]
+
+
 def test_settling_a_missing_chat_creates_nothing():
     database = FakeChatDatabase()
 

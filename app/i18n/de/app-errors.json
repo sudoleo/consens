@@ -32,6 +32,7 @@
   "Daily share limit reached. Please try again tomorrow.": "Für heute ist das Limit fürs Teilen erreicht. Morgen geht es wieder.",
   "Result not found or expired.": "Das Ergebnis wurde nicht gefunden oder ist abgelaufen.",
   "You can only share your own results.": "Du kannst nur deine eigenen Ergebnisse teilen.",
+  "A page of this answer was blocked. It can’t be shared again.": "Eine geteilte Seite zu dieser Antwort wurde gesperrt. Sie lässt sich nicht noch einmal teilen.",
   "This run's published page is no longer active.": "Die geteilte Seite zu dieser Antwort ist nicht mehr aktiv.",
   "Bookmark is too large.": "Dieser Chat ist zu groß zum Speichern.",
   "Bookmark changed during the operation.": "Der Chat hat sich inzwischen geändert. Versuch es noch einmal.",

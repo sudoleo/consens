@@ -3596,7 +3596,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `observations` werden nie gespeichert oder geloggt.
   `changes()` verwirft unbrauchbare Änderungen
   einzeln (unbekannte ID, zweite Änderung derselben Erinnerung, Secret, zu
-  lang) statt den Durchgang, ordnet Löschungen vor Hinzufügungen und hält die
+  lang) statt den Durchgang; fällt dabei ein Text weg, löscht der Durchgang
+  nichts, weil der Text eine der gelöschten Erinnerungen aufgenommen haben kann. Sie ordnet Löschungen vor Hinzufügungen und hält die
   100er-Grenze. Angewandt wird über `FirestoreAgentMemoryRepository.apply`
   (`origin="agent"`, `source="review"`: Opt-in in derselben Transaktion,
   Tombstone, Undo-Log) als **eine** Änderung, gegen die gelesene Revision
@@ -4134,8 +4135,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der Inhalt ohne Leerzeichen an beiden Dollarzeichen liegt, in einer Zeile
   bleibt und ein LaTeX-Signal trägt oder schlicht eine Formel ist (`$K$`,
   `$n = 240$`: einzelne Buchstaben, Zahlen, Rechenzeichen, kein Wort;
-  `SIMPLE_MATH_RE`) — „6,7 Mrd. $ in Q1“ bleibt Betrag. `math_assets.py`
-  trägt dieselben Muster (`is_inline_formula`), auch für den Korrekturlauf.
+  `SIMPLE_MATH_RE`) — „6,7 Mrd. $ in Q1“ bleibt Betrag. `$$...$$` ist nur mit
+  einem Formel-Signal eine Formel (`isDisplayMath`): `$$` und `$$$` sind auch
+  Preisklassen, etwa in einer Restaurant-Tabelle. `math_assets.py`
+  trägt dieselben Muster (`is_inline_formula`, `is_display_formula`), auch für den Korrekturlauf
+  und die Satznummern der Prüfer; `tests/fixtures/dollar-math.json` hält beide Seiten gleich.
   Die Regex dafür kommt ohne Lookbehind aus: Safari/iOS unter 16.4 kann ihn
   nicht parsen und verwarf damit das ganze verkettete App-Bundle
   (`tests/js/frontend-syntax.test.mjs` verbietet `(?<=`/`(?<!` im Frontend).
@@ -11496,7 +11500,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   ihren Platz (Datum, Pin, Projekt; `chat-list.js` sortiert), ein vorher offener Chat öffnet wieder.
   Scheitert der Request, kommt die Zeile zurück („This chat couldn’t be settled. Try again.“; 404:
   „This chat no longer exists.“). Kein Settle, solange ein Lauf des Chats läuft
-  (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Das Archiv ist
+  (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Zurück holt ihn nur Neues: Wird dieselbe
+  Antwort nach der Prüfung oder beim Wiederherstellen noch einmal gespeichert, bleibt er erledigt
+  (`persistence_guard._answer_stood`). Das Archiv ist
   `static/js/chat-archive.js` (`App.chatArchive.open/close/reset/gone`, nachgeladene Gruppe `chat-archive`; die Zahl
   daneben gehört zum Start, `clearAuthenticatedUiState` leert sie selbst), „Archived chats“ im Kontomenü
   (`#archivedChatsButton`, der erste Eintrag; am Handy `#settingsArchiveRow` unter
@@ -13964,7 +13970,8 @@ Weg über den echten Server und den Emulator).
 **Eine frühere Frage bearbeiten.** Der Stift an einer Frage im Verlauf (am Handy
 langer Druck, „Edit in a new chat“) kopiert den Chat bis direkt vor diese Frage
 und legt sie dort ins Feld (`App.chatBranch.pencil`/`edit`); vor der ersten Frage
-genügt ein neuer Chat. Die neueste Frage geht weiter ohne Kopie ins Feld
+genügt ein neuer Chat, und ein Entwurf, der dort schon wartet, bleibt samt Zitat und
+Dateien stehen (`App.composerDrafts.land`). Die neueste Frage geht weiter ohne Kopie ins Feld
 (`agent-chat.js editLastMessage`). Fragen mit Dateien, aus einer Watch und in
 temporären Chats haben keinen Stift. In einem Chat des eigenen Abos beginnt die erste
 Frage auf demselben Computer neu, einmalig mit Ordner und Zugriff dieses Chats
@@ -16826,7 +16833,9 @@ Leerlauf und ohne Abfrage im Takt.**
   Increments verlieren; ab `REPORT_REVIEW_THRESHOLD` (5) setzen sie nur
   `needs_review`. Seit Review R19 ändern Reports `indexed` nie selbst, weil sich
   anonyme Meldungen nicht als unabhängig nachweisen lassen; Deindexieren oder
-  Blocken ist eine Moderationsentscheidung (`moderate_share`).
+  Blocken ist eine Moderationsentscheidung (`moderate_share`). Sie gilt für die
+  Antwort: Solange eine ihrer Seiten gesperrt ist, entsteht keine neue
+  (`share_not_active`).
 - **Bilder im öffentlichen Link einer Agentenantwort.** `share-pictures.js` im nachgeladenen Teilen-Dialog
   bindet die Bildauswahl an die sichtbare Antwort. Erst der bestätigte Aufruf von `POST /api/share`
   enthält optional `pictures`, höchstens 20 JPEG-Daten-URLs mit insgesamt 400 KiB Bilddaten und maximal

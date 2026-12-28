@@ -16,6 +16,7 @@ from typing import Mapping
 import app.core.config as cfg
 from app.services import prompt_config
 from app.core.observability import safe_exception, safe_traceback
+from app.core.math_assets import math_spans
 from app.core.openrouter_contract import provider_routing
 from app.services.error_alerts import report_server_exception
 from app.services.llm.citations import coerce_text
@@ -778,6 +779,8 @@ def _enumerate_consensus_sentences(consensus_answer: str, limit=MAX_CONSENSUS_SE
     pos = 0
     table_columns = 0
     lines = text.split("\n")
+    # Eine Zeile kann auch mit einer Preisklasse beginnen ("$$ = 20-40 €").
+    formulas = {start for start, _ in math_spans(text)} if "$$" in text else set()
 
     for line_index, line in enumerate(lines):
         line_start = pos
@@ -790,7 +793,8 @@ def _enumerate_consensus_sentences(consensus_answer: str, limit=MAX_CONSENSUS_SE
             if _MATH_BLOCK_CLOSE_RE.search(stripped):
                 in_math = False
             continue
-        if not in_fence and _MATH_BLOCK_OPEN_RE.match(stripped):
+        if not in_fence and _MATH_BLOCK_OPEN_RE.match(stripped) and (
+                stripped[0] != "$" or stripped == "$$" or line_start + line.index("$") in formulas):
             # Eine einzeilige Formel ("$$...$$") ist bereits geschlossen.
             in_math = not _MATH_BLOCK_CLOSE_RE.search(stripped[2:])
             continue

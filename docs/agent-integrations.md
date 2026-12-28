@@ -179,7 +179,9 @@ cannot finish it for the old account.
   [ios-app.md](ios-app.md)). A `state` that starts with `app.` makes the callback
   redirect to `consens-sign-in://callback`; the web view that holds the cookie
   verifies the returned state against its request before redeeming it.
-  An older app says that it needs an update.
+  An older app says that it needs an update. GitHub and Google (Gmail, Calendar)
+  use the same sheet and redirect (`oauth_callback.to_app`): `/connect` takes
+  `app: true` and gives a `state` with that prefix.
 
 **Tokens** live only in the sealed server document. They go to the server they
 were issued for and to its sign-in service, never to the browser, a log or a

@@ -75,6 +75,7 @@ from urllib.parse import urlencode
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.oauth_callback import APP_STATE
 from app.core.observability import safe_exception
 from app.services.agent_tools import ReadOnlyTool
 
@@ -356,10 +357,11 @@ class GitHubConnections:
                 "repositories": sorted(repo["full_name"] for item in installations for repo in item["repositories"])[:200],
                 "manage_url": f"{WEB}/settings/installations"}
 
-    def start(self, uid):
-        """``({install, authorize, state}, browser secret)`` for the popup."""
+    def start(self, uid, *, app=False):
+        """``({install, authorize, state}, browser secret)`` for the popup, or
+        for the iPhone app's sign-in sheet (``app``, oauth_callback.to_app)."""
         self.guard(uid)
-        state, browser = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        state, browser = (APP_STATE if app else "") + secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         ref = self.state_ref(uid, state)
         data = {"expires_at": (now() + timedelta(minutes=STATE_MINUTES)).isoformat(), "browser_hash": sha(browser)}
 

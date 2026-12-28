@@ -231,6 +231,17 @@ def test_connecting_saves_only_what_github_says_this_user_may_use(gh_api, github
     assert client.get("/agent/github/connection", headers=AUTH).json()["connected"] is True
 
 
+def test_the_iphone_app_connects_through_its_sheet(gh_api, github):
+    client, _, _ = gh_api
+    data = client.post("/agent/github/connect", json={"app": True}, headers=AUTH).json()
+    assert data["state"].startswith("app.") and data["state"] in data["authorize_url"]
+    back = client.get("/agent/github/callback", params={"code": "good", "state": data["state"]}, follow_redirects=False)
+    assert back.headers["location"] == f"consens-sign-in://callback?state={data['state']}&code=good"
+    finished = client.post("/agent/github/finish", json={"state": data["state"], "code": "good"}, headers=AUTH)
+    assert finished.status_code == 200 and finished.json()["connected"] is True
+    assert not client.post("/agent/github/connect", json={}, headers=AUTH).json()["state"].startswith("app.")
+
+
 def test_a_connection_needs_its_own_browser_and_state_once(gh_api, github):
     client, store, _ = gh_api
     data = client.post("/agent/github/connect", headers=AUTH).json()

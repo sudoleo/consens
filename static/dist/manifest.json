@@ -1,5 +1,5 @@
 {
-  "sources": "fedc59238a1e",
+  "sources": "b42178807b7f",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -817,7 +817,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f5bdf4daab0c.js",
+      "src": "/static/dist/app.85e5b9de2a31.js",
       "module": false,
       "defer": true
     }
@@ -907,7 +907,7 @@
     },
     {
       "name": "github",
-      "src": "/static/dist/later-github.b46796d6baa9.js",
+      "src": "/static/dist/later-github.209369128b3b.js",
       "style": "/static/dist/later-github.d1bb4ac71ef7.css"
     },
     {
@@ -936,7 +936,7 @@
     },
     {
       "name": "google",
-      "src": "/static/dist/later-google.5d316a33324b.js",
+      "src": "/static/dist/later-google.4d9edd388739.js",
       "style": "/static/dist/later-google.4756f772fd0c.css"
     },
     {
@@ -1193,8 +1193,8 @@
   "previous_assets": [
     "app.dbe7242ba50e.css",
     "app.2e761c0562e0.css",
+    "app.f5bdf4daab0c.js",
     "app.f3e873000f61.js",
-    "app.4655ba49abf5.js",
     "auth.410ef2642f6c.js",
     "auth.a9c023b71403.js",
     "demo.148b634e6806.js",
@@ -1257,12 +1257,12 @@
     "later-folder-icons.7daff2559152.js",
     "later-folder-icons.3417be6536e0.js",
     "later-github.a7156455a07f.css",
+    "later-github.b46796d6baa9.js",
     "later-github.cee51e339de0.js",
-    "later-github.ff6ad6364a95.js",
     "later-google.a9b2892f7f35.css",
     "later-google.1ae4c3f6ccf3.css",
+    "later-google.5d316a33324b.js",
     "later-google.9f15bc488559.js",
-    "later-google.d58f8be3a26b.js",
     "later-handoff.835a374ec7bb.js",
     "later-handoff.edcaa25e7647.js",
     "later-helper-rounds.225b1b0cad66.js",

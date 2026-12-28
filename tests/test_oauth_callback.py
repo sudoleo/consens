@@ -43,6 +43,14 @@ def test_the_callback_keeps_its_strict_policy_and_sends_no_referrer(client, path
 
 
 @pytest.mark.parametrize(("path", "service", "message"), CALLBACKS)
+def test_a_sign_in_of_the_iphone_app_ends_in_its_sheet(client, path, service, message):
+    back = client.get(f"{path}?code=a%2Fb&state=app.x&installation_id=7", follow_redirects=False)
+    assert back.status_code == 302
+    assert back.headers["location"] == "consens-sign-in://callback?state=app.x&code=a%2Fb"
+    assert back.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize(("path", "service", "message"), CALLBACKS)
 def test_the_callback_speaks_the_readers_language(client, path, service, message):
     page = client.get(path, headers={"Accept-Language": "de-DE,de;q=0.9"})
     assert '<html lang="de">' in page.text

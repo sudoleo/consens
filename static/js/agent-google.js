@@ -213,6 +213,7 @@
   }
   // Must run synchronously inside the click that asked for it (popup blocker).
   function connect(capabilities, connectionId, after) {
+    if (App.native) return connectInApp(capabilities, connectionId, after);
     const popup = window.open('about:blank', 'consens-google', 'popup,width=540,height=720');
     if (!popup) throw new Error('Allow the connection window to open, then try again.');
     return (async () => {
@@ -223,19 +224,30 @@
       } catch (error) { popup.close(); throw error; }
     })();
   }
+  async function connectInApp(capabilities, connectionId, after) {
+    App.mcpSignIn.needsApp();
+    const owner = uid();
+    const {url} = await post('/agent/google/connect', {capabilities, connection_id: connectionId || null, app: true});
+    if (owner !== uid()) return;
+    const answer = await App.mcpSignIn.inApp(url);
+    if (owner === uid()) await finish(answer, after);
+  }
+  async function finish({state, code, error}, after, done) {
+    if (error || !code) throw new Error('Google authorization was not completed. No permissions were added.');
+    const finished = await post('/agent/google/finish', {state, code});
+    done?.();
+    await loadConnections(true);
+    const email = finished?.connection?.email;
+    if (email) App.showPopup?.(`Connected ${email}. Choose Gmail or calendars for your message.`);
+    await after?.();
+  }
   window.addEventListener('message', async event => {
     if (!pending || event.origin !== location.origin || event.source !== pending.popup
       || event.data?.type !== 'consens-google-oauth' || event.data.state !== pending.state) return;
     const current = pending; pending = null;
     if (current.uid !== uid()) { current.popup.close(); return; }
     try {
-      if (event.data.error || !event.data.code) throw new Error('Google authorization was not completed. No permissions were added.');
-      const finished = await post('/agent/google/finish', {state: event.data.state, code: event.data.code});
-      current.popup.close();
-      await loadConnections(true);
-      const email = finished?.connection?.email;
-      if (email) App.showPopup?.(`Connected ${email}. Choose Gmail or calendars for your message.`);
-      await current.after?.();
+      await finish(event.data, current.after, () => current.popup.close());
     } catch (error) { App.showPopup?.(failed(error)); }
   });
   async function loadCalendars(pageToken = '') {

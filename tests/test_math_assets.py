@@ -4,6 +4,9 @@ A miss would show raw LaTeX until math-render.js loads KaTeX itself, so the
 check has to cover every form math-render.js typesets.
 """
 
+import json
+from pathlib import Path
+
 import pytest
 from jinja2 import Environment
 
@@ -84,3 +87,40 @@ def test_formula_spans_are_the_formulas_math_render_sets():
     text = r"It costs $5 and $10, $x \in [0, 1]$ and $$f([1])$$ and \( y_{[2]} \) and $K$ and $plain$."
     assert [text[start:end] for start, end in formula_spans(text)] == [
         r"$x \in [0, 1]$", "$$f([1])$$", r"\( y_{[2]} \)", "$K$"]
+
+
+DOLLARS = json.loads((Path(__file__).parent / "fixtures" / "dollar-math.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("text", DOLLARS["formulas"])
+def test_double_dollars_around_a_formula(text):
+    from app.core.math_assets import math_spans
+
+    assert [text[start:end] for start, end in math_spans(text)] == [text]
+    assert contains_math(text)
+
+
+@pytest.mark.parametrize("text", DOLLARS["prices"])
+def test_double_dollars_are_also_a_price_class(text):
+    from app.core.math_assets import formula_spans
+
+    assert list(formula_spans(text)) == []
+    assert not contains_math(text)
+    # A formula further down is still one.
+    after = text + "\n\n$$x^2 = 4$$"
+    assert [after[start:end] for start, end in formula_spans(after)] == ["$$x^2 = 4$$"]
+
+
+def test_a_share_page_keeps_a_table_of_price_classes():
+    from app.services.public_markdown import render_public_markdown
+
+    html = render_public_markdown(DOLLARS["prices"][0])
+    assert "<td>$$</td>" in html and "<td>$$$</td>" in html and "<td>Pizza</td>" in html
+
+
+def test_a_line_that_begins_with_a_price_class_is_a_sentence():
+    from app.services.llm.consensus_engine import _enumerate_consensus_sentences
+
+    answer = "$$ = 20–40 € je Person.\n\nDie Osteria ist gut.\n\n$$ x = 1 $$\n\nDanach geht es weiter."
+    _, sentences = _enumerate_consensus_sentences(answer)
+    assert sentences == ["$$ = 20–40 € je Person.", "Die Osteria ist gut.", "Danach geht es weiter."]

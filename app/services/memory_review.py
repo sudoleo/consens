@@ -400,7 +400,9 @@ def changes(raw, items) -> list[dict]:
 
     One unusable change (an unknown id, a secret, too long, a second change
     of the same memory) is dropped instead of refusing the whole review;
-    adds stop where the memory is full."""
+    adds stop where the memory is full. Merging two memories is an update of
+    one and a delete of the other: where a text is dropped, nothing is
+    deleted, or what it took over would be gone."""
     try:
         parsed = json.loads(raw)
     except (TypeError, ValueError):
@@ -410,9 +412,9 @@ def changes(raw, items) -> list[dict]:
     known = {item["id"]: item for item in items}
     room = MAX_ITEMS - len(items)
     touched, result = set(), []
-    for change in (found if isinstance(found, list) else [])[:MAX_CHANGES]:
-        if not isinstance(change, dict):
-            continue
+    found = [change for change in found if isinstance(change, dict)] if isinstance(found, list) else []
+    lost = any(change.get("op") in ("add", "update") for change in found[MAX_CHANGES:])
+    for change in found[:MAX_CHANGES]:
         op = change.get("op")
         # An add carries no id, a delete no text: what the model put there
         # anyway would refuse the change.
@@ -425,14 +427,18 @@ def changes(raw, items) -> list[dict]:
             # The refusal's fixed code only, never its message.
             code = exc.code
             logging.info("memory review change dropped code=%s", code)
+            lost = lost or op in ("add", "update")
             continue
         if normalized["op"] != "add":
             if normalized["id"] not in known or normalized["id"] in touched:
+                lost = lost or op == "update"
                 continue
             touched.add(normalized["id"])
-            if normalized["op"] == "delete":
-                room += 1
         result.append(normalized)
+    if lost:
+        touched -= {change["id"] for change in result if change["op"] == "delete"}
+        result = [change for change in result if change["op"] != "delete"]
+    room += sum(change["op"] == "delete" for change in result)
     # Deletes first: a full memory makes room before an add needs it.
     result.sort(key=lambda change: ("delete", "update", "add").index(change["op"]))
     kept, adds = [], 0
