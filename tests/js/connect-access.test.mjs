@@ -126,6 +126,14 @@ describe('what a message carries', () => {
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
   });
 
+  it('works in the folder of a page that is only looked at, and remembers nothing of it', async () => {
+    const { App } = await boot();
+    App.connectAccess.inside(DEVICE, { id: FOLDER.id, name: 'website' });
+    expect([await App.connectAccess.forMessage(DEVICE), App.connectAccess.next()]).toEqual([project('folder'), expect.objectContaining({ device: DEVICE, id: FOLDER.id })]);
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+  });
+
   it.each([
     ['the whole computer at first', {}, 'all'],
     ['a folder of its own until something is allowed', { most: '' }, 'own'],

@@ -1373,7 +1373,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Aufgaben auf den Eintrag darunter ist kein Wechsel des Chats: Bekommt die erste
   Nachricht dort erst jetzt ihre Adresse, ersetzt sie die des Eintrags, und Vor
   führt weiter zu Watches (`stands`; ebenso nach einem Schritt zu einem Chat, der
-  nicht aufgeht). Eine von Hand eingegebene Adresse ist ein eigener Eintrag ohne
+  nicht aufgeht). Hinter der Projektseite steht deren eigener Chat, den niemand gewählt hat: Von dort führt Zurück zu dem
+  Chat, von dem aus sie geöffnet wurde (`leftForPage`). Eine von Hand eingegebene Adresse ist ein eigener Eintrag ohne
   Schritt und bekommt seine Nummer im `popstate` (`count`). Zurück während des Ladens
   gilt sofort, der Chat des Ladens kommt dann nicht mehr; ebenso, was schon vor
   der Anmeldung gewählt wird. Liegt etwas über dem
@@ -11470,9 +11471,17 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Kopf), „Stop all“, solange etwas läuft, Löschen oder Ausblenden. Ein leeres Projekt ist der Startbildschirm mit seinem Namen
   (`body.is-project-empty`); dann zeigt die Liste daneben die Kopfzeile des Projekts mit seinem Menü.
   **Das Feld am Fuß ist das des Chats dahinter.** `lay()` öffnet dort den Projektchat, sonst einen neuen Chat, der es mit der ersten
-  Nachricht wird (`startLead(id, {asks: false})`), nie über Worte, die gerade geschrieben werden. Vom Chat ist nur `.input-section` zu
-  sehen (`tasks.css`, `body.is-project-laid`: vorher wäre es das Feld des zuletzt offenen Chats). `.container` hat dabei keine Höhe, und
-  `chat-scroll.js` gibt ihm keine, sonst verschöbe der Chat die Seite. Senden zeigt den Chat (`query-send.js` → `App.projectPage.show()`).
+  Nachricht wird (`startLead(id, {asks: false})`), nie über Worte, die auf der Seite geschrieben werden, und erst, wenn die Rechner
+  geantwortet haben und bei einem eigenen Projekt seine älteren Chats da sind. Das Feld steht nur da (`body.is-project-laid`), solange
+  `ours()` stimmt: Die Registry zeigt wirklich diesen Chat. Sonst wäre es das Feld des Chats, der vorher offen war, und die Nachricht
+  ginge dorthin; `App.projectPage.show()`, das `query-send.js` vor dem Senden ruft, gibt dann `false`, und nichts geht hinaus. Kommt der
+  Chat nicht (sein Rechner ist weg und er war hier nie offen), fragt die Seite erst wieder, wenn sich daran etwas ändert.
+  Ansehen ändert nichts: Modell (`App.agentChat.suggest`) und Ordner (`App.connectAccess.inside`) gelten nur für diesen einen Chat und
+  werden nirgends gemerkt, ein temporärer Chat bleibt offen (die Seite hat dann kein Feld), und `App.projectPage.before()` nennt den
+  Chat, von dem man kam; Zurück im Browser und „Chat“ führen dorthin (`chat-address.js` `leftForPage()`), nicht zum Projektchat.
+  Vom Chat ist nur `.input-section` zu sehen (`tasks.css`). `.container` hat dabei keine Höhe, und `chat-scroll.js` gibt ihm keine,
+  sonst verschöbe der Chat die Seite. In der iPhone-App gehört die Seite zu „History“ (`native-navigation.js`), ihre Leiste steht
+  darunter und das Feld darüber (`--native-foot`).
   Die Zeilen zeichnet `static/js/task-rows.js` (`App.taskRows.list(…, {state})`), welche Chats dazugehören, sagt
   `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`).
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)): `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit

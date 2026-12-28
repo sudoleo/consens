@@ -316,7 +316,7 @@
   function forget(id) {
     projects = projects.filter(project => project.id !== id);
     used.delete(id);
-    if (armedId === id) disarm();
+    if ([armedId, armedLead].includes(id)) disarm();
     sync();
   }
   function gone(error) {
@@ -903,7 +903,7 @@
   function remove(id, { keyboard = false } = {}) {
     const project = find(id);
     if (!project || pendingDeletes.has(id)) return;
-    if (armedId === id) disarm();
+    if ([armedId, armedLead].includes(id)) disarm();
     const empty = loaded.has(id) && !membersOf(id).length;
     const entry = { project, promise: null }, inIt = viewed() === id;
     pendingDeletes.set(id, entry);
@@ -929,6 +929,7 @@
   function takeOut(id, { keyboard = false } = {}) {
     const project = folders.get(id);
     if (!project) return;
+    if (armedLead === id) disarm();
     App.connectFolders.takeOut(id, rowsIn(id));
     sync();
     const notice = App.undoNotice?.show?.({
@@ -1006,15 +1007,18 @@
     return deviceOf(last) || (known(id) && (App.connect?.devices?.() || []).find(device => deviceOf(device.id))) || null;
   }
   function leads() {
-    const next = armedLead && App.connectAccess?.next?.();
+    // One is enough: beside it a new chat is an ordinary one.
+    const next = armedLead && !leadOf(armedLead) && App.connectAccess?.next?.();
     return Boolean(next && next.id && next.access !== "own" && deviceOf(next.device));
   }
+  // `asks: false`: nobody asked for it (project-page.js), so no window opens and no setting changes: model and folder
+  // hold for this one chat.
   function startLead(id, { asks = true } = {}) {
-    const device = canLead(id);
-    if (!device) { newChatIn(id); return; }
-    disarm();
-    newChatIn(id);
-    if (!about(id).folder) App.connectFolders?.pick(device.id);
+    const device = canLead(id), only = !asks;
+    newChatIn(id, { only });
+    if (!device) return;
+    if (!about(id).folder) App.connectFolders?.pick(device.id, { only });
+    if (App.temporaryChat?.armed?.()) App.temporaryChat.arm?.(false);
     armedLead = id;
     document.body.classList.add("project-armed");
     syncHero();
@@ -1038,19 +1042,22 @@
   }
 
   function disarm() {
+    // Also what a folder's page put in without such a mark.
+    App.connectAccess?.along(null);
+    App.agentChat?.suggest?.(null);
     if (!armedId && !armedLead) return;
     armedId = armedLead = null;
     document.body.classList.remove("project-armed");
-    App.connectAccess?.along(null);
     syncHero();
     sync();
   }
 
-  function newChatIn(id) {
+  function newChatIn(id, { only = false } = {}) {
+    disarm();
     const folder = folders.get(id);
     if (folder) {
       quietNewChat = true;
-      try { App.connectFolders.start(folder.folder); } finally { quietNewChat = false; }
+      try { App.connectFolders.start(folder.folder, { only }); } finally { quietNewChat = false; }
       sync();
       return;
     }

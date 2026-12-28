@@ -63,6 +63,24 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
   return { w, d, calls, streams, asked, send, field: d.getElementById('questionInput') };
 }
 
+describe('a model that nobody picked', () => {
+  it('is the one of the new chat behind the page of a project, and of no other chat', async () => {
+    const { w } = await boot();
+    const own = { model_id: 'x', reasoning_effort: 'default' };
+    w.App.agentChat.applyPick(own);
+    w.App.runMode.set('compare');
+    const kept = () => [w.App.userSettings.get('agent_model'), w.App.runMode.preference()];
+    w.App.agentChat.suggest(PICK);
+    expect([w.App.agentChat.pick().model_id, w.App.runMode.effective(), kept()]).toEqual([PICK.model_id, 'agent', [own, 'compare']]);
+    w.App.agentChat.suggest(null);
+    expect([w.App.agentChat.pick().model_id, w.App.runMode.effective(), kept()]).toEqual(['x', 'compare', [own, 'compare']]);
+    // A pick of the person's beats it.
+    w.App.agentChat.suggest(PICK);
+    w.App.agentChat.applyPick(own);
+    expect(w.App.agentChat.pick().model_id).toBe('x');
+  });
+});
+
 describe('the yes before a message to the own plan', () => {
   it.each([['said no', false], ['is not known yet', null]])('nothing is sent while the account %s', async (_, given) => {
     const { calls, streams, asked, send, field } = await boot({ given, agrees: false });

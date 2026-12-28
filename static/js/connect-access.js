@@ -388,6 +388,11 @@
     }
     else if (once?.along && !once.chat) { once = null; connect.changed(); }
   }
+  // The same in a folder the page of a project is about (connect-folders.js start).
+  function inside(device, { id, name }) {
+    once = { device, along: true, level: { access: "folder", id, name, auto: remembered()[device]?.auto }, chat: "" };
+    connect.changed();
+  }
 
   // Asks at the computer. What comes of it arrives with the next look (take).
   async function askThere(id, what, wanted = "") {
@@ -954,7 +959,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
-    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
+    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, inside, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
     ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },

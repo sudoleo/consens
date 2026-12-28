@@ -17,10 +17,20 @@ const at = (hours) => new Date(NOW - hours * 3600000).toISOString();
 const index = readFileSync("templates/index.html", "utf8");
 const PAGE = index.slice(index.indexOf('<main id="projectPage"'), index.indexOf("</main>", index.indexOf('<main id="projectPage"')) + 7);
 
-function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = null, projects = [] } = {}) {
-  const state = { tasks, next, devices: [{ id: MAC, name: "Mac", online: true, coordinates: true, ...device }], heard: null, changed: null };
-  const calls = { open: vi.fn(), stop: vi.fn(), request: vi.fn(async () => ({})), start: vi.fn(), pick: vi.fn(), access: vi.fn(), leave: vi.fn() };
-  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/chat-about.js",
+// `comes`: what an opening leads to (firebase.js openBookmark). `before`: the chat the page was opened from.
+function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = null, projects = [], comes = () => true, before = "", view = {}, status = "ready", temporary = {} } = {}) {
+  const state = { tasks, next, status, devices: [{ id: MAC, name: "Mac", online: true, coordinates: true, ...device }], heard: null, changed: null,
+    view: { shown: before, opening: "", awaited: false, intent: 0, ...view } };
+  let window;
+  const said = (type) => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { type } }));
+  const open = vi.fn(async (id, options) => {
+    if (!options?.unasked) state.view.intent += 1;
+    const there = await comes(id);
+    if (there) { state.view.shown = id; said("saved-view"); }
+    return there;
+  });
+  const calls = { open, suggest: vi.fn(), stop: vi.fn(), request: vi.fn(async () => ({})), start: vi.fn(), pick: vi.fn(), access: vi.fn(), leave: vi.fn() };
+  const { document } = { window } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/chat-about.js",
     "static/js/task-rows.js", "static/js/project-page.js"], {
     body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden></button><input id="chatSearch"><span id="heroProjectName"></span><textarea id="questionInput"></textarea>
       <div id="bookmarksContainer">${chats.map((meta) => `<div class="bookmark" data-id="${meta.id}"><p></p><button class="bookmark-menu-button"></button></div>`).join("")}<button id="bookmarksLoadMore"></button></div>${PAGE}`,
@@ -29,6 +39,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
       win.Date.now = () => NOW;
       win.location.hash = `#${encodeURIComponent(project)}`;
       win.openBookmark = calls.open;
+      win.document.addEventListener("click", (event) => { if (event.target.id === "newRunButton") Object.assign(state.view, { shown: "", opening: "", intent: state.view.intent + 1 }); });
       win.matchMedia = () => ({ matches: false, addEventListener() {} });
       win.__consensioAuthState = { known: true, uid: "u1" };
       win.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
@@ -36,7 +47,9 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
       const parts = (id) => { const [, computer, own] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return own ? { device: computer, chat: own } : null; };
       const folderOf = (id) => (parts(id) ? { key: FOLDER, id: FOLDER.slice(17), name: "shop", device: MAC, place: "~/dev/shop" } : null);
       win.App = {
-        connect: { PROVIDERS: { claude: { name: "Claude", family: "Anthropic" } }, chat: parts, author: () => "claude", isTemporary: () => false, status: () => "ready", allowed: () => ["claude"],
+        runRegistry: { visible: () => null, getSelectedConversationIdentity: () => (state.view.shown ? { bookmarkId: state.view.shown } : null), opening: () => state.view.opening, awaited: () => state.view.awaited, intent: () => state.view.intent },
+        temporaryChat: { current: () => null, armed: () => false, arm() {}, ...temporary }, agentChat: { suggest: calls.suggest },
+        connect: { PROVIDERS: { claude: { name: "Claude", family: "Anthropic" } }, chat: parts, author: () => "claude", isTemporary: () => false, status: () => state.status, allowed: () => ["claude"],
           devices: () => state.devices, deviceName: () => "Mac", request: calls.request, subscribe(listener) { state.heard = listener; } },
         connectTasks: { all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => `Gist ${id.slice(-1)}`, connected: () => true, line: (task) => `${task.state} words`, age: () => "2 min", sentAt: () => 0,
           canResume: (task) => task.state === "failed", freeAt: () => 0, stop: calls.stop, resume: vi.fn(), subscribe(listener) { state.changed = listener; } },
@@ -53,7 +66,8 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
   window.App.chatList.sync();
   const draw = () => window.App.projectPage.render();
   draw();
-  return { window, document, state, calls, draw, projects: window.App.chatProjects };
+  const body = document.body.classList;
+  return { window, document, state, calls, draw, said, projects: window.App.chatProjects, field: () => body.contains("is-project-laid"), changed: (page) => window.dispatchEvent(new window.CustomEvent("consensio:view-changed", { detail: { page } })) };
 }
 
 const row = (number, hours, more = {}) => ({ id: chat(number), title: `Chat ${number}`, timestamp: at(hours), ...more });
@@ -96,12 +110,13 @@ describe("the page of a project", () => {
     await vi.waitFor(() => expect([lines(document), over(document)]).toEqual([[], "1 done"]));
   });
 
-  it("lays the project chat behind it, which is no line of the list", () => {
-    const { document, calls, draw, state } = boot({ chats: [row(1, 1, { coordinates: true }), row(2, 1)], tasks: [task(1, "asking"), task(2, "running")] });
+  it("lays the project chat behind it, which is no line of the list", async () => {
+    const { document, calls, draw, state, field } = boot({ chats: [row(1, 1, { coordinates: true }), row(2, 1)], tasks: [task(1, "asking"), task(2, "running")] });
     expect(lines(document)).toEqual(["Chat 2: Working"]);
     expect(calls.open.mock.calls).toEqual([[chat(1), { quiet: true, unasked: true }]]);
     const way = document.getElementById("projectPageChat");
     expect([way.hidden, way.hasAttribute("data-asks")]).toEqual([false, true]);
+    await vi.waitFor(() => expect(field()).toBe(true));
     way.click();
     expect(calls.leave).toHaveBeenCalledOnce();
     state.tasks = [];
@@ -109,16 +124,103 @@ describe("the page of a project", () => {
     expect([way.hasAttribute("data-asks"), calls.open.mock.calls.length]).toEqual([false, 1]);
   });
 
+  it("has no field while the chat behind it is not the project's", async () => {
+    let come;
+    const { state, calls, draw, said, field, projects, window, document } = boot({ chats: [row(1, 1, { coordinates: true })], before: "x", view: { opening: "x" }, comes: () => new Promise((resolve) => { come = resolve; }) });
+    // Another chat still loads: any choice comes first.
+    expect([calls.open.mock.calls.length, field()]).toEqual([0, false]);
+    state.view.opening = "";
+    said("opening-failed");
+    await vi.waitFor(() => expect(calls.open).toHaveBeenCalledOnce());
+    expect([field(), window.App.projectPage.show(), calls.leave.mock.calls.length]).toEqual([false, false, 0]);
+    // It is on a computer that is away and was never opened here: asked for once, and by hand it says why.
+    come(false);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    draw();
+    expect([calls.open.mock.calls.length, field()]).toEqual([1, false]);
+    document.getElementById("projectPageChat").click();
+    expect([calls.open.mock.lastCall, projects.viewed()]).toEqual([[chat(1)], FOLDER]);
+  });
+
+  it("asks again for a chat that something else came before", async () => {
+    let there;
+    const { calls, field } = boot({ chats: [row(1, 1, { coordinates: true })], comes: () => { const now = there; there = true; return now; } });
+    await vi.waitFor(() => expect([calls.open.mock.calls.length, field()]).toEqual([2, true]));
+  });
+
+  it("waits until the computers have answered before it begins a new chat", () => {
+    const { state, calls, draw, field, projects } = boot({ chats: [row(1, 1)], status: "loading", device: { coordinates: false }, next: { device: MAC, access: "folder", id: "f".repeat(12) } });
+    expect([calls.start.mock.calls.length, field()]).toEqual([0, false]);
+    state.status = "ready";
+    draw();
+    expect([calls.start.mock.calls.length, projects.leads(), field()]).toEqual([1, false, true]);
+    // The computer is there only now: the chat becomes the project chat.
+    state.devices[0].coordinates = true;
+    draw();
+    expect([calls.start.mock.calls.length, projects.leads(), field()]).toEqual([2, true, true]);
+    draw();
+    expect(calls.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("changes no setting by being looked at", () => {
+    const { calls } = boot({ chats: [row(1, 1)] });
+    expect(calls.start.mock.calls.map(([, options]) => options)).toEqual([{ only: true }]);
+    const own = boot({ project: OWN, projects: [{ id: OWN, name: "Shop" }] });
+    return vi.waitFor(() => expect(own.calls.pick.mock.calls).toEqual([[MAC, { only: true }]]));
+  });
+
+  it("leaves a temporary chat alone, which would be over", () => {
+    const { calls, field } = boot({ chats: [row(1, 1)], temporary: { current: () => ({ token: "t" }) } });
+    expect([calls.start.mock.calls.length, field()]).toEqual([0, false]);
+  });
+
+  it("knows the chat it was opened from until somebody chooses another one or writes", async () => {
+    const one = boot({ chats: [row(1, 1, { coordinates: true })], before: "x" });
+    const page = one.window.App.projectPage;
+    await vi.waitFor(() => expect(one.field()).toBe(true));
+    expect(page.before()).toBe("x");
+    page.show();
+    expect(page.before()).toBeNull();
+    const two = boot({ chats: [row(1, 1)], before: "x" });
+    expect(two.window.App.projectPage.before()).toBe("x");
+    two.state.view.intent += 1;
+    expect(two.window.App.projectPage.before()).toBeNull();
+    // It stood there already.
+    expect(boot({ chats: [row(1, 1, { coordinates: true })], before: chat(1) }).window.App.projectPage.before()).toBeNull();
+  });
+
+  it("takes its new chat along when it is left without a word", () => {
+    const { document, projects, changed } = boot({ chats: [row(1, 1)], next: { device: MAC, access: "folder", id: "f".repeat(12) } });
+    expect(projects.leads()).toBe(true);
+    document.getElementById("projectPage").hidden = true;
+    changed("");
+    expect([projects.leads(), document.body.classList.contains("project-armed")]).toEqual([false, false]);
+  });
+
   it("does not put another chat below words that are being written", () => {
-    const { window, document, calls, draw } = boot({ chats: [row(1, 1), row(2, 2)] });
+    const { window, document, calls, draw, projects } = boot({ chats: [row(1, 1), row(2, 2)], next: { device: MAC, access: "folder", id: "f".repeat(12) } });
     expect(calls.start).toHaveBeenCalledOnce();
+    expect(projects.leads()).toBe(true);
     const field = document.getElementById("questionInput");
     field.value = "Three things";
     window.bookmarksData[0].coordinates = true;
     window.App.chatList.sync();
     draw();
     expect(calls.open).not.toHaveBeenCalled();
+    // There is one by now, and one is enough.
+    expect(projects.leads()).toBe(false);
     field.value = "";
+    draw();
+    expect(calls.open).toHaveBeenCalledOnce();
+  });
+
+  it("does not take the words of the chat before for some of its own", async () => {
+    const { document, calls, draw, window } = boot({ chats: [row(1, 1)], status: "loading" });
+    document.getElementById("questionInput").value = "Written elsewhere";
+    window.App.connect.status = () => "ready";
+    draw();
+    window.bookmarksData[0].coordinates = true;
+    window.App.chatList.sync();
     draw();
     expect(calls.open).toHaveBeenCalledOnce();
   });
@@ -143,8 +245,9 @@ describe("the page of a project", () => {
     expect(projects.viewed()).toBe(FOLDER);
   });
 
-  it("takes the message of its field into the chat behind it", () => {
-    const { window, calls, projects } = boot({ chats: [row(1, 1, { coordinates: true })] });
+  it("takes the message of its field into the chat behind it", async () => {
+    const { window, calls, projects, field } = boot({ chats: [row(1, 1, { coordinates: true })] });
+    await vi.waitFor(() => expect(field()).toBe(true));
     window.App.projectPage.show();
     expect([calls.leave.mock.calls.length, projects.viewed()]).toEqual([1, FOLDER]);
   });
@@ -237,10 +340,21 @@ describe("the project chat", () => {
     for (const device of [{ coordinates: false }, { online: false }]) expect(boot({ next, device, chats: [row(1, 1)] }).projects.leads()).toBe(false);
   });
 
-  it("of the person's own project waits for a folder, without a window opening by itself", () => {
+  it("of the person's own project waits for a folder, without a window opening by itself", async () => {
     const own = { project: OWN, projects: [{ id: OWN, name: "Shop" }] };
     const one = boot({ ...own, next: { ...next, id: "", access: "all" } });
+    // Its older chats first: one of them may be the project chat.
+    expect(one.calls.pick).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(one.calls.pick).toHaveBeenCalled());
     expect([one.calls.pick.mock.calls[0][0], one.projects.armed(), one.projects.leads(), one.calls.access.mock.calls.length]).toEqual([MAC, OWN, false, 0]);
-    expect(boot({ ...own, next }).projects.leads()).toBe(true);
+    const two = boot({ ...own, next });
+    await vi.waitFor(() => expect(two.projects.leads()).toBe(true));
+  });
+
+  it("is over with the next new chat", () => {
+    const { projects } = boot({ next, chats: [row(1, 1)] });
+    expect(projects.leads()).toBe(true);
+    projects.newChat(FOLDER);
+    expect(projects.leads()).toBe(false);
   });
 });

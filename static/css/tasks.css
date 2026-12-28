@@ -207,8 +207,10 @@ body.is-project-view.is-project-empty #projectPage { display: none; }
 @media (min-width: 641px) {
   body.is-project-view:not(.is-project-empty) .input-section {
     position: fixed; inset: auto 0 0 var(--app-sidebar-offset, 0px); z-index: 5; box-sizing: border-box;
-    width: min(var(--app-container-width), calc(100% - var(--app-sidebar-offset, 0px) - 48px)); margin: 0 auto; padding: 8px 0 20px; transform: none;
+    width: min(var(--app-container-width), calc(100% - var(--app-sidebar-offset, 0px) - 48px)); margin: 0 auto; padding: 8px 0 calc(20px + env(safe-area-inset-bottom, 0px)); transform: none;
   }
+  /* A tablet's keyboard (composer-keyboard.js). */
+  body.is-project-view.keyboard-open:not(.is-project-empty) .input-section { padding-bottom: 6px; transform: translateY(calc(-1 * var(--keyboard-lift, 0px))); }
   body.is-project-view:not(.is-project-empty) .input-section::before {
     content: ""; position: absolute; inset: -20px -12px 0; z-index: -1; background: var(--composer-halo); pointer-events: none;
     -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px);
@@ -226,6 +228,9 @@ body.is-project-view.is-project-empty #projectPage { display: none; }
   .tasks-brief .tasks-time { font-size: var(--font-size-ui); }
   body.is-project-view:not(.is-project-empty) .app-mobile-header .mobile-new-run { display: none; }
   body.is-project-view .app-bottom-edge { display: none; }
+  /* The iPhone app's bar stands under the page. */
+  html.native-tabs-ready body.is-project-view:not(.is-project-empty, .keyboard-open) .input-section { padding-bottom: calc(var(--native-foot) + 8px); }
+  html.native-tabs-ready .project-page.watch-page .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
 
 /* Without a pointer that hovers a finger stops a task in its chat. */

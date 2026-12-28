@@ -61,12 +61,21 @@ def served(tmp_path):
     empty_account()
 
 
+def menu(page):
+    """The open menu once it stands: a phone's sheet comes up from below."""
+    page.wait_for_function("""() => [...document.querySelectorAll('.bookmark-menu:not(.is-leaving)')].some(menu => {
+      const { top, bottom } = menu.getBoundingClientRect();
+      return top > 0 && bottom <= innerHeight + 1 && !menu.getAnimations().some(one => one.playState === 'running');
+    })""")
+    return page.locator(".bookmark-menu:not(.is-leaving)")
+
+
 def to_project(page, name):
     """By the menu of the sidebar, which is a drawer on a phone."""
     if not page.locator("#sidebarProjects").is_visible() or page.viewport_size["width"] < 1100:
         page.locator("#toggleSidebarButton").click()
     page.locator("#sidebarProjects").click()
-    page.locator('.bookmark-menu [role="menuitemradio"]', has_text=name).click()
+    menu(page).locator('[role="menuitemradio"]', has_text=name).click()
     expect(page.locator("#projectPageTitle")).to_have_text(name)
     expect(page.locator("#projectPage")).to_be_visible()
 
@@ -96,12 +105,19 @@ def shown_beside(page):
     return page.evaluate("() => Boolean(window.App.chatProjects.viewed())")
 
 
+def kept(page):
+    """What the next new chat begins with, as the account and this browser keep it."""
+    return page.evaluate("() => [App.userSettings.get('agent_model'), App.userSettings.get('run_mode'), Object.entries(localStorage).filter(([key]) => /access/i.test(key))]")
+
+
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
 def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, view):
     base, computer = served
     page, tag = begin(browser, base, view, None), suffix(view)
     ask(page, LOOKED)
     ended(page, "Warenkorb und den Produktseiten")
+    before, address = kept(page), page.evaluate("() => location.hash")
+    assert address.startswith("#chat=")
     to_project(page, "roesterei-shop")
     seen(page, 1)
     assert lines(page) == []
@@ -110,6 +126,17 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     expect(page.locator("#projectPageChat")).to_be_hidden()
     expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
     snap(page, f"projekt-1-anfang-{tag}")
+    # Looking at it has changed nothing: a step back leads to the chat before, and new chats begin as they did.
+    assert kept(page) == before
+    page.go_back()
+    expect(page.locator("#projectPage")).to_be_hidden()
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Warenkorb und den Produktseiten")
+    assert page.url.endswith(address)
+    # The page at its own address, with the computers still to be heard.
+    page.go_forward()
+    page.reload(wait_until="domcontentloaded")
+    seen(page, 1)
+    expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?", timeout=30_000)
 
     # The field below the list is that of a new chat of the project, and the first message makes it the project chat.
     ask(page, WISH)
@@ -156,8 +183,8 @@ def test_a_project_of_ones_own_starts_from_nothing_and_stops_as_a_whole(browser,
     if view[0] < 1100:
         page.locator("#toggleSidebarButton").click()
     page.locator("#sidebarProjects").click()
-    page.locator(".bookmark-menu .bookmark-menu-item").last.click()
-    page.locator(".bookmark-menu input").fill("Rösterei")
+    menu(page).locator(".bookmark-menu-item").last.click()
+    menu(page).locator("input").fill("Rösterei")
     page.keyboard.press("Enter")
     # Nothing is in it yet: its name and the field.
     expect(page.locator("#heroProjectName")).to_have_text("Rösterei")
@@ -172,9 +199,9 @@ def test_a_project_of_ones_own_starts_from_nothing_and_stops_as_a_whole(browser,
     # consens hears from the computer where the new chats belong.
     stands(page, ["Datenschutzseite prüfen: Braucht dich", "Newsletter-Anmeldung reparieren: Arbeitet", "Produktfotos verkleinern: Wartet"])
     page.locator("#projectPageMenu").click()
-    expect(page.locator(".bookmark-menu .bookmark-menu-item")).to_have_text(["Neuer Chat", "Anweisungen", "Umbenennen", "Alle anhalten", "Projekt löschen"])
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Anweisungen", "Umbenennen", "Alle anhalten", "Projekt löschen"])
     snap(page, f"eigenes-2-menue-{tag}")
-    page.locator('.bookmark-menu [data-action="stop"]').click()
+    menu(page).locator('[data-action="stop"]').click()
     stands(page, [])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"eigenes-3-angehalten-{tag}")
@@ -183,8 +210,9 @@ def test_a_project_of_ones_own_starts_from_nothing_and_stops_as_a_whole(browser,
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#projectPageTitle")).to_have_text("Rösterei", timeout=30_000)
     expect(page.locator("#projectPageChat")).to_be_visible(timeout=30_000)
+    expect(page.locator("#questionInput")).to_be_visible(timeout=30_000)
     page.locator("#projectPageMenu").click()
-    page.locator('.bookmark-menu [data-action="rename"]').click()
+    menu(page).locator('[data-action="rename"]').click()
     page.locator(".project-head > input").fill("Rösterei am Markt")
     page.keyboard.press("Enter")
     expect(page.locator("#projectPageTitle")).to_have_text("Rösterei am Markt")

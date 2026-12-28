@@ -118,17 +118,19 @@
   }
 
   // The plan model that was picked last or else the first one of that computer that can answer.
-  function pick(device) {
+  // `only`: it is no choice of the person's and holds for this one chat.
+  function pick(device, { only = false } = {}) {
     const picked = App.connect.entry(App.agentChat?.pick?.());
     const model = picked?.device_id === device ? null : App.connect.firstReady(undefined, device) || App.connect.firstKnown(device);
-    if (model) App.agentChat?.choosePlan?.(model);
+    if (model) App.agentChat?.[only ? "suggest" : "choosePlan"]?.(model);
   }
 
-  function start({ device, id, name }) {
+  function start({ device, id, name }, { only = false } = {}) {
     // Asked in the new chat: what is picked there is not what the open one has.
     document.getElementById("newRunButton")?.click();
-    pick(device);
-    App.connectAccess?.choose("folder", { id, name }, device);
+    pick(device, { only });
+    if (only) App.connectAccess?.inside(device, { id, name });
+    else App.connectAccess?.choose("folder", { id, name }, device);
   }
 
   App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, projects, start, pick, takeOut, bringBack, decorate,

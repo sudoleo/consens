@@ -456,6 +456,26 @@ def test_the_app_shows_the_list_as_its_history(browser, phase4_server, kind, vie
         context.close()
 
 
+def test_the_page_of_a_project_in_the_app_keeps_the_bar_and_has_its_field_above_it(browser, phase4_server):
+    context, page = scene(browser, phase4_server, app=(390, 844, "dark"))
+    try:
+        projects(page).filter(has_text="roesterei-shop").click()
+        expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
+        field = page.locator(".input-section .chat-input-container")
+        expect(field).to_be_visible()
+        state(page, "history")
+        page.wait_for_timeout(500)
+        snap(page, "app-projektseite")
+        box = field.bounding_box()
+        # The bar is 83 px high, with the strip for the home indicator.
+        assert 844 - 140 < box["y"] + box["height"] <= 844 - 83
+        tap(page, "chat")
+        expect(page.locator("#projectPage")).to_be_hidden()
+        assert not page.evaluate("() => document.body.classList.contains('project-armed') || App.chatProjects.leads()")
+    finally:
+        context.close()
+
+
 def test_a_pull_on_a_project_leaves_the_history_of_the_app_in_place(browser, phase4_server):
     context, page = scene(browser, phase4_server, app=(390, 844, "light"))
     try:

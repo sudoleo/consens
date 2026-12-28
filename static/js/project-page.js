@@ -27,8 +27,12 @@
   let found = null;
   let list = null;
   let over = null;
-  let behind = "";                 // what was laid behind the page last
+  let tried = "";                  // for what a chat was laid behind the page last, so that one that does not come is asked for once
   let laying = false;
+  // {id, chat, lead, before, intent}: what stands behind it because the page put it there; `before` is the chat the
+  // person left for the page. Any choice of theirs ends that (run-registry.js intent).
+  let laid = null;
+  let seed = "";                   // the words in the field when it became this project's
   let frame = 0;
   let asked = "";
   let beside = "";                 // for what the list of all chats was set last
@@ -74,20 +78,56 @@
       over: quiet.map(chat => ({ id: chat.id, state: "rest", title: chat.title || chat.query || "", plan: "", ended: App.chatList.toTime(chat.timestamp) || 0 })) };
   }
 
-  // The chat whose composer stands below the list. It is opened without leaving the page, and never over words that
-  // somebody is writing there.
+  const registry = () => App.runRegistry;
+  const shown = () => registry().visible()?.bookmark?.id || registry().getSelectedConversationIdentity()?.bookmarkId || "";
+  const still = () => Boolean(laid) && laid.intent === registry().intent();
+  const lead = () => projects.canLead(id)?.id || "";
+  const words = () => node("questionInput")?.value || "";
+  const writing = () => Boolean(words().trim()) && words() !== seed;
+
+  // Whether the field is that of this project. What was asked for can still load, or not come at all: the field would
+  // then be that of the chat that was open before, and so would be the message. Nothing is changed under words that
+  // somebody is writing here.
+  function ours(main) {
+    if (registry().opening() || registry().awaited()) return false;
+    if (main && shown() === main.id) return true;
+    const fresh = still() && laid.id === id && !laid.chat && !registry().visible() && !shown();
+    return fresh && ((!main && laid.lead === lead()) || (document.body.classList.contains("is-project-laid") && writing()));
+  }
+
+  // Whether the computers have said what they are, or there is none to ask.
+  const answered = () => !App.connect?.allowed?.().length || !["idle", "loading"].includes(App.connect.status());
+
+  // Puts the project chat behind the page, or the new chat that becomes it. Nobody chose it: it changes no setting, any
+  // choice comes first, and a temporary chat, which would be over with it, stays.
   function lay(main) {
-    const wanted = `${id} ${main?.id || ""}`;
-    if (behind === wanted || laying) return;
-    if (behind.startsWith(`${id} `) && node("questionInput")?.value.trim()) return;
-    behind = wanted;
+    if (laying || ours(main) || registry().opening() || registry().awaited() || !answered()) return;
+    if (App.temporaryChat?.current?.() || (App.temporaryChat?.armed?.() && words().trim())) return;
+    // Its older chats may hold a project chat.
+    if (!main && !projects.about(id).folder && !projects.hasChats(id)) return;
+    const device = main ? App.connect.chat(main.id)?.device : "";
+    const wanted = [id, main?.id || "", main ? App.connect.devices().some(one => one.id === device && one.online) : lead()].join(" ");
+    if (tried === wanted) return;
+    tried = wanted;
+    const before = still() ? laid.before : shown();
+    const focused = document.activeElement, field = node("questionInput");
     laying = true;
     try {
-      if (main) window.openBookmark?.(main.id, { quiet: true, unasked: true });
-      else projects.startLead(id, { asks: false });
+      if (main) {
+        laid = { id, chat: main.id, lead: "", before, intent: registry().intent() };
+        // Undefined: something else came first, so it is asked for again.
+        Promise.resolve(window.openBookmark?.(main.id, { quiet: true, unasked: true }))
+          .then(there => { if (there === undefined && tried === wanted) tried = ""; }, () => {}).then(() => schedule());
+      } else {
+        projects.startLead(id, { asks: false });
+        laid = { id, chat: "", lead: lead(), before, intent: registry().intent() };
+      }
     } finally { laying = false; }
-    // The new chat takes the focus; a finger did not ask for the keyboard.
-    if (window.matchMedia("(pointer: coarse)").matches) node("questionInput")?.blur();
+    // A new chat takes the focus: a finger did not ask for the keyboard, and whoever stands elsewhere stays there.
+    if (document.activeElement === field && focused !== field && (focused !== document.body || window.matchMedia("(pointer: coarse)").matches)) {
+      field.blur();
+      if (focused !== document.body) focused?.focus?.({ preventScroll: true });
+    }
   }
 
   function render(steps = null) {
@@ -122,7 +162,6 @@
     chat.toggleAttribute("data-asks", ["asking", "failed"].includes(found.state));
     // Not before its older chats came: they may be all there is.
     const empty = !found.any && !found.main && (Boolean(project.folder) || projects.hasChats(id));
-    document.body.classList.toggle("is-project-empty", empty);
     document.body.classList.toggle("is-project-folder", Boolean(project.folder));
     if (beside !== `${id} ${empty}`) {
       beside = `${id} ${empty}`;
@@ -131,20 +170,35 @@
       projects.look(empty ? id : null);
     }
     lay(found.main);
-    // Not before: the field would be that of the chat that was open last.
-    document.body.classList.add("is-project-laid");
+    field(found.main, empty);
+  }
+
+  function field(main, empty) {
+    const there = ours(main);
+    if (there && !document.body.classList.contains("is-project-laid")) seed = words();
+    document.body.classList.toggle("is-project-laid", there);
+    document.body.classList.toggle("is-project-empty", there && empty);
   }
 
   // From here into one of its chats: the list looks into the project, whose row leads back.
   const into = () => projects.look(id);
+  // The chat behind the page takes its place. False where that is not the project's: no message goes there.
   function show() {
+    if (!ours(found?.main)) return false;
+    laid = null;
     into();
     App.watch?.leave?.();
+    return true;
+  }
+  function openMain() {
+    if (!found?.main || (shown() === found.main.id && show())) return;
+    into();
+    window.openBookmark?.(found.main.id);
   }
 
   // Its rows are somebody's words: they go with the project, and with the account that signs out.
   function leave() {
-    asked = behind = beside = "";
+    asked = tried = beside = "";
     list?.draw({ open: [] });
     over?.draw({ over: [] });
     document.body.classList.remove("is-project-laid", "is-project-empty", "is-project-folder");
@@ -163,7 +217,7 @@
     if (!frame && isOpen()) frame = requestAnimationFrame(() => render(stepped));
   }
 
-  node("projectPageChat")?.addEventListener("click", show);
+  node("projectPageChat")?.addEventListener("click", openMain);
   node("projectPageInner")?.addEventListener("click", event => { if (event.target.closest(".tasks-open")) into(); });
   node("projectPageDone")?.addEventListener("click", () => { unfolded = !unfolded; render(); });
   node("projectPageMenu")?.addEventListener("click", event => {
@@ -173,14 +227,24 @@
       stop: found?.open.some(task => ["running", "queued", "asking"].includes(task.state)) || ["running", "queued", "asking"].includes(found?.state) ? stopAll : null });
   });
   window.addEventListener("consensio:projects", () => schedule());
-  window.addEventListener("consensio:auth-state", () => schedule());
-  window.addEventListener("consensio:view-changed", event => { if (event.detail?.page === "project") return;
-    behind = beside = "";
+  window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) laid = null; schedule(); });
+  window.addEventListener("consensio:view-changed", event => {
+    if (event.detail?.page === "project") return;
+    tried = beside = "";
     document.body.classList.remove("is-project-laid");
+    // The new chat was only for the page.
+    if (still() && !laid.chat) projects.disarm();
+    // A step back in the browser still asks for the chat before (chat-address.js), and so does the way that closed it.
+    if (!window.history.state?.watchPage) setTimeout(() => { if (!isOpen()) laid = null; });
   });
+  const VIEWS = ["opening", "opening-failed", "visible", "visible-cleared", "saved-view", "conversation-selected", "cleared"];
+  window.addEventListener("consensio:run-registry-change", event => { if (VIEWS.includes(event.detail?.type)) schedule(); });
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
 
-  App.projectPage = Object.freeze({ render: () => render(), show, laying: () => laying });
+  App.projectPage = Object.freeze({ render: () => render(), show, laying: () => laying,
+    // The chat the person left for the page ("" for a new one), while another one stands there only for the page;
+    // else null (chat-address.js).
+    before: () => (still() ? laid.before : null) });
   render();
 })();

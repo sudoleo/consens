@@ -594,7 +594,8 @@
       window.history.back();
     } else {
       window.history.replaceState(null, "", APP_PATH);
-      window.App.chatAddress?.sync();
+      // `back`: to the chat, and nothing in it was chosen on the page.
+      if (!options.back || !window.App.chatAddress?.leftForPage()) window.App.chatAddress?.sync();
     }
   }
 
@@ -862,8 +863,8 @@
     const watchesButton = document.getElementById("viewSwitchWatches");
     if (!consensusButton || !watchesButton) return;
 
-    consensusButton.addEventListener("click", () => closeWatchDashboard());
-    document.getElementById("watchBackToChat")?.addEventListener("click", () => closeWatchDashboard());
+    consensusButton.addEventListener("click", () => closeWatchDashboard({ back: true }));
+    document.getElementById("watchBackToChat")?.addEventListener("click", () => closeWatchDashboard({ back: true }));
     watchesButton.addEventListener("click", () => {
       if (watchViewIsOpen() && onWatchPagePath()) return;
       openWatchDashboard();

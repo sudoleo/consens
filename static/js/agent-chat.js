@@ -65,6 +65,7 @@
   // "agent_model") or the catalog default.
   function preferredSource() {
     const context = registry.visible();
+    if (suggestedHere()) return { value: suggested, source: "session" };
     const session = selections.get(selectionKey());
     if (session) return { value: session, source: "session" };
     const saved = context?.consensus.completedTurn?.agent_settings || context?.metadata.agentSettings
@@ -77,6 +78,15 @@
   }
   function preferredSelection() {
     return preferredSource().value;
+  }
+  // The plan's model for the new chat behind a project's page (project-page.js), which nobody picked: it goes with
+  // that chat, is kept nowhere, and any pick beats it.
+  let suggested = null;
+  const suggestedHere = () => Boolean(suggested) && !registry.visible() && !selectedIdentity();
+  function suggest(model) {
+    if (!model && !suggested) return;
+    suggested = model ? { model_id: model.model_id, device_id: model.device_id, reasoning_effort: "default" } : null;
+    render();
   }
   // --- The user's own plans (connect.js, docs/connect.md) ---
   // Such a chat lives on the user's computer, every other one at consens; a
@@ -192,6 +202,7 @@
   // options.derived: a repair the app makes itself, not a choice (see
   // App.userSettings.set); it never wins over the account's own pick.
   function rememberSelection(value, options) {
+    if (!options?.derived) suggested = null;
     selections.set(selectionKey(), value);
     App.userSettings.set("agent_model", { model_id: value.model_id, reasoning_effort: value.reasoning_effort }, options);
     // Which computer it runs on is this browser's knowledge, not the account's.
@@ -577,7 +588,7 @@
     return !window.auth?.currentUser && App.isGuest?.() === true;
   }
   function modeState() {
-    return { family: chatFamily(), canUse: canUse(), pending: accessPending(), guest: guest() };
+    return { family: chatFamily() || (suggestedHere() ? "agent" : null), canUse: canUse(), pending: accessPending(), guest: guest() };
   }
   // Agent's look before its access is known: a session
   // app-bootstrap.js expects in Agent (html.agent-shell-expected) keeps
@@ -6015,7 +6026,7 @@
     defaultModelId: () => catalog?.default_model_id || "",
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
-    choosePlan, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
+    choosePlan, suggest, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning, stoppedHere, dropPaused, pausedAside, takePausedBack, reservedFiles,

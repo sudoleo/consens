@@ -680,7 +680,7 @@
     // Asked for a yes, the reader may have gone elsewhere: nothing is sent there.
     const chosen = registry.intent();
     // The field below a project's list is that of the chat behind it (project-page.js): the message shows the chat.
-    if (!unasked && heldMessage() && document.body.classList.contains("is-project-view")) window.App.projectPage?.show();
+    if (!unasked && heldMessage() && document.body.classList.contains("is-project-view") && window.App.projectPage?.show() === false) return;
     // Where the composer stands, read before the send writes anything
     // (app-core.js glideComposer).
     window.App.anchorGlide?.();

@@ -886,7 +886,7 @@
       ],
       "provides": {
         "tasksPage": { "waits": ["render"] },
-        "projectPage": { "waits": ["render", "show"], "until": { "laying": false } }
+        "projectPage": { "waits": ["render"], "until": { "show": false, "laying": false, "before": null } }
       },
       "files": [
         {

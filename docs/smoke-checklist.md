@@ -2192,7 +2192,9 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Projektseite (Rechner verbunden, Ordner erlaubt): „Projekte“ › Projekt öffnet sie; ein leeres zeigt nur seinen Namen und das
       Feld. Zwei Aufgaben auf einmal verteilen lassen: Beide stehen als eigene Zeilen auf der Seite, eine Rückfrage
       ganz oben mit „Braucht dich“, und der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst. „Alle anhalten“ im Menü
-      beendet alles, danach beginnt nichts von allein. Am Handy ebenso, samt Zurück über die Seitenleiste.
+      beendet alles, danach beginnt nichts von allein. Am Handy ebenso, samt Zurück über die Seitenleiste. Wer die Seite nur
+      ansieht und im Browser zurückgeht, steht wieder im Chat davor, und Modell und Ordner für neue Chats sind wie vorher.
+- [ ] iPhone-App, Projektseite: Die Tableiste steht darunter, das Feld darüber; „Verlauf“ führt zur Liste, „Chat“ zum Chat davor.
 - [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
       alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
       Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts
