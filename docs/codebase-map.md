@@ -716,6 +716,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `connect_cloud.py` | `GET /connect/cloud/{helfer}/files/{datei}`: Dateien, die ein Auftrag vom Cloud-Rechner mitbringt, für den verbundenen Rechner, mit dessen Token ([`docs/connect.md`](connect.md#der-cloud-rechner-als-helfer)). |
 | `connect_chats.py` | `POST /connect/chats`: Die KI eines Chats auf einem verbundenen Rechner sucht und liest die Chats des Kontos, mit dessen Token und nur während einer erlaubten Antwort ([`docs/connect.md`](connect.md#chats-die-bei-consens-liegen)). |
 | `connect_memory.py` | `POST /connect/memory`: Änderungen am Gedächtnis, die die KI eines Chats auf einem verbundenen Rechner macht, mit dessen Token ([`docs/connect.md`](connect.md#gedächtnis)). |
+| `connect_handbook.py` | `POST /connect/handbook {question}`: Abschnitte des Handbuchs für die KI eines Chats auf einem verbundenen Rechner, mit dessen Token ([`docs/handbook.md`](handbook.md)). |
 | `connect_share.py` | `POST /agent/connect/share-result`: Pending-Snapshot aus einer Antwort, die nur der Browser hat (`services/connect_share.py`, [`docs/connect.md`](connect.md#teilen)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `account_changes.py` | `GET /api/my/changes?after=&wait=`: was andere Tabs und Geräte des Kontos an seinen Chats ändern, als SSE oder mit `wait=1` als eine JSON-Antwort bis 50 s; `POST /api/my/changes/seen {chat}`: jemand hat diesen Chat vor sich. Beide nur mit `Authorization`. Siehe §4 „Ein Konto auf mehreren Geräten“ |
@@ -3623,7 +3624,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeile `#memoryReviewLine` unter der Liste ist entfallen. Im Chat nie
   (feedback Balance). `memory_reviews/{uid}` geht mit dem Konto
   (account_deletion `memory_review`). Datenschutzerklärung (EN/DE) nennt den
-  Durchgang; der Produktfakt `memory` in `agent_settings.py` auch.
+  Durchgang.
   **Gruppen (seit 2026-12-10):** Jede Hinzufügung und Änderung der Pflege
   trägt `group` (Schema-Enum samt `""` = keine), und die Antwort hat neben
   `changes` eine Liste `groups` (`{id, group}`): Erinnerungen unter „Other (no
@@ -4026,7 +4027,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bereitet sie vor. Zwei Werkzeuge, registriert auf jedem Account-Mode-Chat-Turn,
   auch mit Google-Daten (nur aufgezählte Werte; Prompt-Block
   `agent_settings.AUDIT_PROMPT`):
-  `read_settings` (ohne Argumente; ein leerer Argument-String gilt in
+  `read_settings` (ohne Pflichtfeld; ein leerer Argument-String gilt in
   `ToolRegistry.validate` als `{}`) liefert, was für die nächste Nachricht
   gilt (Modell/Stufe vom laufenden Turn, Preset und Anzeige aus dem Kontodokument, einmal
   pro Turn gelesen, unlesbar = Standard), die Standards und die Wahl des
@@ -4036,11 +4037,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `CONSENSUS_PRESET_MODELS`; live konnte der Agent nicht sagen, wie viele
   Modelle „Daily“ fragt); damit beantwortet der Agent „was ist eingestellt?“
   und fragt bei unklaren Wünschen („schneller“, „GPT“) mit echten Optionen
-  zurück, statt zu raten. Seit 2026-11-01 enthält es unter `consens_io`
-  auch die Fakten über consens.io selbst (Preis, Tagesbudget je Stufe als
-  Vielfaches und Rest des Kontos in Prozent wie der Ring, nie in Euro,
-  Speichergrenzen, Teilen, Memory, Löschen, Links; Zahlen aus dem
-  Code, [agent-mode.md](agent-mode.md) „Fakten über consens.io“).
+  zurück, statt zu raten. Unter `consens_io` steht, was für Konto und
+  Nachricht gilt (Rest des Tages in Prozent wie der Ring, Vielfache der Stufen,
+  nie Euro) und welche Themen das Handbuch hat. Mit `handbook: <Frage>` liest
+  dasselbe Werkzeug stattdessen das **Handbuch** ([`docs/handbook.md`](handbook.md)).
   `prepare_settings_change`
   nimmt eine Liste `changes: [{setting, value}]` (nur das Genannte, jede
   Einstellung einmal, Werte je Einstellung geprüft; eine Probe mit neun
@@ -14885,6 +14885,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   höchstens einmal. `user_memory.on_change` meldet jede Änderung am Gedächtnis eines Kontos, der
   Router sagt sie den Rechnern weiter (`_memory_changed`). Vertrag:
   [`docs/connect.md`](connect.md#gedächtnis). Tests: `tests/test_connect_memory.py`.
+- Handbuch für Chats auf dem Rechner (`routers/connect_handbook.py`, `connect/handbook.mjs`): dieselbe Suche
+  wie im Agenten (`services/handbook.py`), Vertrag: [`docs/connect.md`](connect.md#handbuch). Tests:
+  `tests/test_connect_handbook.py`, `tests/connect/handbook.test.mjs`.
 - Die Chats bei consens für Chats auf dem Rechner (`connect_chats.py`, eine Instanz `connect_chats`; Route
   in `routers/connect_chats.py`): `_allow_chats` merkt sich die Nachricht, `search` und `read` geben weiter,
   was `account_chats.py` findet. Die Erlaubnis je Antwort hat es mit dem Gedächtnis gemeinsam
@@ -15519,6 +15522,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `/connect/memory` und nur, wenn die Nachricht es erlaubt (`run.memory`); ob ein Chat es hat,
   entscheidet `Runs.ask` ([Vertrag](connect.md#gedächtnis)). Tests: `tests/connect/memory.test.mjs`
   gegen den `Keeper` in `helpers.mjs`.
+- `handbook.mjs`: das Werkzeug `read_handbook` (Teil der `Toolbox`), nur wenn der Server es in `welcome` nennt.
+  Die Texte liegen auf dem Server, das Programm braucht für neue keine neue Fassung ([Vertrag](connect.md#handbuch)).
 - `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
   Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
   der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).
@@ -17376,7 +17381,9 @@ app/services/
   connect_allowance.py       Allowances: was eine Nachricht der Antwort auf dem Rechner bei consens erlaubt, bis sie zu Ende ist
   connect_chats.py           ConnectChats: account_chats für einen Chat auf dem Rechner
   agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos über account_chats finden (mit erster Frage und Fundstelle) und einen per chat_id mit Fragen und Antworten lesen, dazu wer jede Antwort prüfte und was offen ist (`review_told`); nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
-  agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; seit 2026-11-01 auch Fakten über consens.io), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
+  handbook.py                Handbuch von consens.io für alle Agenten (app/handbook/*.md): Abschnitte einlesen, für Konto, Sprache und Stufe füllen (Reader, reader_for), Stichwortsuche ohne Modell (scores, search); docs/handbook.md
+  handbook_figures.py        Zahlen des Handbuchs, jede aus der durchsetzenden Konstante (auch aus static/js und connect/)
+  agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; mit `handbook` das Handbuch), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
   agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS
   agent_source_evidence.py   Quellenauszüge für die Vergleichsergebnisse des Agenten: Google-Weiterleitungen beim Eintreffen einer Vergleichsantwort durch ihre Seiten ersetzt (resolve_redirects, 3 s), Zitattext + gestützter Satz je Vergleichsantwort, Seitenabruf ohne Suchtext, gepoolte Quellenliste mit Zeichenbudget (nur im Speicher)
   agent_journal.py           Journal eines Agent-Laufs (seit 2026-10-21): ein Thread schreibt die Sitzungs-Updates je Sitzung in Reihenfolge, alles Fällige in einer Transaktion (publish_agents, seit 10-22), wartende Aufrufer zuerst, ungeschriebene Updates zusammengelegt, Live-Zeilen gedrosselt und nur gezeigt (show_line)
@@ -20269,6 +20276,9 @@ Commit/PR**, wenn sich Folgendes ändert:
 - **Sichtbarer Text**: neuer oder geänderter englischer Text braucht seinen
   Eintrag in `app/i18n/de/*.json` (`scripts/i18n.py missing`, docs/i18n.md);
   `tests/test_i18n.py` bricht sonst ab.
+- **Handbuch**: Eine sichtbare Funktion, die dazukommt, sich ändert oder geht, zieht
+  ihren Abschnitt in `app/handbook/` mit (`docs/handbook.md`); `tests/test_handbook*.py`
+  nennen neue Knöpfe und Texte ohne Platz und Namen, die es nicht mehr gibt.
 - **Widget-Snapshot** (`ops_snapshot.py`): ein neues Feld oder eine neue
   `attention`-Art kommt zugleich in die Fixture der App
   (`ios/ConsensKit/Tests/ConsensKitTests/Fixtures/ops-snapshot/`, an der

@@ -109,6 +109,11 @@ Ein falscher Kommentar ist schlimmer als keiner.
   scripts/i18n.py missing` listet die Lücken, `tests/test_i18n.py` bricht sonst
   ab. Skripte nie gegen sichtbaren Text vergleichen (`window.App.t(text)`),
   Einzahl/Mehrzahl als ganze Sätze.
+- **Handbuch:** Was die App kann, lesen alle Agenten in `app/handbook/*.md`. Wer
+  eine sichtbare Funktion hinzufügt, ändert oder entfernt, zieht den Abschnitt im
+  selben Commit mit; `venv/Scripts/python.exe scripts/handbook.py place` gibt neuen
+  Texten ihren Platz, `tests/test_handbook*.py` nennen, was fehlt (Regeln in
+  [`docs/handbook.md`](docs/handbook.md)).
 - Nach Änderungen unter `static/` für `/app`: `npm run build` (Marke kommt aus
   dem Inhalt, es gibt dort nichts mehr von Hand zu bumpen) — Details in
   [`docs/frontend-build.md`](docs/frontend-build.md). Öffentliche Seiten und
