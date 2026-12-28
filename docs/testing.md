@@ -195,8 +195,7 @@ Läufen lohnt mehr:
 
 Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 `cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft
-[`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, die echten Programme der Anbieter auch auf Linux, bei PRs mit
-Änderungen an `desktop/` oder `connect/`, sobald sie bereit sind, nachts und auf Abruf ([CI](#ci)): Format und Clippy,
+[`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, die echten Programme der Anbieter auch auf Linux, nachts und auf Abruf ([CI](#ci)): Format und Clippy,
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die
 Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), was beide Programme nach einem Wechsel der Stufe
@@ -1010,18 +1009,18 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | Anlass | Prüfungen |
 |---|---|
 | Push auf `main`, PR geöffnet/aktualisiert/wieder geöffnet | Python und JavaScript/Build, `dependency-audit`; keine Browser-/Emulator- oder Windows-Suite |
-| Nachts um 02:17 UTC auf `main` (GitHub startet oft Stunden später) | `browser-and-rules` (in sechs parallelen Jobs) und `dependency-audit` |
-| PR wechselt von Entwurf zu „Ready for review“ | Alle vier Testgruppen, einschließlich Chromium/Firestore/Clientregeln und Windows-Einstiegen, dazu `dependency-audit` |
+| Geplant um 19:17 UTC auf `main` | `browser-and-rules` (in sechs parallelen Jobs), `windows-entry-points` und `dependency-audit` |
 | „Run workflow“ → `quick` (Standard) | Python und JavaScript/Build, `dependency-audit` |
 | „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
 | „Run workflow“ → `full` | Alle vier Testgruppen, `ios` und `dependency-audit` |
 
-[`desktop.yml`](../.github/workflows/desktop.yml) („Computer app“, über 20 min) startet
-nicht bei jedem Push, sondern einmal, wenn ein PR mit Änderungen an `desktop/` oder
-`connect/` bereit ist (als fertiger PR geöffnet oder von Entwurf auf „Ready for review“),
-und nachts um 01:47 UTC auf `main`. Wer danach noch dort etwas ändert, startet ihn vor
-dem Merge einmal selbst: `gh workflow run desktop.yml --ref <branch>`. Die Tests aus
-`tests/connect/` laufen auf Linux trotzdem bei jedem Push (`tests.yml`).
+[`desktop.yml`](../.github/workflows/desktop.yml) („Computer app“, über 20 min) läuft
+geplant um 18:47 UTC auf `main` und auf Abruf (`gh workflow run desktop.yml --ref <branch>`), nie bei
+Push oder PR. Die Tests aus `tests/connect/` laufen auf Linux trotzdem bei jedem Push (`tests.yml`).
+
+**Warum abends geplant und „nachts“ genannt.** GitHub startete die geplanten Läufe um über sechs
+Stunden verspätet. So sind sie meist fertig, wenn der CI-Wächter (`consens-ci-watch`) um 03:50 Uhr
+liest und Rotes repariert. Vor einem Merge oder Deploy wartet niemand auf sie.
 
 Die iPhone-App prüft der Job `ios` auf einem macOS-Runner (`xcode-27`, Xcode
 27.2) bei Push und PR nur, wenn der Job `ios-scope` sie mit
@@ -1073,8 +1072,7 @@ aufgelösten Test-/Browser-Abhängigkeiten aus `requirements-e2e.txt`. Er ist ei
 eigener Job, damit eine neu veröffentlichte Schwachstelle ihn rot färbt, ohne zu
 verdecken, ob die Tests grün sind. Der nächtliche Lauf hat eine eigene
 Concurrency-Gruppe; ein Push auf `main` bricht ihn nicht ab. GitHub startet
-geplante Läufe oft verspätet. Die Windows-Suite läuft weiterhin nur auf Anfrage
-oder bei „Ready for review“.
+geplante Läufe oft verspätet.
 
 Fehlgeschlagene Tests aller Linux-Suiten stehen als Annotationen am Lauf
 (`scripts/ci_annotate_failures.py`): Jobs-Logs brauchen einen GitHub-Login,

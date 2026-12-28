@@ -44,8 +44,7 @@ if ($Command -eq 'help') {
     Write-Host 'ios:      the iPhone app on a Mac with Xcode: swift format, ConsensKit tests, app and UI tests in the simulator'
     Write-Host '          GitHub Actions waits for the simulator to finish booting before starting the app tests.'
     Write-Host 'CI: pushes run backend/frontend and the dependency audit, and ios when a change reaches the app;'
-    Write-Host '    browser-and-rules also runs nightly;'
-    Write-Host '    full checks run when a PR becomes ready for review or by manual selection.'
+    Write-Host '    browser-and-rules and Windows run nightly or by manual selection.'
     Write-Host 'Setup and maintenance: docs/testing.md'
     exit 0
 }

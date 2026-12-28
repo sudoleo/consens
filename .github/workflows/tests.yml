@@ -7,15 +7,14 @@ on:
       - 'docs/**'
       - '*.md'
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
       - 'docs/**'
       - '*.md'
   schedule:
-    # Nightly on main: browser/emulator suite and the dependency audit, so both
-    # run without a ready-for-review PR. Off the full hour, when GitHub delays
-    # scheduled runs the most.
-    - cron: '17 2 * * *'
+    # The only time the slow suites run by themselves: browser/emulator, Windows
+    # and the dependency audit. In the evening, because GitHub starts scheduled
+    # runs over six hours late, and the CI watcher reads the result at 03:50.
+    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
       suite:
@@ -39,7 +38,7 @@ permissions:
 concurrency:
   # A quick push must not cancel an explicitly requested full/individual run,
   # and a push to main must not cancel the nightly run (or the other way round).
-  group: regression-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.suite || github.event_name == 'schedule' && 'nightly' || github.event.action == 'ready_for_review' && 'full' || 'quick' }}
+  group: regression-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.suite || github.event_name == 'schedule' && 'nightly' || 'quick' }}
   cancel-in-progress: true
 
 # Linux jobs are pinned to ubuntu-24.04: ubuntu-latest moves to 26.04 from
@@ -181,7 +180,7 @@ jobs:
           if-no-files-found: error
 
   browser-and-rules:
-    if: github.event_name == 'schedule' || github.event.action == 'ready_for_review' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'browser-and-rules' || inputs.suite == 'full'))
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'browser-and-rules' || inputs.suite == 'full'))
     # Each job runs a share of the test files (tests/shards.py), two at a time;
     # the first also the client rules. One shard's failure must not cancel the
     # others' results.
@@ -332,7 +331,7 @@ jobs:
           if-no-files-found: ignore
 
   windows-entry-points:
-    if: github.event.action == 'ready_for_review' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'windows-entry-points' || inputs.suite == 'full'))
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'windows-entry-points' || inputs.suite == 'full'))
     runs-on: windows-latest
     timeout-minutes: 30
     env:

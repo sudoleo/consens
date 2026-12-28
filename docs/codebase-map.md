@@ -471,7 +471,7 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   setzt, trägt sie ein. Tests: `tests/js/markdown-answer-isolation.test.mjs`,
   `tests/e2e/test_answer_html_isolation.py`.
 - **CI**: `.github/workflows/tests.yml` (Backend/Frontend bei jedem Push,
-  `dependency-audit` mit pip-audit, nachts zusätzlich Browser/Emulator/Rules,
+  `dependency-audit` mit pip-audit, nachts zusätzlich Browser/Emulator/Rules und Windows,
   `ios` auf macOS bei Änderungen an der iPhone-App;
   fehlgeschlagene Tests als Annotationen über `scripts/ci_annotate_failures.py`,
   ohne Login lesbar mit `scripts/ci_status.py`; täglicher CI-Wächter als
@@ -15836,8 +15836,7 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `tests/connect/desktop.test.mjs` startet das Bundle ohne Quelldateien im selben Ordner.
   `program.rs` setzt auf dem Mac `MallocSpaceEfficient=1` für Node, sofern die Umgebung nichts vorgibt.
   `desktop.mjs` entfernt die von der Hülle markierte Einstellung vor dem Start weiterer Programme.
-  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen, einmal je
-  fertigem PR und nachts.
+  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen, nachts und auf Abruf.
 
 ### Mitteilungen
 
@@ -18496,11 +18495,10 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
 - **Regression-CI**: `.github/workflows/tests.yml` trennt Python, JS/Build,
   Emulator/Chromium/Clientregeln und Windows-Einstiege. Normale Push-/PR-Läufe
   prüfen nur Python und JS/Build; reine Änderungen unter `docs/` oder an
-  Markdown im Repository-Stamm lösen sie nicht aus. Der Wechsel von Entwurf zu
-  reviewbereit führt alle vier Gruppen aus; manuell sind `quick`, einzelne
+  Markdown im Repository-Stamm lösen sie nicht aus. Manuell sind `quick`, einzelne
   Gruppen oder `full` wählbar, sobald der Workflow auf dem Default-Branch liegt.
-  Spätere Pushes wiederholen nur die schnellen Prüfungen. Nachts (02:17 UTC)
-  läuft `browser-and-rules` auf `main` in eigener Concurrency-Gruppe. Jede
+  Nachts (geplant 19:17 UTC, GitHub startet Stunden später) laufen
+  `browser-and-rules` und Windows auf `main` in eigener Concurrency-Gruppe. Jede
   Suite ist auf parallele Jobs verteilt (Backend 2, Vitest 2, `connect` 2,
   Browser 6 mit je zwei Prozessen, iOS 2): `TEST_SHARD` teilt ganze
   Testdateien nach gemessener Dauer (`tests/shards.py`,

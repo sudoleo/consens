@@ -4,24 +4,11 @@ name: Computer app
 # (docs/connect.md). Nothing here is published: the packages are signed ad hoc
 # or with a certificate that this run makes and throws away.
 on:
-  # Once per PR, when it is ready, and not at every push: a run takes over 20
-  # minutes, and the Linux part of tests/connect/ runs at every push anyway
-  # (tests.yml). For what is pushed after that, start it by hand before the merge.
-  pull_request:
-    types: [opened, reopened, ready_for_review]
-    paths:
-      - 'desktop/**'
-      - 'connect/**'
-      - 'tests/connect/**'
-      - 'static/connect/**'
-      - 'scripts/build_connect.mjs'
-      - 'scripts/build_desktop.mjs'
-      - 'package-lock.json'
-      - '.github/workflows/desktop.yml'
-  # Nightly on main, for what no PR has checked. Its caches also serve every
-  # PR; those of a PR serve that one alone.
+  # Not for a PR or a push: a run takes over 20 minutes, and the Linux part of
+  # tests/connect/ runs at every push anyway (tests.yml). In the evening for
+  # the reason given there.
   schedule:
-    - cron: '47 1 * * *'
+    - cron: '47 18 * * *'
   workflow_dispatch:
     inputs:
       mac:

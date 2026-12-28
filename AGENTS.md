@@ -44,10 +44,10 @@
   kombinierte Ergebnis prüfen und erforderliche CI-/Branch-Regeln einhalten.
   Bei zwischenzeitlichen Zielbranch-Änderungen betroffene Prüfungen wiederholen.
   Keine Schutzregeln umgehen und keine unbeteiligten PRs pauschal mergen.
-  PRs als Entwurf öffnen und erst nach der eigenen Prüfung auf bereit stellen:
-  Das startet die langen Läufe, die nicht bei jedem Push laufen. Danach noch
-  Änderungen an `connect/` oder `desktop/`: vor dem Merge einmal
-  `gh workflow run desktop.yml --ref <branch>`.
+  Vor dem Merge genügen die kurze CI (läuft bei jedem Push, rund 3 min) und
+  lokal `.\dev.ps1 check changed` samt den Browser-Dateien, die es nennt. Die
+  langen Läufe (Browser, Windows, Mac) gehören der Nacht: Weder vor dem Merge
+  noch vor einem Deploy starten oder auf sie warten, außer der Nutzer verlangt es.
 - **Deploys nur auf Ansage:** Nach Commit, Push oder Merge nicht von selbst
   nach Prod (Render) deployen. Nur deployen, wenn der Nutzer es in der
   laufenden Session ausdrücklich verlangt; eine Freigabe aus einer früheren
