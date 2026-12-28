@@ -1011,6 +1011,11 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                                                 "missing" if review.get("status") == "required" else
                                                 "partial" if early_marks(review) else "failed")
                         for comparison in review.get("comparisons", []):
+                            # A first answer makes the comparison partial
+                            # while other models can still be outstanding.
+                            for model in comparison.pop("pending_models", []):
+                                comparison.setdefault("failed_models", []).append({
+                                    **model, "failure": {"code": "run_interrupted"}})
                             if comparison.get("status") == "running":
                                 comparison["status"] = "cancelled" if status == "cancelled" else "failed"
                         audit = review.get("audit")

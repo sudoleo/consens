@@ -10639,6 +10639,10 @@ Aufrufe des laufenden Batches enden zuerst. **Zurücknehmen** (`DELETE
 lässt am Root-Beleg nur `{id, withdrawn}` stehen, `claim_user_notes` markiert vor
 dem Lesen `read`. Beides sind Transaktionen auf demselben Dokument, also gewinnt
 genau eine. Der Rest der ID lehnt auch einen POST ab, der erst danach ankommt.
+Endet der Serverprozess vor dem nächsten Speichern des Protokolls, ergänzt
+`Work.restore_notes` die gelesenen Nachrichten aus dem Beleg samt ihrer ID.
+Bei abgebrochenen Vergleichen gehen die noch ausstehenden Modelle auch bei
+Teilergebnissen von `pending_models` nach `failed_models`.
 Antwortet die Datenbank beim Markieren nicht, wartet die Nachricht auf den
 nächsten Schritt. **Sofort senden** („Send now“ in
 der Zeile, `hurry` → `POST …/notes/{note_id}/now`,
