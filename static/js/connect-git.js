@@ -745,5 +745,10 @@
     seen.clear();
     now = level = null;
   });
-  App.connectGit = Object.freeze({ follow, rows, give, of });
+  // A handoff preview never starts a Git read or a request to the forge.
+  function snapshot(chat) {
+    const device = partsOf(chat)?.device;
+    return device && able({ device, chat }) ? stateOf(chat)?.repositories : null;
+  }
+  App.connectGit = Object.freeze({ follow, rows, give, of, snapshot });
 })();

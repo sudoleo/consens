@@ -5670,12 +5670,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   aufrufen), **`side-chat.js`** (`later`: `side-chat`) — `App.sideChat`: der kleine
   Chat neben dem Chat, und **`side-button.js`** — `App.sideButton`: sein Knopf und
   welcher Chat daneben gehört, schon ohne ihn. Siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“.
-- **`chat-handoff.js`** (`later`: `handoff`) — `App.chatHandoff.carry`: Beim Senden an ein Modell der
-  anderen Seite nimmt es das Gespräch und seine Dateien mit und hängt den Lauf um
-  (`App.runRegistry.move`). Vor der Übergabe entfallen Nachrichten mit `withheld` oder
-  `checkout_changed` in `error_code` oder `agent_failure.code` samt ihren Dateien.
-  Wann das gilt, entscheidet `agent-chat.js` `moving`; die Zeile im
-  Verlauf zeichnet `thread-history.js` `seam`. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite).
+- **`chat-handoff.js`** (`later`: `handoff`) — `agent-chat.js` erkennt den Wechsel mit `moving`.
+  `chat-handoff-gate.js` (im Startpaket `auth`) zeigt den Hinweis und prüft, ob Entwurf, Ziel und
+  Chat noch zur Auswahl passen. `App.handoffGate.prepare` ruft dafür `App.chatHandoff.prepare`
+  für die Vorschau und beim Senden vor dem Anlegen des Laufs auf. Aus Verlauf und Dateiliste der Quelle plant es Rückkehr und ggf.
+  neuen Chat. Nachrichten mit `withheld` oder `checkout_changed` in `error_code` oder
+  `agent_failure.code` entfallen samt ihren Dateien schon vor der Auswahl.
+  Für lokale Projekte zeigt es bekannte Änderungen und den bereits vorliegenden
+  Git-Stand (`App.connectGit.snapshot`) nur in der Vorschau. Bei Lücken oder lokalen Projekten
+  wartet Senden auf Bestätigung. Während der Auswahl (`runRegistry.choose`) kann eine wartende
+  Nachricht ankommen. Ihre automatische Anzeige wartet auf die Entscheidung (`whenDecided`).
+  Für Anhänge zu consens.io gelten `App.attachments.acceptsMime` und `maxFiles` je Frage
+  entsprechend `normalize_attachment_meta`. Erst `carry` übermittelt den gewählten Verlauf, kopiert die
+  dafür vorgesehenen Dateien und hängt den Lauf um (`App.runRegistry.move`).
+  Den Übergang zeichnet `thread-history.js` `seam`. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite).
 - **`commands.js`**, **`command-palette.js`**, **`composer-slash.js`**,
   **`saved-prompts.js`**, **`read-aloud.js`** — Befehle nach Namen, ⌘/Strg+K, `/` im Nachrichtenfeld und
   eigene Prompts, Vorlesen, siehe §4 „Befehle, Tastenkürzel und eigene Prompts“.

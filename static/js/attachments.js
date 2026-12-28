@@ -755,6 +755,7 @@
     window.App = window.App || {};
     window.App.attachments = {
       maxFiles: ATTACH_MAX_FILES,
+      acceptsMime: mime => ATTACH_ALLOWED_MIMES.includes(canonicalMime(mime)),
       // A refused message may have returned beside a full second draft.
       overLimit(files = window.pendingAttachments) {
         if (files.length <= ATTACH_MAX_FILES) return false;

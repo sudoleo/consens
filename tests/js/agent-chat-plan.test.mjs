@@ -23,7 +23,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
   ctx = loadScripts(['user-settings', 'run-mode', 'run-registry', 'composer-drafts', 'token-budget', 'model-picker', 'request-deadline',
-    'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'line-notes', 'connect-mention', 'hold-guard', 'agent-chat'].map(name => `static/js/${name}.js`), {
+    'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'line-notes', 'connect-mention', 'hold-guard', 'chat-handoff-gate', 'agent-chat'].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {
       w.localStorage.setItem('consensio.settingsReset', '2026-10-12');
@@ -115,7 +115,7 @@ describe('a conversation that goes on with a model of the other side', () => {
   const withNotice = w => { w.document.body.insertAdjacentHTML('beforeend', '<button id="newRunButton"></button><div id="agentComposerNotice" hidden><span id="agentComposerMessage"></span><button id="agentComposerAction"></button></div>'); };
   const opened = async (more = {}, turn = {}, carried = 1) => {
     DEVICES[0].carried = carried;
-    const page = await boot({ before: w => { withNotice(w); w.App.chatHandoff = { carry: vi.fn(async () => null) }; }, ...more });
+    const page = await boot({ before: w => { withNotice(w); w.App.chatHandoff = { prepare: vi.fn(async () => ({})), carry: vi.fn(async () => null) }; }, ...more });
     const chatId = more.chatId || PLAN;
     page.w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: chatId }, { bookmarkId: chatId, chatId, turnId: 'b'.repeat(32), question: 'One', executionMode: 'agent', title: 'Chat', historyTurns: [],
       currentTurn: { id: 'b'.repeat(32), question: 'One', consensus: 'Answer', status: 'completed', ...turn } });
@@ -190,6 +190,59 @@ describe('a conversation that goes on with a model of the other side', () => {
     expect(streams).toHaveLength(1);
     expect(streams[0]).toContain(`/connect/d/${DEVICE}/`);
     expect(w.App.runRegistry.visible()).toMatchObject({ metadata: { chatId: PLAN }, consensus: { text: 'Answer' } });
+  });
+
+  it('previews only the files of the outgoing draft when another file belongs to a paused message', async () => {
+    const { w, d, send, field } = await opened({ before(w) {
+      withNotice(w);
+      w.App.chatHandoff = { prepare: vi.fn(async () => null), carry: vi.fn() };
+      w.App.attachments = { maxFiles: 10 };
+      w.App.draftFiles = { save: vi.fn(), keepable: () => true, identity: file => file.name };
+      w.sessionStorage.setItem('consensio.pausedMessages.v1', JSON.stringify({ uid: 'owner', chats: [[PLAN,
+        [{ noteId: 'n1', text: 'Wait', files: true, fileIds: ['reserved.txt'] }], PLAN]] }));
+    } });
+    w.pendingAttachments = [{ name: 'reserved.txt', data: 'YQ==' }, { name: 'draft.txt', data: 'Yg==' }];
+    w.getAttachmentsPayload = () => w.pendingAttachments.slice();
+    field.value = 'Two';
+    pick(d, w, 'x');
+    w.App.agentChat.act('handoff');
+    await send('Two');
+    const { prepare, carry } = w.App.chatHandoff;
+    expect(prepare).toHaveBeenCalledTimes(2);
+    for (const [source] of prepare.mock.calls) expect(source.attachmentMeta).toEqual([{ name: 'draft.txt' }]);
+    expect(carry).not.toHaveBeenCalled();
+    expect(field.value).toBe('Two');
+    expect(w.pendingAttachments).toHaveLength(2);
+  });
+
+  it('explains an offline handoff even if the preview module has not loaded yet', async () => {
+    const { w, d, send, field } = await opened();
+    pick(d, w, 'x');
+    Object.defineProperty(w.navigator, 'onLine', { value: false });
+    await send('Two');
+    expect(w.App.chatHandoff.prepare).not.toHaveBeenCalled();
+    expect(w.App.showPopup).toHaveBeenCalledWith('The conversation couldn’t be taken along. Try again.');
+    expect(field.value).toBe('Two');
+  });
+
+  it('leaves the source, draft and scheduled continuation alone on cancel or a changed destination', async () => {
+    const { w, d, streams, send, field } = await opened();
+    const source = w.App.runRegistry.getSelectedConversationBasis();
+    w.App.planLater = { leave: vi.fn(), shown: () => null };
+    pick(d, w, 'x');
+    let waiting;
+    w.App.chatHandoff.prepare.mockImplementationOnce(async () => { waiting = w.App.runRegistry.awaited(); return null; });
+    await send('Two');
+    expect(waiting).toBe(true);
+    expect(w.App.runRegistry.awaited()).toBe(false);
+    expect(field.value).toBe('Two');
+    expect(w.App.runRegistry.getSelectedConversationBasis()).toEqual(source);
+    w.App.chatHandoff.prepare.mockImplementationOnce(async () => { w.App.agentChat.choosePlan(PICK); return {}; });
+    await send('Two');
+    expect(w.App.chatHandoff.carry).not.toHaveBeenCalled();
+    expect(w.App.planLater.leave).not.toHaveBeenCalled();
+    expect(streams).toEqual([]);
+    expect(field.value).toBe('Two');
   });
 
   it('gives the words back where it could not be taken along, and nothing was sent', async () => {

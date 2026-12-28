@@ -67,6 +67,14 @@ def test_the_other_side_knows_what_was_said_and_the_way_back_stands_there(page, 
     expect(page.locator("#questionInput")).to_have_value("Please recall")
     expect(page.locator(NOTICE)).to_contain_text("geht dieses Gespräch mit und wird bei consens.io gespeichert" if own else "geht dieses Gespräch mit zu MacBook Pro und Claude")
     snap(page, f"vor-dem-senden-{'computer' if own else 'consens'}")
+    page.locator("#agentComposerAction").click()
+    dialog = page.locator("#appConfirmDialog[open]")
+    expect(dialog).to_contain_text("Diese Dateien kommen mit")
+    expect(dialog).to_contain_text("eggs.txt")
+    expect(dialog.locator(".confirm-cancel")).to_be_hidden()
+    dialog.locator(".confirm-accept").click()
+    assert shown_id(page) == first
+    expect(page.locator("#questionInput")).to_have_value("Please recall")
     page.locator("#sendButton").click()
     settled(page)
     expect(answer(page)).to_contain_text("Told: How long do eggs take? / And with a file soft ones?")
@@ -235,13 +243,26 @@ def test_an_answer_of_consens_stays_one_right_after_the_move(page):
     expect(dialog.locator("#shareUrlInput")).to_have_value(re.compile("/s/"))
 
 
+def accept_missing_files(page):
+    dialog = page.locator("#appConfirmDialog[open]")
+    expect(dialog).to_contain_text("Die Dateiliste ist nicht verfügbar")
+    dialog.locator(".confirm-accept").click()
+
+
 def test_a_chat_of_a_computer_that_is_away_goes_on_at_consens(page, world):
-    begin(page, True, "Name the cat")
+    first = begin(page, True, "Name the cat")
     off(world[1])
     try:
         page.wait_for_function("() => App.connect.devices()[0].online === false", timeout=30000)
         pick(page, False)
         ask(page, "Please recall")
+        page.locator("#appConfirmDialog[open] .confirm-cancel").click()
+        assert shown_id(page) == first
+        expect(page.locator("#questionInput")).to_have_value("Please recall")
+        expect(page.locator(SEAM)).to_have_count(0)
+        page.wait_for_timeout(SAME_GESTURE)
+        page.locator("#sendButton").click()
+        accept_missing_files(page)
         settled(page)
         expect(answer(page)).to_contain_text("Told: Name the cat")
         assert not shown_id(page).startswith("pc_")

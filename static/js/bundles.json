@@ -173,6 +173,10 @@
           "note": "App.toast (the one notice line; App.undoNotice forwards here), App.composerNotice (input mistakes at the composer)."
         },
         {
+          "file": "static/js/chat-handoff-gate.js",
+          "note": "App.handoffGate: the composer notice and draft guard before the handoff script loads. Reads App.runRegistry, calls the chat modules only on use."
+        },
+        {
           "file": "static/js/confirm-dialog.js",
           "note": "App.confirm: the app's own question before something final, instead of window.confirm. Uses App.modalDialog."
         },
@@ -1387,7 +1391,7 @@
       "name": "connect-git",
       "note": "How the project of a chat on the user's computer stands in Git, and the files its answers name. connect-panel.js loads it quietly for a chat on a computer that can say it, and agent-review.js by a click on an objection.",
       "provides": {
-        "connectGit": { "waits": ["give"], "until": { "rows": null, "follow": null, "of": null } },
+        "connectGit": { "waits": ["give"], "until": { "rows": null, "follow": null, "of": null, "snapshot": null } },
         "namedFiles": { "until": { "rows": null } }
       },
       "files": [
@@ -1578,6 +1582,7 @@
       "provides": {
         "chatHandoff": {
           "waits": [
+            "prepare",
             "carry"
           ]
         }
