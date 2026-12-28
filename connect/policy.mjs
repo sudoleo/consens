@@ -92,6 +92,8 @@ const PICTURE_TOOLS = ["create_image"];
 const CLOUD_TOOLS = ["use_cloud_computer"];
 /** And with the person's memory at consens (memory.mjs). */
 const MEMORY_TOOLS = ["update_memory"];
+/** And for what consens.io itself can do (handbook.mjs). */
+const HANDBOOK_TOOLS = ["read_handbook"];
 /** And for tasks at set times (planned_tool.mjs). */
 const SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
 /** And with the person's other chats (chats_tool.mjs). */
@@ -101,7 +103,7 @@ const ACCESS_TOOLS = ["ask_for_access"];
 /** And for pictures it shows while it works (show_tool.mjs). */
 const SHOW_TOOLS = ["show_pictures"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

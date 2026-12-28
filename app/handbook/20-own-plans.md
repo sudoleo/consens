@@ -1,0 +1,92 @@
+# Own Claude or ChatGPT plan: setting it up
+Use a plan one already pays for in consens: connecting a computer, access to files, several computers and devices, disconnecting.
+
+## Use an own Claude or ChatGPT plan {#own-plan}
+words: Connect, subscription, Claude Pro, Claude Max, ChatGPT Plus, eigenes Abo, Abo nutzen, eigener Plan, bring my plan, Claude Code, Codex, link account, OpenAI, Anthropic, connected plan, mein ChatGPT Abo benutzen, use my existing subscription, zahle schon für Claude, already paying for ChatGPT, habe schon ein Abo, eigenes Claude verbinden, ohne extra zu zahlen, Claude Abo hier nutzen, connect my Claude, Claude verbinden, ChatGPT verbinden
+needs: own_plans
+Messages then run on the person's own computer with their plan and use its limits, nothing of the consens allowance. It costs nothing at consens. One sets it up once on a Mac, a Windows PC or Linux, and can then write from the phone too, as long as that computer is on, awake and online.
+
+It works in folders and projects on the computer, runs commands, opens a browser, and has answers checked by other AIs if wanted. The chats stay on the computer.
+
+A free Claude account or an API key is not enough for Claude. The guide with pictures is at /help/connect.
+
+## Connect a computer {#connect-computer}
+words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
+needs: own_plans
+On the computer itself, open consens in the browser: [[Settings]] → [[Connections]] → [[Connect Claude or ChatGPT]] (with only one of the plans its name stands there).
+- Mac and Windows: the window offers the small app (on Windows from the Microsoft Store): open it, confirm the account and choose which files the AI may work with. [[Rather in the terminal]] beside the button gives a line instead.
+- Linux, or where there is no app: a line for the terminal, on Windows for PowerShell. Copy, paste, press Enter, answer three questions (account, this browser, files). It is valid for {{ pairing_minutes }} minutes and works once; [[Get a new line]] makes another. It is not meant for root or sudo.
+
+If a number is shown, it must be the same on both sides. Then sign in to the plan. On a phone, the window sends or copies the link for the computer.
+
+## Sign in to Claude or ChatGPT {#plan-sign-in}
+words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto
+needs: own_plans
+- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. The first time about 150 MB more are downloaded there.
+- Claude: Claude Code must be on the computer. [[Set up]] → [[Install]] gets it from Anthropic, or install it oneself; then sign in inside Claude Code. consens notices by itself.
+
+consens never sees the password. Another ChatGPT account: [[Settings]] → [[Connections]] → the computer → tap the row ChatGPT → [[Use another account]]. Another Claude account: sign in to it in Claude Code on that computer.
+
+## What the AI may do on the computer {#plan-access}
+words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
+needs: own_plans
+There are three levels, chosen on the computer itself:
+- [[No folder]] (at the computer: “[[New folder]]”): every chat has a new folder of its own and works only there.
+- [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
+- [[Whole computer]]: it may do everything the person may do there, without asking first.
+
+To change what is allowed: on the computer, click the consens icon in the menu bar or taskbar → Access. Connected in the terminal: run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
+
+## Choose the folder of a chat {#plan-folder}
+words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln
+needs: own_plans
+The folder button beside the (+) of a new chat, at the top of a running one. It lists what is allowed on that computer: [[No folder]], the allowed folders, [[Whole computer]]. Another folder starts a new chat. A new chat begins with the last choice made in this browser; in a consens project, with the folder of its last chat; before any choice, with [[Whole computer]] if that was allowed there. If the folder is missing: on the computer's own browser → [[Choose a folder]] or [[Choose another folder]], then allow it in the window there; in the terminal `consens-connect folder <path>`. On a phone one can only pick from the list.
+
+If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
+
+## Allow a phone or another browser {#allow-device}
+words: device, code, new device, Gerät erlauben, Handy freigeben, Freigabe, this device isn't allowed, nicht erlaubt, compare code, confirm, neues Handy, Browser freischalten, vom Handy aus weitermachen, freigeben, muss erst erlaubt werden, device not allowed, mein neues Handy, continue from my phone, Gerät freischalten, says I have to allow it, code on both screens, Gerät bestätigen
+needs: own_plans
+A phone or browser that was not there during the setup must be allowed once on the computer before it may work in folders or on the whole computer. [[Allow this device]] shows a code; on the computer a window (or the terminal command shown) asks for it. Allow it only if both codes are the same.
+
+The request waits a week, so one need not be at the computer right away. After two refusals within an hour one can ask again an hour later. [[Another question is still open on {computer}.]]: answer that one there first. Up to {{ devices }} devices (one more replaces the one not used for longest), {{ devices_waiting }} waiting. In a private window the permission lasts only until it is closed. Without it, a chat can go on in a new folder of its own.
+
+[[Settings]] → [[Connections]] → the computer → [[Allowed devices]] shows and removes them.
+
+## Several computers {#several-computers}
+words: second computer, zweiter Computer, mehrere Rechner, laptop and desktop, switch computer, wechseln, which computer, five computers, umbenennen, rename computer, Arbeit und zuhause, zu Hause und im Büro, auf dem anderen Rechner weitermachen, continue on my other machine, zweiten Laptop, switch machine, move chat to another computer, Firmenrechner
+needs: own_plans
+Up to {{ computers }} computers per account: [[Settings]] → [[Connections]] → [[Connect another computer]], on that computer. Each has its own sign-ins, folders and chats; a chat stays on the computer where it began. The choice of the model shows which computer answers. Computers can be given a name in their menu.
+
+To go on elsewhere, choose a model of the other computer (or of consens) in the chat: on sending, the conversation goes along into a new chat there, with attached and made files up to {{ plan_file_mb }} MB each (only a few, and not every type); the project folder does not. If something stays behind, consens shows it before sending.
+
+## What consens sees of these chats {#plan-privacy}
+words: privacy, stored, Datenschutz, gespeichert, wo liegen die Chats, who can read, server, sieht consens meine Dateien, password, sicher, data, könnt ihr mitlesen, seht ihr meinen Code, do you see my code, liest consens mit, mitlesen auf meinem Rechner, sieht ihr meine Dateien, is my code uploaded, landet mein Code bei euch, what leaves my computer
+needs: own_plans
+The chats and files are stored on the computer. Messages, answers and the file changes one looks at pass through the consens server without being stored there; consens keeps the name and system of the computer, the version of the program, when it was last reachable, whether the plans are signed in and how much of them is used. The sign-ins stay on the computer. When consens or another plan checks an answer, or something is shared, that part goes there.
+
+Everything binding is in the privacy notice (/privacy).
+
+## The consens app on the computer {#desktop-app}
+words: menu bar, taskbar, tray, Menüleiste, Symbol, icon, pause, start at login, Autostart, beenden, quit, new version, update, background, slow, memory use, open consens, kleines Programm oben in der Leiste, Icon in der Menüleiste, Programm im Hintergrund, startet von selbst, runs in the background, wie beende ich das Programm, quit the app, anhalten
+needs: own_plans
+The small app sits in the menu bar (Mac) or taskbar (Windows) and shows whether it is connected and what is running. Its menu: open the folder or consens, pause and resume, disconnect, access, continue in the browser, get the new version, start at login, quit. While paused or quit, no answers run on this computer.
+
+In the background it needs little memory. A computer connected in the terminal has no icon; there the program starts by itself after signing in to the computer.
+
+## Commands for the terminal {#connect-commands}
+words: command line, CLI, consens-connect, terminal commands, Befehle, status, doctor, logout, headless, server ohne Bildschirm, Diagnose, im Terminal prüfen, command to check, Kommandozeile, Befehlsliste, server without display, ssh
+needs: own_plans
+Only on a computer that was connected in the terminal; with the app, use its menu. Mac and Linux: `~/.consens/bin/consens-connect <command>`, Windows: `& "$HOME\.consens\bin\consens-connect.cmd" <command>`.
+- `status`: connection and plans · `doctor`: finds problems
+- `login`, `logout`: sign in to or out of ChatGPT
+- `access`, `folder`: what the AI may work with · `devices`: allowed devices · `tools`: own skills and tools
+- `asks`: answer open questions and devices · `commands on|off`: allow or turn off commands on this computer
+- `pair`: connect with a new code · `uninstall`: remove everything
+
+## Disconnect a computer or remove the program {#disconnect}
+words: uninstall, deinstallieren, trennen, entfernen, löschen, remove app, delete, loswerden, unlink, Computer entfernen, abmelden, Programm loswerden, wieder runter vom Rechner, get it off my computer, vom Mac entfernen, Computer abkoppeln, Verbindung kappen, uninstall it, alten Laptop entfernen, Laptop verkauft
+needs: own_plans
+Disconnect: [[Settings]] → [[Connections]] → menu of the computer → [[Disconnect]]. Its chats disappear from the list and stay on that computer; connecting it again with the same account brings them back. A running answer stops.
+
+Remove completely: disconnect (sign out of ChatGPT before), quit the app, then move consens to the Trash (Mac) or uninstall it under Settings → Apps (Windows). Connected in the terminal: `~/.consens/bin/consens-connect uninstall`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" uninstall`; it asks whether the chats should go too. The chats are in the folder “.consens” and files in “consens”, both in the user folder. There is no other copy, so delete them only when no longer needed. Claude Code is removed separately.
