@@ -20,6 +20,9 @@ import json
 import re
 import zlib
 
+from firebase_admin import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
+
 from app.services import chat_text_packs, chat_text_search as texts
 
 QUERY_CHARS = 200
@@ -31,6 +34,8 @@ _SAVED_FIELDS = ["title", "query", "timestamp", "chat_id"]
 TURN_FIELDS = ("status", "question", "assistant_response", "consensus", "consensus_model", "execution_mode",
                "agent_settings", "agent_review", "created_at")
 FINISHED = {"completed", "succeeded"}
+# Read beyond the last messages, for those of them that were asked again.
+SPARE = 3
 
 
 class NoChat(ValueError):
@@ -193,7 +198,9 @@ def read(store, uid, key, *, message=None, last=5) -> tuple[dict, list[dict]]:
     chat = look(store, uid, key)
     if key.startswith(texts.SAVED):
         return chat, [saved_message(store, uid, key)] if message in (None, 1) else []
-    page = store._list_turn_snapshots(uid, key, fields=TURN_FIELDS, cursor="", checked=True, **(
-        {"limit": last, "newest": True} if message is None else {"limit": 1, "after": message - 1}))
-    turns = [snapshot.to_dict() or {} for snapshot in page["snapshots"]]
-    return chat, [turn for turn in turns if message is None or turn.get("position") == message]
+    kept = store._chat_ref(uid, key).collection("turns")
+    query = (kept.order_by("position", direction=firestore.Query.DESCENDING) if message is None
+             else kept.where(filter=FieldFilter("position", "==", message)))
+    found = [snapshot.to_dict() or {} for snapshot in query.select([*TURN_FIELDS, "position", "replaced_by"]).limit(last + SPARE).stream()]
+    # A failed message that was asked again is no part of the chat any more (chat_store.create_turn).
+    return chat, [turn for turn in found if not turn.get("replaced_by")][:last][::-1]

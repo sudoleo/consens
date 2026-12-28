@@ -365,7 +365,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -396,7 +396,7 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
   `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite)
   Immer die erste Nachricht: Kommt etwas davor, beendet das Programm die Leitung (`protocol`)
@@ -469,7 +469,7 @@ unbekannter.
   der Proxys. Beim Rechner kommt er als `query.name` an, weiter prozentkodiert.
 - **`POST /agent`**: Der Server liest aus dem Körper nur `model_id` und, wenn mit @ ein
   consens-Modell genannt ist, `client_request_id` und `consens_models`, bei `consens_images`,
-  `consens_memory` und `consens_cloud` dazu die Stufe (`project.access`) und ob mehrere Modelle antworten. Kein
+  `consens_memory`, `consens_chats` und `consens_cloud` dazu die Stufe (`project.access`) und ob mehrere Modelle antworten. Kein
   Abo-Modell: 422 `model_unavailable`; Anbieter geschlossen: 403 `disabled`; ein
   genanntes Modell, das dieses Konto nicht nutzen kann: 422 `helper_unavailable`.
 - **`POST …/hold`**: Der Server liest nur `consens_cloud` und `action`, für das Ja zum
@@ -916,21 +916,52 @@ Tests: `tests/connect/helper_review.test.mjs`.
 
 ### Chats schreiben sich
 
-Die KI eines Chats findet alle anderen Chats des Nutzers auf diesem Computer, liest dort nach und schreibt ihnen
+Die KI eines Chats findet alle anderen Chats des Nutzers auf diesem Computer und [die bei consens](#chats-die-bei-consens-liegen),
+liest dort nach und schreibt denen auf dem Computer
 (`connect/chats_tool.mjs`, `connect/letters.mjs`): in jedem Projekt und ohne eins, mit jedem Modell, auch die weggelegten.
 Wer von „gestern“ spricht, weiß nicht, in welchem Ordner das war. Suchen und lesen kann jeder Chat, denn wer das Konto
 hat, öffnet sie auf der Seite genauso. Schreiben können und bekommen nur Chats mit einem Ordner oder dem ganzen Computer
 (Stufe `folder` oder `all`), keine temporären. Nebenfragen, Helfer und Prüfer haben nichts davon, und ihre Chats stehen
-in keiner Liste, ebenso wenig temporäre. `chatTools(chat, place)` sagt, wer was hat. Chats, die bei consens liegen, sind nicht dabei.
+in keiner Liste, ebenso wenig temporäre. `chatTools(chat, place)` sagt, wer was hat. Chats auf anderen Computern des Nutzers sind nicht dabei.
 Ob ein Chat die Werkzeuge hat, steht im Schlüssel, unter dem sein Programm bereitliegt (`runs.mjs opened`): Eines, das schon beim
 Tippen startete, passt sonst nicht zur Nachricht. Ein Chat, der noch keine Nachricht hat, ist für andere nicht da.
 
 | Werkzeug | |
 |---|---|
 | `list_chats` `{words?, skip?}` | Titel, Kennung, ob dort gearbeitet wird, letzte Nachricht, geänderte Dateien, nur von diesem Projekt (derselbe Ordner in `project.id`, auch in eigener Kopie). 20 je Aufruf, laufende zuerst; wie viele weggelegt sind, steht darunter |
-| `search_chats` `{words?, skip?}` | alle Chats, zuletzt benutzte zuerst, 20 je Aufruf: Titel und Volltext (`search.mjs`, dieselbe Suche wie auf der Seite). Ohne Wörter die letzten. Hat keine Nachricht alle Wörter, kommen Chats mit den meisten davon. Nach 10 s sagt es, dass noch nicht alles durchsucht ist |
+| `search_chats` `{words?, since?, until?, skip?}` | alle Chats, hier und bei consens in einer Liste, zuletzt benutzte zuerst, 20 je Aufruf: Titel und Volltext (`search.mjs`, dieselbe Suche wie auf der Seite). Bei jedem steht, von wann er ist, und bei denen von consens, dass sie dort liegen. `since`/`until` (Tage) grenzen die Zeit ein. Ohne Wörter alle nach Zeit. Hat keine Nachricht alle Wörter, kommen Chats mit den meisten davon. Nach 10 s sagt es, dass noch nicht alles durchsucht ist |
 | `read_chat` `{chat_id, message?, from?, steps?}` | die letzten fünf Nachrichten mit Antworten oder eine ganz, höchstens 40.000 Zeichen je Aufruf. Ein Bild daraus (`picture:…`) zeigt die Antwort hier noch einmal; `shown.mjs elsewhere` macht daraus eine Datei dieses Chats |
 | `message_chat` `{chat_id, message}` | bis 8.000 Zeichen. Das Ergebnis sagt, welchen Weg die Nachricht geht |
+
+#### Chats, die bei consens liegen
+
+Wer nach einer Prognose vom letzten Jahr fragt, weiß nicht, wo der Chat lief. `search_chats` und `read_chat` fragen deshalb auch
+consens (`connect/consens_chats.mjs` → `POST /connect/chats`, `services/connect_chats.py`). Dort sucht `account_chats.py` über das ganze
+Konto, dieselbe Quelle wie für den eigenen Agenten: jedes Alter, Volltext und Zeitraum, auch Vergleiche und Einträge aus der Zeit vor
+gespeicherten Chats (Kennung `saved_…`). Was das an Lesevorgängen kostet, steht in
+[`codebase-map.md`](codebase-map.md#suche-im-text-der-chats).
+
+- **Nur lesen.** Es gibt keinen Weg, dort etwas zu ändern. `message_chat` lehnt eine solche Kennung ab.
+- **Fähigkeit.** `hello.consens_chats` und `welcome.consens_chats`; `GET /agent/connect` nennt sie je Rechner. Fehlt eine Seite, sucht das
+  Werkzeug wie bisher nur hier und sagt, dass die Chats bei consens nicht dabei sind.
+- **Erlaubnis** wie beim [Gedächtnis](#gedächtnis) (`connect_allowance.py`): Die Seite schreibt `consens_chats: true` in `POST /agent`,
+  außer in temporären Chats und Zwischenfragen; der Server merkt sich Konto, Rechner und `client_request_id`, außer wenn mehrere Modelle
+  antworten. Sie endet mit der Antwort (`helper_over`), spätestens nach sechs Stunden, und reicht für 100 Aufrufe. Der Token allein
+  öffnet also nichts. Antworten, die ohne Nachricht aus dem Browser beginnen (Zeitplan, Weitergehen nach einem Limit, ein anderer Chat),
+  haben keine. Das Programm fragt von sich aus nie für temporäre Chats, Helfer und Zwischenfragen.
+- **Jede Stufe.** Anders als das Gedächtnis gilt es auch in Chats mit Ordner oder ganzem Computer: Der Text kommt nur, wenn die KI ihn
+  holt, und steht wie eine Webseite als Inhalt da, nie in den Anweisungen.
+- **Was draußen bleibt.** Chats anderer Konten (das Konto kommt nur aus dem Token), temporäre, gelöschte und die mit Google-Daten; das
+  wird bei jedem genannten und gelesenen Chat an seinem Dokument geprüft, nicht nur beim Schreiben des Suchtextes.
+- **Anfrage** `{run, words?, since?, until?, most?}` → `{status: "found", chats, total, complete}`; `{run, chat_id, message?}` →
+  `{status: "read", chat, messages}` (eine Nachricht ganz, sonst die letzten fünf); sonst `{status: "refused", code}` mit
+  `not_allowed | not_found | google_data | invalid_day | limit | unavailable`. `complete: false`: Ältere Chats werden gerade erst
+  durchsuchbar gemacht, derselbe Aufruf findet gleich mehr.
+- **Logs** nennen Rechner und Code, nie Gesuchtes, Titel oder Inhalt.
+
+Tests: `tests/test_connect_chats.py`, `tests/connect/consens_chats.test.mjs`, durchgehend `tests/e2e/test_connect_history_real.py`.
+
+#### Was in den Chats steht
 
 **Ob ein Prüfer dabei war, steht bei jeder Antwort** (`connect/reviewed.mjs`), auch wenn keiner sie las: wer, wie viele Anmerkungen
 offen sind (dieselbe Zahl wie auf der Seite, `counted.mjs`) und wie viele Sätze danach verbessert wurden. `read_chat` bringt dazu, was der Prüfer sagte, außer der Nutzer
@@ -6195,7 +6226,8 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
 - Durchgereicht und nicht gespeichert: Chats samt Titeln, Nachrichten, Antworten und
   Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.
 - Der Computer bekommt von consens zu Beginn einer Nachricht die Sprache und, wenn
-  es eingeschaltet ist, das Gedächtnis.
+  es eingeschaltet ist, das Gedächtnis. Sucht die KI dort nach früheren Chats, bekommt er Titel, Nachrichten und
+  Antworten der gefundenen Chats bei consens, und von ihm der Anbieter des Abos.
 - Gegenprüfung durch das zweite Abo: Frage, Gesprächsverlauf, Antwort und ihre
   Quellen gehen vom Computer an den anderen Anbieter, auf Klick oder nach jeder Antwort,
   wenn der Nutzer das andere Abo als Prüfer gewählt hat. Prüft das antwortende Abo selbst,

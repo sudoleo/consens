@@ -329,3 +329,10 @@ def test_a_big_account_is_put_into_documents_firestore_takes(store):
     assert len(packs(store)) >= 2
     for data in packs(store).values():
         assert sum(chat_text_search._size(row) for row in data["turns"].values()) <= chat_text_packs.PACK_BYTES
+
+
+def test_a_message_that_was_asked_again_is_not_told_twice(store):
+    chat_id = chat(store, 1, *[(f"Question {n}", f"Answer {n}") for n in range(1, 8)])
+    store.db.documents[("users", UID, "chats", chat_id, "turns", f"{6:032x}")]["replaced_by"] = f"{7:032x}"
+    assert [turn["position"] for turn in account_chats.read(store, UID, chat_id, last=3)[1]] == [4, 5, 7]
+    assert account_chats.read(store, UID, chat_id, message=6)[1] == []
