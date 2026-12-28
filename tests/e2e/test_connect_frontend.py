@@ -1658,6 +1658,48 @@ CARDS = {
 }
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_retry_waiting_for_plans_cannot_send_a_different_saved_question(browser, phase4_server, view):
+    questions = ["Wie ist das Wetter?", "Erstelle den Wochenplan."]
+    computer = Computer(device(), chats=CHATS, turns={
+        row["id"]: [turn(index + 7, text, "", failure={"code": "provider_error"})]
+        for index, (row, text) in enumerate(zip(CHATS, questions))
+    })
+    for row, file_id in zip(CHATS, ["a" * 32, "b" * 32]):
+        saved = computer.turns[row["id"]][0]
+        saved["agent_settings"]["file_ids"] = [file_id]
+        saved["attachments"] = [{"id": file_id, "name": f"{file_id[0]}.txt", "size": 20, "mime": "text/plain"}]
+    context, page = open_app(browser, phase4_server, computer, view)
+    retry = page.locator('#agentPlanCard [data-action="retry"]')
+    try:
+        page.wait_for_function("() => (window.bookmarksData || []).length === 3")
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{CHATS[0]['id']}")
+        expect(retry).to_be_visible()
+        page.evaluate("""() => {
+          const connect = App.connect;
+          App.connect = { ...connect, fresh: () => false,
+            load: opts => opts?.force ? new Promise(resolve => {
+              window.releasePlans = () => {
+                App.connect = { ...connect, fresh: () => true };
+                resolve(true);
+              };
+            }) : connect.load(opts) };
+        }""")
+        retry.click()
+        page.wait_for_function("() => !!window.releasePlans", timeout=3000)
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{CHATS[1]['id']}")
+        expect(page.locator("#threadAskText")).to_have_text(questions[1])
+        expect(retry).to_be_visible()
+        page.evaluate("() => releasePlans()")
+        page.wait_for_timeout(600)
+        assert not page.evaluate("window.__asked?.length")
+        retry.click()
+        page.wait_for_function("() => window.__asked?.length", timeout=5000)
+        assert page.evaluate("window.__asked.map(item => [item.body.question, item.body.file_ids])") == [[questions[1], ["b" * 32]]]
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("code", CARDS)
 def test_a_message_that_stopped_says_why(browser, phase4_server, code):
     title, actions = CARDS[code]
