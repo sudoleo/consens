@@ -515,8 +515,7 @@ def test_folders_stand_before_the_computer_answers_and_go_with_it(browser, phase
         desk.devices = []
         page.evaluate("() => App.connect.load({ force: true })")
         expect(said).to_have_count(0)
-        page.locator("#sidebarProjects").click()
-        expect(page.locator(".bookmark-menu.is-project-picker [role='menuitemradio']")).to_have_count(0)
+        expect(page.locator("#sidebarProjects")).to_be_hidden()
     finally:
         context.close()
 

@@ -26,6 +26,7 @@ import { randomBytes } from "node:crypto";
 import { publicProject } from "./access.mjs";
 import { agree } from "./agreed.mjs";
 import { FAILURES } from "./frames.mjs";
+import { carries } from "./letters.mjs";
 import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { deriveTitle } from "./store.mjs";
@@ -36,6 +37,11 @@ export const MOST_WOKEN = 20;
 const TASK_CHARS = 30_000;
 /** Of an answer that comes back. `read_chat` returns all of it. */
 const RESULT_CHARS = 8000;
+/** So long a result waits for a check at consens: the page that sees the answer end begins it, and there may be none, or it is closed meanwhile. */
+const CHECK_BEGINS = 60_000;
+const CHECK_TAKES = 15 * 60_000;
+/** Letters a chat may still have to answer. */
+const OWED = 20;
 
 /** Why a task began nothing, for the AI. */
 const REFUSED = {
@@ -50,8 +56,9 @@ const REFUSED = {
 
 export class Coordination {
   /** `go(chat, body, right)` as in letters.mjs, `file(chat, of)` tells consens that a chat belongs beside another one there. */
-  constructor({ runs, access, providers, letters, go, tell, file = () => {}, log = () => {} }) {
-    Object.assign(this, { runs, store: runs.store, access, providers, letters, go, tell, file, log });
+  constructor({ runs, access, providers, letters, go, tell, file = () => {}, log = () => {}, begins = CHECK_BEGINS }) {
+    Object.assign(this, { runs, store: runs.store, access, providers, letters, go, tell, file, log, begins });
+    this.timers = new Map();
   }
 
   /** Every chat that this one began. */
@@ -97,20 +104,23 @@ export class Coordination {
     if (chosen.refusal) return { refused: `"${chosen.name}" cannot be used: ${REFUSED[chosen.refusal] || FAILURES[chosen.refusal] || "it is not available"}. Models right now: ${this.runs.helpers.models()}.` };
     const { chat: from, place, device, timezone = "" } = run;
     const { provider: reader } = planModel(this.store.get(from).check?.model_id);
+    // Several can be asked for at once, so each counts before anything is waited for.
+    this.count(from, 1);
+    const refuse = (refused) => { this.count(from, -1); return { refused }; };
     const agreed = await agree(this.providers, { plans: [...new Set([chosen.provider, reader].filter(Boolean))], path: place.path });
     const still = () => !run.stopping && !run.over && Boolean(this.store.known(from));
-    if (!still()) return { refused: "This answer is being stopped." };
-    if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return { refused: "Nobody can say right now who is signed in with that plan." };
+    if (!still()) return refuse("This answer is being stopped.");
+    if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return refuse("Nobody can say right now who is signed in with that plan.");
     const main = this.store.get(from);
-    const auto = this.runs.auto(from);
+    const auto = this.runs.freeIn(run);
     const right = { access: place.access, device, auto, connection: this.access.device };
     const { path: _path, ...project } = place;
     const chat = this.store.create({ title });
+    const letter = { id: randomBytes(6).toString("hex"), kind: "task", to: chat.id, from: { chat: from, title: main.title || "" }, text: task, at: Date.now(), right };
     this.store.save({
       ...chat, title_source: "generated", project, guide: main.guide, ...(auto ? { keyed: true, allowed: this.runs.withAuto(undefined, main.allowed.auto.device) } : {}),
-      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish }, owes: { to: from, right, timezone },
+      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish }, owes: { to: from, right, timezone, letters: [letter.id] },
     });
-    const letter = { id: randomBytes(6).toString("hex"), kind: "task", to: chat.id, from: { chat: from, title: main.title || "" }, text: task, at: Date.now(), right };
     let code;
     try {
       code = await this.go(chat.id, {
@@ -123,49 +133,78 @@ export class Coordination {
     if (code) {
       // Whatever ended before its first word would only stand in the list as an empty chat.
       if (!this.store.known(chat.id)?.turn_count) this.store.delete(chat.id);
-      return { refused: `${REFUSED[code] || FAILURES[code] || "It could not begin"}`.replace(/\.$/, "") };
+      return refuse(`${REFUSED[code] || FAILURES[code] || "It could not begin"}`.replace(/\.$/, ""));
     }
-    this.count(from);
     this.runs.tasks.listed(chat.id);
     this.place(chat.id);
     return { chat: chat.id, title, label: this.providers.label(chosen.provider, planModel(chosen.model_id).model), apart };
   }
 
-  count(id) {
+  count(id, by) {
     const chat = this.store.get(id);
-    if (chat) this.store.keep({ ...chat, spree: { woken: 0, ...chat.spree, started: (chat.spree?.started || 0) + 1 } });
+    if (chat) this.store.keep({ ...chat, spree: { woken: 0, ...chat.spree, started: Math.max(0, (chat.spree?.started || 0) + by) } });
   }
 
-  /** The chat that coordinates wrote there itself: the answer to that comes back as well. */
-  wrote(run, to) {
-    const chat = this.store.get(to);
-    if (!chat || !this.store.get(run.chat)?.coordinates) return;
-    const right = { access: run.place.access, device: run.device, auto: this.runs.auto(run.chat), connection: this.access.device };
-    this.store.keep({ ...chat, owes: { to: run.chat, right, timezone: run.timezone || "" } });
-    // It can have answered while the message was on its way.
-    this.settle(to);
+  /** The chat that coordinates writes to another one: the answer to that comes back as well (letters.mjs `send`). */
+  owe({ id, to, from, right, timezone }) {
+    const chat = this.store.get(to), before = chat.owes?.to === from.chat ? chat.owes.letters : [];
+    this.store.keep({ ...chat, owes: { to: from.chat, right, timezone, letters: [...before, id].slice(-OWED) } });
   }
 
-  /** The person's own message in a chat makes it theirs: from then on it keeps what they gave it. */
-  taken(chat) { return chat.started_by && !chat.started_by.taken ? { started_by: { ...chat.started_by, taken: true } } : {}; }
+  /**
+   * The person says something in a chat themselves. From then on it is theirs
+   * and keeps what they gave it; letting an answer go on says nothing new. What
+   * comes of it may wake the chat that coordinates again, also after they had stopped the project.
+   */
+  spoken(chat, resume) {
+    return {
+      ...(chat.started_by && !chat.started_by.taken && !resume ? { started_by: { ...chat.started_by, taken: true } } : {}),
+      ...(chat.owes?.quiet ? { owes: { ...chat.owes, quiet: undefined } } : {}),
+    };
+  }
 
   /** What began in a chat that may do less now may do less as well, unless the person took it over. */
   follow(id, change) { for (const chat of this.begunBy(id)) if (!chat.started_by.taken) change(chat.id); }
 
+  /** Which of the letters the last answer there is about. It counts for those of the answer it goes on with, and a letter its model never had is not answered. */
+  answered(chat, letters) {
+    const read = letters.filter((id) => !this.letters.kept.has(id));
+    for (let at = chat.turn_count; read.length && at > 0; at -= 1) {
+      const turn = this.store.shown(() => this.store.turn(chat.id, at));
+      const found = turn ? read.filter((id) => carries(turn, id)) : [];
+      if (found.length || !(turn?.resumed || turn?.repeats)) return found;
+    }
+    return [];
+  }
+
+  /** How long the check of an answer at consens may still be waited for, in milliseconds. */
+  checking({ status, agent_settings: settings, agent_review: review, completed_at: ended }) {
+    if (status !== "completed" || settings.check !== "consens" || (review && review.status !== "running")) return 0;
+    return Math.max(0, Date.parse(review?.created_at || ended) + (review ? CHECK_TAKES : this.begins) - Date.now()) || 0;
+  }
+
   /** An answer, or the check of one, is over. */
   ended({ chat, parent, side }) { if (!parent && !side) this.settle(chat); }
 
-  /** Sends what a chat owes once nothing more comes: no answer, no check of it and no order to go on after a limit. */
-  settle(id) {
+  /** Sends what a chat owes once nothing more comes: no answer, no check of it and no order to go on after a limit. `quiet`: nothing is to begin with it. */
+  settle(id, quiet = false) {
+    clearTimeout(this.timers.get(id));
+    this.timers.delete(id);
     const chat = this.store.known(id);
     if (!chat?.owes || this.runs.shut || this.runs.running.has(id) || this.runs.of(id).length || this.runs.open(id) === "goes_on") return;
-    const { to, told } = chat.owes;
+    const { to, told, letters } = chat.owes;
     if (this.letters.of(id).some(({ from, rests }) => from.chat === to && !rests)) return;
     const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
-    if (!turn || turn.status === "pending" || told === turn.id) return;
+    if (!turn || turn.status === "pending" || told === turn.id || !this.answered(chat, letters).length) return;
+    const wait = this.checking(turn);
+    if (wait) {
+      this.timers.set(id, setTimeout(() => this.settle(id, quiet), wait).unref());
+      return;
+    }
     const failed = turn.status === "failed";
     // What broke off can go on by the person's hand. Then its end is worth a word as well.
-    this.store.keep({ ...chat, owes: failed ? { ...chat.owes, told: turn.id } : undefined });
+    const open = failed ? letters : letters.filter((letter) => this.letters.kept.has(letter));
+    this.store.keep({ ...chat, owes: open.length ? { ...chat.owes, letters: open, ...(failed ? { told: turn.id } : {}) } : undefined });
     const known = this.store.known(to);
     if (!known || known.archived_at) return;
     const cancelled = turn.error_code === "cancelled";
@@ -175,8 +214,10 @@ export class Coordination {
       text: failed ? "" : chat.gist || gistOf(turn.assistant_response), report: [
         `${state}${chat.twin ? " It works in a copy of the project of its own: what it changed is not in the project until the person takes it over in that chat." : ""}`, this.tell(turn, chat.turn_count, RESULT_CHARS),
       ].join("\n\n"),
+      // Found after a restart, it is as old as the answer. When one ended that this program broke off, nobody knows.
+      at: Math.max(...[turn.error_code === "interrupted" ? turn.created_at : turn.completed_at || turn.failed_at, turn.agent_review?.completed_at].map((time) => Date.parse(time) || 0)),
       // After the person's own Stop nothing begins by itself.
-      rests: cancelled,
+      rests: cancelled || quiet || chat.owes.quiet === true,
     }).catch((error) => this.log("letters_failed", { chat: to, error: error.code || error.name }));
   }
 
@@ -192,12 +233,17 @@ export class Coordination {
 
   /**
    * The person stops a whole project: these chats and what they began. First
-   * those that coordinate, so that nothing new begins while the others end, and
-   * nothing that lies in between wakes anybody.
+   * those that coordinate, so that nothing new begins while the others end.
+   * What is on its way between them, or ends only after this, wakes nobody.
    */
   stop(ids) {
     const all = [...new Set(ids.flatMap((id) => [id, ...this.begunBy(id).map((chat) => chat.id)]))].filter((id) => this.store.known(id));
     all.sort((a, b) => Number(Boolean(this.store.known(b).coordinates)) - Number(Boolean(this.store.known(a).coordinates)));
+    for (const id of all) {
+      const chat = this.store.known(id);
+      if (chat.owes) this.store.keep({ ...chat, owes: { ...chat.owes, quiet: true } });
+      this.letters.halt(id);
+    }
     const stopped = all.filter((id) => {
       const waited = Boolean(this.runs.later?.of(id));
       this.runs.later?.withdraw(id);

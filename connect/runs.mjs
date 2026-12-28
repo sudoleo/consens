@@ -371,6 +371,8 @@ export class Runs {
       agent_reasoning_truncated: false,
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...(resume ? { resumed: true } : {}),
+      // The same question once more after a limit: its model never had it.
+      ...(later?.round && !resume ? { repeats: true } : {}),
       // The program may stop while copying, waiting in line or opening a provider.
       // Only dispatch admits the question and its files to later prompts.
       ...(several || provider !== "consens" ? { withheld: true } : {}),
@@ -390,12 +392,14 @@ export class Runs {
     }
     const { fresh: _fresh, lent: _lent, ...known } = chat;
     chat = {
-      ...known, ...(this.coordination?.counted(chat, { letters, goesOn: Boolean(later?.round || fixing) })), ...(parent || unprompted ? {} : this.coordination?.taken(chat)), ...(parent || unprompted || several || chat.side_of ? {} : { check: check ? later?.check : undefined }), ...(lent ? { lent } : {}), guide: keeps(chat, guide), archived_at: unprompted ? chat.archived_at ?? null : null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...known, ...(this.coordination?.counted(chat, { letters, goesOn: Boolean(later?.round || fixing) })), ...(parent || unprompted ? {} : this.coordination?.spoken(chat, resume)), ...(parent || unprompted || several || chat.side_of ? {} : { check: check ? later?.check : undefined }), ...(lent ? { lent } : {}), guide: keeps(chat, guide), archived_at: unprompted ? chat.archived_at ?? null : null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
       // An answer nobody has read yet stays that. One that goes on is no answer of its own.
       unseen: unprompted && !later?.round ? chat.unseen ?? null : null,
     };
     this.store.save(chat);
+    // The person's own message can take something away as well.
+    if (!parent && !unprompted) this.within(chatId);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
     signedIn ??= parent?.run.verified || parent?.run.signedIn || this.gate.providers.now();
@@ -885,8 +889,22 @@ export class Runs {
       if (on) run.holds.settle();
     }
     this.tasks.listed(chatId);
-    if (!on) this.coordination?.follow(chatId, (id) => { if (this.store.get(id).allowed?.auto) this.setAuto(id, false); });
+    if (!on) this.within(chatId);
   }
+
+  /** What this chat began (coordinate.mjs) never may do more than the person gave this one, neither now nor once an answer gives back what it had only borrowed less of. */
+  within(chatId) {
+    const given = (id) => { const chat = this.store.get(id); return { ...chat, ...chat.lent }; };
+    const main = given(chatId);
+    this.coordination?.follow(chatId, (id) => {
+      const { access } = publicProject(main), levels = [this.store.get(id), given(id)].map((chat) => publicProject(chat).access);
+      if (levels.some((level) => above(level, access))) this.lower(id, access);
+      else if (!main.allowed?.auto && (this.store.get(id).allowed?.auto || given(id).allowed?.auto)) this.setAuto(id, false);
+    });
+  }
+
+  /** Whether this answer has Full auto to hand on. A conditional order has none, whatever its chat has. */
+  freeIn(run) { return !run.fixedPermissions && this.auto(run.chat); }
 
   /** Taken away for good where it no longer holds, so that no page goes on showing it and it does not come back with the folder. */
   endAuto() {
@@ -980,7 +998,7 @@ export class Runs {
     for (const run of this.of(chatId)) if (run.place && above(run.place.access, access)) this.stop(chatId, run.request);
     const kept = this.ready.get(chatId);
     if (kept && above(kept.place.access, access)) this.closeWarm(chatId);
-    this.coordination?.follow(chatId, (id) => { if (above(publicProject(this.store.get(id)).access, access)) this.lower(id, access); });
+    this.within(chatId);
     this.after?.enforce();
   }
 

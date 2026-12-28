@@ -114,6 +114,7 @@ _full_told = TTLCache(maxsize=1, ttl=3600)
 NEWS_PER_MINUTE = 120
 # Of a program that says again what consens did not confirm.
 BESIDE_PER_MINUTE = 120
+BESIDE_AGAIN_SECONDS = 20
 _placing: set[asyncio.Future] = set()
 _CHAT = re.compile(r"[0-9a-f]{32}")
 # Where the user answers what an answer on their computer asks them.
@@ -853,7 +854,11 @@ def _beside(line: Line, message: dict) -> None:
 
 async def _place_beside(line: Line, chat: str, other: str) -> None:
     try:
-        await _in_background(chat_projects.place_beside, db_firestore, line.device.uid, chat, other)
+        place = (chat_projects.place_beside, db_firestore, line.device.uid, chat, other)
+        # Most projects are folders, of which nothing is kept here. Or the page is about to say where the other chat stands.
+        if not await _in_background(*place):
+            await asyncio.sleep(BESIDE_AGAIN_SECONDS)
+            await _in_background(*place)
         await line.send({"t": "beside", "chat": chat})
     except LineError:
         pass

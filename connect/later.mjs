@@ -210,7 +210,10 @@ export class Later {
         if (child.parent?.run === run && !child.sentAt) this.runs.stop(child.chat, child.request);
       }
     } else if (run && !run.sentAt) this.runs.stop(chat, run.request);
-    return this.drop(chat);
+    const there = this.drop(chat);
+    // Whoever waits for its result (coordinate.mjs) hears that none comes, but the person's own word wakes nobody.
+    this.runs.coordination?.settle(chat, true);
+    return there;
   }
 
   /** A handoff to the queue releases only the alarm. A withdrawal must reach the run too. */
@@ -349,6 +352,7 @@ export class Later {
     // After that: until the card says why, it is still to come.
     this.drop(chat);
     if (turn?.id === order.turn) this.runs.news.tell(chat, "failed");
+    this.runs.coordination?.settle(chat);
   }
 
   /** `why` stands in the turn and in the chat's news, or goes from both. */

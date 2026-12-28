@@ -6,6 +6,7 @@
 //   list(host, groups)  groups: [[key, heading, action?]], in their order.
 //                       action: { label, for(tasks), run(tasks) }: a button
 //                       beside the heading, for those of its tasks `for` names
+//                       `name`: every row is called that, not by its title
 //     .draw(found)      found: {key: [task]}, tasks as in connect-tasks.js and
 //                       besides "seen" (ended today, looked at) and "rest"
 //                       (nothing has gone on there for longer)
@@ -21,7 +22,7 @@
   // In line for want of memory, or to spare the computer: the user can let it begin all the same.
   const waits = task => task?.state === "queued" && ["memory", "easy"].includes(task.short);
 
-  function list(host, groups) {
+  function list(host, groups, { name: called = "" } = {}) {
     const rows = new Map();
     const sections = new Map();
 
@@ -70,7 +71,7 @@
       say(made.go, later?.label || App.t(waits(task) ? "Start anyway" : "Continue"));
       made.row.classList.toggle("has-time", Boolean(later));
       made.words.classList.toggle("is-uncertain", task.code === "session_uncertain");
-      say(made.name, task.title || App.t("New chat"));
+      say(made.name, called ? App.t(called) : task.title || App.t("New chat"));
       say(made.words, ["seen", "rest"].includes(task.state) ? task.gist : App.connectTasks.line(task));
       say(made.time, task.state === "running" ? App.connectTasks.age(task) : task.state === "rest" ? App.inbox?.when(task.ended) || "" : task.ended && !task.later ? App.format.time(task.ended) : "");
       if (made.plan !== task.plan) {
@@ -97,7 +98,8 @@
       heading.textContent = label;
       section.setAttribute("aria-labelledby", heading.id);
       const list = element("ul", "tasks-list");
-      const head = element("div", "tasks-section-head");
+      // Where every row is called what the heading says, it is for screen readers alone.
+      const head = element("div", called ? "visually-hidden" : "tasks-section-head");
       head.append(heading);
       section.append(head, list);
       const made = { section, list, all: null, found: [] };

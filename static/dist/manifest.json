@@ -1,5 +1,5 @@
 {
-  "sources": "f8cd13588cd4",
+  "sources": "eacb9c0cd082",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -902,8 +902,8 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.73737c8b357a.js",
-      "style": "/static/dist/later-tasks.751f75ae1baa.css"
+      "src": "/static/dist/later-tasks.76bbcd1e6c0e.js",
+      "style": "/static/dist/later-tasks.7c750dedc4d0.css"
     },
     {
       "name": "github",
@@ -1064,7 +1064,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "bc51c4e9a8a7",
+      "hash": "fc3b7c4fa8f5",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1309,10 +1309,10 @@
     "later-share.9c9c54fc317a.js",
     "later-side-chat.2dbe02653afa.js",
     "later-side-chat.21895cfeb897.js",
+    "later-tasks.751f75ae1baa.css",
     "later-tasks.6c27e9e1b067.css",
-    "later-tasks.2e92c9d989f4.css",
-    "later-tasks.c862a9e83769.js",
-    "later-tasks.172317965ae3.js",
+    "later-tasks.0e1659692dac.js",
+    "later-tasks.73737c8b357a.js",
     "later-usage.00d3889841de.css",
     "later-usage.9321774eeb45.css",
     "later-usage.60e834e189ef.js",

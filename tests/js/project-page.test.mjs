@@ -88,7 +88,7 @@ describe("the page of a project", () => {
 
   it("keeps the project chat above the others and leads to it", async () => {
     const { document, calls } = boot({ chats: [row(1, 1, { coordinates: true }), row(2, 1)], tasks: [task(1, "running"), task(2, "running")] });
-    expect(shown(document)).toEqual({ lead: ["Chat 1"], running: ["Chat 2"] });
+    expect(shown(document)).toEqual({ lead: ["Project chat"], running: ["Chat 2"] });
     expect(document.getElementById("projectPageHint").hidden).toBe(true);
     document.getElementById("projectPageAsk").click();
     await vi.waitFor(() => expect(document.activeElement.id).toBe("questionInput"));
@@ -125,6 +125,24 @@ describe("the page of a project", () => {
     window.App.connect.status = () => "loading";
     draw();
     expect(document.getElementById("projectPageEmpty").hidden).toBe(true);
+    expect(document.getElementById("projectPageInner").hidden).toBe(true);
+  });
+
+  it("does not call a project gone whose computer is away", () => {
+    const { document } = boot({ project: `${MAC}/${"0".repeat(12)}`, device: { online: false } });
+    expect(document.getElementById("projectPageEmpty").textContent).toBe("This project appears once Mac is reachable.");
+  });
+
+  it("keeps no row of an account that signed out", () => {
+    const { window, document, draw } = boot({ chats: [row(1, 1, { coordinates: true }), row(2, 1)], tasks: [task(2, "running")] });
+    expect(document.querySelectorAll("#projectPage .tasks-row")).toHaveLength(2);
+    window.__consensioAuthState = { known: true, uid: "" };
+    window.bookmarksData = [];
+    document.querySelectorAll("#bookmarksContainer .bookmark").forEach((node) => node.remove());
+    window.App.chatProjects.reset();
+    window.App.chatList.sync();
+    draw();
+    expect(document.querySelectorAll("#projectPage .tasks-row")).toHaveLength(0);
     expect(document.getElementById("projectPageInner").hidden).toBe(true);
   });
 });

@@ -349,7 +349,6 @@ export class ChatTools {
       notice = WAYS.folder;
       if (way === "next") notice += " Your message is kept for a separate answer after that.";
     }
-    this.runs.coordination?.wrote(run, chat.id);
     if (!run.over) run.writer.told({ id: chat.id, title: chat.title }, text);
     return { parts: [`Sent to ${titled(chat.title)}. ${notice}`] };
   }

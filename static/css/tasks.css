@@ -146,6 +146,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .project-ways { display: flex; gap: 6px; }
 .project-head > .tasks-left { grid-column: 2 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-head > .tasks-left:empty { display: none; }
+#projectPageLead .tasks-section { margin-top: 20px; }
 /* Looks like the field it leads to, and is as tall as a line of it. */
 .project-ask {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box;
@@ -160,8 +161,8 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .project-ask.is-under { margin-top: 6px; }
 .project-hint { margin: 10px 20px 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; }
 /* What nothing has gone on in for longer wears no dot: it says nothing new. */
-.tasks-row[data-state="rest"] .tasks-sign { visibility: hidden; }
-.tasks-row[data-state="rest"] .tasks-name { color: var(--ink-2); font-weight: var(--font-weight-regular); }
+#projectPageBody .tasks-row[data-state="rest"] .tasks-sign { visibility: hidden; }
+#projectPageBody .tasks-row[data-state="rest"] .tasks-name { color: var(--ink-2); font-weight: var(--font-weight-regular); }
 @media (hover: hover) and (pointer: fine) { .project-ask:hover { background: var(--hover); color: var(--ink-2); } }
 @media (max-width: 640px) {
   .project-head h1 { font-size: 1.75rem; }

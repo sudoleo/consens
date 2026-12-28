@@ -272,10 +272,10 @@ def test_a_chat_that_another_one_began_stands_in_the_same_project():
     move, tax = _create(database, "Move"), _create(database, "Tax")
     beside = lambda chat, other: chat_projects.place_beside(database, "uid-1", chat, other)  # noqa: E731
     # Most projects are folders on the computer: of those nothing is kept here.
-    beside(TRIP, LEASE)
+    assert beside(TRIP, LEASE) is False
     assert _filed(database) == {}
     _file(database, [LEASE], move["id"])
-    beside(TRIP, LEASE)
+    assert beside(TRIP, LEASE) is True
     assert _filed(database) == {LEASE: move["id"], TRIP: move["id"]}
     # The user has put it elsewhere since.
     _file(database, [TRIP], tax["id"])

@@ -129,6 +129,7 @@
   "The project chat gives each task a chat of its own and tells you what came of it.": "Der Projektchat gibt jeder Aufgabe einen eigenen Chat und sagt dir, was dabei herauskam.",
   "No chats in this project yet.": "In diesem Projekt gibt es noch keine Chats.",
   "This project isn’t here anymore.": "Dieses Projekt gibt es hier nicht mehr.",
+  "This project appears once {computer} is reachable.": "Dieses Projekt erscheint, sobald {computer} erreichbar ist.",
   "Stop all": "Alle anhalten",
   "Starting a chat…": "Startet einen Chat…",
   "Started a chat": "Hat einen Chat gestartet",

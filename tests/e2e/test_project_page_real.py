@@ -23,14 +23,15 @@ NEWS = "Repariere die Anmeldung zum Newsletter."
 PHOTOS = "Verkleinere die Produktfotos auf der Startseite."
 STARTED = "Ich habe drei Chats gestartet. Die Versandkosten entstehen in einer eigenen Kopie, damit sich die Änderungen nicht in die Quere kommen. Ich melde mich, sobald etwas fertig ist."
 SUMMARY = "Die Versandkosten stehen jetzt im Warenkorb, ab 50 € ist der Versand frei. Die Änderung liegt in einer eigenen Kopie und wartet darauf, dass du sie übernimmst."
+DONE = "Damit sind alle vier Aufgaben fertig. Die Versandkosten liegen noch in einer eigenen Kopie: Übernimm sie dort, wenn sie dir so gefallen."
 
 
 @pytest.fixture()
 def served(tmp_path):
     empty_account()
-    script, shop = tmp_path / "script", tmp_path / "roesterei-shop"
+    script, shop = tmp_path / "script", tmp_path / "Projekte" / "roesterei-shop"
     script.mkdir()
-    shop.mkdir()
+    shop.mkdir(parents=True)
     (shop / "warenkorb.html").write_text("<h1>Warenkorb</h1>\n", encoding="utf-8")
     (script / "script.json").write_text(json.dumps({"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
         {"ask": LOOKED, "answer": "Der Shop besteht aus dem Warenkorb und den Produktseiten."},
@@ -43,7 +44,11 @@ def served(tmp_path):
         {"ask": NEWS, "answer": "Die Anmeldung zum Newsletter geht wieder.", "steps": [{"command": "npm test -- newsletter", "prints": "12 von 40 Tests…\n", "output": "✓ 40 Tests\n"}]},
         {"ask": PRIVACY, "answer": "Die Datenschutzseite ist auf dem neuesten Stand.", "asks": {"question": "Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "options": ["Ja, stehen lassen", "Nein, entfernen"]}},
         {"ask": PHOTOS, "answer": "Die Fotos auf der Startseite sind jetzt 70 % kleiner."},
-        {"ask": "Its answer is complete", "answer": SUMMARY},
+        # What the project chat says to each result that comes back to it.
+        {"ask": "Ab 50 € ist der Versand frei.", "answer": SUMMARY},
+        {"ask": "Die Datenschutzseite ist auf dem neuesten Stand.", "answer": "Auch die Datenschutzseite ist fertig: Google Analytics steht dort nicht mehr."},
+        {"ask": "Die Anmeldung zum Newsletter geht wieder.", "answer": "Die Anmeldung zum Newsletter geht wieder, alle 40 Tests laufen durch."},
+        {"ask": "sind jetzt 70 % kleiner.", "answer": DONE},
     ]}), encoding="utf-8")
     with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
         computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop))
@@ -115,7 +120,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     snap(page, f"projekt-5-fertig-{tag}")
 
     page.locator("#projectPageAsk").click()
-    expect(page.locator("#agentAnswerBody")).to_contain_text("Die Versandkosten stehen jetzt im Warenkorb")
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Damit sind alle vier Aufgaben fertig")
     expect(page.locator(".chat-letter-link:visible").first).to_contain_text("ist fertig")
     snap(page, f"projekt-6-projektchat-{tag}")
     assert page.failures == []

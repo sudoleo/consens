@@ -91,7 +91,7 @@
 
   // The project chat, and the way to it. Nothing is offered that no computer can do right now.
   function drawLead(main, name) {
-    lead ||= App.taskRows.list(node("projectPageLead"), [["lead", "Project chat"]]);
+    lead ||= App.taskRows.list(node("projectPageLead"), [["lead", "Project chat"]], { name: "Project chat" });
     lead.draw({ lead: main ? [main] : [] });
     const possible = Boolean(main || projects.canLead(id));
     node("projectPageAsk").hidden = !possible;
@@ -110,8 +110,8 @@
     const missing = !project && known();
     node("projectPageEmpty").hidden = !missing;
     node("projectPageInner").hidden = !project;
-    if (missing) say(node("projectPageEmpty"), App.t("This project isn’t here anymore."));
-    if (!project) return;
+    if (missing) say(node("projectPageEmpty"), away() ? App.t("This project appears once {computer} is reachable.", { computer: away().name }) : App.t("This project isn’t here anymore."));
+    if (!project) { leave(); return; }
     // An older chat of the project may stand in no page of the list yet.
     if (asked !== id) { asked = id; projects.look(id); }
     list ||= App.taskRows.list(node("projectPageBody"), GROUPS);
@@ -125,9 +125,21 @@
     node("projectPageNone").hidden = found.any;
   }
 
-  // Whether what is not there by now is gone: the account and its computers have answered.
+  // Its rows are somebody's words: they go with the project, and with the account that signs out.
+  function leave() {
+    asked = "";
+    found = { running: [], more: [] };
+    clearTimeout(waiting);
+    list?.draw(Object.fromEntries(GROUPS.map(([key]) => [key, []])));
+    lead?.draw({ lead: [] });
+  }
+
+  // The computer a folder lies on, while it cannot say anything of it.
+  const away = () => (id.includes("/") && App.connect?.devices?.().find(device => device.id === id.split("/")[0] && !device.online)) || null;
+
+  // Whether what is not there by now is gone or away: the account and its computers have answered.
   const known = () => window.__consensioAuthState?.known === true && (!window.__consensioAuthState.uid
-    || (projects.heard() && (!id.includes("/") || !App.connect?.allowed?.().length || (App.connect.status() === "ready" && App.connectTasks.connected()))));
+    || (projects.heard() && (!id.includes("/") || !App.connect?.allowed?.().length || (App.connect.status() === "ready" && (Boolean(away()) || App.connectTasks.connected())))));
 
   function schedule(change = {}) {
     if (change.steps) change.steps.forEach(one => stepped?.add(one));

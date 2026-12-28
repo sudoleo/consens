@@ -146,6 +146,13 @@ def projects(page):
 
 def look_into(page, name):
     projects(page).filter(has_text=name).click()
+    expect(page.locator("#projectPageTitle")).to_have_text(name)
+    # On a phone the page of the project takes the place of the list.
+    if page.evaluate("() => typeof bar !== 'undefined'"):
+        tap(page, "history")
+        state(page, "history")
+    elif page.viewport_size["width"] < 700:
+        page.locator("#toggleSidebarButton").click()
     head = page.locator("#bookmarksContainer > .chat-project")
     expect(head.locator(".chat-project-name")).to_have_text(name)
     page.wait_for_timeout(500)

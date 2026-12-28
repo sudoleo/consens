@@ -67,15 +67,13 @@ test("a task becomes a chat of its own in the project, and its result comes back
 test("it works beside the project folder: it reads there, holds nobody up and has only tools that change nothing in it", async (t) => {
   const one = await setup(t);
   const { app, main, project, drivers } = one;
-  const { options } = drivers.claude.log.at(-1).session || drivers.claude.sessions?.at(-1) || {};
+  const options = drivers.claude.log.at(-1);
   const chat = app.store.get(main);
   assert.notEqual(chat.folder, project);
   assert.ok(fs.existsSync(chat.folder));
-  if (options) {
-    assert.deepEqual([options.workspace, options.access], [chat.folder, "folder"]);
-    assert.ok(options.reads.includes(project));
-    assert.ok(options.instructions.includes(`The project lies in ${project}. You can read it there, not change it`));
-  }
+  assert.deepEqual([options.workspace, options.access], [chat.folder, "folder"]);
+  assert.ok(options.reads.includes(project));
+  assert.ok(options.instructions.includes(`The project lies in ${project}. You can read it there, not change it`));
   const names = app.runs.toolbox.tools({ chat: main, provider: "claude", place: { ...chat.project, path: project }, coordinates: true }).map(({ name }) => name);
   assert.ok(names.includes("start_chat"));
   for (const name of ["delegate", "start_project", "look_at_page", "ask_for_access"]) assert.ok(!names.includes(name), name);
@@ -226,7 +224,7 @@ test("nothing goes round for ever: so many chats and so many answers by itself, 
   app.store.save({ ...app.store.get(main), spree: { started: 1, woken: MOST_WOKEN } });
   const { id } = one.named("Again");
   const right = { access: "folder", device: app.access.state.devices[0].id, auto: false, connection: app.access.device };
-  app.store.save({ ...app.store.get(id), owes: { to: main, right, timezone: "" } });
+  app.store.save({ ...app.store.get(id), owes: { to: main, right, timezone: "", letters: (await one.last(id)).agent_settings.letters } });
   const before = (await one.turns(main)).length;
   app.coordination.settle(id);
   await until(() => [...app.letters.kept.values()][0]?.rests);
@@ -265,7 +263,8 @@ test("a restart loses no result and leaves no empty chat", async (t) => {
   const { id } = one.named("A");
   const { app, main } = one;
   const right = { access: "folder", device: app.access.state.devices[0].id, auto: false, connection: app.access.device };
-  app.store.save({ ...app.store.get(id), owes: { to: main, right, timezone: "" } });
+  const owes = { to: main, right, timezone: "", letters: (await one.last(id)).agent_settings.letters };
+  app.store.save({ ...app.store.get(id), owes });
   const empty = app.store.create({ title: "never begun" });
   app.store.save({ ...empty, started_by: { chat: main } });
   const before = one.reports().length;
@@ -273,6 +272,188 @@ test("a restart loses no result and leaves no empty chat", async (t) => {
   await until(() => one.reports().length > before);
   assert.equal(app.store.get(empty.id), null);
   await one.quiet();
+
+  // Of days ago: it lies there for the next message and begins nothing.
+  const turn = app.store.turn(id, 1), then = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  app.store.saveTurn({ ...turn, completed_at: then });
+  app.store.save({ ...app.store.get(id), owes });
+  const count = (await one.turns(main)).length;
+  app.coordination.recover();
+  await until(() => [...app.letters.kept.values()][0]?.rests);
+  assert.equal((await one.turns(main)).length, count);
+});
+
+/** Whoever asks for the account of a plan from now on waits until `go()`. */
+function heldAccounts(app) {
+  const { chosen } = app.providers;
+  const waiting = [];
+  app.providers.chosen = async (...given) => { await new Promise((resolve) => waiting.push(resolve)); return chosen.apply(app.providers, given); };
+  return { waiting, go() { app.providers.chosen = chosen; waiting.splice(0).forEach((resolve) => resolve()); } };
+}
+
+test("a chat that lends less for one answer gets nothing back that the other one lost meanwhile", async (t) => {
+  const one = await setup(t, { access: "all" });
+  const { app, main, folder } = one;
+  app.runs.setAuto(main, true, app.access.state.devices[0].id);
+  await one.give([{ title: "Task", task: "work" }]);
+  await one.quiet();
+  const { id } = one.named("Task");
+  const plain = await newChat(one.server);
+  for (const [text, change, access] of [["one", () => app.runs.setAuto(main, false), "all"], ["two", () => app.runs.lower(main, "folder"), "folder"]]) {
+    await one.browser.send(one.server, "POST /agent", question(plain, `use ${JSON.stringify([["message_chat", { chat_id: id, message: `steps hush ${text}` }]])}`, { project: { id: folder, access: "folder" } }));
+    const run = await one.at(id);
+    await until(() => run.begun);
+    assert.ok(app.store.get(id).lent);
+    change();
+    app.runs.stop(id, run.request);
+    await one.quiet();
+    assert.deepEqual([app.store.get(id).project.access, app.runs.auto(id)], [access, false]);
+  }
+});
+
+test("a message with less access takes it from the others as well, and letting an answer go on takes nothing over", async (t) => {
+  const one = await setup(t, { access: "all" });
+  const { app, main, folder } = one;
+  await one.give([{ title: "Task", task: "work" }, { title: "Theirs", task: "work" }]);
+  await one.quiet();
+  const [task, theirs] = [one.named("Task").id, one.named("Theirs").id];
+  await one.say(theirs, "go on", { resume: true });
+  assert.equal(app.store.get(theirs).started_by.taken, undefined);
+  await one.say(theirs, "thanks");
+  assert.equal(app.store.get(theirs).started_by.taken, true);
+  await one.say(main, "careful now", { project: { id: folder, access: "folder" } });
+  assert.deepEqual([task, theirs].map((id) => app.store.get(id).project.access), ["folder", "all"]);
+});
+
+test("a conditional order hands out no Full auto, whatever its chat has", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  app.runs.setAuto(main, true, app.access.state.devices[0].id);
+  one.say(main, "steps hush");
+  const run = await one.at(main);
+  run.fixedPermissions = true;
+  const { chat } = await app.coordination.start(run, { title: "Task", task: "work" });
+  assert.equal(app.runs.auto(chat), false);
+  app.runs.stop(main, run.request);
+  await one.quiet();
+});
+
+test("after stopping the project nothing begins with what was on its way", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  await one.give([{ title: "A", task: "work" }]);
+  await one.quiet();
+  const { id } = one.named("A");
+  const count = async () => [(await one.turns(main)).length, (await one.turns(id)).length];
+
+  // A message to it.
+  one.say(main, "steps hush");
+  const run = await one.at(main);
+  let held = heldAccounts(app);
+  const sent = app.letters.send(run, id, "more of it");
+  await until(() => held.waiting.length);
+  await server.ask("POST", "/chats/stop", { chats: [main] });
+  held.go();
+  assert.equal(await sent, "rests");
+  await one.quiet();
+  const before = await count();
+  await sleep(80);
+  assert.deepEqual(await count(), before);
+
+  // Its result.
+  app.letters.drop(id);
+  held = heldAccounts(app);
+  const right = { access: "folder", device: run.device, auto: false, connection: app.access.device };
+  app.store.save({ ...app.store.get(id), owes: { to: main, right, timezone: "", letters: (await one.turns(id))[0].agent_settings.letters } });
+  app.coordination.settle(id);
+  await until(() => held.waiting.length);
+  await server.ask("POST", "/chats/stop", { chats: [main] });
+  held.go();
+  await until(() => [...app.letters.kept.values()].some(({ to, rests }) => to === main && rests));
+  await sleep(80);
+  assert.deepEqual(await count(), before);
+
+  // What the person asks there later is theirs.
+  await one.say(id, "something else");
+  await one.quiet();
+  assert.equal((await one.turns(main)).length, before[0]);
+});
+
+test("a check that the person stops with the project brings no result that wakes", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  const check = { source: "other", model_id: "plan:chatgpt:gpt-test" };
+  await one.give([{ title: "A", task: "pause" }], { check });
+  const { id } = one.named("A");
+  // The answer itself is over, its check hangs.
+  await until(() => app.runs.of(id).some((entry) => entry.review));
+  const before = (await one.turns(main)).length;
+  await server.ask("POST", "/chats/stop", { chats: [main] });
+  await one.quiet();
+  await sleep(80);
+  assert.equal((await one.turns(main)).length, before);
+});
+
+test("what never reached the other model is not answered with what stood there before", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  const theirs = await newChat(one.server);
+  await one.say(theirs, "an old question");
+  one.say(main, "steps hush");
+  const run = await one.at(main);
+  const { look } = app.letters;
+  app.letters.look = async () => "limit";
+  assert.equal(await app.letters.send(run, theirs, "a new one"), "limit");
+  app.letters.look = look;
+  app.coordination.settle(theirs);
+  assert.ok(![...app.letters.kept.values()].some(({ kind }) => kind === "report"));
+  assert.equal(app.store.get(theirs).owes.to, main, "its answer is still to come");
+  app.runs.stop(main, run.request);
+  await one.quiet();
+});
+
+test("many chats at once count one by one", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  one.say(main, "steps hush");
+  const run = await one.at(main);
+  const all = await Promise.all(Array.from({ length: MOST_STARTED + 5 }, (_, index) => app.coordination.start(run, { title: `Task ${index}`, task: "queued" })));
+  const begun = all.filter(({ chat }) => chat).length;
+  assert.ok(begun <= MOST_STARTED);
+  assert.equal(app.store.get(main).spree.started, begun, "what did not begin does not count");
+  await one.server.ask("POST", "/chats/stop", { chats: [main] });
+  await one.quiet();
+});
+
+test("a result waits for its check at consens, but not for ever", async (t) => {
+  const one = await setup(t);
+  const { app } = one;
+  app.coordination.begins = 300;
+  await one.give([{ title: "A", task: "work" }], { check: { source: "consens" } });
+  const { id } = one.named("A");
+  await until(() => !app.runs.running.has(id));
+  const settings = (await one.last(id)).agent_settings;
+  assert.equal(settings.check, "consens");
+  assert.equal(one.reports().length, 0);
+  assert.ok(app.store.get(id).owes);
+  await until(() => one.reports().length);
+  await one.quiet();
+});
+
+test("an order to go on after a limit that ends without an answer is told", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  await one.give([{ title: "A", task: "work" }]);
+  await one.quiet();
+  const { id } = one.named("A");
+  const turn = app.store.turn(id, 1);
+  app.store.saveTurn({ ...turn, status: "failed", error_code: "limit_reached", failed_at: new Date().toISOString(), agent_failure: { code: "limit_reached" } });
+  const right = { access: "folder", device: app.access.state.devices[0].id, auto: false, connection: app.access.device };
+  const owes = { to: main, right, timezone: "", letters: turn.agent_settings.letters };
+  app.store.save({ ...app.store.get(id), owes });
+  app.runs.later.withdraw(id);
+  await until(() => [...app.letters.kept.values()].some(({ kind, rests }) => kind === "report" && rests));
+  assert.equal(app.store.get(id).owes.told, turn.id);
 });
 
 test("only a first message in a folder makes a chat the one that coordinates", async (t) => {

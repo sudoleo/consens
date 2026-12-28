@@ -987,8 +987,10 @@ def test_a_chat_that_another_one_began_goes_into_the_same_project(server, monkey
         placed.append((uid, chat, beside))
         if chat != CHAT:
             raise RuntimeError("no database")
+        return len(placed) > 1
 
     monkeypatch.setattr(router_module.chat_projects, "place_beside", place)
+    monkeypatch.setattr(router_module, "BESIDE_AGAIN_SECONDS", 0)
     computer = server.connected()
     assert computer.welcome["beside"] is True
     for wrong in ({"chat": "x", "of": other}, {"chat": CHAT}, {"chat": CHAT, "of": 7}):
@@ -996,11 +998,13 @@ def test_a_chat_that_another_one_began_goes_into_the_same_project(server, monkey
     computer.send(t="beside", chat=CHAT, of=other)
     # Said only once it is so: the computer asks again for whatever it did not hear about.
     assert computer.next("beside")["chat"] == CHAT
+    # The page may be a moment behind with where the other one stands.
+    assert placed == [(UID, CHAT, other)] * 2
     computer.send(t="beside", chat="d" * 32, of=other)
-    until(lambda: len(placed) == 2)
+    until(lambda: len(placed) == 3)
     computer.send(t="beside", chat=CHAT, of=other)
     assert computer.next("beside")["chat"] == CHAT
-    assert placed == [(UID, CHAT, other), (UID, "d" * 32, other), (UID, CHAT, other)]
+    assert placed == [(UID, CHAT, other)] * 2 + [(UID, "d" * 32, other), (UID, CHAT, other)]
 
 
 def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, monkeypatch):
