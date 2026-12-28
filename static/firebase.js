@@ -3546,9 +3546,11 @@ function drawKeptBookmarks() {
   const kept = !bookmarksLoaded && skeleton && authState.expecting ? window.App.keptChats?.list() : null;
   if (!kept) return;
   window.App.chatProjects?.adopt?.(kept.projects, { kept: true, placed: kept.placed });
+  // Projects alone are kept, too, once every chat is settled: no row creates the list then.
+  window.bookmarksData ||= [];
   appendBookmarkPage(kept.chats);
   const ids = new Set(kept.chats.map(chat => chat.id));
-  keptBookmarks = new Set((window.bookmarksData || []).filter(meta => ids.has(meta.id)));
+  keptBookmarks = new Set(window.bookmarksData.filter(meta => ids.has(meta.id)));
   skeleton.remove();
   window.App.chatList?.sync?.();
   syncActiveBookmark();

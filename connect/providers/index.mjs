@@ -13,7 +13,7 @@ import { changeSettings, privateDir, readJson, writeJson, writePrivate } from ".
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
-import { ClaudeInstaller, ClaudeKeeper } from "../vendor.mjs";
+import { ClaudeInstaller, ClaudeKeeper, GeminiInstaller, GeminiKeeper, GeminiSignIn } from "../vendor.mjs";
 import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
@@ -247,22 +247,25 @@ export class RealChatGPT {
 }
 
 export class RealGemini {
-  constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null });
+  constructor({ paths, log = () => {}, find = findGemini }) {
+    Object.assign(this, { paths, log, find, program: null, installer: new GeminiInstaller({ dir: paths.gemini, log }), keeper: new GeminiKeeper({ log }), signIn: new GeminiSignIn({ log }) });
   }
 
   async look() {
-    this.program = await findGemini();
-    if (!this.program) return EMPTY;
+    this.program = await this.find();
+    // `missed` and `unsigned`: why it could not be put here, or signed in to, when somebody asked for it (vendor.mjs).
+    if (!this.program) return { ...EMPTY, detail: this.missed || "" };
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
     const status = { ...EMPTY, ...await geminiStatus(this.program.command) };
     if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
-    if (status.state !== "ready") return status;
+    if (status.state === "ready") this.unsigned = "";
+    if (status.state !== "ready") return { ...status, detail: (status.detail === "signed_out" && this.unsigned) || status.detail };
     try {
       return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
     } catch (error) {
       const code = geminiFailure(error);
       if (code === "signed_out") return { ...EMPTY, state: code, detail: code };
+      if (code === "not_eligible") return { ...status, state: "error", detail: code };
       this.log("look_failed", { provider: "gemini", code });
       return { ...status, models: null };
     }
@@ -352,6 +355,7 @@ export class Providers {
         this.signing = null;
         this.drivers.chatgpt.cancelLogin?.();
       }
+      this.drivers[id].signIn?.stop();
     }
     this.allowed = allowed;
     for (const id of allowed) {

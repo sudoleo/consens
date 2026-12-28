@@ -23,7 +23,7 @@ async function boot(access, devices = []) {
 describe('the plans', () => {
   it('say all of themselves, each with a family and a maker of its own', async () => {
     const plans = Object.entries((await boot({})).PROVIDERS);
-    for (const [id, { program, setup, signIn, lacks, ...plan }] of plans) {
+    for (const [id, { program, installs, signsIn, setup, signIn, lacks, ...plan }] of plans) {
       expect(Object.keys(plan)).toEqual(Object.keys(plans.find(([, one]) => !one.program)[1]));
       expect(plan.id).toBe(id);
       expect(Object.values(plan).every(Boolean)).toBe(true);

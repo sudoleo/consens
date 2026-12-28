@@ -144,6 +144,8 @@ ROUTES = (
     Route("POST", "planned/{task}/run", body="json"),
     Route("DELETE", "planned/{task}"),
     Route("POST", "providers/claude/install", body="json"),
+    Route("POST", "providers/gemini/install", body="json"),
+    Route("POST", "providers/gemini/login", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).
     Route("GET", "access", {"key": _KEY}),

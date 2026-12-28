@@ -60,14 +60,16 @@
   }
 
   // `plans`: whose logos are on the screen; none: the consens app itself.
-  function stage({ platform, plans = [], cursor = false, check = false, away = false }) {
+  function stage({ platform, plans = [], cursor = false, check = false, away = false, low = false }) {
     const holder = document.createElement("div");
     holder.className = "connect-stage";
+    holder.classList.toggle("is-low", low);
     holder.setAttribute("aria-hidden", "true");
     const machine = drawn("connect-laptop", laptop(platform === "mac"));
     machine.classList.toggle("is-away", away);
     const screen = document.createElement("span");
     screen.className = "connect-screen";
+    screen.classList.toggle("is-full", plans.length > 2);
     screen.append(...(plans.length ? plans.map(logo) : [drawn("connect-app", MARK)]));
     if (cursor) screen.append(drawn("connect-cursor", CURSOR));
     machine.append(screen);

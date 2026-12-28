@@ -114,7 +114,7 @@ class Station(Computer):
         online = next((item["online"] for item in self.devices if item["id"] == request.url.split("/connect/d/", 1)[1].split("/")[0]), False)
         body = json.loads(request.post_data) if request.post_data and method in ("POST", "PATCH") else {}
         line = f"{method} {path}"
-        if not online or not re.search(r"^/access|/access$|/auto$|/hold$|/changes/|/notes$|/shorten$|^/chats$|/install$", path):
+        if not online or not re.search(r"^/access|/access$|/auto$|/hold$|/changes/|/notes$|/shorten$|^/chats$|/install$|^/providers/gemini/login$", path):
             return super().reach(route)
         self.calls.append((method, path))
         if line in self.refuse:
@@ -127,11 +127,12 @@ class Station(Computer):
             self.asking = body["what"]
             self.asked += [body["tool"]] if "tool" in body else []
             return _json(route, {"asking": self.asking, **({"command": self.command} if self.command else {})}, 202)
-        if path.endswith("/install"):
+        if path.endswith(("/install", "/gemini/login")):
             refused = self.check(line, body)
             if refused:
                 return _json(route, {"error": "x", **refused}, refused["status"])
-            self.devices[0]["providers"]["claude"] = provider("claude", "installing")
+            _, _, plan, what = path.split("/")
+            self.devices[0]["providers"][plan] = provider(plan, "installing" if what == "install" else "signing_in")
             return _json(route, {}, 202)
         if path == "/access/devices":
             self.spki, self.name, self.known = body["spki"], body["name"], "waiting"

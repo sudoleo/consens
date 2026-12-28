@@ -76,8 +76,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -125,7 +125,8 @@ export class Api {
       ["PATCH", "/planned/(?<task>[0-9a-f]{32})", this.replan],
       ["POST", "/planned/(?<task>[0-9a-f]{32})/run", this.runPlanned],
       ["DELETE", "/planned/(?<task>[0-9a-f]{32})", this.unplan],
-      ["POST", "/providers/claude/install", this.installClaude],
+      ["POST", "/providers/(?<plan>[a-z]+)/install", this.installProgram],
+      ["POST", "/providers/gemini/login", this.signInToGemini],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/start`, this.startAnyway],
@@ -1427,9 +1428,16 @@ export class Api {
   }
 
   /** Puts a program on this computer, so only an approved browser asks for it. How it goes, the state of the provider says. */
-  installClaude(asked) {
+  installProgram(asked) {
     this.access.admit(asked, { always: true });
-    this.install();
+    this.install(asked.plan);
+    return json(202, {});
+  }
+
+  /** Opens the maker's page in the browser of this computer. Nothing of the sign-in itself comes back here. */
+  signInToGemini(asked) {
+    this.access.admit(asked, { always: true });
+    this.signIn();
     return json(202, {});
   }
 

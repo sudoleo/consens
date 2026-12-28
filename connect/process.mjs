@@ -213,7 +213,14 @@ export class JsonLines {
 
 export function run(command, args, { env, cwd, timeout = 15000, input } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { env, cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let child;
+    try {
+      child = spawn(command, args, { env, cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    } catch {
+      // A damaged program (half a download) throws here instead of reporting an error.
+      resolve({ code: -1, stdout: "", stderr: "" });
+      return;
+    }
     stepBack(child);
     let stdout = "";
     let stderr = "";

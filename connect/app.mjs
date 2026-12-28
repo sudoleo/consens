@@ -210,7 +210,7 @@ export class App {
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: () => this.providers.drivers.gemini?.signIn?.serve(this.providers), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -233,8 +233,9 @@ export class App {
     this.unreached = 0;
   }
 
-  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, and nobody at work in the browser or the simulator beside a chat. */
+  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, nobody at work in the browser or the simulator beside a chat, and no program on its way here or waiting for a sign-in. */
   get idle() {
+    if (Object.values(this.providers.drivers).some(({ installer, signIn }) => installer?.running || signIn?.ending)) return false;
     return this.runs.idle && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
   }
 
@@ -271,7 +272,7 @@ export class App {
     // A browser that asked before a restart still waits for its yes.
     this.windows?.look();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
-    this.cleaner = setInterval(() => { this.clean(); this.keepClaude(); }, CLEAN_EVERY);
+    this.cleaner = setInterval(() => { this.clean(); this.keepPrograms(); }, CLEAN_EVERY);
     this.guarded = Math.min(30_000, this.unlinkedLimit);
     this.checked = Date.now();
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); this.names.all(); }, this.guarded);
@@ -347,15 +348,16 @@ export class App {
   }
 
   /** Only while nothing is going on, and never awaited by anything. */
-  async keepClaude() {
-    const { claude } = this.providers.drivers;
-    if (!this.idle || !this.providers.allowed.includes("claude") || !claude.keeper) return;
-    if (await claude.keeper.keep(claude.program) && !this.runs.shut) await this.providers.refresh("claude");
+  async keepPrograms() {
+    for (const id of this.providers.allowed) {
+      const { keeper, program } = this.providers.drivers[id] || {};
+      if (this.idle && this.providers.allowed.includes(id) && keeper && await keeper.keep(program) && !this.runs.shut) await this.providers.refresh(id);
+    }
   }
 
-  async installClaude(awake) {
+  async installProgram(id, awake) {
     const free = awake.hold();
-    await this.providers.drivers.claude.installer?.serve(this.providers);
+    await this.providers.drivers[id]?.installer?.serve(this.providers);
     free();
   }
 
@@ -446,11 +448,12 @@ export class App {
     this.windows?.close();
     this.spent.stop();
     this.providers.stop();
-    this.providers.drivers.claude.installer?.stop();
+    // Half a program would stay behind, if this one were gone before it is taken away.
+    const installs = Object.values(this.providers.drivers).map(({ installer }) => installer?.end());
     this.views.stop();
     this.extras.logins.end();
     this.simulators.close();
-    const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing]);
+    const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing, ...installs]);
     this.link.stop();
     this.lookup.stop();
     this.note("stopped");

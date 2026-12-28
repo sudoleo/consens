@@ -36,7 +36,7 @@ export const FAILURES = {
   provider_busy: "The provider is busy.",
   checkout_changed: "The pull request or local changes could no longer be confirmed. No attempt was used.",
   provider_error: "The provider reported an error.",
-  sandbox_unavailable: "The protection for commands is not available on this computer.",
+  sandbox_unavailable: "It was not certain that the AI stays within this chat's access: the protection for commands is missing on this computer, or the project brings hooks, servers or plugins that would start without a question.",
   busy: "Another answer is still running on this computer.",
   cancelled: "This response was stopped.",
   hold_timeout: "Stopped, because nobody decided whether the work goes on.",

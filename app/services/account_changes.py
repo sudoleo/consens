@@ -220,6 +220,8 @@ class AccountChanges:
         self.tell(uid, COMPUTER, device, {})
 
     def run_changed(self, uid: str, bookmark_id: str, run: dict) -> None:
+        # Kept as JSON holds it: a page that joins gets it as it stands here, its turn's times included.
+        run = jsonable_encoder(run, custom_encoder=_ENCODERS)
         with self._lock:
             runs = self._runs.setdefault(str(uid), {})
             if run["state"] == "over":
