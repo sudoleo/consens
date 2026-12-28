@@ -130,10 +130,12 @@ describe('the sources', () => {
     expect(limits.ring('chatgpt', 'c').pot).not.toBe(limits.ring('chatgpt', 'b').pot);
   });
 
-  it('says of a plan that keeps it to itself that nobody knows what is left', async () => {
-    const { limits } = await boot([computer('a', 'MacBook', { gemini: plan({ usage: [], usage_at: '' }) })], { plans: { gemini: true } });
-    expect(limits.ring('gemini', 'a')).toEqual({ share: null, state: 'old', label: 'Gemini doesn’t say how much of your plan is left.' });
-    expect(limits.plans().sources.map(({ name, rows }) => [name, rows])).toEqual([['Gemini', []]]);
+  it('reads a third plan like the first two, also before its computer has said anything', async () => {
+    const plans = { claude: true, chatgpt: true, gemini: true };
+    const { limits } = await boot([computer('a', 'MacBook', { gemini: plan({ usage: windows(0.25, 0.5) }) }), computer('b', 'Studio', { gemini: plan({ usage: [], usage_at: '' }) })], { plans });
+    expect(limits.ring('gemini', 'a')).toMatchObject({ share: 0.5 });
+    expect(limits.ring('gemini', 'b')).toEqual({ share: null, state: 'old', label: 'Nothing is known yet about the limits of your Gemini plan.' });
+    expect(limits.plans().sources.map(({ name, rows }) => [name, rows.map(row => row.left)])).toEqual([['Gemini', ['75%', '50%']], ['Gemini', []]]);
   });
 
   it('never infers identity from the same mask or an invalid or missing tag', async () => {

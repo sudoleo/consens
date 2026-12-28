@@ -15989,7 +15989,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
   `tests/connect/{extras,logins}.test.mjs`.
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
-  ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
+  ohne Werkzeuge, bei Gemini nimmt `Naming.said` den Namen von `agy`; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
   `next.mjs` (Vorschläge mit höchstens drei vorherigen Fragen, ohne `withheld` und `checkout_changed`,
   [Vertrag](connect.md#was-als-nächstes-kommt)) und
   `aside.mjs` (die kleine Frage ans kleinste Modell des Abos, die beide stellen),

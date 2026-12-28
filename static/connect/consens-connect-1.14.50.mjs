@@ -6111,6 +6111,10 @@ var MESSAGES = {
     "Gemini: Googles Programm agy ist nicht installiert. Anleitung: https://antigravity.google/docs/install",
     "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/install"
   ],
+  "state.account_unnamed.gemini": [
+    "Gemini: Googles Programm agy sagt nicht, welches Konto angemeldet ist. Einmal ab- und wieder anmelden: agy logout, dann agy login",
+    "Gemini: Google's program agy does not say which account is signed in. Sign out and in again: agy logout, then agy login"
+  ],
   "state.signed_out.gemini": ["Gemini: kein Google-Konto angemeldet. Anmelden: agy login", "Gemini: no Google account signed in. Sign in: agy login"],
   "state.ready": ["{name}: bereit{account}.", "{name}: ready{account}."],
   "state.limited": ["{name}: Das Limit deines Abos ist gerade aufgebraucht.", "{name}: your plan's limit is currently used up."],
@@ -6131,6 +6135,7 @@ var MESSAGES = {
     "Signed out of ChatGPT on this computer. OpenAI could not be reached: also end the access of consens in ChatGPT's settings."
   ],
   "logout.claude": ["Deine Anmeldung in Claude Code bleibt, wie sie ist.", "Your sign-in in Claude Code stays as it is."],
+  "logout.gemini": ["Deine Google-Anmeldung in agy bleibt auch. Abmelden: agy logout", "Your Google sign-in in agy stays as well. Sign out: agy logout"],
   "commands.on": ["{name} führt Befehle im Ordner des Chats ohne Rückfrage aus, abgeschirmt vom Rest.", "{name} runs commands in the chat's folder without asking, isolated from the rest."],
   "commands.asks": ["{name} fragt im Ordner des Chats vor jedem Befehl, der mehr als liest.", "{name} asks in the chat's folder before each command that does more than read."],
   "commands.off": ["{name} führt keine Befehle aus.", "{name} does not run commands."],
@@ -11612,6 +11617,8 @@ import path25 from "node:path";
 var MINIMUM_GEMINI = "1.6.1";
 var REQUEST_TIMEOUT2 = 3e4;
 var CANCEL_GRACE = 5e3;
+var USAGE_LIMIT3 = 2e4;
+var GO_ON2 = "The last step was broken off so that my message above is read at once. Go on with it in mind.";
 var LEAVING2 = 2e3;
 var MOST_MODELS = 12;
 var ASKS = "default";
@@ -11635,13 +11642,36 @@ async function findGemini({ env = process.env, home = os13.homedir() } = {}) {
   }
   return old;
 }
+var ADDRESS2 = /[^\s<>"'(),;:]+@[^\s<>"'(),;:@]+\.[a-z]{2,}/i;
 async function geminiStatus(command2, env = childEnv()) {
-  const { code: code2, stdout } = await run(command2, ["login", "--status"], { env, cwd: os13.tmpdir() });
+  const { code: code2, stdout, stderr } = await run(command2, ["login", "--status"], { env, cwd: os13.tmpdir() });
   const nobody2 = { account: "", plan: "" };
   if (code2 === 1) return { ...nobody2, state: "signed_out", detail: "signed_out" };
   if (code2 !== 0) return { ...nobody2, state: "error", detail: "provider_error" };
-  const [email = ""] = /[^\s<>"'(),;:]+@[^\s<>"'(),;:@]+\.[a-z]{2,}/i.exec(stdout) || [];
-  return email ? { ...nobody2, state: "ready", detail: "", account: maskAccount(email), owner: accountKey(email) } : { ...nobody2, state: "error", detail: "not_eligible" };
+  const [email = ""] = ADDRESS2.exec(stdout) || ADDRESS2.exec(stderr) || [];
+  return email ? { ...nobody2, state: "ready", detail: "", account: maskAccount(email), owner: accountKey(email) } : { ...nobody2, state: "signed_out", detail: "account_unnamed" };
+}
+function geminiWindows(said5) {
+  const groups = said5?.command?.data?.groups;
+  if (!Array.isArray(groups)) return null;
+  const windows = /* @__PURE__ */ new Map();
+  for (const { name, buckets } of groups.filter(Boolean)) {
+    for (const bucket of Array.isArray(buckets) ? buckets.filter(Boolean) : []) {
+      const window = { "5h": "five_hour", weekly: "seven_day" }[bucket.window], left2 = bucket.remaining_fraction;
+      if (!window || !Number.isFinite(left2) || !/^gemini/i.test(bucket.id || name || "")) continue;
+      const used = Math.min(1, Math.max(0, 1 - left2)), ends = Date.parse(bucket.reset_time) / 1e3;
+      if (!(windows.get(window)?.used >= used)) windows.set(window, { window, used, resets_at: ends > Date.now() / 1e3 ? ends : null });
+    }
+  }
+  return [...windows.values()];
+}
+async function readGeminiUsage({ command: command2, env = childEnv() }) {
+  const { code: code2, stdout } = await run(command2, ["usage", "--json"], { env, cwd: os13.tmpdir(), timeout: USAGE_LIMIT3 });
+  try {
+    return code2 === 0 ? geminiWindows(JSON.parse(stdout)) : null;
+  } catch {
+    return null;
+  }
 }
 var optionOf = (said5, id) => (Array.isArray(said5?.configOptions) ? said5.configOptions : []).find((option) => option?.id === id);
 var valuesOf = (option) => (Array.isArray(option?.options) ? option.options : []).flatMap((entry3) => Array.isArray(entry3?.options) ? entry3.options : [entry3]).filter((entry3) => typeof entry3?.value === "string");
@@ -11799,7 +11829,8 @@ function wrote(step2) {
   const lines2 = (text6, mark2) => text6 ? text6.replace(/\n$/, "").split("\n").map((line7) => mark2 + line7) : [];
   return partsOf(step2, "diff").filter((part2) => typeof part2.path === "string" && typeof part2.newText === "string").map(({ path: file, oldText, newText }) => typeof oldText === "string" ? { path: file, hunks: [{ start: step2.locations?.find?.((place3) => place3?.path === file)?.line || 1, marked: [...lines2(oldText, "-"), ...lines2(newText, "+")] }] } : { path: file, was: null, text: newText });
 }
-var QUIET5 = /* @__PURE__ */ new Set(["user_message_chunk", "available_commands_update", "config_option_update", "session_info_update", "notice", "subagent_update"]);
+var QUIET5 = /* @__PURE__ */ new Set(["user_message_chunk", "available_commands_update", "config_option_update", "notice", "subagent_update"]);
+var PLACES = { thought: 0, words: 1, step: 2, nothing: 3 };
 var GeminiTurn = class {
   constructor({ workspace, emit, finish, giveUp, patience, unknown }) {
     Object.assign(this, { workspace, emit, unknown });
@@ -11815,22 +11846,58 @@ var GeminiTurn = class {
     this.open = 0;
     this.sent = false;
     this.reason = "";
+    this.hurried = null;
+    this.breaks = 0;
+    this.notes = /* @__PURE__ */ new Map();
+    this.place = PLACES.nothing;
+    this.rounds = 0;
     this.message = "";
     this.context = null;
   }
   get atWork() {
     return [...this.since.values()].some((since) => Date.now() - since < LONGEST_COMMAND);
   }
+  /**
+   * Google says that a message during the work steers it, and not when it was
+   * read. It has been with the round that begins after it: there the model
+   * thinks or writes again after it had written or acted. Steps alone do not
+   * show it, for one round can take several.
+   */
+  moved(place3, another = false) {
+    const begins = place3 < this.place || place3 === PLACES.words && another;
+    this.place = place3;
+    if (!begins) return;
+    this.rounds += 1;
+    for (const [id, { round }] of this.notes) {
+      if (round >= this.rounds) continue;
+      this.answer.ended = Boolean(this.answer.text);
+      this.answer.setAside();
+      this.read(id);
+    }
+  }
+  /** While nothing runs and nothing is said, a round is under way already, and that one goes without the note. */
+  take(id, text6) {
+    this.notes.set(id, { text: text6, round: this.rounds + (this.place >= PLACES.step && !this.since.size ? 1 : 0) });
+  }
+  read(id) {
+    const note = this.notes.get(id);
+    if (this.notes.delete(id)) this.emit({ k: "note", id, text: note.text });
+  }
   update({ sessionUpdate: kind, ...said5 }) {
     this.retries.over();
     if (kind === "agent_message_chunk") {
-      const id = said5.messageId || this.message;
-      if (this.message && id !== this.message) this.answer.setAside();
+      const id = said5.messageId || this.message, another = Boolean(this.message) && id !== this.message;
+      this.moved(PLACES.words, another);
+      if (another) this.answer.setAside();
       this.message = id;
       if (said5.content?.type === "text") this.answer.add(said5.content.text);
-    } else if (kind === "agent_thought_chunk") this.emit({ k: "reasoning", id: String(said5.messageId || "thought").slice(-100), text: String(said5.content?.text || "") });
-    else if (kind === "tool_call" || kind === "tool_call_update") this.step(said5);
-    else if (kind === "plan") this.emit({ k: "plan", items: planOf((Array.isArray(said5.entries) ? said5.entries : []).map((entry3) => ({ content: entry3?.content, status: entry3?.status }))) });
+    } else if (kind === "agent_thought_chunk") {
+      this.moved(PLACES.thought);
+      this.emit({ k: "reasoning", id: String(said5.messageId || "thought").slice(-100), text: String(said5.content?.text || "") });
+    } else if (kind === "tool_call" || kind === "tool_call_update") {
+      if (kind === "tool_call") this.moved(PLACES.step);
+      this.step(said5);
+    } else if (kind === "plan") this.emit({ k: "plan", items: planOf((Array.isArray(said5.entries) ? said5.entries : []).map((entry3) => ({ content: entry3?.content, status: entry3?.status }))) });
     else if (kind === "usage_update") this.context = said5.used > 0 && said5.size > 0 ? { used: said5.used, window: said5.size } : this.context;
     else if (kind === "compaction_update") this.emit({ k: "compact", state: said5.status === "completed" ? "compacted" : "compacting" });
     else if (!QUIET5.has(kind)) this.unknown.heard("event", kind);
@@ -11869,8 +11936,8 @@ ${text6}` : text6;
 var GeminiSession = class {
   /** `review`: it only reads what stands in the question. With `access` "read" it reads files as well and can change nothing. */
   constructor({ command: command2, dir, workspace, reads: reads2 = [], tmp, model, effort, instructions: instructions2, session, commands, access = "own", tools: tools2 = null, review = false, log: log2 = () => {
-  }, env = process.env, patience }) {
-    Object.assign(this, { dir, workspace, reads: reads2, model, effort, instructions: instructions2, commands, access, tools: tools2, review, log: log2, patience, thread: session || "", resuming: Boolean(session), turn: null });
+  }, env = process.env, patience, usage = async () => null, onTitle = null }) {
+    Object.assign(this, { dir, workspace, reads: reads2, model, effort, instructions: instructions2, commands, access, tools: tools2, review, log: log2, patience, usage, onTitle, thread: session || "", resuming: Boolean(session), turn: null });
     this.locked = review || access === "read";
     this.unknown = new Unknown("gemini", log2);
     this.asked = /* @__PURE__ */ new Map();
@@ -11948,6 +12015,10 @@ var GeminiSession = class {
       return;
     }
     const { sessionId, update = {} } = params;
+    if (update.sessionUpdate === "session_info_update") {
+      if (sessionId === this.thread && typeof update.title === "string") this.onTitle?.(update.title);
+      return;
+    }
     const mode = update.sessionUpdate === "current_mode_update" ? String(update.currentModeId) : update.sessionUpdate === "config_option_update" && optionOf(update, "mode")?.currentValue;
     if (mode) {
       if (this.settled && mode !== ASKS) this.strayed("mode");
@@ -11977,7 +12048,7 @@ var GeminiSession = class {
     return this.granted.get(step2.toolCallId) === meant(step2) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
   }
   async serve(id, method, params) {
-    const { turn } = this;
+    const { turn } = this, breaks = turn?.breaks;
     const withdrawn = new Promise((resolve) => {
       this.asked.set(id, resolve);
     });
@@ -11995,7 +12066,7 @@ var GeminiSession = class {
           withdrawn,
           tell: (text6) => this.tell(turn, text6)
         }) : null;
-        if (!given2 || turn.stopping) return { outcome: { outcome: "cancelled" } };
+        if (!given2 || turn.stopping || turn.breaks !== breaks) return { outcome: { outcome: "cancelled" } };
         if (given2.yes) this.granted.set(tool.toolCallId, meant(tool));
         return { outcome: { outcome: "selected", optionId: given2.optionId } };
       }
@@ -12007,28 +12078,64 @@ var GeminiSession = class {
       this.asked.delete(id);
     }
   }
-  /** A question that comes while it works steers the work: that is how the protocol is meant here. */
+  /** A question that comes while it works steers the work: that is how Google describes it. */
   tell(turn, text6) {
     if (this.turn === turn && !turn.stopping) this.prompt(turn, [{ type: "text", text: text6 }]);
   }
-  prompt(turn, prompt) {
+  /** `notes`: the notes of the person's that go along. */
+  prompt(turn, prompt, notes = []) {
+    const beside = turn.open > 0;
     turn.open += 1;
     turn.sent = true;
-    turn.retries.asked();
+    if (!beside || !notes.length) turn.retries.asked();
     this.line.request("session/prompt", { sessionId: this.thread, prompt }, 0).then(({ stopReason }) => {
       turn.open -= 1;
       if (this.turn !== turn) return;
-      if (stopReason !== "end_turn") turn.reason ||= String(stopReason);
-      if (turn.open) {
-        if (turn.reason) this.interrupt(turn);
-        return;
-      }
-      const begun = !turn.stopping && !turn.reason && [...turn.steps.values()].find((step2) => step2.status === "in_progress" && !this.may(step2));
-      if (begun) this.strayed(kindOf(begun));
-      else turn.done(turn.reason || stopReason, { model: this.model, session: this.thread });
+      if (stopReason === "end_turn") for (const id of notes) turn.read(id);
+      else if (stopReason !== "cancelled" || !turn.hurried || turn.stopping) turn.reason ||= String(stopReason);
+      this.answered(turn);
     }, (error) => {
-      if (this.turn === turn) turn.fail(turn.stopping ? "cancelled" : geminiFailure(error), this.thread);
+      turn.open -= 1;
+      if (this.turn !== turn) return;
+      if (notes.length && beside && !turn.stopping && this.alive) {
+        for (const id of notes) turn.notes.delete(id);
+        this.answered(turn);
+      } else this.failed(turn, turn.stopping ? "cancelled" : geminiFailure(error));
     });
+  }
+  /** One of the questions has its answer. The last one ends the turn, or goes on with what the work was broken off for. */
+  answered(turn) {
+    if (turn.open) {
+      if (turn.reason) this.interrupt(turn);
+      else turn.retries.asked();
+      return;
+    }
+    const { hurried } = turn;
+    turn.hurried = null;
+    if (hurried && !turn.stopping && !turn.reason && turn.notes.size) {
+      const notes = [...turn.notes];
+      turn.answer.settle("cancelled");
+      turn.answer.setAside();
+      for (const [, note] of notes) note.round = turn.rounds;
+      turn.place = PLACES.nothing;
+      turn.since.clear();
+      this.takeBack();
+      this.prompt(turn, [...notes.map(([, { text: text6 }]) => ({ type: "text", text: plain3(text6) })), { type: "text", text: GO_ON2 }], notes.map(([id]) => id));
+      hurried(true);
+      return;
+    }
+    hurried?.(true);
+    const begun = !turn.stopping && !turn.reason && [...turn.steps.values()].find((step2) => step2.status === "in_progress" && !this.may(step2));
+    if (begun) this.strayed(kindOf(begun));
+    else turn.done(turn.reason || "end_turn", { model: this.model, session: this.thread });
+  }
+  /** It says that the plan is used up and not until when, so its windows are read before the answer ends. */
+  async failed(turn, code2) {
+    const windows = code2 === "limit_reached" ? await this.usage().catch(() => null) : null;
+    if (this.turn !== turn) return;
+    if (windows?.length) turn.emit({ k: "limits", windows });
+    if (turn.open) this.cancel();
+    turn.fail(turn.stopping ? "cancelled" : code2, this.thread);
   }
   /** `begin` and `there` as in ClaudeSession.ask. */
   ask(question, emit, { attachments = [], hold, begin: begin2 = () => null, there: there2 = () => true } = {}) {
@@ -12059,7 +12166,7 @@ var GeminiSession = class {
 ${this.instructions}
 </app_instructions>` }] : [];
         this.instructions = "";
-        return this.prompt(turn, [...told7, { type: "text", text: plain3(question + text6) }, ...images.map((url) => {
+        return this.prompt(turn, [{ type: "text", text: plain3(question + text6) }, ...told7, ...images.map((url) => {
           const [, mimeType, data] = /^data:([^;]+);base64,(.*)$/s.exec(url);
           return { type: "image", mimeType, data };
         })]);
@@ -12069,12 +12176,27 @@ ${this.instructions}
       });
     });
   }
-  /** Google's documents do not say when a message has been read. So it waits for the end of the answer, where it cannot get lost. */
-  async note() {
-    return false;
+  /** Goes to the work that runs. One that comes too late begins another answer, which this turn waits for as well. None can be taken back. */
+  async note(id, text6, { personal = false } = {}) {
+    const { turn } = this;
+    if (!turn?.open || turn.stopping || turn.reason || turn.hurried) return false;
+    turn.take(id, text6);
+    this.prompt(turn, [{ type: "text", text: plain3(liveInput(text6, personal)) }], [id]);
+    return true;
   }
-  async hurry() {
-    return false;
+  /** As in ChatGPTSession: what runs is broken off, and the work goes on with the notes nobody has read. */
+  async hurry(id) {
+    const { turn } = this;
+    if (!turn || turn.stopping || turn.reason) return false;
+    if (!turn.notes.has(id)) return true;
+    turn.breaking = turn.hurried ? turn.breaking : new Promise((resolve) => {
+      turn.hurried = resolve;
+      turn.breaks += 1;
+      this.cancel();
+      this.takeBack();
+      setTimeout(resolve, CANCEL_GRACE, false).unref();
+    });
+    return await turn.breaking || !turn.notes.has(id);
   }
   async shorten() {
     return { k: "failed", code: "not_shortened", session: this.thread };
@@ -12085,9 +12207,15 @@ ${this.instructions}
     turn.stopping = true;
     this.interrupt(turn);
   }
-  interrupt(turn) {
-    if (turn.open) this.line.send({ method: "session/cancel", params: { sessionId: this.thread } });
+  cancel() {
+    this.line.send({ method: "session/cancel", params: { sessionId: this.thread } });
+  }
+  takeBack() {
     for (const takeBack of this.asked.values()) takeBack();
+  }
+  interrupt(turn) {
+    if (turn.open) this.cancel();
+    this.takeBack();
     setTimeout(() => {
       if (this.turn === turn) this.line.lines.kill();
     }, CANCEL_GRACE).unref();
@@ -12345,7 +12473,7 @@ var RealGemini = class {
     if (!this.program) return EMPTY2;
     if (this.program.outdated) return { ...EMPTY2, state: "error", detail: "update_required" };
     const status = { ...EMPTY2, ...await geminiStatus(this.program.command) };
-    if (status.detail === "not_eligible") this.log("account_unknown", { provider: "gemini" });
+    if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
     if (status.state !== "ready") return status;
     try {
       return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
@@ -12363,10 +12491,16 @@ var RealGemini = class {
   whose() {
     return this.program && !this.program.outdated ? geminiStatus(this.program.command) : this.look();
   }
-  async open({ workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, home, tools: tools2, review, mend: mend2, search = true }) {
+  /** `agy` answers for whoever is signed in at that moment, so the name is asked for behind it. */
+  async usage(_session, owner) {
+    if (!this.program || this.program.outdated) return null;
+    const { command: command2 } = this.program, windows = await readGeminiUsage({ command: command2 });
+    return windows && (await geminiStatus(command2)).owner === owner ? windows : null;
+  }
+  async open({ workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, home, tools: tools2, review, mend: mend2, search = true, onTitle }) {
     if (!this.program || this.program.outdated) throw Object.assign(new Error("absent"), { code: "signed_out" });
     if (mend2 || !search) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
-    return new GeminiSession({ command: this.program.command, dir: path27.join(home, "gemini"), workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, tools: tools2, review, log: this.log });
+    return new GeminiSession({ command: this.program.command, dir: path27.join(home, "gemini"), workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, tools: tools2, review, onTitle, usage: () => readGeminiUsage({ command: this.program.command }), log: this.log });
   }
   forget() {
   }
@@ -23685,6 +23819,7 @@ var Runs = class {
         session: known4?.id || "",
         plan: known4 ? this.planned(chatId, turn.position) : [],
         onSuggestion: suggests ? (text6) => this.suggesting.heard(entry3, text6) : null,
+        onTitle: run2.parent || run2.side || run2.several ? null : (text6) => this.naming?.said(chatId, text6, provider2),
         memory: offered && CATALOG[provider2].takesMemory ? { tool: offered.tool, call: (input, gone2) => this.memory.call(entry3, NAME5, input, gone2) } : null,
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation keeps the session ready.
@@ -33605,8 +33740,8 @@ function cleanTitle(value) {
   const cut5 = start2.includes(" ") ? start2.slice(0, start2.lastIndexOf(" ")).trim() : "";
   return withoutEdges(cut5 || signs.slice(0, TITLE_MAX).join(""));
 }
-function readTitle(reply2, question) {
-  const { title: given2 } = readReply(String(reply2 || "")) || {};
+var readTitle = (reply2, question) => titleOf(readReply(String(reply2 || ""))?.title, question);
+function titleOf(given2, question) {
   const raw = typeof given2 === "string" ? oneLine2(given2) : "";
   if (Array.from(raw).length > TITLE_MAX * 1.5) return "";
   const title = cleanTitle(raw);
@@ -33625,6 +33760,22 @@ var Naming = class {
     Object.assign(this, { runs: runs4, reviews, providers, room, longest });
     this.open = /* @__PURE__ */ new Map();
     this.line = Promise.resolve();
+  }
+  /** Google's `agy` names a chat by itself, so nothing is asked for it. Like every name it counts once, and later ones change nothing. */
+  said(id, text6, provider2) {
+    const { store } = this.runs, chat = store.get(id);
+    if (!chat || chat.temporary || chat.parent || chat.title_source) return;
+    const first = store.shown(() => store.turn(id, 1));
+    if (!unnamed2(chat, first)) return;
+    const name = titleOf(text6, first.question);
+    const fits = name && !oneLine2(first.question).toLowerCase().startsWith(name.toLowerCase());
+    if (fits) this.save(id, name);
+    this.runs.log("chat_named", { chat: id, provider: provider2, code: fits ? "ok" : "unusable" });
+  }
+  save(id, title) {
+    const { store, tasks } = this.runs;
+    store.save({ ...store.get(id), title, title_source: "generated" });
+    tasks.listed(id);
   }
   /** `run` is at work, so its program is open and its plan has taken the question. */
   begun(run2) {
@@ -33651,10 +33802,7 @@ var Naming = class {
     const result = await askAside(this, asked2, { system: NAMING, text: titleRequest(question, newest), still: () => this.still(asked2), ended: ended2 });
     if (!result) return;
     const name = result.k === "done" ? readTitle(result.text, question) : "";
-    if (name && this.still(asked2)) {
-      runs4.store.save({ ...runs4.store.get(chat), title: name, title_source: "generated" });
-      runs4.tasks.listed(chat);
-    }
+    if (name && this.still(asked2)) this.save(chat, name);
     runs4.log("chat_named", { chat, provider: provider2, code: name ? "ok" : result.code || "unusable" });
   }
   /** The chat is there, and nobody has given it a name meanwhile. */
@@ -38523,6 +38671,7 @@ async function examine({ paths, service, base, drivers, request = globalThis.fet
 var plansOf2 = (live) => PROVIDERS.filter((id) => !CATALOG[id].waits || Boolean(live?.allowed?.includes(id)));
 function describe4(id, { state, detail, account }) {
   const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
+  if (detail === "account_unnamed") return [`state.${detail}.${id}`, values];
   if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];
   if (id === "gemini" && detail === "update_required") return [`state.${detail}.${id}`, values];
   if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];
@@ -39097,11 +39246,17 @@ var Cli = class {
       await sleep3(500);
     }
   }
+  /** Where people sign in themselves, nothing changes. */
+  async signInsStay() {
+    const { allowed = [] } = await tell(this.paths, "status") || {};
+    return () => ["claude", ...allowed.filter((id) => id === "gemini")].forEach((id) => this.say(`logout.${id}`));
+  }
   async logout() {
+    const stays = await this.signInsStay();
     const live = await tell(this.paths, "logout");
     const revoked = live ? live.revoked : await new ChatGPTAccount(this.paths.chatgpt).signOut().catch(() => false);
     this.say(revoked ? "logout.done" : "logout.local");
-    this.say("logout.claude");
+    stays();
     return 0;
   }
   async commands([value, only]) {
@@ -39148,6 +39303,7 @@ var Cli = class {
     }
     const count7 = countChats(this.paths);
     const chats = !count7 || yes(await this.ask(say("uninstall.chats", this.lang, { count: count7 })));
+    const stays = await this.signInsStay();
     const { signedIn: signedIn2, revoked, listed } = await uninstall({
       paths: this.paths,
       service: this.service,
@@ -39157,7 +39313,7 @@ var Cli = class {
     });
     this.say("uninstall.done");
     if (signedIn2) this.say(revoked ? "logout.done" : "logout.local");
-    this.say("logout.claude");
+    stays();
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
     if (fs70.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
     if (listed) this.say("uninstall.listed");

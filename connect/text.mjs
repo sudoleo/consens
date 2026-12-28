@@ -137,6 +137,10 @@ const MESSAGES = {
     "Gemini: Googles Programm agy ist nicht installiert. Anleitung: https://antigravity.google/docs/install",
     "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/install",
   ],
+  "state.account_unnamed.gemini": [
+    "Gemini: Googles Programm agy sagt nicht, welches Konto angemeldet ist. Einmal ab- und wieder anmelden: agy logout, dann agy login",
+    "Gemini: Google's program agy does not say which account is signed in. Sign out and in again: agy logout, then agy login",
+  ],
   "state.signed_out.gemini": ["Gemini: kein Google-Konto angemeldet. Anmelden: agy login", "Gemini: no Google account signed in. Sign in: agy login"],
   "state.ready": ["{name}: bereit{account}.", "{name}: ready{account}."],
   "state.limited": ["{name}: Das Limit deines Abos ist gerade aufgebraucht.", "{name}: your plan's limit is currently used up."],
@@ -157,6 +161,7 @@ const MESSAGES = {
     "Signed out of ChatGPT on this computer. OpenAI could not be reached: also end the access of consens in ChatGPT's settings.",
   ],
   "logout.claude": ["Deine Anmeldung in Claude Code bleibt, wie sie ist.", "Your sign-in in Claude Code stays as it is."],
+  "logout.gemini": ["Deine Google-Anmeldung in agy bleibt auch. Abmelden: agy logout", "Your Google sign-in in agy stays as well. Sign out: agy logout"],
   "commands.on": ["{name} führt Befehle im Ordner des Chats ohne Rückfrage aus, abgeschirmt vom Rest.", "{name} runs commands in the chat's folder without asking, isolated from the rest."],
   "commands.asks": ["{name} fragt im Ordner des Chats vor jedem Befehl, der mehr als liest.", "{name} asks in the chat's folder before each command that does more than read."],
   "commands.off": ["{name} führt keine Befehle aus.", "{name} does not run commands."],

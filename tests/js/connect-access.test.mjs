@@ -758,6 +758,19 @@ describe('Full auto', () => {
     await vi.waitFor(() => expect(calls.at(-1).body).toEqual({ on: false }));
   });
 
+  it('has its button as soon as the computer says where the open chat works, also after the chat was drawn', async () => {
+    const { App, w } = await boot({ chat: OWN });
+    w.document.body.innerHTML = '<div class="app-top-actions"></div>';
+    Object.assign(App.agentChat, { openChat: () => OWN, render: vi.fn(() => App.connectAccess.chip()) });
+    App.connectAccess.chip();
+    expect(w.document.getElementById('composerAccess')).toBeNull();
+    App.connect.learn(NEXT.replace(/c+$/, 'd'.repeat(32)), project('folder'));
+    for (const _ of [1, 2]) App.connect.learn(OWN, { ...project('folder'), name: 'website' });
+    await vi.waitFor(() => expect(w.document.getElementById('composerAccess').textContent).toBe('website'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(App.agentChat.render).toHaveBeenCalledOnce();
+  });
+
   it('is no word on the button over the chat, which says where it works', async () => {
     const { App, w } = await inChat({ has: { auto: true } });
     w.document.body.innerHTML = '<div class="app-top-actions"></div>';

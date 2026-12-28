@@ -221,3 +221,15 @@ test("doctor labels the last service report and a provider limit alone is inform
   assert.ok(lines.some(([ok, key]) => key === "state.limited" && ok === null));
   assert.ok(lines.some(([ok, key]) => key === "doctor.service_state" && ok === null));
 });
+
+test("signing out says which sign-ins stay, of Google's only where that plan is open", async t => {
+  for (const [allowed, said] of [[["claude", "chatgpt"], ["logout.done", "logout.claude"]], [["claude", "chatgpt", "gemini"], ["logout.done", "logout.claude", "logout.gemini"]]]) {
+    const paths = place();
+    connected(paths);
+    const door = await listen(paths, { status: () => ({ online: true, providers: {}, allowed }), logout: () => ({ revoked: true }) });
+    t.after(() => door.close());
+    const output = [], env = { CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de" };
+    assert.equal(await main(["logout"], { env, print: line => output.push(line) }), 0);
+    assert.deepEqual(output, said.map(key => say(key, "de")));
+  }
+});

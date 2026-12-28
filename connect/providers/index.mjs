@@ -17,7 +17,7 @@ import { ClaudeInstaller, ClaudeKeeper } from "../vendor.mjs";
 import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
-import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels } from "./gemini.mjs";
+import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
 
@@ -246,10 +246,6 @@ export class RealChatGPT {
   forget() { /* its records lie in the chat's own folder and went with it */ }
 }
 
-/**
- * How much of the plan is used `agy` says in no form that Google describes, so
- * there is no `usage` here and the page shows none.
- */
 export class RealGemini {
   constructor({ paths, log = () => {} }) {
     Object.assign(this, { paths, log, program: null });
@@ -260,8 +256,7 @@ export class RealGemini {
     if (!this.program) return EMPTY;
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
     const status = { ...EMPTY, ...await geminiStatus(this.program.command) };
-    // Signed in, but it does not say who.
-    if (status.detail === "not_eligible") this.log("account_unknown", { provider: "gemini" });
+    if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
     if (status.state !== "ready") return status;
     try {
       return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
@@ -280,11 +275,18 @@ export class RealGemini {
     return this.program && !this.program.outdated ? geminiStatus(this.program.command) : this.look();
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, search = true }) {
+  /** `agy` answers for whoever is signed in at that moment, so the name is asked for behind it. */
+  async usage(_session, owner) {
+    if (!this.program || this.program.outdated) return null;
+    const { command } = this.program, windows = await readGeminiUsage({ command });
+    return windows && (await geminiStatus(command)).owner === owner ? windows : null;
+  }
+
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, search = true, onTitle }) {
     if (!this.program || this.program.outdated) throw Object.assign(new Error("absent"), { code: "signed_out" });
     // It has no switch for its web search, and a copy of a session that can touch nothing is not built yet. Better none than one that can do more than it should.
     if (mend || !search) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
-    return new GeminiSession({ command: this.program.command, dir: path.join(home, "gemini"), workspace, reads, tmp, model, effort, commands, access, session, instructions, tools, review, log: this.log });
+    return new GeminiSession({ command: this.program.command, dir: path.join(home, "gemini"), workspace, reads, tmp, model, effort, commands, access, session, instructions, tools, review, onTitle, usage: () => readGeminiUsage({ command: this.program.command }), log: this.log });
   }
 
   forget() { /* its records lie in the chat's own folder and went with it */ }

@@ -306,7 +306,7 @@
       if (about) head.append(element("span", "", about));
       const gauges = element("div", "usage-gauges");
       gauges.append(...source.rows.map(gauge));
-      if (!source.rows.length) gauges.append(element("p", "usage-quiet", source.limited ? t("Usage limit reached") : App.connect.PROVIDERS[source.plan]?.silent ? t("{provider} doesn’t say how much of your plan is left.", { provider: source.name }) : t("No details yet")));
+      if (!source.rows.length) gauges.append(element("p", "usage-quiet", t(source.limited ? "Usage limit reached" : "No details yet")));
       group.append(head, gauges);
       return group;
     }));
@@ -780,7 +780,7 @@
     if (!App.connect.allowed().length || App.connect.status() !== "ready") return "";
     const [plan, more] = App.connect.allowed();
     if (!devices.length && !more) return t("Connect {provider}, and this page shows what your plan uses on your computer.", { provider: nameOf(plan) });
-    if (!devices.length) return t("Connect Claude or ChatGPT, and this page shows what your plans use on your computer.");
+    if (!devices.length) return t(App.connect.ofSeveral("Connect Claude or ChatGPT, and this page shows what your plans use on your computer.", "Connect a plan, and this page shows what your plans use on your computer."));
     if (devices.some(({ id }) => told.get(id)?.answer)) return "";
     if (devices.some(tells)) return "";
     if (devices.some(device => device.online)) return t("What your plans used appears once the consens program on your computer has updated itself.");

@@ -98,7 +98,11 @@ pub struct Menu {
 }
 
 fn name(provider: &str) -> &'static str {
-    if provider == "claude" { "Claude" } else { "ChatGPT" }
+    match provider {
+        "claude" => "Claude",
+        "gemini" => "Gemini",
+        _ => "ChatGPT",
+    }
 }
 
 fn item(icon: &'static str, text: String, command: &str) -> Item {
@@ -483,6 +487,11 @@ mod tests {
         let line = &menu(&left, 0.0).groups[1][0];
         assert_eq!((line.text.as_str(), line.detail.as_str()), ("Trennen nicht abgeschlossen", "Erneut versuchen"));
         assert_eq!((line.dot, line.command.as_str()), ("attention", "disconnect"));
+    }
+
+    #[test]
+    fn every_plan_goes_by_its_own_name() {
+        assert_eq!(["claude", "chatgpt", "gemini"].map(name), ["Claude", "ChatGPT", "Gemini"]);
     }
 
     #[test]

@@ -291,11 +291,18 @@ class Cli {
     }
   }
 
+  /** Where people sign in themselves, nothing changes. */
+  async signInsStay() {
+    const { allowed = [] } = await tell(this.paths, "status") || {};
+    return () => ["claude", ...allowed.filter((id) => id === "gemini")].forEach((id) => this.say(`logout.${id}`));
+  }
+
   async logout() {
+    const stays = await this.signInsStay();
     const live = await tell(this.paths, "logout");
     const revoked = live ? live.revoked : await new ChatGPTAccount(this.paths.chatgpt).signOut().catch(() => false);
     this.say(revoked ? "logout.done" : "logout.local");
-    this.say("logout.claude");
+    stays();
     return 0;
   }
 
@@ -347,12 +354,13 @@ class Cli {
     }
     const count = countChats(this.paths);
     const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
+    const stays = await this.signInsStay();
     const { signedIn, revoked, listed } = await uninstall({
       paths: this.paths, service: this.service, account: new ChatGPTAccount(this.paths.chatgpt), claude: new RealClaude({ paths: this.paths }), chats,
     });
     this.say("uninstall.done");
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
-    this.say("logout.claude");
+    stays();
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
     if (fs.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
     if (listed) this.say("uninstall.listed");

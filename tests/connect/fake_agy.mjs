@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Speaks `agy acp`. How it starts, what it can do and its error numbers are as
- * 1.6.4 gave them without a sign-in. Everything after a sign-in follows the
- * published protocol and Google's documents: no recording of it exists.
+ * Speaks `agy acp`. What it says without a sign-in, how it starts and how it
+ * ends are as 1.6.4 did it (`signedOut`). Everything after a sign-in follows
+ * the published protocol, Google's documents and its list of changes: no
+ * recording of it exists.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,16 +18,30 @@ if (args[0] === "--version") {
   process.stdout.write(`${fake.version || "1.6.4"}\n`);
   process.exit(0);
 }
+const leave = (message) => {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+};
 if (args.join(" ") === "login --status") {
-  process.stdout.write(`${fake.status ?? "Signed in as person@example.org"}\n`);
+  if (fake.signedOut) leave("Error: not signed in; run 'agy login' to sign in");
+  process.stdout.write(`${fake.status ?? "Signed in as person@example.org (Google OAuth)."}\n`);
+  process.stderr.write(fake.warns || "");
   process.exit(fake.exit || 0);
+}
+if (args.join(" ") === "usage --json") {
+  note("usage.jsonl", { args });
+  if (fake.signedOut) leave("Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.");
+  process.stdout.write(typeof fake.usage === "string" ? fake.usage : JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups: fake.usage || [] } } }));
+  process.exit(0);
 }
 note("seen.jsonl", { args, env: process.env, cwd: process.cwd() });
 
 const say = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 const SESSION = "11111111-1111-4111-8111-111111111111";
 const update = (sessionUpdate, more) => say({ method: "session/update", params: { sessionId: SESSION, update: { sessionUpdate, ...more } } });
-const write = (words, messageId = "m1") => update("agent_message_chunk", { messageId, content: { type: "text", text: words } });
+let turns = 0;
+/** Each step of the work has an id of its own for what it says. */
+const write = (words, messageId = `m-${turns}`) => update("agent_message_chunk", { messageId, content: { type: "text", text: words } });
 const waiting = new Map();
 let requests = 0;
 const inquire = (method, params) => new Promise((resolve) => {
@@ -62,12 +77,44 @@ async function step({ kind, title = kind, rawInput = {}, silent = false, lingers
   const yes = outcome.outcome === "selected" && ["once", "always"].includes(outcome.optionId);
   if (yes) update("tool_call_update", { toolCallId, status: "in_progress" });
   if (yes && lingers) return "begun";
-  update("tool_call_update", { toolCallId, status: yes ? "completed" : "failed", ...(yes ? act() : {}) });
+  if (yes && fake.takes) await new Promise((resolve) => { setTimeout(resolve, fake.takes); });
+  update("tool_call_update", { toolCallId, status: yes ? "completed" : "failed", ...(yes ? await act() : {}) });
+  round();
   return outcome.optionId || outcome.outcome;
 }
 const words = (text) => ({ content: [{ type: "content", content: { type: "text", text } }] });
 
+/** Calls a tool of the server it was given with the session, as the program does it for the model. */
+let servers = [];
+async function call(name, given) {
+  const [{ url, headers }] = servers;
+  const post = async (method, params, id) => (await fetch(url, {
+    method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...Object.fromEntries(headers.map(({ name: key, value }) => [key, value])) },
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+  })).text();
+  await post("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agy", version: "1.6.4" } }, 1);
+  return words(await post("tools/call", { name, arguments: given }, 2));
+}
+
+/** The question at work, with what steers it: another question that comes meanwhile. */
+let working = null;
+let rounds = 0;
+/** The model goes on after a step and gets to see what came meanwhile. */
+function round() {
+  for (const one of working.steered.filter(({ heard }) => !heard)) {
+    one.heard = true;
+    rounds += 1;
+    update("agent_thought_chunk", { messageId: `t-${rounds}`, content: { type: "text", text: "Oh." } });
+    write(`heard ${one.asked.split("\n").at(-1)}`, `h-${rounds}`);
+  }
+}
+
 let cancelled = null;
+/** What came too late for the answer before: `wordless` says nothing to it. */
+const another = (asked) => {
+  turns += 1;
+  return fake.wordless ? "end_turn" : work(asked);
+};
 /** "run `…`", "write `…`" and the others in a question, each answered in the text with what came back. */
 async function work(asked) {
   const between = (word) => new RegExp(`${word} \`([^\`]*)\``).exec(asked)?.[1];
@@ -106,8 +153,10 @@ async function work(asked) {
   if (between("open")) said.push(await step({ kind: "fetch", rawInput: { Url: between("open") } }));
   if (between("look for")) said.push(await step({ kind: "search", silent: true, rawInput: { query: between("look for") }, act: () => ({ rawOutput: { results: [{ url: "https://example.org/a", title: "A" }] } }) }));
   if (asked.includes("own tool")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate", Arguments: "{}" } }));
+  if (between("hand over to")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate" }, act: () => call("delegate", { tasks: [{ title: "Hello", task: "Say hello", model: between("hand over to") }] }) }));
   if (asked.includes("own guess")) said.push(await step({ kind: "other", title: "mcp_consens_delegate now", rawInput: {} }), await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "wipe" } }));
   if (asked.includes("own setting")) said.push(await step({ kind: "other", title: "change_setting" }));
+  if (between("say")) said.push(between("say"));
   if (asked.includes("strange")) said.push(JSON.stringify((await inquire("session/telepathy", { secret: "blue" })).error?.code));
   if (asked.includes("choose")) said.push(JSON.stringify((await inquire("elicitation/create", { mode: "form", message: "Which?", requestedSchema: { type: "object", properties: { color: { type: "string", title: "Color", oneOf: [{ const: "b", title: "Blue" }, { const: "r", title: "Red" }] } }, required: ["color"] } })).result));
   if (asked.includes("password")) said.push(JSON.stringify((await inquire("elicitation/create", { mode: "form", message: "Password?", requestedSchema: { type: "object", properties: { password: { type: "string" } } } })).result));
@@ -121,28 +170,40 @@ async function work(asked) {
   }
   if (asked.includes("tomorrow")) update("telepathy", { secret: "blue" });
   if (asked.includes("draft")) write("Let me look.", "m0");
+  if (asked.includes("pause")) {
+    write("begun", "m0");
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    if (!fake.late) round();
+  }
   if (asked.includes("used")) update("usage_update", { used: 4000, size: 100000 });
   if (asked.includes("hang")) {
-    write("begun");
+    write(said.join(" ") || "begun");
     await new Promise((resolve) => { cancelled = fake.stubborn ? null : resolve; });
     return "cancelled";
   }
-  write(said.length ? said.join(" ") : "hello");
+  write(said.length ? said.join(" ") : "hello", asked.includes("pause") && fake.late ? "m0" : undefined);
   return asked.includes("declined") ? "refusal" : asked.includes("cut") ? "max_tokens" : "end_turn";
 }
 
 const DO = {
   initialize: () => ({
-    protocolVersion: fake.protocol || 1, agentInfo: { name: "antigravity", version: "1.6.4" }, authMethods: [],
-    agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: true, embeddedContext: true }, mcpCapabilities: { http: true, sse: false }, sessionCapabilities: { resume: {}, close: {}, list: {} } },
+    protocolVersion: fake.protocol || 1, agentInfo: { name: "Antigravity ACP Server", version: "1.6.4" },
+    authMethods: [["oauth-personal", "Continue with Google"], ["gemini-api-key", "Gemini API key"], ["agent-platform", "Gemini Enterprise Agent Platform"]].map(([id, name]) => ({ id, name })),
+    agentCapabilities: {
+      loadSession: true, promptCapabilities: { image: true, audio: true, embeddedContext: true }, mcpCapabilities: { http: true },
+      sessionCapabilities: { resume: {}, close: {}, load: {}, list: {}, additionalDirectories: {}, fork: {} }, auth: { logout: {} },
+      _meta: { antigravity: { tier: true, systemPrompt: { append: true }, autoReview: true, turnUsage: true } },
+    },
   }),
-  "session/new": async () => {
+  "session/close": () => ({}),
+  "session/new": async ({ mcpServers }) => {
+    servers = mcpServers;
     if (fake.slow) await new Promise((resolve) => { setTimeout(resolve, 300); });
-    if (fake.signedOut) throw Object.assign(new Error("Authentication required"), { code: -32000 });
     return { sessionId: SESSION, ...state() };
   },
-  "session/resume": ({ sessionId }) => {
-    if (sessionId !== SESSION) throw Object.assign(new Error("Resource not found"), { code: -32002 });
+  "session/resume": ({ sessionId, mcpServers }) => {
+    servers = mcpServers;
+    if (sessionId !== SESSION) throw Object.assign(new Error(`Session not found: ${sessionId}`), { code: -32002 });
     return state();
   },
   "session/set_mode": ({ modeId }) => {
@@ -157,11 +218,31 @@ const DO = {
     if (configId === "mode" && !fake.fixed) mode = value;
     return { configOptions: options() };
   },
-  "session/prompt": async ({ prompt }) => {
-    const asked = prompt.map(({ text = "" }) => text).join("\n");
+  "session/prompt": async ({ prompt }, id) => {
+    // What the app says about itself is no question. `hears`: what else the fake takes a question for that is meant for a real model.
+    const written = prompt.map(({ text = "" }) => text).filter((text) => !text.includes("<app_instructions>")).join("\n");
+    const asked = [written, ...Object.entries(fake.hears || {}).filter(([part]) => written.includes(part)).map(([, more]) => more)].join("\n");
     if (asked.includes("quota")) throw Object.assign(new Error("RESOURCE_EXHAUSTED: weekly quota reached"), { code: -32603 });
     if (asked.includes("crash")) process.exit(3);
-    const stopReason = await work(asked);
+    if (working && fake.apart) return { stopReason: await work(asked) };
+    if (working) {
+      if (fake.refuses) throw Object.assign(new Error("Invalid params"), { code: -32602 });
+      return new Promise((answer) => { working.steered.push({ asked, answer }); });
+    }
+    turns += 1;
+    const own = working = { id, steered: [], stopped: false };
+    let stopReason = await work(asked);
+    // What nobody got to see begins the next answer, also after a stop.
+    for (let next; (next = own.steered.find(({ heard }) => !heard)) && (own.stopped ? fake.strands : stopReason === "end_turn");) {
+      next.heard = true;
+      if (own.stopped) say({ id: own.id, result: { stopReason: "cancelled" } });
+      own.stopped = false;
+      stopReason = await another(next.asked);
+    }
+    if (own.stopped) stopReason = "cancelled";
+    if (working === own) working = null;
+    for (const { answer } of own.steered) answer({ stopReason });
+    if (fake.title) update("session_info_update", { title: fake.title });
     if (fake.wanders) setTimeout(update, 20, "current_mode_update", { currentModeId: "auto" });
     if (fake.restless) setTimeout(update, 20, "tool_call", { toolCallId: "later", title: "ls", kind: "execute", status: "in_progress", rawInput: { CommandLine: "ls" } });
     return { stopReason };
@@ -169,14 +250,24 @@ const DO = {
 };
 
 for await (const line of readline.createInterface({ input: process.stdin })) {
-  const { id, method, params, ...rest } = JSON.parse(line);
+  let said;
+  // Its own end for anything that is no message.
+  try { said = JSON.parse(line); } catch { process.exit(1); }
+  const { id, method, params, ...rest } = said;
   note("said.jsonl", line);
   if (!method) {
     waiting.get(id)?.(rest);
     waiting.delete(id);
-  } else if (method === "session/cancel") cancelled?.();
-  else if (id !== undefined) {
-    Promise.resolve().then(() => (DO[method] || (() => { throw Object.assign(new Error("Method not found"), { code: -32601 }); }))(params))
+  } else if (method === "session/cancel") {
+    if (working && !fake.stubborn) working.stopped = true;
+    cancelled?.();
+  } else if (id !== undefined) {
+    Promise.resolve().then(() => {
+      const known = DO[method] || ["session/load", "session/list"].includes(method);
+      if (known && fake.signedOut && !["initialize", "session/close"].includes(method)) throw Object.assign(new Error("Authentication required"), { code: -32000 });
+      if (!DO[method]) throw Object.assign(new Error(`Method not found: ${method}`), { code: -32601 });
+      return DO[method](params, id);
+    })
       .then((result) => say({ id, result }), (error) => say({ id, error: { code: error.code || -32603, message: error.message } }));
   }
 }

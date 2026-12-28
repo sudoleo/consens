@@ -54,10 +54,8 @@
   // address is the one the rest of the page uses, so nothing is fetched twice.
   function logo(plan) {
     const tile = drawn("connect-logo", "");
-    const image = document.createElement("img");
-    const family = (window.MODEL_FAMILIES || []).find(item => item.icon?.includes(`/${plan}.png`));
-    Object.assign(image, { src: family?.icon || `/static/icons/chat_icons/${plan}.png`, alt: "" });
-    tile.append(image);
+    const family = (window.MODEL_FAMILIES || []).find(item => item.provider === App.connect.PROVIDERS[plan].family);
+    if (family) tile.append(Object.assign(document.createElement("img"), { src: family.icon, alt: "" }));
     return tile;
   }
 

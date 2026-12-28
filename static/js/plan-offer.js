@@ -67,7 +67,7 @@
     }
     if (!plans.length || connect.inUse() || !due()) return null;
     if (plans.length > 1) {
-      return { family: "", counts: true, words: t("Already paying for Claude or ChatGPT? You can keep asking here with it."),
+      return { family: "", counts: true, words: t(connect.ofSeveral("Already paying for Claude or ChatGPT? You can keep asking here with it.", "Do you have your own AI plan? You can keep asking here with it.")),
         action: ["connect:", t(connect.connectLabel())] };
     }
     return { ...of(plans[0]), counts: true, words: t("Already paying for {provider}? You can keep asking here with it.", { provider: PROVIDERS[plans[0]].name }),

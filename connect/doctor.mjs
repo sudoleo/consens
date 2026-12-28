@@ -172,6 +172,7 @@ export const plansOf = (live) => PROVIDERS.filter((id) => !CATALOG[id].waits || 
 /** The message for one plan's state, for `status` and `doctor` alike. */
 export function describe(id, { state, detail, account }) {
   const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
+  if (detail === "account_unnamed") return [`state.${detail}.${id}`, values];
   if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];
   if (id === "gemini" && detail === "update_required") return [`state.${detail}.${id}`, values];
   if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];

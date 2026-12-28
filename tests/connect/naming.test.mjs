@@ -8,7 +8,8 @@ import { smallest } from "../../connect/aside.mjs";
 import { NAMING, readTitle, titleRequest } from "../../connect/naming.mjs";
 import { claudeReviewArgs, claudeReviewSettings } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
-import { computer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
+import { FakeDriver } from "./fake_driver.mjs";
+import { computer, FakeServer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const rules = JSON.parse(fs.readFileSync("tests/fixtures/connect_titles.json", "utf8"));
 const ASKED = "zeig mir mal kurz wie consens.io aussieht auf nem screenshot";
@@ -69,6 +70,23 @@ test("the first question gives the chat a name on every page, and the next one l
   assert.deepEqual(titleOf(app, chat), ["The fake topic", "generated"]);
   const { json } = await server.ask("GET", "/bookmarks");
   assert.deepEqual(json.bookmarks.map(({ title, title_source: source }) => [title, source]), [["The fake topic", "generated"]]);
+});
+
+test("a program that names the chat by itself is not asked, and its first real name stays", async (t) => {
+  const drivers = Object.fromEntries(["claude", "chatgpt", "gemini"].map((id) => [id, new FakeDriver(id, { pace: 5 })]));
+  const server = await FakeServer.open(t, { providers: Object.keys(drivers) });
+  const { app } = await named(t, { server, drivers });
+  await until(() => app.providers.states.gemini.state === "ready");
+  const on = { model_id: "plan:gemini:gemini-test" }, chat = await newChat(server);
+  const first = 'heat pump? names it "Heat pump"';
+  await ask(server, chat, first, on);
+  assert.deepEqual(titleOf(app, chat), [first, ""], "the beginning of the question is no name");
+  await ask(server, chat, 'names it "Heat pump for a 1978 house."', on);
+  assert.deepEqual(titleOf(app, chat), ["Heat pump for a 1978 house", "generated"]);
+  await ask(server, chat, 'names it "Another topic"', on);
+  assert.deepEqual(titleOf(app, chat), ["Heat pump for a 1978 house", "generated"]);
+  await quiet(app);
+  assert.deepEqual(drivers.gemini.named, []);
 });
 
 test("a chat that is still being answered shows its name already, and its end keeps it", async (t) => {

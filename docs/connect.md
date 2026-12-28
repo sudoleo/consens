@@ -1248,6 +1248,8 @@ Wortlaut und Bereinigung). consens erfährt davon nichts: Die Frage geht nur an 
   Anbieter dabei, dass das Abo verbraucht ist, gilt das für alle; dass er überlastet ist, zählt nur bei Antworten.
 - **Was schiefgeht, bleibt still.** Die Frage bleibt der Name, die nächste Frage versucht es noch einmal. Ohne
   neue Frage wird nichts nachgeholt, auch nicht für alte Chats.
+- **Gemini wird nicht gefragt.** `agy` benennt seine Chats selbst, und dieser Name gilt unter denselben Regeln
+  (`Naming.said`, [Gemini](#gemini)).
 - **Nie über einen Namen hinweg:** Nur wer `title_source: ""` hat und noch wie seine erste Frage heißt (auch als
   Abzweigung „… (2)“), bekommt einen. Ein Name des Nutzers bleibt, auch einer, den er währenddessen gab, ebenso
   der aus consens mitgebrachte und der einer geplanten Aufgabe. Temporäre Chats, Helfer, Nebenfragen, Fragen an
@@ -5272,16 +5274,35 @@ Wegwerf-Zuhause, der nachgestellte Anbieter hat gar kein Installationsprogramm.
 sich selbst anmeldet (`agy`, Antigravity CLI, ab 1.6.1), so wie ein Editor es tut: `agy acp` spricht das
 [Agent Client Protocol](https://agentclientprotocol.com), ein JSON-Objekt je Zeile.
 
-**Mit einem echten Konto ist das nicht geprüft.** Start, Fähigkeiten und Fehlernummern sind am Programm ohne
-Anmeldung abgelesen (1.6.4), alles danach folgt dem veröffentlichten Protokoll und Googles Doku. Der
-nachgestellte Anbieter (`tests/connect/fake_agy.mjs`) ist deshalb keine Aufzeichnung wie die der beiden anderen.
+**Mit einem echten Konto ist das nicht geprüft.** Start, Fähigkeiten, Fehlernummern, die Antworten ohne
+Anmeldung und das Ende sind am Programm 1.6.4 abgelesen, und der nachgestellte Anbieter
+(`tests/connect/fake_agy.mjs`, `signedOut`) gibt dieselben. Alles danach folgt dem veröffentlichten Protokoll
+und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
 
 - **Erst mit der Freigabe.** Das Programm startet nicht, und `status` und `doctor` erwähnen es nicht, bevor
   consens den Anbieter für das Konto geöffnet hat (`waits` in `catalog.mjs`).
-- **Die Anmeldung** liegt im Schlüsselbund des Systems, consens liest sie nicht. `agy login --status` sagt, ob
-  jemand angemeldet ist. Nennt es kein Konto, bleibt das Abo zu (`not_eligible`): Sonst ginge ein Chat beim
-  Nächsten weiter, der sich dort anmeldet. Kein Schlüssel aus der Umgebung kommt beim Programm an, und
-  zugekauftes Guthaben ist abgeschaltet (`useG1Credits`).
+- **Die Anmeldung** liegt im Schlüsselbund des Systems, consens liest sie nicht. `agy login --status` sagt über
+  den Exit-Code, ob jemand angemeldet ist, und nennt dabei die Adresse des Kontos (beide Ausgaben werden
+  gelesen, denn Google beschreibt nur den Code). Fehlt sie, bleibt das Abo zu (`signed_out`, `account_unnamed`)
+  und die Oberfläche bittet, sich dort einmal ab- und wieder anzumelden: Ohne Namen fiele ein Wechsel des
+  Kontos zwischen zwei Fragen nicht auf, und ein Chat ginge beim Nächsten weiter. Abmelden geht nur dort
+  (`agy logout`). Kein Schlüssel aus der Umgebung kommt beim Programm an, und zugekauftes Guthaben ist
+  abgeschaltet (`useG1Credits`).
+- **Wie viel übrig ist** sagt `agy usage --json` ([Doku](https://antigravity.google/docs/cli/commands/usage), ein eigener
+  kurzer Aufruf ohne Modell): `command.data.groups[].buckets[]` mit `window` (`5h`, `weekly`),
+  `remaining_fraction` und `reset_time`. Gezählt wird nur die Gruppe von Geminis Modellen (`geminiWindows`). Eine
+  andere Form gilt als „nichts bekannt“, nie als leer oder voll. Gefragt wird beim Start, wenn jemand hinsieht
+  (höchstens einmal je Minute) und wenn eine Antwort am Limit endet, damit dort steht, ab wann es weitergeht. Hat sich
+  das Konto währenddessen geändert, zählt die Antwort nicht.
+- **Hinweise während der Arbeit** sind ein zweites `session/prompt`, solange das erste läuft. So steht es in
+  Googles Doku; wann das Modell einen gelesen hat, sagt `agy` nicht. Als gelesen gilt er, sobald sichtbar eine
+  neue Runde des Modells begonnen hat (es denkt oder schreibt wieder, nachdem es geschrieben oder gehandelt
+  hatte), spätestens wenn seine eigene Frage beantwortet ist. Bis dahin steht er in `unread_notes`, und endet die
+  Antwort vorher, geht er zurück ins Feld. „Jetzt lesen“ bricht mit `session/cancel` ab und stellt die offenen Hinweise neu; offene
+  Freigaben sind damit abgelehnt. Zurücknehmen lässt sich ein Hinweis wie bei ChatGPT nicht mehr.
+- **Der Name des Chats** kommt von `agy` selbst (`session_info_update.title`). Er gilt nur für einen Chat, den
+  noch niemand benannt hat, und nicht, wenn er bloß den Anfang der Frage wiederholt (`Naming.said`). Deshalb
+  stehen die Hinweise von consens in der ersten Nachricht hinter der Frage.
 - **Nichts vom Nutzer lädt mit.** Jeder Chat hat einen eigenen Ordner statt `~/.gemini` (`--gemini-dir`), vor
   jedem Start ohne fremde Einstellungen und Regeln.
 - **Jeder Schritt fragt.** Der Modus muss `default` sein, sonst stellt consens keine Frage. Dem Programm
@@ -5311,18 +5332,34 @@ Was mit Gemini nicht geht:
 | Regeldateien des Ordners weglassen | `AGENTS.md`, `GEMINI.md` und `.agents/rules` liest `agy` immer |
 | Helfer, Wecker und Workflows von `agy` selbst abschalten oder anzeigen | Dafür gibt es keine Regel. Was sie an Befehlen und Dateien wollen, fragt nach Googles Doku wie alles andere |
 | Eingaben in einen Befehl, der schon läuft (`manage_task`), einzeln erlauben | Erlaubt ist der Befehl. Ob `agy` für eine Eingabe noch einmal fragt, steht nirgends |
-| Anzeige, wie viel vom Abo übrig ist, und Verbrauch unter „Usage“ | Google beschreibt die Ausgabe nicht |
-| Hinweise während der Arbeit | Wann einer gelesen ist, steht nirgends. Er wartet bis zum Ende der Antwort |
-| Antworten nach einer Prüfung verfeinern, Chats benennen | Beides braucht eine Sitzung ganz ohne Werkzeuge (`bare`), und die Websuche lässt sich nicht abschalten. Der Chat behält seine Frage als Namen |
+| Verbrauch in Tokens unter „Usage“ | Die Zahlen je Antwort (`turnUsage`, `usage` am Ende einer Frage) sind nicht beschrieben, und eigene Aufzeichnungen wie bei Claude Code und Codex nennt Google keine. Gemini kommt dort nicht vor, sein Limit steht im selben Fenster wie die anderen |
+| Antworten nach einer Prüfung verfeinern, einen Chat nachträglich benennen | Beides braucht eine Sitzung ganz ohne Werkzeuge (`bare`), und die Websuche lässt sich nicht abschalten. Nennt `agy` keinen Namen, behält der Chat seine Frage |
 | Lange Chats auf Knopfdruck zusammenfassen | kein beschriebener Befehl |
 | Eigene Skills und Werkzeuge | nur für Claude Code und Codex |
-| Installation über consens | der Nutzer folgt Googles Anleitung |
-| Richtiger Name im Fenster der Desktop-App | `desktop/src` nennt jeden Anbieter außer Claude „ChatGPT“ |
+| Installation über consens | der Nutzer folgt Googles Anleitung, auf die jede Zeile verweist |
 
-Beim ersten echten Lauf zu prüfen:
+**Der Probelauf mit einem echten Konto** (nur von Hand, rund zehn kurze Fragen aus dem Kontingent dessen, der
+angemeldet ist): erst `agy login`, dann
+
+    node tests/connect/gemini_trial.mjs --look    Anmeldung, Modelle und Rest, ohne eine Frage
+    node tests/connect/gemini_trial.mjs           alle Schritte
+
+consens ist dabei nachgestellt, Claude und ChatGPT sind es auch, und Chats wie Dateien liegen in einem Ordner auf
+Zeit. Ein installiertes Connect (`~/.consens`) bleibt unberührt, und eigene Einstellungen von `agy` laden nicht mit. Jeder Schritt meldet `OK` oder
+`FAILED` mit dem, was kam: Antwort, Name des Chats, Fortsetzen, Datei und Befehl im Ordner, ein Nein, ein Hinweis
+unterwegs, Stoppen, Lesen außerhalb, ein Werkzeug von consens und eine Prüfung. `--only note,stop` wählt aus,
+`--model` nimmt ein anderes Modell. Im Ordner am Ende der Ausgabe (`--out`) stehen `report.md`, die Antworten und
+in `agy.jsonl` jede Zeile zwischen Connect und `agy` ohne Adressen und Schlüssel. Nach ihr wird `fake_agy.mjs`
+angeglichen. Dass der Ablauf selbst stimmt, prüft `tests/connect/gemini_trial.test.mjs` am nachgestellten `agy`.
+
+Dabei anzusehen:
 
 - was `agy login --status` ausgibt und ob eine Anmeldung auch mit `--gemini-dir` gilt
+- was `agy usage --json` ausgibt und ob die Prozente zu denen in `agy` passen
 - welche Modelle und Denkstufen kommen und wie ein leeres Limit heißt
+- ob ein Hinweis während der Arbeit in der laufenden Antwort ankommt und wann er als gelesen gilt
+- welchen Namen ein neuer Chat bekommt
+- ob das Modell die Werkzeuge von consens von selbst findet, denn `agy` lädt sie erst auf Bedarf
 - was in einer Erlaubnisfrage steht: Titel, `kind` und `rawInput` je Werkzeug, besonders bei der Websuche, den
   Werkzeugen von consens, Schritten mit mehreren Dateien, `manage_task`, Helfern und Rückfragen (`ask_question`)
 - ob ein abgelehnter Schritt wirklich unterbleibt und wie er endet

@@ -36,7 +36,8 @@
 
   const planName = plan => App.connect?.PROVIDERS?.[plan]?.name || "consens.io";
   function mark(plan) {
-    const family = plan && (window.MODEL_FAMILIES || []).find(item => item.icon?.includes(`/${plan}.png`));
+    const own = App.connect?.PROVIDERS?.[plan]?.family;
+    const family = own && (window.MODEL_FAMILIES || []).find(item => item.provider === own);
     const node = make(`chat-plan ${family?.iconClass || ""}`.trim(), family ? "img" : "i"); // i18n-ignore
     if (family) Object.assign(node, { src: family.icon, alt: planName(plan), draggable: false });
     else { node.setAttribute("role", "img"); node.setAttribute("aria-label", planName(plan)); }

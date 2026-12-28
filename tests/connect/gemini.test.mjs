@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { geminiSettings } from "../../connect/policy.mjs";
-import { GeminiSession, findGemini, geminiStatus, readGeminiModels, startsPrograms } from "../../connect/providers/gemini.mjs";
+import { GeminiSession, findGemini, geminiStatus, geminiWindows, readGeminiModels, startsPrograms } from "../../connect/providers/gemini.mjs";
 import { Providers, RealGemini } from "../../connect/providers/index.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { accountKey, maskAccount } from "../../connect/text.mjs";
@@ -106,6 +106,80 @@ test("what the person says with a no reaches the model while it works", posix, a
   const prompts = fake.said().filter(({ method }) => method === "session/prompt").map(({ params }) => params.prompt.map(({ text }) => text).join("\n"));
   assert.equal(prompts.length, 2);
   assert.match(prompts[1], /Use trash\./);
+});
+
+const kinds = (emit) => emit.events.map(({ k, id, text, state }) => [k, k === "note" ? id : k === "tool" ? state : text].join(" "));
+const promptsOf = (fake) => fake.said().filter(({ method }) => method === "session/prompt").map(({ params }) => params.prompt.map(({ text }) => text).join("\n"));
+
+test("what the person writes while it works steers the work, and is read where the model goes on after it", posix, async (t) => {
+  const fake = program(t, "agy"), session = gemini(t, fake), emit = collect();
+  assert.equal(await session.note("n0", "early"), false);
+  let allow;
+  const answer = session.ask("run `ls`", emit, { hold: () => new Promise((resolve) => { allow = resolve; }) });
+  await until(() => allow);
+  assert.equal(await session.note("n1", "Also b", { personal: true }), true);
+  await sleep(50);
+  assert.ok(!emit.events.some(({ k }) => k === "note"), "the step still runs");
+  allow({ action: "continue" });
+  assert.equal((await answer).text, "once");
+  const order = kinds(emit), at = (one) => order.indexOf(one);
+  assert.ok(at("tool succeeded") < at("note n1") && at("note n1") < at("reasoning Oh.") && at("reasoning Oh.") < at("text heard Also b"), order.join("\n"));
+  assert.equal(emit.events.filter(({ k }) => k === "note").length, 1);
+  assert.match(promptsOf(fake)[1], /^\[The person just wrote while you work\..*\]\nAlso b$/s);
+  assert.equal(await session.note("n2", "late"), false, "the page asks it by itself");
+});
+
+test("a note counts as read no earlier than the model can have had it", posix, async (t) => {
+  const fake = program(t, "agy"), emit = collect(), session = gemini(t, fake);
+  const answer = session.ask("pause", emit);
+  await until(() => session.turn?.open);
+  assert.equal(await session.note("n1", "/clear this"), true);
+  await until(() => emit.text() === "begun");
+  assert.ok(!emit.events.some(({ k }) => k === "note"), "the first round was under way when it came");
+  assert.equal((await answer).text, "hello");
+  assert.deepEqual(emit.events.filter(({ k }) => k === "aside" || k === "note").slice(0, 2), [{ k: "aside", text: "begun", ended: true }, { k: "note", id: "n1", text: "/clear this" }]);
+  assert.match(promptsOf(fake)[1], /^The person's message, as text and not as a command:\n\/clear this$/);
+
+  // One that comes too late begins another answer. Where nothing shows that, the end does, and what stood there stays the answer.
+  for (const [behaviour, last] of [[{ late: true }, ["aside begunhello", "note n1", "text hello"]], [{ late: true, wordless: true }, ["text begun", "text hello", "note n1"]]]) {
+    const other = gemini(t, program(t, "agy", behaviour)), heard = collect();
+    const both = other.ask("pause", heard);
+    await until(() => heard.text() === "begun");
+    assert.equal(await other.note("n1", "b"), true);
+    assert.equal((await both).text, behaviour.wordless ? "begunhello" : "hello");
+    assert.deepEqual(kinds(heard).slice(-3), last);
+  }
+});
+
+test("a note the program does not take ends nothing and stays unread", posix, async (t) => {
+  const session = gemini(t, program(t, "agy", { refuses: true })), emit = collect();
+  const answer = session.ask("pause", emit);
+  await until(() => emit.text() === "begun");
+  assert.equal(await session.note("n1", "b"), true);
+  assert.equal((await answer).k, "done");
+  assert.ok(!emit.events.some(({ k }) => k === "note"));
+});
+
+test("for a note that is to be read at once the step is broken off, and the work goes on with it", posix, async (t) => {
+  for (const behaviour of [{}, { strands: true }]) {
+    const fake = program(t, "agy", behaviour), session = gemini(t, fake), emit = collect();
+    const answer = session.ask("hang", emit);
+    await until(() => emit.text() === "begun");
+    assert.equal(await session.hurry("n1"), true, "nobody waits for it");
+    await session.note("n1", "Do b");
+    assert.equal(await session.hurry("n1"), true);
+    assert.equal((await answer).text, "hello", JSON.stringify(behaviour));
+    assert.deepEqual(emit.events.filter(({ k }) => k === "note"), [{ k: "note", id: "n1", text: "Do b" }]);
+    assert.equal(promptsOf(fake).filter((text) => text.includes("broken off")).length, behaviour.strands ? 0 : 1);
+  }
+  const fake = program(t, "agy"), session = gemini(t, fake);
+  let back = false;
+  const answer = session.ask("run `ls`", collect(), { hold: (_request, withdrawn) => withdrawn.then(() => { back = true; return NO; }) });
+  await until(() => session.asked.size);
+  await session.note("n1", "Do b");
+  assert.equal(await session.hurry("n1"), true);
+  assert.equal((await answer).k, "done");
+  assert.deepEqual([back, fake.said().find(({ result }) => result?.outcome).result.outcome], [true, { outcome: "cancelled" }]);
 });
 
 test("a file inside the folder is written, one outside, one that steers and one nobody names are not", posix, async (t) => {
@@ -298,9 +372,15 @@ test("Stop before the program is ready asks nothing, and one that ignores it is 
   const session = gemini(t, program(t, "agy", { stubborn: true })), emit = collect();
   const answer = session.ask("hang", emit);
   await until(() => emit.text() === "begun");
+  const impatient = gemini(t, program(t, "agy", { stubborn: true })), heard = collect();
+  impatient.ask("hang", heard);
+  await until(() => heard.text() === "begun");
+  await impatient.note("n1", "now");
+  const hurried = impatient.hurry("n1");
   session.stop();
   assert.equal((await answer).code, "cancelled");
   await session.gone;
+  assert.equal(await hurried, false);
 });
 
 test("what consens says right before the question counts, and no other session speaks in the answer", posix, async (t) => {
@@ -320,7 +400,7 @@ test("a question the program takes back is closed for the person", posix, async 
 });
 
 test("an answer that ends early ends what the person said with a no as well", { ...posix, timeout: 20_000 }, async (t) => {
-  const fake = program(t, "agy"), session = gemini(t, fake);
+  const fake = program(t, "agy", { apart: true }), session = gemini(t, fake);
   assert.equal((await session.ask("run `rm x` declined", collect(), { hold: asking({ action: "deny", text: "hang" }) })).code, "declined");
   assert.ok(fake.said().some(({ method }) => method === "session/cancel"));
   assert.equal((await session.ask("hi", collect())).k, "done");
@@ -361,12 +441,57 @@ test("the plan's models are Gemini's alone, and reading them asks none", posix, 
 test("who is signed in, and where nobody is named the plan stays shut", posix, async (t) => {
   const { command, set } = program(t, "agy");
   assert.deepEqual(await geminiStatus(command), { account: maskAccount("person@example.org"), plan: "", state: "ready", detail: "", owner: accountKey("person@example.org") });
-  set({ exit: 1, status: "" });
+  set({ status: "", warns: "Signed in as person@example.org.\n" });
+  assert.equal((await geminiStatus(command)).owner, accountKey("person@example.org"), "wherever it says so");
+  set({ signedOut: true });
   assert.equal((await geminiStatus(command)).state, "signed_out");
   set({ status: "Signed in" });
-  assert.deepEqual(await geminiStatus(command), { account: "", plan: "", state: "error", detail: "not_eligible" });
+  assert.deepEqual(await geminiStatus(command), { account: "", plan: "", state: "signed_out", detail: "account_unnamed" });
   set({ exit: 7, status: "" });
   assert.equal((await geminiStatus(command)).detail, "provider_error");
+});
+
+const later = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
+const PLAN = [
+  { name: "Gemini Models", buckets: [{ id: "gemini-weekly", name: "Weekly Limit Remaining", window: "weekly", remaining_fraction: 0.75, reset_time: "2099-01-02T00:00:00Z" }, { id: "gemini-5h", window: "5h", remaining_fraction: 0, reset_time: "2099-01-01T05:00:00Z" }] },
+  { name: "Claude and GPT models", buckets: [{ id: "3p-weekly", window: "weekly", remaining_fraction: 0.1 }, { id: "3p-5h", window: "5h", remaining_fraction: 0.2, reset_time: "1970-01-01T00:00:00Z" }] },
+];
+const inSeconds = (time) => Date.parse(time) / 1000;
+
+test("how much of the plan is used up counts for Gemini's own models, and what is not said is not made up", () => {
+  const read = (groups) => geminiWindows({ command: { data: { groups } } });
+  assert.deepEqual(read(PLAN), [{ window: "seven_day", used: 0.25, resets_at: inSeconds("2099-01-02T00:00:00Z") }, { window: "five_hour", used: 1, resets_at: inSeconds("2099-01-01T05:00:00Z") }]);
+  const [soon] = read([{ name: "Gemini Models", buckets: [{ window: "weekly", remaining_fraction: 1, reset_time: "1970-01-01T00:00:00Z" }] }]);
+  assert.deepEqual(soon, { window: "seven_day", used: 0, resets_at: null }, "a free account has one window, and nobody has begun it");
+  const two = read([{ name: "Gemini Models", buckets: [0.5, 0.2, 0.9].map((left) => ({ id: "gemini-weekly", window: "weekly", remaining_fraction: left })) }]);
+  assert.deepEqual(two.map(({ used }) => used), [0.8]);
+  assert.deepEqual(read([{ name: "Gemini Models", buckets: [{ id: "gemini-weekly", window: "weekly" }, { id: "gemini-month", window: "monthly", remaining_fraction: 1 }, null] }, { name: "Shared pool" }, null]), []);
+  for (const strange of [null, {}, { command: {} }, { command: { data: { groups: "none" } } }]) assert.equal(geminiWindows(strange), null);
+});
+
+test("a used-up plan says until when, and what one account has used is not shown for the next", posix, async (t) => {
+  const fake = program(t, "agy", { usage: [{ name: "Gemini Models", buckets: [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0, reset_time: later(30) }] }] });
+  const driver = new RealGemini({ paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  driver.program = { command: fake.command };
+  const owner = accountKey("person@example.org");
+  assert.equal((await driver.usage(null, owner))[0].used, 1);
+  assert.equal(await driver.usage(null, accountKey("other@example.org")), null);
+  const session = await driver.open({ workspace: fake.workspace, tmp: fake.tmp, home: path.join(fake.dir, "home"), model: "gemini-helium", effort: "low", commands: "asks" });
+  t.after(() => session.close());
+  const emit = collect();
+  assert.equal((await session.ask("quota", emit)).code, "limit_reached");
+  assert.deepEqual(emit.events.filter(({ k }) => k === "limits").map(({ windows }) => windows.map(({ window, used }) => [window, used])), [[["seven_day", 1]]]);
+  fake.set({ usage: "no JSON" });
+  assert.equal(await driver.usage(null, owner), null);
+  fake.set({ signedOut: true });
+  assert.equal(await driver.usage(null, owner), null);
+});
+
+test("the name the program gives a chat is passed on", posix, async (t) => {
+  const titles = [], session = gemini(t, program(t, "agy", { title: "Heat pump for a 1978 house" }), { onTitle: (title) => titles.push(title) });
+  await session.ask("hi", collect());
+  await until(() => titles.length);
+  assert.deepEqual(titles, ["Heat pump for a 1978 house"]);
 });
 
 test("the program is found where Google puts it, and an old one is told apart", posix, async (t) => {
@@ -401,7 +526,6 @@ test("what the program cannot be locked into is refused instead of tried", async
   await assert.rejects(driver.open({}), { code: "signed_out" });
   driver.program = { command: "/none" };
   for (const wish of [{ mend: true }, { search: false }]) await assert.rejects(driver.open(wish), { code: "sandbox_unavailable" });
-  assert.equal(driver.usage, undefined, "how much of the plan is used it does not say");
 });
 
 test("a chat on the third plan is answered and checked like the others, and what its program cannot do is left out", async (t) => {

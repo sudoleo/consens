@@ -312,7 +312,7 @@
 
   function invitation() {
     const plans = connect.allowed();
-    return plans.length > 1 ? "Use your Claude and ChatGPT plans in consens" : (PROVIDERS[plans[0]] || PROVIDERS.chatgpt).invite;
+    return plans.length > 1 ? connect.ofSeveral("Use your Claude and ChatGPT plans in consens", "Use your own plans in consens") : (PROVIDERS[plans[0]] || PROVIDERS.chatgpt).invite;
   }
 
   // A file for the Mac; for Windows a page of the Store, which stands beside
@@ -540,6 +540,7 @@
     if (state === "absent") return [t("{program} is missing", { program }), setup];
     if (detail === "update_required") return [t("{program} is out of date", { program }), setup];
     if (state === "error") return ["Doesn’t work right now", null];
+    if (detail === "account_unnamed") return ["Sign out there and in again", signIn];
     return ["Not signed in yet", signIn];
   }
 
@@ -999,6 +1000,8 @@
     if (!host || !connect.allowed().length) return;
     const devices = connect.devices();
     host.dataset.connected = String(devices.length > 0);
+    const heading = host.querySelector(":scope > strong"), named = t(connect.ofSeveral("Claude and ChatGPT", "Claude, ChatGPT and Gemini"));
+    if (heading && heading.textContent !== named) heading.textContent = host.dataset.label = named;
     // Not while a name is being typed.
     if (settings.renaming && host.querySelector(".connect-rename")) return;
     const focused = host.contains(document.activeElement) ? document.activeElement.dataset.focus : null;

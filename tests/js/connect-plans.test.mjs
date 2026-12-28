@@ -22,13 +22,12 @@ async function boot(access) {
 describe('the plans', () => {
   it('say all of themselves, each with a family and a maker of its own', async () => {
     const plans = Object.entries((await boot({})).PROVIDERS);
-    for (const [id, { program, setup, signIn, silent, ...plan }] of plans) {
+    for (const [id, { program, setup, signIn, ...plan }] of plans) {
       expect(Object.keys(plan)).toEqual(Object.keys(plans.find(([, one]) => !one.program)[1]));
       expect(plan.id).toBe(id);
       expect(Object.values(plan).every(Boolean)).toBe(true);
       // Whoever has to install something hears where, and where to sign in.
       expect([setup, signIn].map(Boolean)).toEqual([Boolean(program), Boolean(program)]);
-      expect([undefined, true]).toContain(silent);
     }
     for (const field of ['name', 'family', 'maker']) expect(new Set(plans.map(([, plan]) => plan[field])).size).toBe(plans.length);
   });
@@ -54,12 +53,25 @@ describe('the plans', () => {
     expect(['claude', 'chatgpt', 'gemini'].map(three.otherPlan)).toEqual(['chatgpt', 'claude', 'claude']);
   });
 
+  it('are named one by one only as long as there are no others', async () => {
+    const label = async access => {
+      const connect = await boot(access), said = [connect.connectLabel(), connect.ofSeveral('two', 'more')];
+      ctx.window.close();
+      return said;
+    };
+    expect(await label({ claude: true, chatgpt: true })).toEqual(['Connect Claude or ChatGPT', 'two']);
+    expect(await label({ claude: true, chatgpt: true, gemini: false })).toEqual(['Connect Claude or ChatGPT', 'two']);
+    expect(await label({ claude: true, chatgpt: true, gemini: true })).toEqual(['Connect a plan', 'more']);
+    expect(await label({ gemini: true })).toEqual(['Connect Gemini', 'more']);
+  });
+
   it('with a program of the user’s own say what is missing on which computer', async () => {
     const connect = await boot({ gemini: true });
     const words = provider => connect.blocked({ name: 'Mac', online: true, providers: { gemini: { state: 'absent', detail: '', usage: [], ...provider } } }, 'gemini');
     expect(words({})).toEqual({ kind: 'missing', words: 'Antigravity CLI isn’t installed on Mac.' });
     expect(words({ state: 'error', detail: 'update_required' })).toEqual({ kind: 'outdated', words: 'Antigravity CLI on Mac is out of date.' });
     expect(words({ state: 'signed_out' })).toEqual({ kind: 'signed_out', words: 'Gemini is signed out on Mac.' });
+    expect(words({ state: 'signed_out', detail: 'account_unnamed' })).toEqual({ kind: 'signed_out', words: 'Antigravity CLI on Mac doesn’t say which account is signed in. Sign out there and in again.' });
     expect(words({ state: 'ready' })).toBe(null);
   });
 

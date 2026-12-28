@@ -16,7 +16,7 @@
   // `family` is their place in the model registry (marks), `maker` how a
   // computer names who made them; names of products are not translated.
   // `program`: what the user installs and signs in to themselves, with the
-  // pages that say how. `silent`: it does not say how much of the plan is left.
+  // pages that say how.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", maker: "Anthropic", usage: "https://claude.ai/settings/usage",
       title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan",
@@ -31,7 +31,7 @@
       title: "Gemini, through your plan", using: "Using Gemini plan", short: "Gemini plan", where: "Gemini plan on {computer}", plan: "Your Gemini plan", connect: "Connect Gemini", turn: "Switch to Gemini", join: "Connect a Gemini plan",
       invite: "Use your Gemini plan in consens", idle: "Nothing is running. What Gemini does on your computer shows up here.",
       program: "Antigravity CLI", // i18n-ignore
-      setup: "https://antigravity.google/docs/install", signIn: "https://antigravity.google/docs/cli/using", silent: true }),
+      setup: "https://antigravity.google/docs/install", signIn: "https://antigravity.google/docs/cli/using" }),
   });
   const ORDER = Object.keys(PROVIDERS);
   // Nothing after the "#": the computer is not known yet (entry, while loading).
@@ -435,6 +435,10 @@
       return { kind: "outdated", words: t("{program} on {computer} is out of date.", { program, computer: device.name }) };
     }
     if (provider.detail === "not_eligible") return { kind: "not_eligible", words: t("This {provider} plan can’t be used here.", { provider: name }) };
+    // Nobody could tell whether the next answer comes from the same account.
+    if (program && provider.detail === "account_unnamed") {
+      return { kind: "signed_out", words: t("{program} on {computer} doesn’t say which account is signed in. Sign out there and in again.", { program, computer: device.name }) };
+    }
     return { kind: "signed_out", words: t("{provider} is signed out on {computer}.", { provider: name, computer: device.name }) };
   }
 
@@ -522,8 +526,10 @@
     return opener => App.connectSetup?.open({ opener, plan: part.plan, device: part.models[0].device_id });
   }
 
+  // What is said of several plans names the first two. With another one open it speaks of plans.
+  const ofSeveral = (named, general) => (state.allowed.some(plan => ORDER.indexOf(plan) > 1) ? general : named);
   function connectLabel() {
-    return state.allowed.length > 1 ? "Connect Claude or ChatGPT" : (PROVIDERS[state.allowed[0]] || PROVIDERS.chatgpt).connect;
+    return state.allowed.length > 1 ? ofSeveral("Connect Claude or ChatGPT", "Connect a plan") : (PROVIDERS[state.allowed[0]] || PROVIDERS.chatgpt).connect;
   }
 
   // --- What is left ---------------------------------------------------------
@@ -1228,8 +1234,9 @@
     if (project && (inFiles(project) || projects.get(id)?.keyed)) project.keyed = true;
     const before = projects.get(id);
     if (project) projects.set(id, project);
-    // Switched on another page: every surface that says it draws again.
-    if (project && before && Boolean(before.auto) !== Boolean(project.auto)) setTimeout(emit);
+    // Every surface that says it draws again: switched on another page, or the
+    // open chat was drawn before the computer said where it works.
+    if (project && (before ? Boolean(before.auto) !== Boolean(project.auto) : id === App.agentChat?.openChat?.())) setTimeout(emit);
     return project;
   }
 
@@ -1550,7 +1557,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral,
     firstReady,
   };
 })();
