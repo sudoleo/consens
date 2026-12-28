@@ -269,6 +269,20 @@ def test_failed_checks_go_to_the_ai_by_themselves_once_switched_on(browser, serv
     page.context.close()
 
 
+def test_a_failed_check_waits_for_github_approval(browser, served, shop):
+    base, _computer, github = served
+    github.say(check("test", "FAILURE"), check("deploy", "ACTION_REQUIRED"))
+    page = begin(browser, base, DESKTOP, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    pull = level(page).locator(".git-pull")
+    expect(pull).to_contain_text("Checks warten auf Freigabe bei GitHub")
+    expect(pull).to_contain_text("1 Check fehlgeschlagen")
+    expect(pull.get_by_role("button", name="Von der KI beheben lassen")).to_have_count(0)
+    assert page.failures == []
+    page.context.close()
+
+
 def test_git_preview_uses_the_original_name_with_a_tab(browser, served, shop):
     base, _computer, _github = served
     tab = shop / "preis\tneu.txt"

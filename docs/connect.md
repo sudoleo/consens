@@ -1919,7 +1919,7 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
 - `POST …/git/pull {repository, soon?, number?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
   Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
   jemand öffnet die Ebene) jede Sekunde. Fehlt `gh` oder ist niemand angemeldet, gibt es einfach keinen Pull Request
-  (`asks` fehlt); nach einem Zugang fragt consens nicht. Solange Checks laufen und der Chat zu
+  (`asks` fehlt); nach einem Zugang fragt consens nicht. Solange Checks laufen oder auf Freigabe warten und der Chat zu
   sehen ist, fragt die Seite alle 40 s nach. Ein roter Check macht am Knopf der Leiste einen Punkt, bis jemand
   hineingesehen hat.
   Bei mehreren offenen Treffern enthält `pull.choices` die Nummern und Zielbranches
@@ -1930,10 +1930,15 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   Repository, Quellfork, Branch und Anmeldestand. Eine vorübergehend fehlende Antwort
   von GitHub lässt den letzten Stand sichtbar. Reparaturen fragen unabhängig frisch nach.
   Je Workflow und Check zählt der jüngste Lauf. Bei unbekannter Startzeit oder
-  Gleichstand geht ein wartender Lauf vor, widersprüchliche Ergebnisse bleiben unklar.
+  Gleichstand geht eine ausstehende Freigabe vor, danach ein laufender Check.
+  Widersprüchliche abgeschlossene Ergebnisse bleiben unklar. `approval` zählt Checks
+  mit `ACTION_REQUIRED`. Die Leiste bittet um eine Entscheidung auf GitHub.
+  Nach dem Öffnen der Git-Ebene bleibt der Hinweis für diesen Pull Request und
+  Commit bis zum Neuladen der Seite ausgeblendet. Connect erteilt keine Freigaben.
   Bei gleichem Fehler entscheidet die Link-Reihenfolge über den angezeigten Job.
   `cancelled` und `unclear` sind eigene Zähler. Könnte eine alte Seite sonst Erfolg
-  melden, ist `total` null und `reported` enthält die tatsächliche Anzahl.
+  melden, ist `total` 0 und `reported` enthält die tatsächliche Anzahl.
+  Bei ausstehender Freigabe entfällt in diesem Fall auch ein Nullwert für `unclear`.
 - **Wer darf.** Alle drei verlangen einen erlaubten Browser und dessen
   [Unterschrift](#unterschrift): Hier stehen Dateien, die keine Antwort genannt hat. Die Adresse
   des Repositorys verlässt den Rechner nicht.
@@ -2013,8 +2018,12 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
   Es gibt je Branch auf dem Rechner einen Auftrag, egal aus welchem Chat, Ordner oder Browser. Zwei offene
   Seiten schalten also denselben ein, und mit keiner geht es weiter.
 - **Ein Versuch beginnt**, sobald alle Checks fertig sind und mindestens einer rot ist. Hängt einer, wird
-  20 Minuten gewartet. Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
-  stehen; arbeitet dort gerade etwas oder ist im Chat noch [etwas offen](#was-von-selbst-beginnt), wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
+  20 Minuten gewartet. Solange ein Check das Ergebnis `ACTION_REQUIRED` hat,
+  beginnt auch bei anderen roten Checks kein Versuch. Connect setzt die Wartefrist
+  für laufende Checks im Arbeitsspeicher zurück. `WAITING` ohne Ergebnis zählt
+  als laufend. Die Sperre erfordert Connect ab 1.14.19.
+  Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
+  stehen. Arbeitet dort gerade etwas oder ist im Chat noch [etwas offen](#was-von-selbst-beginnt), wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
   Nach dem Abruf der Logs müssen Quelle, PR-Nummer, Zielbranch, vollständige
   Commit-ID und Checks einschließlich der ausgewählten Job-Links noch stimmen.
   Direkt vor dem Modellstart werden PR, Checks, Quelle und lokaler Stand erneut geprüft. Bei

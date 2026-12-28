@@ -1024,6 +1024,8 @@
   "{count} checks cancelled": "{count} Checks abgebrochen",
   "Check results unclear": "Ergebnis der Checks unklar",
   "Checks are running": "Checks laufen",
+  "Checks need approval on GitHub": "Checks warten auf Freigabe bei GitHub",
+  "Please review the checks on GitHub and decide whether to approve them.": "Bitte prüfe auf GitHub, ob du die Checks freigeben möchtest.",
   "Checks completed": "Checks beendet",
   "Checks passed": "Checks grün",
   "Merged": "Gemergt",

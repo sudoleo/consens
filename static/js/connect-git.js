@@ -63,9 +63,9 @@
     const checks = raw.checks || {};
     return { number: raw.number, title: words(raw.title), url: link(raw.url), state: ["open", "merged", "closed"].includes(raw.state) ? raw.state : "closed", into: words(raw.into), commit: words(raw.commit, 40),
       draft: raw.draft === true, conflict: raw.conflict === true, review: words(raw.review, 20),
-      checks: { total: number(checks.reported ?? checks.total), open: number(checks.open), failed: number(checks.failed), cancelled: number(checks.cancelled), unclear: number(checks.unclear),
+      checks: { total: number(checks.reported ?? checks.total), open: number(checks.open), failed: number(checks.failed), cancelled: number(checks.cancelled), unclear: number(checks.unclear), approval: number(checks.approval),
         // Older computers counted cancelled checks just like successful ones.
-        passed: checks.cancelled === 0 && checks.unclear === 0 && checks.open === 0 && checks.failed === 0,
+        passed: !checks.approval && checks.cancelled === 0 && checks.unclear === 0 && checks.open === 0 && checks.failed === 0,
         names: list(checks.names).slice(0, 10).map(one => ({ name: words(one.name, 120), url: link(one.url) })) } };
   }
   function readPulls(raw) {
@@ -139,7 +139,7 @@
     }));
     if (!still()) return;
     changed(view.chat);
-    if (!own.repositories?.some(({ pull }) => pull?.state === "open" && pull.checks.open)) return;
+    if (!own.repositories?.some(({ pull }) => pull?.state === "open" && (pull.checks.open || pull.checks.approval))) return;
     own.timer = setTimeout(() => {
       if (now?.chat !== view.chat || !able(view)) return;
       if (document.hidden) { own.waits = true; return; }
@@ -163,6 +163,7 @@
   function checksOf({ checks, state }) {
     if (state !== "open" || !checks.total) return "";
     const parts = [];
+    if (checks.approval) parts.push(t("Checks need approval on GitHub"));
     if (checks.failed) parts.push(counted(checks.failed, "1 check failed", "{count} checks failed"));
     if (checks.cancelled) parts.push(counted(checks.cancelled, "1 check cancelled", "{count} checks cancelled"));
     if (checks.unclear) parts.push(t("Check results unclear"));
@@ -172,9 +173,13 @@
   const stateWords = pull => (pull.state === "merged" ? t("Merged") : pull.state === "closed" ? t("Closed") : checksOf(pull) || (pull.draft ? t("Draft") : t("Open")));
   const openWords = one => (one.open ? counted(one.open, "1 file not committed", "{count} files not committed") : one.remote && one.branch && (!one.pushed ? one.ahead : one.unpushed)
     ? (one.pushed ? counted(one.unpushed, "1 commit not pushed", "{count} commits not pushed") : t("Not pushed yet")) : "");
-  // While failed checks go to the AI by themselves, nobody else has to look at them.
-  const troubleOf = one => (one.pull?.state !== "open" ? "" : App.connectFix.news(one) || (one.pull.checks.failed && !one.fixing?.on ? checksOf(one.pull) : "") || (one.pull.conflict ? t("Conflicts with {branch}", { branch: one.pull.into }) : ""));
-  const troubleKey = one => `${one.folder}#${one.pull.number}@${one.pull.commit}:${one.pull.checks.failed}:${App.connectFix.news(one)}`;
+  function troubleOf(one) {
+    const { pull } = one;
+    if (pull?.state !== "open") return "";
+    if (pull.checks.approval) return t("Please review the checks on GitHub and decide whether to approve them.");
+    return App.connectFix.news(one) || (pull.checks.failed && !one.fixing?.on ? checksOf(pull) : "") || (pull.conflict ? t("Conflicts with {branch}", { branch: pull.into }) : "");
+  }
+  const troubleKey = one => JSON.stringify([one.folder, one.pull.url, one.pull.commit, one.pull.checks.approval ? "approval" : [one.pull.checks.failed, App.connectFix.news(one)]]);
   const nameOf = one => [one.folder, one.branch || t("No branch")].filter(Boolean).join(" · ");
 
   function rows(view) {
@@ -358,7 +363,7 @@
       return element("li", "", [node]);
     })));
     const { at: where, branch: named } = App.connectFix, at = where(one);
-    if (!running && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
+    if (!running && !pull.checks.approval && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
     else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(pull.into) }) + " " + t("Then push."))));
     if (pull.checks.total || one.fixing?.on) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;
