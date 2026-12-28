@@ -507,7 +507,7 @@ von `App.popover` oder `App.modalDialog` ist.
 - **Ein hohes Blatt steht.** Ab 80 % der Höhe (`data-sheet-tall`,
   `App.popover.fitTall`) und über der Tastatur ist es fest und liegt am Rand
   an, wie die großen Blätter von iOS.
-- **Lesbar über allem:** Schrift hat über Schwarz wie über Weiß mindestens
+- **Lesbar über allem:** Schwarze und graue Schrift hat über Schwarz wie über Weiß mindestens
   4,5:1 (`tests/js/overlays.test.mjs` rechnet nach). Wer das Glas klarer
   macht, muss die graue Schrift dunkler machen.
 - **„Transparenz reduzieren“ und „Kontrast erhöhen“** sagt die App der Seite
@@ -613,7 +613,7 @@ von `App.popover` oder `App.modalDialog` ist.
   Er rechnet mit `--keyboard-inset`, sie mit `App.nativeChat.aboveField()`.
   Den Platz, den die App über dem Feld belegt, meldet `native-chat.js` bei jeder
   Änderung (`consensio:field-room`) und als `--native-above-field`; damit endet
-  auch der Hinweis am Startfeld über der Zeile der Prüfer oder der Limits.
+  auch der Hinweis am Startfeld über der Zeile der Prüfer.
 - Der Pfeil zur neuesten Nachricht fehlt, solange eine Karte fragt: Mit offener
   Tastatur läge er auf der Frage.
 - Eigene Abos stehen im Modellmenü gleich benannt („Nutzt dein Claude-Abo“,

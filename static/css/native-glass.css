@@ -71,7 +71,10 @@ html.native-app:not(.raw-display) body {
       .agent-files-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .mention-menu, .sidebar-quota):not([data-sheet]) {
     --raise: var(--glass-tint);
     --raise-hover: var(--glass-tint-strong);
+    /* Its other names too: they took their value on the page. */
     --ink-3: var(--glass-ink-3);
+    --ink-2: var(--glass-ink-3);
+    --sidebar-text-muted: var(--glass-ink-3);
     --connect-surface: transparent;
     border: 0 !important;
     background: var(--glass-fill) !important;
@@ -82,6 +85,8 @@ html.native-app:not(.raw-display) body {
   /* The level that slides away is words only, over the new level's glass. */
   & [data-sheet="ghost"] {
     --ink-3: var(--glass-ink-3);
+    --ink-2: var(--glass-ink-3);
+    --sidebar-text-muted: var(--glass-ink-3);
     backdrop-filter: none;
   }
 }
@@ -108,18 +113,29 @@ html.native-app:not(.raw-display) body {
       border-radius: var(--glass-radius) var(--glass-radius) var(--glass-radius-foot) var(--glass-radius-foot) !important;
     }
 
+    & .agent-google-overlay > .agent-google-sheet:not([data-sheet-tall]) {
+      width: calc(100% - 2 * var(--glass-inset));
+      margin: 0 auto var(--glass-inset);
+      border-radius: var(--glass-radius) var(--glass-radius) var(--glass-radius-foot) var(--glass-radius-foot);
+    }
+
     /* Past its own height, or a rim of it stays in view. In percent:
-       popover.js reads how far a rising sheet has come. */
-    & [data-popover][data-sheet="start"]:not([data-sheet-tall]),
-    & [data-popover][data-sheet="out"]:not([data-sheet-tall]) { translate: 0 112% !important; }
+       popover.js reads how far a rising sheet has come. Without motion it
+       fades where it stands (overlays.css). */
+    @media (prefers-reduced-motion: no-preference) {
+      & [data-popover][data-sheet="start"]:not([data-sheet-tall]),
+      & [data-popover][data-sheet="out"]:not([data-sheet-tall]) { translate: 0 112% !important; }
+    }
     & dialog.modal[data-presentation="sheet"]:not([open]) > .modal-content { translate: 0 112%; }
     @starting-style {
       & dialog.modal[data-presentation="sheet"][open] > .modal-content { translate: 0 112%; }
     }
 
     & [data-popover][data-sheet]:is([data-sheet-tall], [data-sheet-keyboard]):not([data-sheet="ghost"]),
-    & dialog.modal[data-presentation="sheet"] > .modal-content[data-sheet-tall],
-    &.keyboard-open dialog.modal[data-presentation="sheet"] > .modal-content:not([data-sheet="ghost"]) {
+    & dialog.modal[data-presentation="sheet"] > .modal-content[data-sheet-tall]:not([data-sheet="ghost"]),
+    &.keyboard-open dialog.modal[data-presentation="sheet"] > .modal-content:not([data-sheet="ghost"]),
+    & .agent-google-overlay > .agent-google-sheet[data-sheet-tall],
+    &.keyboard-open .memory-edit-backdrop > .memory-edit-dialog {
       background: var(--glass-solid) !important;
       box-shadow: inset 0 1px 0 var(--glass-shine) !important;
       backdrop-filter: none;
@@ -209,7 +225,10 @@ html.native-app:not(.raw-display) body {
 /* --- Single places ------------------------------------------------------- */
 html.native-app:not(.raw-display) body {
   /* An icon in the surface's tone on ink: on glass that tone has no body. */
-  & [data-presentation="sheet"] :is(.helper-send, .helper-foot button, .project-strip-action.is-main) { color: var(--glass-solid); }
+  & [data-presentation="sheet"] :is(.helper-send:not(.is-stop), .helper-copy, .project-strip-action.is-main) { color: var(--glass-solid); }
+
+  /* It stays over the answer that scrolls below it. */
+  & [data-presentation="sheet"] .helper-waiting { background: none; backdrop-filter: blur(9px); }
 
   /* The sentence stays free over its card: no dimming, so the glass takes
      its edge from the shadow. */

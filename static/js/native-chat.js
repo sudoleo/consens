@@ -80,7 +80,9 @@
   // header with its model.
   function reviewersLine(words) {
     if (ownPlan()) {
-      const checker = App.planChecker?.view?.();
+      // Plans asked side by side: who checks depends on the answer that is taken.
+      const asked = new Set((App.connectSeveral?.chosen?.() || []).map(one => one.plan));
+      const checker = asked.size < 2 ? App.planChecker?.view?.() : null;
       const who = checker?.short || words;
       const where = App.connectAccess?.shown()?.words;
       return { reviewers: who, named: where ? `${who} · ${where}` : "",

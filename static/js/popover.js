@@ -384,6 +384,7 @@
       // The old level goes on top again: it slides away over the new one.
       lower(from.el);
       raise(from.el, null);
+      fitTall(element);
     } else {
       // Establish the lower edge before the first frame. One CSS transition
       // can reverse during either leg, including a tap while still rising.

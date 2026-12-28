@@ -92,6 +92,8 @@ describe("no browser windows and no full-screen glass (E1, G1)", () => {
       if (/^html/.test(rule.selector)) for (const selector of splitSelectors(rule.selector)) expect(selector).toMatch(/^html\.native-app/);
     }
     expect(css).toMatch(/html\.native-app\.no-glass:not\(\.raw-display\) body \{[^}]*--glass-filter: none/);
+    // Names that took the page's grey have to take the surface's as well.
+    for (const name of ["ink-2", "ink-3", "sidebar-text-muted"]) expect(css.split(`--${name}: var(--glass-ink-3)`)).toHaveLength(3);
     const light = value => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
     const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
     const token = (block, name) => block.match(new RegExp(`--${name}: ([^;]+);`))[1];

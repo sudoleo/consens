@@ -506,8 +506,8 @@
     try { localStorage.setItem(RECENT_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", ids })); } catch (_) { /* no storage */ }
   }
   function take(value) {
-    if (!goElsewhere(value)) return;
     noteRecent(value.model_id);
+    if (!goElsewhere(value)) return;
     rememberSelection(value);
     if (chatFamily()) forgetNewChatPick();
     render();

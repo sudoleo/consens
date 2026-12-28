@@ -678,3 +678,22 @@ def test_two_live_chats_keep_separate_reviewer_switches(browser, phase4_server):
         assert page.evaluate("window.__asked.length") == 2
     finally:
         context.close()
+
+
+def test_native_reviewer_menu_keeps_a_locked_lineup_locked(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Along(mac(check=3)), PHONE_DARK, handheld=True,
+                             before=host(native_chat=True) + chosen("consens"))
+    try:
+        pick(page, ASTRA)
+        page.wait_for_function("() => snapshots.at(-1)?.menus && document.querySelector('#composerModelPicker.own-plan')")
+        page.evaluate("""() => { window.isUserPro = false; window.offered = [];
+            App.showProFeatureModal = name => offered.push(name); }""")
+        before = page.evaluate("App.userSettings.get('consensus_preset')")
+        key, rows = native_menu(page, "reviewers")
+        locked = titled(rows, "Hohe Qualität")
+        assert locked["symbol"] == "lock"
+        assert command(page, "choice", key=key, index=locked["run"])
+        assert len(page.evaluate("offered")) == 1
+        assert page.evaluate("App.userSettings.get('consensus_preset')") == before
+    finally:
+        context.close()

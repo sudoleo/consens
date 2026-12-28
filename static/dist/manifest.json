@@ -1,5 +1,5 @@
 {
-  "sources": "dc259fde0b37",
+  "sources": "b1ceeb0fa7c6",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -799,7 +799,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.a05b744cbb73.js",
+      "src": "/static/dist/auth.1223368e7b38.js",
       "module": false,
       "defer": true
     },
@@ -817,7 +817,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a6bb4e6648ba.js",
+      "src": "/static/dist/app.7274f1b6a755.js",
       "module": false,
       "defer": true
     }
@@ -936,8 +936,8 @@
     },
     {
       "name": "google",
-      "src": "/static/dist/later-google.9f15bc488559.js",
-      "style": "/static/dist/later-google.a9b2892f7f35.css"
+      "src": "/static/dist/later-google.5d316a33324b.js",
+      "style": "/static/dist/later-google.4756f772fd0c.css"
     },
     {
       "name": "workspace-view",
@@ -1056,7 +1056,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.810e8c808183.css",
+    "app": "/static/dist/app.7c0a802f833c.css",
     "home": "/static/dist/home.64349d9d510a.css",
     "landing": "/static/dist/landing.470af3961383.css",
     "public": "/static/dist/public.21cdd753846f.css"
@@ -1064,7 +1064,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "92ad7dfb5b90",
+      "hash": "89af7a7a6e49",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1193,8 +1193,8 @@
   "previous_assets": [
     "app.b5db87e18cc9.css",
     "app.da30075e13ac.css",
+    "app.1c1d14d6facb.js",
     "app.d9f450dd22f6.js",
-    "app.30365334d135.js",
     "auth.410ef2642f6c.js",
     "auth.a9c023b71403.js",
     "demo.148b634e6806.js",
@@ -1259,10 +1259,10 @@
     "later-github.a7156455a07f.css",
     "later-github.cee51e339de0.js",
     "later-github.ff6ad6364a95.js",
+    "later-google.a9b2892f7f35.css",
     "later-google.1ae4c3f6ccf3.css",
-    "later-google.14a35ee44942.css",
+    "later-google.9f15bc488559.js",
     "later-google.d58f8be3a26b.js",
-    "later-google.dab5478e2f84.js",
     "later-handoff.835a374ec7bb.js",
     "later-handoff.edcaa25e7647.js",
     "later-helper-rounds.225b1b0cad66.js",

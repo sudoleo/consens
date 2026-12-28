@@ -1794,7 +1794,12 @@
     // Before anything was chosen: a model of each family that checks as well.
     const start = recent.length + plans.length > 2 ? [] : modelPrefs.filter(pref => byId(pref.checkId)?.checked)
       .map(pref => open.find(option => option.parentElement.dataset.modelGroup === pref.provider)).slice(0, 2);
-    const chosen = [...new Set([current, ...sides, ...recent, ...start].filter(Boolean))].slice(0, SHORTLIST);
+    // A model two computers offer stands here once: its row could not say which.
+    const seen = new Set();
+    const chosen = [current, ...sides, ...recent, ...start].filter(option => {
+      const id = option && bare(option.value);
+      return id && !seen.has(id) && seen.add(id);
+    }).slice(0, SHORTLIST);
     const age = option => (option === current ? -1 : recent.includes(option) ? recent.indexOf(option) : SHORTLIST);
     return chosen.sort((a, b) => age(a) - age(b));
   }
@@ -1929,7 +1934,7 @@
         title: t(preset.label), detail: preset.hint && t(preset.hint), identity: preset.id,
         symbol: locked ? "lock" : undefined, checked: active === preset.id,
         disabled: !locked && !resolveConsensusPresetValue(target, preset.id),
-        run: () => pick(preset.id),
+        run: () => (locked ? window.App.showProFeatureModal?.(`${preset.label || "High Quality"} mode`) : pick(preset.id)),
       };
     });
     const providers = [];
