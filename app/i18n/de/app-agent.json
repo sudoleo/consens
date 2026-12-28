@@ -1571,6 +1571,7 @@
   "Upcoming": "Demnächst",
   "Later": "Später",
   "Last runs": "Letzte Läufe",
+  "The session was lost. Check what changed before you continue.": "Die Sitzung ist verloren gegangen. Prüfe, was sich geändert hat, bevor du weitermachst.",
   "It did not finish.": "Nicht fertig geworden.",
   "It ran.": "Gelaufen.",
   "Needs you: {what}": "Braucht dich: {what}",

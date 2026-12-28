@@ -41,6 +41,7 @@ export const FAILURES = {
   cancelled: "This response was stopped.",
   hold_timeout: "Stopped, because nobody decided whether the work goes on.",
   interrupted: "The computer stopped while this answer was running.",
+  session_uncertain: "The provider lost the session. Some steps may have taken effect. Check the current state before repeating any step.",
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   folder_gone: "This folder cannot be used any more.",

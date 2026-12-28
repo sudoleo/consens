@@ -70,6 +70,12 @@ const KINDS = {
 /** Codex has no word of its own for it: the model wants a newer Codex, which comes with this program. */
 const NEWER = /requires a newer version of Codex/i;
 
+// A tool or another thread may mention a missing record in its own error.
+function missingThread(error, thread) {
+  const message = typeof error?.message === "string" && error.message.trim();
+  return thread && (message === `no rollout found for thread id ${thread}` || message === `thread not found: ${thread}`);
+}
+
 export function chatgptFailure(error) {
   const text = `${error?.message || ""} ${error?.additionalDetails || ""}`;
   for (const [pattern, code] of CODES) if (pattern.test(text)) return code;
@@ -355,7 +361,7 @@ export class ChatGPTTurn {
       return;
     }
     if (turn.status !== "completed") {
-      const code = chatgptFailure(error);
+      const code = missingThread(error, this.thread) ? "session_lost" : chatgptFailure(error);
       // A used-up plan is one for every other chat as well, whoever pressed Stop here.
       this.fail(turn.status === "interrupted" && code !== "limit_reached" && (this.stopping || !error) ? "cancelled" : code);
       return;
@@ -705,6 +711,9 @@ export class ChatGPTSession {
   async start(turn, what) {
     const { turn: started } = await this.request("turn/start", {
       threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}), ...what,
+    }).catch(error => {
+      if (missingThread(error.detail, this.thread)) error.code = "session_lost";
+      throw error;
     });
     turn.id ||= started?.id || "";
     if (turn.stopping) this.interrupt(turn);

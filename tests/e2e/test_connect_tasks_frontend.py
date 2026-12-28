@@ -265,9 +265,9 @@ def test_a_question_sent_here_stands_on_top_with_the_click(browser, phase4_serve
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
 def test_cut_off_tasks_go_on_from_the_page(browser, phase4_server, view):
-    """After a power cut: one button for each, one for all of them, and none where the plan is still used up."""
+    """A lost session warns even before Continue all. A full plan stays out."""
     cut = {"code": "interrupted", "resumable": True}
-    tasks = [task(1, "Mietvertrag prüfen", "failed", **cut), task(2, "App für meine Ausgaben", "failed", **cut),
+    tasks = [task(1, "Mietvertrag prüfen", "failed", **cut), task(2, "App für meine Ausgaben", "failed", code="session_uncertain", resumable=True),
              task(3, "Vier Tage Lissabon", "failed", "chatgpt", code="limit_reached", resumable=True, resets_at=_iso(hours=1)), task(4, "Steuerunterlagen sortieren", "failed", "chatgpt", **cut)]
     computer = Computer(device(), chats=saved_rows(), saved=SAVED)
     context, page = tasks_app(browser, phase4_server, view, tasks, computer, path="/app/tasks")
@@ -275,6 +275,10 @@ def test_cut_off_tasks_go_on_from_the_page(browser, phase4_server, view):
         waiting = page.locator('#tasksPage [data-state="failed"]')
         expect(waiting).to_have_count(4)
         expect(waiting.locator(".tasks-go:visible")).to_have_count(3)
+        warning = waiting.filter(has_text="App für meine Ausgaben").locator(".tasks-words")
+        expect(warning).to_contain_text("Prüfe, was sich geändert hat")
+        assert warning.evaluate("node => node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth")
+        assert not any(path.endswith("/resume") for method, path in computer.calls)
         shot(page, f"aufgaben-weiter-{suffix(view)}")
         page.get_by_role("button", name="Mit „Mietvertrag prüfen“ weitermachen").click()
         expect(page.locator('#tasksPage [data-state="queued"]')).to_have_count(1)

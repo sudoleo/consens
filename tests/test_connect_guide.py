@@ -223,6 +223,13 @@ def test_every_error_of_the_line_has_its_place(client, switches, downloads, chat
     assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
 
 
+@pytest.mark.parametrize("prefix, warning", [("", "Check what changed"), ("/de", "Prüfe, was sich geändert hat")])
+def test_session_loss_help_warns_before_continuing(client, switches, prefix, warning):
+    switches("all", "all", "all")
+    page = client.get(prefix + "/help/connect").text
+    assert warning in between(page, '<p id="session_uncertain">', "</p>")
+
+
 @pytest.mark.parametrize("prefix, action", [("", "Create a copy and send"), ("/de", "Kopie erstellen und senden")])
 def test_unfinished_copy_help_names_the_action_in_the_chat(client, switches, prefix, action):
     switches("all", "all", "all")

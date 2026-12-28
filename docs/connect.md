@@ -1298,7 +1298,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
-sandbox_unavailable | busy | cancelled | interrupted | checkout_changed | update_required |
+sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_incomplete | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
@@ -2178,6 +2178,14 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   409 `answer_unavailable`. Was geschehen soll, steht vorher als `picking` in `chat.json`: Nach
   einem Absturz dazwischen führt das Programm es beim Start zu Ende. Die Sitzung nennt mit
   `home`, in welchem Chat ihre Aufzeichnung liegt, denn Codex findet sie nur dort.
+- **Fehlt die Sitzung beim Anbieter**, kann Connect die Frage einmal mit dem eigenen
+  Verlauf senden, wenn die Wiederaufnahme vor der Versandfreigabe scheiterte und
+  noch kein Zeichen von Arbeit vorliegt. Konto und Ordnerfreigabe werden erneut geprüft.
+  Nach der Freigabe kann bereits ein Schritt gewirkt haben, auch ohne Bestätigung.
+  Bei diesem Sitzungsverlust (`session_uncertain`) bleibt der Zwischenstand stehen.
+  Erst nach einem Klick geht es mit dem lokalen Verlauf und dem Hinweis weiter, vor
+  einer Wiederholung den aktuellen Stand zu prüfen. Verspätete Antworten des alten
+  Versuchs ändern den Chat nicht.
 - **Eine Sitzung gehört dem Konto, das sie begonnen hat** (`who` an der Sitzung in `chat.json`:
   der Schlüssel aus `text.mjs accountKey`, keine Adresse; er bleibt auf dem Rechner). Ist beim
   Anbieter inzwischen ein anderes Konto angemeldet, beginnt die nächste Nachricht eine neue

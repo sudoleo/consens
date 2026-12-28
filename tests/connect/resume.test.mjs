@@ -48,6 +48,39 @@ test("after a power cut one word lets it go on in the provider's own record", as
   assert.equal(next.drivers.claude.log[1].text, "and now?", "said once");
 });
 
+for (const model_id of ["plan:claude:opus", GPT]) {
+  test(`${model_id}: a power cut and a missing provider record need one click, a Stop stays final`, async (t) => {
+    const one = await computer(t);
+    const { server } = one;
+    const chat = await newChat(server);
+    const stopped = await newChat(server);
+    for (const id of [stopped, chat]) {
+      const body = question(id, "command slow", { model_id });
+      const answer = server.request("POST", "/agent", body);
+      await until(() => answer.text().includes("event: delta"));
+      if (id === stopped) {
+        one.app.runs.stop(id, body.client_request_id);
+        await answer.finish();
+      }
+    }
+    const next = await computer(t, await powerCut(server, one));
+    const driver = next.drivers[model_id === GPT ? "chatgpt" : "claude"];
+    assert.equal((await goOn(server, stopped, "Continue.", { model_id })).json.code, "not_resumable");
+    assert.equal(driver.log.length, 0);
+    const [turn] = await turnsOf(server, chat);
+    assert.equal(turn.agent_failure.code, "interrupted");
+    const click = () => server.ask("POST", `/agent/chats/${chat}/resume`, { client_request_id: "resume-once", turn: turn.id, question: "lost" });
+    assert.deepEqual((await Promise.all([click(), click()])).map(({ status }) => status), [200, 200]);
+    await until(() => next.app.runs.idle);
+    const [refused, fresh] = driver.log;
+    assert.equal(driver.log.length, 2);
+    assert.ok(refused.session);
+    assert.equal(fresh.session, "");
+    assert.match(fresh.text, /Person: command slow[^]*Hello[^]*<answer_cut_off>[^]*python3 sum.py[^]*<\/answer_cut_off>\n\nlost$/);
+    assert.equal((await turnsOf(server, chat)).length, 2);
+  });
+}
+
 test("a step that was at work is named, and another provider hears everything", async (t) => {
   const { server, app, drivers } = await computer(t);
   const chat = await newChat(server);

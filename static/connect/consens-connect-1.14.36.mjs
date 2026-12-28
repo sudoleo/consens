@@ -1398,6 +1398,7 @@ var FAILURES = {
   cancelled: "This response was stopped.",
   hold_timeout: "Stopped, because nobody decided whether the work goes on.",
   interrupted: "The computer stopped while this answer was running.",
+  session_uncertain: "The provider lost the session. Some steps may have taken effect. Check the current state before repeating any step.",
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   folder_gone: "This folder cannot be used any more.",
@@ -3380,7 +3381,7 @@ function withoutWork(turn) {
 }
 function resumable(turn) {
   const code2 = turn?.agent_failure?.code || turn?.error_code;
-  return turn?.status === "failed" && !FINAL.includes(code2) && (turn.begun === true || turn.resumed === true);
+  return turn?.status === "failed" && !FINAL.includes(code2) && (turn.begun === true || turn.resumed === true || code2 === "session_uncertain");
 }
 function stepOf2(item) {
   const what = item.command || item.path || item.queries?.join(", ") || item.host || item.url || item.helpers?.map(({ title }) => title).join(", ") || (item.chat ? `${item.chat.title}${item.text ? `: ${item.text}` : ""}` : "");
@@ -3984,9 +3985,10 @@ function history(store, id, after, before, { limit = Infinity, beside = false, s
     }
     if (at2 === 1 && imported) original = requestExcerpt(turn);
     if (!count7) position = turn.position;
-    if (seeking && !(turn.status === "failed" && withoutWork(turn))) {
-      seeking = false;
-      if (onLast(turn)) break;
+    if (seeking) {
+      const empty = turn.status === "failed" && withoutWork(turn);
+      if ((!empty || turn.error_code === "session_uncertain") && onLast(turn, empty)) break;
+      seeking = empty;
     }
     count7 += 1;
     if (beside) marks.push(chat.history?.[at2 - 1]);
@@ -4318,7 +4320,7 @@ var ChatStore = class {
     }
     const files = turn.brings || turn.imported_history || turn.attachments?.length || turn.brought?.length;
     const mark2 = hashOf(JSON.stringify([turn.id, turn.assistant_response, takenBack(turn.changes)])).slice(0, 24);
-    const empty = turn.status === "failed" && withoutWork(turn);
+    const empty = turn.status === "failed" && turn.error_code !== "session_uncertain" && withoutWork(turn);
     chat.history[at2 - 1] = (files ? "+" : empty ? "~" : "-") + mark2;
   }
   saveTurn(turn) {
@@ -8587,7 +8589,7 @@ var ClaudeSession = class {
   }, env = process.env, onExit = () => {
   }, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten: shorten2 = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
-    this.resuming = review ? "" : session;
+    this.record = review ? "" : session;
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend2 ? [] : servers2, access);
     this.lasts = !review && !mend2;
@@ -8619,7 +8621,7 @@ ${MOVED}` : instructions2);
       orphans: access === "own",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
-        const code2 = startFailure(stderr, this.resuming);
+        const code2 = startFailure(stderr, this.record);
         if (code2 === "session_lost") this.lost = true;
         this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : code2));
         this.settle();
@@ -8641,7 +8643,8 @@ ${MOVED}` : instructions2);
   }
   receive(event) {
     this.heard = Date.now();
-    if (event.type === "result" && !event.parent_tool_use_id && event.subtype === "error_during_execution" && event.is_error === true && Array.isArray(event.errors) && event.errors.length === 1 && missingRecord(event.errors[0], this.resuming)) {
+    if (this.lasts && this.turn && event.type === "system" && event.subtype === "init" && !event.parent_tool_use_id && event.session_id) this.record = event.session_id;
+    if (event.type === "result" && !event.parent_tool_use_id && event.subtype === "error_during_execution" && event.is_error === true && Array.isArray(event.errors) && event.errors.length === 1 && missingRecord(event.errors[0], this.record)) {
       this.lost = true;
       if (this.turn && !this.turn.stopping) this.turn.error ||= "session_lost";
     }
@@ -8759,11 +8762,13 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
       this.checked.then(async () => {
         if (this.turn !== turn) return void 0;
         if (turn.stopping) return turn.fail("cancelled");
-        this.resuming = "";
+        const record3 = this.record;
+        this.record = "";
         const end = await begin2();
         if (this.turn !== turn) return void 0;
         if (end) return finish(end);
         if (turn.stopping) return turn.fail("cancelled");
+        this.record ||= record3;
         return this.write(text5, null, command2) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
@@ -9907,7 +9912,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.35";
+var VERSION2 = "1.14.36";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -10629,6 +10634,10 @@ var KINDS2 = {
   misalignmentPolicyViolation: "declined"
 };
 var NEWER2 = /requires a newer version of Codex/i;
+function missingThread(error, thread3) {
+  const message3 = typeof error?.message === "string" && error.message.trim();
+  return thread3 && (message3 === `no rollout found for thread id ${thread3}` || message3 === `thread not found: ${thread3}`);
+}
 function chatgptFailure(error) {
   const text5 = `${error?.message || ""} ${error?.additionalDetails || ""}`;
   for (const [pattern2, code2] of CODES) if (pattern2.test(text5)) return code2;
@@ -10909,7 +10918,7 @@ var ChatGPTTurn = class {
       return;
     }
     if (turn.status !== "completed") {
-      const code2 = chatgptFailure(error);
+      const code2 = missingThread(error, this.thread) ? "session_lost" : chatgptFailure(error);
       this.fail(turn.status === "interrupted" && code2 !== "limit_reached" && (this.stopping || !error) ? "cancelled" : code2);
       return;
     }
@@ -11267,6 +11276,9 @@ var ChatGPTSession = class {
       model: this.model,
       ...this.effort ? { effort: this.effort } : {},
       ...what
+    }).catch((error) => {
+      if (missingThread(error.detail, this.thread)) error.code = "session_lost";
+      throw error;
     });
     turn.id ||= started3?.id || "";
     if (turn.stopping) this.interrupt(turn);
@@ -22047,7 +22059,6 @@ var Runs = class {
       if (run2.over) return void 0;
       if (result.code === "session_lost" && !run2.stopping) {
         this.dispatch(run2, 0);
-        this.remember(run2.chat, run2.provider, null);
         this.discard(run2.entry);
         run2.entry = null;
         result = await this.ask(run2, folder);
@@ -22721,18 +22732,20 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
     const carried = new Map([...missed.files, ...own2].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES3).map((file) => ({ name: file.placed, source: this.attached(run2, file) })).filter(({ source }) => fs42.existsSync(source));
     const whole2 = withHistory(missed, question + notes, cut5);
+    let listening = true, dispatched = false;
     const begin2 = async () => {
+      if (!listening || run2.over) return { k: "failed", code: "interrupted" };
       await this.gate.settled(provider2, { force: true });
-      if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+      if (!listening || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       if (run2.fixing && !run2.begun) {
         for (let attempt2 = 0; attempt2 < 2; attempt2++) {
           const { marks } = this.gate.providers.now()[provider2];
           const changed = await Promise.race([run2.fixing.changed().catch(() => true), run2.halted]);
-          if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+          if (!listening || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
           if (changed) return { k: "failed", code: "checkout_changed" };
           if (marks === this.gate.providers.now()[provider2].marks) break;
           await this.gate.settled(provider2, { force: true });
-          if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+          if (!listening || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
           const refused16 = this.strayed(run2);
           if (refused16) return refused16;
         }
@@ -22740,14 +22753,16 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       const refused15 = this.strayed(run2) || this.hindered(run2, words7);
       if (refused15) return refused15;
       this.dispatch(run2, Date.now());
+      dispatched = true;
       return null;
     };
     const asking = entry3.session.ask(words7 || (beside ? [known4 ? "" : beside.conversation(), beside.pending, whole2].filter(Boolean).join("\n\n") : whole2), (event) => {
+      if (!listening || run2.over) return;
       run2.heard = Date.now();
       if (this.ofPlan(run2, event) || this.shut) return;
       if (event.k === "session") this.began(chatId, provider2, event.id, folder);
       if (run2.stopping === "cancelled" && event.k === "text") return;
-      if (run2.over || event.k === "session") return;
+      if (event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run2, event.id) : null;
       if (note?.app) return;
       this.after?.heard(run2, note?.letter ? { k: "letter", text: note.from.text } : event);
@@ -22761,23 +22776,32 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
     }, {
       attachments: attached,
       begin: begin2,
-      there: () => this.may(run2),
+      there: () => listening && !run2.over && this.may(run2),
       hold: (request, withdrawn) => {
+        if (!listening || run2.over) return { action: "over" };
         run2.came = true;
         return questioned(run2, request, withdrawn);
       },
       inspected: run2.writer.pictures && !run2.parent && !run2.unprompted ? (file) => {
-        if (!run2.over && !run2.stopping) run2.writer.preview(run2.writer.pictures.inspected(file));
+        if (listening && !run2.over && !run2.stopping) run2.writer.preview(run2.writer.pictures.inspected(file));
       } : void 0,
       shows: Boolean(entry3.door && !run2.parent && !run2.side),
-      hints: (handoff) => run2.hints?.(handoff) || null,
-      waits: () => this.relief?.breath(run2)
+      hints: (handoff) => listening && !run2.over && run2.hints?.(handoff) || null,
+      waits: () => listening && !run2.over && this.relief?.breath(run2)
     });
     const given2 = run2.halted.then(() => new Promise((resolve) => {
       if (run2.stopping === "task_changed" && !run2.sentAt) return resolve({ k: "failed", code: run2.stopping });
       setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
     }));
-    const result = await Promise.race([asking, given2]);
+    const result = await Promise.race([asking, given2]).finally(() => {
+      listening = false;
+    });
+    if (result.code === "session_lost" && !run2.over) {
+      this.remember(chatId, provider2, null);
+      entry3.lost = true;
+      if (dispatched || !words7 && (run2.begun || run2.came)) return { k: "failed", code: "session_uncertain" };
+      return result;
+    }
     if (result.session && !run2.over && !turn.withheld && !unsent(turn)) {
       this.began(chatId, provider2, result.session, folder);
       const read4 = result.k === "done" || result.code === "cancelled" && run2.stopping === "cancelled" && (!cut5 || !withoutWork(turn));
@@ -22882,18 +22906,22 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
   missed(run2, known4) {
     const parent = run2.parent?.one.own && run2.parent.run;
     const { chat, turn } = parent || run2;
-    let cut5 = "";
+    let cut5 = "", uncertain = "";
     const missed = history(this.store, chat, parent ? 0 : known4?.seen || 0, turn.position, {
       limit: run2.planned?.fresh ? TOLD_RUNS : Infinity,
       skip: parent ? null : (one) => this.letters?.comes(one),
-      onLast: (last) => {
+      onLast: (last, empty) => {
         if (parent || last.position <= this.store.get(chat).replacedThrough || !resumable(last)) return false;
+        if (empty) {
+          if (!run2.planned?.fresh) uncertain ||= cutOff(last, { held: false });
+          return false;
+        }
         const held = known4?.begun === last.position;
         if (!run2.planned?.fresh) cut5 = cutOff(last, { held, helpers: this.helpers.recall(run2, held) });
         return held;
       }
     });
-    return { missed, cut: cut5 };
+    return { missed, cut: [cut5, uncertain].filter(Boolean).join("\n\n") };
   }
   /** The list a session was at last, for a program that takes it up again: Claude Code only says what changes in it. */
   planned(chat, before) {
@@ -23198,7 +23226,7 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
   keepWarm(run2) {
     const { entry: entry3 } = run2;
     if (!entry3) return;
-    if (run2.stopping || run2.parent || run2.missing || unheard(run2) || !this.current(entry3) || !entry3.session.alive || this.lost(entry3) || !this.store.get(run2.chat) || this.shut) {
+    if (run2.stopping || run2.parent || run2.missing || entry3.lost || unheard(run2) || !this.current(entry3) || !entry3.session.alive || this.lost(entry3) || !this.store.get(run2.chat) || this.shut) {
       this.discard(entry3);
       return;
     }

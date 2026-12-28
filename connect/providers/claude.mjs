@@ -523,7 +523,7 @@ export function commandsEnv({ access, commands, tmp, proxy = "", env = process.e
 export class ClaudeSession {
   constructor({ command, workspace, reads = [], pictures = "", tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
-    this.resuming = review ? "" : session;
+    this.record = review ? "" : session;
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Whether anybody asks here again. */
@@ -550,7 +550,7 @@ export class ClaudeSession {
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
-        const code = startFailure(stderr, this.resuming);
+        const code = startFailure(stderr, this.record);
         if (code === "session_lost") this.lost = true;
         this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : code));
         this.settle();
@@ -572,9 +572,10 @@ export class ClaudeSession {
   receive(event) {
     this.heard = Date.now();
     // A failed --resume can send its result before initialize, even before ask.
-    // Later the same words could be about a tool or a different conversation.
+    // After dispatch only an exact failure for our record counts, never a tool's text.
+    if (this.lasts && this.turn && event.type === "system" && event.subtype === "init" && !event.parent_tool_use_id && event.session_id) this.record = event.session_id;
     if (event.type === "result" && !event.parent_tool_use_id && event.subtype === "error_during_execution" && event.is_error === true
-        && Array.isArray(event.errors) && event.errors.length === 1 && missingRecord(event.errors[0], this.resuming)) {
+        && Array.isArray(event.errors) && event.errors.length === 1 && missingRecord(event.errors[0], this.record)) {
       this.lost = true;
       if (this.turn && !this.turn.stopping) this.turn.error ||= "session_lost";
     }
@@ -700,12 +701,14 @@ export class ClaudeSession {
       this.checked.then(async () => {
         if (this.turn !== turn) return undefined;
         if (turn.stopping) return turn.fail("cancelled");
-        // begin can itself wait. Once called, a retry could send the question twice.
-        this.resuming = "";
+        // During begin the send is undecided. Do not promise that it is safe to retry.
+        const record = this.record;
+        this.record = "";
         const end = await begin();
         if (this.turn !== turn) return undefined;
         if (end) return finish(end);
         if (turn.stopping) return turn.fail("cancelled");
+        this.record ||= record;
         return this.write(text, null, command) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");

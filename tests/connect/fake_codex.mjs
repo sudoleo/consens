@@ -149,6 +149,13 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     start(params);
   }
   else if (method === "turn/start") {
+    const file = path.join(here, "fake.json");
+    const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    const failed = settings[method];
+    if (failed) {
+      say({ id, ...failed });
+      continue;
+    }
     turns += 1;
     open = `u-${turns}`;
     const asked = params.input[0].text;
@@ -161,6 +168,10 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     }
     say({ id, result: { turn: { id: open } } });
     tell("turn/started", { turn: { id: open } });
+    if (settings["turn/completed"]) {
+      end("failed", settings["turn/completed"].error);
+      continue;
+    }
     tell("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: asked.includes("limit") ? 100 : 20, windowDurationMins: 300, resetsAt: 1900000000 } } });
     const recorded = /^recorded (\w+)/.exec(asked);
     if (recorded) {

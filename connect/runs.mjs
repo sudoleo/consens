@@ -601,7 +601,6 @@ export class Runs {
       if (result.code === "session_lost" && !run.stopping) {
         // A withdrawal must still reach the replacement before it sends.
         this.dispatch(run, 0);
-        this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
         run.entry = null;
         result = await this.ask(run, folder);
@@ -1318,20 +1317,23 @@ export class Runs {
     const carried = new Map([...missed.files, ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
     const whole = withHistory(missed, question + notes, cut);
+    // A replacement may share the run. Only this attempt owns its callbacks.
+    let listening = true, dispatched = false;
     const begin = async () => {
+      if (!listening || run.over) return { k: "failed", code: "interrupted" };
       await this.gate.settled(provider, { force: true });
-      if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      if (!listening || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       // Only before the first send. A running repair may itself have pushed a new commit.
       if (run.fixing && !run.begun) {
         // Provider files also change during ordinary use. Confirm the account before interpreting a change.
         for (let attempt = 0; attempt < 2; attempt++) {
           const { marks } = this.gate.providers.now()[provider];
           const changed = await Promise.race([run.fixing.changed().catch(() => true), run.halted]);
-          if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+          if (!listening || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
           if (changed) return { k: "failed", code: "checkout_changed" };
           if (marks === this.gate.providers.now()[provider].marks) break;
           await this.gate.settled(provider, { force: true });
-          if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+          if (!listening || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
           const refused = this.strayed(run);
           if (refused) return refused;
         }
@@ -1339,9 +1341,11 @@ export class Runs {
       const refused = this.strayed(run) || this.hindered(run, words);
       if (refused) return refused;
       this.dispatch(run, Date.now());
+      dispatched = true;
       return null;
     };
     const asking = entry.session.ask(words || (beside ? [known ? "" : beside.conversation(), beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {
+      if (!listening || run.over) return;
       run.heard = Date.now();
       if (this.ofPlan(run, event) || this.shut) return;
       // Known as soon as the provider program says so: cut off before its end, its record is there all the same.
@@ -1350,7 +1354,7 @@ export class Runs {
       // A token already in transit must not move that boundary. Keep
       // processing receipts for notes and tools that were already read.
       if (run.stopping === "cancelled" && event.k === "text") return;
-      if (run.over || event.k === "session") return;
+      if (event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run, event.id) : null;
       // This program's own words to the model are nobody's in the chat.
       if (note?.app) return;
@@ -1365,12 +1369,18 @@ export class Runs {
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
     }, {
-      attachments: attached, begin, there: () => this.may(run),
-      hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); },
+      attachments: attached, begin, there: () => listening && !run.over && this.may(run),
+      hold: (request, withdrawn) => {
+        if (!listening || run.over) return { action: "over" };
+        run.came = true;
+        return questioned(run, request, withdrawn);
+      },
       inspected: run.writer.pictures && !run.parent && !run.unprompted ? file => {
-        if (!run.over && !run.stopping) run.writer.preview(run.writer.pictures.inspected(file));
+        if (listening && !run.over && !run.stopping) run.writer.preview(run.writer.pictures.inspected(file));
       } : undefined,
-      shows: Boolean(entry.door && !run.parent && !run.side), hints: (handoff) => run.hints?.(handoff) || null, waits: () => this.relief?.breath(run),
+      shows: Boolean(entry.door && !run.parent && !run.side),
+      hints: (handoff) => (listening && !run.over && run.hints?.(handoff)) || null,
+      waits: () => listening && !run.over && this.relief?.breath(run),
     });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
@@ -1378,7 +1388,14 @@ export class Runs {
       if (run.stopping === "task_changed" && !run.sentAt) return resolve({ k: "failed", code: run.stopping });
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
     }));
-    const result = await Promise.race([asking, given]);
+    const result = await Promise.race([asking, given]).finally(() => { listening = false; });
+    if (result.code === "session_lost" && !run.over) {
+      this.remember(chatId, provider, null);
+      entry.lost = true;
+      // The provider may already have written to disk without reporting a single step.
+      if (dispatched || (!words && (run.begun || run.came))) return { k: "failed", code: "session_uncertain" };
+      return result;
+    }
     // Once this program closes, the chat may already be another one's to write.
     // A session ID on cancellation does not mean the withheld question was read.
     if (result.session && !run.over && !turn.withheld && !unsent(turn)) {
@@ -1503,19 +1520,24 @@ export class Runs {
     // One of several knows of the conversation what the chat it answers in has.
     const parent = run.parent?.one.own && run.parent.run;
     const { chat, turn } = parent || run;
-    let cut = "";
+    let cut = "", uncertain = "";
     const missed = history(this.store, chat, parent ? 0 : known?.seen || 0, turn.position, {
       limit: run.planned?.fresh ? TOLD_RUNS : Infinity,
       skip: parent ? null : (one) => this.letters?.comes(one),
-      onLast: (last) => {
+      onLast: (last, empty) => {
         if (parent || last.position <= this.store.get(chat).replacedThrough || !resumable(last)) return false;
+        // No receipt means the earlier warning might still be needed too.
+        if (empty) {
+          if (!run.planned?.fresh) uncertain ||= cutOff(last, { held: false });
+          return false;
+        }
         // Whatever was missing before stood in front of its question.
         const held = known?.begun === last.position;
         if (!run.planned?.fresh) cut = cutOff(last, { held, helpers: this.helpers.recall(run, held) });
         return held;
       },
     });
-    return { missed, cut };
+    return { missed, cut: [cut, uncertain].filter(Boolean).join("\n\n") };
   }
 
   /** The list a session was at last, for a program that takes it up again: Claude Code only says what changes in it. */
@@ -1844,7 +1866,7 @@ export class Runs {
     const { entry } = run;
     if (!entry) return;
     // One that may read a copy may do so for this answer only.
-    if (run.stopping || run.parent || run.missing || unheard(run) || !this.current(entry) || !entry.session.alive || this.lost(entry) || !this.store.get(run.chat) || this.shut) {
+    if (run.stopping || run.parent || run.missing || entry.lost || unheard(run) || !this.current(entry) || !entry.session.alive || this.lost(entry) || !this.store.get(run.chat) || this.shut) {
       this.discard(entry);
       return;
     }

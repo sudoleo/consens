@@ -15650,8 +15650,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   bis zum Ende dieses Laufs in `run.later.withdrawn`. Bereits versandte Fragen dürfen fertig werden.
   `Runs.strayed` verhindert einen Ersatzversand, `Later.ahead` eine weitere automatische Runde.
   Die letzte Prüfung vor dem Versand setzt `sentAt` je Modell, beim Vergleich zusätzlich `sentOne`
-  am gemeinsamen Auftrag. Bei `session_lost` oder `too_large` nimmt `Runs.drive` die Versandmarke
-  für das betroffene Modell zurück, bevor es eine Ersatzsitzung öffnet.
+  am gemeinsamen Auftrag. Nur bei `session_lost` vor Arbeitsbeginn oder bei `too_large` ohne
+  Ergebnis setzt `Runs.drive` die Versandmarke vor dem Öffnen der Ersatzsitzung zurück.
   Bei einer Fortsetzung (`turn.resumed`) speichert `Runs.dispatch` die Versandfreigabe auch in
   `turn.sent`, bis `Runs.close` sie entfernt. So kann `close` auch beim Wiederanlauf einen
   ungesendeten Versuch als `withheld` markieren. Er verdeckt den letzten Abbruchhinweis nicht und
@@ -15696,10 +15696,24 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
   Meldung zur angeforderten ID in `result.errors` oder als eigene Zeile auf
-  `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Nur vor dem
-  Aufruf von `begin` darf daraus `session_lost` werden. Dann kann `Runs.drive`
-  die Frage einmal mit Verlauf in einer neuen Sitzung stellen. Tests in
-  `tests/connect/{providers,endurance}.test.mjs`.
+  `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Während `begin`
+  noch über die Freigabe entscheidet, gilt ein solcher Fehler als allgemeiner
+  Anbieterfehler. Vor und nach dieser Prüfung kann ein Verlust der eigenen
+  Sitzung als `session_lost` gemeldet werden. Bei Codex zählen nach der Freigabe
+  nur eindeutige Meldungen zur eigenen Thread-ID in `turn/start` oder
+  `turn/completed`. Tests in `tests/connect/{providers,endurance}.test.mjs`.
+  `Runs.ask` setzt `sentAt` erst nach der letzten Freigabe in `begin`. Bei
+  `session_lost` darf `Runs.drive` nur vor dem Versand und ohne Arbeitszeichen
+  einmal mit eigenem Verlauf neu ansetzen. Danach bedeutet `session_uncertain`
+  eine manuell fortsetzbare Antwort mit Prüfhinweis. Verspätete Ereignisse des
+  alten Versuchs bleiben draußen. Fehlt jede Rückmeldung nach dem Versand, behält
+  `history` neben diesem Prüfhinweis auch die letzte Warnung vor abgebrochenen
+  Schritten. Der Verlaufsindex lässt den ungewissen Versuch deshalb bei der
+  Suche nicht aus. `connect_hub` kennt den Fehlercode. Chat, Aufgabenliste
+  und `/help/connect#session_uncertain` weisen auf mögliche Folgen hin.
+  Die Aufgabenübersicht zeigt den vollständigen Prüfhinweis auch beim
+  gemeinsamen Fortsetzen mehrerer Antworten.
+  Tests in `tests/connect/{session_loss,resume,later}.test.mjs`.
   `Providers.generation` zählt erkannte Kontowechsel und entzogene Berechtigungen
   je Anbieter im laufenden Programm. `Providers.restrict` beendet ausstehende
   Limitabfragen des betroffenen Anbieters. Nach einer Sperre prüft es vor der

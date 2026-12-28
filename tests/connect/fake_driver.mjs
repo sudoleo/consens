@@ -145,12 +145,22 @@ export class FakeSession {
 
   async ask(text, emit, { attachments = [], hold, begin = () => null, there, hints } = {}) {
     await this.options.before?.();
+    const [question, missing = ""] = currentQuestion(text).split("\n\n<not_in_the_project_yet_");
+    const [, saves] = /^(save|write|run) \{/.exec(question) || [];
+    const hands = saves || /^(?:delegate|use) /.test(question);
+    // A reviewer goes by the question alone: the log of the work has words like these as well.
+    const given = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text) : null;
+    const about = given ? given.question ?? (given.answers || []).map(({ asked }) => asked).join(" ") : question.split(/\n\n\[(?:Named with @: the person|You are helper |What the person asked for)/)[0];
+    const wants = (word) => !hands && about.includes(word);
+    if (wants("lost") && this.options.session) {
+      this.log.push({ ...this.options, text, attachments, there, id: this.id });
+      return { k: "failed", code: "session_lost" };
+    }
+    const record = this.options.records && path.join(this.options.home, "codex", "sessions", this.id);
+    if (record && this.options.session && !fs.existsSync(record)) return { k: "failed", code: "session_lost" };
     const end = await begin();
     if (end) return end;
-    // As Codex does: the record of a conversation lies in the folder it was begun with, and nowhere else.
-    if (this.options.records) {
-      const record = path.join(this.options.home, "codex", "sessions", this.id);
-      if (this.options.session && !fs.existsSync(record)) return { k: "failed", code: "session_lost" };
+    if (record) {
       fs.mkdirSync(path.dirname(record), { recursive: true });
       fs.writeFileSync(record, "");
     }
@@ -165,13 +175,6 @@ export class FakeSession {
     this.stopping = false;
     for (const name of this.servers.titles.keys()) this.servers.became(name, this.options.closed?.has(name) ? "login" : "up");
     if (this.servers.closed.size) this.servers.tell(emit);
-    const [question, missing = ""] = currentQuestion(text).split("\n\n<not_in_the_project_yet_");
-    const [, saves] = /^(save|write|run) \{/.exec(question) || [];
-    const hands = saves || /^(?:delegate|use) /.test(question);
-    // A reviewer goes by the question alone: the log of the work has words like these as well.
-    const given = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text) : null;
-    const about = given ? given.question ?? (given.answers || []).map(({ asked }) => asked).join(" ") : question.split(/\n\n\[(?:Named with @: the person|You are helper |What the person asked for)/)[0];
-    const wants = (word) => !hands && about.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
     const usedUp = async (waits) => {
@@ -226,7 +229,6 @@ export class FakeSession {
       if (wants("server down")) emit({ k: "unstarted", names: ["docs"] });
       return failed("too_large");
     }
-    if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");
     if (wants("limit")) return usedUp(wants("hush"));
     const [, refill] = /\brefill (\d+)\b/.exec(about) || [];

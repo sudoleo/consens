@@ -95,6 +95,7 @@
     made.go.hidden = !later && !waits(task) && !App.connectTasks.canResume(task);
     say(made.go, later?.label || App.t(waits(task) ? "Start anyway" : "Continue"));
     made.row.classList.toggle("has-time", Boolean(later));
+    made.words.classList.toggle("is-uncertain", task.code === "session_uncertain");
     say(made.name, task.title || App.t("New chat"));
     say(made.words, task.state === "seen" ? task.gist : App.connectTasks.line(task));
     say(made.time, task.state === "running" ? App.connectTasks.age(task) : task.ended && !task.later ? App.format.time(task.ended) : "");

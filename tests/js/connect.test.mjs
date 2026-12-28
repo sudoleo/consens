@@ -536,6 +536,15 @@ describe('the card of a message that stopped', () => {
     expect(card(connect, 'provider_error').actions[0][0]).toBe('retry');
   });
 
+  it('explains an uncertain result without offering to repeat the question', async () => {
+    const { connect } = await boot();
+    const view = card(connect, 'session_uncertain', { resumable: true });
+    expect(view.title).toBe('Claude lost the session');
+    expect(view.body).toMatch(/Check what changed/);
+    expect(view.actions.map(item => item[0])).toEqual(['continue', 'choose-model']);
+    expect(card(connect, 'session_uncertain').actions.map(item => item[0])).toEqual(['choose-model']);
+  });
+
   it('says that nothing was sent where somebody else may be signed in, and leaves the next step to the person', async () => {
     const { connect } = await boot();
     expect(card(connect, 'account_changed')).toMatchObject({ title: 'Claude may be logged in with another account now', body: expect.stringMatching(/nothing was sent/) });

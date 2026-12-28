@@ -641,7 +641,9 @@
     const vars = { provider: provider.name, computer };
     const other = ["choose-model", "Choose another model"];
     // An answer that had begun goes on where it was; the message is not asked a second time.
-    const again = !retry ? [] : failure.resumable === true ? [["continue", "Continue"]] : [["retry", "Try again"]];
+    const resume = retry ? [["continue", "Continue"]] : [];
+    const again = failure.resumable === true ? resume : retry ? [["retry", "Try again"]] : [];
+    const partial = (title, body, actions = [...again, other]) => ({ title, tone: "partial", body, actions });
     if (code === "limit_reached") {
       const reset = Date.parse(failure.resets_at || "");
       const free = freeAgain(failure.resets_at, plan, device);
@@ -652,23 +654,24 @@
       if (plan === "chatgpt" && !Number.isFinite(reset)) {
         const account = text(state.devices.find(item => item.id === device)?.providers?.[plan]?.account);
         const cap = t("Your plan can still have room: ChatGPT lets you set a limit for each app.");
-        return { title: "Your ChatGPT limit for consens is used up", tone: "partial",
-          body: account ? `${t("consens is signed in to ChatGPT as {account}.", { account })} ${cap}` : cap, actions: [...(free ? again : []), usage, ["switch-account", "Use another account"], ...next.slice(0, 1)] };
+        return partial("Your ChatGPT limit for consens is used up",
+          account ? `${t("consens is signed in to ChatGPT as {account}.", { account })} ${cap}` : cap,
+          [...(free ? again : []), usage, ["switch-account", "Use another account"], ...next.slice(0, 1)]);
       }
-      return { title: t(free ? "Your {provider} plan was used up" : "Your {provider} plan is used up", vars), tone: "partial",
-        body: free ? t("It is free again now.")
+      return partial(t(free ? "Your {provider} plan was used up" : "Your {provider} plan is used up", vars),
+        free ? t("It is free again now.")
           : Number.isFinite(reset) ? t("It is free again {time}.", { time: App.format.upcoming(reset) }) : t("When it is free again isn’t known yet."),
         // OpenAI wants the way to its own page first.
-        actions: [...(free ? again : []), ...(plan === "chatgpt" ? [usage, ...next] : [...next, usage])] };
+        [...(free ? again : []), ...(plan === "chatgpt" ? [usage, ...next] : [...next, usage])]);
     }
     if (code === "device_offline") {
-      return { title: "Your computer isn’t reachable", tone: "partial",
-        body: t("{computer} is asleep, switched off or offline. Wake it up, then try again.", vars), actions: [...again, other] };
+      return partial("Your computer isn’t reachable",
+        t("{computer} is asleep, switched off or offline. Wake it up, then try again.", vars));
     }
     if (code === "signed_out") {
-      return { title: t("{provider} is signed out", vars), tone: "partial",
-        body: t("Sign in to {provider} on {computer}, then send your message again.", vars),
-        actions: [[`connect:${plan}`, "Show how"], ...again, other] };
+      return partial(t("{provider} is signed out", vars),
+        t("Sign in to {provider} on {computer}, then send your message again.", vars),
+        [[`connect:${plan}`, "Show how"], ...again, other]);
     }
     if (code === "not_eligible") {
       return { title: t("This {provider} plan can’t be used here", vars), tone: "dispute",
@@ -676,31 +679,38 @@
         actions: [other] };
     }
     if (code === "sandbox_unavailable") {
-      return { title: "The answer couldn’t start", tone: "partial",
-        body: t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars), actions: [other] };
+      return partial("The answer couldn’t start",
+        t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars),
+        [other]);
     }
     if (code === "update_required") {
-      return { title: "The consens app is out of date", tone: "partial",
-        body: t("Update it on {computer}, then try again. Your chats stay.", vars),
-        actions: [["connect-update", "Show how"], ...again, other] };
+      return partial("The consens app is out of date",
+        t("Update it on {computer}, then try again. Your chats stay.", vars),
+        [["connect-update", "Show how"], ...again, other]);
+    }
+    if (code === "session_uncertain") {
+      return partial(t("{provider} lost the session", vars),
+        t("Some steps may have already taken effect. Check what changed before you continue. Nothing restarts automatically."),
+        [...(failure.resumable === true ? resume : []), other]);
     }
     if (code === "interrupted") {
-      return { title: "The answer was interrupted", tone: "partial",
-        body: answered ? t("The consens app on {computer} stopped in the middle. The text above stays. It is unclear how far it got, so nothing starts again by itself.", vars)
+      return partial("The answer was interrupted",
+        answered ? t("The consens app on {computer} stopped in the middle. The text above stays. It is unclear how far it got, so nothing starts again by itself.", vars)
           : t("The consens app on {computer} stopped in the middle. It is unclear how far it got, so nothing starts again by itself.", vars),
-        actions: [...(retry ? [["continue", "Continue"]] : []), other] };
+        [...resume, other]);
     }
     if (code === "program_outdated") {
-      return { title: "This model needs a newer Claude Code", tone: "partial",
-        body: t("Open a terminal on {computer} and run “claude update”. Then try again.", vars), actions: [...again, other] };
+      return partial("This model needs a newer Claude Code",
+        t("Open a terminal on {computer} and run “claude update”. Then try again.", vars));
     }
     if (code === "declined") {
-      return { title: t("{provider} declined to go on", vars), tone: "partial",
-        body: t("The safeguards of {provider} stopped this answer. They are sometimes wrong. Put your message differently or choose another model.", vars), actions: [other] };
+      return partial(t("{provider} declined to go on", vars),
+        t("The safeguards of {provider} stopped this answer. They are sometimes wrong. Put your message differently or choose another model.", vars),
+        [other]);
     }
     if (code === "cut_short") {
-      return { title: "The answer got too long", tone: "partial",
-        body: failure.resumable === true ? t("{provider} stopped in the middle. “Continue” picks up from there.", vars) : t("{provider} stopped in the middle.", vars), actions: [...again, other] };
+      return partial("The answer got too long",
+        failure.resumable === true ? t("{provider} stopped in the middle. “Continue” picks up from there.", vars) : t("{provider} stopped in the middle.", vars));
     }
     const direct = ["work-direct", "Work in the project directly"];
     const simple = {
@@ -730,7 +740,7 @@
       too_late: ["This run couldn’t begin in time", []],
     }[code];
     if (!simple) return App.connectAccess?.problem(code, { device, computer, retry }) || null;
-    return { title: simple[0], tone: "partial", body: simple[2] || "", actions: simple[1] };
+    return partial(simple[0], simple[2] || "", simple[1]);
   }
 
   // A helper that worked at consens: nothing of the plan has to do with it,
