@@ -4595,6 +4595,10 @@ steht, bleibt Wort für Wort. Der Strom hat `accepted` und `final {turn_id, cont
 {code}`; `context` steht danach mit `shortened: true` als `agent_context` am letzten Turn.
 
 - Es kostet vom Kontingent und beginnt nur auf einen Klick, nie von selbst.
+- Nach erfolgreicher Zusammenfassung der aktuellen Sitzung endet die Nutzung älterer
+  Sitzungen anderer Anbieter. Beim Wechsel erhält der Anbieter den lokal gespeicherten
+  Verlauf im oben beschriebenen Umfang. Bei einer Ablehnung oder einer Bestätigung
+  für eine andere Sitzung bleiben die bisherigen Zuordnungen erhalten.
 - Es braucht dieselbe [Unterschrift](#unterschrift) wie eine Nachricht in diesem Chat, und bis das
   Anbieterprogramm gefragt wird, muss das Gerät freigegeben bleiben. Ist es das nicht, steht im Menü statt
   „Chat zusammenfassen“ derselbe Hinweis mit „Erlauben“ wie über dem Feld.

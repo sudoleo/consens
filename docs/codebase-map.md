@@ -15671,7 +15671,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Ausgabe eines Codex-Befehls gebündelt weiter und nimmt Farbcodes heraus.
 - `shorten.mjs`: fasst einen langen Chat auf Klick zusammen, als eigener Lauf neben den Antworten wie
   eine Prüfung (`Runs.running`, Schlüssel `shorten <chat>`), damit Stop, Rechte und das Ende des
-  Programms auch für ihn gelten. Tests: `tests/connect/shorten.test.mjs`, `faults.test.mjs`.
+  Programms auch für ihn gelten. Nur ein zum letzten Turn, zum Anbieter und zur
+  Sitzung passender Erfolg entfernt Sitzungen mit älterem `seen` aus `chat.sessions`.
+  Zum Löschen des Chats bleiben sie in `past` erfasst.
+  Tests in `tests/connect/shorten.test.mjs` und `tests/connect/faults.test.mjs`.
 - Echte Projekte: `access.mjs` hält Stufe, Ordner und freigegebene Geräte
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
