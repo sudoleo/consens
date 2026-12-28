@@ -586,8 +586,10 @@ Wie die Programme lesen, gemessen am 2026-12-22 (Claude Code 2.1.355, Codex 0.17
   `interrupt` mit `send_now` (Fähigkeit `interrupt_send_now_v1`) bricht ihn nach rund
   10 ms ab, danach geht dieselbe Antwort mit der Nachricht weiter. Ohne die Fähigkeit wäre
   es ein gewöhnlicher Stopp, dann bleibt es bei `waiting`.
-- Codex liest `turn/steer` nach 10 bis 60 ms, auch während ein Befehl läuft, aber nicht,
-  solange es auf ein Werkzeug wartet. Sofort: `turn/interrupt`, dann ein neuer Turn im
+- Codex liest `turn/steer` nach 10 bis 60 ms, auch während ein Befehl oder ein Werkzeug läuft: `exec`
+  und `wait` geben dann vorzeitig ab, und was sie begonnen haben, läuft weiter. Das gilt für Modelle, die ihre
+  Werkzeuge über `exec` aufrufen (`code_mode_only`, alle aktuellen). Ruft eines `exec_command` direkt auf, liest es erst
+  nach dessen Ende. Sofort: `turn/interrupt`, dann ein neuer Turn im
   selben Thread, mit der Nachricht oder, wenn das Modell sie im letzten Moment noch gelesen
   hat, mit einem kurzen Hinweis statt ihrer Wiederholung. Lehnt Codex den Abbruch ab, bleibt es bei `waiting`. Ist das Abo
   inzwischen am Limit, beginnt der neue Turn nicht, und die Antwort endet mit
@@ -608,13 +610,19 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
 - *Claude* (`connect/behind.mjs`): Wartet eine Nachricht, bittet das Programm Claude Code, den laufenden
   Befehl in den Hintergrund zu nehmen (`background_tasks` mit der ID des Aufrufs). Das geht, sobald Claude Code ihn
   gemeldet hat, rund 3 s nach seinem Beginn; bis dahin wird jede Sekunde neu gefragt, höchstens 15-mal. Nicht bewegt
-  wird, solange dieselbe Modellnachricht noch weitere Aufrufe bringt oder nach dem Befehl einer kommt, der auf ihn
-  baut. Gemessen mit 2.1.355: gelesen spätestens gut 4 s nach Beginn des Befehls, läuft er schon länger, unter 1 s.
+  wird, solange das Modell an derselben Nachricht noch schreibt. Gemessen mit 2.1.355: gelesen spätestens gut 4 s nach
+  Beginn des Befehls, läuft er schon länger, unter 1 s.
+- *Mehrere Aufrufe in einer Modellnachricht:* Claude liest erst, wenn alle eine Antwort haben. Ist der erste Befehl
+  verschoben, beginnen die übrigen deshalb nicht: Das `PreToolUse`-Hook lehnt sie mit einem Grund ab (`Behind.refused`),
+  auch schnelle, denn sie könnten sein Ergebnis brauchen. Das Modell bekommt sie mit der Nachricht zurück und ruft
+  sie danach neu auf. In der Aktivität sind sie `cancelled`. Lässt sich nichts verschieben, etwa in einer Reihe von
+  `act_on_page`, beginnt nach 3 s Wartezeit der nächste Aufruf der Reihe nicht mehr. Lesen, Schreiben, Bearbeiten und
+  die Aufgabenliste sind davon ausgenommen. Der erste Aufruf einer Modellnachricht beginnt immer.
 - Auch nachdem Claude Code eine persönliche Frage mit Fragezeichen gelesen hat, kann
   noch ein langer Befehl Platz machen, falls der Agent vor dem nächsten Warten
   keine Antwort geschrieben hat. Die erste sichtbare Textausgabe oder die erste
   bestätigte Verschiebung beendet diese Ausnahme. Interne Überlegungen zählen
-  nicht als Antwort. Die Regeln für voneinander abhängige Aufrufe gelten weiter.
+  nicht als Antwort.
 - Der Befehl bleibt derselbe: gleiche Sandbox, gleiches Zeitlimit (danach `stop_task`), keine neue Erlaubnis. Die
   Antwort endet erst, wenn er zu Ende ist und das Modell sein Ergebnis hat; Stopp beendet ihn sofort. Hatte das Modell
   schon zu Ende geantwortet, kommt sein Satz zum Ergebnis als Absatz darunter. Arbeitet es stattdessen weiter oder liest
@@ -624,8 +632,7 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
   Prüfungen haben Hintergrundaufgaben gar nicht.
 - In der Aktivität trägt der Schritt `behind: true`, sein Ende `behind: false`. Er ist dann nicht mehr das, was die
   Antwort gerade tut, weder in der Zeile noch in `/tasks`. Kennt ein Claude Code den Weg nicht, bleibt es beim Warten.
-- *Codex* braucht das nicht: Ein Befehl gibt nach rund 10 s von selbst ab und läuft weiter. Früher weitergeben brächte
-  nichts, nähme aber das Zurücknehmen.
+- *Codex* macht das selbst, sobald es die Nachricht hat. Deshalb bekommt es sie sofort, auch mitten in einem Schritt.
 - *Helfer*: Ihr Warten endet mit der Nachricht, sie arbeiten weiter.
 
 **Lesefehler.** Kann der Rechner eine Datei gerade nicht lesen, antwortet er 500
@@ -835,8 +842,8 @@ gelesene bleibt stehen. Wiederholt antwortet der Weg gleich. Kommt die Notiz ers
 ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
 - Claude Code hält wartende Nachrichten selbst und gibt sie auf `cancel_async_message` heraus. Sagt es
   nein oder nichts, gilt die Nachricht als gelesen.
-- Codex nimmt nichts zurück. Deshalb behält das Programm Notizen, solange dort ein Schritt läuft,
-  und gibt sie weiter, sobald er endet: Gelesen werden sie zum selben Zeitpunkt.
+- Codex gibt nichts zurück und bekommt jede Notiz sofort. Zurücknehmen lässt sie sich deshalb nur, bis die Antwort
+  begonnen hat.
 - Bei mehreren Modellen zugleich gilt sie als gelesen, sobald eines sie hat.
 
 ### Chats schreiben sich
@@ -4070,7 +4077,13 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   eigenen Vorschauordner oder mit einem in der Frage ausdrücklich genannten relativen Pfad im Arbeitsordner.
   Die Prüfung gilt für die gelesene Dateiversion. Ein anderer Ordner, ein Helfer oder die Berechtigung
   für den ganzen Rechner erweitern die Auswahl nicht. Die nächste persönliche Nachricht beendet die
-  Reihe, wenn sie den Wunsch nicht wiederholt. Weitere Bilder zeigt das Modell über Markdown.
+  Reihe, wenn sie den Wunsch nicht wiederholt. Weitere Bilder zeigt das Modell selbst.
+- **Jetzt zeigen** (`connect/show_tool.mjs`): Mit `show_pictures {pictures: [{path, title?}]}` stellt das Modell ein bis acht
+  Bilder sofort in den Chat und arbeitet weiter, ohne dafür Text zu schreiben. Es gelten dieselben Regeln für Dateien und
+  dieselbe Obergrenze (`Shown.show`), auch `picture:<Name>` geht. Zu jedem hört es, ob es dort steht oder warum nicht; ein Pfad
+  im Text, der nirgends hinführt, bliebe dagegen unbemerkt. Dasselbe Bild erscheint erst nach der nächsten
+  persönlichen Nachricht ein zweites Mal. Nebenfragen und Helfer haben das Werkzeug nicht. Wer es hat, dem nennt es auch der
+  Hinweis an einer persönlichen Nachricht (`answer.mjs liveInput`); sonst nennt er Markdown.
   Die Bilder bleiben auch allein im Arbeitsschritt, im gespeicherten Verlauf und beim Nachlesen sichtbar.
 - **Nebeneinander.** Bilder, zwischen denen kein Text steht, sind eine Gruppe, auch mit je einem eigenen Absatz
   (`markdown-stream.js liftPictureLines`). Sie sind klein, aber ganz zu sehen, nie beschnitten (`agent-workspace.js markRow`):

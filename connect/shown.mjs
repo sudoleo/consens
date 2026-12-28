@@ -138,10 +138,13 @@ export class Shown {
     this.names = new Set();
     this.count = 0;
     this.previewed = new Set();
+    /** Those shown by themselves since the person last wrote: once is enough until they ask again. */
+    this.standing = new Set();
     this.series = false;
   }
 
   request(words) {
+    this.standing.clear();
     this.series = requested(words);
     if (this.series) return this.preview();
     this.recent = null;
@@ -188,8 +191,28 @@ export class Shown {
       if (!saved) return;
       this.placed.delete(saved.id);
       this.previewed.add(saved.id);
+      this.standing.add(saved.id);
       return { id: saved.id, width: saved.width, height: saved.height, title: "" };
     } catch { /* A missing or replaced file is no longer what the agent saw. */ }
+  }
+
+  /** One the model shows by itself, apart from any text (show_tool.mjs): `{ picture }`, `{}` for one the person has before them already, or `{ why }` it cannot be seen. */
+  show(target, title) {
+    const caption = title.replace(/\s+/g, " ").trim().slice(0, CAPTION).toWellFormed();
+    if (/^(?:https?:)?\/\//i.test(target)) return { why: "This is a web address. Save the picture as a file first." };
+    if (this.count >= MOST) return { why: `An answer shows at most ${MOST} pictures.` };
+    // The same file once more is one picture, also where the text names it afterwards.
+    const placed = new Set(this.placed);
+    this.placed.clear();
+    const file = this.find(target, caption);
+    this.placed = placed;
+    if (file === null || (file && this.standing.has(file.id))) return {};
+    if (file) {
+      this.previewed.add(file.id);
+      this.standing.add(file.id);
+      return { picture: { id: file.id, width: file.width, height: file.height, title: caption } };
+    }
+    return { why: REF.test(target) || !this.locate(target) ? "There is no such file, or this chat may not read it." : "This file is no picture that can be shown." };
   }
 
   /** The next words of the answer with every picture that is complete in them. Returns what the page may have now. */

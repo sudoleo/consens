@@ -78,8 +78,17 @@ else {
     text("Built.");
     done({ origin: { kind: "task-notification" } });
   };
-  const goOn = (output) => {
+  const goOn = async (output) => {
     say({ type: "user", uuid: "u-1", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c-1", is_error: false, content: output }] } });
+    // As recorded: the next call of the same message begins now, or is over at once with the reason the hook gave.
+    if (build.two) {
+      const { hookSpecificOutput: said } = await new Promise((resolve) => {
+        waiting.set("h2", resolve);
+        say({ type: "control_request", request_id: "h2", request: { subtype: "hook_callback", callback_id: hooks.PreToolUse[0].hookCallbackIds[0], tool_use_id: "c-2", input: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "npm test" }, tool_use_id: "c-2" } } });
+      });
+      const denied = said?.permissionDecision === "deny";
+      say({ type: "user", uuid: "u-2", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c-2", is_error: denied, content: denied ? said.permissionDecisionReason : "2 passed" }] } });
+    }
     system("status", { status: "requesting" });
     for (const one of queued.splice(0)) say({ type: "user", uuid: one.uuid, message: one.message, isReplay: true });
     long = false;
@@ -271,7 +280,7 @@ else {
         done();
       } else if (asked.includes("build")) {
         long = true;
-        build = { asked: 0, running: true, moved: false, shy: asked.includes("shy"), finishDuringReply: asked.includes("breaks during reply") };
+        build = { asked: 0, running: true, moved: false, two: asked.includes("two"), shy: asked.includes("shy"), finishDuringReply: asked.includes("breaks during reply") };
         say({ type: "stream_event", event: { type: "message_start", message: { id: "m-1" } } });
         say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-1", name: "Bash", input: { command: "npm run build" } }] } });
         if (asked.includes("two")) say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-2", name: "Bash", input: { command: "npm test" } }] } });
@@ -279,7 +288,7 @@ else {
         setTimeout(() => system("task_started", { task_id: "b1", tool_use_id: "c-1", is_backgrounded: false, task_type: "local_bash" }), 10);
         if (!build.finishDuringReply && !asked.includes("endless")) build.timer = setTimeout(() => {
           if (build.moved) over(asked.includes("breaks") ? "failed" : "completed", asked.includes("breaks") ? 2 : 0);
-          else if (!asked.includes("two")) {
+          else {
             over("completed");
             goOn("ok");
           }
