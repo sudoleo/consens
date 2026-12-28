@@ -446,6 +446,28 @@ def test_landscape_keeps_the_models_and_both_actions_above_the_fold(browser, pha
         context.close()
 
 
+def test_benchmark_stops_an_active_reveal_when_motion_is_reduced(browser, phase4_server):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="no-preference")
+    context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + "/benchmark")
+        chart = page.locator(".bench-chart").last
+        # Freeze the reveal before it can finish on a slow runner.
+        assert chart.evaluate("""el => {
+            el.classList.add("is-visible");
+            const transitions = el.getAnimations({subtree: true});
+            transitions.forEach(t => t.pause());
+            return transitions.length > 0;
+        }""")
+        page.emulate_media(reduced_motion="reduce")
+        assert chart.evaluate("""el => el.getAnimations({subtree: true}).length === 0 &&
+            [...el.querySelectorAll(".bench-val,.bench-ci")].every(node => getComputedStyle(node).opacity === "1") &&
+            [...el.querySelectorAll(".bench-bar")].every(node => node.offsetHeight > 1)""")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("path,width,motion,scripts", [
     ("/de/benchmark", 390, "reduce", True),
     ("/benchmark", 1280, "no-preference", False),
