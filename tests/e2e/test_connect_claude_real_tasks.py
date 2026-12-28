@@ -486,7 +486,7 @@ def test_what_claude_remembers_is_used_and_can_be_taken_back(browser, world):
 
     page.evaluate("id => window.openBookmark(id)", page.evaluate("() => [...document.querySelectorAll('#bookmarksContainer .bookmark')].at(-1).dataset.id"))
     expect(memory).to_be_visible(timeout=20_000)
-    memory.get_by_role("button", name="Rückgängig machen").click()
+    memory.get_by_role("button", name="Rückgängig").click()
     expect(memory.locator(".agent-memory-title")).to_have_text("Gedächtnisänderung rückgängig gemacht")
     assert account.texts() == []
     new_chat(page)

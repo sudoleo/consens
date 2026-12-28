@@ -1545,8 +1545,7 @@
    "Archived chats",
    "Archived chats from consens.io couldn’t be loaded. Showing chats from your computers.",
    "Archived chats, {n}",
-   "Chat settled. You’ll find it under All chats.",
-   "Chat settled. You’ll find it under Archived chats.",
+   "Chat settled",
    "Chat unarchived. It’s back in your chats.",
    "Chats you mark as settled in their menu wait here.",
    "Chats you settled wait here. A new question in one of them brings it back to your chats.",
@@ -1579,8 +1578,7 @@
    "This chat couldn’t be unarchived. Try again.",
    "Your archived chats couldn’t be loaded. Try again.",
    "Your chats couldn’t be loaded. Try again.",
-   "{n} chats settled. You’ll find them under All chats.",
-   "{n} chats settled. You’ll find them under Archived chats."
+   "{n} chats settled"
   ],
   "snooze": [
    "Choose a future time.",
