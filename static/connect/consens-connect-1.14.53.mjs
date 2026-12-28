@@ -11511,7 +11511,7 @@ async function findGemini({ env = process.env, home = os12.homedir() } = {}) {
   for (const file of new Set(folders2.map((folder) => path24.join(folder, windows ? "agy.exe" : "agy")))) {
     if (!path24.isAbsolute(file) || !fs25.existsSync(file)) continue;
     const { code: code2, stdout } = await run(file, ["--version"], { env: childEnv(env), cwd: os12.tmpdir() });
-    if (code2 !== 0) continue;
+    if (code2 !== 0 || !stdout.trim()) continue;
     if (newEnough(stdout, MINIMUM_GEMINI)) return { command: file };
     old ||= { command: file, outdated: true };
   }

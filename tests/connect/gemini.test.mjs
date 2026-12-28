@@ -673,6 +673,9 @@ test("the program is found where Google puts it, and an old one is told apart", 
   assert.deepEqual(await found(), { command: path.join(bin, "agy") });
   fake.set({ version: "1.6.0" });
   assert.deepEqual(await found(), { command: path.join(bin, "agy"), outdated: true });
+  fs.rmSync(path.join(bin, "agy"));
+  fs.writeFileSync(path.join(bin, "agy"), "#!/bin/sh\n", { mode: 0o755 });
+  assert.equal((await found())?.command === path.join(bin, "agy"), false, "one that names no version is none");
 });
 
 test("Google's program is not started before consens opened the plan", async (t) => {

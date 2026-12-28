@@ -33,8 +33,8 @@ echo 'export PATH=x' >> "$HOME/.zshrc"
 async function find({ home }) {
   const command = geminiTarget(home);
   if (!fs.existsSync(command)) return null;
-  const { code } = await run(command, ["--version"], { env: {} });
-  return code === 0 ? { command } : null;
+  const { code, stdout } = await run(command, ["--version"], { env: {} });
+  return code === 0 && stdout.trim() ? { command } : null;
 }
 
 function place(t, script, { curl = `cp "$(dirname "$0")/script" "$out"`, ...more } = {}) {
@@ -90,7 +90,7 @@ posix("what a crash left is put away by the next try, and only half a program go
   assert.ok(await find(half));
   // Cut off in the middle, but already marked as a program: starting that throws.
   crashed(damaged);
-  fs.writeFileSync(geminiTarget(damaged.home), fs.readFileSync(process.execPath).subarray(0, 4096), { mode: 0o755 });
+  fs.writeFileSync(geminiTarget(damaged.home), fs.readFileSync(process.execPath).subarray(0, 64), { mode: 0o755 });
   assert.equal(await new GeminiSignIn({ env: { DISPLAY: ":0" } }).login(geminiTarget(damaged.home), { signal: new AbortController().signal }), "provider_error");
   await damaged.installer.install();
   assert.ok(await find(damaged));

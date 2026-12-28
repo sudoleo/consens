@@ -51,7 +51,8 @@ export async function findGemini({ env = process.env, home = os.homedir() } = {}
   for (const file of new Set(folders.map((folder) => path.join(folder, windows ? "agy.exe" : "agy")))) {
     if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
     const { code, stdout } = await run(file, ["--version"], { env: childEnv(env), cwd: os.tmpdir() });
-    if (code !== 0) continue;
+    // Linux hands an empty file to a shell, which has no complaint about it.
+    if (code !== 0 || !stdout.trim()) continue;
     if (newEnough(stdout, MINIMUM_GEMINI)) return { command: file };
     old ||= { command: file, outdated: true };
   }
