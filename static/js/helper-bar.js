@@ -19,6 +19,16 @@
   }
   const works = helper => helper.state === "queued" || helper.state === "running";
 
+  // The list can be collapsed or inert. Keep one live region mounted even
+  // before the first snapshot, which can already include a question.
+  const status = element("span", "visually-hidden");
+  status.id = "helperQuestionStatus";
+  status.dataset.i18nSkip = "";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.setAttribute("aria-atomic", "true");
+  document.getElementById("helperBar")?.before(status);
+
   let parts = null;
   // The run on the page: { key, device, away, signature, helpers }
   let now = null;
@@ -26,6 +36,7 @@
   function build() {
     const host = document.getElementById("helperBar");
     if (!host || parts?.host === host) return parts;
+    if (!status.isConnected) host.before(status);
     const rows = App.connectHelpers.create();
     // Here they scroll instead of folding.
     rows._all = true;
@@ -37,6 +48,13 @@
     for (const node of [words, doing, time]) node.dataset.i18nSkip = "";
     const bar = App.fieldBar.create(host, { id: "helperBarList", kept: "consensio.helperBar", label: "Helpers", rows,
       line: [marks, element("span", "helper-bar-copy", [words, mood, doing]), time] });
+    // The list precedes its button. Tab from the button would skip it.
+    bar.line.addEventListener("click", event => {
+      if (bar.open && !event.detail) {
+        const asking = rows.querySelector('.helper-sign[data-state="asking"]')?.closest("button");
+        (asking || rows.querySelector("button"))?.focus();
+      }
+    });
     return parts = { host, bar, rows, marks, words, sign, doing, time };
   }
 
@@ -84,6 +102,21 @@
     say(parts.doing, words);
   }
 
+  // The parent stream carries a waiting flag, not the question itself.
+  // The open helper has its own alert with the full question.
+  let waiting = new Map();
+  function questions(helpers, device, away) {
+    if (away) { say(status, ""); return; }
+    const asked = helpers.filter(helper => helper.waiting);
+    const fresh = asked.filter(helper => waiting.get(helper.id) !== helper.request && !App.helperWindow?.reading?.(helper, device));
+    if (fresh.length) {
+      const [first] = fresh;
+      const name = first.title || first.label;
+      status.textContent = fresh.length === 1 && name ? App.t("{helper} has a question", { helper: name }) : sentence(fresh, false);
+    } else if (asked.length !== waiting.size || asked.some(helper => waiting.get(helper.id) !== helper.request)) say(status, "");
+    waiting = new Map(asked.map(helper => [helper.id, helper.request]));
+  }
+
   function draw({ helpers, device, away }) {
     const makers = [...new Map(helpers.map(helper => [`${helper.plan} ${helper.family}`, helper]))].slice(0, MAKERS);
     const key = makers.map(([maker]) => maker).join("|");
@@ -92,6 +125,7 @@
       parts.marks.replaceChildren(...makers.map(([, helper]) => element("span", "helper-mark", App.connectHelpers.mark(helper.plan, helper.family))));
     }
     say(parts.words, sentence(helpers, away));
+    questions(helpers, device, away);
     const mood = helpers.some(helper => helper.waiting) && !away ? "asking"
       : helpers.some(works) ? "" : helpers.every(helper => helper.state === "done") ? "done" : "failed";
     App.connectHelpers.sign(parts.sign, mood);
@@ -118,13 +152,15 @@
     const helpers = App.connectHelpers.once(raw.flatMap(item => App.connectHelpers.read(item.helpers)));
     if (!helpers.length || !build()) return;
     const stood = same && now.helpers;
-    if (!same) { said.clear(); spoke = 0; }
+    if (!same) { said.clear(); spoke = 0; waiting.clear(); say(status, ""); }
     now = { key: spec.key, device: spec.device, away, signature, helpers };
     if (stood && (!parts.bar.open || stood.length === helpers.length)) { draw(now); return; }
     parts.bar.show(() => draw(now), { still: !same });
   }
 
   function leave(glides) {
+    waiting.clear();
+    say(status, "");
     clearTimeout(waits);
     parts?.bar.leave(!glides);
   }

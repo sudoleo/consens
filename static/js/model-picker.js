@@ -34,7 +34,7 @@
 // nutzt diese Exporte ueber lokale Aliase (Uebergangsbus, siehe app-core.js).
 // =====================================================================
 
-(function () {
+(function (window, document) {
   const byId = id => document.getElementById(id);
   const settings = window.App.userSettings;
   const RUNNING_NOTE = "The running response keeps its settings. Changes apply to your next message.";
@@ -2148,7 +2148,8 @@
     item.disabled = option.disabled || Boolean(several?.blocked(option.value));
     item.tabIndex = -1;
     item.classList.toggle("is-selected", marked);
-    if (several) item.dataset.focusKey = `several:${option.value}`;
+    // A device update can redraw the menu between two arrow keys.
+    item.dataset.focusKey = several ? `several:${option.value}` : `option:${targetSelect.id}:${option.value}`;
     const badges = (option.dataset.modelBadge || "")
       .split(/\s*(?:\u00c2\u00b7|\u00b7)\s*/)
       .map(badge => badge.trim())
@@ -2630,4 +2631,4 @@
   window.App.initCustomModelPicker = initCustomModelPicker;
   window.App.linkModelPicker = linkModelPicker;
   window.App.markConsensusPresetCustom = markConsensusPresetCustom;
-})();
+})(window, document);

@@ -1,7 +1,7 @@
 // Follow a new message to the end. Once the reader scrolls up, further
 // chunks of that same answer must leave their reading position alone, until
 // they are back at the end.
-(function () {
+(function (window, document) {
   "use strict";
   const App = window.App = window.App || {};
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -479,10 +479,13 @@
     holdFrame = 0;
     document.body.classList.remove("chat-scroll-holding");
   }
-  function holdLine() {
+  function holdLine(edge = null) {
     if (holdFrame || !valid() || jump || attached || window.scrollY <= 0) return;
-    const end = maxTop() - window.scrollY <= NEAR_END ? maxTop() - window.scrollY : null;
-    const line = end === null ? readLine() : null, stood = line?.();
+    const end = !edge && maxTop() - window.scrollY <= NEAR_END ? maxTop() - window.scrollY : null;
+    // During a fold the text at the upper third can itself disappear.
+    const line = edge ? () => edge.isConnected ? edge.getBoundingClientRect().top : null
+      : end === null ? readLine() : null;
+    const stood = line?.();
     if (end === null && stood == null) return;
     const until = window.performance.now() + HOLD_MS, owner = context;
     let last = window.scrollY;
@@ -929,4 +932,4 @@
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
   App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor,
     writing: () => { if (jump && !following()) pause(); } };
-})();
+})(window, document);

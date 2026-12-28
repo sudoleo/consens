@@ -1427,7 +1427,7 @@
       "name": "helper-window",
       "afterInput": true,
       "note": "App.helperWindow reads one helper after a click. connect-helpers.js keeps its rows current while this loads.",
-      "provides": { "helperWindow": { "until": { "open": null, "told": null } } },
+      "provides": { "helperWindow": { "until": { "open": null, "told": null, "reading": false } } },
       "files": ["static/js/helper-window.js"]
     },
     {

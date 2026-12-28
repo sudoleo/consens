@@ -3,7 +3,7 @@
 // place that mirrors run-owned data into compatibility globals and elements.
 // An Agent run is handed to agent-chat.js; everything else is a Compare run
 // (the models' answers side by side).
-(function () {
+(function (window, document) {
   "use strict";
 
   window.App = window.App || {};
@@ -300,9 +300,9 @@
       status.className = "run-entry-status";
       status.setAttribute("aria-hidden", "true");
       row.append(label, status);
+      // The registry listener may have marked the old title before this row existed.
+      window.App.bookmarkUi?.markBookmarkRow?.(row, row);
       if (taken) {
-        // A follow-up begins where its chat stands, with its marking.
-        if (taken.classList.contains("is-active")) row.classList.add("is-active");
         for (const key of ["listTime", "folder"]) if (taken.dataset[key]) row.dataset[key] = taken.dataset[key];
         taken.replaceWith(row);
       } else {
@@ -364,4 +364,4 @@
 
   window.App.runView = Object.freeze({ project, ensureRunRow });
   registry.setProjector(project);
-})();
+})(window, document);

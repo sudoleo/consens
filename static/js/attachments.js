@@ -10,7 +10,7 @@
 // DOM (#attachTrigger, #attachMenu, #attachFileInput, #attachmentBar, ...).
 // =====================================================================
 
-(function (window) {
+(function (window, document) {
   // Telemetrie-Wrapper (entspricht trackAppEvent in app-core.js).
   function trackAppEvent(eventName, eventData = {}) {
     if (typeof window.trackUmamiEvent === "function") {
@@ -599,6 +599,7 @@
       const preview = document.createElement("button");
       preview.type = "button";
       preview.className = "attachment-chip-preview";
+      if (att.fileId) preview.dataset.dialogKey = "attachment:" + att.fileId;
       preview.setAttribute("aria-label", chip.getAttribute("aria-label")
         ? "Preview " + chip.getAttribute("aria-label")
         : "Preview " + att.name + (att.size ? ", " + formatFileSize(att.size) : ""));
@@ -1431,4 +1432,4 @@
   window.showBookmarkAttachments = function (attachmentsMeta) {
     window.App?.setThreadQuestionAttachments?.(attachmentsMeta);
   };
-})(window);
+})(window, document);

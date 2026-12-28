@@ -283,6 +283,46 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("keeps the lower edge of a folding question until the reader takes over", () => {
+    const app = boot({ askAt: 400 });
+    const ask = app.document.getElementById("threadAsk");
+    ask.className = "thread-ask is-open is-long";
+    ask.innerHTML = '<div class="thread-ask-text"></div><button class="thread-ask-more" aria-expanded="true"></button>';
+    const button = ask.lastElementChild;
+    let edge = 1350;
+    button.getBoundingClientRect = () => ({ top: edge - app.window.scrollY });
+    app.scroll(1200);
+    button.click();
+    edge -= 300;
+    app.tick(1);
+    expect(button.getBoundingClientRect().top).toBe(150);
+    app.wheel();
+    app.scroll(780);
+    edge -= 300;
+    app.tick();
+    expect(app.window.scrollY).toBe(780);
+    app.dom.window.close();
+  });
+
+  it("drops a fold and a late picture correction when switching saved chats", () => {
+    const app = boot();
+    app.saved("a");
+    app.scroll(1200);
+    const edge = app.document.getElementById("threadAsk");
+    let top = 900;
+    edge.getBoundingClientRect = () => ({ top: top - app.window.scrollY, bottom: top + 50 - app.window.scrollY });
+    const restore = app.window.App.chatScroll.preserveAbove(edge);
+    app.window.App.chatScroll.holdLine(edge);
+    expect(app.document.body.classList.contains("chat-scroll-holding")).toBe(true);
+    app.saved("b");
+    top += 160;
+    restore();
+    app.tick();
+    expect(app.window.scrollY).toBe(1200);
+    expect(app.document.body.classList.contains("chat-scroll-holding")).toBe(false);
+    app.dom.window.close();
+  });
+
   it("pins the first paragraph still in view when a correction above it adds lines", () => {
     const app = boot();
     app.scroll(1200);

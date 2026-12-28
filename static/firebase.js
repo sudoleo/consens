@@ -3798,7 +3798,16 @@ function activeBookmarkId() {
   if (visible) return visible.bookmark?.id || "";
   return registry?.getSelectedConversationIdentity?.()?.bookmarkId || "";
 }
-function syncActiveBookmark(bookmarkId = pendingRow?.wanted() ? pendingRow.id : window.App.runRegistry?.opening?.() || activeBookmarkId()) {
+function markedBookmarkId() {
+  return pendingRow?.wanted() ? pendingRow.id : window.App.runRegistry?.opening?.() || activeBookmarkId();
+}
+function markBookmarkRow(row, button, bookmarkId = markedBookmarkId()) {
+  const active = Boolean(bookmarkId) && row.dataset.id === bookmarkId;
+  if (row.classList.contains("is-active") === active && button.hasAttribute("aria-current") === active) return;
+  row.classList.toggle("is-active", active);
+  if (active) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+}
+function syncActiveBookmark(bookmarkId = markedBookmarkId()) {
   const container = document.getElementById("bookmarksContainer");
   if (!container) return;
   // A run can report progress many times a second. Only the old and
@@ -3806,10 +3815,8 @@ function syncActiveBookmark(bookmarkId = pendingRow?.wanted() ? pendingRow.id : 
   const current = ".bookmark.is-active";
   const selector = bookmarkId ? current + ', .bookmark[data-id="' + CSS.escape(bookmarkId) + '"]' : current;
   container.querySelectorAll(selector).forEach(row => {
-    const active = Boolean(bookmarkId) && row.dataset.id === bookmarkId;
-    if (row.classList.contains("is-active") === active && row.hasAttribute("aria-current") === active) return;
-    row.classList.toggle("is-active", active);
-    if (active) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
+    // A live run is a button itself. Saved chats have a separate title button.
+    markBookmarkRow(row, row.querySelector(':scope > p[role="button"]') || row, bookmarkId);
   });
 }
 window.addEventListener("consensio:run-registry-change", () => syncActiveBookmark());
@@ -4598,10 +4605,7 @@ function createReadyBookmarkRow(bookmark, runId = null) {
   label.textContent = bookmarkLabelText(bookmarkDisplayTitle(bookmark));
   setBookmarkTitleControl(label);
   div.append(label, createBookmarkMenuButton(label.textContent));
-  if (bookmark.id && bookmark.id === activeBookmarkId()) {
-    div.classList.add("is-active");
-    div.setAttribute("aria-current", "true");
-  }
+  markBookmarkRow(div, label);
   // A chat whose deletion can still be taken back stays out of sight.
   if (undoableBookmarkDeletes.has(bookmark.id)) div.classList.add("is-undo-pending");
   return div;
@@ -5321,7 +5325,7 @@ function replacePendingBookmarkWithReady(bookmark, runId = null) {
 function settleRunRow(row, bookmark, runId) {
   const hadFocus = row === document.activeElement;
   row.classList.remove("run-entry", "is-pending", ...[...row.classList].filter(name => name.startsWith("run-status-")));
-  ["role", "tabindex", "aria-label", "title"].forEach(name => row.removeAttribute(name));
+  ["role", "tabindex", "aria-label", "title", "aria-current"].forEach(name => row.removeAttribute(name));
   row.dataset.id = bookmark.id;
   if (runId) row.dataset.runId = runId;
   let label = row.querySelector(":scope > p");
@@ -5400,6 +5404,7 @@ function settleStoppedRunBookmark(bookmark, runId) {
 }
 
 window.App.bookmarkUi = Object.freeze({
+  markBookmarkRow,
   finalizeRun: finalizeRegistryRunBookmark,
   settleStopped: settleStoppedRunBookmark,
   addListRows,

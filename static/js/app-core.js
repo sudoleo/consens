@@ -10,7 +10,7 @@
 // State-Refactor folgt spaeter (DOM-als-State aufloesen).
 // =====================================================================
 
-(function () {
+(function (window, document) {
   window.App = window.App || {};
 
   // Smooth scrolling is decoration. Whoever asked the system for less
@@ -369,6 +369,10 @@
     const open = more.getAttribute("aria-expanded") !== "true";
     const text = wrap.querySelector(".thread-ask-text, .thread-history-question-text");
     const show = expanded => wrap.classList.toggle("is-open", expanded);
+    // When the beginning is already off screen, keep the answer under the button in place.
+    if (!open && wrap.getBoundingClientRect().top < 0 && !wrap.closest(".side-chat")) {
+      window.App.chatScroll?.holdLine?.(more);
+    }
     if (text && window.App.disclosure?.panel) window.App.disclosure.panel(text, open, show, { partial: true });
     else show(open);
     more.textContent = open ? "Show less" : text?.dataset.passageLabel || "Show more";
@@ -711,4 +715,4 @@
     renderUsageDisplay,
     usageRun
   });
-})();
+})(window, document);

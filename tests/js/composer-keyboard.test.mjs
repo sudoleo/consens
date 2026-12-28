@@ -89,6 +89,29 @@ function longThread() {
 }
 
 describe("composer keyboard in Safari", () => {
+  it("drops the predicted keyboard lift as soon as the reader zooms", () => {
+    const { window, viewport, section, body, document } = phone();
+    window.innerWidth = LAYOUT.width;
+    window.localStorage.setItem("consensio.keyboardLift.v1", JSON.stringify({ portrait: 328 }));
+    const field = document.getElementById("questionInput");
+    field.focus();
+    expect(section().style.getPropertyValue("--keyboard-lift")).toBe("328px");
+    Object.assign(viewport, { scale: 2, height: LAYOUT.height / 2, offsetTop: 140 });
+    window.App.composerKeyboard.sync();
+    expect(body.classList.contains("keyboard-open")).toBe(false);
+    expect(body.classList.contains("keyboard-moving")).toBe(false);
+    expect(body.style.getPropertyValue("--keyboard-inset")).toBe("0px");
+    expect(section().style.getPropertyValue("--keyboard-lift")).toBe("");
+    expect(document.activeElement).toBe(field);
+    expect(viewport.scale).toBe(2);
+    // At a smaller zoom the lost height alone would still allow prediction.
+    field.blur();
+    Object.assign(viewport, { scale: 1.05, height: LAYOUT.height / 1.05 });
+    field.focus();
+    expect(section().style.getPropertyValue("--keyboard-lift")).toBe("");
+    window.close();
+  });
+
   it("lifts the composer by what the keyboard covers and says it on <body>", async () => {
     const { window, viewport, section, body, settle } = phone();
     window.document.getElementById("questionInput").focus();

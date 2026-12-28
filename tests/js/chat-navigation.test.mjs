@@ -15,18 +15,27 @@ import { all, chat, held, later, load } from "./helpers/navigation.mjs";
 it("drops a pending row as soon as another chat is on screen", async () => {
   const ctx = load("/app", all());
   await ctx.settled();
+  for (const id of ["a", "b", "c"]) {
+    const title = ctx.document.createElement("p");
+    title.setAttribute("role", "button");
+    ctx.row(id).append(title);
+  }
+  const marked = id => {
+    expect([...ctx.document.querySelectorAll(".bookmark.is-active")]).toEqual([ctx.row(id)]);
+    expect([...ctx.document.querySelectorAll("[aria-current=true]")]).toEqual([ctx.row(id).firstChild]);
+  };
   await ctx.open("b");
   await ctx.open("c");
   const store = held();
   ctx.App.keptChats = { view: () => store };
   const pending = ctx.open("a");
-  expect(ctx.row("a").getAttribute("aria-current")).toBe("true");
+  marked("a");
   await ctx.open("b");
   expect(ctx.at()[0]).toBe("b");
-  expect(ctx.row("b").getAttribute("aria-current")).toBe("true");
+  marked("b");
   store.give(null);
   expect(await pending).toBeUndefined();
-  expect(ctx.row("a").classList.contains("is-active")).toBe(false);
+  marked("b");
 });
 
 describe("a chat on a computer that is away", () => {

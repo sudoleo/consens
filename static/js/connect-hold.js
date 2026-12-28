@@ -69,6 +69,9 @@
       App.holdGuard.settle(host);
       if (held) focus?.focus({ preventScroll: true });
     }
+    // Disabling a focused choice would send the keyboard to the document
+    // before the answer arrives and the card can return focus.
+    if (held && reader.deciding) focus?.focus({ preventScroll: true });
     for (const node of host.querySelectorAll("button")) {
       node.disabled = Boolean(reader.deciding);
       node.classList.toggle("is-busy", Boolean(reader.deciding) && node === host._pressed);

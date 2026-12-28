@@ -798,7 +798,7 @@
     if (acting) viewerBody.querySelector(".attachment-viewer-action")?.focus({ preventScroll: true });
     if (!viewerOverlay.hasAttribute("open")) {
       if (window.App?.modalDialog) window.App.modalDialog.open(viewerOverlay, {
-        focus: window.App.popover?.phone?.() ? viewerTitle : viewerClose,
+        opener: att.trigger, focus: window.App.popover?.phone?.() ? viewerTitle : viewerClose,
       });
       else viewerOverlay.setAttribute("open", "");
       // Now there is room to measure.

@@ -40,7 +40,7 @@
 // only re-projects the cached list (for example when the turn changes). A
 // fetch happens on a chat change or with force, at most once per 300 ms per
 // chat (leading call, one trailing call). It never refreshes Google actions.
-(() => {
+((window, document) => {
   const App = window.App = window.App || {};
   const WINDOW_MS = 300;
   const RETRY_MS = 1500;
@@ -941,7 +941,7 @@
     // Its own shape when the store knows it (agent_files.picture_size, for an
     // SVG app/core/svg.py): the
     // field it shows until it arrives is the picture's, so nothing moves
-    // when it comes. Files without a size keep the 16:10 field.
+    // when it comes. Files without a size start with a 16:10 placeholder.
     const width = Number(file.width), height = Number(file.height);
     if (Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0) {
       figure.classList.add('has-size');
@@ -950,6 +950,7 @@
       figure.style.setProperty('--picture-height', String(height));
     }
     const open = node('button', 'agent-vm-picture-open'); open.type = 'button';
+    open.dataset.dialogKey = key;
     open.setAttribute('aria-label', `Open ${name}`);
     const img = node('img'); img.alt = name; img.decoding = 'async';
     open.append(img);
@@ -966,7 +967,12 @@
       figure.classList.add('is-loading');
       whenNear(figure, () => picture(chatId, file).load.then(entry => {
         img.addEventListener('load', () => {
+          // Legacy pictures can outgrow their placeholder long after the panel stopped moving.
+          // A skipped history turn keeps its outer height until far-turns wakes it.
+          const restore = !figure._shape && !figure.hasAttribute('data-gallery-size') && figure.closest('.container')
+            ? App.chatScroll?.preserveAbove?.(figure.closest('.thread-history-turn.is-far') || figure) : null;
           figure.classList.remove('is-loading');
+          restore?.();
           fadeIn(img);
         }, { once: true });
         return showPicture(img, entry);
@@ -976,7 +982,7 @@
     figure._picture = { fileId: file.id, name: file.name, mime: file.mime, size: file.size, title: name,
       page: web?.page || '', host: web?.host || '', ...(figure._shape ? { width, height } : {}), ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
       ...(own ? {} : { removable: false }) };
-    open.addEventListener('click', () => App.attachments?.openStored?.({ ...figure._picture, ...picturesFrom(figure) }));
+    open.addEventListener('click', () => App.attachments?.openStored?.({ ...figure._picture, ...picturesFrom(figure), trigger: open }));
     const caption = node('figcaption', 'agent-vm-picture-caption');
     if (web) {
       // The agent's words and a site's name are content, not app text.
@@ -1680,4 +1686,4 @@
   App.agentWorkspace = { refresh, upload, request, button, download, openFile, openPreview, pageAddress, pageFrame,
     removeFile, renderTurnResources, besideFiles, pageView, notePictures, picturesFrom, pictureOnPage, arrived, demo };
   App.answerTail = answerTail;
-})();
+})(window, document);

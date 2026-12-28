@@ -36,6 +36,7 @@
           <p class="helper-by"><span class="helper-mark" aria-hidden="true"></span><span class="helper-label" data-i18n-skip></span><span class="helper-pick" hidden><select data-i18n-skip></select><span class="helper-on" data-i18n-skip></span><span class="chevron" aria-hidden="true"></span></span></p>
         </header>
         <div class="helper-body" tabindex="0" role="region" aria-labelledby="helperDialogTitle">
+          <p id="helperReadOnly" hidden>This helper can’t receive messages while it works. You can stop it.</p>
           <details class="helper-task" hidden><summary>What it was asked<span class="chevron" aria-hidden="true"></span></summary><p data-i18n-skip></p></details>
           <div class="helper-earlier"></div>
           <div class="helper-activity"></div>
@@ -252,6 +253,8 @@
     }
     // Nothing reaches a model at consens while it works: only Stop is left.
     parts.field.hidden = atConsens(helper);
+    if (!parts.field.hidden || !running || parts.foot.hidden) parts.body.removeAttribute("aria-describedby");
+    else if (!parts.body.hasAttribute("aria-describedby")) parts.body.setAttribute("aria-describedby", "helperReadOnly");
     App.connectHold?.draw(parts.hold, running ? view : null, { provider: App.connect.PROVIDERS?.[helper.plan]?.name || helper.label, focus: parts.body });
     const hint = App.connectHold?.open(view) ? "Or answer in your own words" : "Write to the helper";
     if (parts.field.dataset.hint !== hint) { parts.field.dataset.hint = hint; parts.field.placeholder = App.t(hint); parts.field.setAttribute("aria-label", App.t(hint)); }
@@ -512,9 +515,10 @@
     }
   }
 
+  const reading = (helper, device) => view?.helper.id === helper.id && view.device === device;
   function told(helper, device) {
-    if (view?.helper.id === helper.id && view.device === device) view.told(helper);
+    if (reading(helper, device)) view.told(helper);
   }
 
-  App.helperWindow = Object.freeze({ open, told });
+  App.helperWindow = Object.freeze({ open, told, reading });
 })();

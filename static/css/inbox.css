@@ -92,3 +92,10 @@ html.is-inbox #sidebarTasks { display: none; }
 .chat-snooze input { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; font: inherit; color: var(--ink); background: var(--hover); border: 0; border-radius: 12px; }
 .chat-snooze .chats-more, .chats-reminder { margin-top: 0; }
 .chats-reminder { margin-bottom: 6px; text-align: left; }
+
+/* Selection and focus need distinct marks when the system replaces fills. */
+@media (forced-colors: active) {
+  .is-inbox .bookmark { --focus-ring: 2px dashed Highlight; }
+  .bookmark.is-active > p { text-decoration: underline; }
+  .is-short > .bookmark[data-task="asking"] > .chat-about { visibility: visible !important; margin-right: 32px; }
+}
