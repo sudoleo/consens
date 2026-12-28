@@ -57,6 +57,9 @@ const REFUSED = {
 };
 export const PAUSED = "The work was paused.";
 
+/** When one ended that this program broke off, nobody knows. */
+const ended = (turn) => Date.parse(turn?.error_code === "interrupted" ? turn.created_at : turn?.completed_at || turn?.failed_at) || 0;
+
 export class Coordination {
   /** `go(chat, body, right)` as in letters.mjs, `file(chat, of)` tells consens that a chat belongs beside another one there. */
   constructor({ runs, access, providers, letters, go, tell, file = () => {}, log = () => {}, begins = CHECK_BEGINS }) {
@@ -150,8 +153,8 @@ export class Coordination {
 
   /** The chat that coordinates writes to another one: the answer to that comes back as well (letters.mjs `send`). */
   owe({ id, to, from, right, timezone }) {
-    const chat = this.store.get(to), before = chat.owes?.find((owed) => owed.to === from.chat)?.letters || [];
-    this.setOwed(to, from.chat, { to: from.chat, right, timezone, letters: [...before, id].slice(-OWED) });
+    const { letters = [], told } = this.store.get(to).owes?.find((owed) => owed.to === from.chat) || {};
+    this.setOwed(to, from.chat, { to: from.chat, right, timezone, letters: [...letters, id].slice(-OWED), ...(told ? { told } : {}) });
   }
 
   /** What a chat owes the one that is `to`, in place of what stood there; undefined: nothing more. */
@@ -173,12 +176,13 @@ export class Coordination {
   /**
    * The person says something in a chat themselves. From then on it is theirs
    * and keeps what they gave it; letting an answer go on says nothing new. What
-   * comes of it may wake the chat that coordinates again, also after they had stopped the project.
+   * comes of it may wake the chat that coordinates again, also after they had
+   * stopped the project, but not an answer from before that.
    */
   spoken(chat, resume) {
     return {
       ...(chat.started_by && !chat.started_by.taken && !resume ? { started_by: { ...chat.started_by, taken: true } } : {}),
-      ...(chat.owes ? { owes: chat.owes.map(({ quiet: _quiet, ...owed }) => owed) } : {}),
+      ...(chat.owes ? { owes: chat.owes.map(({ quiet, ...owed }) => (quiet && !resume && !owed.told && this.answer(chat, owed.letters) ? { ...owed, quiet } : owed)) } : {}),
     };
   }
 
@@ -246,8 +250,8 @@ export class Coordination {
           ...(chat.twin ? ["It works in a copy of the project of its own: what it changed is not in the project until the person takes it over in that chat."] : []),
         ].join(" "), this.tell(turn, position, RESULT_CHARS),
       ].join("\n\n"),
-      // Found after a restart, it is as old as the answer. When one ended that this program broke off, nobody knows.
-      at: Math.max(...[turn.error_code === "interrupted" ? turn.created_at : turn.completed_at || turn.failed_at, turn.agent_review?.completed_at].map((time) => Date.parse(time) || 0)),
+      // Found after a restart, it is as old as what had to end before it could be told.
+      at: Math.max(ended(turn), Date.parse(turn.agent_review?.completed_at) || 0, latest ? 0 : ended(this.store.shown(() => this.store.turn(id, chat.turn_count)))),
       // After the person's own Stop nothing begins by itself.
       rests: cancelled || quiet || owed.quiet === true,
     }).catch((error) => this.log("letters_failed", { chat: to, error: error.code || error.name }));
@@ -257,15 +261,20 @@ export class Coordination {
   /** Whether the end of an answer to letters is worth a message to the person's devices. */
   worthTelling({ chat: id, letters, notes }) {
     const chat = this.store.known(id);
-    // The one that coordinates says how all of it went, once nothing more is on its way.
-    if (chat?.coordinates) return !this.owing([id]).some((one) => this.comes(one, id)) && !this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes.get(one.id)?.read);
+    // The one that coordinates says how all of it went, once nothing more is on its way or could wake it.
+    if (chat?.coordinates) return this.tired(id) || !this.owing([id]).some((one) => this.comes(one, id)) && !this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes.get(one.id)?.read);
     // Nobody else tells of it any more.
     const main = chat?.started_by && this.store.known(chat.started_by.chat);
     return Boolean(chat?.started_by && (!main || main.archived_at));
   }
 
   /** Whether something of what a chat owes that one is still being worked on, its check included. */
-  comes({ id, owes }, to) { return !owes.find((owed) => owed.to === to).quiet && (this.runs.of(id).length > 0 || this.timers.has(id)); }
+  comes(chat, to) {
+    const { quiet, told, letters } = chat.owes.find((owed) => owed.to === to);
+    if (quiet || !(this.runs.of(chat.id).length || this.timers.has(chat.id))) return false;
+    // What broke off was told already, and the person has asked something of their own there since.
+    return !told || letters.some((id) => this.letters.kept.has(id)) || this.answer(chat, letters)?.turn.id !== told;
+  }
 
   /**
    * The person stops a whole project: these chats and what they began, an
@@ -287,8 +296,9 @@ export class Coordination {
       this.runs.later?.withdraw(id);
       return this.runs.of(id).map(({ request }) => this.runs.stop(id, request)).some(Boolean) || waited;
     });
-    for (const { chat, request, letters } of [...this.runs.running.values()]) {
-      if (!all.includes(chat) && letters?.length && letters.every(({ from }) => all.includes(from.chat)) && this.runs.stop(chat, request)) stopped.push(chat);
+    for (const { chat, request, letters, notes } of [...this.runs.running.values()]) {
+      const theirs = letters?.length && letters.every(({ from, kind }) => kind !== "report" && all.includes(from.chat)) && ![...notes.values()].some(({ fromAgent }) => !fromAgent);
+      if (theirs && !all.includes(chat) && this.runs.stop(chat, request)) stopped.push(chat);
     }
     for (const id of all) this.letters.rest(id);
     return stopped;

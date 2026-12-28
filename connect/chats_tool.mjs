@@ -412,6 +412,7 @@ export class ChatTools {
       this.runs.log("letters_failed", { chat: chat.id, error: error.code || error.name });
       return refused("Your message could not be written down on this computer. Nothing was sent.");
     }
+    if (way === "paused") return refused(`${PAUSED} Nothing was sent.`);
     if (way === "gone" || way === "archived") return refused("The person has just put that chat away. Nothing was sent.");
     const target = this.runs.running.get(chat.id);
     let notice = WAYS[way] || KEPT;

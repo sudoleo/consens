@@ -452,10 +452,10 @@ var JsonLines = class {
     this.gone = new Promise((resolve) => {
       left2 = resolve;
     });
-    let ended2 = false;
+    let ended3 = false;
     const finish = (code2) => {
-      if (ended2) return;
-      ended2 = true;
+      if (ended3) return;
+      ended3 = true;
       this.alive = false;
       if (unread) keep3(unread);
       onExit(code2, this.stderr);
@@ -1345,10 +1345,10 @@ var Answer = class {
   }
   /** What stood there was said before a tool ran, so the answer proper starts empty again. */
   setAside() {
-    const text6 = this.text.trim(), { ended: ended2 } = this;
+    const text6 = this.text.trim(), { ended: ended3 } = this;
     this.text = "";
     this.ended = false;
-    if (text6) this.emit({ k: "aside", text: text6, ...ended2 ? { ended: ended2 } : {} });
+    if (text6) this.emit({ k: "aside", text: text6, ...ended3 ? { ended: ended3 } : {} });
   }
   /** `name` is one of ours: command, read, write, edit, search, fetch, view, own, other. `own` is a tool of a server of the person's, with `server` and `tool` as its names. */
   tool(id, change) {
@@ -1610,7 +1610,7 @@ var Writer = class {
     this.status("retract", { status: "working", clear_response: true });
     if (text6) this.text(text6);
   }
-  aside(given2, ended2 = false) {
+  aside(given2, ended3 = false) {
     const { text: text6, pictures = [] } = this.pictures ? this.pictures.aside(given2) : { text: given2 };
     this.turn.assistant_response = "";
     this.writing = false;
@@ -1620,7 +1620,7 @@ var Writer = class {
 
 ${text6}` : text6;
     const shown = [...before?.pictures || [], ...pictures];
-    this.activity(this.id, "note", "progress", { ...ended2 || before?.ended ? { ended: true } : {}, text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2, ...shown.length ? { pictures: shown } : {} });
+    this.activity(this.id, "note", "progress", { ...ended3 || before?.ended ? { ended: true } : {}, text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2, ...shown.length ? { pictures: shown } : {} });
   }
   /** A file of this answer is there: the page learns its size before the words that name it. */
   arrived(file) {
@@ -2112,8 +2112,8 @@ var Tasks = class {
   all() {
     const later2 = (chat) => Number(chat.unseen.state !== "failed");
     const coming = (this.later?.chats || []).filter((id) => !this.running.has(id));
-    const ended2 = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id) && !coming.includes(chat.id)).sort((a, b) => later2(a) - later2(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
-    return [...this.running.keys(), ...coming, ...ended2.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
+    const ended3 = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id) && !coming.includes(chat.id)).sort((a, b) => later2(a) - later2(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
+    return [...this.running.keys(), ...coming, ...ended3.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
   }
   projectsOf(chats) {
     return Object.fromEntries(chats.map((chat) => [chat, this.hosting.standing(chat)]));
@@ -10118,7 +10118,7 @@ var unmarked = (text6) => text6.replace(/[?&]utm_source=openai(?![\w&=-])/g, "")
 async function searchWeb(asked2, { model, cached, token, signal, seen = () => {
 }, base = RESPONSES, request = globalThis.fetch, longest = LONGEST }) {
   const limit = AbortSignal.timeout(longest);
-  const ended2 = AbortSignal.any([limit, ...signal ? [signal] : []]);
+  const ended3 = AbortSignal.any([limit, ...signal ? [signal] : []]);
   const found = { queries: [], pages: [], sources: [] };
   const cited = [];
   const read4 = [];
@@ -10139,7 +10139,7 @@ async function searchWeb(asked2, { model, cached, token, signal, seen = () => {
     const response = await request(`${base}/responses`, {
       method: "POST",
       redirect: "error",
-      signal: ended2,
+      signal: ended3,
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "text/event-stream" },
       body: JSON.stringify(searchBody(asked2, { model, cached }))
     });
@@ -13099,6 +13099,7 @@ var Letters = class {
       ...halted() ? { rests: true } : {}
     };
     if (this.store.gone(to)) return "gone";
+    if (run2.paused) return "paused";
     const known4 = this.store.known(to);
     if (known4?.archived_at && known4.archived_at !== put2) return "archived";
     const before = !letter.rests && this.here(letter) ? this.of(to).filter((one) => one.rests && this.here(one)) : [];
@@ -13338,6 +13339,7 @@ var REFUSED2 = {
   cancelled: "this answer is being stopped"
 };
 var PAUSED = "The work was paused.";
+var ended2 = (turn) => Date.parse(turn?.error_code === "interrupted" ? turn.created_at : turn?.completed_at || turn?.failed_at) || 0;
 var Coordination = class {
   /** `go(chat, body, right)` as in letters.mjs, `file(chat, of)` tells consens that a chat belongs beside another one there. */
   constructor({ runs: runs4, access, providers, letters, go, tell: tell2, file = () => {
@@ -13443,8 +13445,8 @@ var Coordination = class {
   }
   /** The chat that coordinates writes to another one: the answer to that comes back as well (letters.mjs `send`). */
   owe({ id, to, from, right, timezone }) {
-    const chat = this.store.get(to), before = chat.owes?.find((owed) => owed.to === from.chat)?.letters || [];
-    this.setOwed(to, from.chat, { to: from.chat, right, timezone, letters: [...before, id].slice(-OWED) });
+    const { letters = [], told: told7 } = this.store.get(to).owes?.find((owed) => owed.to === from.chat) || {};
+    this.setOwed(to, from.chat, { to: from.chat, right, timezone, letters: [...letters, id].slice(-OWED), ...told7 ? { told: told7 } : {} });
   }
   /** What a chat owes the one that is `to`, in place of what stood there; undefined: nothing more. */
   setOwed(id, to, owed) {
@@ -13464,12 +13466,13 @@ var Coordination = class {
   /**
    * The person says something in a chat themselves. From then on it is theirs
    * and keeps what they gave it; letting an answer go on says nothing new. What
-   * comes of it may wake the chat that coordinates again, also after they had stopped the project.
+   * comes of it may wake the chat that coordinates again, also after they had
+   * stopped the project, but not an answer from before that.
    */
   spoken(chat, resume) {
     return {
       ...chat.started_by && !chat.started_by.taken && !resume ? { started_by: { ...chat.started_by, taken: true } } : {},
-      ...chat.owes ? { owes: chat.owes.map(({ quiet: _quiet, ...owed }) => owed) } : {}
+      ...chat.owes ? { owes: chat.owes.map(({ quiet, ...owed }) => quiet && !resume && !owed.told && this.answer(chat, owed.letters) ? { ...owed, quiet } : owed) } : {}
     };
   }
   /** What began in a chat that may do less now may do less as well, unless the person took it over. */
@@ -13494,9 +13497,9 @@ var Coordination = class {
     return null;
   }
   /** How long the check of an answer at consens may still be waited for, in milliseconds. */
-  checking({ status, agent_settings: settings2, agent_review: review, completed_at: ended2 }) {
+  checking({ status, agent_settings: settings2, agent_review: review, completed_at: ended3 }) {
     if (status !== "completed" || settings2.check !== "consens" || review && review.status !== "running") return 0;
-    return Math.max(0, Date.parse(review?.created_at || ended2) + (review ? CHECK_TAKES : this.begins) - Date.now()) || 0;
+    return Math.max(0, Date.parse(review?.created_at || ended3) + (review ? CHECK_TAKES : this.begins) - Date.now()) || 0;
   }
   /** An answer, or the check of one, is over. */
   ended({ chat, parent, side }) {
@@ -13540,8 +13543,8 @@ var Coordination = class {
         ].join(" "),
         this.tell(turn, position, RESULT_CHARS)
       ].join("\n\n"),
-      // Found after a restart, it is as old as the answer. When one ended that this program broke off, nobody knows.
-      at: Math.max(...[turn.error_code === "interrupted" ? turn.created_at : turn.completed_at || turn.failed_at, turn.agent_review?.completed_at].map((time) => Date.parse(time) || 0)),
+      // Found after a restart, it is as old as what had to end before it could be told.
+      at: Math.max(ended2(turn), Date.parse(turn.agent_review?.completed_at) || 0, latest3 ? 0 : ended2(this.store.shown(() => this.store.turn(id, chat.turn_count)))),
       // After the person's own Stop nothing begins by itself.
       rests: cancelled || quiet || owed.quiet === true
     }).catch((error) => this.log("letters_failed", { chat: to, error: error.code || error.name }));
@@ -13550,13 +13553,15 @@ var Coordination = class {
   /** Whether the end of an answer to letters is worth a message to the person's devices. */
   worthTelling({ chat: id, letters, notes }) {
     const chat = this.store.known(id);
-    if (chat?.coordinates) return !this.owing([id]).some((one) => this.comes(one, id)) && !this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes.get(one.id)?.read);
+    if (chat?.coordinates) return this.tired(id) || !this.owing([id]).some((one) => this.comes(one, id)) && !this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes.get(one.id)?.read);
     const main2 = chat?.started_by && this.store.known(chat.started_by.chat);
     return Boolean(chat?.started_by && (!main2 || main2.archived_at));
   }
   /** Whether something of what a chat owes that one is still being worked on, its check included. */
-  comes({ id, owes }, to) {
-    return !owes.find((owed) => owed.to === to).quiet && (this.runs.of(id).length > 0 || this.timers.has(id));
+  comes(chat, to) {
+    const { quiet, told: told7, letters } = chat.owes.find((owed) => owed.to === to);
+    if (quiet || !(this.runs.of(chat.id).length || this.timers.has(chat.id))) return false;
+    return !told7 || letters.some((id) => this.letters.kept.has(id)) || this.answer(chat, letters)?.turn.id !== told7;
   }
   /**
    * The person stops a whole project: these chats and what they began, an
@@ -13578,8 +13583,9 @@ var Coordination = class {
       this.runs.later?.withdraw(id);
       return this.runs.of(id).map(({ request }) => this.runs.stop(id, request)).some(Boolean) || waited;
     });
-    for (const { chat, request, letters } of [...this.runs.running.values()]) {
-      if (!all.includes(chat) && letters?.length && letters.every(({ from }) => all.includes(from.chat)) && this.runs.stop(chat, request)) stopped.push(chat);
+    for (const { chat, request, letters, notes } of [...this.runs.running.values()]) {
+      const theirs = letters?.length && letters.every(({ from, kind }) => kind !== "report" && all.includes(from.chat)) && ![...notes.values()].some(({ fromAgent }) => !fromAgent);
+      if (theirs && !all.includes(chat) && this.runs.stop(chat, request)) stopped.push(chat);
     }
     for (const id of all) this.letters.rest(id);
     return stopped;
@@ -14473,6 +14479,7 @@ ${full2 ? answer : cut5(answer, room - review.length - (work3 ? 0 : words7.lengt
       this.runs.log("letters_failed", { chat: chat.id, error: error.code || error.name });
       return refused2("Your message could not be written down on this computer. Nothing was sent.");
     }
+    if (way === "paused") return refused2(`${PAUSED} Nothing was sent.`);
     if (way === "gone" || way === "archived") return refused2("The person has just put that chat away. Nothing was sent.");
     const target = this.runs.running.get(chat.id);
     let notice = WAYS[way] || KEPT4;
@@ -18230,7 +18237,7 @@ var ConsensHelpers = class {
   /** Does the work of the helper's run: it only waits for the server. */
   async drive(run2) {
     const { runs: runs4 } = this;
-    const ended2 = new Promise((resolve) => {
+    const ended3 = new Promise((resolve) => {
       run2.settle = resolve;
     });
     const saving = setInterval(() => runs4.keep(run2), SAVE_EVERY);
@@ -18238,7 +18245,7 @@ var ConsensHelpers = class {
     try {
       run2.writer.started();
       this.ask(run2);
-      const said5 = await Promise.race([ended2, run2.halted]);
+      const said5 = await Promise.race([ended3, run2.halted]);
       if (said5?.files?.length && run2.model === CLOUD3) {
         run2.parent.one.brought = await this.cloud.take(run2, said5.files);
         this.send({ t: "helper_got", id: run2.chat });
@@ -21581,8 +21588,8 @@ var Standing = class {
     return { ...said5, state: chat.unseen.state === "failed" ? "failed" : "done" };
   }
   all() {
-    const ended2 = [...this.store.chats.values()].filter((chat) => chat.unseen && !this.running.has(chat.id)).map(({ id }) => id);
-    return [...this.running.keys(), ...ended2].map((id) => this.of(id)).filter(Boolean).slice(0, 200);
+    const ended3 = [...this.store.chats.values()].filter((chat) => chat.unseen && !this.running.has(chat.id)).map(({ id }) => id);
+    return [...this.running.keys(), ...ended3].map((id) => this.of(id)).filter(Boolean).slice(0, 200);
   }
   changed() {
     if (!this.able || this.timer) return;
@@ -24659,8 +24666,8 @@ var Reviews = class {
     const audit = { ...foreignReview(given2.audit, turn.assistant_response), ...heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {} };
     const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
-    const { review: ended2, pass } = this.mender.prepare(turn, { ...review, status: given2.status, completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit }, { wish, stopped });
-    const saved = this.save({ ...turn, agent_review: ended2 });
+    const { review: ended3, pass } = this.mender.prepare(turn, { ...review, status: given2.status, completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit }, { wish, stopped });
+    const saved = this.save({ ...turn, agent_review: ended3 });
     if (!pass) {
       this.runs.plans?.reviewed(saved);
       this.runs.coordination?.ended({ chat: saved.chat_id });
@@ -25053,7 +25060,7 @@ var Watch = class {
   /** `limit` of its own, as a hanging program must not hold the next round for ever. */
   async ask(material, limit = this.limit) {
     const { heard = () => {
-    }, begin: begin2, ended: ended2 = () => {
+    }, begin: begin2, ended: ended3 = () => {
     } } = this.asks();
     let timer;
     const late = new Promise((resolve) => {
@@ -25075,7 +25082,7 @@ var Watch = class {
       const { session } = this;
       const text6 = JSON.stringify({ ...fresh ? { ...this.first(), ...this.marks.length ? { your_earlier_marks: this.marks } : {} } : {}, ...material });
       const result = await Promise.race([session.ask(text6, heard, { begin: async () => await begin2?.() || (this.session === session ? null : { k: "failed", code: "cancelled" }) }), late, this.closing()]) || { k: "failed", code: "cancelled" };
-      ended2(result);
+      ended3(result);
       return result;
     } finally {
       clearTimeout(timer);
@@ -26999,8 +27006,8 @@ var Api = class {
     if (ends) {
       if (ours && body.stopped === true) this.reviews.halted(id, request);
       const heeded = !given2 || !ours || !(turn.agent_review.audit.feedback || turn.agent_review.for_agent) || this.heeded(asked2, id);
-      const ended2 = ours && this.reviews.finish(turn, given2, code2, heeded);
-      return ended2 ? reviewed(ended2) : refuse3(409, "answer_unavailable", "This check does not belong to the answer.");
+      const ended3 = ours && this.reviews.finish(turn, given2, code2, heeded);
+      return ended3 ? reviewed(ended3) : refuse3(409, "answer_unavailable", "This check does not belong to the answer.");
     }
     if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
     const closed2 = this.unreviewable(turn);
@@ -27817,7 +27824,7 @@ var Browser = class {
    * every window in it before that has loaded anything, `ended(why)` when the browser is gone.
    * Throws with `code`: "no_browser", "no_memory" or "no_start".
    */
-  async context({ proxy, attached, ended: ended2, downloads }) {
+  async context({ proxy, attached, ended: ended3, downloads }) {
     if (this.shut) throw failed2("no_start");
     this.starting ||= this.start().finally(() => {
       this.starting = null;
@@ -27833,7 +27840,7 @@ var Browser = class {
     let id;
     try {
       ({ browserContextId: id } = await browser.send("Target.createBrowserContext", { proxyServer: proxy, proxyBypassList: "<-loopback>", disposeOnDetach: true }));
-      browser.contexts.set(id, { attached, ended: ended2, downloads });
+      browser.contexts.set(id, { attached, ended: ended3, downloads });
       await browser.send("Browser.setDownloadBehavior", { behavior: "deny", browserContextId: id, eventsEnabled: true });
       await browser.send("Browser.grantPermissions", { permissions: [], browserContextId: id });
     } catch (error) {
@@ -27901,7 +27908,7 @@ var Browser = class {
     browser.contexts = /* @__PURE__ */ new Map();
     browser.sessions = /* @__PURE__ */ new Map();
     sessions.clear();
-    for (const { ended: ended2 } of contexts.values()) ended2?.(browser.why || "gone");
+    for (const { ended: ended3 } of contexts.values()) ended3?.(browser.why || "gone");
   }
   /** Resolves when nothing of it is left. */
   async close() {
@@ -28507,7 +28514,7 @@ var Hosting = class {
   }
   /** For the lists of every page: how each one stands, and nothing it said. */
   standing(chat) {
-    return this.running.of(chat).map(({ id, title, state, port, code: code2, since, ended: ended2 }) => ({ id, title, state, port, since, ...state === "ended" ? { code: code2, ended: ended2 } : {} }));
+    return this.running.of(chat).map(({ id, title, state, port, code: code2, since, ended: ended3 }) => ({ id, title, state, port, since, ...state === "ended" ? { code: code2, ended: ended3 } : {} }));
   }
   /** The chats that have any. */
   get chats() {
@@ -33451,13 +33458,13 @@ function smallest(provider2, models) {
   const model = CATALOG[provider2].small.map((name) => models.find(({ id, label }) => name.test(id) || name.test(label))).find(Boolean) || models.at(-1);
   return model ? { model: model.id, effort: EFFORTS2.find((effort) => model.efforts?.includes(effort)) || "" } : null;
 }
-async function askAside({ runs: runs4, reviews, providers, room, longest }, asked2, { system: system2, text: text6, still, ended: ended2 }) {
+async function askAside({ runs: runs4, reviews, providers, room, longest }, asked2, { system: system2, text: text6, still, ended: ended3 }) {
   const { chat, provider: provider2 } = asked2;
   const plan = smallest(provider2, providers.states[provider2].models);
   if (!plan || !still() || runs4.gate.refused({ to: provider2, ...asked2 }, { soon: true }) || !await room().catch(() => false)) return null;
   const asking = runs4.asking(provider2, () => asked2);
   let timer;
-  const over = Promise.race([ended2, new Promise((resolve) => {
+  const over = Promise.race([ended3, new Promise((resolve) => {
     timer = setTimeout(resolve, longest, null);
   })]);
   const opening = reviews.reader(chat, { provider: provider2, ...plan }, system2, { once: true, search: false });
@@ -33545,17 +33552,17 @@ var Naming = class {
     const topic = first.withheld ? turn : first;
     const asked2 = { chat: id, title: chat.title, question: topic.question, newest: topic !== turn && !turn.resumed ? turn.question : "", provider: provider2, main: run2, who: run2.who, ground: groundOf(run2) };
     let end;
-    const ended2 = new Promise((resolve) => {
+    const ended3 = new Promise((resolve) => {
       end = () => resolve(null);
     });
     this.open.set(id, end);
     run2.halted.then(end);
-    this.line = this.line.then(() => this.name(asked2, ended2)).catch((error) => this.runs.log("naming_failed", { chat: id, error: error?.code || error?.name })).finally(() => this.open.delete(id));
+    this.line = this.line.then(() => this.name(asked2, ended3)).catch((error) => this.runs.log("naming_failed", { chat: id, error: error?.code || error?.name })).finally(() => this.open.delete(id));
   }
-  async name(asked2, ended2) {
+  async name(asked2, ended3) {
     const { runs: runs4 } = this;
     const { chat, question, newest, provider: provider2 } = asked2;
-    const result = await askAside(this, asked2, { system: NAMING, text: titleRequest(question, newest), still: () => this.still(asked2), ended: ended2 });
+    const result = await askAside(this, asked2, { system: NAMING, text: titleRequest(question, newest), still: () => this.still(asked2), ended: ended3 });
     if (!result) return;
     const name = result.k === "done" ? readTitle(result.text, question) : "";
     if (name && this.still(asked2)) {
@@ -34316,8 +34323,8 @@ var Running2 = class extends EventEmitter {
   }
   // What others see -----------------------------------------------------------
   /** `host` is where on this computer it is reached, which can be another program's place under the name `localhost`. */
-  shown({ id, title, port, host, state, code: code2, exit, since, ended: ended2 }) {
-    return { id, title, port, origin: port ? `http://localhost:${port}` : "", host, state, since, ...state === "ended" ? { code: code2, ended: ended2, ...Number.isInteger(exit) ? { exit } : {} } : {} };
+  shown({ id, title, port, host, state, code: code2, exit, since, ended: ended3 }) {
+    return { id, title, port, origin: port ? `http://localhost:${port}` : "", host, state, since, ...state === "ended" ? { code: code2, ended: ended3, ...Number.isInteger(exit) ? { exit } : {} } : {} };
   }
   /** Those of a chat, the latest first. */
   of(chat) {
@@ -34666,7 +34673,7 @@ var Running2 = class extends EventEmitter {
   }
   /** How each one can be started again and, while it runs, how to know its process. No output: that can hold anything. */
   keep() {
-    const kept = [...this.entries.values()].map(({ id, chat, command: command2, folder, title, wanted: wanted3, locked: locked3, access, state, code: code2, exit, since, ended: ended2, pid, birth, mark: mark2 }) => ({ id, chat, command: command2, folder, title, wanted: wanted3, locked: locked3, access, state, code: code2, exit, since, ended: ended2, pid, birth, mark: mark2 }));
+    const kept = [...this.entries.values()].map(({ id, chat, command: command2, folder, title, wanted: wanted3, locked: locked3, access, state, code: code2, exit, since, ended: ended3, pid, birth, mark: mark2 }) => ({ id, chat, command: command2, folder, title, wanted: wanted3, locked: locked3, access, state, code: code2, exit, since, ended: ended3, pid, birth, mark: mark2 }));
     try {
       if (kept.length || fs57.existsSync(this.file)) writeJson(this.file, { version: 1, entries: kept });
     } catch (error) {
@@ -37260,9 +37267,9 @@ var App = class {
     const late = new Promise((resolve) => {
       timer = setTimeout(() => resolve("late"), LAST_WAIT);
     });
-    return Promise.race([gone2, late]).then((ended2) => {
+    return Promise.race([gone2, late]).then((ended3) => {
       clearTimeout(timer);
-      if (ended2 !== "late") dropTmp(this.paths);
+      if (ended3 !== "late") dropTmp(this.paths);
     });
   }
 };
@@ -37698,7 +37705,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
   let retry;
   let app;
   let finish;
-  const ended2 = new Promise((resolve) => {
+  const ended3 = new Promise((resolve) => {
     finish = resolve;
   });
   const door = await listen(paths, {
@@ -37795,7 +37802,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
   survive(log2);
   log2("started", { version: VERSION2 });
   await app.start();
-  const code2 = await ended2;
+  const code2 = await ended3;
   stopped = true;
   clearTimeout(retry);
   clearTimeout(timer);
@@ -38949,11 +38956,11 @@ var Cli = class {
         own2.on("message", (message3) => {
           if (message3 === "welcome") connected();
         });
-        const ended2 = new Promise((resolve) => {
+        const ended3 = new Promise((resolve) => {
           own2.once("error", () => resolve(1));
           own2.once("exit", (code2) => resolve(stopping ? 0 : code2 ?? 1));
         });
-        return { ended: ended2, stop: () => own2.kill("SIGKILL") };
+        return { ended: ended3, stop: () => own2.kill("SIGKILL") };
       }
     });
   }

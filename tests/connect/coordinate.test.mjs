@@ -256,6 +256,39 @@ test("nor is what came of one while another one's check is still waited for", as
   assert.deepEqual(told(), [[one.main, "done"]]);
 });
 
+test("it comes all the same when nothing can wake the chat that coordinates any more", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  server.welcome({ news: true });
+  await until(() => app.runs.news.able);
+  const told = () => server.said.filter(({ t: kind, chat }) => kind === "news" && chat === main).length;
+
+  // What broke off was told, and the person asks something else there meanwhile.
+  await one.give([{ title: "A", task: "crash" }, { title: "B", task: "slow slow two", own_copy: true }]);
+  const [a, b] = [one.named("A").id, one.named("B").id];
+  await until(() => app.store.get(a).owes?.[0].told);
+  await until(() => !app.runs.running.has(main));
+  await sleep(50);
+  const already = told();
+  one.say(a, "steps hush");
+  const run = await one.at(a);
+  assert.ok(app.runs.running.has(b));
+  await until(() => told() > already);
+  app.runs.stop(a, run.request);
+  await one.quiet();
+
+  // The last time it may be woken.
+  await one.give([{ title: "C", task: "slow work", own_copy: true }, { title: "D", task: "steps hush", own_copy: true }]);
+  app.store.save({ ...app.store.get(main), spree: { started: 2, woken: MOST_WOKEN - 1 } });
+  await sleep(50);
+  const before = told();
+  assert.ok(app.runs.running.has(one.named("C").id));
+  await until(() => told() > before);
+  const left = one.named("D").id;
+  app.runs.stop(left, app.runs.running.get(left).request);
+  await one.quiet();
+});
+
 test("consens hears beside which chat it belongs, until it says that it knows", async (t) => {
   const one = await setup(t);
   const { app, server, main } = one;
@@ -453,6 +486,42 @@ test("a result that comes back from elsewhere after the stop waits for the perso
   assert.deepEqual([...app.letters.kept.values()].map(({ kind, to, rests }) => [kind, to, rests]), [["report", main, true]]);
 });
 
+test("what was over before the stop wakes nobody either, whatever the person writes there afterwards", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  app.coordination.begins = 400;
+  await one.give([{ title: "A", task: "work" }], { check: { source: "consens" } });
+  const { id } = one.named("A");
+  await until(() => !app.runs.running.has(id));
+  await server.ask("POST", "/chats/stop", { chats: [main] });
+  const before = (await one.turns(main)).length;
+  await one.say(id, "thanks");
+  await until(() => [...app.letters.kept.values()].some(({ kind, rests }) => kind === "report" && rests));
+  await one.quiet();
+  assert.equal((await one.turns(main)).length, before);
+});
+
+test("the stop leaves alone what is not of the project: another one's coordinator, and what the person added themselves", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  const theirs = await newChat(server), other = await newChat(server);
+  for (const id of [theirs, other]) await one.say(id, "a chat of the person");
+  await one.use([["message_chat", { chat_id: theirs, message: "work" }]]);
+  const reading = await until(() => [...app.runs.running.values()].find(({ chat, letters }) => chat === main && letters?.[0].kind === "report"));
+  assert.deepEqual((await server.ask("POST", "/chats/stop", { chats: [theirs] })).json.chats, []);
+  assert.equal(reading.stopping, "");
+  await one.quiet();
+
+  await one.use([["message_chat", { chat_id: other, message: "steps hush" }]]);
+  const run = await one.at(other);
+  await until(() => run.begun);
+  await app.runs.note(other, run.request, { id: "1".repeat(12), text: "and this for me" });
+  assert.deepEqual((await server.ask("POST", "/chats/stop", { chats: [main] })).json.chats, []);
+  assert.equal(run.stopping, "");
+  app.runs.stop(other, run.request);
+  await one.quiet();
+});
+
 test("what the person writes there while the answer is still checked does not cost the result", async (t) => {
   const one = await setup(t);
   const { app, main } = one;
@@ -481,19 +550,46 @@ test("while a reviewer has the work paused, it begins no chat and writes to none
   one.say(main, "steps hush", { check: { source: "other", model_id: "plan:chatgpt:gpt-test", depth: "along" } });
   const run = await one.at(main);
   await until(() => run.begun && run.session);
+  const tools = app.runs.toolbox.parts.find((part) => part.letters && part.there);
+  const all = () => [["start_chat", { title: "B", task: "work" }], ["message_chat", { chat_id: id, message: "more" }]].map(([name, input]) => tools.call(run.entry, name, input, { aborted: false }));
+  // Two are on their way when it comes, two are asked for after it.
   const held = heldAccounts(app);
-  const late = app.coordination.start(run, { title: "On its way", task: "work" });
-  await until(() => held.waiting.length);
+  const late = all();
+  await until(() => held.waiting.length >= 2);
   assert.ok(run.pause({ kind: "safety", entry: 1, quote: "x", reason: "y" }));
   held.go();
-  assert.deepEqual(await late, { refused: "The work was paused." });
-  const tools = app.runs.toolbox.parts.find((part) => part.letters && part.there);
-  for (const [name, input] of [["start_chat", { title: "B", task: "work" }], ["message_chat", { chat_id: id, message: "more" }]]) {
-    assert.match(JSON.stringify(await tools.call(run.entry, name, input, { aborted: false })), /The work was paused\. Nothing was (?:started|sent)\./);
-  }
+  for (const said of await Promise.all([...late, ...all()])) assert.match(JSON.stringify(said), /The work was paused\. Nothing was (?:started|sent)\./);
   assert.deepEqual([one.begun().length, app.store.get(main).spree.started, app.store.get(id).turn_count], [1, 0, 1]);
   app.runs.stop(main, run.request);
   await one.quiet();
+});
+
+test("a result that waited for the person's own question there still wakes, and what broke off is told once", async (t) => {
+  const one = await setup(t, { letters: { wakes: 700 } });
+  const { app, main } = one;
+  app.coordination.begins = 200;
+  await one.give([{ title: "A", task: "work" }], { check: { source: "consens" } });
+  const { id } = one.named("A");
+  await until(() => !app.runs.running.has(id));
+  one.say(id, "steps hush");
+  const run = await one.at(id);
+  await sleep(1000);
+  app.runs.stop(id, run.request);
+  await until(() => one.reports().length);
+  await one.quiet();
+
+  await one.give([{ title: "B", task: "crash" }]);
+  const broken = one.named("B").id;
+  await until(() => app.store.get(broken).owes?.[0].told);
+  await one.quiet();
+  const { length } = one.reports();
+  const { look } = app.letters;
+  app.letters.look = async function (chat) { return chat === broken ? "limit" : look.call(this, chat); };
+  await one.use([["message_chat", { chat_id: broken, message: "try again" }]]);
+  app.coordination.recover();
+  await sleep(80);
+  await one.quiet();
+  assert.equal(one.reports().length, length);
 });
 
 test("two that coordinate each hear what came of their message to the same chat", async (t) => {

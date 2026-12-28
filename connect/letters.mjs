@@ -154,6 +154,7 @@ export class Letters {
       ...(this.store.get(run.chat)?.coordinates ? { answers: true } : {}), ...(halted() ? { rests: true } : {}),
     };
     if (this.store.gone(to)) return "gone";
+    if (run.paused) return "paused";
     const known = this.store.known(to);
     // Put away while this was on its way: that is the person's newer word.
     if (known?.archived_at && known.archived_at !== put) return "archived";
