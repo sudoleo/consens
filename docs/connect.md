@@ -578,10 +578,17 @@ Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 
+**Diktiert.** `POST /agent`, `…/notes` und `…/hold` tragen `dictated: true`, wenn ein Teil
+des Texts aus dem Mikrofon von consens kam (`static/js/dictated-text.js`). `heardWords` in
+`connect/spoken.mjs` stellt dem Modell dann einen Satz dazu über die Nachricht, auch im Verlauf
+für einen anderen Anbieter, bei Prüfern und bei Helfern. Gespeichert werden die reinen Worte und
+das Ja: `agent_settings.dictated` am Turn, `dictated` an der Aktivität `note-<id>` und unter
+`unread_notes`. Ein Programm vor 1.14.47 übergeht das Feld.
+
 **Eine Notiz verschwindet nie von selbst.** `{status: "added"}` heißt: Der Rechner hat sie
 gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis
 `note-<id>` (`from_user: true`) in der Antwort. Endet die Antwort vorher, auch durch
-Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text}]`: in
+Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text, dictated?}]`: in
 `final.turn`, bei Fehlern in `saved_answer.turn` und im Verlauf. Das Feld fehlt, wenn
 alles gelesen ist. Nach Stopp oder Unterbrechung bleiben die Nachrichten im
 gespeicherten Chat getrennt über dem Eingabefeld. „Nach oben“ ändert ihre Reihenfolge.
@@ -3838,7 +3845,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
   "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
 
-`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, shown?, proof?}`
+`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, dictated?, shown?, proof?}`
 → 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`, 409 `hold_changed`
 ([`shown`](#unterschrift)). Dieselbe Antwort noch
 einmal ist wieder 200; hat ein anderes Fenster anders entschieden, auch nur mit einer

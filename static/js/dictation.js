@@ -475,7 +475,7 @@
     if (/\S$/u.test(before) && !/[(\[{„“‘/]$/u.test(before) && !/^[.,?!:;)]/u.test(text)) text = " " + text;
     if (/^[^\s.,?!:;)\]}]/u.test(after)) text += " ";
     reset();
-    input.setRangeText(text, session.start, session.end, "end");
+    App.dictated.insert(input, text, session.start, session.end);
     input.dispatchEvent(new Event("input", { bubbles: true }));
     // The real button owns validation, consent, quota, steering and draft
     // recovery. A delayed transcript must never become a Stop command.

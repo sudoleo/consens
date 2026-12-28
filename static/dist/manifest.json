@@ -1,5 +1,5 @@
 {
-  "sources": "f333bcf48dab",
+  "sources": "315333ffd394",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -224,6 +224,7 @@
     "static/js/device-store.js",
     "static/js/diagram-draw.js",
     "static/js/diagram-render.js",
+    "static/js/dictated-text.js",
     "static/js/dictation.js",
     "static/js/disclosure.js",
     "static/js/draft-files.js",
@@ -791,13 +792,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.8f33e372e3f2.js",
+      "src": "/static/dist/head.e497d98fb16b.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.a9c023b71403.js",
+      "src": "/static/dist/auth.410ef2642f6c.js",
       "module": false,
       "defer": true
     },
@@ -815,7 +816,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a382d1da8581.js",
+      "src": "/static/dist/app.1968fd2cf10e.js",
       "module": false,
       "defer": true
     }
@@ -861,7 +862,7 @@
     },
     {
       "name": "native-passages",
-      "src": "/static/dist/later-native-passages.cb84c576704a.js",
+      "src": "/static/dist/later-native-passages.b7f8b71991c0.js",
       "style": "/static/dist/later-native-passages.ff1bd91746d5.css"
     },
     {
@@ -1190,16 +1191,16 @@
   "previous_assets": [
     "app.da30075e13ac.css",
     "app.b6d892e464a8.css",
+    "app.d9f450dd22f6.js",
     "app.30365334d135.js",
-    "app.1e5cc94ce9ae.js",
+    "auth.a9c023b71403.js",
     "auth.8695a7d7b540.js",
-    "auth.3ff4e423024a.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
     "firebase.9c662911aa6c.js",
     "firebase.0fe360b429d8.js",
+    "head.fb86d1f6d98f.js",
     "head.d6e956c8dff5.js",
-    "head.3e462f14c972.js",
     "home.70438387c812.css",
     "home.8af4a4c024ca.css",
     "landing.9ded29435bfc.css",
@@ -1272,8 +1273,8 @@
     "later-mention.cbdd17fd585d.js",
     "later-native-passages.d43ab5f87b45.css",
     "later-native-passages.c9f8485adfa9.css",
+    "later-native-passages.cb84c576704a.js",
     "later-native-passages.88b10e7a867f.js",
-    "later-native-passages.59b1ccfb03c7.js",
     "later-passage-check.de03020f91d7.js",
     "later-picture-viewer.0c38876a6a79.css",
     "later-picture-viewer.e0f0758c17ce.css",

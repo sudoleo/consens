@@ -1187,7 +1187,7 @@ siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
 Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
 iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 `app-bootstrap.js`), `app-bootstrap.js`, `app-state.js`,
-`auth-session-state.js`, `run-registry.js`, `composer-drafts.js`, `composer-paste.js`,
+`auth-session-state.js`, `run-registry.js`, `dictated-text.js`, `composer-drafts.js`, `composer-paste.js`,
 `watch-state.js` und `error-reporter.js` (Gruppe
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
@@ -13204,6 +13204,24 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   oder Testphasen-Abschnitt; FAQ und About erläutern den aktuellen Zugang.
 - Firebase-ID-Token wird mit `verify_user_token` geprüft (Standard: nur
   E-Mail-verifizierte Nutzer; `allow_unverified=True` nur für Registrierung/Delete).
+- **Diktierte Nachrichten** erkennt das Modell am Feld `dictated: true`.
+  `App.dictated` (`static/js/dictated-text.js`, Gruppe `head`) verfolgt nach
+  Position, welche Stellen eines Textfelds das Mikrofon von consens geschrieben
+  hat: `insert` setzt das Transkript ein, spätere Eingaben verschieben, kürzen
+  oder löschen die Stellen. Korrekturen im Diktat ändern nichts daran, ein ganz
+  neu getippter Text ist getippt; Rückgängig bringt die Stellen zurück. Außerhalb des Felds reisen die Stellen als
+  `spoken` (Liste von Texten) mit Entwurf (`composer-drafts.js`, auch in
+  sessionStorage), wartender Nachricht, Zitat-Kommentar, Lauf und Postausgang
+  (`connect-outbox.js`). Gesendet und gespeichert wird nur das Ja
+  (`agent_settings.dictated` am Turn, `dictated` an einer Notiz); kommt eine
+  Nachricht von dort zurück ins Feld (Bearbeiten, erneut senden, ungelesene
+  Notiz), gilt ihr ganzer Text als diktiert. Am Server steht der Satz
+  `agent_runs.DICTATED_NOTE` im gespeicherten App-Kontext der Frage oder über
+  den Worten einer Notiz (`note_words`), beides in späteren Zügen bytegleich.
+  Prüfer lesen ihn im Arbeitsprotokoll. Connect: `connect/spoken.mjs`
+  (`heardWords`). Nicht erkannt werden die Diktierfunktionen von iPhone-Tastatur
+  und macOS: WebKit meldet sie als gewöhnliche Eingabe, UIKit seit iOS 16 nicht
+  mehr als Wechsel der Eingabeart. Compare (`/ask_*`) kennt das Feld nicht.
 - **Diktieren** im gemeinsamen Eingabefeld für Agent und Compare.
   `DICTATION_ENABLED=1` und der serverseitige `OPENROUTER_API_KEY` schalten die
   Funktion für angemeldete Konten frei. Vor Freigabe Anbieterbedingungen und

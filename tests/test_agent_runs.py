@@ -325,6 +325,20 @@ def test_the_next_message_repeats_the_question_exactly_as_it_was_sent(api):
     assert "app_context" not in store.get_turn(UID, chat_id, turn_id)
 
 
+def test_only_a_dictated_question_says_so_and_the_next_message_repeats_it_byte_for_byte(api):
+    client, store, calls = api
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    for request_id, question, more in (("one", "Read the male", {"dictated": True}), ("two", "Typed", {})):
+        payload = {"chat_id": chat_id, "question": question, "client_request_id": request_id, "bookmark_id": "bm", **more}
+        assert "event: final" in client.post("/agent", json=payload, headers=AUTH).text
+    first, second = calls[0]["messages"], calls[-1]["messages"]
+    assert agent_runs.DICTATED_NOTE in first[1]["content"] and strip_app_context(first[1]["content"]) == "Read the male"
+    assert second[:2] == first[:2] and agent_runs.DICTATED_NOTE not in str(first[0]) + str(second[2:])
+    settings = {turn["question"]: store.get_turn(UID, chat_id, turn["id"])["agent_settings"].get("dictated")
+                for turn in store.list_turns(UID, chat_id)["turns"]}
+    assert settings == {"Read the male": True, "Typed": None}
+
+
 def test_agent_question_survives_storage_followup_and_replay_verbatim(api):
     client, store, calls = api
     chat_id = store.create_chat(UID, execution_mode="agent")["id"]

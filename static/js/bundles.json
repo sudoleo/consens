@@ -90,6 +90,10 @@
           "note": "App.earlyRequests: the first requests of a signed-in start, sent from the head with the account's stored ID token instead of after Firebase's answer. After chat-address.js, which knows the chat to open; firebase.js and user-settings.js take the answers."
         },
         {
+          "file": "static/js/dictated-text.js",
+          "note": "App.dictated: which words of a message field came from the microphone. dictation.js writes them, composer-drafts.js and agent-chat.js carry them with a draft or a message. Before composer-drafts.js, which marks the draft it restores."
+        },
+        {
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },

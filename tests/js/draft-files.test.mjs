@@ -35,7 +35,7 @@ function gone(page) { for (const owners of held.values()) owners.delete(page.pag
 function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
   const page = {};
   const state = { uid, chat, run: null, temporary: false };
-  const app = loadScripts(["static/js/composer-drafts.js", "static/js/device-store.js", "static/js/draft-files.js"], {
+  const app = loadScripts(["static/js/dictated-text.js", "static/js/composer-drafts.js", "static/js/device-store.js", "static/js/draft-files.js"], {
     body: '<div id="attachmentBar" hidden></div><textarea id="questionInput"></textarea>',
     before(window) {
       if (tab) window.sessionStorage.setItem(STORE, tab);

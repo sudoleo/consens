@@ -22,7 +22,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
   const calls = [];
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
-  ctx = loadScripts(['user-settings', 'run-mode', 'run-registry', 'composer-drafts', 'token-budget', 'model-picker', 'request-deadline',
+  ctx = loadScripts(['user-settings', 'run-mode', 'run-registry', 'dictated-text', 'composer-drafts', 'token-budget', 'model-picker', 'request-deadline',
     'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'line-notes', 'connect-mention', 'hold-guard', 'chat-handoff-gate', 'agent-chat'].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {

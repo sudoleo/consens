@@ -20,7 +20,7 @@ const CATALOG = { token_budget: { remaining: 188878, limit: 250000, observed_at:
 // progress"), which most cases here look at line by line; the calm view
 // every account starts with has its own cases (agent-calm-progress.test.mjs).
 function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, live = false, detailed = true, scripts = [] } = {}) {
-  const setup = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js",
+  const setup = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/dictated-text.js", "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js",
     ...(live ? ["static/js/agent-live.js"] : []), "static/js/composer-quote.js", "static/js/hold-guard.js", "static/js/agent-chat.js", ...scripts], {
     body,
     before(window) {
@@ -3712,11 +3712,12 @@ describe("single-model agent chat", () => {
     window.fetch = vi.fn(async (url, options) => String(url).endsWith("/hold")
       ? { ok: false, status: 409, json: async () => ({ code: "notes_full", error: "This response already has the most messages it takes while it runs." }) }
       : accepting(url, options));
-    input.value = "Erst die Quelle prüfen";
+    window.App.dictated.insert(input, "Erst die Quelle prüfen", 0, input.value.length);
     await read(document);
     await window.App.agentChat.steer();
     expect(host.hidden).toBe(false);
     expect(input.value).toBe("Erst die Quelle prüfen");
+    expect(window.App.dictated.pieces(input)).toEqual(["Erst die Quelle prüfen"]);
     expect(host.querySelector(".agent-hold-continue").disabled).toBe(false);
     // Said in the card, where the user acted, never in a toast.
     const status = host.querySelector(".agent-hold-clock");

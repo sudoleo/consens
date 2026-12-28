@@ -23,7 +23,7 @@ const COMPOSER = `
 `;
 
 function boot() {
-  const { window, document } = loadScripts(["static/js/composer-quote.js"], {
+  const { window, document } = loadScripts(["static/js/dictated-text.js", "static/js/composer-quote.js"], {
     body: COMPOSER,
   });
   return { window, document, quote: window.App.quote };
@@ -195,7 +195,7 @@ describe("App.quote", () => {
   });
 
   it("survives a page that has no composer markup at all", () => {
-    const bare = loadScripts(["static/js/composer-quote.js"]);
+    const bare = loadScripts(["static/js/dictated-text.js", "static/js/composer-quote.js"]);
 
     expect(() => bare.window.App.quote.set("text")).not.toThrow();
     expect(bare.window.App.quote.text()).toBe("text");
@@ -231,6 +231,24 @@ describe("App.quote", () => {
     quote.clear();
     quote.set(JSON.parse(JSON.stringify(kept)));
     expect(quote.compose("How?")).toBe(message);
+  });
+
+  it("keeps a dictated comment dictated through the message and back", () => {
+    const { window: w } = ctx, { quote } = ctx, field = ctx.document.getElementById("questionInput");
+    w.App.passages = { enabled: () => true, render() {} };
+    quote.add("First.");
+    quote.claim();
+    w.App.dictated.insert(field, "Read the male", 0, 0);
+    quote.add("Second.");
+    expect(quote.spoken()).toEqual(["Read the male"]);
+    const message = quote.compose("Typed"), spoken = quote.spoken();
+    quote.clear();
+    const back = quote.unpack([message], spoken);
+    quote.set(JSON.parse(JSON.stringify(back.quote)));
+    expect([back.text, quote.spoken()]).toEqual(["Typed", ["Read the male"]]);
+    expect(quote.authored(message)).toEqual(["Typed", "Read the male"]);
+    quote.set(quote.unpack([message]).quote);
+    expect(quote.spoken()).toEqual([]);
   });
 
   it("leaves a question that was there before the first passage alone", () => {
