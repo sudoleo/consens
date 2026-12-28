@@ -153,7 +153,9 @@ export class ToolServer {
       asked.readers -= 1;
       if (!asked.readers) asked.leave();
     });
-    const { parts, failed } = await asked.result;
+    const { parts, failed, sent } = await asked.result;
+    // The local socket accepted the whole response. This cannot confirm the model read it.
+    if (sent) response.once("finish", sent);
     send({ jsonrpc: "2.0", id, result: { content: parts.map((part) => (typeof part === "string" ? { type: "text", text: part } : part)), isError: failed === true } });
     return response.end();
   }

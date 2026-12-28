@@ -1890,7 +1890,7 @@ function publicReview({ agent_review: { first, ...review }, assistant_response: 
   return { ...review, versions: first === void 0 ? [now2] : [{ id: 1, text: first, hash: hashOf(first) }, { ...now2, corrects: 1 }] };
 }
 function publicTurn(turn) {
-  const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, sent: _sent, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
+  const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, recalled: _recalled, report_session: _reportSession, sent: _sent, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
   return {
     ...shown,
     consensus: turn.assistant_response,
@@ -9927,7 +9927,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.40";
+var VERSION2 = "1.14.41";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -15877,9 +15877,9 @@ var Copies = class {
       else if (same3(base, there2)) one.how = "take";
       else {
         const texts = [base, mine, there2].map((side) => side?.bytes ? textOf(side.bytes) : null);
-        const joined = texts.includes(null) ? null : join(...texts);
-        one.how = joined?.text != null ? "join" : "clash";
-        one.joined = joined?.text ?? null;
+        const joined2 = texts.includes(null) ? null : join(...texts);
+        one.how = joined2?.text != null ? "join" : "clash";
+        one.joined = joined2?.text ?? null;
         if (one.joined !== null && one.joined === texts[2] && sameRights(mine, there2) && alike3) {
           both.push(one);
           continue;
@@ -15914,8 +15914,8 @@ var Copies = class {
     return { files: found.map((one) => ({ ...this.shown(one), seen: this.stamp(copy2, one) })), left: left2 };
   }
   /** The project's file as it is now, and as it would be with this change. */
-  sides({ how, joined, mine, there: there2 }) {
-    return [textIn(there2), how === "join" ? joined : textIn(mine)];
+  sides({ how, joined: joined2, mine, there: there2 }) {
+    return [textIn(there2), how === "join" ? joined2 : textIn(mine)];
   }
   /** `open` says why it waits for the person. One that is guarded can clash as well. */
   why({ how, name, was }) {
@@ -16004,7 +16004,7 @@ var Copies = class {
   async needless(id, may = always2) {
     const { layers: _layers, ...copy2 } = this.get(id);
     const { closed: closed2, now: now2, ...rest } = await this.changed(copy2, may);
-    return !closed2 && this.state(rest) === "gone" && rest.both.every(({ joined }) => joined === void 0) && await this.untouched(copy2, now2) && may() && this.here(copy2);
+    return !closed2 && this.state(rest) === "gone" && rest.both.every(({ joined: joined2 }) => joined2 === void 0) && await this.untouched(copy2, now2) && may() && this.here(copy2);
   }
   /**
    * Lays down what the project and the copy are about to have in common, for
@@ -18203,11 +18203,8 @@ function shares(texts, room) {
   }
   return given2;
 }
-var unreported = ({ before, text: text5 }) => before ? `${before}
-
-[After what the person wrote to it then:]
-
-${text5}` : text5;
+var joined = (texts) => texts.filter(Boolean).join("\n\n[After what the person wrote to it then:]\n\n");
+var unreported = ({ before, text: text5 }) => joined([before, text5]);
 var refused7 = (reason) => ({ parts: [reason], failed: true });
 var partial = (turn) => !turn.withheld && turn.assistant_response?.trim() && !["cancelled", "declined"].includes(turn.agent_failure?.code || turn.error_code) ? `[Incomplete helper response]
 ${turn.assistant_response}` : "";
@@ -18302,7 +18299,7 @@ var Helpers = class {
         up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },
         together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." }
       }, ["tasks"])),
-      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on.", object2({}), true),
+      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on. Only if a continuation lists a report missing from your record, recover the result of that helper once without running it again.", object2({ recover: WHICH }, []), true),
       tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object2({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object2({ helper: WHICH })),
       ...this.reviews.tools(tool, object2, WHICH)
@@ -18323,18 +18320,27 @@ var Helpers = class {
     this.runs.underWay(run2);
     if (name === "delegate") return this.delegate(run2, input, gone2);
     if (name === "wait_for_helpers") {
+      if (input.recover !== void 0) {
+        const one2 = Number.isInteger(input.recover) && run2.helpers[input.recover - 1];
+        if (!one2?.recovery) return refused7("There is no missing report for that helper.");
+        const { text: text6 } = one2.recovery;
+        one2.recovery = null;
+        return { parts: [`${one2.number}. ${one2.helper.title} (${one2.label}): done
+
+${text6}`] };
+      }
       const waiting = this.until(run2, run2.helpers, gone2);
       this.heed(run2);
       this.runs.next();
       const over = await waiting;
-      return this.report(run2, run2.helpers.filter((one2) => !one2.told), over, gone2);
+      return this.report(run2, run2.helpers, over, gone2);
     }
     const one = run2.helpers[input.helper - 1];
     if (!one) return refused7(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run2.helpers.length}.`);
     run2.came = true;
     const text5 = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS2) : "";
     if (name === "message_helper" && !text5) return refused7("`message` is empty.");
-    if (name === "message_helper") return this.message(run2, one, text5);
+    if (name === "message_helper") return this.message(run2, one, text5, gone2);
     if (name === "review_helper") return this.reviews.review(run2, one, input, gone2);
     if (!unfinished(one.helper)) return refused7(`Helper ${one.number} is no longer at work.`);
     one.dropped = true;
@@ -18342,8 +18348,9 @@ var Helpers = class {
     return { parts: [`Helper ${one.number} is being stopped.`] };
   }
   /** From the agent. */
-  async message(run2, one, text5) {
+  async message(run2, one, text5, gone2) {
     while (one.waking) await one.waking;
+    if (gone2.aborted || run2.over || run2.stopping || run2.paused) return refused7("The call ended.");
     const { number: number3, provider: provider2 } = one;
     if (unfinished(one.helper)) {
       if (provider2 === "consens") return refused7(`Helper ${number3} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
@@ -18352,14 +18359,16 @@ var Helpers = class {
         return { parts: [`Helper ${number3} has the message.`] };
       }
       if (unfinished(one.helper)) return refused7(`Helper ${number3} can no longer be told anything.`);
-      return this.message(run2, one, text5);
+      return this.message(run2, one, text5, gone2);
     }
-    const had = one.told ? "" : unreported(one);
     const refusal3 = await this.wake(run2, one, text5);
     if (refusal3) return refused7(refusal3);
+    if (gone2.aborted || run2.over || run2.stopping || run2.paused) return refused7("The call ended.");
+    const had = one.before;
+    const sent = this.reportReceipt(run2, this.takeEarlier(one));
     return { parts: [`Helper ${number3} goes on.${had ? ` Before, it had said:
 
-${this.cut(had, RESULT_CHARS)}` : ""}`] };
+${this.cut(had, RESULT_CHARS)}` : ""}`], sent };
   }
   /** What the agent tells a helper stands in the chat like what helpers tell each other (together.mjs). */
   passed(run2, { number: number3, helper }, text5) {
@@ -18403,6 +18412,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     }
     const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text5;
+    if (one && !one.call && !run2.begun) return false;
     if (!run2 || run2.over || run2.stopping || forwarded || !this.runs.store.findTurn(chatId, turnId(chatId, request))) return false;
     if (unfinished(one.helper)) {
       if (one.helper.request === request) return false;
@@ -18413,10 +18423,8 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
       if (!accepted2) one.forwarded.delete(key);
       return accepted2;
     }
-    const had = one.told ? "" : unreported(one);
     if (await this.wake(run2, one, text5, id)) return false;
     one.mail.set(id, text5);
-    one.before = this.cut(had, RESULT_CHARS);
     this.runs.tell(run2, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text5}]`);
     return true;
   }
@@ -18542,26 +18550,60 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     for (const wait2 of [...run2.waits]) this.goOn(run2, wait2, false);
   }
   /** What the model gets to hear of these helpers. Each final text goes to it once. `over` is null when nobody hears it any more (`leave`). */
-  async report(run2, some, over, gone2) {
+  async report(run2, requested3, over, gone2) {
+    if (over === null) return refused7(gone2?.aborted ? "The call ended." : "The work was paused.");
     if (over === false) await new Promise((resolve) => {
       setTimeout(resolve, WORDS_FIRST);
     });
-    if (gone2?.aborted) return refused7("The program stopped waiting for helpers.");
-    if (over === null) return refused7("The work was paused.");
+    if (gone2?.aborted || run2.over || run2.stopping || run2.paused) return refused7("The call ended.");
+    const some = requested3.filter((one) => !one.told);
     if (!some.length) return { parts: ["No helper is at work, and every result has been returned."] };
-    const texts = some.map(unreported);
+    const texts = some.map((one) => unfinished(one.helper) ? "" : unreported(one));
     const rooms = shares(texts, RESULT_CHARS);
+    const reports = [];
     const parts2 = some.map((one, index) => {
       const { number: number3, helper, label, reason } = one;
-      one.told = helper.told = !unfinished(helper);
+      one.told = !unfinished(helper);
       const { unheard: unheard2, missedUser } = one;
-      if (one.told) Object.assign(one, { before: "", unheard: false, missedUser: false });
+      if (one.told) {
+        reports.push(...this.takeEarlier(one), { helper, call: one.call, hasText: Boolean(one.text) });
+        one.unheard = one.missedUser = false;
+      }
       return `${number3}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard2 ? ". It finished before reading a message from you, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `
 
 ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
-    for (const call of new Set(some.map((one) => one.call))) this.write(call);
-    return { parts: over ? parts2 : ["A message arrived, so this returned before all helpers were over.", ...parts2] };
+    const sent = this.reportReceipt(run2, reports);
+    return { parts: over ? parts2 : ["A message arrived, so this returned before all helpers were over.", ...parts2], sent };
+  }
+  takeEarlier(one) {
+    const pending2 = one.pending || [];
+    one.before = "";
+    one.pending = [];
+    return pending2;
+  }
+  // Each attempt keeps its own receipt, even when one tool result covers several rounds.
+  reportReceipt(run2, reports) {
+    if (!reports.length) return;
+    for (const { helper, hasText } of reports) {
+      helper.told = true;
+      if (hasText) helper.report = "prepared";
+    }
+    const session = run2.entry.session.id;
+    if (session) run2.turn.report_session = turnId(run2.provider, session);
+    const calls = new Set(reports.map((report) => report.call));
+    const save = () => {
+      for (const call of calls) this.write(call);
+      this.runs.saveNow(run2);
+    };
+    save();
+    if (!reports.some(({ hasText }) => hasText)) return;
+    return () => {
+      if (run2.over || run2.stopping || !reports.length) return;
+      for (const { helper, hasText } of reports) if (hasText) helper.report = "sent";
+      reports.length = 0;
+      save();
+    };
   }
   cut(text5, room) {
     return text5.length > room ? `${text5.slice(0, room).toWellFormed()}
@@ -18678,47 +18720,130 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
   adopt(run2) {
     const { store } = this.runs;
     const found = /* @__PURE__ */ new Map();
+    run2.receipts = [];
     for (const turn of store.turnsBefore(run2.chat, run2.turn.position)) {
       if (!resumable(turn)) break;
-      for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) if (!found.has(helper.id)) found.set(helper.id, helper);
+      if (turn.provider === run2.provider && Array.isArray(turn.recalled?.ids)) {
+        run2.receipts.push({ ...turn.recalled, position: turn.position });
+      }
+      const prefix = `${turn.id}-helper-`;
+      for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) {
+        if (!helper.id || typeof helper.request !== "string" || !helper.request.startsWith(prefix)) continue;
+        if (!found.has(helper.id)) found.set(helper.id, /* @__PURE__ */ new Map());
+        const rounds = found.get(helper.id);
+        if (!rounds.has(helper.request)) rounds.set(helper.request, {
+          helper,
+          provider: turn.provider,
+          position: turn.position,
+          session: turn.report_session
+        });
+      }
       if (!turn.resumed) break;
     }
-    const known4 = ({ told: told7, state }) => told7 && state === "done";
-    const all = [...found.values()].reverse().filter((saved) => saved.code !== "cancelled" && store.get(saved.id));
-    const spare2 = all.filter(known4).slice(0, Math.max(0, all.length - MOST_WANTED));
-    for (const saved of all.filter((one) => !spare2.includes(one)).slice(0, MOST_WANTED)) {
-      const last = store.shown(() => store.turn(saved.id, store.get(saved.id).turn_count));
-      if (!last) continue;
+    const candidates = [];
+    const returned = ({ helper, provider: provider2 }) => provider2 === run2.provider && helper.state === "done" && helper.told;
+    const attempt2 = ({ id, request }) => {
+      const key = turnId(id, request);
+      const turn = store.shown(() => store.findTurn(id, key));
+      return turn?.id === key && turn.chat_id === id && turn.client_request_id === request ? turn : null;
+    };
+    for (const rounds of [...found.values()].reverse()) {
+      const [latest3, ...earlier] = rounds.values();
+      const saved = latest3.helper;
+      if (saved.code === "cancelled" && !earlier.length) continue;
+      if (store.known(saved.id)?.parent?.chat !== run2.chat) continue;
+      const reports = [];
+      for (const round of earlier.reverse()) {
+        const result = attempt2(round.helper);
+        if (!result || result.withheld) continue;
+        const text5 = result.status === "completed" ? result.assistant_response : partial(result);
+        if (text5) reports.push({ ...round, id: result.id, text: text5 });
+      }
+      const last = attempt2(saved);
+      const stopped = saved.code === "cancelled" || last?.error_code === "cancelled";
+      if (stopped && !reports.length) continue;
+      candidates.push({ latest: latest3, reports, last, stopped });
+    }
+    const spare2 = new Set(candidates.filter(({ latest: latest3, reports }) => returned(latest3) && reports.every(returned)).slice(0, Math.max(0, candidates.length - MOST_WANTED)));
+    for (const candidate of candidates) {
+      if (run2.helpers.length === MOST_WANTED) break;
+      if (spare2.has(candidate)) continue;
+      const { latest: latest3, reports, last, stopped } = candidate;
+      const saved = latest3.helper;
+      if (stopped || !last?.agent_settings?.selection) {
+        const reason = stopped ? "This helper was stopped." : "The result of this attempt is unavailable.";
+        run2.helpers.push({
+          helper: { ...saved, state: "failed" },
+          number: run2.helpers.length + 1,
+          label: saved.label,
+          provider: saved.provider,
+          reports,
+          text: "",
+          reason,
+          cut: true,
+          missing: true,
+          early: stopped,
+          told: true,
+          mail: /* @__PURE__ */ new Map(),
+          wanted: { task: "" }
+        });
+        continue;
+      }
       const { model, label, selection, reasoning_effort: effortId } = last.agent_settings;
-      const one = {
+      const cut5 = saved.state !== "done";
+      const text5 = cut5 ? partial(last) : last.assistant_response;
+      if (text5) reports.push({ ...latest3, id: last.id, text: text5 });
+      run2.helpers.push({
+        reports,
+        cut: cut5,
+        text: text5,
+        early: returned(latest3),
         call: null,
         helper: { ...saved },
         number: run2.helpers.length + 1,
         label,
         provider: last.provider,
-        text: "",
-        reason: "",
         told: true,
-        cut: saved.state !== "done",
-        early: known4(saved),
         sent: 0,
         mail: /* @__PURE__ */ new Map(),
+        reason: cut5 ? reasonOf(last.provider, FAILURES[saved.code] ? saved.code : "interrupted") : "",
         wanted: { modelId: selection.model_id, model, effort: effortId === "default" ? "" : effortId, effortId, task: last.question }
-      };
-      if (one.cut) {
-        one.reason = reasonOf(one.provider, FAILURES[saved.code] ? saved.code : "interrupted");
-        if (last.client_request_id === saved.request) one.text = partial(last);
-      } else one.text = last.assistant_response;
-      run2.helpers.push(one);
+      });
     }
   }
-  /** Those helpers for the model that goes on (resume.mjs). `held`: its record already has the results it was given. */
-  recall({ helpers }, held) {
-    const texts = helpers.map(({ text: text5, early }) => held && early ? "" : text5);
+  /** A different provider or a replacement session has not read the previous continuation. */
+  recall(run2, known4) {
+    const { helpers } = run2;
+    const session = known4?.id && turnId(run2.provider, known4.id);
+    const read4 = /* @__PURE__ */ new Set();
+    for (const receipt of run2.receipts || []) {
+      if (session && receipt.session === session && receipt.position <= known4.begun) {
+        for (const id of receipt.ids) read4.add(id);
+      }
+    }
+    run2.recalled = [];
+    const texts = helpers.map((one) => {
+      const due = [], uncertain = [];
+      for (const report of one.reports) {
+        if (read4.has(report.id)) continue;
+        const { helper } = report;
+        const returned = helper.state === "done" && helper.told && report.provider === run2.provider && report.position <= known4?.begun && (!report.session || report.session === session);
+        if (!returned) {
+          run2.recalled.push(report.id);
+          due.push(report.text);
+        } else if (helper.report) uncertain.push(report);
+      }
+      one.recovery = uncertain.length ? {
+        state: uncertain.some(({ helper }) => helper.report === "prepared") ? "prepared" : "sent",
+        text: this.cut(joined(uncertain.map(({ text: text5 }) => text5)), RESULT_CHARS)
+      } : null;
+      return joined(due);
+    });
     const rooms = shares(texts, RESULT_CHARS);
-    return helpers.map(({ number: number3, helper, label, provider: provider2, reason, cut: cut5 }, index) => {
-      const state = cut5 ? `cut off: ${reason}${provider2 === "consens" ? "" : " `message_helper` lets it go on"}` : texts[index] ? "done" : "done, and its result was returned";
-      return `${number3}. ${helper.title} (${label}): ${state}${texts[index] ? `
+    return helpers.map(({ number: number3, helper, label, provider: provider2, reason, cut: cut5, missing: missing3, recovery }, index) => {
+      const state = cut5 ? `cut off: ${reason}${provider2 === "consens" || missing3 ? "" : " `message_helper` lets it go on"}` : texts[index] || recovery ? "done" : "done, and its result was returned";
+      const receipt = recovery ? ` (report ${recovery.state}, receipt unconfirmed. Only if missing, call wait_for_helpers with recover: ${number3})` : "";
+      return `${number3}. ${helper.title} (${label}): ${state}${receipt}${texts[index] ? `
 
 ${this.cut(texts[index], rooms[index])}` : ""}`;
     });
@@ -18733,6 +18858,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
   async goAgain(run2, one, text5, noteId) {
     const { store } = this.runs;
     const { helper, number: number3, provider: provider2, label, wanted: wanted3 } = one;
+    if (one.missing) return one.reason;
     if (helper.code === "cancelled") return `Helper ${number3} was stopped and stays so.`;
     if (provider2 === "consens") return `Helper ${number3} worked at consens and cannot go on.`;
     await this.left(one);
@@ -18745,6 +18871,8 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     run2.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
     const again = { id: helper.id, request: `${run2.turn.id}-helper-${number3}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider: provider2, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
+    if (!one.told && one.text) (one.pending ||= []).push({ helper, call: one.call, hasText: true });
+    const before = one.told ? "" : this.cut(unreported(one), RESULT_CHARS);
     Object.assign(one, {
       cut: false,
       told: false,
@@ -18754,7 +18882,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
       sent: 0,
       text: "",
       reason: "",
-      before: "",
+      before,
       helper: again,
       askedBy: noteId ? "user" : "agent",
       askedNoteId: noteId,
@@ -20502,8 +20630,8 @@ var Projects = class {
       bytes2 += (mine?.bytes.length || 0) + (before?.bytes.length || 0);
       let after = mine && { ...mine, mode: before ? modeOf(one.base, before, mine) : mine.mode };
       if (one.how === "join") {
-        const joined = Buffer.from(one.joined);
-        after = { ...after, bytes: joined, sum: sumOf2(joined) };
+        const joined2 = Buffer.from(one.joined);
+        after = { ...after, bytes: joined2, sum: sumOf2(joined2) };
       }
       if (one.was !== one.name && before) {
         files.push(entry2(kept, key, { path: one.was, before, after: null }, true), entry2(kept, key, { path: one.name, before: null, after }, true));
@@ -21452,7 +21580,8 @@ data: ${JSON.stringify(value)}
       asked2.readers -= 1;
       if (!asked2.readers) asked2.leave();
     });
-    const { parts: parts2, failed: failed3 } = await asked2.result;
+    const { parts: parts2, failed: failed3, sent } = await asked2.result;
+    if (sent) response.once("finish", sent);
     send({ jsonrpc: "2.0", id, result: { content: parts2.map((part2) => typeof part2 === "string" ? { type: "text", text: part2 } : part2), isError: failed3 === true } });
     return response.end();
   }
@@ -22969,9 +23098,12 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
     if (run2.begun) return;
     run2.begun = true;
     run2.turn.begun = true;
+    const { id } = run2.entry.session;
+    if (id && run2.turn.resumed && run2.recalled?.length) {
+      run2.turn.recalled = { session: turnId(run2.provider, id), ids: run2.recalled };
+    }
     if (run2.tells) run2.entry.told = run2.tells;
     this.saveNow(run2);
-    const { id } = run2.entry.session;
     if (id) this.remember(run2.chat, run2.provider, { ...this.belongs(run2), id, origin: run2.origin, memory: run2.entry.memory, seen: run2.seen, begun: run2.turn.position });
     if (run2.letters) this.letters?.read(...run2.letters.map(({ id: id2 }) => id2));
     this.naming?.begun(run2);
@@ -22991,7 +23123,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
           return false;
         }
         const held = known4?.begun === last.position;
-        if (!run2.planned?.fresh) cut5 = cutOff(last, { held, helpers: this.helpers.recall(run2, held) });
+        if (!run2.planned?.fresh) cut5 = cutOff(last, { held, helpers: this.helpers.recall(run2, known4) });
         return held;
       }
     });

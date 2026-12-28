@@ -58,7 +58,8 @@ export function shares(texts, room) {
   return given;
 }
 
-const unreported = ({ before, text }) => (before ? `${before}\n\n[After what the person wrote to it then:]\n\n${text}` : text);
+const joined = (texts) => texts.filter(Boolean).join("\n\n[After what the person wrote to it then:]\n\n");
+const unreported = ({ before, text }) => joined([before, text]);
 const refused = (reason) => ({ parts: [reason], failed: true });
 const partial = (turn) => !turn.withheld && turn.assistant_response?.trim() && !["cancelled", "declined"].includes(turn.agent_failure?.code || turn.error_code)
   ? `[Incomplete helper response]\n${turn.assistant_response}` : "";
@@ -152,7 +153,7 @@ export class Helpers {
         up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },
         together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." },
       }, ["tasks"])),
-      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on.", object({}), true),
+      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on. Only if a continuation lists a report missing from your record, recover the result of that helper once without running it again.", object({ recover: WHICH }, []), true),
       tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object({ helper: WHICH })),
       ...this.reviews.tools(tool, object, WHICH),
@@ -172,19 +173,26 @@ export class Helpers {
     this.runs.underWay(run);
     if (name === "delegate") return this.delegate(run, input, gone);
     if (name === "wait_for_helpers") {
+      if (input.recover !== undefined) {
+        const one = Number.isInteger(input.recover) && run.helpers[input.recover - 1];
+        if (!one?.recovery) return refused("There is no missing report for that helper.");
+        const { text } = one.recovery;
+        one.recovery = null;
+        return { parts: [`${one.number}. ${one.helper.title} (${one.label}): done\n\n${text}`] };
+      }
       const waiting = this.until(run, run.helpers, gone);
       this.heed(run);
       // Its place is free again for whoever stands in line, perhaps one of the helpers.
       this.runs.next();
       const over = await waiting;
-      return this.report(run, run.helpers.filter((one) => !one.told), over, gone);
+      return this.report(run, run.helpers, over, gone);
     }
     const one = run.helpers[input.helper - 1];
     if (!one) return refused(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run.helpers.length}.`);
     run.came = true;
     const text = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
     if (name === "message_helper" && !text) return refused("`message` is empty.");
-    if (name === "message_helper") return this.message(run, one, text);
+    if (name === "message_helper") return this.message(run, one, text, gone);
     if (name === "review_helper") return this.reviews.review(run, one, input, gone);
     if (!unfinished(one.helper)) return refused(`Helper ${one.number} is no longer at work.`);
     one.dropped = true;
@@ -193,9 +201,10 @@ export class Helpers {
   }
 
   /** From the agent. */
-  async message(run, one, text) {
+  async message(run, one, text, gone) {
     // The person may be letting it go on at this very moment.
     while (one.waking) await one.waking;
+    if (gone.aborted || run.over || run.stopping || run.paused) return refused("The call ended.");
     const { number, provider } = one;
     if (unfinished(one.helper)) {
       if (provider === "consens") return refused(`Helper ${number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
@@ -204,13 +213,15 @@ export class Helpers {
         return { parts: [`Helper ${number} has the message.`] };
       }
       if (unfinished(one.helper)) return refused(`Helper ${number} can no longer be told anything.`);
-      return this.message(run, one, text);
+      return this.message(run, one, text, gone);
     }
-    const had = one.told ? "" : unreported(one);
     const refusal = await this.wake(run, one, text);
     if (refusal) return refused(refusal);
-    // Nobody has heard yet what it said before.
-    return { parts: [`Helper ${number} goes on.${had ? ` Before, it had said:\n\n${this.cut(had, RESULT_CHARS)}` : ""}`] };
+    // The helper may already be working when the program abandons the call.
+    if (gone.aborted || run.over || run.stopping || run.paused) return refused("The call ended.");
+    const had = one.before;
+    const sent = this.reportReceipt(run, this.takeEarlier(one));
+    return { parts: [`Helper ${number} goes on.${had ? ` Before, it had said:\n\n${this.cut(had, RESULT_CHARS)}` : ""}`], sent };
   }
 
   /** What the agent tells a helper stands in the chat like what helpers tell each other (together.mjs). */
@@ -258,6 +269,9 @@ export class Helpers {
     }
     const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text;
+    // A queued continuation still needs the old report for its prompt.
+    // Until it starts, decline the new round so the page keeps the message.
+    if (one && !one.call && !run.begun) return false;
     if (!run || run.over || run.stopping || forwarded || !this.runs.store.findTurn(chatId, turnId(chatId, request))) return false;
     if (unfinished(one.helper)) {
       if (one.helper.request === request) return false;
@@ -268,11 +282,8 @@ export class Helpers {
       if (!accepted) one.forwarded.delete(key);
       return accepted;
     }
-    const had = one.told ? "" : unreported(one);
     if (await this.wake(run, one, text, id)) return false;
     one.mail.set(id, text);
-    // A person can reopen a finished helper repeatedly while another is still working.
-    one.before = this.cut(had, RESULT_CHARS);
     this.runs.tell(run, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text}]`);
     return true;
   }
@@ -415,23 +426,60 @@ export class Helpers {
   }
 
   /** What the model gets to hear of these helpers. Each final text goes to it once. `over` is null when nobody hears it any more (`leave`). */
-  async report(run, some, over, gone) {
+  async report(run, requested, over, gone) {
+    if (over === null) return refused(gone?.aborted ? "The call ended." : "The work was paused.");
     if (over === false) await new Promise((resolve) => { setTimeout(resolve, WORDS_FIRST); });
-    // The program may have left even when the last helper was already done.
-    if (gone?.aborted) return refused("The program stopped waiting for helpers.");
-    if (over === null) return refused("The work was paused.");
+    // A concurrent wait can have taken a result during WORDS_FIRST. An abandoned call takes none.
+    if (gone?.aborted || run.over || run.stopping || run.paused) return refused("The call ended.");
+    const some = requested.filter((one) => !one.told);
     if (!some.length) return { parts: ["No helper is at work, and every result has been returned."] };
-    const texts = some.map(unreported);
+    const texts = some.map((one) => unfinished(one.helper) ? "" : unreported(one));
     const rooms = shares(texts, RESULT_CHARS);
+    const reports = [];
     const parts = some.map((one, index) => {
       const { number, helper, label, reason } = one;
-      one.told = helper.told = !unfinished(helper);
+      one.told = !unfinished(helper);
       const { unheard, missedUser } = one;
-      if (one.told) Object.assign(one, { before: "", unheard: false, missedUser: false });
+      if (one.told) {
+        reports.push(...this.takeEarlier(one), { helper, call: one.call, hasText: Boolean(one.text) });
+        one.unheard = one.missedUser = false;
+      }
       return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard ? ". It finished before reading a message from you, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
-    for (const call of new Set(some.map((one) => one.call))) this.write(call);
-    return { parts: over ? parts : ["A message arrived, so this returned before all helpers were over.", ...parts] };
+    const sent = this.reportReceipt(run, reports);
+    return { parts: over ? parts : ["A message arrived, so this returned before all helpers were over.", ...parts], sent };
+  }
+
+  takeEarlier(one) {
+    const pending = one.pending || [];
+    one.before = "";
+    one.pending = [];
+    return pending;
+  }
+
+  // Each attempt keeps its own receipt, even when one tool result covers several rounds.
+  reportReceipt(run, reports) {
+    if (!reports.length) return;
+    for (const { helper, hasText } of reports) {
+      helper.told = true;
+      if (hasText) helper.report = "prepared";
+    }
+    const session = run.entry.session.id;
+    if (session) run.turn.report_session = turnId(run.provider, session);
+    const calls = new Set(reports.map((report) => report.call));
+    const save = () => {
+      for (const call of calls) this.write(call);
+      this.runs.saveNow(run);
+    };
+    // A restart before the periodic save must not return these results a second time.
+    save();
+    if (!reports.some(({ hasText }) => hasText)) return;
+    return () => {
+      if (run.over || run.stopping || !reports.length) return;
+      for (const { helper, hasText } of reports) if (hasText) helper.report = "sent";
+      reports.length = 0;
+      save();
+    };
   }
 
   cut(text, room) {
@@ -549,38 +597,111 @@ export class Helpers {
     const { store } = this.runs;
     const found = new Map();
     // One that went on before and was cut off again has its helpers in several turns.
+    run.receipts = [];
     for (const turn of store.turnsBefore(run.chat, run.turn.position)) {
       if (!resumable(turn)) break;
-      for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) if (!found.has(helper.id)) found.set(helper.id, helper);
+      if (turn.provider === run.provider && Array.isArray(turn.recalled?.ids)) {
+        run.receipts.push({ ...turn.recalled, position: turn.position });
+      }
+      const prefix = `${turn.id}-helper-`;
+      for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) {
+        if (!helper.id || typeof helper.request !== "string" || !helper.request.startsWith(prefix)) continue;
+        // A later round can belong to a different continuation and a different provider.
+        if (!found.has(helper.id)) found.set(helper.id, new Map());
+        const rounds = found.get(helper.id);
+        if (!rounds.has(helper.request)) rounds.set(helper.request, {
+          helper, provider: turn.provider, position: turn.position, session: turn.report_session,
+        });
+      }
       if (!turn.resumed) break;
     }
-    const known = ({ told, state }) => told && state === "done";
-    const all = [...found.values()].reverse().filter((saved) => saved.code !== "cancelled" && store.get(saved.id));
-    // The numbers end at MOST_WANTED. Whoever still owes something comes first.
-    const spare = all.filter(known).slice(0, Math.max(0, all.length - MOST_WANTED));
-    for (const saved of all.filter((one) => !spare.includes(one)).slice(0, MOST_WANTED)) {
-      const last = store.shown(() => store.turn(saved.id, store.get(saved.id).turn_count));
-      if (!last) continue;
+    const candidates = [];
+    const returned = ({ helper, provider }) => provider === run.provider && helper.state === "done" && helper.told;
+    const attempt = ({ id, request }) => {
+      const key = turnId(id, request);
+      const turn = store.shown(() => store.findTurn(id, key));
+      return turn?.id === key && turn.chat_id === id && turn.client_request_id === request ? turn : null;
+    };
+    for (const rounds of [...found.values()].reverse()) {
+      const [latest, ...earlier] = rounds.values();
+      const saved = latest.helper;
+      if (saved.code === "cancelled" && !earlier.length) continue;
+      if (store.known(saved.id)?.parent?.chat !== run.chat) continue;
+      const reports = [];
+      for (const round of earlier.reverse()) {
+        const result = attempt(round.helper);
+        if (!result || result.withheld) continue;
+        // A failed final write may still have left the answer on disk.
+        const text = result.status === "completed" ? result.assistant_response : partial(result);
+        if (text) reports.push({ ...round, id: result.id, text });
+      }
+      const last = attempt(saved);
+      // Stopping the latest attempt does not discard an earlier, completed report.
+      const stopped = saved.code === "cancelled" || last?.error_code === "cancelled";
+      if (stopped && !reports.length) continue;
+      candidates.push({ latest, reports, last, stopped });
+    }
+    // A stopped helper with nothing left to report must not displace a later one.
+    const spare = new Set(candidates.filter(({ latest, reports }) => returned(latest) && reports.every(returned))
+      .slice(0, Math.max(0, candidates.length - MOST_WANTED)));
+    for (const candidate of candidates) {
+      if (run.helpers.length === MOST_WANTED) break;
+      if (spare.has(candidate)) continue;
+      const { latest, reports, last, stopped } = candidate;
+      const saved = latest.helper;
+      if (stopped || !last?.agent_settings?.selection) {
+        const reason = stopped ? "This helper was stopped." : "The result of this attempt is unavailable.";
+        run.helpers.push({ helper: { ...saved, state: "failed" }, number: run.helpers.length + 1, label: saved.label, provider: saved.provider,
+          reports, text: "", reason, cut: true, missing: true, early: stopped, told: true, mail: new Map(), wanted: { task: "" } });
+        continue;
+      }
       const { model, label, selection, reasoning_effort: effortId } = last.agent_settings;
-      const one = {
-        call: null, helper: { ...saved }, number: run.helpers.length + 1, label, provider: last.provider, text: "", reason: "", told: true, cut: saved.state !== "done", early: known(saved), sent: 0, mail: new Map(),
+      const cut = saved.state !== "done";
+      const text = cut ? partial(last) : last.assistant_response;
+      if (text) reports.push({ ...latest, id: last.id, text });
+      run.helpers.push({
+        reports, cut, text, early: returned(latest), call: null, helper: { ...saved }, number: run.helpers.length + 1,
+        label, provider: last.provider, told: true, sent: 0, mail: new Map(),
+        reason: cut ? reasonOf(last.provider, FAILURES[saved.code] ? saved.code : "interrupted") : "",
         wanted: { modelId: selection.model_id, model, effort: effortId === "default" ? "" : effortId, effortId, task: last.question },
-      };
-      if (one.cut) {
-        one.reason = reasonOf(one.provider, FAILURES[saved.code] ? saved.code : "interrupted");
-        if (last.client_request_id === saved.request) one.text = partial(last);
-      } else one.text = last.assistant_response;
-      run.helpers.push(one);
+      });
     }
   }
 
-  /** Those helpers for the model that goes on (resume.mjs). `held`: its record already has the results it was given. */
-  recall({ helpers }, held) {
-    const texts = helpers.map(({ text, early }) => (held && early ? "" : text));
+  /** A different provider or a replacement session has not read the previous continuation. */
+  recall(run, known) {
+    const { helpers } = run;
+    const session = known?.id && turnId(run.provider, known.id);
+    const read = new Set();
+    for (const receipt of run.receipts || []) {
+      if (session && receipt.session === session && receipt.position <= known.begun) {
+        for (const id of receipt.ids) read.add(id);
+      }
+    }
+    run.recalled = [];
+    const texts = helpers.map((one) => {
+      const due = [], uncertain = [];
+      for (const report of one.reports) {
+        if (read.has(report.id)) continue;
+        const { helper } = report;
+        const returned = helper.state === "done" && helper.told && report.provider === run.provider
+          && report.position <= known?.begun && (!report.session || report.session === session);
+        if (!returned) {
+          run.recalled.push(report.id);
+          due.push(report.text);
+        } else if (helper.report) uncertain.push(report);
+      }
+      one.recovery = uncertain.length ? {
+        state: uncertain.some(({ helper }) => helper.report === "prepared") ? "prepared" : "sent",
+        text: this.cut(joined(uncertain.map(({ text }) => text)), RESULT_CHARS),
+      } : null;
+      return joined(due);
+    });
     const rooms = shares(texts, RESULT_CHARS);
-    return helpers.map(({ number, helper, label, provider, reason, cut }, index) => {
-      const state = cut ? `cut off: ${reason}${provider === "consens" ? "" : " `message_helper` lets it go on"}` : texts[index] ? "done" : "done, and its result was returned";
-      return `${number}. ${helper.title} (${label}): ${state}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`;
+    return helpers.map(({ number, helper, label, provider, reason, cut, missing, recovery }, index) => {
+      const state = cut ? `cut off: ${reason}${provider === "consens" || missing ? "" : " \`message_helper\` lets it go on"}` : texts[index] || recovery ? "done" : "done, and its result was returned";
+      const receipt = recovery ? ` (report ${recovery.state}, receipt unconfirmed. Only if missing, call wait_for_helpers with recover: ${number})` : "";
+      return `${number}. ${helper.title} (${label}): ${state}${receipt}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`;
     });
   }
 
@@ -594,6 +715,7 @@ export class Helpers {
   async goAgain(run, one, text, noteId) {
     const { store } = this.runs;
     const { helper, number, provider, label, wanted } = one;
+    if (one.missing) return one.reason;
     if (helper.code === "cancelled") return `Helper ${number} was stopped and stays so.`;
     if (provider === "consens") return `Helper ${number} worked at consens and cannot go on.`;
     await this.left(one);
@@ -608,8 +730,10 @@ export class Helpers {
     run.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
     const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
+    if (!one.told && one.text) (one.pending ||= []).push({ helper, call: one.call, hasText: true });
+    const before = one.told ? "" : this.cut(unreported(one), RESULT_CHARS);
     Object.assign(one, {
-      cut: false, told: false, early: false, dropped: false, short: false, sent: 0, text: "", reason: "", before: "", helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
+      cut: false, told: false, early: false, dropped: false, short: false, sent: 0, text: "", reason: "", before, helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
       call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text },
     });
     // Before the helper stands there as at work again. What the person wrote is a message of theirs already.

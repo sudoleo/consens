@@ -502,3 +502,28 @@ test("a crash between saving the parent's Stop and signalling the child leaves b
   assert.equal((await server.ask("POST", "/agent", question(chat, "Continue", { resume: true, turn: main.id }))).status, 409);
   assert.equal(next.drivers.chatgpt.log.length + next.drivers.claude.log.length, 0);
 });
+
+for (const [model_id, nextModel] of [["plan:claude:opus", "plan:claude:opus"], [GPT, GPT], [GPT, "plan:claude:opus"]]) {
+  test(`an unreported result survives a power cut during its follow-up (${model_id} to ${nextModel})`, async (t) => {
+    const first = await computer(t);
+    const { server, app } = first;
+    const chat = await newChat(server);
+    const answer = server.request("POST", "/agent", question(chat, hand("recall", "hush")));
+    const [helper] = await until(() => live(answer)?.helpers[0].state === "done" && live(answer).helpers);
+    const note = await server.ask("POST", `/agent/chats/${helper.id}/requests/${helper.request}/notes`, { text: "hush more", note_id: "0123456789ab" });
+    assert.equal(note.status, 200);
+    await until(() => app.runs.running.get(helper.id)?.begun);
+    const next = await computer(t, await powerCut(server, first));
+    const driver = model_id === GPT ? next.drivers.chatgpt : next.drivers.claude;
+    const turn = (await turnsOf(server, chat)).at(-1);
+    const resumed = server.request("POST", "/agent", question(chat, "hush", { resume: true, turn: turn.id, model_id }));
+    await until(() => next.app.runs.running.get(chat)?.begun);
+    assert.equal(driver.log[0].text.match(/Told: nothing/g)?.length, 1);
+    const again = await computer(t, await powerCut(server, next));
+    await resumed.finish();
+    await goOn(server, chat, 'use [["wait_for_helpers",{}]]', { model_id: nextModel });
+    const [asked] = (nextModel === GPT ? again.drivers.chatgpt : again.drivers.claude).log;
+    assert.equal(asked.text.match(/Told: nothing/g)?.length || 0, model_id === nextModel ? 0 : 1);
+    assert.equal(again.app.store.get(helper.id).turn_count, 2);
+  });
+}

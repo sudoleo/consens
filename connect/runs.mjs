@@ -1524,9 +1524,13 @@ export class Runs {
     if (run.begun) return;
     run.begun = true;
     run.turn.begun = true;
+    // Preparing the prompt alone does not mean the provider received the reports.
+    const { id } = run.entry.session;
+    if (id && run.turn.resumed && run.recalled?.length) {
+      run.turn.recalled = { session: turnId(run.provider, id), ids: run.recalled };
+    }
     if (run.tells) run.entry.told = run.tells;
     this.saveNow(run);
-    const { id } = run.entry.session;
     if (id) this.remember(run.chat, run.provider, { ...this.belongs(run), id, origin: run.origin, memory: run.entry.memory, seen: run.seen, begun: run.turn.position });
     if (run.letters) this.letters?.read(...run.letters.map(({ id }) => id));
     this.naming?.begun(run);
@@ -1550,7 +1554,9 @@ export class Runs {
         }
         // Whatever was missing before stood in front of its question.
         const held = known?.begun === last.position;
-        if (!run.planned?.fresh) cut = cutOff(last, { held, helpers: this.helpers.recall(run, held) });
+        // The record may have received the reports in a later continuation
+        // whose first words never reached disk. The warning still belongs to last.
+        if (!run.planned?.fresh) cut = cutOff(last, { held, helpers: this.helpers.recall(run, known) });
         return held;
       },
     });

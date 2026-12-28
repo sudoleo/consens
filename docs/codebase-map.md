@@ -15297,7 +15297,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   auf `127.0.0.1` mit einem Token je Sitzung. `Helpers.wake` lässt einen fertigen in seinem Chat
   weiterarbeiten, für den Agenten (`message`) wie für den Nutzer (`heard`, gerufen von `Runs.note`);
   noch ausstehende Berichte bleiben in der Reihenfolge der Runden bis zur Übergabe
-  erhalten (gemeinsame Textgrenze). `forwarded` merkt sich für die Dauer des
+  erhalten (gemeinsame Textgrenze). `Helpers.report` prüft nach der Wartezeit
+  nochmals, welche Ergebnisse noch ausstehen. `Helpers.reportReceipt` speichert
+  am jeweiligen Versuch `report: "prepared"`. Erst das lokale `finish` der
+  HTTP-Antwort in `tools.mjs` setzt `"sent"`. Beides lässt offen, ob das
+  Modell den Text gelesen hat. In einer fortgesetzten Sitzung kann
+  `wait_for_helpers({recover: Nummer})` den bezeichneten fehlenden Bericht
+  einmal nachreichen, ohne den Helfer erneut zu starten.
+  `forwarded` merkt sich für die Dauer des
   Hauptlaufs, in welche Runde eine Notiz umgeleitet wurde. „Jetzt senden“,
   Wiederholen und Zurücknehmen beziehen sich auf diese Runde. Nach Ende des
   Hauptlaufs oder einem Neustart sucht `Helpers.receipt` ab der adressierten
@@ -15359,7 +15366,28 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigene Arbeit oder eine fehlende oder beschädigte Nachricht beendet die Suche.
   Für das Fortsetzen liest
   `turnsBefore` den letzten Plan und die zusammenhängenden abgebrochenen Antworten
-  für die Helfer rückwärts. Tests in `tests/connect/{history,later,several,resume,planned_races}.test.mjs`.
+  für die Helfer rückwärts. `Helpers.adopt` ordnet den Helfer seinem Hauptchat
+  und jeden Bericht über `turnId` genau dem gespeicherten Versuch zu. Dabei
+  behält jeder Versuch seine eigene Position, seinen Anbieter und seine Sitzung,
+  auch wenn eine spätere Fortsetzung denselben Helfer erneut beauftragt oder
+  stoppt. Auch für frühere Versuche bleibt der Text nach fehlgeschlagener
+  Abschlussspeicherung als unvollständig markiert. Gestoppte Helfer ohne
+  Bericht belegen keinen der 16 Plätze. `Helpers.recall` prüft den Empfang für
+  jede Runde einzeln. Offene Ergebnisse gehen in zeitlicher Reihenfolge in
+  den Text der Fortsetzung ein.
+  Unbestätigte Übergaben derselben Sitzung bleiben unter der Helfernummer
+  gemeinsam abrufbar, auch nach einer weiteren Nachricht an den Helfer.
+  Erst beim ersten Arbeitszeichen speichert `Runs.underWay` die IDs der im
+  Text mitgegebenen Ergebnisse intern als `turn.recalled`.
+  Der Empfang in der Fortsetzung zählt nur für denselben Anbieter, dieselbe
+  Sitzung und bis zur tatsächlich begonnenen Antwort. Für die ursprüngliche
+  Werkzeugantwort hält `turn.report_session` die Sitzung fest. Beide Angaben
+  bleiben lokal. Bei einem beschädigten Eintrag kann die Rückwärtssuche
+  nicht feststellen, ob darin eine unabhängige Nachricht stand.
+  Die Anbietersitzung kann diese Berichte schon kennen, wenn der Text dieser
+  Fortsetzung beim Abbruch noch nicht gespeichert war. Ohne diese Sitzung
+  erhält das Modell die Ergebnisse wieder aus dem lokalen Verlauf.
+  Tests in `tests/connect/{history,later,several,resume,recovery,teamwork,planned_races}.test.mjs`.
 - `carried.mjs` (`Carried`, `readCarried`): ein Gespräch von anderswo geht hier weiter. Seine Turns
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),
