@@ -259,7 +259,7 @@ export class Runs {
       } catch {
         continue;
       }
-      if (turn?.named) this.consens.over(turn.client_request_id);
+      if (turn?.named) this.consens.over(turn.client_request_id, turn.stopped);
       if (turn?.status === "pending") {
         this.kept.after(chat.id, turn);
         this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
@@ -1642,6 +1642,8 @@ export class Runs {
     this.looks?.leave(run);
     this.simulator?.end(run);
     if (run.changing) this.changes.drop(run.changing);
+    // Keep the withdrawal before close removes the pending turn's only record of it.
+    if (run.turn.named) this.consens.over(run.request, run.turn.stopped);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
       const dated = result.code === "limit_reached" && !run.apart && this.current(run);
@@ -1666,7 +1668,6 @@ export class Runs {
     if (run.parent) this.helpers.ended(run);
     // However it ended, nobody waits for them any more.
     if (run.helpers.length) this.helpers.stop(run, resumable(run.turn) ? "interrupted" : "cancelled");
-    if (run.named.length || run.images || run.memory || run.cloud) this.consens.over(run.request);
     run.entry?.door?.forget();
     if (run.planned) this.plans?.ended(run);
     if (run.fixing) this.fixer?.ended(run);

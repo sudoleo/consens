@@ -7,7 +7,11 @@
  */
 import { CLOUD } from "./cloud.mjs";
 import { FAILURES } from "./frames.mjs";
+import { readJson } from "./paths.mjs";
 
+const ENDS = "helper-ends.json";
+// Match connect_paths.REQUEST: one malformed replay closes the line.
+const REQUEST = /^[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}$/;
 const MODEL = /^consens:([^\s]{1,140})$/;
 const MOST = 4;
 const LABEL_CHARS = 80;
@@ -58,8 +62,11 @@ export class ConsensHelpers {
     this.cloud = null;
     /** Those at work, by the id of their chat. */
     this.working = new Map();
-    /** Answers that are over, by their request, with the time they ended. */
-    this.ended = new Map();
+    // A restart while offline must not lose the withdrawal of a message's permissions.
+    this.file = runs.store.path(ENDS);
+    const saved = readJson(this.file, null, { damaged: null });
+    const pending = saved?.device === runs.access.device ? saved?.pending : null;
+    this.ended = new Map(Object.entries(pending || {}).filter(([id, end]) => REQUEST.test(id) && Number.isFinite(end?.at)));
   }
 
   /** Does the work of the helper's run: it only waits for the server. */
@@ -99,9 +106,21 @@ export class ConsensHelpers {
 
   /** `again`: the server may have it already. It never begins the same helper twice. */
   ask(run) {
+    const main = run.parent.run;
+    if (run.over || run.stopping || main.over || main.stopping) return;
+    // Even a replay may reach the server for the first time. Several reconnects need just one replay.
+    if (main.paused) {
+      if (run.deferred) return;
+      run.deferred = true;
+      main.paused.until.then((said) => {
+        run.deferred = false;
+        if (said) this.ask(run);
+      });
+      return;
+    }
     const { question: task } = run.turn;
     if (JSON.stringify(task).length > TASK_BYTES) run.settle({ code: "too_large" });
-    else if (this.send({ t: "helper_start", id: run.chat, run: run.parent.run.request, model: run.model, task, ...(run.timezone ? { timezone: run.timezone } : {}), ...(run.asked ? { again: true } : {}) })) run.asked = true;
+    else if (this.send({ t: "helper_start", id: run.chat, run: main.request, model: run.model, task, ...(run.timezone ? { timezone: run.timezone } : {}), ...(run.asked ? { again: true } : {}) })) run.asked = true;
   }
 
   /** With every greeting: whoever is at work picks up what was said while the line was cut. */
@@ -113,11 +132,15 @@ export class ConsensHelpers {
     }
     this.send({ t: "helpers", ids: [...this.working.keys()] });
     for (const run of this.working.values()) this.ask(run);
-    this.forget();
-    for (const run of this.ended.keys()) this.send({ t: "helper_over", run });
+    if (this.forget()) this.save();
+    for (const run of this.ended.keys()) this.send({ t: "helper_over", run, confirm: true });
   }
 
   heard({ t, id, ...said }) {
+    if (t === "helper_closed") {
+      if (this.ended.delete(said.run)) this.save();
+      return;
+    }
     const run = this.working.get(id);
     if (run?.model === CLOUD && words(said.on)) this.runs.helpers.runsOn(run, words(said.on));
     if (t === "helper_end") {
@@ -139,14 +162,28 @@ export class ConsensHelpers {
   }
 
   /** The answer is over, and with it what the person allowed by naming the models. */
-  over(request) {
+  over(request, stopped = false) {
+    if (!REQUEST.test(request)) return;
     this.forget();
-    // Told again with every greeting: nobody says whether it arrived on a line that broke.
-    this.ended.set(request, Date.now());
-    if (this.able) this.send({ t: "helper_over", run: request });
+    this.ended.set(request, { at: Date.now(), stopped });
+    this.save();
+    if (this.able) this.send({ t: "helper_over", run: request, confirm: true });
+  }
+
+  save() {
+    const { store } = this.runs;
+    store.later(this.file, { device: this.runs.access.device, pending: Object.fromEntries(this.ended) });
+    const error = store.flush(ENDS);
+    if (error) this.runs.log("save_failed", { error: error.code || error.name });
+  }
+
+  get stopping() {
+    return [...this.ended.values()].some(({ at, stopped }) => stopped && Date.now() - at <= ALLOWED);
   }
 
   forget() {
-    for (const [request, at] of this.ended) if (Date.now() - at > ALLOWED) this.ended.delete(request);
+    const before = this.ended.size;
+    for (const [request, { at }] of this.ended) if (Date.now() - at > ALLOWED) this.ended.delete(request);
+    return before !== this.ended.size;
   }
 }

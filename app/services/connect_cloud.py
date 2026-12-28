@@ -154,6 +154,17 @@ class ConnectCloud(ConnectHelpers):
     def permit(self, uid, device_id, run) -> bool:
         return self.allow(uid, device_id, run, {CLOUD_MODEL: MODEL}, reserve=None, api_key="", repository=None)
 
+    def running(self, uid, device_id, run) -> bool:
+        # The observer can finish before the agent: closed() has a deadline and a limit on waiters.
+        with self._lock:
+            orders = [one for one in self._helpers.values() if (one.uid, one.device_id, one.run) == (uid, device_id, run)]
+        for order in orders:
+            if not order.over or self._runs.running(uid, order.id, order.id):
+                return True
+            if order.cancellation.cancelled:
+                self._clear(order)
+        return False
+
     def drop(self, uid, device_id="") -> None:
         with self._lock:
             gone = [one for key, one in self._helpers.items() if key[0] == uid and device_id in ("", key[1])]
@@ -185,9 +196,11 @@ class ConnectCloud(ConnectHelpers):
         self._clear(order)
 
     def _clear(self, order):
-        """Deletes its chat, once. Never while it is at work: ``_run`` comes here after that."""
+        """A slow stop leaves cleanup to the next confirmation or the temporary chat deadline."""
         with order.lock:
             if not order.over or not order.made:
+                return
+            if order.cancellation.cancelled and self._runs.running(order.uid, order.id, order.id):
                 return
             order.made = False
 
@@ -229,6 +242,7 @@ class ConnectCloud(ConnectHelpers):
             _store().create_chat(order.uid, execution_mode="agent", temporary=True, chat_id=order.id)
             order.made = True
             model = _model(order.uid)
+            order.cancellation.raise_if_cancelled()
             refused = self._refusal(_ask(order.uid, order.id, task, _known_timezone(timezone), model))
             if not refused:
                 with order.lock:

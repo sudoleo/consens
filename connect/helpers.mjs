@@ -325,6 +325,9 @@ export class Helpers {
 
   /** Begins these helpers and waits for them, also for another tool that has one (cloud.mjs). */
   async handOver(run, wanted, gone) {
+    // A cloud order can arrive after the waiting calls were released.
+    if (gone.aborted || run.stopping || run.over) return refused("The call ended.");
+    if (run.paused) return refused("The work was paused.");
     run.came = true;
     run.calls += 1;
     const call = { run, id: `delegate-${run.calls}`, helpers: [], gone };

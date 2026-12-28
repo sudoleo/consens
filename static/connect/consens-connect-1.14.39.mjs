@@ -5996,6 +5996,7 @@ var MESSAGES = {
   "status.confirmed": ["Letzte erfolgreiche Prüfung am {at} ergab Version {version}.", "Last successful check at {at} found version {version}."],
   "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
   "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
+  "status.stopping": ["Die Bestätigung für einen Stopp bei consens.io steht noch aus.", "A stop request is still awaiting confirmation from consens.io."],
   "status.revoked": [
     "Dieser Computer wurde auf consens.io getrennt und muss neu verbunden werden. Den Code dafür bekommst du dort in den Einstellungen.",
     "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there."
@@ -9926,7 +9927,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.38";
+var VERSION2 = "1.14.39";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -17644,6 +17645,8 @@ var Cloud = class {
 };
 
 // connect/consens_helpers.mjs
+var ENDS4 = "helper-ends.json";
+var REQUEST2 = /^[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}$/;
 var MODEL2 = /^consens:([^\s]{1,140})$/;
 var MOST4 = 4;
 var LABEL_CHARS = 80;
@@ -17682,7 +17685,10 @@ var ConsensHelpers = class {
     this.able = false;
     this.cloud = null;
     this.working = /* @__PURE__ */ new Map();
-    this.ended = /* @__PURE__ */ new Map();
+    this.file = runs4.store.path(ENDS4);
+    const saved = readJson(this.file, null, { damaged: null });
+    const pending2 = saved?.device === runs4.access.device ? saved?.pending : null;
+    this.ended = new Map(Object.entries(pending2 || {}).filter(([id, end]) => REQUEST2.test(id) && Number.isFinite(end?.at)));
   }
   /** Does the work of the helper's run: it only waits for the server. */
   async drive(run2) {
@@ -17720,9 +17726,20 @@ var ConsensHelpers = class {
   }
   /** `again`: the server may have it already. It never begins the same helper twice. */
   ask(run2) {
+    const main2 = run2.parent.run;
+    if (run2.over || run2.stopping || main2.over || main2.stopping) return;
+    if (main2.paused) {
+      if (run2.deferred) return;
+      run2.deferred = true;
+      main2.paused.until.then((said5) => {
+        run2.deferred = false;
+        if (said5) this.ask(run2);
+      });
+      return;
+    }
     const { question: task } = run2.turn;
     if (JSON.stringify(task).length > TASK_BYTES) run2.settle({ code: "too_large" });
-    else if (this.send({ t: "helper_start", id: run2.chat, run: run2.parent.run.request, model: run2.model, task, ...run2.timezone ? { timezone: run2.timezone } : {}, ...run2.asked ? { again: true } : {} })) run2.asked = true;
+    else if (this.send({ t: "helper_start", id: run2.chat, run: main2.request, model: run2.model, task, ...run2.timezone ? { timezone: run2.timezone } : {}, ...run2.asked ? { again: true } : {} })) run2.asked = true;
   }
   /** With every greeting: whoever is at work picks up what was said while the line was cut. */
   linked(able) {
@@ -17733,10 +17750,14 @@ var ConsensHelpers = class {
     }
     this.send({ t: "helpers", ids: [...this.working.keys()] });
     for (const run2 of this.working.values()) this.ask(run2);
-    this.forget();
-    for (const run2 of this.ended.keys()) this.send({ t: "helper_over", run: run2 });
+    if (this.forget()) this.save();
+    for (const run2 of this.ended.keys()) this.send({ t: "helper_over", run: run2, confirm: true });
   }
   heard({ t, id, ...said5 }) {
+    if (t === "helper_closed") {
+      if (this.ended.delete(said5.run)) this.save();
+      return;
+    }
     const run2 = this.working.get(id);
     if (run2?.model === CLOUD3 && words4(said5.on)) this.runs.helpers.runsOn(run2, words4(said5.on));
     if (t === "helper_end") {
@@ -17758,13 +17779,26 @@ var ConsensHelpers = class {
     this.runs.waitsElsewhere(run2);
   }
   /** The answer is over, and with it what the person allowed by naming the models. */
-  over(request) {
+  over(request, stopped = false) {
+    if (!REQUEST2.test(request)) return;
     this.forget();
-    this.ended.set(request, Date.now());
-    if (this.able) this.send({ t: "helper_over", run: request });
+    this.ended.set(request, { at: Date.now(), stopped });
+    this.save();
+    if (this.able) this.send({ t: "helper_over", run: request, confirm: true });
+  }
+  save() {
+    const { store } = this.runs;
+    store.later(this.file, { device: this.runs.access.device, pending: Object.fromEntries(this.ended) });
+    const error = store.flush(ENDS4);
+    if (error) this.runs.log("save_failed", { error: error.code || error.name });
+  }
+  get stopping() {
+    return [...this.ended.values()].some(({ at: at2, stopped }) => stopped && Date.now() - at2 <= ALLOWED);
   }
   forget() {
-    for (const [request, at2] of this.ended) if (Date.now() - at2 > ALLOWED) this.ended.delete(request);
+    const before = this.ended.size;
+    for (const [request, { at: at2 }] of this.ended) if (Date.now() - at2 > ALLOWED) this.ended.delete(request);
+    return before !== this.ended.size;
   }
 };
 
@@ -18430,6 +18464,8 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
   }
   /** Begins these helpers and waits for them, also for another tool that has one (cloud.mjs). */
   async handOver(run2, wanted3, gone2) {
+    if (gone2.aborted || run2.stopping || run2.over) return refused7("The call ended.");
+    if (run2.paused) return refused7("The work was paused.");
     run2.came = true;
     run2.calls += 1;
     const call = { run: run2, id: `delegate-${run2.calls}`, helpers: [], gone: gone2 };
@@ -21726,7 +21762,7 @@ var Runs = class {
       } catch {
         continue;
       }
-      if (turn?.named) this.consens.over(turn.client_request_id);
+      if (turn?.named) this.consens.over(turn.client_request_id, turn.stopped);
       if (turn?.status === "pending") {
         this.kept.after(chat.id, turn);
         this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
@@ -23051,6 +23087,7 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     this.looks?.leave(run2);
     this.simulator?.end(run2);
     if (run2.changing) this.changes.drop(run2.changing);
+    if (run2.turn.named) this.consens.over(run2.request, run2.turn.stopped);
     try {
       const dated = result.code === "limit_reached" && !run2.apart && this.current(run2);
       const reset = Math.max(result.resets_at || 0, run2.refused?.resets_at || 0);
@@ -23072,7 +23109,6 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     this.live.finish(run2.chat, run2.request);
     if (run2.parent) this.helpers.ended(run2);
     if (run2.helpers.length) this.helpers.stop(run2, resumable(run2.turn) ? "interrupted" : "cancelled");
-    if (run2.named.length || run2.images || run2.memory || run2.cloud) this.consens.over(run2.request);
     run2.entry?.door?.forget();
     if (run2.planned) this.plans?.ended(run2);
     if (run2.fixing) this.fixer?.ended(run2);
@@ -25289,7 +25325,7 @@ var KEY = /^[0-9a-f]{32}$/;
 var TOOL = /^[0-9a-f]{12}$/;
 var RUN = /^[0-9a-f]{16}$/;
 var ACTIONS = ["continue", "always", "deny", "choose", "steer"];
-var REQUEST2 = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+var REQUEST3 = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 var NOTE = /^[0-9a-f]{12,32}$/;
 var QUESTION_CHARS = 2e5;
 var NOTE_CHARS6 = 4e3;
@@ -25706,7 +25742,7 @@ var Api = class {
     if (chat.parent) return belongs();
     const request = body.client_request_id;
     const question = typeof body.question === "string" ? body.question.trim() : "";
-    if (!REQUEST2.test(request || "") || !question || question.length > QUESTION_CHARS) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request || "") || !question || question.length > QUESTION_CHARS) return refuse3(422, "invalid_request");
     const earlier = this.store.findTurn(id, turnId(id, request));
     if (earlier) return this.repeat(chat, earlier, question, body);
     if (body.recover_only === true) {
@@ -26116,7 +26152,7 @@ var Api = class {
     const { json: body } = asked2;
     const { request_id: request, review: given2, code: code2, automatic } = body;
     const ends = given2 !== void 0 || code2 !== void 0;
-    if (!REQUEST2.test(request || "") || given2 !== void 0 && (!given2 || typeof given2 !== "object") || ![void 0, "interrupted", "not_started"].includes(code2)) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request || "") || given2 !== void 0 && (!given2 || typeof given2 !== "object") || ![void 0, "interrupted", "not_started"].includes(code2)) return refuse3(422, "invalid_request");
     const found = this.store.findTurn(id, turnId2);
     if (!found) return refuse3(404, "answer_unavailable", "Answer not found");
     const turn = this.reviews.shown(found);
@@ -26143,7 +26179,7 @@ var Api = class {
     const request = body.client_request_id;
     const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
     const effortId = body.reasoning_effort || "default";
-    if (!REQUEST2.test(request || "")) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request || "")) return refuse3(422, "invalid_request");
     if (!provider2 || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return refuse3(422, "model_unavailable");
     if (this.providers.refusal(provider2, model) === "signed_out") await this.providers.seen(provider2);
     const found = this.store.get(id) && this.store.findTurn(id, turnId2);
@@ -26173,7 +26209,7 @@ var Api = class {
   async shorten(asked2, id) {
     const { json: body } = asked2;
     const request = body.client_request_id;
-    if (!REQUEST2.test(request || "")) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request || "")) return refuse3(422, "invalid_request");
     const running = this.shortening.at(id);
     if (running) return { status: 200, type: "text/event-stream", stream: this.live.get(id, running).follow() };
     const found = this.shortening.found(id);
@@ -26189,11 +26225,11 @@ var Api = class {
   follow({ query }, id) {
     const request = query.get("request_id") || "";
     const after = Number(query.get("after") || 0);
-    if (!REQUEST2.test(request) || !Number.isInteger(after) || after < 0) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request) || !Number.isInteger(after) || after < 0) return refuse3(422, "invalid_request");
     return json(200, this.live.read(id, request, after));
   }
   stop(_request, id, request) {
-    if (!REQUEST2.test(request)) return refuse3(404, "not_running", "Request not found");
+    if (!REQUEST3.test(request)) return refuse3(404, "not_running", "Request not found");
     if (this.runs.stop(id, request)) return json(200, { status: "stopping" });
     if (!this.later.halted(id, request) && !this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.store.stopEarly(id, request);
     return json(200, { status: "not_running" });
@@ -26236,7 +26272,7 @@ var Api = class {
     const text5 = typeof body.text === "string" ? body.text.trim() : "";
     const note = body.note_id === void 0 ? randomBytes24(6).toString("hex") : body.note_id;
     if (!text5) return refuse3(422, "invalid_request", "Write a message first.");
-    if (!REQUEST2.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse3(422, "invalid_request");
     if (text5.length > NOTE_CHARS6) return refuse3(413, "too_large");
     const gone2 = () => refuse3(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.takenBack.has(this.noteKey(id, request, note))) return gone2();
@@ -26263,7 +26299,7 @@ var Api = class {
    * only after this counts as taken back.
    */
   async withdraw(_request, id, request, note) {
-    if (!REQUEST2.test(request) || !NOTE.test(note)) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request) || !NOTE.test(note)) return refuse3(422, "invalid_request");
     if (!await this.runs.withdraw(id, request, note)) return refuse3(409, "note_read", "The model already has this message.");
     const key = this.noteKey(id, request, note);
     this.takenBack.set(key, true);
@@ -26347,7 +26383,7 @@ var Api = class {
   }
   decide(asked2, id, request) {
     const { json: body } = asked2;
-    if (!REQUEST2.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse3(422, "invalid_request");
     const hold = this.runs.running.get(id)?.holds?.hold;
     if (hold?.id === body.id && body.action !== "deny" && body.shown !== void 0 && body.shown !== sumOf(JSON.stringify(hold))) return refuse3(409, "hold_changed", "This is not the question that was shown.");
     if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked2, { always: hold.proof || keyed(this.runs.owner(id)) }).signed) this.runs.unsigned(id);
@@ -26428,7 +26464,7 @@ var Api = class {
     const signedIn2 = this.providers.now();
     const { repository: repository2 = "", client_request_id: request, reasoning_effort: effort = "default" } = body;
     const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
-    if (!REQUEST2.test(request || "") || typeof repository2 !== "string") return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request || "") || typeof repository2 !== "string") return refuse3(422, "invalid_request");
     if (!provider2 || !validModel(model) || !(effort === "default" || validEffort(effort))) return refuse3(422, "model_unavailable");
     this.access.admit(asked2, { always: true });
     if (!this.checks.depths.includes("work")) return refuse3(409, "not_possible", "This cannot be checked right now.");
@@ -26576,7 +26612,7 @@ var Api = class {
   }
   async runPlanned(asked2) {
     const { task, json: { request } } = asked2;
-    if (typeof request !== "string" || !REQUEST2.test(request)) return refuse3(422, "invalid_request");
+    if (typeof request !== "string" || !REQUEST3.test(request)) return refuse3(422, "invalid_request");
     const key = this.access.admit(asked2, { always: true });
     return json(202, { task: this.planned.shown(await this.planned.runNow(task, request, key)) });
   }
@@ -27742,6 +27778,7 @@ var FORMS = {
   cancel: (m) => isCount(m.id),
   bye: (m) => isText2(m.reason),
   helper_step: (m) => isText2(m.id) && (m.text === void 0 || isText2(m.text)) && (m.thoughts === void 0 || Array.isArray(m.thoughts) && m.thoughts.every((one) => isObject2(one) && isText2(one.id) && isText2(one.text))),
+  helper_closed: (m) => isText2(m.run),
   helper_end: (m) => isText2(m.id) && (isText2(m.text) || isText2(m.code)) && (m.sources === void 0 || Array.isArray(m.sources) && m.sources.every((one) => isObject2(one) && isText2(one.url) && isText2(one.title)))
 };
 var wellFormed = (message3) => isText2(message3.t) && (!Object.hasOwn(FORMS, message3.t) || FORMS[message3.t](message3));
@@ -28006,7 +28043,7 @@ var Link = class {
       if (message3.provider === "chatgpt") this.on[t]?.();
     } else if (t === "refresh") this.on.refresh?.();
     else if (t === "memory") this.on.memory?.();
-    else if (t === "helper_step" || t === "helper_end") this.on.helper?.(message3);
+    else if (t === "helper_step" || t === "helper_end" || t === "helper_closed") this.on.helper?.(message3);
   }
   request(message3) {
     const { id, method, path: path71 } = message3;
@@ -33657,7 +33694,7 @@ var LOG_CHARS5 = 6e3;
 var FIRST_LOOK = 6e4;
 var refused13 = (reason) => ({ parts: [reason], failed: true });
 var object5 = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
-var ENDS4 = {
+var ENDS5 = {
   stopped: "the person stopped it",
   ended: "you stopped it",
   access: "the chat no longer has the access it needs",
@@ -33777,7 +33814,7 @@ var ProjectTools = class {
   }
   say({ id, title, state, origin, code: code2, exit }) {
     const log2 = this.running.log(id, { tail: LOG_LINES2 }).slice(-LOG_CHARS5).toWellFormed();
-    const how = state === "up" ? `is up at ${origin}. The person can open it in this chat.` : state === "starting" ? "is starting; no port of it answers yet." : `has ended: ${ENDS4[code2] || ENDS4.failed}${Number.isInteger(exit) ? ` (exit code ${exit})` : ""}.`;
+    const how = state === "up" ? `is up at ${origin}. The person can open it in this chat.` : state === "starting" ? "is starting; no port of it answers yet." : `has ended: ${ENDS5[code2] || ENDS5.failed}${Number.isInteger(exit) ? ` (exit code ${exit})` : ""}.`;
     return `Project "${title}" (id ${id}) ${how}${log2 ? `
 
 Last output:
@@ -36635,7 +36672,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
     finish = resolve;
   });
   const door = await listen(paths, {
-    status: () => ({ pid: process.pid, version: VERSION2, update: { ...updater.check, pending: pending2 }, online: Boolean(app?.link.up), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
+    status: () => ({ pid: process.pid, version: VERSION2, update: { ...updater.check, pending: pending2 }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
     login: () => {
       app.providers.login();
       return { started: true };
@@ -36780,7 +36817,7 @@ var Desktop = class {
       setTimeout(resolve, 100);
     });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", pid: process.pid, version: VERSION2, online: Boolean(this.app?.link.up), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
+      status: () => ({ host: "desktop", pid: process.pid, version: VERSION2, online: Boolean(this.app?.link.up), stopping: Boolean(this.app?.runs.consens.stopping), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => {
         this.app?.providers.login();
         return { started: Boolean(this.app) };
@@ -37921,6 +37958,7 @@ var Cli = class {
     if (live.update?.pending) this.say("status.pending");
     if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
     if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
+    if (live.stopping) this.say("status.stopping");
     for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe3(id, state));
     return 0;
   }

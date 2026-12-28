@@ -388,7 +388,7 @@ Rechner → Server
   noch kommen
 - `pong {n}`
 - `helper_start {id, run, model, task, timezone?, again?}`, `helper_stop {id}`,
-  `helper_got {id}`, `helper_over {run}`, `helpers {ids}`:
+  `helper_got {id}`, `helper_over {run, confirm?}`, `helpers {ids}`:
   [Modelle von consens als Helfer](#modelle-von-consens-als-helfer) und
   [der Cloud-Rechner](#der-cloud-rechner-als-helfer)
 - `news {chat, kind, task?}`: Eine Antwort ist zu Ende oder wartet, für die
@@ -402,6 +402,7 @@ Server → Rechner
   Immer die erste Nachricht: Kommt etwas davor, beendet das Programm die Leitung (`protocol`)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
+- `helper_closed {run}` bestätigt auf Wunsch den Abschluss der Helfer dieser Anfrage.
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?, steps?, waiting?}`, `helper_end {id, text, cut,
   sources: [{url, title}], files?}` oder `helper_end {id, code}`
 - `req {id, method, path, query, type, length, gzip?}`, dann `chunk`/`end` für den Körper
@@ -980,9 +981,17 @@ sonst `provider_busy`): Die Plätze teilen sich alle Konten.
 Ohne sie führt er nichts aus, was der Rechner verlangt. So gibt weder ein Modell noch ein fremdes
 Programm mit dem Token des Rechners von selbst Kontingent aus. Sie endet mit der Antwort
 (`helper_over`), wenn der Rechner die Nachricht ablehnt oder eine gespeicherte Antwort darauf
-schickt und wenn er getrennt oder consens abgeschaltet wird. `helper_over` kommt eine Stunde lang
-nach jedem `welcome` noch einmal: Endete die Antwort bei gerissener Leitung oder mit dem Programm
-(`turn.named`), erfährt es der Server so. Ist die Antwort vorbei, öffnet dieselbe Nachricht sie nicht noch einmal, auch
+schickt und wenn er getrennt oder consens abgeschaltet wird. Endet die Antwort bei gerissener
+Leitung oder mit dem Programm (`turn.named`), bleibt die Abschlussmeldung auch nach einem weiteren
+Neustart erhalten. Der Rechner speichert dazu in `chats/helper-ends.json` die Gerätekennung,
+Anfragekennungen, Endzeiten und Stoppmerkmale. Nach jedem `welcome` wiederholt er `helper_over`
+mit `confirm: true`, bis der Server nach Entzug der Erlaubnisse und Ende der Modell- und
+Cloud-Helfer mit `helper_closed` bestätigt. Die Bestätigung gilt für den verbundenen
+Serverprozess. Bei einem Serverwechsel kann ein Helfer im vorigen Prozess noch bis
+zu dessen Abschaltung laufen. Auch bei älteren Servern endet die Wiederholung
+spätestens nach zwölf Stunden, der längsten Gültigkeit einer Erlaubnis. `consens-connect status`
+nennt noch ausstehende Stoppbestätigungen. Bei getrennter Leitung kann ein entfernter Helfer
+bis zur Wiederverbindung weiterarbeiten. Ist die Antwort vorbei, öffnet dieselbe Nachricht sie nicht noch einmal, auch
 nicht mit `recover_only`. Eine fortgesetzte Antwort („Weiter“) bringt keine neue mit.
 
 **Ablauf.**

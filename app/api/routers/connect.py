@@ -838,6 +838,7 @@ def _of_helpers(uid: str, device_id: str, message: dict) -> bool:
 
 async def _listen(line: Line) -> None:
     pace = Pace()
+    closing = set()
     while not line.closed.is_set():
         try:
             text = await line.websocket.receive_text()
@@ -869,8 +870,16 @@ async def _listen(line: Line) -> None:
             if kind == "helper_over":
                 for service in (connect_images, connect_memory):
                     service.withdraw(line.device.uid, line.device.device_id, message["run"], over=True)
+                if message.get("confirm") is True:
+                    closing.add(message["run"])
         elif kind == "news":
             _news(line, message)
+        # A stop can take time. Keep reading the line and confirm on the last result or the next heartbeat.
+        if closing and kind in {"helper_over", "helper_got", "pong"}:
+            for run in tuple(closing):
+                if not any(service.running(line.device.uid, line.device.device_id, run) for service in (connect_helpers, connect_cloud)):
+                    await line.send({"t": "helper_closed", "run": run})
+                    closing.remove(run)
         await pace.wait(time.thread_time() - began)
 
 
