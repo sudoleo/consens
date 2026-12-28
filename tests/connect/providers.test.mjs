@@ -319,10 +319,16 @@ test("a limit is the account's: another one starts free, and an answer begun bef
   providers.outcome("chatgpt", { k: "done" }, begun);
   assert.equal(await look({ state: "ready", account: "a@example.com" }), "limited");
   assert.equal(await look({ state: "ready", account: "b@example.com" }), "ready");
+  const refusedAt = Date.now() - 1000;
+  providers.outcome("chatgpt", { k: "done" }, refusedAt - 1);
+  assert.ok(providers.helperLimited("chatgpt", refusedAt));
+  providers.outcome("chatgpt", { k: "done" }, refusedAt + 1);
+  assert.equal(providers.helperLimited("chatgpt", refusedAt), false);
   // Masked, two addresses can look the same.
   const same = maskAccount("alice@example.com");
   assert.equal(same, maskAccount("anne@example.com"));
   await look({ state: "ready", account: same, owner: accountKey("alice@example.com") });
+  assert.ok(providers.helperLimited("chatgpt", refusedAt), "another account cannot inherit the confirmation");
   providers.report("chatgpt", [{ window: "five_hour", used: 100, resets_at: null }]);
   providers.outcome("chatgpt", { k: "failed", code: "limit_reached" });
   assert.equal(await look({ state: "ready", account: same, owner: accountKey("Alice@example.com") }), "limited");

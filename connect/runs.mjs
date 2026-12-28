@@ -87,6 +87,12 @@ const MARKS = 20;
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
 const BEFORE = ["status", "unstarted", "retry", "rerouted"];
+
+// The same refusal can arrive more than once and in the final answer.
+// Only a longer limit should affect requests queued after the first notice.
+const repeatedLimit = (run, said) => run.refused && said.code === "limit_reached"
+  && (!said.resets_at || said.resets_at <= run.refused.resets_at);
+
 function seenThrough(chat, provider, position) {
   const record = chat.sessions?.[provider];
   return record ? { ...chat, sessions: { ...chat.sessions, [provider]: { ...record, seen: position } } } : chat;
@@ -1396,12 +1402,22 @@ export class Runs {
     // The plan was used up meanwhile, so asking would be in vain. While the person decided over a pause it may be free again.
     if (!run.stopping && run.spent && !(run.spent.resets_at * 1000 <= Date.now())) return run.spent;
     const hindered = this.gate.refused({ to: run.provider, run, ground: run, who: words ? run.who : undefined });
+    // A window that filled during a pause is a local stop, not a new refusal by the provider.
+    if (hindered?.code === "limit_reached") run.spent = hindered;
     if (hindered) return hindered;
     const who = this.gate.account(run.provider);
     // Somebody else signed in in the middle of the answer, which goes on with a note: what it has done is in the other one's session.
     if (!who) return { k: "failed", code: "signed_out", withheld: true };
     if (run.begun && who !== run.who) return this.changedLogin(run);
     if (run.entry.who !== who || run.entry.generation !== this.gate.providers.generation(run.provider)) return this.changedLogin(run);
+    // A window can fill while the helper opens. Only the person may try the plan anyway.
+    if (run.parent && !run.parent.one.own && run.turn.asked_by !== "user" && !words && !run.sentAt) {
+      const until = this.gate.providers.spentUntil(run.provider);
+      if (until) {
+        run.spent = { k: "failed", code: "limit_reached", resets_at: Math.ceil(until / 1000) };
+        return run.spent;
+      }
+    }
     run.who = who;
     return null;
   }
@@ -1605,7 +1621,8 @@ export class Runs {
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
       const dated = result.code === "limit_reached" && !run.apart && this.current(run);
-      this.conclude(run, dated ? { ...result, resets_at: this.freeAgain(run.provider, result.resets_at) } : result);
+      const reset = Math.max(result.resets_at || 0, run.refused?.resets_at || 0);
+      this.conclude(run, dated ? { ...result, resets_at: this.freeAgain(run.provider, reset) } : result);
     } catch (error) {
       this.log("end_failed", { chat: run.chat, error: error?.code || error?.name });
       run.live.record("error", { error: FAILURES.program_error, code: "program_error", recoverable: false });
@@ -1667,9 +1684,10 @@ export class Runs {
     if (event.k === "limits") {
       if (this.current(run)) this.onLimits(run.provider, event.windows);
     } else if (event.k === "spent") {
-      const said = { k: "failed", code: "limit_reached", resets_at: event.resets_at };
-      run.refused = true;
       if (!this.current(run)) return true;
+      const said = { k: "failed", code: "limit_reached", resets_at: this.freeAgain(run.provider, event.resets_at) };
+      if (repeatedLimit(run, said)) return true;
+      run.refused = said;
       this.onOutcome(run.provider, said, run.startedAt);
       this.giveUp(run.provider, said);
     } else return false;
@@ -1683,10 +1701,13 @@ export class Runs {
    * the plan may be free again by the time a slow program is open.
    */
   heard(run, said, alike = this.alike(run)) {
-    if (run.said || said === run.spent) return;
-    run.said = said;
+    if (run.outcomeCounted) return;
+    // A caller may return a copy with the reset time. Even a local refusal must stay settled.
+    run.outcomeCounted = true;
+    if (said === run.spent) return;
     this.slots.ended(run.provider, said.k === "done" ? "" : said.code, alike);
     if (!this.current(run)) return;
+    if (repeatedLimit(run, said)) return;
     // One that was refused and got its answer all the same shows that the plan is free.
     this.onOutcome(run.provider, said, run.refused ? Infinity : run.askedAt || run.startedAt);
     if (said.code === "limit_reached") this.giveUp(run.provider, said);
@@ -1706,10 +1727,12 @@ export class Runs {
   giveUp(provider, { code, resets_at: said }) {
     const resets_at = this.freeAgain(provider, said);
     const result = { k: "failed", code, resets_at };
+    const refusedAt = Date.now();
     for (const run of [...this.running.values()]) {
       // One that is still preparing the folders asks this plan a moment later.
       if (run.several) (run.spentPlans ||= {})[provider] = { code, ...(resets_at ? { resets_at: iso(resets_at) } : {}) };
       if (run.provider !== provider || run.several) continue;
+      run.refusedAt = refusedAt;
       if (run.queued) this.end(run, result);
       else run.spent = result;
     }

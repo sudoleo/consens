@@ -15204,6 +15204,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Auch Nachrichten anderer Projektchats
   unterbrechen das Warten, der Absender steht in der Nachricht selbst.
   Der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
+  `Slots.ended` drosselt bei `provider_busy` nur den betroffenen Anbieter.
+  `Providers.helperLimited` prüft volle Fenster und gespeicherte Ablehnungen auch für
+  Fortsetzungen. Eine erfolgreiche Anfrage, die auf demselben Konto erst nach der
+  Ablehnung (`refused_at`, ersatzweise `ended_at`) startete, kann die Wartezeit
+  verkürzen. `Runs.hindered` prüft das Fenster vor dem ersten automatischen
+  Versand erneut. Eine direkte Nachricht des Nutzers darf trotz vollem Fenster
+  durch, solange das Abo keine Ablehnung gemeldet hat. `run.outcomeCounted`
+  zählt das Ergebnis einmal, unabhängig vom Zwischentext in `run.said`.
+  `Reviews.drive` übernimmt die Zählung des mitlesenden Prüfers, auch bei einer
+  lokalen Sperre. Für die eigene Korrektur setzt `mend.mjs` das Kennzeichen zurück.
+  Nach `spent` behält `Runs.end` die gemeldete Freigabezeit. `Runs.ofPlan` und
+  `Runs.heard` lassen bei derselben Ablehnung spätere Anfragen in der Schlange.
+  Tests in `tests/connect/teamwork.test.mjs` und `tests/connect/providers.test.mjs`.
   `together.mjs` gibt Helfern dann ihre eigenen zwei Werkzeuge; ihre Nachrichten schreibt
   `Writer.passed` (`frames.mjs`) in die Antwort.
 - `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),

@@ -265,6 +265,7 @@ export class Providers {
     this.looked = {};
     this.freeAt = {};
     this.usedUpAt = {};
+    this.acceptedSince = {};
     this.who = {};
     /** The marks under which it was last known who is signed in, and whether they have changed since without anybody saying who. */
     this.sure = {};
@@ -528,6 +529,7 @@ export class Providers {
     if (!gone && !other && !changed) return false;
     this.cancelPoll(id);
     this.freeAt[id] = 0;
+    delete this.acceptedSince[id];
     if (known) this.remember(id, undefined);
     return true;
   }
@@ -610,6 +612,8 @@ export class Providers {
       // The limit also holds while a look that failed hides it.
       const limited = this.states[id].state === "limited" || (this.freeAt[id] || 0) > Date.now();
       if (limited && since <= this.usedUpAt[id]) return;
+      // A late answer that began before a helper was refused cannot lift its saved limit.
+      this.acceptedSince[id] = Math.max(this.acceptedSince[id] || 0, Math.min(since, Date.now()));
       this.freeAt[id] = 0;
       this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
@@ -658,6 +662,12 @@ export class Providers {
     return this.spentUntil(id) > 0;
   }
 
+  /** A helper keeps its own refusal across restarts, unless a newer request succeeded on this account. */
+  helperLimited(id, refusedAt = null, manual = false) {
+    return (!manual && this.usedUp(id)) || this.states[id].state === "limited"
+      || (refusedAt !== null && !(this.acceptedSince[id] > refusedAt));
+  }
+
   /** null, or why this model cannot be asked. */
   refusal(id, model) {
     const reason = this.unready(id);
@@ -667,10 +677,10 @@ export class Providers {
     return null;
   }
 
-  /** The models of the plans that can be used right now. A used-up plan may be tried, so it is there and says so. */
+  /** Keep the model visible to the agent even when it cannot start another helper. */
   offers() {
     return PROVIDERS.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
-      .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.states[id].state === "limited" })));
+      .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id) })));
   }
 
   /**

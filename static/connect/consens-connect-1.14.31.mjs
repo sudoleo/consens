@@ -9863,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.30";
+var VERSION2 = "1.14.31";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -11626,6 +11626,7 @@ var Providers = class {
     this.looked = {};
     this.freeAt = {};
     this.usedUpAt = {};
+    this.acceptedSince = {};
     this.who = {};
     this.sure = {};
     this.unsure = {};
@@ -11863,6 +11864,7 @@ var Providers = class {
     if (!gone2 && !other && !changed) return false;
     this.cancelPoll(id);
     this.freeAt[id] = 0;
+    delete this.acceptedSince[id];
     if (known4) this.remember(id, void 0);
     return true;
   }
@@ -11936,6 +11938,7 @@ var Providers = class {
     if (result.k === "done") {
       const limited = this.states[id].state === "limited" || (this.freeAt[id] || 0) > Date.now();
       if (limited && since <= this.usedUpAt[id]) return;
+      this.acceptedSince[id] = Math.max(this.acceptedSince[id] || 0, Math.min(since, Date.now()));
       this.freeAt[id] = 0;
       this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
@@ -11978,6 +11981,10 @@ var Providers = class {
   usedUp(id) {
     return this.spentUntil(id) > 0;
   }
+  /** A helper keeps its own refusal across restarts, unless a newer request succeeded on this account. */
+  helperLimited(id, refusedAt = null, manual = false) {
+    return !manual && this.usedUp(id) || this.states[id].state === "limited" || refusedAt !== null && !(this.acceptedSince[id] > refusedAt);
+  }
   /** null, or why this model cannot be asked. */
   refusal(id, model) {
     const reason = this.unready(id);
@@ -11986,9 +11993,9 @@ var Providers = class {
     if (!validModel(model) || models.length && !models.some((entry3) => entry3.id === model)) return "model_unavailable";
     return null;
   }
-  /** The models of the plans that can be used right now. A used-up plan may be tried, so it is there and says so. */
+  /** Keep the model visible to the agent even when it cannot start another helper. */
   offers() {
-    return PROVIDERS.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state)).flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.states[id].state === "limited" })));
+    return PROVIDERS.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state)).flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id) })));
   }
   /**
    * The model of this plan that `name` is, "" where it has none. A provider's
@@ -12304,7 +12311,7 @@ var Mender = class {
     const { runs: runs4 } = this;
     const { turn: _turn, ground, who, session: before, tools: tools2, ...opened } = this.opened.get(turn.chat_id);
     const { provider } = turn;
-    Object.assign(run2, ground, { who, provider, generation: runs4.gate.providers.generation(provider), session: null, askedAt: Date.now(), spent: null, said: null, refused: false });
+    Object.assign(run2, ground, { who, provider, generation: runs4.gate.providers.generation(provider), session: null, askedAt: Date.now(), spent: null, said: null, outcomeCounted: false, refused: false });
     const folder = sessionDir(runs4.tmp());
     let left2;
     const gone2 = new Promise((resolve) => {
@@ -18094,7 +18101,7 @@ var unfinished = ({ state }) => state === "queued" || state === "running";
 var object2 = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
 var WHICH = { type: "integer", minimum: 1, maximum: MOST_WANTED, description: "The number of the helper in the results" };
 var Helpers = class {
-  /** `offers()` lists the models the plans have right now: `{ id, label, limited }`. `limited(provider)` holds also for a plan whose models are not known. */
+  /** `offers()` lists the models the plans have right now: `{ id, label, limited }`. `limited(provider, refusedAt, manual)` also considers a helper's own refusal. */
   constructor(runs4, { offers = () => [], limited = () => false, label = (_provider, model) => model, pace: pace2 = PACE2 } = {}) {
     Object.assign(this, { runs: runs4, offers, limited, label, pace: pace2 });
     this.together = new Together(this);
@@ -18521,15 +18528,16 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     one.last = child;
     one.missedUser ||= [...notes.values()].some((note) => !note.fromAgent && !note.read);
     one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
-    this.finish(one, turn);
+    this.finish(one, turn, child.refusedAt);
   }
-  finish(one, turn) {
+  finish(one, turn, refusedAt) {
     const { call: { run: run2 }, call, helper } = one;
     if (!unfinished(helper)) return;
     const done = turn.status === "completed";
     const { code: code2 = "provider_error", resets_at: resetsAt } = turn.agent_failure || {};
     delete helper.waiting;
     Object.assign(helper, { state: done ? "done" : "failed", ended_at: (/* @__PURE__ */ new Date()).toISOString(), step: null, gist: done ? gistOf(turn.assistant_response) : "", code: done ? "" : code2, ...resetsAt ? { resets_at: resetsAt } : {} });
+    if (helper.code === "limit_reached" && refusedAt) helper.refused_at = new Date(refusedAt).toISOString();
     if (done) one.text = `${turn.assistant_response}${one.brought ? `
 
 [${one.brought}]` : ""}`;
@@ -18613,9 +18621,10 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     if (provider === "consens") return `Helper ${number3} worked at consens and cannot go on.`;
     await this.left(one);
     if (run2.over || run2.stopping) return "This answer is over.";
-    const free = Date.parse(helper.resets_at || "") || Date.parse(helper.ended_at || "") + SHORTEST_WINDOW;
-    const spent = helper.code === "limit_reached" && !(free <= Date.now());
-    const refusal3 = this.runs.refused(provider, wanted3.model) || (spent || this.limited(provider)) && "limit_reached" || !store.get(helper.id) && "provider_error";
+    const refused15 = Date.parse(helper.refused_at || helper.ended_at || "");
+    const free = Date.parse(helper.resets_at || "") || refused15 + SHORTEST_WINDOW;
+    const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused15 : null;
+    const refusal3 = this.runs.refused(provider, wanted3.model) || this.limited(provider, refusedAt, Boolean(noteId)) && "limit_reached" || !store.get(helper.id) && "provider_error";
     if (refusal3) return `Helper ${number3} cannot go on: ${reasonOf(provider, refusal3)}`;
     run2.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
@@ -21502,6 +21511,7 @@ var LISTED_QUESTION3 = 500;
 var MARKS3 = 20;
 var CAME = ["text", "aside", "tool", "wrote", "note"];
 var BEFORE = ["status", "unstarted", "retry", "rerouted"];
+var repeatedLimit = (run2, said5) => run2.refused && said5.code === "limit_reached" && (!said5.resets_at || said5.resets_at <= run2.refused.resets_at);
 function seenThrough(chat, provider, position) {
   const record3 = chat.sessions?.[provider];
   return record3 ? { ...chat, sessions: { ...chat.sessions, [provider]: { ...record3, seen: position } } } : chat;
@@ -22740,11 +22750,19 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
   hindered(run2, words7 = "") {
     if (!run2.stopping && run2.spent && !(run2.spent.resets_at * 1e3 <= Date.now())) return run2.spent;
     const hindered = this.gate.refused({ to: run2.provider, run: run2, ground: run2, who: words7 ? run2.who : void 0 });
+    if (hindered?.code === "limit_reached") run2.spent = hindered;
     if (hindered) return hindered;
     const who = this.gate.account(run2.provider);
     if (!who) return { k: "failed", code: "signed_out", withheld: true };
     if (run2.begun && who !== run2.who) return this.changedLogin(run2);
     if (run2.entry.who !== who || run2.entry.generation !== this.gate.providers.generation(run2.provider)) return this.changedLogin(run2);
+    if (run2.parent && !run2.parent.one.own && run2.turn.asked_by !== "user" && !words7 && !run2.sentAt) {
+      const until = this.gate.providers.spentUntil(run2.provider);
+      if (until) {
+        run2.spent = { k: "failed", code: "limit_reached", resets_at: Math.ceil(until / 1e3) };
+        return run2.spent;
+      }
+    }
     run2.who = who;
     return null;
   }
@@ -22938,7 +22956,8 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     if (run2.changing) this.changes.drop(run2.changing);
     try {
       const dated = result.code === "limit_reached" && !run2.apart && this.current(run2);
-      this.conclude(run2, dated ? { ...result, resets_at: this.freeAgain(run2.provider, result.resets_at) } : result);
+      const reset = Math.max(result.resets_at || 0, run2.refused?.resets_at || 0);
+      this.conclude(run2, dated ? { ...result, resets_at: this.freeAgain(run2.provider, reset) } : result);
     } catch (error) {
       this.log("end_failed", { chat: run2.chat, error: error?.code || error?.name });
       run2.live.record("error", { error: FAILURES.program_error, code: "program_error", recoverable: false });
@@ -22995,9 +23014,10 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     if (event.k === "limits") {
       if (this.current(run2)) this.onLimits(run2.provider, event.windows);
     } else if (event.k === "spent") {
-      const said5 = { k: "failed", code: "limit_reached", resets_at: event.resets_at };
-      run2.refused = true;
       if (!this.current(run2)) return true;
+      const said5 = { k: "failed", code: "limit_reached", resets_at: this.freeAgain(run2.provider, event.resets_at) };
+      if (repeatedLimit(run2, said5)) return true;
+      run2.refused = said5;
       this.onOutcome(run2.provider, said5, run2.startedAt);
       this.giveUp(run2.provider, said5);
     } else return false;
@@ -23010,10 +23030,12 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
    * the plan may be free again by the time a slow program is open.
    */
   heard(run2, said5, alike3 = this.alike(run2)) {
-    if (run2.said || said5 === run2.spent) return;
-    run2.said = said5;
+    if (run2.outcomeCounted) return;
+    run2.outcomeCounted = true;
+    if (said5 === run2.spent) return;
     this.slots.ended(run2.provider, said5.k === "done" ? "" : said5.code, alike3);
     if (!this.current(run2)) return;
+    if (repeatedLimit(run2, said5)) return;
     this.onOutcome(run2.provider, said5, run2.refused ? Infinity : run2.askedAt || run2.startedAt);
     if (said5.code === "limit_reached") this.giveUp(run2.provider, said5);
   }
@@ -23032,9 +23054,11 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
   giveUp(provider, { code: code2, resets_at: said5 }) {
     const resets_at = this.freeAgain(provider, said5);
     const result = { k: "failed", code: code2, resets_at };
+    const refusedAt = Date.now();
     for (const run2 of [...this.running.values()]) {
       if (run2.several) (run2.spentPlans ||= {})[provider] = { code: code2, ...resets_at ? { resets_at: iso2(resets_at) } : {} };
       if (run2.provider !== provider || run2.several) continue;
+      run2.refusedAt = refusedAt;
       if (run2.queued) this.end(run2, result);
       else run2.spent = result;
     }
@@ -23845,7 +23869,7 @@ var Reviews = class {
         const { answer, web_pages, files } = reviewMaterial(run2.turn, []);
         run2.watch.last = run2;
         const last = await run2.watch.finish({ answer, web_pages, files }, this.longest);
-        if (last) run2.said = last;
+        if (last) run2.outcomeCounted = true;
         if (last || run2.stopping || run2.over) return last || { k: "failed", code: run2.stopping || "interrupted" };
       }
       const { request, instructions: instructions2 } = this.words(run2);
@@ -35663,7 +35687,7 @@ var App = class {
       refused: (id, model) => this.providers.refusal(id, model),
       freeAgain: (id, said5) => this.providers.freeAgain(id, said5),
       offers: () => this.providers.offers(),
-      limited: (id) => this.providers.states[id].state === "limited",
+      limited: (id, refusedAt, manual) => this.providers.helperLimited(id, refusedAt, manual),
       label: (id, model) => this.providers.label(id, model),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since),
       onLimits: (id, windows2) => this.providers.report(id, windows2),

@@ -551,7 +551,7 @@ test("a Stop counts until the very end of an answer", async (t) => {
   const go = holdBack(app, chat);
   const asked = question(chat, "hi");
   const answer = server.request("POST", "/agent", asked);
-  await until(() => app.runs.running.get(chat)?.said);
+  await until(() => app.runs.running.get(chat)?.outcomeCounted);
   assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${asked.client_request_id}/stop`, {})).status, 200);
   go();
   const { data } = last(await answer.finish());

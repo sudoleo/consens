@@ -367,7 +367,7 @@ export class Reviews {
         run.watch.last = run;
         const last = await run.watch.finish({ answer, web_pages, files }, this.longest);
         // Its plan has heard of it already.
-        if (last) run.said = last;
+        if (last) run.outcomeCounted = true;
         if (last || run.stopping || run.over) return last || { k: "failed", code: run.stopping || "interrupted" };
       }
       const { request, instructions } = this.words(run);

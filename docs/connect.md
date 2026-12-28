@@ -1316,7 +1316,7 @@ danach zu senden. Im Projektfenster lässt sich die Kopie auch ausdrücklich ver
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
 Anbieter es nennt oder seine vollen Fenster es sagen; sind mehrere voll, das Ende des letzten. Es gilt für
-das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
+das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.outcomeCounted`). Eine zweite, deren
 Anbieterprogramm noch öffnet, endet ohne Frage mit demselben Code (`run.spent`). Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 
@@ -1330,8 +1330,11 @@ dieselbe abgesicherte Vorschau.
 eine je 4 GB Arbeitsspeicher, mindestens 2, höchstens 8, auf Akku die Hälfte. Ab der
 dritten muss dafür gerade Speicher frei sein: 0,6 GB je Antwort, und 2 GB bleiben für
 die Programme des Nutzers. Kämpft der Rechner, gilt stattdessen
-[„Wenn der Rechner kämpft“](#wenn-der-rechner-kämpft). Meldet ein Anbieter `provider_busy`, laufen dort 2 Minuten
-lang halb so viele. In einem Chat läuft weiter genau eine Antwort.
+[„Wenn der Rechner kämpft“](#wenn-der-rechner-kämpft). Meldet ein Anbieter `provider_busy`, halbiert
+Connect für bis zu zwei Minuten die Zahl der gleichzeitig zulässigen Antworten
+dieses Anbieters. Die Grenze liegt bei mindestens einer Antwort und steigt
+mit jedem Erfolg um einen Platz. Das andere Abo bleibt davon
+unberührt. In einem Chat läuft weiter genau eine Antwort.
 
 **Schreibende Chats im selben Projekt warten aufeinander.** Der Rechner reserviert den
 Arbeitsordner vor dem ersten Startschritt einer Antwort und hält ihn auch bei Rückfragen und
@@ -4978,6 +4981,17 @@ werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine E
   Gemessen: gelesen nach 76 ms (Claude Haiku) und 12 ms (GPT-6-Luna) statt nach dem Ende
   aller Helfer. Jedes Ergebnis kommt einmal; was beim Ende der Antwort noch läuft, endet
   mit ihr. Ein Abo am Limit fragt der Agent kein zweites Mal (`limit_reached`).
+  Auch ein volles Zeitfenster, das erst beim Öffnen des Helfers bekannt wird,
+  verhindert den Versand. Das gilt ebenso für `message_helper`. Auch wenn der
+  Anbieter kostenpflichtige Zusatznutzung erlaubt, zeigt die Modellliste dem
+  Agenten das volle Fenster an. Ein laufender Helfer kann weiterarbeiten.
+  Solange das Abo keine Ablehnung gemeldet hat, kann der Nutzer selbst
+  einem fertigen Helfer schreiben. Eine nach der Ablehnung gestartete
+  erfolgreiche Anfrage auf diesem Konto zählt auch mit Zwischentext
+  und schon während das Programm noch schließt. Sie erlaubt dem Helfer, vor
+  der geschätzten Freigabe auf Wunsch weiterzuarbeiten, sofern kein Fenster
+  mehr voll ist. Wiederholte Meldungen desselben Limits während des Laufs
+  und beim Abschluss verwerfen keinen inzwischen angeforderten Versuch.
 - **Wartezeit.** Sonst bleibt der Aufruf offen, bis alle fertig sind. Der Server antwortet sofort
   mit einem offenen Strom und gibt alle 15 s ein Lebenszeichen, denn Claude Code bricht
   einen stummen Aufruf nach 5 Minuten ab, Codex jeden nach 60 s. Beide sind auf 24 Stunden
