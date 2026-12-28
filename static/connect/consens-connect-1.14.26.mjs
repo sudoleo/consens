@@ -9863,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.25";
+var VERSION2 = "1.14.26";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -12739,10 +12739,10 @@ var Later = class {
     return code2 === "busy" ? "wait" : code2 && "failed";
   }
   /** What the click was allowed holds for this chat as it is now. */
-  rightful(chat, { device, connection }) {
+  rightful(chat, { device, connection: connection2 }) {
     const known4 = this.store.known(chat);
     const { id, access } = publicProject(known4);
-    if (connection !== this.access.device || !this.access.still({ access, id: access === "own" ? "" : id, device })) return false;
+    if (connection2 !== this.access.device || !this.access.still({ access, id: access === "own" ? "" : id, device })) return false;
     return Boolean(device) || !(keyed(known4) || above(access, "own"));
   }
   /** It does not go on: the card is back, and says why. */
@@ -12958,8 +12958,8 @@ var Letters = class {
     return !run2.letters || this.holds(right, run2.place.id) && !above(run2.place.access, right.access) && (right.auto || !this.runs.auto(run2.chat));
   }
   /** Whether the chat that wrote may still do itself what it could then. */
-  holds({ connection, access, device }, id) {
-    return connection === this.access.device && this.access.still({ access, id, device });
+  holds({ connection: connection2, access, device }, id) {
+    return connection2 === this.access.device && this.access.still({ access, id, device });
   }
   /**
    * How the letters of a chat go there: "reads" and "queued" with the answer
@@ -14807,9 +14807,9 @@ ${branch}`).slice(0, 32) : "";
     return Boolean(this.runs.refusal(chat, "") || this.runs.open(chat)) || [...this.orders.values()].some(({ running }) => running) || [...this.runs.running.values()].some((run2) => !run2.review && this.runs.placeOf(run2.chat) === place3);
   }
   /** What the click was allowed still holds, in the same folder and not only one of its name, and the chat has no more than it had then. */
-  rightful({ chat, place: place3, folder_at, agreed, device, access: then, connection }) {
+  rightful({ chat, place: place3, folder_at, agreed, device, access: then, connection: connection2 }) {
     const { id, access } = publicProject(this.store.get(chat));
-    return connection === this.access.device && this.runs.placeOf(chat) === place3 && sameFolder(folder_at, identityOf(place3)) && !departs(this.providers, agreed, { path: this.shared(chat) }) && !above(access, then) && this.access.still({ access, id, device });
+    return connection2 === this.access.device && this.runs.placeOf(chat) === place3 && sameFolder(folder_at, identityOf(place3)) && !departs(this.providers, agreed, { path: this.shared(chat) }) && !above(access, then) && this.access.still({ access, id, device });
   }
   /** The folder the chat was given, "" for its own. A copy of its own (`placeOf`) lies elsewhere. */
   shared(chat) {
@@ -18288,9 +18288,9 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
       const target = one.helper.request;
       one.forwarded ||= /* @__PURE__ */ new Map();
       one.forwarded.set(key, target);
-      const accepted = await this.runs.note(chatId, target, { id, text: text5 });
-      if (!accepted) one.forwarded.delete(key);
-      return accepted;
+      const accepted2 = await this.runs.note(chatId, target, { id, text: text5 });
+      if (!accepted2) one.forwarded.delete(key);
+      return accepted2;
     }
     const had = one.told ? "" : unreported(one);
     if (await this.wake(run2, one, text5, id)) return false;
@@ -24161,10 +24161,10 @@ var Findings = class {
     if (taken3.length) this.pending = taken3;
     return taken3;
   }
-  settle(batch, accepted) {
+  settle(batch, accepted2) {
     if (this.pending !== batch) return false;
     this.pending = null;
-    if (!accepted) return false;
+    if (!accepted2) return false;
     for (const finding of batch) finding.delivered = "live";
     this.sent += batch.length;
     return true;
@@ -32616,6 +32616,7 @@ import path60 from "node:path";
 import { EventEmitter } from "node:events";
 import { randomBytes as randomBytes28 } from "node:crypto";
 import { spawn as spawn8 } from "node:child_process";
+import { setTimeout as sleep2 } from "node:timers/promises";
 import { StringDecoder as StringDecoder2 } from "node:string_decoder";
 import { stripVTControlCharacters as stripVTControlCharacters2 } from "node:util";
 
@@ -32649,6 +32650,11 @@ var place2 = (pid, text5, v62) => {
   const [, host, port] = /^\[?([^\]]*?)\]?:(\d+)$/.exec(text5) || [];
   return port ? { pid, host: WIDE.has(host) ? "*" : host, port: Number(port), v6: v62 ?? host.includes(":") } : null;
 };
+var connection = (pid, local, remote2) => {
+  const endpoint = (text5) => place2(pid, text5.replace(/^\[::ffff:(?=127\.)/i, "["));
+  const here = endpoint(local), there2 = endpoint(remote2);
+  return here && there2 ? { ...here, remote: there2.host, peer: there2.port } : null;
+};
 function readLsof(text5) {
   const found = [];
   let pid = 0;
@@ -32656,7 +32662,10 @@ function readLsof(text5) {
   for (const line7 of text5.split("\n")) {
     if (line7[0] === "p") pid = Number(line7.slice(1));
     else if (line7[0] === "t") v62 = line7 === "tIPv6";
-    else if (line7[0] === "n") found.push(place2(pid, line7.slice(1), v62));
+    else if (line7[0] === "n") {
+      const [local, remote2] = line7.slice(1).split("->");
+      found.push(remote2 ? connection(pid, local, remote2) : place2(pid, local, v62));
+    }
   }
   return found.filter(Boolean);
 }
@@ -32670,7 +32679,7 @@ function v6(hex) {
   if (/^0{20}f{4}/i.test(all)) return v4(hex.slice(24));
   return all.match(/.{4}/g).map((part2) => parseInt(part2, 16).toString(16)).join(":");
 }
-function readProc(pids, root = "/proc") {
+function readProc(pids, root = "/proc", connected = false) {
   const open4 = /* @__PURE__ */ new Map();
   for (const name of ["tcp", "tcp6"]) {
     let text5 = "";
@@ -32678,11 +32687,14 @@ function readProc(pids, root = "/proc") {
       text5 = fs56.readFileSync(path59.join(root, "net", name), "utf8");
     } catch {
     }
+    const endpoint = (text6) => {
+      const [address3, port] = text6.split(":");
+      return `${name === "tcp" ? v4(address3) : `[${v6(address3)}]`}:${parseInt(port, 16)}`;
+    };
     for (const line7 of text5.split("\n").slice(1)) {
-      const [, local, , state, , , , , , inode] = line7.trim().split(/\s+/);
-      if (state !== "0A") continue;
-      const [address3, port] = local.split(":");
-      open4.set(inode, { text: `${name === "tcp" ? v4(address3) : `[${v6(address3)}]`}:${parseInt(port, 16)}`, six: name === "tcp6" });
+      const [, local, remote2, state, , , , , , inode] = line7.trim().split(/\s+/);
+      if (state !== (connected ? "01" : "0A")) continue;
+      open4.set(inode, { text: endpoint(local), remote: connected && endpoint(remote2), six: name === "tcp6" });
     }
   }
   return pids.flatMap((pid) => {
@@ -32694,7 +32706,7 @@ function readProc(pids, root = "/proc") {
     return names5.map((name) => {
       try {
         const socket = open4.get(/^socket:\[(\d+)\]$/.exec(fs56.readlinkSync(path59.join(root, String(pid), "fd", name)))?.[1]);
-        return socket && place2(pid, socket.text, socket.six);
+        return socket?.remote ? connection(pid, socket.text, socket.remote) : socket && place2(pid, socket.text, socket.six);
       } catch {
         return null;
       }
@@ -32705,6 +32717,16 @@ async function listeners({ platform = process.platform, execute = run, root = "/
   if (platform === "win32") return readNetstat((await execute(system("netstat"), ["-ano"], { timeout: LOOK4 })).stdout);
   if (platform === "linux") return readProc(rows2.map(({ pid }) => pid), root);
   return readLsof((await execute("/usr/sbin/lsof", ["-nPw", "-iTCP", "-sTCP:LISTEN", "-Fptn"], { timeout: LOOK4 })).stdout);
+}
+async function accepted(pids, port, { platform = process.platform, execute = run, root } = {}) {
+  if (!pids.length) return [];
+  if (platform === "linux") return readProc(pids, root, true);
+  if (platform === "win32") {
+    const { stdout: stdout2 } = await execute(system("netstat"), ["-ano"], { timeout: LOOK4 });
+    return stdout2.split("\n").map((line7) => /^\s*TCP\s+(\S+)\s+(\S+)\s+\S+\s+(\d+)\s*$/.exec(line7)).filter((row) => row && pids.includes(Number(row[3]))).map(([, local, remote2, pid]) => connection(Number(pid), local, remote2)).filter(Boolean);
+  }
+  const { stdout } = await execute("/usr/sbin/lsof", ["-nPwa", "-p", pids.join(","), `-iTCP:${port}`, "-sTCP:ESTABLISHED", "-Fptn"], { timeout: LOOK4 });
+  return readLsof(stdout).filter((one) => pids.includes(one.pid));
 }
 var outward = ({ host }) => !LOOPBACK.test(host);
 function reach(all, pids, port) {
@@ -32729,7 +32751,6 @@ var UNSEEN_ON_BATTERY = 20 * 6e4;
 var TICK2 = 5e3;
 var SOON3 = 400;
 var BEGINNING = 6e4;
-var FRESH5 = 500;
 var GRACE2 = 3e3;
 var SHARE = 1 / 4;
 var LARGEST2 = 6 * GB3;
@@ -32769,7 +32790,7 @@ var Running2 = class extends EventEmitter {
     super();
     this.setMaxListeners(100);
     Object.assign(this, { file, tmp, busy, note: log2, platform, execute, home, env, total, mains, clock });
-    this.times = { tick: TICK2, soon: SOON3, fresh: FRESH5, grace: GRACE2, unseen: UNSEEN3, unseenOnBattery: UNSEEN_ON_BATTERY, ...times };
+    this.times = { tick: TICK2, soon: SOON3, grace: GRACE2, unseen: UNSEEN3, unseenOnBattery: UNSEEN_ON_BATTERY, ...times };
     this.largest = Math.min(LARGEST2, total * SHARE);
     this.most = total < 12 * GB3 ? Math.ceil(MOST11 / 2) : MOST11;
     this.entries = /* @__PURE__ */ new Map();
@@ -32953,12 +32974,12 @@ var Running2 = class extends EventEmitter {
     }, this.active.some(({ state, since }) => state === "starting" && this.clock() - since < BEGINNING) ? this.times.soon : this.times.tick);
     this.timer.unref();
   }
-  /** What runs and listens right now, shared by all who ask in the same moment. */
+  /** Pages ask for many files at once. Share the work, never a completed port lookup. */
   look() {
-    if (!this.seen || this.clock() - this.seen.at > this.times.fresh || this.clock() < this.seen.at) {
-      this.seen = { at: this.clock(), what: processes(this).then(async (rows2) => ({ rows: rows2, open: await listeners({ ...this, rows: rows2 }) })) };
-    }
-    return this.seen.what;
+    this.seen ||= processes(this).then(async (rows2) => ({ rows: rows2, open: await listeners({ ...this, rows: rows2 }) })).finally(() => {
+      this.seen = null;
+    });
+    return this.seen;
   }
   async tick() {
     const at2 = this.clock();
@@ -33012,7 +33033,25 @@ var Running2 = class extends EventEmitter {
     if (!entry3 || entry3.state !== "up" || entry3.left) return null;
     const { rows: rows2, open: open4 } = await this.look();
     const host = reach(open4, new Set(treeOf(rows2, entry3.pid).map(({ pid }) => pid)), entry3.port);
-    return host && entry3.state === "up" ? { host, port: entry3.port } : null;
+    return host && entry3.state === "up" && !entry3.left ? { host, port: entry3.port } : null;
+  }
+  async accepts(entry3, socket) {
+    const current = () => !socket.destroyed && !entry3.left && entry3.state === "up" && this.get(entry3.id) === entry3 && entry3.port === socket.remotePort;
+    for (let delay = 40; current(); delay = Math.min(delay * 2, SOON3)) {
+      entry3.checking ||= processes(this).then(async (rows2) => {
+        const owners = treeOf(rows2, entry3.pid).map(({ pid }) => pid);
+        return { rows: rows2, owners, connections: await accepted(owners, entry3.port, this) };
+      }).finally(() => {
+        entry3.checking = null;
+      });
+      const check = await entry3.checking;
+      if (!current() || !check.owners.length) return false;
+      if (check.connections.some(({ host, port, remote: remote2, peer }) => host === socket.remoteAddress && port === socket.remotePort && remote2 === socket.localAddress && peer === socket.localPort)) return true;
+      check.listening ||= listeners({ ...this, rows: check.rows });
+      if (!reach(await check.listening, new Set(check.owners), entry3.port)) return false;
+      await sleep2(delay);
+    }
+    return false;
   }
   /** Somebody looks at it. Returns the function that says they no longer do. */
   viewed(id) {
@@ -33278,7 +33317,7 @@ import os27 from "node:os";
 var GB4 = 1024 ** 3;
 var OVER = 8e3;
 var LEAST4 = 400;
-var FRESH6 = 5e3;
+var FRESH5 = 5e3;
 var SHARED3 = 1500;
 var PATIENCE5 = 1500;
 var DISK_LOW = 10 * GB4;
@@ -33326,7 +33365,7 @@ var Gauges = class {
   }
   async memory() {
     const { strain } = this;
-    if (this.clock() - strain.at >= FRESH6) await strain.look();
+    if (this.clock() - strain.at >= FRESH5) await strain.look();
     const { free = null, total = 0 } = strain.trail.at(-1) || {};
     return free === null || !(total > 0) ? null : { free: Math.round(free), total, state: strain.name };
   }
@@ -34556,6 +34595,7 @@ var LONGEST14 = 12 * 36e5;
 var TICK3 = 1e4;
 var DIAL2 = 1e4;
 var REACH = 5e3;
+var OPEN_WAIT = 12e3;
 var SILENT2 = 45e3;
 var QUIET10 = 2e4;
 var FIRST_WAIT2 = 300;
@@ -34578,9 +34618,11 @@ var Pipe = class {
   }
   async open(name) {
     const { views } = this.line;
+    this.opening = setTimeout(() => this.refuse("refused"), views.times.open);
     const to = await views.reach(name);
     if (this.done) return;
     if (to.screen) {
+      clearTimeout(this.opening);
       this.watch(name, to.screen);
       return;
     }
@@ -34593,8 +34635,13 @@ var Pipe = class {
     this.socket = socket;
     socket.setNoDelay(true);
     const late = setTimeout(() => socket.destroy(new Error("late")), REACH);
-    socket.once("connect", () => {
+    socket.once("connect", async () => {
       clearTimeout(late);
+      const ours = await views.running.accepts(to.entry, socket).catch(() => false);
+      if (this.done) return;
+      if (!ours) return this.refuse("refused");
+      clearTimeout(this.opening);
+      socket.pipe(this.press);
       this.up = true;
       this.line.send(OPENED, this.id, Buffer.from(JSON.stringify({ port: to.port, limited: to.limited, packed: true })));
       this.line.send(ALLOW, this.id, count6(WINDOW2));
@@ -34612,7 +34659,6 @@ var Pipe = class {
     socket.on("end", () => {
       this.last = true;
     });
-    socket.pipe(this.press);
     socket.on("error", () => {
       clearTimeout(late);
       if (this.up) this.close(true);
@@ -34638,6 +34684,7 @@ var Pipe = class {
     });
   }
   refuse(code2) {
+    if (this.done) return;
     this.line.send(REFUSED2, this.id, Buffer.from(code2));
     this.close();
   }
@@ -34689,6 +34736,7 @@ var Pipe = class {
   close(tell2 = false) {
     if (this.done) return;
     this.done = true;
+    clearTimeout(this.opening);
     if (tell2) this.line.send(CLOSE, this.id);
     this.socket?.destroy();
     this.press?.destroy();
@@ -34825,7 +34873,7 @@ var Views = class {
   }, mains = pluggedIn, log: log2 = () => {
   }, clock = Date.now, Socket, times = {} }) {
     Object.assign(this, { running, awake, mains, log: log2, clock });
-    this.times = { unused: UNUSED, longest: LONGEST14, tick: TICK3, ...times };
+    this.times = { open: OPEN_WAIT, unused: UNUSED, longest: LONGEST14, tick: TICK3, ...times };
     this.all = /* @__PURE__ */ new Map();
     this.line = new ViewLine(this, { url, token, Socket, log: log2 });
   }
@@ -34840,15 +34888,15 @@ var Views = class {
   async grant(id, device, { outside = false } = {}) {
     const entry3 = this.running.get(id);
     if (outside) entry3.outside = true;
-    let view = [...this.all.values()].find((one) => one.project === id && one.device === device);
+    let view = [...this.all.values()].find((one) => one.entry === entry3 && one.device === device);
     if (!view) {
       if (this.all.size >= MOST_VIEWS) this.end([...this.all.values()].sort((a, b) => a.used - b.used)[0]);
-      view = { name: randomBytes29(32).toString("hex"), project: id, device, began: this.clock(), used: this.clock(), pipes: /* @__PURE__ */ new Set(), free: this.running.viewed(id) };
+      view = { name: randomBytes29(32).toString("hex"), project: id, entry: entry3, device, began: this.clock(), used: this.clock(), pipes: /* @__PURE__ */ new Set(), free: this.running.viewed(id) };
       this.all.set(view.name, view);
     }
     view.used = this.clock();
     this.watch();
-    if (!await this.line.ready()) return null;
+    if (!await this.line.ready() || !this.all.has(view.name) || entry3.state !== "up") return null;
     return { view: view.name, key: storeKey(entry3), limited: this.limited(entry3) };
   }
   /** The same for the browser of a chat. */
@@ -34878,9 +34926,10 @@ var Views = class {
     if (!view) return { code: "over" };
     if (view.screen) return view.screen.gone ? { code: "over" } : { screen: view.screen };
     const entry3 = this.running.get(view.project);
-    if (!entry3 || entry3.state === "ended") return { code: "ended" };
+    if (!entry3 || entry3 !== view.entry || entry3.state === "ended") return { code: "ended" };
     const to = await this.running.address(view.project);
-    return to ? { ...to, limited: this.limited(entry3) } : { code: entry3.state === "starting" ? "starting" : "refused" };
+    if (!this.all.has(name)) return { code: "over" };
+    return to ? { ...to, entry: entry3, limited: this.limited(entry3) } : { code: entry3.state === "starting" ? "starting" : "refused" };
   }
   use(name, pipe) {
     const view = this.all.get(name);
@@ -34920,7 +34969,7 @@ var Views = class {
     const now2 = this.clock();
     for (const view of [...this.all.values()]) {
       const project = view.screen ? null : this.running.get(view.project);
-      if ((view.screen ? view.screen.gone : !project || project.state === "ended") || !view.pipes.size && now2 - view.used > this.times.unused || now2 - view.began > this.times.longest) this.end(view);
+      if ((view.screen ? view.screen.gone : !project || project !== view.entry || project.state === "ended") || !view.pipes.size && now2 - view.used > this.times.unused || now2 - view.began > this.times.longest) this.end(view);
     }
     const stays = this.all.size > 0 && await this.mains();
     if (stays && this.all.size) this.release ||= this.awake();
@@ -36343,11 +36392,11 @@ var Desktop = class {
   }
   state() {
     const { app, attempt: attempt2 } = this;
-    const connection = this.connection();
+    const connection2 = this.connection();
     return {
       version: VERSION2,
       language: language(),
-      connection,
+      connection: connection2,
       account: this.device?.account || "",
       revoked: !this.device && this.revoked,
       // Disconnected here, but consens could not be told: the person has to take it off the list there.
@@ -36367,7 +36416,7 @@ var Desktop = class {
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
       person: app ? app.local() : null,
       decided: this.decided,
-      limited: connection !== "limited" ? null : this.limit(),
+      limited: connection2 !== "limited" ? null : this.limit(),
       pairing: attempt2 && { step: attempt2.step, account: attempt2.account, browser: attempt2.browser, error: attempt2.error },
       newest: this.newest,
       shown: this.shown
@@ -37049,7 +37098,7 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
 
 // connect/cli.mjs
 var LAST_WAIT2 = 8e3;
-var sleep2 = (ms) => new Promise((resolve) => {
+var sleep3 = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
 function options(argv) {
@@ -37131,7 +37180,7 @@ var Cli = class {
     }
     let live = null;
     for (let i = 0; i < 60 && !live?.online; i += 1) {
-      await sleep2(500);
+      await sleep3(500);
       live = await tell(this.paths, "status", { timeout: 2e3 });
     }
     this.say(live?.online ? "pair.done" : "pair.waiting");
@@ -37156,7 +37205,7 @@ var Cli = class {
     this.say("pair.window");
     let live;
     do {
-      await sleep2(500);
+      await sleep3(500);
       live = await tell(this.paths, "status", { timeout: 5e3 });
     } while (live?.pairing?.attempt === begun.attempt && live.pairing.state === "open");
     const state = live?.pairing?.attempt === begun.attempt ? live.pairing.state : "network";
@@ -37181,7 +37230,7 @@ var Cli = class {
   /** The program that still works for the connection before this ends. One that does not is refused by the file (access.mjs). */
   async quiet() {
     if (!await tell(this.paths, "stop", { timeout: 5e3 })) return;
-    for (let i = 0; i < 100 && await taken2(this.paths); i += 1) await sleep2(100);
+    for (let i = 0; i < 100 && await taken2(this.paths); i += 1) await sleep3(100);
   }
   get terminal() {
     return new Terminal({ paths: this.paths, lang: this.lang, print: this.print, ask: this.ask, command: this.name });
@@ -37292,12 +37341,12 @@ var Cli = class {
       if (!["installing", "signing_in"].includes(state)) {
         if (state === "ready") this.say(...describe3("chatgpt", live.providers.chatgpt));
         else if (state === "signed_out" && !detail) {
-          await sleep2(500);
+          await sleep3(500);
           continue;
         } else this.say(detail === "cancelled" ? "login.cancelled" : detail === "not_eligible" ? "state.not_eligible" : "login.failed", { name: NAMES3.chatgpt });
         return state === "ready" ? 0 : 1;
       }
-      await sleep2(500);
+      await sleep3(500);
     }
   }
   async logout() {

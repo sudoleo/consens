@@ -9,13 +9,13 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 
 import { lockable } from "../../connect/contained.mjs";
-import { listeners, processes, reach, readLsof, readNetstat, readProc, treeOf } from "../../connect/listening.mjs";
+import { accepted, listeners, processes, reach, readLsof, readNetstat, readProc, treeOf } from "../../connect/listening.mjs";
 import { MOST_PER_CHAT, Running, shellPath } from "../../connect/running.mjs";
 import { sleep, tempDir, until } from "./helpers.mjs";
 
 const NODE = process.platform === "win32" ? `"${process.execPath}"` : JSON.stringify(process.execPath);
 const WAIT = process.platform === "win32" ? "set /p line=" : "sleep 30";
-const TIMES = { tick: 60, soon: 40, fresh: 20, grace: 1500 };
+const TIMES = { tick: 60, soon: 40, grace: 1500 };
 const lives = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 /** The server writes its own PID after binding, so a test never guesses when it has started. */
@@ -300,12 +300,18 @@ test("programs and ports are read as each system tells them", async (t) => {
   fs.mkdirSync(path.join(root, "net"));
   fs.mkdirSync(path.join(root, "7", "fd"), { recursive: true });
   const head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
-  fs.writeFileSync(path.join(root, "net", "tcp"), `${head}   0: 0100007F:1435 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 111 1\n   1: 0100007F:1436 00000000:0000 01 0:0 0:0 0 1000 0 112 1\n`);
+  fs.writeFileSync(path.join(root, "net", "tcp"), `${head}   0: 0100007F:1435 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 111 1\n   1: 0100007F:1436 0100007F:C123 01 0:0 0:0 0 1000 0 112 1\n`);
   fs.writeFileSync(path.join(root, "net", "tcp6"), `${head}   0: 00000000000000000000000001000000:0BB8 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 113 1\n`);
   fs.symlinkSync("socket:[111]", path.join(root, "7", "fd", "3"));
   fs.symlinkSync("socket:[112]", path.join(root, "7", "fd", "4"));
   fs.symlinkSync("socket:[113]", path.join(root, "7", "fd", "5"));
   assert.deepEqual(readProc([7, 8], root), [{ pid: 7, host: "127.0.0.1", port: 5173, v6: false }, { pid: 7, host: "::1", port: 3000, v6: true }]);
+  const peer = { pid: 7, host: "127.0.0.1", port: 5174, remote: "127.0.0.1", peer: 49443, v6: false };
+  assert.deepEqual(await accepted([7], 5174, { platform: "linux", root }), [peer]);
+  assert.deepEqual(await accepted([8], 5174, { platform: "linux", root }), []);
+  const from = (platform, stdout) => accepted([7], 5174, { platform, execute: async () => ({ stdout }) });
+  assert.deepEqual(await from("win32", "  TCP  127.0.0.1:5174  127.0.0.1:49443  HERGESTELLT  7\r\n  TCP  127.0.0.1:49443  127.0.0.1:5174  ESTABLISHED  8\r\n"), [peer]);
+  assert.deepEqual(await from("darwin", "p7\ntIPv6\nn[::1]:5174->[::1]:49443\np8\ntIPv6\nn[::1]:49443->[::1]:5174\n"), [{ ...peer, host: "::1", remote: "::1", v6: true }]);
 });
 
 test("an address that another program holds is never the way to ours", () => {

@@ -15,11 +15,12 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { StringDecoder } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
 
 import { LISTEN_HERE, LOCK, lockFor, lockable } from "./contained.mjs";
-import { birthOf, listeners, outward, processes, reach, treeOf } from "./listening.mjs";
+import { accepted, birthOf, listeners, outward, processes, reach, treeOf } from "./listening.mjs";
 import { privateDir, readJson, sweep, writeJson, writePrivate } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
 import { ended, endStrays, killTree, run, stepBack, system } from "./process.mjs";
@@ -40,8 +41,6 @@ const TICK = 5000;
 /** While one has just begun, its port is looked for this often. */
 const SOON = 400;
 const BEGINNING = 60_000;
-/** How long what was seen of the ports counts. Pages ask for a hundred files at once. */
-const FRESH = 500;
 const GRACE = 3000;
 /** One project may take this share of the memory, and never more than `LARGEST`. A bundler of a large project needs about 2 GB. */
 const SHARE = 1 / 4;
@@ -89,7 +88,7 @@ export class Running extends EventEmitter {
     super();
     this.setMaxListeners(100);
     Object.assign(this, { file, tmp, busy, note: log, platform, execute, home, env, total, mains, clock });
-    this.times = { tick: TICK, soon: SOON, fresh: FRESH, grace: GRACE, unseen: UNSEEN, unseenOnBattery: UNSEEN_ON_BATTERY, ...times };
+    this.times = { tick: TICK, soon: SOON, grace: GRACE, unseen: UNSEEN, unseenOnBattery: UNSEEN_ON_BATTERY, ...times };
     this.largest = Math.min(LARGEST, total * SHARE);
     this.most = total < 12 * GB ? Math.ceil(MOST / 2) : MOST;
     this.entries = new Map();
@@ -267,12 +266,11 @@ export class Running extends EventEmitter {
     this.timer.unref();
   }
 
-  /** What runs and listens right now, shared by all who ask in the same moment. */
+  /** Pages ask for many files at once. Share the work, never a completed port lookup. */
   look() {
-    if (!this.seen || this.clock() - this.seen.at > this.times.fresh || this.clock() < this.seen.at) {
-      this.seen = { at: this.clock(), what: processes(this).then(async (rows) => ({ rows, open: await listeners({ ...this, rows }) })) };
-    }
-    return this.seen.what;
+    this.seen ||= processes(this).then(async (rows) => ({ rows, open: await listeners({ ...this, rows }) }))
+      .finally(() => { this.seen = null; });
+    return this.seen;
   }
 
   async tick() {
@@ -332,7 +330,30 @@ export class Running extends EventEmitter {
     if (!entry || entry.state !== "up" || entry.left) return null;
     const { rows, open } = await this.look();
     const host = reach(open, new Set(treeOf(rows, entry.pid).map(({ pid }) => pid)), entry.port);
-    return host && entry.state === "up" ? { host, port: entry.port } : null;
+    return host && entry.state === "up" && !entry.left ? { host, port: entry.port } : null;
+  }
+
+  async accepts(entry, socket) {
+    // TCP can connect before a busy server has accepted the socket. Only the
+    // accepted endpoint proves ownership. The overall opening timeout closes the socket.
+    const current = () => !socket.destroyed && !entry.left && entry.state === "up" &&
+      this.get(entry.id) === entry && entry.port === socket.remotePort;
+    for (let delay = 40; current(); delay = Math.min(delay * 2, SOON)) {
+      entry.checking ||= processes(this).then(async (rows) => {
+        const owners = treeOf(rows, entry.pid).map(({ pid }) => pid);
+        return { rows, owners, connections: await accepted(owners, entry.port, this) };
+      }).finally(() => { entry.checking = null; });
+      const check = await entry.checking;
+      if (!current() || !check.owners.length) return false;
+      if (check.connections.some(({ host, port, remote, peer }) =>
+        host === socket.remoteAddress && port === socket.remotePort && remote === socket.localAddress && peer === socket.localPort)) return true;
+      // Do not wait for a replacement server. Share the extra lookup across
+      // scripts and styles requested at the same time.
+      check.listening ||= listeners({ ...this, rows: check.rows });
+      if (!reach(await check.listening, new Set(check.owners), entry.port)) return false;
+      await sleep(delay);
+    }
+    return false;
   }
 
   /** Somebody looks at it. Returns the function that says they no longer do. */

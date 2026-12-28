@@ -1,5 +1,6 @@
 /** A project the AI starts and the person looks at: who may, what the page hears, and what comes over the line. */
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -16,7 +17,7 @@ const posix = { skip: process.platform === "win32" };
 const NODE = JSON.stringify(process.execPath);
 const PAGE = "require('node:http').createServer((q, r) => { if (q.url === '/big') return r.end(Buffer.alloc(3e6, 'x')); if (q.url === '/noise') return r.end(require('node:crypto').randomBytes(1.5e6).toString('hex')); if (q.url === '/drip') return r.write('first'); r.end('hello from ' + process.cwd() + ' ' + q.url); }).listen(process.env.PORT || 0, '127.0.0.1', function () { console.log('ready on http://localhost:' + this.address().port); });";
 // The lock opens the folder of the runtime, which is not below the made-up home of these tests.
-const hosts = { home: os.homedir(), times: { tick: 200, soon: 50, fresh: 20, grace: 500 }, mains: async () => true };
+const hosts = { home: os.homedir(), times: { tick: 200, soon: 50, grace: 500 }, mains: async () => true };
 const use = (...calls) => `use ${JSON.stringify(calls)}`;
 const start = (more = {}) => ["start_project", { command: `${NODE} server.cjs`, title: "Shop", ...more }];
 const last = (exchange) => exchange.frames.at(-1).data;
@@ -106,9 +107,6 @@ test("only an approved device looks, and only at this project", posix, async (t)
   const { server, app, chat, ask, browser } = await hosted(t);
   await ask(use(start()));
   const [{ id }] = await list(server, chat);
-  // This server keeps its port. Reuse the process list that established
-  // readiness so a slow system scan cannot interrupt the transfer between requests.
-  app.running.times.fresh = Infinity;
   const address = `/agent/chats/${chat}/projects/${id}`;
   assert.equal(server.viewers, undefined, "no line before anybody looks");
   assert.deepEqual(codeOf(await server.ask("POST", `${address}/open`, {})), [403, "proof_required"]);
@@ -171,6 +169,86 @@ test("the simulator of a chat is opened the same way, only where there is one, a
   await until(() => pipe.over);
 });
 
+test("a project busy compiling can accept the connection after the first lookup", posix, async (t) => {
+  const { server, chat, ask, browser, project } = await hosted(t);
+  fs.writeFileSync(path.join(project, "server.cjs"), `
+    require("node:http").createServer((q, r) => {
+      r.end("original");
+      if (q.url === "/busy") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6500);
+    }).listen(0, "127.0.0.1");
+  `);
+  await ask(use(start()));
+  const [{ id, port }] = await list(server, chat);
+  const { json: { view } } = await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {});
+  await (await fetch(`http://127.0.0.1:${port}/busy`, { headers: { connection: "close" } })).text();
+  assert.match((await server.viewer.get(view)).text, /original/);
+});
+
+test("a slow ownership check cannot open a pipe after the overall deadline", posix, async (t) => {
+  const { server, app, chat, ask, browser } = await hosted(t);
+  await ask(use(start()));
+  const [{ id }] = await list(server, chat);
+  const { json: { view } } = await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {});
+  const address = await app.running.address(id);
+  const pending = Promise.withResolvers();
+  t.mock.method(app.running, "address", () => pending.promise);
+  app.views.times.open = 100;
+  const pipe = server.viewer.open(view);
+  await until(() => pipe.over);
+  assert.equal(pipe.refused, "refused");
+  assert.equal(app.views.line.pipes.size, 0);
+  pending.resolve(address);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.views.all.get(view).pipes.size, 0);
+  assert.equal(pipe.opened, undefined);
+});
+
+for (const child of [false, true]) {
+  test(`an old view cannot use a replacement on the same port (${child ? "renamed child" : "direct"})`, posix, async (t) => {
+    const { server, app, chat, ask, browser, project } = await hosted(t);
+    fs.writeFileSync(path.join(project, "server.cjs"), `
+      ${child ? 'process.title = "renamed worker";' : ""}
+      const site = require("node:http").createServer((q, r) => {
+        if (q.url === "/leave") site.close(() => console.log("released"));
+        r.end("original");
+      }).listen(0, "127.0.0.1");
+      setInterval(() => {}, 60000);
+    `);
+    fs.writeFileSync(path.join(project, "launch.cjs"), 'require("node:child_process").spawn(process.execPath, ["server.cjs"], { stdio: "inherit" });');
+    await ask(use(start({ command: `${NODE} ${child ? "launch" : "server"}.cjs` })));
+    const [{ id, port }] = await list(server, chat);
+    const address = `/agent/chats/${chat}/projects/${id}`;
+    const { json: { view } } = await browser.send(server, `POST ${address}/open`, {});
+    assert.match((await server.viewer.get(view)).text, /original/);
+
+    // In the child case the switch is between resolving the address and connecting to it.
+    let requests = 0;
+    const replacement = http.createServer((_q, r) => { requests += 1; r.end("replacement"); });
+    t.after(() => replacement.close());
+    const switchServer = async () => {
+      await (await fetch(`http://127.0.0.1:${port}/leave`, { headers: { connection: "close" } })).text();
+      await until(() => app.running.log(id).includes("released"));
+      await once(replacement.listen(port, "127.0.0.1"), "listening");
+    };
+    if (child) {
+      const locate = app.running.address.bind(app.running);
+      app.running.address = async (...args) => {
+        const to = await locate(...args);
+        await switchServer();
+        return to;
+      };
+    } else {
+      await app.running.address(id);
+      await switchServer();
+      assert.equal(await app.running.address(id), null);
+    }
+    const result = await server.viewer.get(view);
+    assert.deepEqual([result.refused, requests], ["refused", 0]);
+    await server.ask("POST", `${address}/stop`, {});
+    assert.equal(await (await fetch(`http://127.0.0.1:${port}/`)).text(), "replacement");
+  });
+}
+
 test("a page that reads slowly holds back its own file and nothing else", posix, async (t) => {
   const { server, chat, ask, browser } = await hosted(t);
   await ask(use(start()));
@@ -215,6 +293,22 @@ test("the line comes back while somebody looks, and a project that ends takes it
   assert.match((await server.viewer.get(view)).refused, /ended|over/);
   assert.deepEqual(codeOf(await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {})), [409, "project_over"]);
   assert.equal(app.running.active.length, 0);
+});
+
+test("a manual restart keeps the project ID but never the previous view", posix, async (t) => {
+  const { server, app, chat, ask, browser } = await hosted(t);
+  await ask(use(start()));
+  const [{ id }] = await list(server, chat);
+  const at = `/agent/chats/${chat}/projects/${id}`;
+  const open = async () => (await browser.send(server, `POST ${at}/open`, {})).json.view;
+  const first = await open();
+  await server.ask("POST", `${at}/stop`, {});
+  assert.equal((await browser.send(server, `POST ${at}/again`, {})).json.id, id);
+  assert.equal((await app.running.ready(id)).state, "up");
+  const second = await open();
+  assert.notEqual(first, second);
+  assert.match((await server.viewer.get(first)).refused, /ended|over/);
+  assert.match((await server.viewer.get(second)).text, /hello/);
 });
 
 test("a line that only looks open after the computer slept is given up, and a new one takes its place", posix, async (t) => {

@@ -47,6 +47,12 @@ const place = (pid, text, v6) => {
   return port ? { pid, host: WIDE.has(host) ? "*" : host, port: Number(port), v6: v6 ?? host.includes(":") } : null;
 };
 
+const connection = (pid, local, remote) => {
+  const endpoint = (text) => place(pid, text.replace(/^\[::ffff:(?=127\.)/i, "["));
+  const here = endpoint(local), there = endpoint(remote);
+  return here && there ? { ...here, remote: there.host, peer: there.port } : null;
+};
+
 /** `lsof -Fptn`: a line per field, the program first. */
 export function readLsof(text) {
   const found = [];
@@ -55,7 +61,10 @@ export function readLsof(text) {
   for (const line of text.split("\n")) {
     if (line[0] === "p") pid = Number(line.slice(1));
     else if (line[0] === "t") v6 = line === "tIPv6";
-    else if (line[0] === "n") found.push(place(pid, line.slice(1), v6));
+    else if (line[0] === "n") {
+      const [local, remote] = line.slice(1).split("->");
+      found.push(remote ? connection(pid, local, remote) : place(pid, local, v6));
+    }
   }
   return found.filter(Boolean);
 }
@@ -75,18 +84,21 @@ function v6(hex) {
 }
 
 /** Linux: the sockets of the system, and which program has each one open. */
-export function readProc(pids, root = "/proc") {
+export function readProc(pids, root = "/proc", connected = false) {
   const open = new Map();
   for (const name of ["tcp", "tcp6"]) {
     let text = "";
     try {
       text = fs.readFileSync(path.join(root, "net", name), "utf8");
     } catch { /* without IPv6 there is no such file */ }
+    const endpoint = (text) => {
+      const [address, port] = text.split(":");
+      return `${name === "tcp" ? v4(address) : `[${v6(address)}]`}:${parseInt(port, 16)}`;
+    };
     for (const line of text.split("\n").slice(1)) {
-      const [, local, , state, , , , , , inode] = line.trim().split(/\s+/);
-      if (state !== "0A") continue;
-      const [address, port] = local.split(":");
-      open.set(inode, { text: `${name === "tcp" ? v4(address) : `[${v6(address)}]`}:${parseInt(port, 16)}`, six: name === "tcp6" });
+      const [, local, remote, state, , , , , , inode] = line.trim().split(/\s+/);
+      if (state !== (connected ? "01" : "0A")) continue;
+      open.set(inode, { text: endpoint(local), remote: connected && endpoint(remote), six: name === "tcp6" });
     }
   }
   return pids.flatMap((pid) => {
@@ -97,7 +109,7 @@ export function readProc(pids, root = "/proc") {
     return names.map((name) => {
       try {
         const socket = open.get(/^socket:\[(\d+)\]$/.exec(fs.readlinkSync(path.join(root, String(pid), "fd", name)))?.[1]);
-        return socket && place(pid, socket.text, socket.six);
+        return socket?.remote ? connection(pid, socket.text, socket.remote) : socket && place(pid, socket.text, socket.six);
       } catch {
         return null;
       }
@@ -110,6 +122,19 @@ export async function listeners({ platform = process.platform, execute = run, ro
   if (platform === "win32") return readNetstat((await execute(system("netstat"), ["-ano"], { timeout: LOOK })).stdout);
   if (platform === "linux") return readProc(rows.map(({ pid }) => pid), root);
   return readLsof((await execute("/usr/sbin/lsof", ["-nPw", "-iTCP", "-sTCP:LISTEN", "-Fptn"], { timeout: LOOK })).stdout);
+}
+
+/** A listener can change between looking and dialing. Match the accepted end of this very socket. */
+export async function accepted(pids, port, { platform = process.platform, execute = run, root } = {}) {
+  if (!pids.length) return [];
+  if (platform === "linux") return readProc(pids, root, true);
+  if (platform === "win32") {
+    const { stdout } = await execute(system("netstat"), ["-ano"], { timeout: LOOK });
+    return stdout.split("\n").map((line) => /^\s*TCP\s+(\S+)\s+(\S+)\s+\S+\s+(\d+)\s*$/.exec(line))
+      .filter((row) => row && pids.includes(Number(row[3]))).map(([, local, remote, pid]) => connection(Number(pid), local, remote)).filter(Boolean);
+  }
+  const { stdout } = await execute("/usr/sbin/lsof", ["-nPwa", "-p", pids.join(","), `-iTCP:${port}`, "-sTCP:ESTABLISHED", "-Fptn"], { timeout: LOOK });
+  return readLsof(stdout).filter((one) => pids.includes(one.pid));
 }
 
 /** Whether a program can be reached from another computer. */

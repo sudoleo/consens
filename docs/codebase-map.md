@@ -15828,7 +15828,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `App.answerTail` beachtet; aufgerufen in `connectAccess.changes`), `look`, `stop`, `again` und
   `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`; `later`: `project-view`) ist die Ansicht
   darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
-  Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
+  Zuständen und dem Zeigen (`lineNotes.pointed`).
+  `connect/view.mjs` bindet die Freigabe an den Eintrag dieses Starts. Vor dem ersten Byte prüft
+  `Running.accepts` mit `listening.mjs` beide Endpunkte der angenommenen Verbindung im Prozessbaum.
+  Für den TCP-Aufbau bleiben höchstens fünf Sekunden. Adresssuche, Aufbau und Bestätigung
+  haben zusammen zwölf Sekunden, damit auch ein beschäftigtes Projekt die Verbindung annehmen kann.
+  Bei Zeitüberschreitung verweigert Connect den Zugriff, ohne Anfragedaten zu übertragen.
+  `project-point.js` läuft nur im Rahmen, der
   Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
   Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px); den ziehbaren Rand und die gemerkte
   Breite teilen sich beide Ansichten über `panel-width.js` (`App.panelWidth`: `handle`, `hold`, `drop`).
