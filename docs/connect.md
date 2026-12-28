@@ -1821,6 +1821,10 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Rückfragen.** Was in einem Chat eine Frage wäre, ist hier auch eine: Der Lauf wartet
   sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein. Ist in ihrem Chat [Full Auto](#full-auto) an und
   läuft sie auf dessen Stufe, fragt auch sie nicht.
+  Nach dem Versand gilt ein Wechsel von Modell, Anbieter oder Ordner für den nächsten Lauf.
+  Die Rückfragen und Helferergebnisse gehören weiter zum laufenden Auftrag. Solange er der
+  letzte Lauf ist und noch wartet, öffnet „Chat öffnen“ seinen Chat. Die einmalige Freigabe
+  eines Befehls gilt nur für die zugehörige Anfrage.
 - **Chat.** Alle Läufe einer Aufgabe stehen in einem Chat. Er entsteht mit dem ersten Lauf oder
   ist der, in dem die Aufgabe vorbereitet wurde. Ein anderer Ordner beginnt einen neuen. War auch
   die Antwort davor ein Lauf derselben Aufgabe, beginnt die Sitzung beim Anbieter frisch, und nur

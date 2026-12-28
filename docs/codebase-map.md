@@ -15558,6 +15558,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Weckzeiten. `Planned.retract` zieht die ersetzte Fassung vor dem Versand aus der Warteschlange
   oder gibt ihren Platz ohne die Wartefrist für laufende Modellaufrufe frei. Ab `Runs.dispatch`
   bleibt der laufende Auftrag auch vor der ersten Rückmeldung des Anbieters bestehen.
+  `Planned.shown` ordnet Rückfragen des jüngsten Laufs über dessen Chat und Turn-ID zu.
+  Nach einem Ordnerwechsel verweist die Liste bis zum Abschluss dieses Laufs noch auf seinen
+  Chat. Die Projektanweisungen bleiben an den Chat der Aufgabe gebunden. Die Zuordnung prüft
+  `tests/connect/planned_switch.test.mjs`.
   `zoneNow` liest die Systemzone über `Temporal.Now.timeZoneId`, bei gesetztem `TZ` oder ohne
   Temporal über `Intl.DateTimeFormat`. Ein signierter Sofortstart (`POST /planned/{task}/run`) hat eine
   `request`-Kennung als Text. Sie gilt pro Aufgabe im Kontoordner über Änderungen,

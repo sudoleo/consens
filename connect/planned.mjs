@@ -965,14 +965,17 @@ export class Planned {
   shown(task) {
     const { order } = task;
     const chat = this.store.known(task.chat);
-    const live = task.runs[0]?.state === "running" ? this.runs.running.get(task.chat) : null;
+    // A folder change can detach the next run from the chat that still has the question.
+    const [last] = task.runs;
+    const current = last?.state === "running" ? this.runs.running.get(last.chat) : null;
+    const live = current && current.turn.id === last.turn && !this.store.gone(last.chat) ? current : null;
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
     const runs = task.runs.map(({ id: _id, request: _request, revision: _revision, version: _version, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));
     return {
       id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state, code }) => !["missed", "unchanged"].includes(state) && code !== "source_unreadable")?.at || null,
       over: order.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: order.project, provider: order.provider, model_id: order.modelId, reasoning_effort: order.effortId, model: this.providers.label(order.provider, order.model),
       if_changed: order.source, check: order.check && this.reviewer(order), only_news: task.only_news === true, ...this.wants(task),
-      where: "computer", url: "", chat: chat ? task.chat : "", ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,
+      where: "computer", url: "", chat: chat ? task.chat : (live?.chat || ""), ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,
     };
   }
 

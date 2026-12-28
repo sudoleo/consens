@@ -9863,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.29";
+var VERSION2 = "1.14.30";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -19723,7 +19723,9 @@ var Planned = class {
   shown(task) {
     const { order } = task;
     const chat = this.store.known(task.chat);
-    const live = task.runs[0]?.state === "running" ? this.runs.running.get(task.chat) : null;
+    const [last] = task.runs;
+    const current = last?.state === "running" ? this.runs.running.get(last.chat) : null;
+    const live = current && current.turn.id === last.turn && !this.store.gone(last.chat) ? current : null;
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
     const runs4 = task.runs.map(({ id: _id, request: _request, revision: _revision, version: _version, ...run2 }, index) => ({ ...run2, ...!index && live && waits(live) ? { state: "needs" } : {}, ...run2.chat && this.store.gone(run2.chat) ? { chat: "", turn: "" } : {} }));
     return {
@@ -19753,7 +19755,7 @@ var Planned = class {
       ...this.wants(task),
       where: "computer",
       url: "",
-      chat: chat ? task.chat : "",
+      chat: chat ? task.chat : live?.chat || "",
       ...chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...publicProject(chat).keyed ? { keyed: true } : {} } : {},
       unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn),
       runs: runs4
