@@ -9717,7 +9717,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.14";
+var VERSION2 = "1.14.15";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -21498,6 +21498,7 @@ var Runs = class {
   }
   /** What the answer changed in its folder, for the turn. */
   async compared(run2) {
+    if (!run2.over && run2.turn.stopped && run2.stopSaved !== run2.live.seq) this.saveNow(run2);
     if (!run2.changing || run2.over) return;
     let edited = [];
     try {
@@ -22375,7 +22376,10 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
   }
   saveNow(run2) {
     try {
-      if (this.store.get(run2.chat)) this.store.saveTurn(run2.turn);
+      if (this.store.get(run2.chat)) {
+        this.store.saveTurn(run2.turn);
+        if (run2.turn.stopped) run2.stopSaved = run2.live.seq;
+      }
       return true;
     } catch (error) {
       this.log("save_failed", { chat: run2.chat, error: error.code || error.name });
@@ -22525,7 +22529,10 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
         this.log("later_failed", { chat: run2.chat, error: problem3.code || problem3.name });
       }
     }
-    const told7 = run2.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run2.resumes).toISOString() } } : turn;
+    let told7 = run2.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run2.resumes).toISOString() } } : turn;
+    if (turn.error_code === "cancelled" && !run2.queued && noSpace(error) && run2.stopSaved !== run2.live.seq && this.store.waiting(this.store.turnFile(run2.chat, turn.position))) {
+      told7 = { ...turn, error_code: "disk_full", agent_failure: { code: "disk_full", error: FAILURES.disk_full } };
+    }
     if (turn.status === "failed") run2.live.record("error", errorFrame(saved, told7));
     else run2.live.record("final", finalFrame(saved, turn));
   }

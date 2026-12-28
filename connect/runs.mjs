@@ -624,6 +624,9 @@ export class Runs {
 
   /** What the answer changed in its folder, for the turn. */
   async compared(run) {
+    // File collection can finish after Stop. Keep receipts before the
+    // folder comparison, with the stop marker still in place.
+    if (!run.over && run.turn.stopped && run.stopSaved !== run.live.seq) this.saveNow(run);
     if (!run.changing || run.over) return;
     let edited = [];
     try {
@@ -1554,7 +1557,10 @@ export class Runs {
 
   saveNow(run) {
     try {
-      if (this.store.get(run.chat)) this.store.saveTurn(run.turn);
+      if (this.store.get(run.chat)) {
+        this.store.saveTurn(run.turn);
+        if (run.turn.stopped) run.stopSaved = run.live.seq;
+      }
       return true;
     } catch (error) {
       this.log("save_failed", { chat: run.chat, error: error.code || error.name });
@@ -1720,7 +1726,13 @@ export class Runs {
       }
     }
     // Said in the frame alone: whether it still goes on is up to the order, not to the turn.
-    const told = run.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run.resumes).toISOString() } } : turn;
+    let told = run.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run.resumes).toISOString() } } : turn;
+    // A user stop stays final, even for the retry in ChatStore. Only the
+    // stream needs to warn that its last receipts are still in memory.
+    if (turn.error_code === "cancelled" && !run.queued && noSpace(error) && run.stopSaved !== run.live.seq
+      && this.store.waiting(this.store.turnFile(run.chat, turn.position))) {
+      told = { ...turn, error_code: "disk_full", agent_failure: { code: "disk_full", error: FAILURES.disk_full } };
+    }
     if (turn.status === "failed") run.live.record("error", errorFrame(saved, told));
     else run.live.record("final", finalFrame(saved, turn));
   }

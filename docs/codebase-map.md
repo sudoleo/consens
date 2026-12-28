@@ -15025,6 +15025,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `runs.mjs` sichert beim manuellen Stopp den Stand vor dem Abbruchsignal.
   Nachgereichte Textstücke des Anbieters verlängern die Antwort danach nicht.
   Lesebestätigungen für bereits zugestellte Nachrichten werden weiter verarbeitet.
+  Nachlaufende Befehlsabschlüsse und Dateiverweise sichert `Runs.compared`
+  vor dem Ordnervergleich. Bei vollem Speicher meldet der Stream ungesicherte
+  Nachträge mit `disk_full`. Im Chat bleibt der Stopp endgültig (`cancelled`).
   `tests/connect/write_errors.test.mjs` vergleicht den sichtbaren Text mit dem
   nach einem Schreibfehler und Neustart wiederhergestellten Stand.
 - `paths.mjs` legt für jede neue Anbietersitzung mit `sessionDir` einen eigenen Ordner

@@ -647,6 +647,14 @@ der Platz fehlt. Connect holt den Eintrag nach. Beim Neustart erkennt es am
 gespeicherten Turn, ob die Antwort fertig war oder abgebrochen ist. Andere Chats
 können währenddessen weiter speichern, soweit die Platte es zulässt.
 
+Ein Stopp sichert den Text vor dem Abbruchsignal. Nachlaufende Befehle können
+noch ihren Ausgang melden und Ergebnisdateien hinterlassen. Connect sichert
+diese Nachträge vor dem Ordnervergleich zusammen mit der Stoppmarkierung.
+Ist dafür und für den Abschluss kein Platz, meldet der Stream `disk_full`.
+Der Stopp bleibt gültig. Connect hält die Nachträge bis zum nächsten
+Schreibversuch im Speicher. Bei einem Neustart ohne erfolgreiche Sicherung
+bleibt nur der letzte gespeicherte Stand.
+
 Für eine Datei schreibt Connect zuerst den Inhalt und veröffentlicht sie mit ihren
 Metadaten. Scheitert die Übernahme in eine Antwort, entfernt es die eigene Datei,
 sofern der fehlende Verweis sicher feststeht. Kam das Programm vor diesem Schritt
