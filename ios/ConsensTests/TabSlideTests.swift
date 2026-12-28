@@ -21,6 +21,14 @@ import UIKit
         #expect(drag(83, from: next).target == .chat)
     }
 
+    @Test func liftingAtTheExactCenterStillAnimatesTheMarkerBackToSize() {
+        let stop = TabSlide.center(of: .history, width: 90)
+        let held = TabSlide.Marker(finger: stop, stop: stop)
+        let resting = TabSlide.Marker(finger: nil, stop: stop)
+        #expect(held.center == resting.center)
+        #expect(held != resting)
+    }
+
     @Test func theEndsGiveALittleAndLeavingCancels() {
         #expect(drag(-5).target == .chat)
         #expect(drag(365).target == .profile)

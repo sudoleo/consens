@@ -1661,12 +1661,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Aufgaben (`body.is-tasks-view`) zählen zum Verlauf, dessen Tab dort die
   Liste wieder öffnet.
   `consens-native:navigate` bedient die vorhandenen Schalter. Beim Ziehen
-  über die Tabs zeigt `TabSlide` das Ziel lokal. Erst Loslassen löst einen
+  über die Tabs zeigt `TabSlide` das Ziel lokal. Sein `Marker` berücksichtigt
+  Position und Größe unabhängig von den Beschriftungen. Erst Loslassen löst einen
   Wechsel aus. Die App markiert das Ziel schon im Tipp; `preventDefault()`
   sagt ihr, dass die Seite ihn annimmt, und verfällt er, meldet `restate()` den
   unveränderten Stand. `detail.previewed` spart den bereits von der App
   gegebenen Auswahl-Impuls. Der letzte Tipp vor `DOMContentLoaded` wartet, solange keine Eingabe oder Ebene
-  Vorrang hat. Chat, Verlauf, Watches und Profil teilen sich eine Seite,
+  Vorrang hat. Solange `App.later.before` lädt, steht die bisherige Ansicht
+  unter der neuen Tabmarkierung. Nur der letzte noch gültige Wechsel
+  darf sie ablösen. Chat, Verlauf, Watches und Profil teilen sich eine Seite,
   ihre Entwürfe und ihren Anmeldestatus. `watch.js` ersetzt beim Wechsel
   den Verlaufseintrag der App. Der Browser behält seinen Zurück-Weg.
   `native-glass.css` (nach allen Komponenten, vor `raw-display.css`) macht Blätter, Dialoge und Hinweise
@@ -1675,9 +1678,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`--native-tab-height`) und den unteren Schutzbereich. Erst nach
   Bestätigung (`html.native-tabs-ready`) ersetzen die Tabs das Menü auf
   dem Start. Profil blendet dann an Ort und Stelle über. Der Verlauf gleitet
-  nur vom Chat weg; auf dem Weg zu Watches ist er sofort fort, unter Profil
-  bleibt er, bis es deckt (`data-goes-to` an `#appSidebar`, nur für diesen
-  Wechsel), sonst schien der Chat durch. Profil und Verlauf
+  beim Wechsel zum Chat weg. Watches ersetzt ihn direkt. Zwischen Verlauf
+  und Profil bleibt die Liste während beider Überblendungen auf voller Breite
+  unter dem Profil (`data-goes-to` an `#appSidebar` für diesen Wechsel). Profil und Verlauf
   lassen die Helligkeit des Chats unverändert. Der Verlauf fährt in 150 ms
   (`--dur-state`). Die App verwendet für das Ein- und Ausfahren von Seiten,
   Menüs und Verlauf dieselbe gebremste Kurve (`--ease-out` in
@@ -1719,8 +1722,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   maßgeblich. Einstellungen, Zitate, Anhänge und der Thread bleiben im Web.
   Mit `chat-helpers` liest `native-chat.js` die sichtbaren Zeilen über
   `App.helperBar.visibleRows()` und sendet sie in `chat-controls.helpers`.
-  `HelperTray.swift` sitzt am nativen Eingabefeld,
-  auch während die Tastatur unter dem Finger steht. Die Seite hält die
+  `HelperTray.swift` sitzt am nativen Eingabefeld, auch während die Tastatur
+  unter dem Finger steht. Ein `LazyVStack` baut die Zeilen mit laufenden
+  Fortschrittsanzeigen in Sichtweite auf. Die Seite hält die
   Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
   und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
   Mit `chat-header` kann die Seite die untere Aktion übernehmen und oben
@@ -1736,7 +1740,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei langen Entwürfen steuern `DraftHandle` und `DraftStops` das Aufziehen
   desselben Textfelds. Die optionale `trayHeight` im Zustand von `chat-controls`
   reserviert Platz für die Web-Elemente über dem Feld. Beim Ziehen ändern
-  sich die Maße lokal bis zum Einrasten. `aboveField()` sagt, wie viel die App
+  sich die Maße lokal bis zum Einrasten. Ein erneuter Zug übernimmt Höhe,
+  Griff und Textposition aus der laufenden UIKit-Animation. Die bewegliche
+  Tastatur begrenzt die Höhe stufenlos. `aboveField()` sagt, wie viel die App
   gerade über das Feld zeichnet; eine Änderung setzt `--native-above-field` und
   meldet `consensio:field-room`. `WebContent` in `WebViewHost.swift`
   ergänzt das Systemmenü über `SelectionMenu.swift` und `App.selectionMenu`.
@@ -1749,6 +1755,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `App.nativeChat.menusAhead` (150 ms nach einer Änderung von
   `ChatSession.presentation`, einmaliges Lesen des Modellkatalogs für alle
   drei Menüs), damit `ChatMenu.swift` sie im ersten Bild gefüllt zeigt.
+  `ChatMenuEntry` hält die gerenderten Anbieterzeichen im Bildcache. Bei der
+  erneuten Abfrage darf `ChatSession` Zeilen nur mit demselben Einmalschlüssel,
+  Inhalt und passendem Chatkontext weiterverwenden.
   Die Position der Sprungtaste, die Höhe der Ablage und das Echo der
   UIKit-Eingabe gehören nur zu `controls`. Beim Öffnen fragt
   die App mit `App.nativeChat.menu` nach dem aktuellen Stand. `blank` und
@@ -1793,8 +1802,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeile). Weit gezogen (55 % der Zeile, `data-armed`) und losgelassen tut sie
   die Aktion mit `full` (Erledigt, nur wo `canSettle` ja sagt). Bei
   `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame,
-  bei `rest` und `out` gleitet die Zeile im Tempo des Fingers weiter (120 bis
-  240 ms). Ein erneuter Zug übernimmt die sichtbare Position. Solange die Zeile
+  bei `rest` und `out` berechnet `App.motion.carry` die Restbewegung ab der
+  letzten gezeichneten Position mit der Geschwindigkeit beim Loslassen.
+  `transitionend` der Zeile beendet die Fahrt, bei fehlendem Ereignis ein
+  Zeitlimit. Ein erneuter Zug übernimmt die sichtbare Position. Solange die Zeile
   folgt, hält ein nicht passiver `touchmove` an der Liste iOS davon ab, den
   Bogen des Daumens als Scrollen zu nehmen (`pointercancel`). `chat-list.js` gruppiert bei Inline-Stiländerungen
   nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
@@ -1965,7 +1976,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tastaturleiste weiter (Schatten in `--raise`). Beide fahren von unten herein (`--dur-sheet`,
   300ms) und hinaus (`--dur-sheet-out`, 200ms, Kurve `--ease-leave`: im Web
   `--ease-in`, unter `html.native-tabs` `--ease-out`, damit die Fläche im
-  ersten Bild nach dem Tipp losfährt). Der `<dialog>` bleibt deckend und
+  ersten Bild nach dem Tipp losfährt). Beim Loslassen in der iPhone-App
+  liest `App.popover.pull` das Ziel der CSS-Transition samt Abstand zum
+  unteren Rand und passt das Tempo in beiden Richtungen an den Finger an.
+  Der `<dialog>` bleibt deckend und
   durchsichtig, seine Abdunklung ist sein `::before`, das nur die Deckkraft
   ändert (eine Hintergrundfarbe malte in jedem Bild den ganzen Schirm neu).
   Er selbst scrollt nie (`overflow: clip
@@ -5499,8 +5513,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `App.chatScroll.writing()` den Tipp, der die Seite nicht erreicht.
   Beim Senden und bei „Latest message“ beginnt die Fahrt mit nativem Editor
   oder Desktop-Zeiger im ersten Frame; die mobile Web-Eingabe bekommt vorher
-  einen Frame für den Umbruch. Auf dem iPhone dauert Senden höchstens
-  200 ms. Bei beweglichem Ziel verteilt sich die übrige
+  einen Frame für den Umbruch. Auf dem iPhone hat Senden bis zu 200 ms
+  Bewegungszeit. Nach einer WebKit-Pause über 50 ms rechnen Senden und
+  Nachführen der Antwort mit dem zuletzt gemessenen Bildabstand weiter
+  (`nativeStep`, anfangs 16 ms). Bei beweglichem Ziel verteilt sich die übrige
   Strecke quadratisch abgebremst auf die verbleibende Zeit. Im Web dauert
   Senden höchstens 240 ms (`SEND_MS`), „Latest message“ am Desktop 320 ms
   und im mobilen Web 420 ms. Bei mehr als einem Bildschirm Entfernung
@@ -6933,6 +6949,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `native-quote.js` bei einer Linksgeste über einem Absatz oder Listenpunkt
   über `add` den Text mit einem lokalen DOM-Range ab. Es prüft die sichtbare
   Unterhaltung über `App.nativeChat.quoteTarget()` beim Start und Loslassen.
+  Ein zweiter Zug übernimmt die sichtbare Absatzposition erst beim ersten
+  horizontalen Bild. Tippen und Scrollen unterbrechen die Rückfahrt nicht.
   **Mehrere Stellen** (Gruppe `native-passages`, nachgeladen): im Browser holt sie
   `memory-edit.js`, sobald eine Auswahl ihr Menü zeigt, und `composer-quote.js` mit einem
   Entwurf, der schon Zitate hat; in der App `composer-quote.js` beim Start und beim Wiederverbinden,

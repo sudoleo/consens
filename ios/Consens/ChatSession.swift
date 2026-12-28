@@ -298,6 +298,7 @@ final class ChatSession {
 
     struct ReadyMenu {
         let state: ChatControls
+        let key: String
         let json: String
         let elements: [UIMenuElement]
     }
@@ -331,8 +332,16 @@ final class ChatSession {
 
     private func read(_ reply: Any?, for kind: Action, state: ChatControls) -> ReadyMenu? {
         guard let reply = reply as? [String: String], let key = reply["key"], UUID(uuidString: key) != nil,
-            let json = reply["json"], let entries = ChatMenuEntry.decode(json), !entries.isEmpty
+            let json = reply["json"]
         else { return nil }
+        // Opening revalidates the menu during UIKit's entrance. Its actions
+        // capture a single-use key, even when two sets of rows look alike.
+        if let menu = menus[kind], menu.key == key, menu.json == json, belongs(to: menu.state),
+            menu.state.language == state.language, menu.state.title.isEmpty == state.title.isEmpty
+        {
+            return menu
+        }
+        guard let entries = ChatMenuEntry.decode(json), !entries.isEmpty else { return nil }
         var elements = entries.map { entry in
             entry.element { [weak self] index in
                 guard let self, belongs(to: state) else { return }
@@ -348,7 +357,7 @@ final class ChatSession {
             }
             elements.append(UIMenu(options: .displayInline, children: [top]))
         }
-        return ReadyMenu(state: state, json: json, elements: elements)
+        return ReadyMenu(state: state, key: key, json: json, elements: elements)
     }
 
     func menu(_ kind: Action) async -> ReadyMenu? {

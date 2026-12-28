@@ -27,12 +27,11 @@
     return row && row.dataset.swipe !== "out" && !row.matches(BUSY) && !target.closest("input") ? row : null;
   }
 
-  const base = () => App.motion?.ms?.("release") ?? 160;
-
   // Straight on the row, not as a custom property: that would be handed down
   // to everything in it, in every frame.
   function put(view, state) {
     view.frame = 0;
+    view.shown = view.offset;
     if (view.row.dataset.swipe !== state) view.row.dataset.swipe = state;
     view.row.style.translate = `${view.offset.toFixed(2)}px`;
   }
@@ -43,17 +42,33 @@
     view.frame ||= requestAnimationFrame(() => { if (view === open) put(view, "drag"); });
   }
 
-  // The row goes on as fast as the finger let it go (px/ms, to the left < 0):
-  // --ease-out starts at about twice its average speed. Answers how long.
+  // The last sample decides where to go. CSS starts at the last painted
+  // position, which can still be a frame behind it.
   function glide(view, offset, speed = 0, state = "rest") {
-    const way = offset - view.offset;
+    const way = offset - view.shown;
     if (view.frame) cancelAnimationFrame(view.frame);
-    const ms = App.motion?.reduced?.() ? 0
-      : way * speed > 0 ? Math.min(2 * base(), Math.max(base(), 2 * way / speed)) : 1.5 * base();
+    const width = state === "out" ? view.rowWidth : view.width;
+    const { duration, easing } = App.motion.reduced() || Math.abs(way) < 1 ? { duration: 0, easing: "" }
+      : App.motion.carry(Math.abs(way), Math.max(1, width), Math.sign(way) * speed, "state");
     view.offset = offset;
-    view.row.style.transitionDuration = `${Math.round(ms)}ms`;
+    view.row.style.transitionDuration = `${duration}ms`;
+    view.row.style.transitionTimingFunction = easing;
     put(view, state);
-    return ms;
+    return duration;
+  }
+
+  // WebKit can start the transition several frames after pointerup.
+  // A removed row or a hidden drawer may never send the event.
+  function afterGlide(view, ms, done) {
+    if (!ms) return done();
+    const finish = event => {
+      if (event && (event.target !== view.row || event.propertyName !== "translate")) return;
+      view.row.removeEventListener("transitionend", finish);
+      clearTimeout(timer);
+      done();
+    };
+    const timer = setTimeout(finish, ms + 100);
+    view.row.addEventListener("transitionend", finish);
   }
 
   // Far enough that letting go settles the chat: the sign says so, both ways.
@@ -69,6 +84,7 @@
     delete view.row.dataset.swipe;
     view.row.style.removeProperty("translate");
     view.row.style.removeProperty("transition-duration");
+    view.row.style.removeProperty("transition-timing-function");
   }
 
   function close({ now = false, speed = 0 } = {}) {
@@ -77,9 +93,8 @@
     if (drag?.row === view.row) drag = null;
     const ms = glide(view, 0, speed);
     open = null;
-    if (now || !ms) clear(view);
     // The same row can be pulled again before it has settled.
-    else setTimeout(() => { if (view.tray.parentElement === view.row) clear(view); }, ms);
+    afterGlide(view, now ? 0 : ms, () => { if (view.tray.parentElement === view.row) clear(view); });
   }
 
   // Out at the left edge with its tray, then the list closes over it. Leaving
@@ -93,8 +108,7 @@
       view.full.run();
       clear(view);
     };
-    if (ms) setTimeout(done, ms);
-    else done();
+    afterGlide(view, ms, done);
   }
 
   function show(row) {
@@ -118,7 +132,7 @@
     row.querySelector(":scope > .bookmark-swipe")?.remove();
     row.append(tray);
     const width = tray.offsetWidth, rowWidth = row.offsetWidth;
-    open = { row, tray, width, rowWidth, full: actions.find(action => action.full), armed: false, offset: 0,
+    open = { row, tray, width, rowWidth, full: actions.find(action => action.full), armed: false, offset: 0, shown: 0,
       reach: Math.max(width + 40, rowWidth * 0.55) };
     return true;
   }
@@ -146,8 +160,10 @@
     const shut = Boolean(open) && open.row !== row;
     if (shut) close();
     if (!row || event.target.closest(".bookmark-swipe")) return;
+    const pace = App.motion.finger();
+    pace.add(event.clientX, event.timeStamp);
     drag = { id: event.pointerId, row, x: event.clientX, y: event.clientY, from: open ? open.offset : 0,
-      moving: false, shut: shut || Boolean(open), samples: [{ x: event.clientX, t: event.timeStamp }] };
+      moving: false, shut: shut || Boolean(open), pace };
   }, true);
 
   document.addEventListener("pointermove", event => {
@@ -167,13 +183,11 @@
       // only with the first painted replacement, never on a vertical scroll.
       if (open.row.dataset.swipe === "rest") {
         const at = parseFloat(getComputedStyle(open.row).translate);
-        if (Number.isFinite(at)) drag.from = at;
+        if (Number.isFinite(at)) drag.from = open.shown = at;
       }
       try { drag.row.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
     }
-    const { samples } = drag;
-    if (event.timeStamp > samples.at(-1).t) samples.push({ x: event.clientX, t: event.timeStamp });
-    while (samples.length > 2 && event.timeStamp - samples[0].t > 80) samples.shift();
+    drag.pace.add(event.clientX, event.timeStamp);
     const pulled = Math.min(0, drag.from + dx - drag.start);
     const past = -pulled - open.width;
     if (past <= 0 || open.full) {
@@ -205,8 +219,7 @@
     }
     if (!open) return;
     swallowClick();
-    const first = ended.samples[0], last = ended.samples.at(-1);
-    const speed = event.timeStamp - last.t < 100 && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+    const speed = ended.pace.speed(event.timeStamp);
     const flick = Math.abs(speed) > 0.3 ? Math.sign(speed) : 0;
     const lifted = event.type === "pointerup";
     if (lifted && open.armed && flick <= 0) { leave(open, speed); return; }

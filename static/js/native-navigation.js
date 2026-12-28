@@ -60,7 +60,7 @@
   async function sync() {
     if (!root.classList.contains("native-tabs")) return;
     App.nativeChat?.sync();
-    const tab = coming || current();
+    const tab = coming?.target || current();
     const state = { tab, visible: visible(tab), language };
     if (sent?.tab === tab && sent.visible === state.visible) return;
     sent = state;
@@ -96,9 +96,10 @@
 
   // True once the tap is taken: done, or kept until the page is wired.
   function select(target, previewed = false) {
-    const tab = coming || current();
+    const tab = coming?.target || current();
     if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return false;
     waiting = null;
+    if (coming?.target === target) return true;
     if (target === tab && !behind(target)) {
       reselect(tab);
       return true;
@@ -113,34 +114,42 @@
   }
 
   function go(target) {
-    if (settings.open) App.modalDialog.close(settings);
-    if (listOpen()) {
-      // How History goes depends on what comes (native-navigation.css).
-      drawer.dataset.goesTo = target;
-      document.getElementById("sidebarToggleInner").click();
-    }
-    const already = !["profile", "history"].includes(target) && target === current();
-    const button = already ? null : document.getElementById({ profile: "editSystemPromptBtn",
+    const from = current();
+    const button = document.getElementById({ profile: "editSystemPromptBtn",
       history: "toggleSidebarButton", watches: "viewSwitchWatches", chat: "viewSwitchConsensus" }[target]);
-    const files = button && App.later?.before(button);
-    coming = files ? target : null;
-    if (!files) button?.click();
-    // Pressed only once they are there, and only if no other tab was tapped
-    // meanwhile. Whether it led there or not, the page then says where it is.
-    files?.then(there => {
-      if (coming !== target) return;
+    const files = button && from !== target && App.later?.before(button);
+    // Keep the departing tab painted until its replacement can take over.
+    // Otherwise an uncached Profile or Scheduled exposes the chat underneath.
+    const trip = files ? { target } : null;
+    coming = trip;
+    if (!files) switchView(target, button);
+    else files.then(there => {
+      if (coming !== trip) return;
       coming = null;
-      if (there) button.click();
+      if (there && current() === from && !covered() && !App.popover?.anyOpen()) switchView(target, button);
       sync();
     });
-    if (drawer.dataset.goesTo) {
+    sync();
+    return (coming?.target || current()) === target;
+  }
+
+  function switchView(target, button) {
+    if (target === current() && !behind(target)) return;
+    const fromProfile = settings.open;
+    if (fromProfile) App.modalDialog.close(settings);
+    if (settings.open) return;
+    if (listOpen() || (fromProfile && target === "history")) {
+      // History must already fill the screen under a fading Profile.
+      drawer.dataset.goesTo = target;
+      if (target !== "history") document.getElementById("sidebarToggleInner").click();
       // Only this change: a finger that closes the drawer later slides it.
       // The next frame has styled it. Reading the style here instead would do
       // the whole page's before the frame, and once more in it.
-      requestAnimationFrame(() => requestAnimationFrame(() => delete drawer.dataset.goesTo));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (drawer.dataset.goesTo === target) delete drawer.dataset.goesTo;
+      }));
     }
-    sync();
-    return (coming || current()) === target;
+    if (target !== current() || behind(target)) button?.click();
   }
 
   // From anywhere in the page, as native-entry.js asks. A sheet or a dialog
@@ -148,7 +157,7 @@
   function reach(target) {
     if (covered()) return false;
     App.popover?.closeAll();
-    return (target === current() && !behind(target)) || go(target);
+    return (!coming && target === current() && !behind(target)) || go(target);
   }
 
   function connect() {

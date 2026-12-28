@@ -9,6 +9,7 @@
   const answers = "#agentAnswerBody, #consensusAnswerBody, .agent-progress-update, .thread-history-answer-body, .review-message-text";
   const interactive = "a, button, input, [role=button], [contenteditable], [data-own-swipe], .cx-claim, pre, code, table, math";
   const slop = 10, threshold = 66;
+  const returning = new WeakMap();
   let drag = null;
 
   function target() {
@@ -26,7 +27,7 @@
     if (!owner) return;
     drag = {
       id: event.pointerId, paragraph, owner, x: event.clientX, y: event.clientY,
-      frame: 0, distance: 0, shift: 0, armed: false, reduced: App.motion?.reduced?.()
+      frame: 0, distance: 0, origin: 0, shift: null, armed: false, reduced: App.motion?.reduced?.()
     };
   }
 
@@ -43,7 +44,17 @@
   function paint(swipe) {
     swipe.frame = 0;
     if (drag !== swipe) return;
-    if (!swipe.icon) swipe.icon = badge(swipe.y);
+    if (!swipe.icon) {
+      // The old animation overrides inline translate until it ends. Catch
+      // it on the first painted pull, never for a tap or a vertical scroll.
+      const previous = returning.get(swipe.paragraph);
+      if (previous) {
+        swipe.origin = -parseFloat(getComputedStyle(swipe.paragraph).translate) || 0;
+        returning.delete(swipe.paragraph);
+        previous.cancel();
+      }
+      swipe.icon = badge(swipe.y);
+    }
     const progress = Math.min(1, (swipe.distance - slop) / (threshold - slop));
     const extra = Math.max(0, swipe.distance - threshold);
     const icon = swipe.icon;
@@ -51,7 +62,9 @@
     icon.style.opacity = String(Math.min(1, progress * 1.35));
     if (swipe.reduced) return;
     // The paper yields a little further once the arrow has clicked in.
-    swipe.shift = 48 * progress + 12 * extra / (extra + 45);
+    const pull = 48 * progress + 12 * extra / (extra + 45);
+    // Keep the 60px limit even when starting halfway out.
+    swipe.shift = swipe.origin + pull * (1 - swipe.origin / 60);
     swipe.paragraph.style.translate = -swipe.shift + "px";
     icon.style.translate = (1 - progress) * 32 + "px -50%";
   }
@@ -83,12 +96,19 @@
     drag = null;
     if (!swipe?.moving) return;
     if (swipe.frame) cancelAnimationFrame(swipe.frame);
+    const { paragraph } = swipe;
+    if (swipe.shift != null) paragraph.style.removeProperty("translate");
     if (swipe.shift) {
-      swipe.paragraph.style.removeProperty("translate");
-      swipe.paragraph.animate([{ translate: -swipe.shift + "px" },
+      const flight = paragraph.animate([{ translate: -swipe.shift + "px" },
         { translate: swipe.shift * .045 + "px", offset: .72 }, { translate: "0px" }],
-        { duration: App.motion.ms("sheet"), easing: App.motion.ease("standard") })
-        .finished.finally(() => App.passages?.schedule()).catch(() => {});
+        { duration: App.motion.ms("sheet"), easing: App.motion.ease("standard") });
+      returning.set(paragraph, flight);
+      const finish = () => {
+        if (returning.get(paragraph) !== flight) return;
+        returning.delete(paragraph);
+        App.passages?.schedule();
+      };
+      flight.finished.then(finish, finish);
     }
     if (swipe.icon) {
       const icon = swipe.icon;

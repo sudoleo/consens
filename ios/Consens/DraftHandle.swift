@@ -15,10 +15,14 @@ struct DraftStops {
         position(height) > (wasOpen ? 0.4 : 0.6)
     }
 
-    func following(_ height: CGFloat) -> CGFloat {
-        let clamped = min(open, max(compact, height))
+    func following(_ height: CGFloat, from start: CGFloat? = nil) -> CGFloat {
+        // A caught spring may already be past a stop. Resist only further travel.
+        let lower = min(compact, start ?? compact)
+        let upper = max(open, start ?? open)
+        let clamped = min(upper, max(lower, height))
         let extra = height - clamped
-        return clamped + extra / (3 + abs(extra) / 10)
+        let room = 10 - max(0, compact - clamped, clamped - open)
+        return room > 0 ? clamped + extra / (3 + abs(extra) / room) : clamped
     }
 
     /// The finger's speed as the spring takes it over, in ways to the stop per
@@ -48,6 +52,7 @@ final class DraftHandle: UIButton {
             arm.backgroundColor = .secondaryLabel
             addSubview(arm)
         }
+        updateArms()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -63,6 +68,7 @@ final class DraftHandle: UIButton {
     }
 
     func show(progress: CGFloat) {
+        guard progress != self.progress else { return }
         self.progress = progress
         updateArms()
     }
