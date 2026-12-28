@@ -1025,8 +1025,11 @@ lässt sich ein Chat so nicht wünschen.
 
 **Der Nutzer sieht jede.** Beim Absender steht der Schritt `message_chat` mit `chat: {id, title}` und `text`, auch im
 gespeicherten Turn. Beim Empfänger trägt die Notiz `from_chat: {id, title}`, und eine Antwort, die damit begann, nennt in
-`agent_settings.from_chats` alle Absender. Über der Nachricht steht dort „Aus dem Chat „…““. Beides öffnet mit einem Klick den
-anderen Chat. Eine so begonnene Antwort, die fertig ist, schickt keine [Mitteilung](#mitteilungen), sonst klingelte das Handy
+`agent_settings.from_chats` jede Nachricht mit ihrem Absender: `{id, title, text, state?, code?, task?}`, alle Texte zusammen höchstens
+60.000 Zeichen (`LETTERS_SHOWN`; das Modell hatte sie ganz). Dort steht jede als eine Zeile ohne Blase, denn eine Blase ist, was der Nutzer selbst schrieb
+(`agent-activity.js letterLine`): „Aus dem Chat „…““, beim ersten Auftrag eines Projektchats „Aufgabe aus „…““, bei einem Ergebnis, wie es endete.
+Ein Klick klappt den Text auf, darunter führt „„…“ öffnen“ zum anderen Chat. Ältere Programme nennen je Chat einen Absender ohne Text; dann
+steht dahinter der Text der ganzen Nachricht. Eine so begonnene Antwort, die fertig ist, schickt keine [Mitteilung](#mitteilungen), sonst klingelte das Handy
 bei jedem Hin und Her; der Chat gilt als ungelesen. Fehler und Rückfragen melden sich.
 
 Tests: `tests/connect/letters.test.mjs`, im Browser `tests/e2e/test_connect_letters_real.py`.
@@ -1067,7 +1070,17 @@ Darauf wartet der Bericht eine Minute, auf ihr Ergebnis höchstens 15 (`checking
 Projektchat. Was der Nutzer selbst stoppte, weckt niemanden; es liegt für die nächste Antwort bereit (`rests`). Bricht eine
 Antwort ab, kommt das mit dem Grund, und später noch einmal, wenn der Nutzer sie weitergehen ließ. Ein Bericht ist so alt wie die Antwort:
 Findet das Programm sie erst Stunden später nach einem Neustart, weckt sie niemanden mehr. Auf der Seite nennt
-`agent_settings.from_chats` dazu `state` (`done`, `failed`, `stopped`): „„Versandkosten“ ist fertig“.
+`agent_settings.from_chats` dazu `state` (`done`, `failed`, `stopped`), `code` und als `text` die Antwort selbst, ohne die Worte
+drumherum, die nur das Modell liest: „„Versandkosten“ ist fertig“, „… ist fehlgeschlagen“, „… hat das Limit erreicht“.
+
+**Ein Auftrag und seine Aufgaben.** Die Seite zeigt zusammen, was aus einer Nachricht des Nutzers wurde. Dafür merkt sich das Programm, zu welchem Auftrag
+ein begonnener Chat gehört. Ein Auftrag ist eine Nachricht, aus der Aufgaben hervorgingen; seine Kennung ist der Turn, der die erste davon vergab. Der Projektchat
+führt sie mit ihren ersten 200 Zeichen (`orders: [{id, text}]`, die letzten 20), ein Chat nennt die, für die er arbeitet (`serves`, der jüngste zuletzt). Was ein
+Weckruf vergibt, gehört zum Auftrag des Chats, dessen Ergebnis ihn weckte; eine Antwort, die der Nutzer weitergehen lässt, bleibt bei ihrem (`Coordination.counted`,
+`orderOf`, `gave`). Schreibt der Projektchat einem Chat, den der Nutzer selbst begann, bleibt der ein eigener. `bookmark_meta` hat beim Projektchat `coordinates: true`
+und `orders`, bei einem begonnenen Chat `task: {by, serves, begun, state?, code?}` (`taskMeta`; `state`: `running`, `done`, `failed`, `stopped`). Dieser Eintrag kommt
+bei jedem Wechsel des Zustands über `GET /tasks` (`rows`), auch wenn die Antwort schon gelesen ist: So weiß jede Seite, wie eine Aufgabe ausging. Ein Auftrag nennt seine
+Aufgaben außerdem selbst im Turn (`tasks: [{id, title, …task}]`, auch weggelegte), denn die Chatliste einer Seite reicht nicht immer so weit zurück.
 
 **Nichts läuft endlos.** Von einer Nachricht des Nutzers bis zur nächsten beginnt der Projektchat höchstens 20 Chats und wird höchstens
 20-mal geweckt (`MOST_STARTED`, `MOST_WOKEN`, gezählt in `spree`; eine [geplante Aufgabe](#was-von-selbst-beginnt) zählt wie eine Nachricht). Danach wartet alles auf die nächste Nachricht. Bei leerem

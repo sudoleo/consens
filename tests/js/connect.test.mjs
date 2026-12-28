@@ -281,6 +281,15 @@ describe('what comes back from a computer', () => {
     expect(frame('final', { chat_id: CHAT, turn: { id: 't2', consensus: 'Yes', agent_settings: { from_chats: 'x' } } }).turn.agent_settings).not.toHaveProperty('watch_run');
   });
 
+  it('reads what a project chat gave to others, live and saved, under this page’s ids', async () => {
+    const other = 'e'.repeat(32), id = `pc_${DEVICE}_${other}`, by = `pc_${DEVICE}_${CHAT}`;
+    const asked = { ...SHAPES.turn, tasks: [{ id: other, title: 'Fix the header', by: CHAT, serves: ['t1'], begun: '2026-12-28T09:00:00Z', state: 'failed', code: 'limit_reached', more: 1 }, { id: '../x', title: 'No', by: CHAT }, { id: other, title: 'Nobody’s' }] };
+    const { connect } = await boot(undefined, { answer: url => url.includes('/conversation') ? new Response(JSON.stringify({ turns: [asked] })) : null });
+    const { turns: [saved] } = await (await connect.fetch(`/bookmarks/${OWN}/conversation?limit=20`)).json();
+    const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { chat_id: CHAT, turn: asked });
+    for (const one of [saved, turn]) expect(one.tasks).toEqual([{ id, title: 'Fix the header', task: { by, serves: ['t1'], begun: '2026-12-28T09:00:00Z', state: 'failed', code: 'limit_reached' } }]);
+  });
+
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
     const { connect } = await boot();
     const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });

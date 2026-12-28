@@ -170,6 +170,26 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .tasks-brief .tasks-name { font-weight: var(--font-weight-regular); }
 .tasks-brief .tasks-row[data-state="asking"] .tasks-time { color: var(--ink); font-weight: var(--font-weight-medium); }
 .project-page #projectPageOver .tasks-name { color: var(--ink-2); }
+.project-page .tasks-brief:not([hidden]) ~ .tasks-brief { margin-top: 26px; }
+.project-page .tasks-brief .tasks-section-head { min-height: 44px; margin: 0; }
+/* An order of the project chat (project-page.js headOf) over the tasks it was divided into. */
+.project-order { margin: 0 -12px; font: inherit; }
+.project-order-open {
+  display: flex; align-items: center; gap: 0; width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink); cursor: pointer; font: inherit; text-align: left;
+}
+.project-order-words { flex: 1; min-width: 0; overflow: hidden; padding-right: 20px; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.project-order-state { flex: none; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; }
+.project-order .tasks-sign { display: none; margin-right: 8px; background: var(--partial-dot); }
+.project-order[data-asks] .tasks-sign { display: block; }
+.project-order[data-asks] .project-order-state { color: var(--ink); font-weight: var(--font-weight-medium); }
+.project-order-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .project-order-open:hover { background: var(--hover); } }
+
+/* --- What came of a message in the project chat (order-tasks.js) --------------------- */
+.order-tasks { margin: 16px 0 12px; }
+.order-state { margin: 0 0 4px; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; line-height: 1.5; }
+.order-state[hidden] { display: none; }
 .project-done {
   display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 -12px; padding: 8px 12px;
   border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink-3); cursor: pointer;
@@ -225,7 +245,9 @@ body.is-project-view.is-project-empty #projectPage { display: none; }
   .project-way { width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }
   .project-way svg { width: 22px; height: 22px; }
   .project-way[data-asks]::after { top: 9px; right: 8px; }
-  .tasks-brief .tasks-open { min-height: 50px; }
+  .tasks-brief .tasks-open, .project-order-open { min-height: 50px; }
+  .project-order { margin-inline: -10px; }
+  .project-order-open { padding-inline: 10px; }
   .tasks-brief .tasks-time { font-size: var(--font-size-ui); }
   body.is-project-view:not(.is-project-empty) .app-mobile-header .mobile-new-run { display: none; }
   body.is-project-view .app-bottom-edge { display: none; }

@@ -1942,9 +1942,12 @@ function bookmarkMeta(chat) {
     project: publicProject(chat),
     ...chat.damaged ? { damaged: true } : {},
     // The one in which a project is coordinated, and one that it began (coordinate.mjs).
-    ...chat.coordinates ? { coordinates: true } : {},
-    ...chat.started_by ? { started_by: chat.started_by.chat } : {}
+    ...chat.coordinates ? { coordinates: true, orders: (chat.orders || []).map(({ id, text: text6 }) => ({ id, text: text6 })) } : {},
+    ...chat.started_by ? { task: taskMeta(chat) } : {}
   };
+}
+function taskMeta({ started_by: { chat: by }, serves = [], created_at: begun, running, closed: closed2 }) {
+  return { by, serves, begun, ...running ? { state: "running" } : closed2 || {} };
 }
 var FRAME_BYTES = 8e5;
 function finalFrame(chat, turn) {
@@ -2167,13 +2170,13 @@ data: ${JSON.stringify(data)}
         follower.strain = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const rows2 = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        const listed = new Set(follower.rows);
         follower.rows.clear();
         const suggested = [...follower.suggested].map((id) => this.suggested.get(id)).filter(Boolean);
         follower.suggested.clear();
-        const change = { tasks: [], gone: [], ...suggested.length ? { suggested } : {}, ...hosts.length ? { projects: this.projectsOf(hosts) } : {}, ...rows2.length ? { rows: rows2 } : {}, ...strain ? { strain: this.strain } : {} };
+        const change = { tasks: [], gone: [], ...suggested.length ? { suggested } : {}, ...hosts.length ? { projects: this.projectsOf(hosts) } : {}, ...strain ? { strain: this.strain } : {} };
         for (const id of ids) {
-          const task = this.describe(id);
+          const task = this.describe(id), before = sent.get(id);
           if (!task) {
             sent.delete(id);
             change.gone.push(id);
@@ -2182,8 +2185,10 @@ data: ${JSON.stringify(data)}
             (change.steps ||= []).push({ id, step: task.step || null, ...task.said !== words7.get(id) ? { said: task.said } : {} });
             words7.set(id, task.said);
           } else change.tasks.push(task);
+          if (sent.get(id) !== before && this.store.known(id)?.started_by) listed.add(id);
         }
-        yield frame2(change);
+        const rows2 = [...listed].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        yield frame2({ ...change, ...rows2.length ? { rows: rows2 } : {} });
       }
     } finally {
       this.followers.delete(follower);
@@ -13939,7 +13944,7 @@ var Letters = class {
       this.store.keep({ ...known4, archived_at: null });
       this.runs.tasks.listed(to);
     }
-    if (letter.answers) this.runs.coordination.owe(letter);
+    if (letter.answers) this.runs.coordination.owe(letter, run2);
     if (letter.rests) return "rests";
     if (!this.here(letter) && !this.runs.running.has(to)) return "late";
     const way = await this.reach(to);
@@ -14019,7 +14024,7 @@ var Letters = class {
     const letters2 = this.of(run2.chat).filter((one) => (!run2.unprompted || this.here(one)) && !run2.letters?.some(({ id }) => id === one.id));
     for (const letter of letters2) {
       if (run2.notes.has(letter.id) || !this.fits(run2, letter)) continue;
-      this.runs.note(run2.chat, run2.request, { id: letter.id, text: sealed(letter, this.now()), fromAgent: true, letter: true, from: { ...letter.from, text: letter.text } }).catch((error) => this.log("letters_failed", { chat: run2.chat, error: error.code || error.name }));
+      this.runs.note(run2.chat, run2.request, { id: letter.id, text: sealed(letter, this.now()), fromAgent: true, letter: true, from: { ...letter.from, text: letter.text, ...letter.kind === "report" ? { answer: letter.answer } : {} } }).catch((error) => this.log("letters_failed", { chat: run2.chat, error: error.code || error.name }));
     }
     if (letters2.length && !this.fits(run2, letters2.at(-1))) return "next";
     return run2.queued ? "queued" : "reads";
@@ -14152,6 +14157,8 @@ var CHECK_BEGINS = 6e4;
 var CHECK_TAKES = 15 * 6e4;
 var OWED = 20;
 var LOOKED = 20;
+var ORDERS = 20;
+var ORDER_CHARS = 200;
 var REFUSED2 = {
   busy: "this computer has as many chats at work as it takes; one has to end first",
   limit_reached: "the limit of that plan is reached",
@@ -14162,6 +14169,7 @@ var REFUSED2 = {
   cancelled: "this answer is being stopped"
 };
 var PAUSED = "The work was paused.";
+var shortened = (text6 = "") => text6.length > RESULT_CHARS ? `${text6.slice(0, RESULT_CHARS).toWellFormed()} […]` : text6;
 var ended2 = (turn) => Date.parse(turn?.error_code === "interrupted" ? turn.created_at : turn?.completed_at || turn?.failed_at) || 0;
 var Coordination = class {
   /** `go(chat, body, right)` as in letters.mjs, `file(chat, of)` tells consens that a chat belongs beside another one there. */
@@ -14175,10 +14183,40 @@ var Coordination = class {
   begunBy(id) {
     return [...this.store.chats.values()].filter((chat) => chat.started_by?.chat === id);
   }
-  /** What a message changes in the chat that coordinates: the person's own, or one at its time, opens a new count. An answer that goes on by itself opens none. */
-  counted(chat, { letters: letters2, goesOn: goesOn4 }) {
+  /**
+   * What a message changes in the chat that coordinates: the person's own, or
+   * one at its time, opens a new count and is a new order, unless it lets the
+   * answer before go on. What comes of a result belongs to the order that had
+   * asked for it, what another chat wants is one of its own. An answer that
+   * goes on by itself changes nothing.
+   */
+  counted(chat, { letters: letters2, goesOn: goesOn4, resume, question }) {
     if (!chat.coordinates || goesOn4) return {};
-    return { spree: letters2 ? { ...chat.spree, woken: (chat.spree?.woken || 0) + 1 } : { started: 0, woken: 0 } };
+    const { woken = 0, order } = chat.spree || {}, own2 = { text: question.replace(/\s+/g, " ").trim().slice(0, ORDER_CHARS).toWellFormed() };
+    if (!letters2) return { spree: { started: 0, woken: 0, order: resume && order || own2 } };
+    const served = letters2.map(({ from }) => this.store.known(from.chat)?.serves?.at(-1)).findLast(Boolean);
+    const known4 = chat.orders?.find(({ id }) => id === served) || letters2.some(({ kind }) => kind === "report") && order;
+    return { spree: { ...chat.spree, woken: woken + 1, order: known4 || own2 } };
+  }
+  /** The order for which this answer of the coordinating chat gives a task. */
+  orderOf(run2) {
+    return this.store.get(run2.chat).spree?.order?.id || run2.turn.id;
+  }
+  /** A chat has a task of that order now. */
+  gave(run2, id) {
+    const main2 = this.store.get(run2.chat), order = this.orderOf(run2);
+    if (!main2.orders?.some((one) => one.id === order)) {
+      const named3 = { id: order, text: main2.spree?.order?.text || "" };
+      this.store.keep({ ...main2, spree: { started: 0, woken: 0, ...main2.spree, order: named3 }, orders: [...main2.orders || [], named3].slice(-ORDERS) });
+      this.runs.tasks.listed(run2.chat);
+    }
+    const chat = this.store.get(id);
+    if (chat.serves?.at(-1) !== order) this.store.keep({ ...chat, serves: [...(chat.serves || []).filter((one) => one !== order), order].slice(-ORDERS) });
+    this.runs.tasks.listed(id);
+  }
+  /** The tasks that came of an order of this chat, in the order they were begun. */
+  tasksOf(id, order) {
+    return this.begunBy(id).filter(({ serves }) => serves?.includes(order)).sort((a, b) => a.created_at < b.created_at ? -1 : 1).map((chat) => ({ id: chat.id, title: chat.title, ...taskMeta(chat) }));
   }
   /** Whether the person has to say something before anything more begins in that chat by itself. */
   tired(id) {
@@ -14236,6 +14274,7 @@ var Coordination = class {
       ...auto ? { keyed: true, allowed: this.runs.withAuto(void 0, main2.allowed.auto.device) } : {},
       check: reader2 && [void 0, UNKNOWN].includes(agreed.who[reader2]) ? void 0 : main2.check,
       started_by: { chat: from, wish },
+      serves: [this.orderOf(run2)],
       owes: [{ to: from, right, timezone, letters: [letter.id] }]
     });
     let code2;
@@ -14258,7 +14297,7 @@ var Coordination = class {
       if (!this.store.known(chat.id)?.turn_count) this.store.delete(chat.id);
       return refuse4(halted() || `${REFUSED2[code2] || FAILURES[code2] || "It could not begin"}`.replace(/\.$/, ""));
     }
-    this.runs.tasks.listed(chat.id);
+    this.gave(run2, chat.id);
     this.place(chat.id);
     return { chat: chat.id, title, label: this.providers.label(chosen2.provider, planModel(chosen2.model_id).model), apart: apart2 };
   }
@@ -14267,9 +14306,10 @@ var Coordination = class {
     if (chat) this.store.keep({ ...chat, spree: { woken: 0, ...chat.spree, started: Math.max(0, (chat.spree?.started || 0) + by) } });
   }
   /** The chat that coordinates writes to another one: the answer to that comes back as well (letters.mjs `send`). */
-  owe({ id, to, from, right, timezone }) {
+  owe({ id, to, from, right, timezone, rests }, run2) {
     const { letters: letters2 = [], told: told7 } = this.store.get(to).owes?.find((owed) => owed.to === from.chat) || {};
     this.setOwed(to, from.chat, { to: from.chat, right, timezone, letters: [...letters2, id].slice(-OWED), ...told7 ? { told: told7 } : {} });
+    if (!rests && this.store.get(to).started_by?.chat === from.chat) this.gave(run2, to);
   }
   /** What a chat owes the one that is `to`, in place of what stood there; undefined: nothing more. */
   setOwed(id, to, owed) {
@@ -14358,6 +14398,7 @@ var Coordination = class {
       right,
       timezone,
       text: failed3 ? "" : latest3 && chat.gist || gistOf(turn.assistant_response),
+      answer: shortened(turn.assistant_response),
       report: [
         [
           state,
@@ -14615,7 +14656,7 @@ var TIERS = [4e3, 1500, 500, 160];
 var KEPT_BACK = "[left out: this file is there to hold keys]";
 var WHOLE_FILE = 4e5;
 var TOO_MUCH = "[changed, the lines are not shown]";
-function shortened(text6, limit) {
+function shortened2(text6, limit) {
   if (text6.length <= limit) return text6;
   const head = Math.ceil(limit * 0.4);
   return `${text6.slice(0, head).toWellFormed()}
@@ -14675,7 +14716,7 @@ var WorkLog = class _WorkLog {
   clean(text6, limit = ENTRY_CHARS) {
     let shown = String(text6 ?? "").slice(0, WHOLE_FILE);
     for (const [from, to] of this.hidden) shown = shown.replaceAll(from, to);
-    const kept = shortened(withoutSecrets(shown), this.chars > LOG_CHARS ? TIERS.at(-1) : limit);
+    const kept = shortened2(withoutSecrets(shown), this.chars > LOG_CHARS ? TIERS.at(-1) : limit);
     this.chars += kept.length;
     return kept;
   }
@@ -14865,7 +14906,7 @@ function fitted(steps, limit) {
   return [...shown.slice(0, first), { left_out: `${last - first} steps` }, ...shown.slice(last)];
 }
 function shownEntry(entry3, limit = ENTRY_CHARS) {
-  const cut5 = (text6) => shortened(text6, limit);
+  const cut5 = (text6) => shortened2(text6, limit);
   const { number: number4, kind, command: command2, own: own2, output: output2, exit_code: code2, running, failed: failed3, search, page: page3, path: file, files, helper, task, result } = entry3;
   const shown = { entry: number4, ...helper ? { helper } : {} };
   if (kind === "app") return { ...shown, app_note: entry3.app };
@@ -14887,7 +14928,7 @@ function shownEntry(entry3, limit = ENTRY_CHARS) {
 // connect/work_told.mjs
 var TAIL2 = 2e3;
 var MARKS2 = { completed: "[x]", in_progress: "[>]" };
-var line3 = (text6, most = 300) => shortened(withoutSecrets(String(text6 || "").replace(/\s+/g, " ").trim()), most).replace(/\n/g, " ");
+var line3 = (text6, most = 300) => shortened2(withoutSecrets(String(text6 || "").replace(/\s+/g, " ").trim()), most).replace(/\n/g, " ");
 var passed = (from, now2) => {
   const seconds2 = Math.max(0, Math.round((now2 - from) / 1e3));
   return seconds2 < 120 ? `${seconds2} s` : `${Math.round(seconds2 / 60)} min`;
@@ -23231,7 +23272,8 @@ function seenThrough(chat, provider2, position) {
   const record3 = chat.sessions?.[provider2];
   return record3 ? { ...chat, sessions: { ...chat.sessions, [provider2]: { ...record3, seen: position } } } : chat;
 }
-var sender = ({ chat, title, state, code: code2 }) => ({ id: chat, title, ...state ? { state } : {}, ...code2 ? { code: code2 } : {} });
+var sender = ({ chat, title, state, code: code2 }, { kind, text: text6 } = {}) => ({ id: chat, title, ...state ? { state } : {}, ...code2 ? { code: code2 } : {}, ...kind === "task" ? { task: true } : {}, ...text6 ? { text: text6 } : {} });
+var LETTERS_SHOWN = 6e4;
 var unsent = (turn) => turn.status === "pending" && turn.resumed && !turn.sent && !turn.begun;
 var editsFile = ({ name }) => name === TOOLS.write || name === TOOLS.edit;
 var ambiguous = (step2) => step2.paths === null || step2.path?.length > TOOL_FIELD_LIMIT || !Array.isArray(step2.paths) && (step2.path?.includes(", ") || path46.sep === "/" && step2.path?.includes("\\"));
@@ -23455,7 +23497,7 @@ var Runs = class {
       ...dictated ? { dictated: true } : {},
       ...planned ? { planned: { task: planned.task, due: planned.due } } : {},
       ...fixing ? { fixing: { number: fixing.number, tried: fixing.tried } } : {},
-      ...letters2 ? { letters: letters2.map(({ id: letter }) => letter), from_chats: [...new Map(letters2.map(({ from }) => [from.chat, sender(from)])).values()] } : {}
+      ...letters2 ? { letters: letters2.map(({ id: letter }) => letter), from_chats: letters2.map(({ from, kind, text: text6, answer = text6 }) => sender(from, { kind, text: answer.slice(0, Math.floor(LETTERS_SHOWN / letters2.length)).toWellFormed() })) } : {}
     };
     const turn = {
       schema_version: 1,
@@ -23501,7 +23543,7 @@ var Runs = class {
     const { fresh: _fresh, lent: _lent, ...known4 } = chat;
     chat = {
       ...known4,
-      ...this.coordination?.counted(chat, { letters: letters2, goesOn: Boolean(later2?.round || fixing) }),
+      ...this.coordination?.counted(chat, { letters: letters2, goesOn: Boolean(later2?.round || fixing), resume, question }),
       ...parent || unprompted ? {} : this.coordination?.spoken(chat, resume),
       ...parent || unprompted || several || chat.side_of ? {} : { check: check ? later2?.check : void 0 },
       ...lent ? { lent } : {},
@@ -24482,7 +24524,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       if (event.k === "wrote") return;
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run2);
-      run2.writer.handle(note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: sender(note.from) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}, from_agent: note.fromAgent === true } : event);
+      run2.writer.handle(note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}, from_agent: note.fromAgent === true } : event);
       if (note?.letter && this.saveNow(run2)) this.letters?.read(event.id);
       if (works && (!run2.parent || run2.sentAt)) this.passOnEarly(run2);
     }, {
@@ -24936,7 +24978,8 @@ ${keptFiles(kept, path46.basename(folder), this.known.value.language)}`);
     const failure3 = turn.status === "failed" ? { code: turn.error_code } : null;
     const { lent, ...rest } = chat;
     const unseen = failure3?.code === "cancelled" ? stillUnread(chat, turn) : chat.parent ? null : { state: failure3 ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...failure3 ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...turn.agent_failure.resumable ? { resumable: true } : {}, ...turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}, ...turn.agent_failure.planned ? { planned: true } : {} } : {} };
-    return { ...rest, ...lent, updated_at: turn.updated_at, archived_at: null, running: 0, unseen, gist: failure3 ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...turn.assistant_response ? { answered: true, provider: turn.provider } : {} };
+    const closed2 = { state: !failure3 ? "done" : failure3.code === "cancelled" ? "stopped" : "failed", ...failure3 && failure3.code !== "cancelled" ? { code: failure3.code } : {} };
+    return { ...rest, ...lent, updated_at: turn.updated_at, archived_at: null, running: 0, closed: closed2, unseen, gist: failure3 ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...turn.assistant_response ? { answered: true, provider: turn.provider } : {} };
   }
   /** The programs of the last chats stay ready for the next question. After a Stop one goes, and with it what its commands left running. */
   keepWarm(run2) {
@@ -26915,7 +26958,7 @@ ${repository2}`;
         }
         const whole2 = withoutSecrets(text6 || "");
         const most = Math.min(ONE_FILE, room);
-        const shown = shortened(whole2, most);
+        const shown = shortened2(whole2, most);
         if (shown !== whole2) part2.push(name);
         room -= shown.length;
         const inside5 = repository2 ? `${repository2}/${name}` : name;
@@ -26951,7 +26994,7 @@ ${repository2}`;
   told(answers) {
     let room = ANSWERS_CHARS;
     return [...answers].reverse().map(({ turn, title, files, number: number4 }) => {
-      const words7 = { conversation: titled2(title, TITLE_CHARS), asked: shortened(withoutSecrets(attributed(turn)), ASKED_CHARS2), answered: shortened(withoutSecrets(turn.assistant_response), SAID_CHARS) };
+      const words7 = { conversation: titled2(title, TITLE_CHARS), asked: shortened2(withoutSecrets(attributed(turn)), ASKED_CHARS2), answered: shortened2(withoutSecrets(turn.assistant_response), SAID_CHARS) };
       room -= words7.asked.length + words7.answered.length;
       return { answer: number4, ...room >= 0 ? words7 : { left_out: true }, files };
     }).reverse();
@@ -27205,9 +27248,11 @@ var Api = class {
     const through = this.store.known(id)?.replacedThrough;
     if (through) turns = turns.map((turn) => turn.position <= through && turn.agent_failure?.resumable ? { ...turn, agent_failure: { ...turn.agent_failure, resumable: false } } : turn);
     const running = turns.findLast((turn) => turn.status === "pending");
+    const { orders = [] } = this.store.known(id) || {};
+    const given2 = (turn) => orders.some((order) => order.id === turn.id) ? { tasks: this.runs.coordination.tasksOf(id, turn.id) } : {};
     return success({
       chat_id: id,
-      turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))),
+      turns: turns.filter((turn) => turn.status !== "pending").map((turn) => ({ ...publicTurn(this.reviews.shown(turn)), ...given2(turn) })),
       ...more,
       ...newest ? { order: "newest" } : {},
       running: running ? {

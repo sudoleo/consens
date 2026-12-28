@@ -275,8 +275,11 @@ export class Api {
     if (through) turns = turns.map(turn => turn.position <= through && turn.agent_failure?.resumable
       ? { ...turn, agent_failure: { ...turn.agent_failure, resumable: false } } : turn);
     const running = turns.findLast((turn) => turn.status === "pending");
+    const { orders = [] } = this.store.known(id) || {};
+    // Under the answer that gave the first of them (coordinate.mjs). The list of the page may not reach as far back.
+    const given = (turn) => (orders.some((order) => order.id === turn.id) ? { tasks: this.runs.coordination.tasksOf(id, turn.id) } : {});
     return success({
-      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more, ...(newest ? { order: "newest" } : {}),
+      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => ({ ...publicTurn(this.reviews.shown(turn)), ...given(turn) })), ...more, ...(newest ? { order: "newest" } : {}),
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],

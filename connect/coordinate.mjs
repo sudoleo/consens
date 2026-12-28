@@ -20,12 +20,17 @@
  * Nothing goes round for ever: from the person's last message on it may begin
  * MOST_STARTED chats and be woken MOST_WOKEN times. What comes after that waits
  * for the person's next message.
+ *
+ * The pages show the tasks of one order together (static/js/order-tasks.js).
+ * An order is a message of the person's from which tasks came, and its id the
+ * turn that gave the first of them. A chat names the orders it works for
+ * (`serves`), the coordinating one their words (`orders`).
  */
 import { randomBytes } from "node:crypto";
 
 import { publicProject } from "./access.mjs";
 import { agree } from "./agreed.mjs";
-import { FAILURES } from "./frames.mjs";
+import { FAILURES, taskMeta } from "./frames.mjs";
 import { carries } from "./letters.mjs";
 import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
@@ -44,6 +49,9 @@ const CHECK_TAKES = 15 * 60_000;
 const OWED = 20;
 /** So far back the answer to one is looked for: the person writes there while its check still runs. */
 const LOOKED = 20;
+/** Orders a coordinating chat names, and those a chat may work for. */
+const ORDERS = 20;
+const ORDER_CHARS = 200;
 
 /** Why a task began nothing, for the AI. */
 const REFUSED = {
@@ -56,6 +64,9 @@ const REFUSED = {
   cancelled: "this answer is being stopped",
 };
 export const PAUSED = "The work was paused.";
+
+/** The answer as the person reads it where it came back to. */
+const shortened = (text = "") => (text.length > RESULT_CHARS ? `${text.slice(0, RESULT_CHARS).toWellFormed()} […]` : text);
 
 /** When one ended that this program broke off, nobody knows. */
 const ended = (turn) => Date.parse(turn?.error_code === "interrupted" ? turn.created_at : turn?.completed_at || turn?.failed_at) || 0;
@@ -70,10 +81,41 @@ export class Coordination {
   /** Every chat that this one began. */
   begunBy(id) { return [...this.store.chats.values()].filter((chat) => chat.started_by?.chat === id); }
 
-  /** What a message changes in the chat that coordinates: the person's own, or one at its time, opens a new count. An answer that goes on by itself opens none. */
-  counted(chat, { letters, goesOn }) {
+  /**
+   * What a message changes in the chat that coordinates: the person's own, or
+   * one at its time, opens a new count and is a new order, unless it lets the
+   * answer before go on. What comes of a result belongs to the order that had
+   * asked for it, what another chat wants is one of its own. An answer that
+   * goes on by itself changes nothing.
+   */
+  counted(chat, { letters, goesOn, resume, question }) {
     if (!chat.coordinates || goesOn) return {};
-    return { spree: letters ? { ...chat.spree, woken: (chat.spree?.woken || 0) + 1 } : { started: 0, woken: 0 } };
+    const { woken = 0, order } = chat.spree || {}, own = { text: question.replace(/\s+/g, " ").trim().slice(0, ORDER_CHARS).toWellFormed() };
+    if (!letters) return { spree: { started: 0, woken: 0, order: (resume && order) || own } };
+    const served = letters.map(({ from }) => this.store.known(from.chat)?.serves?.at(-1)).findLast(Boolean);
+    const known = chat.orders?.find(({ id }) => id === served) || (letters.some(({ kind }) => kind === "report") && order);
+    return { spree: { ...chat.spree, woken: woken + 1, order: known || own } };
+  }
+
+  /** The order for which this answer of the coordinating chat gives a task. */
+  orderOf(run) { return this.store.get(run.chat).spree?.order?.id || run.turn.id; }
+
+  /** A chat has a task of that order now. */
+  gave(run, id) {
+    const main = this.store.get(run.chat), order = this.orderOf(run);
+    if (!main.orders?.some((one) => one.id === order)) {
+      const named = { id: order, text: main.spree?.order?.text || "" };
+      this.store.keep({ ...main, spree: { started: 0, woken: 0, ...main.spree, order: named }, orders: [...(main.orders || []), named].slice(-ORDERS) });
+      this.runs.tasks.listed(run.chat);
+    }
+    const chat = this.store.get(id);
+    if (chat.serves?.at(-1) !== order) this.store.keep({ ...chat, serves: [...(chat.serves || []).filter((one) => one !== order), order].slice(-ORDERS) });
+    this.runs.tasks.listed(id);
+  }
+
+  /** The tasks that came of an order of this chat, in the order they were begun. */
+  tasksOf(id, order) {
+    return this.begunBy(id).filter(({ serves }) => serves?.includes(order)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)).map((chat) => ({ id: chat.id, title: chat.title, ...taskMeta(chat) }));
   }
 
   /** Whether the person has to say something before anything more begins in that chat by itself. */
@@ -125,7 +167,7 @@ export class Coordination {
     const letter = { id: randomBytes(6).toString("hex"), kind: "task", to: chat.id, from: { chat: from, title: main.title || "" }, text: task, at: Date.now(), right };
     this.store.save({
       ...chat, title_source: "generated", project, guide: main.guide, ...(auto ? { keyed: true, allowed: this.runs.withAuto(undefined, main.allowed.auto.device) } : {}),
-      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish }, owes: [{ to: from, right, timezone, letters: [letter.id] }],
+      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish }, serves: [this.orderOf(run)], owes: [{ to: from, right, timezone, letters: [letter.id] }],
     });
     let code;
     try {
@@ -141,7 +183,7 @@ export class Coordination {
       if (!this.store.known(chat.id)?.turn_count) this.store.delete(chat.id);
       return refuse(halted() || `${REFUSED[code] || FAILURES[code] || "It could not begin"}`.replace(/\.$/, ""));
     }
-    this.runs.tasks.listed(chat.id);
+    this.gave(run, chat.id);
     this.place(chat.id);
     return { chat: chat.id, title, label: this.providers.label(chosen.provider, planModel(chosen.model_id).model), apart };
   }
@@ -152,9 +194,11 @@ export class Coordination {
   }
 
   /** The chat that coordinates writes to another one: the answer to that comes back as well (letters.mjs `send`). */
-  owe({ id, to, from, right, timezone }) {
+  owe({ id, to, from, right, timezone, rests }, run) {
     const { letters = [], told } = this.store.get(to).owes?.find((owed) => owed.to === from.chat) || {};
     this.setOwed(to, from.chat, { to: from.chat, right, timezone, letters: [...letters, id].slice(-OWED), ...(told ? { told } : {}) });
+    // A chat of the person's own stays that, whoever writes there.
+    if (!rests && this.store.get(to).started_by?.chat === from.chat) this.gave(run, to);
   }
 
   /** What a chat owes the one that is `to`, in place of what stood there; undefined: nothing more. */
@@ -244,7 +288,7 @@ export class Coordination {
     const state = cancelled ? "The person stopped its answer." : failed ? `Its answer broke off: ${FAILURES[turn.error_code] || "something went wrong."}` : "Its answer is complete.";
     this.letters.report({
       to, from: { chat: id, title: chat.title, state: cancelled ? "stopped" : failed ? "failed" : "done", ...(failed && !cancelled ? { code: turn.error_code } : {}) }, right, timezone,
-      text: failed ? "" : (latest && chat.gist) || gistOf(turn.assistant_response), report: [
+      text: failed ? "" : (latest && chat.gist) || gistOf(turn.assistant_response), answer: shortened(turn.assistant_response), report: [
         [
           state, ...(latest ? [] : ["That chat has gone on since; `read_chat` returns what came of it."]),
           ...(chat.twin ? ["It works in a copy of the project of its own: what it changed is not in the project until the person takes it over in that chat."] : []),

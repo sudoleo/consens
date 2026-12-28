@@ -174,7 +174,7 @@ export class Letters {
       this.store.keep({ ...known, archived_at: null });
       this.runs.tasks.listed(to);
     }
-    if (letter.answers) this.runs.coordination.owe(letter);
+    if (letter.answers) this.runs.coordination.owe(letter, run);
     if (letter.rests) return "rests";
     if (!this.here(letter) && !this.runs.running.has(to)) return "late";
     const way = await this.reach(to);
@@ -265,7 +265,7 @@ export class Letters {
     const letters = this.of(run.chat).filter(one => (!run.unprompted || this.here(one)) && !run.letters?.some(({ id }) => id === one.id));
     for (const letter of letters) {
       if (run.notes.has(letter.id) || !this.fits(run, letter)) continue;
-      this.runs.note(run.chat, run.request, { id: letter.id, text: sealed(letter, this.now()), fromAgent: true, letter: true, from: { ...letter.from, text: letter.text } }).catch((error) => this.log("letters_failed", { chat: run.chat, error: error.code || error.name }));
+      this.runs.note(run.chat, run.request, { id: letter.id, text: sealed(letter, this.now()), fromAgent: true, letter: true, from: { ...letter.from, text: letter.text, ...(letter.kind === "report" ? { answer: letter.answer } : {}) } }).catch((error) => this.log("letters_failed", { chat: run.chat, error: error.code || error.name }));
     }
     if (letters.length && !this.fits(run, letters.at(-1))) return "next";
     return run.queued ? "queued" : "reads";

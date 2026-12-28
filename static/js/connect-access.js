@@ -65,7 +65,8 @@
   const picks = new Map();
   let last = {};
   // {device, level, chat, until}: a new chat that takes up another one's question (chat-branch.js) begins with that
-  // one's level, once; what other new chats begin with stays as it was picked.
+  // one's level, once; what other new chats begin with stays as it was picked. `asks`: without such a level the person
+  // has to choose, and what they picked for another chat is not put there.
   let once = null;
   // Chats that are to work in a copy of the project (a new one: the computer's id), and those whose person
   // wants to stay in the project although another chat works there.
@@ -205,7 +206,7 @@
     if (once && "until" in once && once.until !== App.runRegistry?.intent()) once = null;
     // The folder of a project's last chat may be gone by now.
     const lost = once?.along && own.status === "ready" && !own.folders.some(item => item.id === once.level.id && !item.gone);
-    const saved = once?.device === id && !lost ? once.level : remembered()[id];
+    const saved = once?.device === id && !lost ? once.level : once?.asks ? OWN : remembered()[id];
     const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name), ...(startsAuto(id, saved) ? { auto: true } : {}) } : { access: "all", id: "", name: "" };
     if (own.status !== "ready") return saved ? wanted : OWN;
     if (rank(wanted.access) > rank(own.most)) return OWN;
@@ -387,6 +388,12 @@
       Object.assign(once, { along: true, level: { ...once.level, auto: remembered()[once.device]?.auto } });
     }
     else if (once?.along && !once.chat) { once = null; connect.changed(); }
+  }
+  // A project chat works in the folder of the project (chat-projects.js startLead). Where none of its chats says which
+  // one that is, the last one picked would be that of another project.
+  function unsure(device) {
+    once = { ...(once?.along ? once : { device, along: true, level: OWN, chat: "" }), asks: true };
+    connect.changed();
   }
   // The same in a folder the page of a project is about (connect-folders.js start).
   function inside(device, { id, name }) {
@@ -881,6 +888,10 @@
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);
     if (!body || !App.changedFiles) return;
     body._changesOf = turn;
+    if (body._order || turn?.tasks || App.chatProjects?.handsOut?.(turn?.plan_chat)) {
+      if (App.later?.ready("tasks") === false) App.later.load("tasks", { quiet: true }).then(there => { if (there && body._changesOf === turn) App.orderTasks.under(body, turn); });
+      else App.orderTasks?.under(body, turn);
+    }
     if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
     const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
     const id = turn.id || turn.turn_id;
@@ -959,9 +970,13 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
-    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, inside, without, keyed, holdsBack,
+    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, unsure, inside, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
-    next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
+    // `asks`: it needs a folder that nobody has chosen.
+    next() {
+      const here = place(), now = here && level(here.device, here.chat);
+      return here && { device: here.device, ...now, ...(!here.chat && once?.asks && now.access === "own" ? { asks: true } : {}) };
+    },
     ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,

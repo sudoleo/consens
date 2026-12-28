@@ -1009,23 +1009,24 @@
   function leads() {
     // One is enough: beside it a new chat is an ordinary one.
     const next = armedLead && !leadOf(armedLead) && App.connectAccess?.next?.();
-    return Boolean(next && next.id && next.access !== "own" && deviceOf(next.device));
+    return Boolean(next && (next.asks || (next.id && next.access !== "own")) && deviceOf(next.device));
   }
-  // `asks: false`: nobody asked for it (project-page.js), so no window opens and no setting changes: model and folder
-  // hold for this one chat.
-  function startLead(id, { asks = true } = {}) {
-    const device = canLead(id), only = !asks;
-    newChatIn(id, { only });
+  // Nobody asked for it (project-page.js), so no window opens and no setting changes: model and folder hold for this
+  // one chat.
+  function startLead(id) {
+    const device = canLead(id);
+    newChatIn(id, { only: true });
     if (!device) return;
-    if (!about(id).folder) App.connectFolders?.pick(device.id, { only });
+    if (!about(id).folder) {
+      App.connectFolders?.pick(device.id, { only: true });
+      App.connectAccess?.unsure(device.id);
+    }
     if (App.temporaryChat?.armed?.()) App.temporaryChat.arm?.(false);
     armedLead = id;
     document.body.classList.add("project-armed");
     syncHero();
     // Another model or folder can make it an ordinary chat, and back.
     following ||= App.connect.subscribe(() => { if (armedLead) syncHero(); }) || true;
-    // Which folder the project is about is not known yet: the first message needs one.
-    if (asks && !leads()) App.connectAccess?.open();
   }
 
   const newestThere = id => membersOf(id).filter(entry => bare(entry.id))
@@ -1084,6 +1085,8 @@
   // Opening another chat leaves the new one; a temporary chat is in no project.
   window.addEventListener("consensio:run-registry-change", event => {
     if (["visible", "saved-view"].includes(event.detail?.type)) disarm();
+    // Its answers show the tasks (order-tasks.js), which must not push them down later.
+    if (event.detail?.type === "opening" && metaOf(App.runRegistry.opening())?.coordinates) App.later?.load("tasks", { quiet: true });
   });
   window.addEventListener("consensio:temporary-chat", event => {
     if (event.detail?.armed) disarm();

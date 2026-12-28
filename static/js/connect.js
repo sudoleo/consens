@@ -1166,10 +1166,10 @@
       can: !PROVIDERS[plan]?.lacks?.shortening && turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
   }
 
-  function readTurn(raw, device, chatId) {
+  function readTurn(raw, device, planChat) {
     if (!record(raw)) return null;
     // `plan_chat`: where a check of this answer is asked for (plan-review.js).
-    const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent", plan_chat: chatId };
+    const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent", plan_chat: planChat };
     if (raw.asked_by === "user" && typeof raw.asked_note_id === "string" && /^[0-9a-f]{12,32}$/.test(raw.asked_note_id)) {
       turn.asked_note_id = raw.asked_note_id;
     }
@@ -1204,14 +1204,23 @@
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }
     if (Array.isArray(turn.agent_activity)) turn.agent_activity = turn.agent_activity.filter(record).map(item => readActivity(item, device));
+    // What came of an order in a project chat (order-tasks.js).
+    if (Array.isArray(raw.tasks)) turn.tasks = raw.tasks.slice(0, 200).filter(record).map(one => ({ id: chatId(device, one.id), title: text(one.title, 300), task: readGiven(one, device) })).filter(one => one.id && one.task);
     return turn;
+  }
+
+  // A chat that a project chat began (connect/coordinate.mjs): by which one, for which of its orders, and how its last answer ended.
+  function readGiven(raw, device) {
+    const by = record(raw) ? chatId(device, raw.by) : "";
+    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), state: text(raw.state, 20), code: text(raw.code, 40) } : null;
   }
 
   // Another chat on the same computer, as this page opens it. `state`: not its agent wrote, the
   // app says how an answer there ended (connect/coordinate.mjs).
   function readPlace(raw, device) {
     const id = record(raw) ? chatId(device, raw.id) : "";
-    return id ? { id, title: text(raw.title, 300), ...(["done", "failed", "stopped"].includes(raw.state) ? { state: raw.state } : {}) } : null;
+    return id ? { id, title: text(raw.title, 300), ...(["done", "failed", "stopped"].includes(raw.state) ? { state: raw.state, code: text(raw.code, 40) } : {}), ...(raw.task === true ? { task: true } : {}),
+      ...(raw.text ? { text: text(raw.text, 9000) } : {}) } : null;
   }
 
   function readActivity(item, device) {
@@ -1260,7 +1269,8 @@
       title_source: raw.title_source === "generated" ? "generated" : "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
-      ...(raw.coordinates === true ? { coordinates: true } : {}),
+      ...(raw.coordinates === true ? { coordinates: true, orders: (Array.isArray(raw.orders) ? raw.orders : []).filter(record).slice(-20).map(one => ({ id: text(one.id, 64), text: text(one.text, 200) })) } : {}),
+      ...(readGiven(raw.task, device) ? { task: readGiven(raw.task, device) } : {}),
       ...(raw.archived === true ? { archived: true, archived_at: raw.archived_at || null } : {}) };
   }
 

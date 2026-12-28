@@ -126,6 +126,25 @@ describe('what a message carries', () => {
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
   });
 
+  it('has a project chat ask which folder it is about, instead of taking the one of another project', async () => {
+    const { App } = await boot();
+    await App.connectAccess.choose('folder', { id: FOLDER.id, name: 'website' });
+    App.connectAccess.unsure(DEVICE);
+    expect(App.connectAccess.next()).toEqual(expect.objectContaining({ device: DEVICE, access: 'own', asks: true }));
+    // Whatever is chosen answers it, also to work without one.
+    await App.connectAccess.choose('own');
+    expect(App.connectAccess.next()).not.toHaveProperty('asks');
+    // The folder of the project's last chat is the one, and a new chat elsewhere asks nothing.
+    const last = `pc_${DEVICE}_${'e'.repeat(32)}`;
+    App.connect.learn(last, { access: 'folder', id: FOLDER.id, name: 'website' });
+    App.connectAccess.along(last);
+    App.connectAccess.unsure(DEVICE);
+    expect(App.connectAccess.next()).toEqual(expect.objectContaining({ access: 'folder', id: FOLDER.id }));
+    expect(App.connectAccess.next()).not.toHaveProperty('asks');
+    App.connectAccess.along(null);
+    expect(App.connectAccess.next()).not.toHaveProperty('asks');
+  });
+
   it('works in the folder of a page that is only looked at, and remembers nothing of it', async () => {
     const { App } = await boot();
     App.connectAccess.inside(DEVICE, { id: FOLDER.id, name: 'website' });

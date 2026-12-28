@@ -590,6 +590,8 @@
     // Back at the chat from a page that lay over it.
     look() { bring(); look(); },
     line, age, tell, stop, begin, resume, canResume, freeAt, connected,
+    // Whether every computer that is on has said what it works on.
+    heard: () => [...lines.values()].every(({ online, stood }) => stood || !online),
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),

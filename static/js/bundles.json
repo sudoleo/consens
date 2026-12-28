@@ -885,13 +885,18 @@
         "/app/project"
       ],
       "provides": {
+        "orderTasks": { "waits": ["under"] },
         "tasksPage": { "waits": ["render"] },
         "projectPage": { "waits": ["render"], "until": { "show": false, "laying": false, "before": null } }
       },
       "files": [
         {
           "file": "static/js/task-rows.js",
-          "note": "App.taskRows: the rows of chats in groups by how they stand, for the two pages after it. Uses App.connectTasks, App.connect, App.planLater and App.inbox."
+          "note": "App.taskRows: the rows of chats in groups by how they stand, for the files after it. Uses App.connectTasks, App.connect, App.planLater and App.inbox."
+        },
+        {
+          "file": "static/js/order-tasks.js",
+          "note": "App.orderTasks: the tasks that came of a message in a project chat, under its answer (connect-access.js calls it), and which those are (project-page.js)."
         },
         {
           "file": "static/js/tasks-page.js",

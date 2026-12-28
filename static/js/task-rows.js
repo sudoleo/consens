@@ -1,18 +1,23 @@
 // App.taskRows: chats in groups by how they stand, a row for each that opens
-// its chat, on the pages Tasks (tasks-page.js) and Project (project-page.js).
-// Rows are kept and only what changed is written, so a list that moves on does
-// not flicker under the reader's eyes.
+// its chat, on the pages Tasks (tasks-page.js) and Project (project-page.js)
+// and under an answer of a project chat (order-tasks.js). Rows are kept and
+// only what changed is written, so a list that moves on does not flicker under
+// the reader's eyes.
 //
 //   list(host, groups)  groups: [[key, heading, action?]], in their order.
 //                       action: { label, for(tasks), run(tasks) }: a button
 //                       beside the heading, for those of its tasks `for` names
-//                       no heading, no section head
+//                       no heading, no section head; a node stands there itself
 //   list(host, groups, { state(task) })  one line for each: its name and that
 //                       word
-//     .draw(found)      found: {key: [task]}, tasks as in connect-tasks.js and
-//                       besides "seen" (ended today, looked at) and "rest"
-//                       (nothing has gone on there for longer)
+//     .draw(found, groups?)  found: {key: [task]}, tasks as in connect-tasks.js
+//                       and besides "seen" (ended today, looked at) and "rest"
+//                       (nothing has gone on there for longer). `groups` in
+//                       place of those before
 //     .step(ids)        only what these are doing has changed
+//   word(task)          the one word for how it stands
+//   given(chat)         a chat that a project chat began, as a task
+//   progress(tasks)     how many of those are done, "" for a single one
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -97,7 +102,8 @@
       section.dataset.group = key;
       const list = element("ul", "tasks-list");
       const head = element("div", "tasks-section-head");
-      if (label) {
+      if (label instanceof Node) section.append(label);
+      else if (label) {
         const heading = element("h2", "tasks-heading");
         heading.id = `${host.id}-${key}`;
         heading.textContent = label;
@@ -115,11 +121,18 @@
         head.append(made.all);
       }
       sections.set(key, made);
-      host.append(section);
       return made;
     }
 
-    function show(found) {
+    // Moved only where it does not stand yet: what is taken out of the page loses its focus.
+    function arrange() {
+      const wanted = groups.map(group => sectionOf(group).section);
+      for (const [key, made] of sections) if (!wanted.includes(made.section)) { made.section.remove(); sections.delete(key); }
+      wanted.forEach((section, index) => { if (host.children[index] !== section) host.insertBefore(section, host.children[index] || null); });
+    }
+
+    function show(found, now = groups) {
+      groups = now;
       // Where they stood is asked only when one of them moves.
       const still = groups.every(group => {
         const { children } = sectionOf(group).list, tasks = found[group[0]];
@@ -128,6 +141,7 @@
       const before = still ? new Map() : new Map([...rows].filter(([, made]) => made.row.isConnected).map(([id, made]) => [id, made.row.getBoundingClientRect().top]));
       const wanted = new Set();
       let moved = false;
+      arrange();
       for (const group of groups) {
         const made = sectionOf(group), tasks = made.found = found[group[0]];
         if (made.all) made.all.hidden = group[2].for(tasks).length < (group[2].from || 2);
@@ -183,11 +197,30 @@
     };
   }
 
+  // What it needs, not what it does. The same everywhere, and on the phone's lock screen.
+  const LIMITS = ["limit_reached", "quota"];
+  const WORDS = { asking: "Needs you", failed: "Failed", running: "Working", queued: "Waiting", later: "Waiting", stopped: "Stopped", done: "Done" };
+  const word = ({ state, how = state, code }) => App.t(how === "failed" && LIMITS.includes(code) ? "Limit reached" : WORDS[how] || "");
+
+  // What its computer says of it now comes first. Once somebody has read how it ended, its entry still knows (`how`).
+  // One that was at work goes on until the computer says otherwise; of one whose computer is away nobody knows.
+  function given({ id, title, task }) {
+    const now = App.connectTasks.get(id);
+    if (now) return now.state === "done" ? { ...now, state: "rest", how: "done" } : now;
+    const there = App.connect.devices().find(device => device.id === App.connect.chat(id)?.device)?.online;
+    if (task.state === "running" && there && !App.connectTasks.heard()) return { id, title, state: "running", plan: "", since: Date.parse(task.begun) || 0, ended: 0 };
+    return { id, title, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
+  }
+  function progress(tasks) {
+    const count = tasks.length, done = tasks.filter(task => task.how === "done").length;
+    return count < 2 ? "" : done === count ? App.t("All {count} done", { count }) : App.t("{done} of {total} done", { done, total: count });
+  }
+
   // A plan that is free again gives its tasks their button without a change on the computer.
   function whenFree(tasks, run) {
     const next = Math.min(...tasks.map(App.connectTasks.freeAt).filter(at => at > Date.now()));
     return Number.isFinite(next) ? setTimeout(run, Math.min(next - Date.now() + 500, 3600000)) : 0;
   }
 
-  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE });
+  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE, word, given, progress });
 })();

@@ -19,7 +19,7 @@ const PAGE = index.slice(index.indexOf('<main id="projectPage"'), index.indexOf(
 
 // `comes`: what an opening leads to (firebase.js openBookmark). `before`: the chat the page was opened from.
 function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = null, projects = [], comes = () => true, before = "", view = {}, status = "ready", temporary = {} } = {}) {
-  const state = { tasks, next, status, devices: [{ id: MAC, name: "Mac", online: true, coordinates: true, ...device }], heard: null, changed: null,
+  const state = { tasks, next, status, streams: true, devices: [{ id: MAC, name: "Mac", online: true, coordinates: true, ...device }], heard: null, changed: null,
     view: { shown: before, opening: "", awaited: false, intent: 0, ...view } };
   let window;
   const said = (type) => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { type } }));
@@ -29,7 +29,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
     if (there) { state.view.shown = id; said("saved-view"); }
     return there;
   });
-  const calls = { open, suggest: vi.fn(), stop: vi.fn(), drop: vi.fn(), request: vi.fn(async () => ({})), start: vi.fn(), pick: vi.fn(), access: vi.fn(), leave: vi.fn() };
+  const calls = { open, suggest: vi.fn(), stop: vi.fn(), drop: vi.fn(), request: vi.fn(async () => ({})), start: vi.fn(), pick: vi.fn(), access: vi.fn(), unsure: vi.fn(), leave: vi.fn(), reach: vi.fn(async () => {}), place: vi.fn() };
   const { document } = { window } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/chat-about.js",
     "static/js/task-rows.js", "static/js/project-page.js"], {
     body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden></button><input id="chatSearch"><span id="heroProjectName"></span><textarea id="questionInput"></textarea>
@@ -51,12 +51,12 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         temporaryChat: { current: () => null, armed: () => false, arm() {}, ...temporary }, agentChat: { suggest: calls.suggest },
         connect: { PROVIDERS: { claude: { name: "Claude", family: "Anthropic" } }, chat: parts, author: () => "claude", isTemporary: () => false, status: () => state.status, allowed: () => ["claude"],
           devices: () => state.devices, deviceName: () => "Mac", request: calls.request, subscribe(listener) { state.heard = listener; } },
-        connectTasks: { all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => `Gist ${id.slice(-1)}`, connected: () => true, line: (task) => `${task.state} words`, age: () => "2 min", sentAt: () => 0,
+        connectTasks: { all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => `Gist ${id.slice(-1)}`, connected: () => true, heard: () => state.streams, line: (task) => `${task.state} words`, age: () => "2 min", sentAt: () => 0,
           canResume: (task) => task.state === "failed", freeAt: () => 0, stop: calls.stop, resume: vi.fn(), subscribe(listener) { state.changed = listener; } },
         connectFolders: { ofRow: (row) => folderOf(row.dataset.id), decorate() {}, start: calls.start, pick: calls.pick,
           projects: (rows) => (rows.length ? [{ id: FOLDER, name: "shop", hint: "", folder: folderOf(rows[0].dataset.id), rows }] : []) },
-        connectAccess: { next: () => state.next, open: calls.access, along() {} },
-        watch: { leave: calls.leave }, planLater: { drop: calls.drop, button: () => null },
+        connectAccess: { next: () => state.next, open: calls.access, along() {}, unsure: calls.unsure },
+        followup: { reach: calls.reach }, chatScroll: { returnTo: calls.place, opened() {} }, watch: { leave: calls.leave }, planLater: { drop: calls.drop, button: () => null },
         createModelMark: () => win.document.createElement("i"), inbox: { on: () => false, when: () => "Mon" },
       };
     },
@@ -73,6 +73,12 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
 const row = (number, hours, more = {}) => ({ id: chat(number), title: `Chat ${number}`, timestamp: at(hours), ...more });
 const task = (number, state, more = {}) => ({ id: chat(number), title: `Chat ${number}`, state, plan: "claude", since: NOW - 60000, ended: ["done", "failed"].includes(state) ? NOW - number * 1000 : 0, device: MAC, ...more });
 const lines = (document, host = "projectPageBody") => [...document.querySelectorAll(`#${host} .tasks-row`)].map((line) => ["name", "time"].map((part) => line.querySelector(`.tasks-${part}`).textContent).join(": "));
+// Every line as it is read from top to bottom, an order with what is said of it.
+const read = (document) => [...document.querySelectorAll("#projectPageBody .tasks-section:not([hidden]) :is(.project-order, .tasks-heading, .tasks-row)")]
+  .map((line) => (line.matches(".tasks-row") ? ["name", "time"].map((part) => line.querySelector(`.tasks-${part}`).textContent).join(": ")
+    : line.matches(".tasks-heading") ? `# ${line.textContent}` : `> ${["words", "state"].map((part) => line.querySelector(`.project-order-${part}`).textContent).join(" | ")}`));
+const lead = (hours, ...orders) => row(1, hours, { coordinates: true, orders: orders.map((text, index) => ({ id: `t${index + 1}`, text })) });
+const given = (number, hours, serves, state = "done", more = {}) => row(number, hours, { task: { by: chat(1), serves: [serves].flat(), begun: at(10 - number / 10), state, code: "", ...more } });
 const over = (document) => (document.getElementById("projectPageDone").hidden ? "" : document.getElementById("projectPageDone").textContent.trim());
 const menu = (document) => { document.getElementById("projectPageMenu").click(); return [...document.querySelectorAll(".bookmark-menu > *")].map((item) => item.textContent); };
 const pick = (document, label) => [...document.querySelectorAll(".bookmark-menu-item")].find((item) => item.textContent === label).click();
@@ -95,11 +101,88 @@ describe("the page of a project", () => {
   });
 
   it("unfolds what is over on a click", () => {
-    const { document } = boot({ chats: [row(1, 48), row(2, 72)] });
+    const { document } = boot({ chats: [row(1, 48), row(2, 72), row(3, 1)], tasks: [task(3, "running")] });
     expect(lines(document, "projectPageOver")).toEqual([]);
     document.getElementById("projectPageDone").click();
     expect(lines(document, "projectPageOver")).toEqual(["Chat 1: Mon", "Chat 2: Mon"]);
     expect(document.getElementById("projectPageDone").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows what is over at once where nothing else is open, as soon as that is known", () => {
+    const { document, state, draw } = boot({ chats: [row(1, 48), row(2, 72)], status: "loading" });
+    expect(lines(document, "projectPageOver")).toEqual([]);
+    Object.assign(state, { status: "ready", streams: false });
+    draw();
+    expect(lines(document, "projectPageOver")).toEqual([]);
+    state.streams = true;
+    draw();
+    expect(lines(document, "projectPageOver")).toEqual(["Chat 1: Mon", "Chat 2: Mon"]);
+    // Something begins: what is being read does not fold up.
+    state.tasks = [task(1, "running")];
+    draw();
+    expect([lines(document), lines(document, "projectPageOver")]).toEqual([["Chat 1: Working"], ["Chat 2: Mon"]]);
+    document.getElementById("projectPageDone").click();
+    state.tasks = [];
+    draw();
+    expect(lines(document, "projectPageOver")).toEqual([]);
+  });
+
+  it("stands the tasks of an order below it, apart from the person's own chats", () => {
+    const { document } = boot({ chats: [lead(1, "Get the shop ready"), given(2, 1, "t1", "running"), given(3, 1, "t1"), given(4, 1, "t1", "running"), row(5, 1), row(6, 2), row(7, 30)],
+      tasks: [task(1, "running"), task(2, "running"), task(4, "asking"), task(5, "running"), task(6, "failed")] });
+    expect(read(document)).toEqual(["Chat 6: Failed", "> Get the shop ready | 1 of 3 done", "Chat 4: Needs you", "Chat 2: Working", "Chat 3: Done", "# Your own chats", "Chat 5: Working"]);
+    expect(over(document)).toBe("1 done");
+  });
+
+  it("says nothing above the lines while there is one kind of them", () => {
+    expect(read(boot({ chats: [row(5, 1), row(6, 2)], tasks: [task(5, "running"), task(6, "failed")] }).document)).toEqual(["Chat 6: Failed", "Chat 5: Working"]);
+    // An order says how far it is, which none of its lines does. Of a single one the line says it.
+    expect(read(boot({ chats: [lead(1, "Get the shop ready"), given(2, 1, "t1", "running")], tasks: [task(2, "running")] }).document)).toEqual(["> Get the shop ready | ", "Chat 2: Working"]);
+  });
+
+  it("puts the order first that needs somebody, then the newest, and a task below the newest that it serves", () => {
+    const chats = [lead(1, "First", "Second", "Third"), given(2, 1, "t1", "failed"), given(3, 1, ["t1", "t2"]), given(4, 1, "t2", "running"), given(5, 1, "t3", "running")];
+    expect(read(boot({ chats, tasks: [task(2, "failed"), task(4, "running"), task(5, "running")] }).document))
+      .toEqual(["> First | ", "Chat 2: Failed", "> Third | ", "Chat 5: Working", "> Second | 1 of 2 done", "Chat 4: Working", "Chat 3: Done"]);
+    // Read, it is no longer something that waits, and its order folds away once the page is opened again.
+    const { document } = boot({ chats, tasks: [task(4, "running"), task(5, "running")] });
+    expect(read(document)).toEqual(["> Third | ", "Chat 5: Working", "> Second | 1 of 2 done", "Chat 4: Working", "Chat 3: Done"]);
+    document.getElementById("projectPageDone").click();
+    expect(lines(document, "projectPageOver")).toEqual(["Chat 2: Failed"]);
+  });
+
+  it("keeps an order that gets done while it is looked at, and shows the last one when nothing else is open", () => {
+    const { document, state, draw, changed } = boot({ chats: [lead(1, "First", "Second"), given(2, 1, "t1", "running"), given(3, 1, "t2"), given(4, 1, "t2"), row(5, 1)], tasks: [task(2, "running"), task(5, "running")] });
+    expect([read(document), over(document)]).toEqual([["> First | ", "Chat 2: Working", "# Your own chats", "Chat 5: Working"], "2 done"]);
+    state.tasks = [task(2, "done"), task(5, "running")];
+    draw();
+    expect(read(document)).toEqual(["> First | ", "Chat 2: Done", "# Your own chats", "Chat 5: Working"]);
+    changed("");
+    state.tasks = [];
+    draw();
+    expect(read(document)).toEqual(["> Second | All 2 done", "Chat 3: Done", "Chat 4: Done"]);
+    expect([over(document), lines(document, "projectPageOver")]).toEqual(["2 done", ["Chat 5: Mon", "Chat 2: Mon"]]);
+  });
+
+  it("leads from an order to where it was given, and says there that the project chat waits", async () => {
+    const { document, state, calls, draw, field } = boot({ chats: [lead(1, "First", "Second"), given(2, 1, "t1", "running"), given(3, 1, "t2", "running"), given(4, 1, "t2", "running")], tasks: [2, 3, 4].map((number) => task(number, "running")) });
+    await vi.waitFor(() => expect(field()).toBe(true));
+    const [second, first] = document.querySelectorAll(".project-order-open");
+    state.tasks = [task(1, "asking"), ...state.tasks];
+    draw();
+    expect(read(document).filter((line) => line.startsWith(">"))).toEqual(["> Second | Needs you", "> First | "]);
+    expect(second.parentNode.hasAttribute("data-asks")).toBe(true);
+    first.click();
+    await vi.waitFor(() => expect(calls.reach.mock.calls).toEqual([["t1"]]));
+    expect([calls.leave.mock.calls.length, calls.place.mock.lastCall[1]]).toEqual([1, chat(1)]);
+    draw();
+    await vi.waitFor(() => expect(field()).toBe(true));
+    second.click();
+    expect([calls.leave.mock.calls.length, calls.reach.mock.calls.length]).toEqual([2, 1]);
+    // Not behind the page yet: it opens at that message.
+    state.view.shown = "x";
+    first.click();
+    expect(calls.open.mock.lastCall).toEqual([chat(1), { turnId: "t1" }]);
   });
 
   it("moves a chat along as its answer goes on", async () => {
@@ -357,9 +440,19 @@ describe("the project chat", () => {
     // Its older chats first: one of them may be the project chat.
     expect(one.calls.pick).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(one.calls.pick).toHaveBeenCalled());
-    expect([one.calls.pick.mock.calls[0][0], one.projects.armed(), one.projects.leads(), one.calls.access.mock.calls.length]).toEqual([MAC, OWN, false, 0]);
+    expect([one.calls.pick.mock.calls[0][0], one.calls.unsure.mock.calls, one.projects.armed(), one.projects.leads(), one.calls.access.mock.calls.length]).toEqual([MAC, [[MAC]], OWN, false, 0]);
     const two = boot({ ...own, next });
     await vi.waitFor(() => expect(two.projects.leads()).toBe(true));
+  });
+
+  it("sends nothing before its folder is chosen: the words stay, and the choice opens", async () => {
+    const { projects, state, calls, window, field } = boot({ project: OWN, projects: [{ id: OWN, name: "Shop" }], next: { device: MAC, access: "own", id: "", asks: true } });
+    await vi.waitFor(() => expect(field()).toBe(true));
+    // The field already says what it is there for.
+    expect(projects.leads()).toBe(true);
+    expect([window.App.projectPage.show(), calls.access.mock.calls.length, calls.leave.mock.calls.length]).toEqual([false, 1, 0]);
+    state.next = next;
+    expect([window.App.projectPage.show(), calls.access.mock.calls.length, calls.leave.mock.calls.length]).toEqual([true, 1, 1]);
   });
 
   it("is over with the next new chat", () => {

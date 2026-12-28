@@ -43,14 +43,14 @@ test("a task becomes a chat of its own in the project, and its result comes back
 
   const [work] = await one.turns(chat.id);
   assert.deepEqual([work.question, work.status], ["Put the shipping costs into the cart.", "completed"]);
-  assert.deepEqual(work.agent_settings.from_chats, [{ id: main, title: "coordinate" }]);
+  assert.deepEqual(work.agent_settings.from_chats, [{ id: main, title: "coordinate", task: true, text: "Put the shipping costs into the cart." }]);
   assert.equal(work.agent_settings.project.access, "folder");
   const asked = one.heard().find((text) => text.startsWith("[Task") && text.includes("Put the shipping costs"));
   assert.match(asked, new RegExp(`^\\[Task for this chat, written by the agent of another chat: "coordinate" \\(chat_id ${main}\\)`));
   assert.match(asked, /no yes of theirs to anything/);
 
   const answer = await one.last(main);
-  assert.deepEqual(answer.agent_settings.from_chats, [{ id: chat.id, title: "Shipping costs", state: "done" }]);
+  assert.deepEqual(answer.agent_settings.from_chats, [{ id: chat.id, title: "Shipping costs", state: "done", text: "Hello from the fake plan." }]);
   assert.equal(answer.question, "Hello from the fake plan.", "the person sees what came of it, not the app's words to the AI");
   const [report] = one.reports();
   assert.match(report, new RegExp(`"Shipping costs" \\(chat_id ${chat.id}\\).*is over\\.`));
@@ -59,8 +59,9 @@ test("a task becomes a chat of its own in the project, and its result comes back
 
   const { bookmarks } = (await server.ask("GET", "/bookmarks")).json;
   const row = (id) => bookmarks.find((entry) => entry.id === id);
-  assert.deepEqual([row(chat.id).started_by, row(chat.id).title, row(chat.id).project.id], [main, "Shipping costs", folder]);
-  assert.equal(row(main).coordinates, true);
+  const [, order] = await one.turns(main);
+  assert.deepEqual([row(chat.id).task, row(chat.id).title, row(chat.id).project.id], [{ by: main, serves: [order.id], begun: chat.created_at, state: "done" }, "Shipping costs", folder]);
+  assert.deepEqual([row(main).coordinates, row(main).orders, row(main).task], [true, [{ id: order.id, text: order.question }], undefined]);
   assert.equal(app.store.get(chat.id).owes, undefined);
 });
 
@@ -538,7 +539,7 @@ test("what the person writes there while the answer is still checked does not co
   assert.doesNotMatch(report, /thanks/);
   assert.equal(one.reports().length, 1);
   assert.equal(app.store.get(id).owes, undefined);
-  assert.deepEqual((await one.last(main)).agent_settings.from_chats, [{ id, title: "A", state: "done" }]);
+  assert.deepEqual((await one.last(main)).agent_settings.from_chats, [{ id, title: "A", state: "done", text: "Hello from the fake plan." }]);
 });
 
 test("while a reviewer has the work paused, it begins no chat and writes to none", async (t) => {
@@ -607,7 +608,12 @@ test("two that coordinate each hear what came of their message to the same chat"
   await until(() => !app.runs.running.has(theirs));
   await one.quiet();
   assert.equal(app.store.get(theirs).owes, undefined);
-  for (const id of [main, second]) assert.deepEqual((await one.last(id)).agent_settings.from_chats, [{ id: theirs, title: "my own chat", state: "done" }]);
+  for (const id of [main, second]) {
+    const [{ text, ...from }, ...more] = (await one.last(id)).agent_settings.from_chats;
+    assert.deepEqual([from, more], [{ id: theirs, title: "my own chat", state: "done" }, []]);
+    assert.match(text, /from the fake plan\.$/);
+  }
+  assert.equal(app.store.get(theirs).serves, undefined, "a chat of the person's own is no task of an order");
 });
 
 test("what never reached the other model is not answered with what stood there before", async (t) => {
@@ -638,6 +644,65 @@ test("many chats at once count one by one", async (t) => {
   assert.ok(begun <= MOST_STARTED);
   assert.equal(app.store.get(main).spree.started, begun, "what did not begin does not count");
   await one.server.ask("POST", "/chats/stop", { chats: [main] });
+  await one.quiet();
+});
+
+test("the tasks of one order stand together, those that a result brought included", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  // What wakes it keeps it busy for a while.
+  const { go } = app.letters;
+  app.letters.go = (chat, body, right) => go(chat, body, chat === main ? { ...right, letters: right.letters.map((letter) => ({ ...letter, report: `${letter.report} slow` })) } : right);
+  await one.give([{ title: "A", task: "work" }, { title: "B", task: "crash" }]);
+  const order = (await one.turns(main))[1];
+  await one.say(main, "How is it going?");
+  const run = await until(() => { const now = app.runs.running.get(main); return now?.letters && now; });
+  const more = await app.coordination.start(run, { title: "C", task: "work" });
+  assert.ok(more.chat);
+  app.runs.stop(main, run.request);
+  await one.quiet();
+
+  const tasks = async () => (await one.turns(main)).map(({ tasks: given }) => given?.map(({ title, state, code }) => [title, state, ...(code ? [code] : [])]));
+  assert.deepEqual((await tasks())[1], [["A", "done"], ["B", "failed", "provider_error"], ["C", "done"]], "under the answer to the order, not under the one that brought the last of them");
+  assert.deepEqual((await tasks()).flat().filter(Boolean).length, 3);
+  assert.deepEqual(app.store.get(main).orders, [{ id: order.id, text: order.question.slice(0, 200) }], "a question that gave no task is no order");
+
+  // A new order that a chat of the one before gets as well: it stands under both.
+  await one.use([["message_chat", { chat_id: one.named("A").id, message: "once more" }]]);
+  const next = await one.last(main);
+  await one.quiet();
+  assert.deepEqual(app.store.get(one.named("A").id).serves, [order.id, next.id]);
+  assert.deepEqual((await one.turns(main)).filter(({ tasks: given }) => given).map(({ id, tasks: given }) => [id, given.length]), [[order.id, 3], [next.id, 1]]);
+
+  // Put away is not gone.
+  await server.ask("PATCH", `/bookmarks/${one.named("B").id}/archive`, { archived: true });
+  assert.equal((await tasks())[1].length, 3);
+});
+
+test("an answer that broke off and goes on by the person's hand is still the same order", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  await one.say(main, "crash");
+  const order = (more) => app.coordination.counted(app.store.get(main), { question: "go\n on", ...more }).spree.order;
+  assert.deepEqual([order({ resume: true }), order({})], [{ text: "crash" }, { text: "go on" }]);
+  await one.say(main, "go on", { resume: true });
+  assert.deepEqual(app.store.get(main).spree.order, { text: "crash" });
+});
+
+test("the pages hear how a task ended, also after it was read", async (t) => {
+  const one = await setup(t);
+  const { app, server, main } = one;
+  const stream = app.runs.tasks.follow(), heard = [];
+  const read = (async () => { for await (const frame of stream) heard.push(JSON.parse(frame.slice(frame.indexOf("data: ") + 6))); })();
+  const states = (id) => heard.flatMap(({ rows = [] }) => rows).filter((row) => row.id === id).map(({ task }) => task.state);
+  await one.give([{ title: "A", task: "work" }, { title: "B", task: "steps hush" }]);
+  const [a, b] = [one.named("A").id, one.named("B").id];
+  await until(() => states(a).at(-1) === "done" && states(b).at(-1) === "running");
+  await server.ask("POST", "/chats/stop", { chats: [b] });
+  await until(() => states(b).at(-1) === "stopped");
+  assert.ok(heard.flatMap(({ rows = [] }) => rows).some((row) => row.id === main && row.orders?.length === 1));
+  stream.leave();
+  await read;
   await one.quiet();
 });
 

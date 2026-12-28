@@ -581,8 +581,13 @@ export function bookmarkMeta(chat) {
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
     provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat), ...(chat.damaged ? { damaged: true } : {}),
     // The one in which a project is coordinated, and one that it began (coordinate.mjs).
-    ...(chat.coordinates ? { coordinates: true } : {}), ...(chat.started_by ? { started_by: chat.started_by.chat } : {}),
+    ...(chat.coordinates ? { coordinates: true, orders: (chat.orders || []).map(({ id, text }) => ({ id, text })) } : {}), ...(chat.started_by ? { task: taskMeta(chat) } : {}),
   };
+}
+
+/** What a chat is that the coordinating one began: for which orders, and how its last answer ended. */
+export function taskMeta({ started_by: { chat: by }, serves = [], created_at: begun, running, closed }) {
+  return { by, serves, begun, ...(running ? { state: "running" } : closed || {}) };
 }
 
 const FRAME_BYTES = 800_000;

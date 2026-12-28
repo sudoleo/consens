@@ -5761,6 +5761,9 @@
   "templates/topic.html": "a public page of the website",
   "templates/topics.html": "a public page of the website",
   "templates/watch_share.html": "a page of the old Watches, described in old-watches",
+  "static/js/order-tasks.js": [
+   "project-chat"
+  ],
   "static/js/project-page.js": [
    "project-page"
   ],

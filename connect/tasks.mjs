@@ -229,13 +229,13 @@ export class Tasks {
         follower.strain = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const rows = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        const listed = new Set(follower.rows);
         follower.rows.clear();
         const suggested = [...follower.suggested].map((id) => this.suggested.get(id)).filter(Boolean);
         follower.suggested.clear();
-        const change = { tasks: [], gone: [], ...(suggested.length ? { suggested } : {}), ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}), ...(strain ? { strain: this.strain } : {}) };
+        const change = { tasks: [], gone: [], ...(suggested.length ? { suggested } : {}), ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(strain ? { strain: this.strain } : {}) };
         for (const id of ids) {
-          const task = this.describe(id);
+          const task = this.describe(id), before = sent.get(id);
           if (!task) {
             sent.delete(id);
             change.gone.push(id);
@@ -245,8 +245,11 @@ export class Tasks {
             (change.steps ||= []).push({ id, step: task.step || null, ...(task.said !== words.get(id) ? { said: task.said } : {}) });
             words.set(id, task.said);
           } else change.tasks.push(task);
+          // How a task of a project chat ended stands in its entry, also once it was read (coordinate.mjs).
+          if (sent.get(id) !== before && this.store.known(id)?.started_by) listed.add(id);
         }
-        yield frame(change);
+        const rows = [...listed].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        yield frame({ ...change, ...(rows.length ? { rows } : {}) });
       }
     } finally {
       this.followers.delete(follower);

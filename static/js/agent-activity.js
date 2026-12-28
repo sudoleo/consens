@@ -225,12 +225,21 @@
     return link;
   }
   // Whose words a message has that nobody typed: another chat's, or how an answer there ended. With `clock`, when.
-  function cameFrom({ title, state }, clock = '') {
-    const by = { title: title ? shortTitle(title) : App.t('(untitled)'), time: clock };
-    if (state === 'done') return App.t(clock ? '“{title}” is done · {time}' : '“{title}” is done', by);
-    if (state === 'stopped') return App.t(clock ? '“{title}” was stopped · {time}' : '“{title}” was stopped', by);
-    if (state === 'failed') return App.t(clock ? '“{title}” broke off · {time}' : '“{title}” broke off', by);
-    return App.t(clock ? 'From the chat “{title}” · {time}' : 'From the chat “{title}”', by);
+  function cameFrom({ title, state, code, task }, clock = '') {
+    const words = App.t(state === 'done' ? '“{title}” is done' : state === 'stopped' ? '“{title}” was stopped'
+      : state === 'failed' ? (['limit_reached', 'quota'].includes(code) ? '“{title}” reached its limit' : '“{title}” failed')
+        : task ? 'Task from “{title}”' : 'From the chat “{title}”', { title: title ? shortTitle(title) : App.t('(untitled)') });
+    return clock ? `${words} · ${clock}` : words;
+  }
+  // Nobody typed it, so it has no bubble: one line, and behind it all of it and the way to that chat.
+  function letterLine(chat, text, clock) {
+    const fold = foldView();
+    fold.classList.add('chat-letter');
+    fold.toggleAttribute('data-failed', chat.state === 'failed');
+    fold._label.dataset.i18nSkip = '';
+    fold._label.textContent = cameFrom(chat, clock);
+    fold.addEventListener('toggle', () => { if (fold.open) App.connectRounds.sent(fold._list, { chat, text: chat.text || text }); });
+    return fold;
   }
   const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
@@ -2280,18 +2289,19 @@
   }
 
   function userNote(className, { text, from_agent: agent, from_helper: helper, from_chat: chat }) {
+    if (chat) return letterLine(chat, text);
     const p = document.createElement('p');
     p.className = className;
     const who = document.createElement('span');
     who.className = 'agent-user-note-who';
-    who.textContent = helper || (chat ? cameFrom(chat) : agent ? 'Agent' : 'You');
-    if (helper || chat) who.dataset.i18nSkip = '';
+    who.textContent = helper || (agent ? 'Agent' : 'You');
+    if (helper) who.dataset.i18nSkip = '';
     else if (!agent) p.dataset.own = '';
     const words = document.createElement('span');
     words.className = 'agent-user-note-text';
     words.dataset.i18nSkip = '';
     words.translate = false;
-    words.textContent = String(text || '').slice(0, chat ? 8000 : 4000);
+    words.textContent = String(text || '').slice(0, 4000);
     p.append(who, words);
     return p;
   }
@@ -2462,7 +2472,12 @@
   }
   function messageView(view, message) {
     let node = view.messages.get(message.id);
-    if (!node) {
+    if (!node && message.chat) {
+      node = document.createElement('div');
+      node.className = 'agent-user-message is-letter';
+      node.append(letterLine(message.chat, message.text));
+      view.messages.set(message.id, node);
+    } else if (!node) {
       node = document.createElement('div');
       node.className = 'agent-user-message';
       const words = document.createElement('p');
@@ -2472,12 +2487,11 @@
       words.translate = false;
       const parts = App.quote?.split?.(message.text);
       if (parts?.lines || parts?.quote) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
-      else words.textContent = String(message.text).slice(0, message.chat ? 8000 : 4000);
+      else words.textContent = String(message.text).slice(0, 4000);
       if (message.agent) {
-        const from = message.chat && cameFrom(message.chat);
-        const by = from ? chatLink(from, message.chat) : document.createElement('span');
-        by.classList.add('agent-user-message-by');
-        if (!from) by.textContent = 'Agent';
+        const by = document.createElement('span');
+        by.className = 'agent-user-message-by';
+        by.textContent = 'Agent';
         node.append(by);
       }
       node.append(words);
@@ -3480,7 +3494,7 @@
         updateHold(node, item);
       } else if (item.kind === "tool" && vmTools.has(item.name)) {
         updateVm(node, item);
-      } else if (node.classList.contains('agent-user-note')) {
+      } else if (node.matches('.agent-user-note, .chat-letter')) {
         // The user's words, written once at creation.
       } else if (node.classList.contains('agent-plan')) {
         if (hasPlan(item)) updatePlan(node, item === firstPlan ? plan : item);
@@ -3604,5 +3618,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { chatLink, cameFrom, planOf, planList, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { chatLink, cameFrom, letterLine, planOf, planList, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();

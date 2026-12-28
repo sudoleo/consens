@@ -9,8 +9,10 @@ A project here holds chats and instructions. It has no shared files: a file belo
 
 ## The page of a project {#project-page}
 words: Projektseite, overview, Übersicht, Status, Stand, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
-[[Projects]] → choose the project. The page has one line for each open chat, with its name and one word, in this order: [[Needs you]] (a question or an approval waits), [[Failed]] or [[Limit reached]], [[Working]], [[Waiting]]. Clicking a line opens the chat. What is over is folded into the last line, for example “3 done”; clicking it unfolds the chats.
-
+[[Projects]] → choose the project. The page has one line for each open chat, with its name and one word, in this order: [[Needs you]] (a question or an approval waits), [[Failed]] or [[Limit reached]], [[Working]], [[Waiting]]. Clicking a line opens the chat. What is over is folded into the last line, for example “3 done”; clicking it unfolds the chats. When nothing is open any more, they are unfolded already.
+{% if has.own_plans %}
+What the project chat handed out stands together below the message it came of, with how far it is, for example “2 of 4 done”; a click on that message leads to the project chat. Chats the person began themselves come after it under [[Your own chats]]; one of them that waits for the person stands at the very top.
+{% endif %}
 “…” at the top holds the rest: [[New chat]], [[Stop all]] while something is going on, and what else belongs to the project{% if has.own_plans %}; for a folder on the own computer also where it lies{% endif %}. [[Stop all]] ends every running and waiting answer of the project, and nothing goes on by itself afterwards.
 
 The message field at the bottom begins a new chat in the project{% if has.own_plans %} or writes to its project chat{% endif %}. Only looking at the page changes nothing: going back leads to the chat from before. While a temporary chat is open the page has no field.
@@ -18,13 +20,13 @@ The message field at the bottom begins a new chat in the project{% if has.own_pl
 ## The project chat, which hands out tasks {#project-chat}
 words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Aufgaben verteilen, delegate, parallel, several tasks at once, mehrere Aufgaben gleichzeitig, start chats, Unteraufgaben, project manager, collect results
 needs: own_plans
-A project can have one chat that coordinates: tell it what is to be done, and it starts a chat of its own for each task, writes to them and hears by itself how they ended. It begins with the first message in the field of the project's page, if that goes to a model of the own plan on a reachable computer with a current consens program and a folder is chosen. Afterwards [[Project chat]] at the top of the page leads to it; a dot there says that it waits for the person.
+A project can have one chat that coordinates: told what is to be done, it starts a chat of its own for each task, writes to them and hears by itself how they ended. It begins with the first message in the field of the project's page, if that goes to a model of the own plan on a reachable computer with a current consens program and a folder is chosen. A new project of one's own does not know its folder yet: the field says [[Choose a folder]], and sending asks for it first. Otherwise the field begins an ordinary chat.
 
-The chats it starts are ordinary ones: they stand on the page and in the list, ask their questions themselves, can be stopped or written to, and are checked by reviewers like others. They are never allowed more than the project chat. It reads the project folder but changes nothing there itself; tasks can work in a copy of their own, so that they do not get in each other's way.
+Afterwards [[Project chat]] at the top of the page leads to it; a dot there says that it waits for the person. Below its answer stand the tasks that came of the message, each with its state, and how many are done; a click opens the task. A result comes back as one line, such as “…” is done, failed or reached its limit; a click unfolds the whole text.
 
-After each message of the person it can start up to {{ project_chat_starts }} chats and go on by itself up to {{ project_chat_wakes }} times; then it waits for the next message. Stopping its answer lets the chats it started go on; [[Stop all]] in the page's menu ends all of them.
+The chats it starts are ordinary ones: they ask their questions themselves and can be stopped or written to. They are never allowed more than the project chat. It reads the project folder but changes nothing there itself.
 
-If the field begins an ordinary chat instead: the computer is not reachable, its program is older, no folder is chosen, or a model of consens is picked. A project without a folder of its own needs one chosen at the field first. All of it uses the limits of the own plan; every started chat counts there.
+After each message it can start up to {{ project_chat_starts }} chats and go on by itself up to {{ project_chat_wakes }} times. Stopping its answer lets the chats it started go on; [[Stop all]] in the page's menu ends all of them. All of it uses the limits of the own plan.
 
 ## Move chats into or out of a project {#move-to-project}
 words: verschieben, move chat, add to project, remove from project, zuordnen, herausnehmen, Chat ins Projekt, drag, mehrere verschieben, in den Ordner legen, Gespräch in Ordner schieben, put a chat into a folder, einsortieren, falscher Ordner, aus dem Ordner raus
