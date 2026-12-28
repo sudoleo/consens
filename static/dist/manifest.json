@@ -1,5 +1,5 @@
 {
-  "sources": "a47b9e64a44c",
+  "sources": "9b0ea3b86e92",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -902,7 +902,7 @@
     },
     {
       "name": "github",
-      "src": "/static/dist/later-github.cee51e339de0.js",
+      "src": "/static/dist/later-github.b46796d6baa9.js",
       "style": "/static/dist/later-github.d1bb4ac71ef7.css"
     },
     {
@@ -1248,6 +1248,7 @@
     "later-folder-icons.7daff2559152.js",
     "later-folder-icons.3417be6536e0.js",
     "later-github.a7156455a07f.css",
+    "later-github.cee51e339de0.js",
     "later-github.ff6ad6364a95.js",
     "later-google.1ae4c3f6ccf3.css",
     "later-google.14a35ee44942.css",

@@ -167,7 +167,21 @@ files → two-model comparison → document → draft → synthesis/review integ
 GitHub for the Agent VM (26.10.2026): `routers/agent_github.py` exposes
 `/agent/github/{connection,connect,callback,finish}` (connect/finish need Agent
 access, reading and disconnecting only the owner) and the pull request card's
-`POST /agent/chats/{chat}/turns/{turn}/pull-request[/discard]`;
+`POST /agent/chats/{chat}/turns/{turn}/pull-request` with optional suffixes
+`/discard`, `/check` and `/continue`. Before each GitHub write that can publish
+a branch or PR, the turn stores the created commit and the stage
+(`branch_pending` or `pull_pending`). A GitHub 4xx refusal other than 408 or
+429 ends the card as `failed` with a reason and, for a refused PR, a reminder
+that the branch remains. A duplicate refusal never claims the existing branch
+or PR. Transport errors, unreadable success replies, 408, 429 and 5xx keep
+the recorded stage. Reopening an unresolved card checks GitHub without writing
+to the repository. The lookup covers every target for that head. Only a
+single PR matching both repositories, both refs and the created SHA can
+complete the card. After a lost branch reply, only an explicit `/continue`
+for a verified branch with no PR attempt may start the PR after another
+file check. The card binds pending requests to the account, chat, turn and
+preview hash. Its result leaves the local Connect PR selection and job
+confirmations untouched.
 `agent-github.js` (later group `github`, until then `late-parts.js`) renders the Settings row
 `#agentGithubSettings` and the card; `consensio:auth-state` empties the row
 and drops a read still on its way, so the next account never sees the

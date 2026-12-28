@@ -128,9 +128,42 @@ UNAVAILABLE = "GitHub is not reachable right now. Try again later."
 class GitHubUnavailable(ValueError):
     """What the agent or the user reads when GitHub refused or failed."""
 
-    def __init__(self, message, status=422):
+    def __init__(self, message, status=422, *, github_status=None):
         super().__init__(message)
         self.status = status
+        self.github_status = github_status
+
+
+def _refusal(response, method, path):
+    status = response.status_code
+    try:
+        data = response.json()
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    message = str(data.get("message") or "").lower()
+    publishing = method == "POST" and path.endswith(("/git/refs", "/pulls"))
+    # A duplicate may be nested under "Validation Failed". Check it before
+    # "workflow", which may simply be part of the existing branch's name.
+    errors = data.get("errors")
+    details = [item for item in errors if isinstance(item, dict)] if isinstance(errors, list) else []
+    duplicate = "already exists" in message or any(
+        item.get("code") == "already_exists" or "already exists" in str(item.get("message")).lower()
+        for item in details)
+    reason = f"GitHub refused the request (HTTP {status})."
+    if publishing and duplicate:
+        reason = ("A branch with this name already exists. Choose a different branch name."
+                  if path.endswith("/git/refs") else "A pull request already exists for this branch.")
+    elif "workflow" in message:
+        return GitHubUnavailable(WORKFLOWS_REFUSED, 409, github_status=status)
+    elif publishing and "repository rule" in message:
+        reason = "GitHub blocked this change because of the repository rules."
+    elif publishing and status == 403:
+        reason = "GitHub denied access. Check the GitHub app's permissions and the repository rules."
+    elif publishing and status == 422:
+        reason = "GitHub rejected the request during validation. Check the source and target branches."
+    return GitHubUnavailable(reason, 502, github_status=status)
 
 
 def configuration(env=None):
@@ -156,8 +189,9 @@ def sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def digest(value):
-    return sha(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
+def proposal_hash(proposal):
+    preview = {k: v for k, v in proposal.items() if k not in {"hash", "status", "published_commit", "error", "result"}}
+    return sha(json.dumps(preview, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
 
 
 class GitHubApp:
@@ -190,16 +224,7 @@ class GitHubApp:
             return None
         if not response.is_success:
             logging.warning("GitHub request refused status=%s", response.status_code)
-            message = ""
-            try:
-                message = str(response.json().get("message") or "")
-            except ValueError:
-                pass
-            if "workflow" in message.lower():
-                raise GitHubUnavailable(WORKFLOWS_REFUSED, 409)
-            error = GitHubUnavailable(f"GitHub refused the request (HTTP {response.status_code}).", 502)
-            error.github_status = response.status_code
-            raise error
+            raise _refusal(response, method, path)
         return response
 
     # --- As the app -----------------------------------------------------------
@@ -221,7 +246,7 @@ class GitHubApp:
                                     token=self.app_jwt(),
                                     json={"repositories": [repo.split("/", 1)[1]], "permissions": permissions})
         except GitHubUnavailable as exc:
-            status = getattr(exc, "github_status", None)
+            status = exc.github_status
             if status == 404:
                 return None
             if status == 422:
@@ -778,7 +803,7 @@ class GitHubTools:
                     "diff_truncated": truncated, "turn_id": loop.turn_id,
                     "created_at": now().isoformat(),
                     "approval_until": (now() + timedelta(minutes=APPROVAL_MINUTES)).isoformat()}
-        proposal["hash"] = digest({key: value for key, value in proposal.items() if key not in {"status", "hash"}})
+        proposal["hash"] = proposal_hash(proposal)
         self._save(proposal)
         loop.pull_request_proposal = proposal
         return session.announce({"status": "prepared", "repo": repo, "branch": branch, "base": base,
@@ -854,15 +879,13 @@ class GitHubTools:
 # --- Confirming a pull request ------------------------------------------------------
 
 class PullRequests:
-    """The card's two answers to a prepared pull request (routers/agent_github.py)."""
-
     def __init__(self, db, *, connections=None, vm_factory=None):
         from app.services.agent_runs import AgentRunStore
         self.db, self.store = db, AgentRunStore(db)
         self.connections = connections or GitHubConnections(db)
         self._vm_factory = vm_factory
 
-    def _claim(self, uid, chat_id, turn_id, expected_hash, target):
+    def _card(self, uid, chat_id, turn_id, expected_hash, *, source=None, **patch):
         from app.services import persistence_guard
         ref, chat_ref = self.store._turn_ref(uid, chat_id, turn_id), self.store._chat_ref(uid, chat_id)
 
@@ -876,45 +899,154 @@ class PullRequests:
                 raise GitHubUnavailable("This chat no longer exists.", 404)
             turn = ref.get(transaction=tx).to_dict() or {}
             proposal = turn.get("agent_pull_request")
-            if not isinstance(proposal, dict) or proposal.get("hash") != expected_hash:
+            if (not isinstance(proposal, dict) or proposal.get("hash") != expected_hash
+                    or proposal.get("turn_id") != turn_id or proposal_hash(proposal) != expected_hash):
                 raise GitHubUnavailable("This pull request changed. Review the current card.", 409)
-            if proposal.get("status") != "pending":
+            if source is None:
+                return proposal
+            if proposal.get("status") != source:
                 raise GitHubUnavailable("This pull request was already handled.", 409)
-            if target == "executing" and proposal.get("approval_until", "") <= now().isoformat():
+            if (patch["status"] in {"executing", "pull_pending"}
+                    and proposal.get("approval_until", "") <= now().isoformat()):
                 raise GitHubUnavailable("This preview has expired. Ask the agent to prepare the pull request "
                                         "again.", 409)
-            proposal = {**proposal, "status": target}
+            proposal = {**proposal, **patch}
             tx.update(ref, {"agent_pull_request": proposal})
             return proposal
         return self.store._transaction(operation)
 
-    def _finish(self, uid, chat_id, turn_id, patch):
-        ref = self.store._turn_ref(uid, chat_id, turn_id)
-
-        def operation(tx):
-            turn = ref.get(transaction=tx).to_dict() or {}
-            proposal = turn.get("agent_pull_request") or {}
-            tx.update(ref, {"agent_pull_request": {**proposal, **patch}})
-            return {**proposal, **patch}
-        return self.store._transaction(operation)
-
     def discard(self, uid, chat_id, turn_id, expected_hash):
-        return public_proposal(self._claim(uid, chat_id, turn_id, expected_hash, "discarded"))
+        return public_proposal(self._card(uid, chat_id, turn_id, expected_hash, source="pending", status="discarded"))
 
     def confirm(self, uid, chat_id, turn_id, expected_hash):
-        proposal = self._claim(uid, chat_id, turn_id, expected_hash, "executing")
+        key = uid, chat_id, turn_id, expected_hash
+        proposal = self._card(*key, source="pending", status="executing")
         try:
-            result = self._create(uid, chat_id, proposal)
-            patch = {"status": "succeeded", "result": result, "error": None}
-        except GitHubUnavailable as exc:
-            patch = {"status": "failed", "error": str(exc)}
-        except ValueError as exc:
-            patch = {"status": "failed", "error": str(exc)}
+            token, repo, commit = self._commit(uid, chat_id, proposal)
         except Exception as exc:
+            return self._failed(key, proposal, exc)
+
+        # A response can be lost after either write. Keep the new SHA
+        # separate from the import parent, even across a server restart.
+        proposal = self._card(*key, source="executing", status="branch_pending", published_commit=commit)
+        try:
+            ref = self._post(repo, token, "git/refs", {"ref": f"refs/heads/{proposal['branch']}", "sha": commit})
+        except GitHubUnavailable as exc:
+            return self._failed(key, proposal, exc)
+        if not self._matches_ref(proposal, ref):
+            return public_proposal(proposal)
+        return self._publish(key, proposal, token, repo)
+
+    def _failed(self, key, proposal, exc):
+        if isinstance(exc, ValueError):
+            error = str(exc)
+        else:
             logging.warning("GitHub pull request failed category=%s", safe_exception(exc))
-            patch = {"status": "failed", "error": "The pull request could not be created. Check the repository on "
-                                                  "GitHub before you try again."}
-        return public_proposal(self._finish(uid, chat_id, turn_id, patch))
+            error = "The pull request could not be created. Check the repository on GitHub before you try again."
+        if proposal["status"] == "pull_pending":
+            error = f"{error} The branch remains on GitHub."
+        return public_proposal(self._card(*key, source=proposal["status"], status="failed", error=error))
+
+    def _post(self, repo, token, path, body):
+        try:
+            data = self.connections.app.request("POST", f"/repos/{repo}/{path}", token=token,
+                                                follow_redirects=False, json=body).json()
+            return data if isinstance(data, dict) else {}
+        except GitHubUnavailable as exc:
+            # Only a definitive refusal rules out a write. Our own HTTP
+            # status also covers transport errors and cannot decide this.
+            status = exc.github_status
+            if status is not None and 400 <= status < 500 and status not in (408, 429):
+                raise
+            return {}
+        except ValueError:
+            return {}
+
+    @staticmethod
+    def _matches_ref(proposal, ref):
+        obj = ref.get("object") if isinstance(ref, dict) else None
+        return (isinstance(obj, dict) and ref.get("ref") == f"refs/heads/{proposal['branch']}"
+                and obj.get("type") == "commit" and obj.get("sha") == proposal["published_commit"])
+
+    @staticmethod
+    def _pull_result(proposal, pull):
+        if not isinstance(pull, dict):
+            return None
+        for side, branch in (("head", "branch"), ("base", "base")):
+            part = pull.get(side)
+            if not isinstance(part, dict) or part.get("ref") != proposal[branch]:
+                return None
+            repo = part.get("repo")
+            if not isinstance(repo, dict) or str(repo.get("full_name")).lower() != proposal["repo"].lower():
+                return None
+        number = pull.get("number")
+        if type(number) is not int or number < 1 or pull["head"].get("sha") != proposal["published_commit"]:
+            return None
+        return {"number": number, "url": f"{WEB}/{proposal['repo']}/pull/{number}",
+                "commit": proposal["published_commit"]}
+
+    def _publish(self, key, proposal, token, repo):
+        # Only one request can cross this boundary, including two tabs
+        # continuing the same confirmed branch.
+        proposal = self._card(*key, source="branch_pending", status="pull_pending")
+        try:
+            pull = self._post(repo, token, "pulls", {
+                "title": proposal["title"], "body": proposal.get("body") or "", "head": proposal["branch"],
+                "base": proposal["base"]})
+        except GitHubUnavailable as exc:
+            return self._failed(key, proposal, exc)
+        result = self._pull_result(proposal, pull)
+        if result:
+            proposal = self._card(*key, source="pull_pending", status="succeeded", result=result, error=None)
+        return public_proposal(proposal)
+
+    def recover(self, uid, chat_id, turn_id, expected_hash, *, create=False):
+        key = uid, chat_id, turn_id, expected_hash
+        proposal = self._card(*key)
+        stage = proposal["status"]
+        if create and stage != "branch_pending":
+            raise GitHubUnavailable("This pull request was already handled.", 409)
+        if stage not in {"branch_pending", "pull_pending"}:
+            return public_proposal(proposal)
+        if not re.fullmatch(r"[a-f0-9]{40}", proposal.get("published_commit") or ""):
+            raise GitHubUnavailable("This pull request changed. Review the current card.", 409)
+        access = "write" if create else "read"
+        token, repo = self.connections.token(uid, proposal["repo"], {"contents": "read", "pull_requests": access},
+                                             push=create)
+        app = self.connections.app
+        branch, owner = proposal["branch"], repo.split("/", 1)[0]
+        # A closed PR can outlive its branch. Filtering on base here would
+        # hide a retargeted PR and make the same head look unused.
+        response = app.request("GET", f"/repos/{repo}/pulls", token=token, follow_redirects=False,
+                               params={"state": "all", "head": f"{owner}:{branch}"})
+        pulls = response.json()
+        if not isinstance(pulls, list) or "next" in response.links:
+            return public_proposal(proposal)
+        if pulls:
+            result = self._pull_result(proposal, pulls[0]) if len(pulls) == 1 else None
+            if result:
+                proposal = self._card(*key, source=stage, status="succeeded", result=result, error=None)
+            return public_proposal(proposal)
+
+        if create:
+            try:
+                self._contents(uid, chat_id, proposal)
+            except ValueError as exc:
+                return self._failed(key, proposal, exc)
+        ref = app.request("GET", f"/repos/{repo}/git/ref/heads/{branch}", token=token,
+                          follow_redirects=False, missing_ok=True)
+        if ref is None or not self._matches_ref(proposal, ref.json()):
+            return public_proposal(proposal)
+        if create:
+            return self._publish(key, proposal, token, repo)
+        # A branch lookup is a snapshot, never a durable permission to
+        # publish. Continue checks both GitHub and the preview again.
+        current = self._card(*key)
+        if current["status"] != stage or current.get("published_commit") != proposal["published_commit"]:
+            return public_proposal(current)
+        result = {"url": f"{WEB}/{repo}/tree/{branch}", "commit": proposal["published_commit"]}
+        return public_proposal({**proposal, "status": "branch_ready" if stage == "branch_pending" else stage,
+                                "result": result})
 
     def _contents(self, uid, chat_id, proposal):
         """The previewed files, read again from the VM and checked against
@@ -934,12 +1066,12 @@ class PullRequests:
             if not vm.exists(record["name"]):
                 raise ValueError("The chat's VM is gone. Prepare the pull request again.")
             for item in proposal["files"]:
-                if item["change"] == "deleted":
-                    continue
                 try:
                     raw, complete = vm.read_file(record["name"], f"{proposal['path']}/{item['path']}",
                                                  limit=PR_FILE_BYTES + 1)
                 except agent_vm.VMFileMissing:
+                    if item["change"] == "deleted":
+                        continue
                     raw, complete = b"", False
                 if not complete or hashlib.sha256(raw).hexdigest() != item.get("sha256"):
                     raise ValueError(f"{item['path']} changed since the preview. Ask the agent to prepare the pull "
@@ -951,7 +1083,7 @@ class PullRequests:
             vm.close()
         return contents
 
-    def _create(self, uid, chat_id, proposal):
+    def _commit(self, uid, chat_id, proposal):
         contents = self._contents(uid, chat_id, proposal)
         token, repo = self.connections.token(uid, proposal["repo"],
                                              {"contents": "write", "pull_requests": "write"}, push=True)
@@ -971,15 +1103,9 @@ class PullRequests:
         message = proposal["title"] + (f"\n\n{proposal['body']}" if proposal.get("body") else "")
         commit = app.request("POST", f"/repos/{repo}/git/commits", token=token,
                              json={"message": message, "tree": tree, "parents": [proposal["commit"]]}).json()["sha"]
-        app.request("POST", f"/repos/{repo}/git/refs", token=token,
-                    json={"ref": f"refs/heads/{proposal['branch']}", "sha": commit})
-        pull = app.request("POST", f"/repos/{repo}/pulls", token=token, json={
-            "title": proposal["title"], "body": proposal.get("body") or "", "head": proposal["branch"],
-            "base": proposal["base"]}).json()
-        url = str(pull.get("html_url") or "")
-        if not url.startswith(f"{WEB}/"):
-            url = f"{WEB}/{repo}/pulls"
-        return {"number": pull.get("number"), "url": url, "commit": commit}
+        if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}", commit) or commit == proposal["commit"]:
+            raise GitHubUnavailable(UNAVAILABLE)
+        return token, repo, commit
 
 
 PUBLIC_FIELDS = ("id", "status", "repo", "base", "branch", "title", "body", "files", "diff", "diff_truncated", "hash",

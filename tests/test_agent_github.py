@@ -30,6 +30,7 @@ from test_agent_runs import AUTH, UID, api, store  # noqa: F401  (fixtures)
 from test_agent_vm import chat_path, NO_NOTES, SETUP, Agent, _admin_allowance, fake_vm, results, tool_events, vm_loop  # noqa: F401  (fixtures)
 
 SHA = "a1b2c3d4e5f6" + "0" * 28
+PUBLISHED = "b" * 40
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                         serialization.NoEncryption()).decode()
@@ -61,6 +62,10 @@ class FakeGitHub:
         # Installation id -> the status GitHub answers a token request with.
         self.refused = {}
         self.tokens = 0
+        self.refs, self.pulls = {}, []
+        self.write_replies = {}
+        self.lose_reply = None
+        self.lookup_unavailable = False
         # The user's role on each repository today; None: GitHub answers 404.
         self.roles = {"maxl/app": "admin", "org/readonly": "read"}
 
@@ -69,6 +74,8 @@ class FakeGitHub:
         body = json.loads(request.content) if request.content and request.headers.get("content-type", "").startswith(
             "application/json") else request.content.decode() if request.content else None
         self.requests.append((method, request.url.host, path, request.headers.get("authorization"), body))
+        if method == "POST" and path in self.write_replies:
+            return self.write_replies[path]
         if request.url.host == "codeload.github.com":
             return httpx.Response(200, content=ARCHIVE)
         if request.url.host == "github.com" and path == "/login/oauth/access_token":
@@ -132,11 +139,33 @@ class FakeGitHub:
         if method == "POST" and path == "/repos/maxl/app/git/trees":
             return httpx.Response(201, json={"sha": "tree1"})
         if method == "POST" and path == "/repos/maxl/app/git/commits":
-            return httpx.Response(201, json={"sha": "commit1"})
+            return httpx.Response(201, json={"sha": PUBLISHED})
         if method == "POST" and path == "/repos/maxl/app/git/refs":
-            return httpx.Response(201, json={"ref": body["ref"]})
+            if body["ref"] in self.refs:
+                return httpx.Response(422, json={"message": "Reference already exists"})
+            ref = {"ref": body["ref"], "object": {"type": "commit", "sha": body["sha"]}}
+            self.refs[body["ref"]] = ref
+            if self.lose_reply == "branch":
+                raise httpx.ReadTimeout("branch created")
+            return httpx.Response(201, json=ref)
+        if method == "GET" and path.startswith("/repos/maxl/app/git/ref/"):
+            ref = self.refs.get("refs/" + path.split("/git/ref/")[1])
+            return httpx.Response(200, json=ref) if ref else httpx.Response(404)
         if method == "POST" and path == "/repos/maxl/app/pulls":
-            return httpx.Response(201, json={"number": 12, "html_url": "https://github.com/maxl/app/pull/12"})
+            ref = self.refs["refs/heads/" + body["head"]]
+            pull = {"number": 12, "html_url": "https://github.com/maxl/app/pull/12",
+                    "head": {"ref": body["head"], "sha": ref["object"]["sha"], "repo": {"full_name": "maxl/app"}},
+                    "base": {"ref": body["base"], "repo": {"full_name": "maxl/app"}}}
+            self.pulls.append(pull)
+            if self.lose_reply == "pull":
+                raise httpx.ReadTimeout("pull request created")
+            return httpx.Response(201, json=pull)
+        if method == "GET" and path == "/repos/maxl/app/pulls":
+            self.query = dict(request.url.params)
+            if self.lookup_unavailable:
+                return httpx.Response(503)
+            base = self.query.get("base")
+            return httpx.Response(200, json=[p for p in self.pulls if not base or p["base"]["ref"] == base])
         return httpx.Response(500, json={"message": f"unexpected {method} {path}"})
 
 
@@ -528,7 +557,7 @@ def test_the_card_creates_a_new_branch_and_the_pull_request(store, fake_vm, gith
     proposal = turn_of(store, loop)["agent_pull_request"]
     done = PullRequests(store.db, vm_factory=fake_vm.backend).confirm(UID, loop.chat_id, loop.turn_id, proposal["hash"])
     assert done["status"] == "succeeded"
-    assert done["result"] == {"number": 12, "url": "https://github.com/maxl/app/pull/12", "commit": "commit1"}
+    assert done["result"] == {"number": 12, "url": "https://github.com/maxl/app/pull/12", "commit": PUBLISHED}
     writes = [(r[2], r[4]) for r in github.requests if r[0] == "POST" and "/repos/" in r[2]]
     blobs = [body for path, body in writes if path.endswith("/git/blobs")]
     assert sorted(base64.b64decode(b["content"]) for b in blobs) == [b"#!/bin/sh\necho run\n", b"print('hello')\n"]
@@ -539,7 +568,7 @@ def test_the_card_creates_a_new_branch_and_the_pull_request(store, fake_vm, gith
     commit = next(body for path, body in writes if path.endswith("/git/commits"))
     assert commit["parents"] == [SHA] and commit["message"] == "Fix the greeting\n\nSays hello."
     ref = next(body for path, body in writes if path.endswith("/git/refs"))
-    assert ref["ref"] == f"refs/heads/{proposal['branch']}" and ref["sha"] == "commit1"
+    assert ref["ref"] == f"refs/heads/{proposal['branch']}" and ref["sha"] == PUBLISHED
     pull = next(body for path, body in writes if path.endswith("/pulls"))
     assert pull == {"title": "Fix the greeting", "body": "Says hello.", "head": proposal["branch"], "base": "main"}
     # The write token: that repository, contents and pull requests only (metadata reads the user's role).
@@ -550,6 +579,275 @@ def test_the_card_creates_a_new_branch_and_the_pull_request(store, fake_vm, gith
     # Once.
     with pytest.raises(agent_github.GitHubUnavailable, match="already handled"):
         PullRequests(store.db, vm_factory=fake_vm.backend).confirm(UID, loop.chat_id, loop.turn_id, proposal["hash"])
+
+
+def prepared_card(gh_api, fake_vm, github):
+    client, store, _ = gh_api
+    loop, files = prepared(store, fake_vm, github)
+    card = turn_of(store, loop)["agent_pull_request"]
+    url = f"/agent/chats/{loop.chat_id}/turns/{loop.turn_id}/pull-request"
+
+    def send(action="", expected_hash=card["hash"]):
+        return client.post(url + action, json={"expected_hash": expected_hash}, headers=AUTH)
+
+    return send, loop, files, card
+
+
+def interrupted(gh_api, fake_vm, github, stage):
+    send, loop, files, _ = prepared_card(gh_api, fake_vm, github)
+    store = gh_api[1]
+    github.lose_reply = stage
+    response = send()
+    assert response.status_code == 200 and response.json()["pull_request"]["status"] == stage + "_pending"
+    saved = store.get_turn(UID, loop.chat_id, loop.turn_id)["agent_pull_request"]
+    assert saved["status"] == stage + "_pending" and saved["published_commit"] == PUBLISHED
+    assert saved["commit"] == SHA
+    return send, loop, files, saved
+
+
+def publications(github):
+    return [path for method, _, path, *_ in github.requests if method != "GET" and path.startswith("/repos/")]
+
+
+@pytest.mark.parametrize("path", ["git/refs", "pulls"])
+@pytest.mark.parametrize("status,body,reason", [
+    (403, {"message": "Repository rule violations found: private details"}, "repository rules"),
+    (403, {"message": "Resource not accessible by integration"}, "permissions"),
+    (422, {"message": "Validation Failed"}, "validation"),
+    (422, {"message": "refusing to update workflow"}, WORKFLOWS_REFUSED),
+    (404, [], "HTTP 404"),
+])
+def test_refused_publication_is_final(gh_api, fake_vm, github, path, status, body, reason):
+    send, loop, _, card = prepared_card(gh_api, fake_vm, github)
+    github.write_replies["/repos/maxl/app/" + path] = httpx.Response(status, json=body)
+    failed = send().json()["pull_request"]
+    assert failed["status"] == "failed" and not failed.get("result")
+    assert reason in failed["error"] and "private details" not in failed["error"]
+    assert ("branch remains on GitHub" in failed["error"]) == (path == "pulls")
+    assert ("refs/heads/" + card["branch"] in github.refs) == (path == "pulls")
+    assert not github.pulls
+    assert turn_of(gh_api[1], loop)["agent_pull_request"]["error"] == failed["error"]
+    before = len(github.requests)
+    assert send("/check").json()["pull_request"] == failed
+    assert send().status_code == send("/continue").status_code == 409
+    assert len(github.requests) == before
+    assert publications(github).count("/repos/maxl/app/git/refs") == 1
+    assert publications(github).count("/repos/maxl/app/pulls") == (1 if path == "pulls" else 0)
+
+
+@pytest.mark.parametrize("stage", ["branch", "pull"])
+def test_already_existing_publication_is_not_ours_even_at_the_same_commit(gh_api, fake_vm, github, stage):
+    send, _, _, card = prepared_card(gh_api, fake_vm, github)
+    ref = "refs/heads/" + card["branch"]
+    if stage == "branch":
+        github.refs[ref] = {"ref": ref, "object": {"type": "commit", "sha": PUBLISHED}}
+    else:
+        github.pulls.append({"number": 17,
+                             "head": {"ref": card["branch"], "sha": PUBLISHED, "repo": {"full_name": card["repo"]}},
+                             "base": {"ref": card["base"], "repo": {"full_name": card["repo"]}}})
+        duplicate = {"code": "custom", "message": "A pull request already exists for maxl:" + card["branch"]}
+        github.write_replies["/repos/maxl/app/pulls"] = httpx.Response(
+            422, json={"message": "Validation Failed", "errors": [duplicate]})
+    failed = send().json()["pull_request"]
+    assert failed["status"] == "failed" and "already exists" in failed["error"]
+    assert not failed.get("result")
+    before = len(github.requests)
+    assert send("/check").json()["pull_request"] == failed
+    assert send("/continue").status_code == 409
+    assert len(github.requests) == before
+    assert publications(github).count("/repos/maxl/app/pulls") == (1 if stage == "pull" else 0)
+
+
+def test_refused_continuation_keeps_the_recovered_branch_and_never_resends(gh_api, fake_vm, github):
+    send, _, _, card = interrupted(gh_api, fake_vm, github, "branch")
+    assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+    before = publications(github)
+    github.write_replies["/repos/maxl/app/pulls"] = httpx.Response(
+        422, json={"message": "Validation Failed", "errors": [{"code": "already_exists"}]})
+    failed = send("/continue").json()["pull_request"]
+    assert failed["status"] == "failed" and not failed.get("result")
+    assert "already exists" in failed["error"] and "branch remains on GitHub" in failed["error"]
+    assert github.refs["refs/heads/" + card["branch"]]["object"]["sha"] == PUBLISHED
+    assert send("/check").json()["pull_request"] == failed
+    assert send("/continue").status_code == 409
+    assert publications(github) == before + ["/repos/maxl/app/pulls"]
+
+
+@pytest.mark.parametrize("path,stage", [("git/refs", "branch_pending"), ("pulls", "pull_pending")])
+@pytest.mark.parametrize("status", [408, 429, 503, 201])
+def test_uncertain_publication_stays_checkable_without_resending(gh_api, fake_vm, github, path, stage, status):
+    send, _, _, _ = prepared_card(gh_api, fake_vm, github)
+    reply = httpx.Response(status, content=b"{") if status == 201 else httpx.Response(status, json={"message": "workflow"})
+    github.write_replies["/repos/maxl/app/" + path] = reply
+    assert send().json()["pull_request"]["status"] == stage
+    before = publications(github)
+    checked = send("/check").json()["pull_request"]
+    assert checked["status"] == stage and not checked.get("error")
+    assert send().status_code == send("/discard").status_code == 409
+    if stage == "branch_pending":
+        assert send("/continue").json()["pull_request"]["status"] == stage
+    else:
+        assert send("/continue").status_code == 409
+    assert publications(github) == before
+
+
+def test_lost_branch_then_lost_pull_reply_can_be_checked_after_reopening(gh_api, fake_vm, github):
+    send, loop, files, card = interrupted(gh_api, fake_vm, github, "branch")
+    before = publications(github)
+    assert send().status_code == 409
+    assert send("/check", "0" * 64).status_code == 409
+    ready = send("/check").json()["pull_request"]
+    assert ready["status"] == "branch_ready" and ready["result"]["commit"] == PUBLISHED
+    assert ready["result"]["url"] == "https://github.com/maxl/app/tree/" + card["branch"]
+    assert github.query["state"] == "all" and github.query["head"] == "maxl:" + card["branch"]
+    assert publications(github) == before and not github.pulls
+    github.lose_reply = "pull"
+    assert send("/continue").json()["pull_request"]["status"] == "pull_pending"
+    assert send("/continue").status_code == 409
+    github.lookup_unavailable = True
+    assert send("/check").status_code != 200
+    github.lookup_unavailable = False
+    # A merged PR can outlive the source branch and the VM.
+    github.refs.clear()
+    fake_vm.vms.clear()
+    done = send("/check").json()["pull_request"]
+    assert done["status"] == "succeeded"
+    assert done["result"] == {"number": 12, "url": "https://github.com/maxl/app/pull/12", "commit": PUBLISHED}
+    assert turn_of(gh_api[1], loop)["agent_pull_request"]["result"] == done["result"]
+    assert send("/check").json()["pull_request"] == done
+    assert publications(github) == before + ["/repos/maxl/app/pulls"]
+
+
+@pytest.mark.parametrize("side,field,value", [
+    ("head", "repo", {"full_name": "maxl/fork"}), ("base", "repo", {"full_name": "org/app"}),
+    ("head", "ref", "another"), ("base", "ref", "release"), ("head", "sha", SHA),
+    ("head", "repo", None), ("base", "ref", None),
+])
+def test_unproven_pull_is_never_linked_or_repeated(gh_api, fake_vm, github, side, field, value):
+    send, *_ = interrupted(gh_api, fake_vm, github, "pull")
+    github.pulls[0][side][field] = value
+    before = publications(github)
+    checked = send("/check").json()["pull_request"]
+    assert checked["status"] == "pull_pending" and not checked.get("result")
+    github.pulls.clear()
+    assert send("/check").json()["pull_request"]["status"] == "pull_pending"
+    assert send("/continue").status_code == 409
+    assert publications(github) == before
+
+
+def test_only_a_unique_match_recovers_the_pull(gh_api, fake_vm, github):
+    send, *_ = interrupted(gh_api, fake_vm, github, "pull")
+    github.pulls.append({**github.pulls[0], "number": 123})
+    assert send("/check").json()["pull_request"]["status"] == "pull_pending"
+    github.pulls.pop()
+    github.pulls[0]["html_url"] = "https://github.com/wrong/repo/pull/42"
+    assert send("/check").json()["pull_request"]["result"]["url"] == "https://github.com/maxl/app/pull/12"
+
+
+def test_recovery_requires_an_unchanged_card_and_the_saved_commit(gh_api, fake_vm, github):
+    send, loop, _, card = interrupted(gh_api, fake_vm, github, "branch")
+    ref = gh_api[1]._turn_ref(UID, loop.chat_id, loop.turn_id)
+    before = len(github.requests)
+    for patch in ({"base": "release"}, {"branch": "unrelated"}, {"published_commit": None}):
+        ref.update({"agent_pull_request": {**card, **patch}})
+        assert send("/check").status_code == send("/continue").status_code == 409
+    assert len(github.requests) == before
+
+
+def test_recovery_can_read_after_expiry_or_loss_of_push_but_cannot_create(gh_api, fake_vm, github, monkeypatch):
+    send, *_ = interrupted(gh_api, fake_vm, github, "branch")
+    before = publications(github)
+    github.roles["maxl/app"] = "read"
+    assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+    assert send("/continue").status_code == 403
+    github.roles["maxl/app"] = "write"
+    later = agent_github.now() + agent_github.timedelta(hours=2)
+    monkeypatch.setattr(agent_github, "now", lambda: later)
+    assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+    assert send("/continue").status_code == 409
+    assert publications(github) == before
+
+
+def test_a_competing_confirmation_cannot_pass_the_same_branch_check_twice(gh_api, fake_vm, github, monkeypatch):
+    send, loop, _, card = interrupted(gh_api, fake_vm, github, "branch")
+    publish = PullRequests._publish
+
+    def race(self, key, proposal, token, repo):
+        monkeypatch.setattr(PullRequests, "_publish", publish)
+        other = PullRequests(gh_api[1].db).recover(UID, loop.chat_id, loop.turn_id, card["hash"], create=True)
+        assert other["status"] == "succeeded"
+        return publish(self, key, proposal, token, repo)
+
+    monkeypatch.setattr(PullRequests, "_publish", race)
+    assert send("/continue").status_code == 409
+    assert len(github.pulls) == 1
+    assert send("/check").json()["pull_request"]["status"] == "succeeded"
+
+
+def test_old_confirmation_finds_a_retargeted_pull_without_publishing_again(gh_api, fake_vm, github):
+    send, _, _, card = interrupted(gh_api, fake_vm, github, "branch")
+    before = publications(github)
+    assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+    # Another client opened a PR for that head while the confirmation was visible.
+    github.pulls.append({"number": 17,
+                         "head": {"ref": card["branch"], "sha": PUBLISHED, "repo": {"full_name": card["repo"]}},
+                         "base": {"ref": "release", "repo": {"full_name": card["repo"]}}})
+    for action in ("/continue", "/check"):
+        result = send(action).json()["pull_request"]
+        assert result["status"] == "branch_pending" and not result.get("result")
+    github.pulls[0]["base"]["ref"] = "main"
+    fake_vm.vms.clear()
+    recovered = send("/continue").json()["pull_request"]
+    assert recovered["status"] == "succeeded" and recovered["result"]["number"] == 17
+    assert send("/continue").status_code == 409
+    assert publications(github) == before
+
+
+def test_a_late_branch_lookup_cannot_offer_a_second_action(gh_api, fake_vm, github, monkeypatch):
+    send, loop, _, card = interrupted(gh_api, fake_vm, github, "branch")
+    matches = PullRequests._matches_ref
+
+    def race(proposal, ref):
+        monkeypatch.setattr(PullRequests, "_matches_ref", staticmethod(matches))
+        github.lose_reply = "pull"
+        other = PullRequests(gh_api[1].db).recover(UID, loop.chat_id, loop.turn_id, card["hash"], create=True)
+        assert other["status"] == "pull_pending"
+        return matches(proposal, ref)
+
+    monkeypatch.setattr(PullRequests, "_matches_ref", staticmethod(race))
+    assert send("/check").json()["pull_request"]["status"] == "pull_pending"
+    assert send("/continue").status_code == 409
+    assert send("/check").json()["pull_request"]["result"]["number"] == 12
+    assert publications(github).count("/repos/maxl/app/pulls") == 1
+
+
+def test_a_moved_branch_is_not_used_even_after_it_was_found(gh_api, fake_vm, github):
+    send, *_ = interrupted(gh_api, fake_vm, github, "branch")
+    before = publications(github)
+    assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+    next(iter(github.refs.values()))["object"]["sha"] = SHA
+    assert send("/continue").json()["pull_request"]["status"] == "branch_pending"
+    assert publications(github) == before
+
+
+@pytest.mark.parametrize("name", ["src/main.py", "old.txt"])
+def test_branch_continuation_needs_the_same_files_including_deletions(gh_api, fake_vm, github, name):
+    send, _, files, _ = interrupted(gh_api, fake_vm, github, "branch")
+    before = publications(github)
+    assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+    files[f"{PATH}/{name}"] = b"changed"
+    failure = send("/continue").json()["pull_request"]
+    assert failure["status"] == "failed" and "changed since the preview" in failure["error"]
+    assert send("/continue").status_code == 409
+    assert publications(github) == before
+
+
+def test_deleted_chat_cannot_recover_or_continue_a_publication(gh_api, fake_vm, github):
+    send, loop, *_ = interrupted(gh_api, fake_vm, github, "branch")
+    gh_api[1]._chat_ref(UID, loop.chat_id).update({"status": "deleting"})
+    before = len(github.requests)
+    assert send("/check").status_code == send("/continue").status_code == 404
+    assert len(github.requests) == before
 
 
 def test_files_changed_after_the_preview_never_go_to_github(store, fake_vm, github):
