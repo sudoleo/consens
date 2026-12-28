@@ -2327,7 +2327,7 @@ def test_in_the_app_both_plans_read_alike_and_name_the_computer_once(browser, ph
         plans = [row for row in menu_items(rows) if row.get("detail") == "Läuft auf MacBook Pro"]
         assert [row["title"] for row in plans] == ["Nutzt dein Claude-Abo", "Nutzt dein ChatGPT-Abo"]
         assert all("MacBook" not in row.get("title", "") for plan in plans for row in menu_items(plan["children"]))
-        limits = native_menu(page, "reviewers")[1]
+        limits = native_menu(page, "options")[1]
         assert "62 % übrig" in json.dumps(limits, ensure_ascii=False).replace("\u00a0", " ")
 
         computer.devices.append(device("b" * 16, "Studio-PC"))

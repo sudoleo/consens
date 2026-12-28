@@ -6,7 +6,7 @@ words: five-hour limit, weekly limit, Wochenlimit, Fünf-Stunden-Limit, how much
 needs: own_plans
 The models of the plans are in the model list at the message field. In a chat one can switch between Claude and ChatGPT on the same computer; a consens model starts a new chat. Which models there are depends on the plan.
 
-[[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. These are limits of Anthropic or OpenAI; use outside consens counts too.
+[[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. These are limits of Anthropic or OpenAI; use outside consens counts too. In the iPhone app they are in the (+) menu and under [[All models]] in the menu of the model’s name.
 
 ## Ask before a step, or full auto {#plan-approvals}
 words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
@@ -73,12 +73,14 @@ In these chats nobody checks by itself until one chooses it. Below an answer: [[
 
 [[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback.
 
+In the iPhone app the line above the message field on the start screen opens the reviewers; in a chat they are in the menu of the model’s name. [[Model and depth]] there sets which model checks and how thoroughly.
+
 A plan that checks uses its own limit; consens uses the daily allowance, reads the chat but not the files, and checks once the chat is open.
 
 ## Several models answer the same task {#plan-several}
 words: ask several at once, compare answers, mehrere antworten, parallel models, Varianten, best of, two models, go on with this, vergleichen Claude ChatGPT, beide gleichzeitig machen lassen, let both try, Claude und ChatGPT gegeneinander, wer macht es besser, zwei Lösungen, several versions, run it with both
 needs: own_plans
-In the model list: [[Ask several at once]], up to {{ several }} models of the own plans on the same computer. In a project each works in a copy of its own. Look at the answers, then [[Go on with this]] at the best one; its changes can be brought into the project. The others remain readable. Every model uses its plan's limit.
+In the model list (iPhone app: under [[All models]]): [[Ask several at once]], up to {{ several }} models of the own plans on the same computer. In a project each works in a copy of its own. Look at the answers, then [[Go on with this]] at the best one; its changes can be brought into the project. The others remain readable. Every model uses its plan's limit.
 
 ## Continue after a limit {#plan-later}
 words: resume automatically, limit reached continue, automatisch weitermachen, weiter wenn Limit frei, wait for reset, später fortsetzen, continue by itself, over night, macht er nachts weiter, carry on by itself, while I'm asleep, von selbst weiter, wenn das Limit wieder da ist, pick up later, resume after the limit, muss ich wieder kommen, weiterlaufen lassen

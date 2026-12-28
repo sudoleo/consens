@@ -18,6 +18,15 @@ import UIKit
         #expect((menu.children.last as? UIAction)?.attributes.contains(.disabled) == true)
     }
 
+    @Test func aModelCarriesItsMakersMarkAtTheSizeOfARow() throws {
+        let entries = try #require(
+            ChatMenuEntry.decode(
+                #"[{"title":"Opus","mark":"anthropic","run":0},{"title":"New","mark":"nobody","run":1}]"#))
+        let image = try #require(entries[0].element { _ in }.image)
+        #expect(image.size == CGSize(width: 22, height: 22))
+        #expect(entries[1].element { _ in }.image == nil)
+    }
+
     @Test func noMissingTargetExcessiveDepthOrNegativeIndex() {
         let action = #"{"title":"Choose","run":2}"#
         let nested =

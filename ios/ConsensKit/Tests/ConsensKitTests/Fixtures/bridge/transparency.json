@@ -1,0 +1,6 @@
+{
+  "event": "consens-native:transparency",
+  "reduced": { "reduced": true, "contrast": false },
+  "contrast": { "reduced": false, "contrast": true },
+  "usual": { "reduced": false, "contrast": false }
+}

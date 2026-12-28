@@ -309,7 +309,7 @@ describe("the iPhone chat editor", () => {
     let titles = ["A", "B"];
     p.window.App.agentDrive = { refresh };
     const catalogue = p.window.App.nativeModelMenu = vi.fn(() => ({
-      models: { title: "Model", children: titles.map(title => ({ title, run: () => chosen(title) })) },
+      picks: { section: true, children: titles.map(title => ({ title, run: () => chosen(title) })) },
     }));
     p.document.getElementById("attachTrigger").hidden = true;
     p.chat.sync();

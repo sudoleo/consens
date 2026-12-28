@@ -1777,28 +1777,53 @@
 
   const pickValue = (select, value) => chooseOption(select, Array.from(select.options).find(item => item.value === value));
 
+  // The models offered first: what this browser chose last, newest first. Each
+  // plan in use and consens keep one place, so that no side has to be looked
+  // for in the whole list.
+  const SHORTLIST = 5;
+  function shortlist(select) {
+    const { connect, agentChat, modelPrefs } = window.App;
+    const current = select.selectedOptions[0];
+    const open = Array.from(select.options).filter(option => option.value && !option.disabled && !option.closest("optgroup")?.disabled);
+    const bare = id => String(id || "").split("#")[0];
+    const entryOf = id => open.find(option => option.value === id)
+      || open.find(option => bare(option.value) === bare(id) && option.value === connect?.entry?.({ model_id: bare(id) })?.id);
+    const plans = hasRail(select) ? connect.allowed().filter(plan => connect.side(plan).parts.length) : [];
+    const recent = (agentChat?.recentModels?.() || []).map(entryOf).filter(Boolean);
+    const sides = plans.length ? [...plans, "consens"].map(side => entryOf(agentChat.pickOn(side)?.id)) : [];
+    // Before anything was chosen: a model of each family that checks as well.
+    const start = recent.length + plans.length > 2 ? [] : modelPrefs.filter(pref => byId(pref.checkId)?.checked)
+      .map(pref => open.find(option => option.parentElement.dataset.modelGroup === pref.provider)).slice(0, 2);
+    // A model two computers offer stands here once: its row could not say which.
+    const seen = new Set();
+    const chosen = [current, ...sides, ...recent, ...start].filter(option => {
+      const id = option && bare(option.value);
+      return id && !seen.has(id) && seen.add(id);
+    }).slice(0, SHORTLIST);
+    const age = option => (option === current ? -1 : recent.includes(option) ? recent.indexOf(option) : SHORTLIST);
+    return chosen.sort((a, b) => age(a) - age(b));
+  }
+
   // Only requested while opening an iOS menu. No catalogue or menu state
   // travels with typing, scrolling, or an answer streaming into the page.
+  // `picks` the models, `reasoning`, `reviewers` and `limits` one row each,
+  // `note` what holds while an answer runs (native-chat.js arranges them).
   function nativeModelMenu(select) {
     const state = getModelPickerState(select);
     if (!state || window.App.isGuest?.()) return {};
-    const { t, getModelOptionLabel, modelPrefs } = window.App;
-    const options = (target, group = target) => Array.from(group.querySelectorAll("option"), option => ({
-      title: target === state.secondarySelect ? t(getModelOptionLabel(option)) : getModelOptionLabel(option),
-      identity: [target.id, option.value],
-      detail: [option.dataset.modelDetail, option.dataset.description, option.dataset.modelBadge].filter(Boolean).map(s => t(s)).join(" · "),
-      checked: option.selected, disabled: target.disabled || option.disabled,
-      run: () => chooseOption(target, option),
-    }));
+    const { t, getModelOptionLabel, connect } = window.App;
+    const options = (target, group) => optionRows(target, group, target === state.secondarySelect);
     const result = {};
     if (!state.presets) {
+      const own = planOf(select);
       const others = (state.grouped ? consensGroups(select) : []).map(group => ({
         title: t(group.label), detail: group.contains(select.selectedOptions[0]) ? currentOptionLabel(select) : "",
         disabled: group.disabled || !group.querySelector("option:not(:disabled)"),
         children: options(select, group),
       }));
-      const note = side => (select.dataset.elsewhere === side ? [{ title: t("Starts a new chat"), disabled: true }] : []);
-      const plans = hasRail(select) ? window.App.connect.allowed().map(window.App.connect.side).map(side => {
+      const elsewhere = side => select.dataset.elsewhere === side;
+      const note = side => (elsewhere(side) ? [{ title: t("Starts a new chat"), disabled: true }] : []);
+      const plans = hasRail(select) ? connect.allowed().map(connect.side).map(side => {
         const group = part => Array.from(select.querySelectorAll("optgroup")).find(item => item.dataset.modelGroup === part.key);
         if (!side.parts.length) {
           return { title: t(side.connect ? side.connect.label : side.title), detail: side.connect?.hint || "", disabled: !side.connect,
@@ -1811,19 +1836,13 @@
             ...(part.help ? [{ title: t("Show how"), run: () => part.help(state.displayButton) }] : []),
             ...(group(part) ? options(select, group(part)) : [])] }))] };
       }) : [];
-      const back = planOf(select) && window.App.agentChat.pickOn("consens");
-      const turn = back ? [{ section: true, children: [{ title: back.label, run: () => window.App.agentChat.turnTo("consens") }] }] : [];
-      const models = plans.length ? [...plans, { title: "consens", children: [...note("consens"), ...turn, ...others] }]
+      const all = plans.length ? [...plans, { title: "consens", children: [...note("consens"), ...others] }]
         : others.length ? others : options(select);
-      result.models = {
-        title: t("Model"), symbol: "cube", detail: currentOptionLabel(select) || t("Choose a model"),
-        disabled: select.disabled, children: models,
-      };
       const several = window.App.connectSeveral;
-      if (planOf(select) && several?.offered()) {
+      if (own && several?.offered()) {
         const now = several.chosen().length;
         // A native menu closes with every tap: the first one adds to the model in the picker.
-        models.push({ title: t("Ask several at once"), detail: now ? t("{count} models", { count: now }) : "", children: plans.length
+        all.push({ title: t("Ask several at once"), detail: now ? t("{count} models", { count: now }) : "", children: plans.length
           // Two computers may offer the same model; only those of the one in the picker can be asked together.
           ? Array.from(select.querySelectorAll("optgroup[data-model-plan] option:not(:disabled)")).filter(option => several.together(option.value)).map(option => ({
             title: getModelOptionLabel(option), identity: ["several", option.value], checked: several.on() ? several.marked(option.value) : option.selected, disabled: several.blocked(option.value),
@@ -1832,26 +1851,26 @@
               several.flip(option.value, id => pickValue(select, id));
             } })) : [] });
       }
+      const limits = own && nativeLimits();
+      if (limits) all.push({ section: true, children: [limits] });
+      const way = !hasRail(select) && window.App.planOffer?.row();
+      if (way) all.push({ section: true, children: [{ title: t(way.label), symbol: "laptopcomputer", run: () => way.run(state.displayButton) }] });
+
+      const picks = shortlist(select).map(option => {
+        const plan = plans.length ? connect.planOf(option.value) : "";
+        const whose = !plans.length ? "" : plan ? t(connect.PROVIDERS[plan].short) : "consens";
+        return { title: getModelOptionLabel(option), identity: [select.id, option.value], checked: option.selected, disabled: select.disabled,
+          mark: plan ? connect.PROVIDERS[plan].family : option.parentElement.dataset.modelGroup,
+          detail: [whose, elsewhere(plan ? "plans" : "consens") && t("Starts a new chat")].filter(Boolean).join(" · "),
+          run: () => chooseOption(select, option) };
+      });
+      result.picks = { section: true, children: [...picks, { title: t("All models"), disabled: select.disabled, children: all }] };
       const effort = state.secondarySelect;
       if (effort?.dataset.available === "true") {
         result.reasoning = {
           title: t(state.secondaryLabel), symbol: "brain", disabled: effort.disabled,
           detail: t(effort.selectedOptions[0]?.textContent || "Auto"), children: options(effort),
         };
-      }
-      const checker = planOf(select) && window.App.planChecker?.view?.();
-      if (checker) {
-        // The provider choice includes consent and quota information in the sheet.
-        result.checker = { title: t('Reviewer'), detail: checker.value, symbol: 'checkmark.shield',
-          disabled: select.disabled, run: () => openModelPicker(select, { level: 'checker' }) };
-        if (canChooseDepth(checker)) {
-          result.depth = { title: t('Review depth'), detail: t(CHECK_DEPTHS[checker.depth][0]), symbol: 'slider.horizontal.3',
-            children: checker.depths.map(id => ({
-              title: t(CHECK_DEPTHS[id][0]), detail: depthNote(id), checked: checker.depth === id,
-              identity: ['checker-depth', checker.plan, checker.id, checker.depth, id],
-              run: () => window.App.planChecker.pickDepth(id),
-            })) };
-        }
       }
       if (select.dataset.running === "true") {
         result.note = { title: t(RUNNING_NOTE), disabled: true };
@@ -1860,33 +1879,64 @@
 
     const target = state.presets ? select : state.companion;
     if (!target) return result;
-    const planned = !state.presets && window.App.connect?.composer?.();
-    if (planned) {
-      const lines = window.App.connect.usageLines();
-      result.reviewers = { title: planned.words, symbol: "gauge", detail: window.App.connect.pickedLeft(),
-        children: [...lines.map(title => ({ title, disabled: true })),
-          { title: t("Limits"), symbol: "gauge", run: openLimits }] };
+    if (!state.presets && connect?.composer?.()) {
+      const checker = window.App.planChecker?.view?.();
+      if (checker) result.reviewers = nativeCheckerMenu(select, state, checker);
+      result.limits = nativeLimits();
       return result;
     }
     const active = getActiveConsensusPresetId();
-    const presets = getConsensusPresets();
-    const children = [];
     const on = window.App.words?.reviewerSetting?.() !== "off";
+    const children = [];
     if (!state.presets && window.App.switchReviewers) {
       children.push({
         title: t(state.companionLabel), checked: on,
         run: () => window.App.switchReviewers(!on),
       });
     }
-    children.push({ section: true, children: presets.map(preset => {
+    children.push(...nativePresets(target, id => selectConsensusPreset(target, id)));
+    const name = t(getConsensusPresets().find(p => p.id === active)?.label || "Custom");
+    const count = window.App.getSelectedModelCount?.() || 0;
+    result.reviewers = {
+      title: t(state.presets ? "Models" : state.companionLabel), symbol: "checkmark.shield",
+      detail: state.presets ? `${t(count === 1 ? "1 model" : count + " models")} · ${name}` : on ? name : t("Off"),
+      disabled: target.disabled, children,
+    };
+    return result;
+  }
+
+  function optionRows(select, group = select, translated = false) {
+    const { t, getModelOptionLabel } = window.App;
+    return Array.from(group.querySelectorAll("option"), option => ({
+      title: translated ? t(getModelOptionLabel(option)) : getModelOptionLabel(option),
+      identity: [select.id, option.value],
+      detail: [option.dataset.modelDetail, option.dataset.description, option.dataset.modelBadge].filter(Boolean).map(s => t(s)).join(" · "),
+      checked: option.selected, disabled: select.disabled || option.disabled,
+      run: () => chooseOption(select, option),
+    }));
+  }
+
+  // What is left of the plan that answers.
+  function nativeLimits() {
+    const { t, connect } = window.App;
+    const now = connect.composer();
+    return now && { title: now.words, symbol: "gauge", detail: connect.pickedLeft(),
+      children: [...connect.usageLines().map(title => ({ title, disabled: true })), { title: t("Limits"), symbol: "gauge", run: openLimits }] };
+  }
+
+  // The presets and, one level further, a lineup of one's own.
+  function nativePresets(target, pick) {
+    const { t, modelPrefs } = window.App;
+    const active = getActiveConsensusPresetId();
+    const presets = getConsensusPresets().map(preset => {
       const locked = preset.pro_only && window.isUserPro !== true;
       return {
         title: t(preset.label), detail: preset.hint && t(preset.hint), identity: preset.id,
         symbol: locked ? "lock" : undefined, checked: active === preset.id,
         disabled: !locked && !resolveConsensusPresetValue(target, preset.id),
-        run: () => selectConsensusPreset(target, preset.id),
+        run: () => (locked ? window.App.showProFeatureModal?.(`${preset.label || "High Quality"} mode`) : pick(preset.id)),
       };
-    }) });
+    });
     const providers = [];
     for (const pref of modelPrefs) {
       const provider = byId(pref.selectId);
@@ -1894,28 +1944,66 @@
       if (!provider || !check) continue;
       const included = check.checked;
       providers.push({
-        title: pref.label, detail: included ? currentOptionLabel(provider) : t("Off"),
+        title: pref.label, mark: pref.provider, detail: included ? currentOptionLabel(provider) : t("Off"),
         children: [
           { title: t("Include"), checked: included, disabled: check.disabled || (!included && capBlocksInclusion(pref)),
             run() {
               setModelSelectionState(pref, !included, { persist: true });
               markConsensusPresetCustom();
             } },
-          { section: true, children: options(provider) },
+          { section: true, children: optionRows(provider) },
         ],
       });
     }
-    children.push({ title: t("Custom"), symbol: "slider.horizontal.3", children: providers });
-    const count = window.App.getSelectedModelCount?.() || 0;
-    const name = t(presets.find(p => p.id === active)?.label || "Custom");
-    result.reviewers = {
-      title: t(state.presets ? "Models" : state.companionLabel), symbol: "checkmark.shield",
-      detail: !state.presets && !on ? t("Off") : `${t(count === 1 ? "1 model" : count + " models")} · ${name}`,
-      disabled: target.disabled, children,
-    };
-    const way = !state.presets && !hasRail(select) && window.App.planOffer?.row();
-    if (way) result.connect = { title: t(way.label), symbol: "laptopcomputer", run: () => way.run(state.displayButton) };
-    return result;
+    return [{ section: true, children: presets }, { title: t("Custom"), symbol: "slider.horizontal.3", children: providers }];
+  }
+
+  // Who checks the answers of the user's own plan: one row per source with the
+  // model that would read, the plan that answers itself last. Until a source
+  // was agreed to, its row opens the page's sheet, which says who gets what.
+  function nativeCheckerMenu(select, state, checker) {
+    const { t, planChecker } = window.App;
+    const setTo = getActiveConsensusPresetId();
+    const preset = t(getConsensusPresets().find(item => item.id === setTo)?.label || "Custom");
+    const nameOf = source => (source.plan ? source.model?.label || source.name : preset);
+    const sheet = source => openModelPicker(select, { level: `checker:${source.id}` });
+    const rows = ["other", "consens", "same"].map(id => checker.all.find(source => source.id === id)).filter(Boolean).map(source => ({
+      title: nameOf(source), identity: ["checker", source.id], mark: source.family, checked: checker.id === source.id,
+      // Whose plan it is says the mark: words only where something is in the way.
+      detail: source.state === "on" ? "" : source.hint,
+      run: () => (planChecker.agreed(source.id) && !["away", "gone"].includes(source.state) ? planChecker.start(source.id) : sheet(source)),
+    }));
+    const children = [
+      ...(checker.known ? [{ title: t("Reviewer"), checked: checker.on, run: () => planChecker.turn(!checker.on) }] : []),
+      { section: true, children: rows },
+    ];
+    const source = checker.all.find(item => item.id === checker.id);
+    let models = [];
+    if (source?.plan) {
+      models = source.models.map(model => ({
+        title: model.label, identity: ["checker-model", source.plan, model.id], checked: model.chosen,
+        run: () => planChecker.pickModel(source.plan, model.id) }));
+    } else if (source && !source.why) {
+      const [presets, custom] = nativePresets(state.companion, id => setConsensusPreset(state.companion, id));
+      models = [...presets.children, custom];
+    }
+    const depths = canChooseDepth(checker) ? checker.depths.map(id => ({
+      title: t(CHECK_DEPTHS[id][0]), detail: depthNote(id), checked: checker.depth === id,
+      identity: ["checker-depth", checker.plan, checker.id, checker.depth, id],
+      run: () => planChecker.pickDepth(id),
+    })) : [];
+    // One row for both: the model already stands above, the depth is its value.
+    if (models.length || depths.length) {
+      const [model, depth] = [t("Model"), t("Review depth")];
+      children.push({ section: true, children: [{
+        title: !depths.length ? model : models.length ? t("Model and depth") : depth, symbol: "slider.horizontal.3",
+        detail: depths.length ? t(CHECK_DEPTHS[checker.depth][0]) : "",
+        children: [[model, models], [depth, depths]].filter(([, rows]) => rows.length)
+          .map(([title, rows]) => ({ section: true, title, children: rows })),
+      }] });
+    }
+    return { title: t("Reviewer"), symbol: "checkmark.shield", disabled: select.disabled, children,
+      detail: source && checker.state === "on" ? nameOf(source) : checker.value };
   }
 
   function renderProviderRow(select, state, pref) {
@@ -2390,7 +2478,7 @@
     }
     if (state.secondarySelect) state.view = level === "secondary" ? 'secondary' : 'models';
     if (state.companion) {
-      state.view = ["secondary", "models", "checker"].includes(level) ? level : "overview";
+      state.view = ["secondary", "models", "checker"].includes(level) || String(level).startsWith("checker:") ? level : "overview";
     }
 
     if (hasRail(select)) state.side = planOf(select) || 'consens';

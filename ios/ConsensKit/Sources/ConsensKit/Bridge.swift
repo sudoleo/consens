@@ -79,6 +79,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// The app says so with `consens-native:enter` (`Entrance.shared`).
     case sharedItems = "shared-items"
     case signInGoogle = "sign-in.google"
+    /// Not a request: the app tells the page whether to do without glass
+    /// (`Transparency`), as a `consens-native:transparency` event.
+    case transparency
     /// The sign-in page of a service the person connects, in Safari's sheet.
     case webSignIn = "web-sign-in"
     /// The admin page connects the owner's widget: it hands the app a token

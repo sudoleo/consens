@@ -3198,7 +3198,7 @@ des Chats (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check
   darüber. Bei aktiver Prüfung mit einem eigenen Abo steht die Auswahl direkt
   unter „Prüfer“ im Modellmenü, sofern mehrere Stufen verfügbar sind. Der Text
   am Eingabefeld nennt die wirksame Stufe. „Prüfstufe“ öffnet die Liste mit einer
-  Erklärung je Stufe. Die Wahl führt zurück und startet von sich aus keine Prüfung. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
+  Erklärung je Stufe, in der iPhone-App unter „Modell und Stufe“. Die Wahl führt zurück und startet von sich aus keine Prüfung. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
 
 **Fähigkeit:** Die Begrüßung des Programms trägt `check` als Zahl, die Geräteliste gibt
 sie weiter: 1 prüft die Antwort, 2 auch die Arbeit am Ende, 3 liest mit. Ohne sie bietet die
@@ -5722,8 +5722,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Gemerkt wird je Seite in diesem Browser.
 - Auf der leeren Startseite am Handy zeigt das Feld kein Modell. Dort nennt die Zeile
   unter der Begrüßung („2 KIs prüfen mit“) stattdessen „ChatGPT-Abo“, und ein Tipp
-  öffnet die Modelle. In der iPhone-App kommt dieselbe Auswahl über
-  `nativeModelMenu`, samt der Zeile zur Einrichtung; die App selbst kennt nichts davon.
+  öffnet die Modelle. In der iPhone-App steht das Modell in der Kopfzeile, die Zeile nennt dort,
+  wer prüft, und den Ordner. Beide Menüs kommen aus `nativeModelMenu`, samt der Zeile zur
+  Einrichtung unter „Alle Modelle“; die App selbst kennt nichts davon.
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
   am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude. Das Fenster
   beantwortet auf einen Blick, wo wie viel übrig ist: je Limit eine Zeile mit Balken und

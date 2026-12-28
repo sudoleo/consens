@@ -1,5 +1,5 @@
 {
-  "sources": "2863c9eb0a45",
+  "sources": "87d5ebbbd7ff",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -66,6 +66,7 @@
     "static/css/model-answer-reader.css",
     "static/css/model-pulse.css",
     "static/css/motion.css",
+    "static/css/native-glass.css",
     "static/css/native-navigation.css",
     "static/css/native-passages.css",
     "static/css/overlays.css",
@@ -792,13 +793,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.95fc380b42ae.js",
+      "src": "/static/dist/head.3245559f2ccd.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.410ef2642f6c.js",
+      "src": "/static/dist/auth.1223368e7b38.js",
       "module": false,
       "defer": true
     },
@@ -816,7 +817,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.7641d220abaf.js",
+      "src": "/static/dist/app.4655ba49abf5.js",
       "module": false,
       "defer": true
     }
@@ -935,8 +936,8 @@
     },
     {
       "name": "google",
-      "src": "/static/dist/later-google.9f15bc488559.js",
-      "style": "/static/dist/later-google.a9b2892f7f35.css"
+      "src": "/static/dist/later-google.5d316a33324b.js",
+      "style": "/static/dist/later-google.4756f772fd0c.css"
     },
     {
       "name": "workspace-view",
@@ -1055,7 +1056,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.2e761c0562e0.css",
+    "app": "/static/dist/app.dbe7242ba50e.css",
     "home": "/static/dist/home.64349d9d510a.css",
     "landing": "/static/dist/landing.470af3961383.css",
     "public": "/static/dist/public.21cdd753846f.css"
@@ -1063,7 +1064,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "7da9ddc4cb9f",
+      "hash": "8eb8ca8b447b",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1112,6 +1113,7 @@
         "static/css/math.css",
         "static/css/model-answer-reader.css",
         "static/css/motion.css",
+        "static/css/native-glass.css",
         "static/css/native-navigation.css",
         "static/css/native-passages.css",
         "static/css/overlays.css",
@@ -1189,18 +1191,18 @@
     }
   },
   "previous_assets": [
+    "app.2e761c0562e0.css",
     "app.b5db87e18cc9.css",
-    "app.da30075e13ac.css",
+    "app.7641d220abaf.js",
     "app.44ab41c73502.js",
-    "app.1c1d14d6facb.js",
+    "auth.410ef2642f6c.js",
     "auth.a9c023b71403.js",
-    "auth.8695a7d7b540.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
     "firebase.37d4d25f502c.js",
     "firebase.9c662911aa6c.js",
+    "head.95fc380b42ae.js",
     "head.fb86d1f6d98f.js",
-    "head.d6e956c8dff5.js",
     "home.70438387c812.css",
     "home.8af4a4c024ca.css",
     "landing.9ded29435bfc.css",
@@ -1257,10 +1259,10 @@
     "later-github.a7156455a07f.css",
     "later-github.cee51e339de0.js",
     "later-github.ff6ad6364a95.js",
+    "later-google.a9b2892f7f35.css",
     "later-google.1ae4c3f6ccf3.css",
-    "later-google.14a35ee44942.css",
+    "later-google.9f15bc488559.js",
     "later-google.d58f8be3a26b.js",
-    "later-google.dab5478e2f84.js",
     "later-handoff.835a374ec7bb.js",
     "later-handoff.edcaa25e7647.js",
     "later-helper-rounds.225b1b0cad66.js",
