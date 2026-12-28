@@ -7045,6 +7045,7 @@ var MOST_FILES = 300;
 var MOST_COMMITS = 30;
 var MOST_TIPS = 500;
 var MOST_REPOSITORIES = 12;
+var MOST_CHOICES = 100;
 var MOST_COUNTED = 200;
 var FILE_BYTES = 1024 * 1024;
 var COMMIT_CHARS = 160;
@@ -7089,6 +7090,32 @@ var small = (file, most = 64 * 1024) => {
   }
 };
 var parts = (text5) => text5.split("\0").slice(0, -1);
+function boundary(folder, behindLink) {
+  const dirs = /* @__PURE__ */ new Map();
+  return (name) => {
+    const parts2 = name.split("/");
+    if (parts2.some((part2) => !part2 || part2 === "." || part2 === ".." || path16.sep === "\\" && /[\\:]/.test(part2))) return false;
+    let dir = folder;
+    for (const part2 of parts2.slice(0, -1)) {
+      dir = path16.join(dir, part2);
+      if (!dirs.has(dir)) {
+        try {
+          const stat = fs16.lstatSync(dir, { throwIfNoEntry: false });
+          if (!stat || stat.isFile()) return true;
+          if (stat.isSymbolicLink()) {
+            behindLink?.add(name);
+            return true;
+          }
+          dirs.set(dir, stat.isDirectory() && !fs16.lstatSync(path16.join(dir, ".git"), { throwIfNoEntry: false }));
+        } catch {
+          dirs.set(dir, false);
+        }
+      }
+      if (!dirs.get(dir)) return false;
+    }
+    return true;
+  };
+}
 function selfContained(common) {
   const objects = path16.join(common, "objects");
   return !fs16.lstatSync(objects).isSymbolicLink() && !fs16.existsSync(path16.join(objects, "info", "alternates")) && ["", "info", "pack"].every((dir) => fs16.lstatSync(path16.join(objects, dir), { throwIfNoEntry: false }) === void 0 || fs16.readdirSync(path16.join(objects, dir), { withFileTypes: true }).every((entry3) => !entry3.isSymbolicLink()));
@@ -7236,8 +7263,8 @@ function comparison({ names: names5, settings, branch, commit }, into) {
 var Repository = class {
   /** `tmp()`: a folder of ours. `home`: above it no repository is looked for. */
   constructor({ home = "", tmp, git = null, log: log2 = () => {
-  } }) {
-    Object.assign(this, { home, tmp, git, log: log2, asking: /* @__PURE__ */ new Map() });
+  }, usable = () => true }) {
+    Object.assign(this, { home, tmp, git, log: log2, usable, asking: /* @__PURE__ */ new Map() });
   }
   get program() {
     if (this.git === null) {
@@ -7247,34 +7274,51 @@ var Repository = class {
     return this.git;
   }
   /** The repositories of a folder: the one it lies in, or those directly in it. */
-  within(folder) {
-    if (gitOf(folder, this.home)) return [""];
+  candidates(folder) {
     try {
-      return fs16.readdirSync(folder, { withFileTypes: true }).filter((entry3) => entry3.isDirectory() && !entry3.name.startsWith(".") && fs16.existsSync(path16.join(folder, entry3.name, ".git"))).map(({ name }) => name).sort().slice(0, MOST_REPOSITORIES);
+      if (gitOf(folder, this.home) || fs16.lstatSync(path16.join(folder, ".git"), { throwIfNoEntry: false })) return [""];
+      return fs16.readdirSync(folder, { withFileTypes: true }).filter((entry3) => entry3.isDirectory() && !entry3.name.startsWith(".") && !keptBack(entry3.name) && fs16.existsSync(path16.join(folder, entry3.name, ".git"))).map(({ name }) => name).sort();
     } catch {
       return [];
+    }
+  }
+  within(folder) {
+    return this.candidates(folder).slice(0, MOST_REPOSITORIES);
+  }
+  allowed(folder, repository2, candidates = this.candidates(folder)) {
+    if (!candidates.includes(repository2)) return false;
+    const place3 = path16.join(folder, repository2);
+    try {
+      return !repository2 || realFolder(place3) === place3 && this.usable(folder, place3) && gitOf(place3, this.home)?.root === place3;
+    } catch {
+      return false;
     }
   }
   /**
    * How `folder` stands. `into(address, branch, source)` may name another branch than the
    * main one that this one goes into. Two that ask at once get the same answer.
    */
-  async state(folder, { into = () => "" } = {}) {
+  async state(folder, { into = () => "", repository: repository2 = null } = {}) {
     if (!this.program) return { repositories: [], missing: "git" };
-    if (this.asking.has(folder)) return this.asking.get(folder);
+    const key = JSON.stringify([folder, repository2]);
+    if (this.asking.has(key)) return this.asking.get(key);
     const work3 = (async () => {
+      const all = this.candidates(folder);
+      const selected = repository2 === null ? all.slice(0, MOST_REPOSITORIES) : all.filter((name) => name === repository2);
       const repositories = [];
-      for (const name of this.within(folder)) {
-        const found = await this.one(path16.join(folder, name), into).catch((error) => {
-          this.log(`git: ${error.exit ?? error.code ?? error.name}`);
-          return null;
-        });
-        repositories.push({ folder: name, ...found || { unreadable: true } });
-      }
-      return { repositories };
+      for (const name of selected) repositories.push(await this.status(folder, name, into, all));
+      const scope = { kind: all[0] === "" ? "folder" : "children", total: all.length, choices: all.slice(MOST_REPOSITORIES, MOST_REPOSITORIES + MOST_CHOICES) };
+      return { repositories, scope };
     })();
-    this.asking.set(folder, work3);
-    return work3.finally(() => this.asking.delete(folder));
+    this.asking.set(key, work3);
+    return work3.finally(() => this.asking.delete(key));
+  }
+  async status(folder, name, into, candidates) {
+    const found = this.allowed(folder, name, candidates) && await this.one(path16.join(folder, name), into).catch((error) => {
+      this.log(`git: ${error.exit ?? error.code ?? error.name}`);
+      return null;
+    });
+    return { folder: name, ...found || { unreadable: true } };
   }
   /** Does `work(ask, repository)` with a repository of our own that looks at the person's. */
   async inside(folder, work3) {
@@ -7287,6 +7331,7 @@ var Repository = class {
       const env = { ...childEnv(), GIT_DIR: own2, GIT_WORK_TREE: root, GIT_INDEX_FILE: path16.join(own2, "index"), GIT_OBJECT_DIRECTORY: path16.join(names5.common, "objects"), GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" };
       const settings = await this.settings(names5.common, own2);
       const { commit, branch } = names5.head;
+      if (!commit && !branch) return null;
       for (const dir of ["refs", "objects", "info"]) fs16.mkdirSync(path16.join(own2, dir));
       fs16.writeFileSync(path16.join(own2, "HEAD"), commit ? `${commit}
 ` : "ref: refs/heads/none\n");
@@ -7339,23 +7384,31 @@ ${plain7.join("")}`);
     return this.inside(folder, async (ask, about) => {
       const { settings, branch, commit, prefix } = about;
       const { remote: remote2, main: main2, other, pushed, from, basis } = await this.against(ask, about, into);
-      const files = /* @__PURE__ */ new Map();
+      const files = /* @__PURE__ */ new Map(), behindLink = /* @__PURE__ */ new Set(), belongs2 = boundary(folder, behindLink);
       const status = parts(await ask("status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty", "--", "."));
       const named3 = (name) => prefix ? name.startsWith(`${prefix}/`) ? name.slice(prefix.length + 1) : "" : name;
       const open4 = /* @__PURE__ */ new Map();
       for (const line7 of status) {
         const kind = line7[0];
         const name = named3(kind === "?" ? line7.slice(2) : line7.split(" ").slice(kind === "u" ? 10 : 8).join(" "));
-        if (name && !name.endsWith("/")) open4.set(name, kind);
+        if (name && !name.endsWith("/") && belongs2(name)) open4.set(name, kind);
       }
       const unchanged = from === commit && status.every((line7) => line7.startsWith("? "));
       const said5 = unchanged ? [] : parts(await ask("diff", ...DIFF, "--raw", "--numstat", "--abbrev=4", "-M", "-z", "--relative", from, "--"));
+      const separate2 = /* @__PURE__ */ new Map();
       for (let at2 = 0; at2 < said5.length; at2 += 1) {
         const raw = /^:\d+ \d+ [0-9a-f.]+ [0-9a-f.]+ ([A-Z])/.exec(said5[at2]);
         if (raw) {
           const moved2 = "RC".includes(raw[1]);
           const [first, second] = [said5[at2 + 1], moved2 ? said5[at2 + 2] : ""];
           at2 += moved2 ? 2 : 1;
+          const source = belongs2(first);
+          if (moved2 && source !== belongs2(second)) {
+            if (!source) separate2.set(second, "added");
+            else if (raw[1] === "R") separate2.set(first, "deleted");
+            continue;
+          }
+          if (!source) continue;
           files.set(second || first, { kind: raw[1] === "A" || raw[1] === "C" ? "added" : raw[1] === "D" ? "deleted" : "changed", added: 0, removed: 0, ...raw[1] === "R" ? { from: first } : {} });
           continue;
         }
@@ -7363,6 +7416,14 @@ ${plain7.join("")}`);
         const file = files.get(name || said5[at2 + 2]);
         if (!name) at2 += 2;
         if (file && added !== "-") Object.assign(file, { added: Number(added), removed: Number(removed), lines: true });
+      }
+      if (separate2.size) {
+        const counts = parts(await ask("diff", ...DIFF, "--numstat", "--no-renames", "-z", "--relative", from, "--"));
+        for (const line7 of counts) {
+          const [, added, removed, name] = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(line7);
+          const kind = separate2.get(name);
+          if (kind) files.set(name, { kind, added: Number(added) || 0, removed: Number(removed) || 0, lines: added !== "-" });
+        }
       }
       let counted = 0;
       for (const [name, kind] of open4) {
@@ -7378,7 +7439,7 @@ ${plain7.join("")}`);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
       const shown = order.slice(0, MOST_FILES).map(([name, file]) => {
-        const mark2 = fileMark(folder, name);
+        const mark2 = behindLink.has(name) ? void 0 : fileMark(folder, name);
         if (!mark2 && open4.get(name) === "?") Object.assign(file, { missing: true, added: 0 });
         const lines2 = Boolean(file.lines && !file.missing && (file.added || file.removed) && ![name, file.from || ""].some(keptBack));
         return { path: name, ...file, lines: lines2, seen: stamp(basis, from, mark2), ...open4.has(name) ? { open: true } : {}, ...open4.get(name) === "u" ? { clash: true } : {} };
@@ -7403,21 +7464,24 @@ ${plain7.join("")}`);
   }
   /** The changed lines of `files` (as `state` gives them) with a few around them, as `Map(path -> text)`: all of them in one question. One Git does not know yet, or that is no text, is missing. */
   async changed(folder, repository2, files, { into = () => "" } = {}) {
+    if (!files.length || !this.allowed(folder, repository2)) return /* @__PURE__ */ new Map();
+    const place3 = path16.join(folder, repository2), belongs2 = boundary(place3);
+    files = files.filter(({ path: name, from }) => belongs2(name) && (!from || belongs2(from)));
     if (!files.length) return /* @__PURE__ */ new Map();
-    return this.inside(path16.join(folder, repository2), async (ask, about) => {
+    return this.inside(place3, async (ask, about) => {
       const { from } = await this.against(ask, about, into);
       return patched(await ask("diff", ...DIFF, "-p", "-U3", "-M", "-z", "--src-prefix=a/", "--dst-prefix=b/", "--relative", from, "--", ...files.flatMap((one) => [one.from, one.path]).filter(Boolean).map((name) => `:(literal)${name}`)));
     });
   }
   /** The checkout can change while a repair waits for a slot. Read HEAD synchronously at dispatch. */
   atHead(folder, repository2, branch, commit) {
-    const found = this.within(folder).includes(repository2) && gitOf(path16.join(folder, repository2), this.home);
+    const found = this.allowed(folder, repository2) && gitOf(path16.join(folder, repository2), this.home);
     const head = found && new Names(found).head;
     return head?.branch === branch && head.commit === commit;
   }
   /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch, commit }` or null. With a fork, that is asked for where the fork is from. */
   async origin(folder, repository2 = "") {
-    const found = this.program && this.within(folder).includes(repository2) ? gitOf(path16.join(folder, repository2), this.home) : null;
+    const found = this.program && this.allowed(folder, repository2) ? gitOf(path16.join(folder, repository2), this.home) : null;
     if (!found) return null;
     const names5 = new Names(found);
     const settings = await this.settings(names5.common, this.tmp()).catch(() => /* @__PURE__ */ new Map());
@@ -7512,19 +7576,22 @@ ${plain7.join("")}`);
   }
   /** The lines of one of these files, or null where there are none to show. */
   async lines(folder, { repository: repository2 = "", path: name, from = "", seen: expected }, { into = () => "" } = {}) {
-    if (!this.program || !this.within(folder).includes(repository2) || [name, from].some((one) => keptBack(one) || one.split("/").includes(".."))) return null;
-    const place3 = path16.join(folder, repository2);
+    if (!this.program || !this.allowed(folder, repository2)) return null;
+    const place3 = path16.join(folder, repository2), behindLink = /* @__PURE__ */ new Set(), belongs2 = boundary(place3, behindLink);
+    if ([name, from].some((one) => keptBack(one)) || !belongs2(name) || from && !belongs2(from)) return null;
     return this.inside(place3, async (ask, about) => {
       const { from: base, basis } = await this.against(ask, about, into);
       const was = await ask("cat-file", "blob", `${base}:./${from || name}`).catch(() => "");
-      const now2 = readPlain(place3, name.split("/").join(path16.sep), FILE_BYTES);
+      const deleted = behindLink.has(name);
+      if (deleted && (from || !was)) return null;
+      const now2 = deleted ? null : readPlain(place3, name.split("/").join(path16.sep), FILE_BYTES);
       if (now2 === null && !was) return { missing: true };
       if (expected && expected !== stamp(basis, base, now2?.mark)) return null;
       const text5 = now2?.bytes ? textOf(now2.bytes) : now2 === null ? "" : null;
       if (text5 === null || was.includes("\0") || was.length > FILE_BYTES) return null;
       const plain7 = was && !was.includes("\r\n") ? text5.replaceAll("\r\n", "\n") : text5;
       const current = plain7 !== text5 && await this.stores(ask, name, plain7) ? plain7 : text5;
-      if (expected && fileMark(place3, name) !== now2?.mark) return null;
+      if (expected && !deleted && fileMark(place3, name) !== now2?.mark) return null;
       const names5 = new Names(about.names);
       if (comparison({ ...about, names: names5, ...names5.head }, into).basis !== basis) return null;
       return difference(was, current);
@@ -9788,7 +9855,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.22";
+var VERSION2 = "1.14.23";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -16577,11 +16644,11 @@ function argumentsByName(text5, competing) {
   if (write2) add3(write2[3]);
   return paths;
 }
-var boundary = (ch) => !ch || ENDS3.test(ch) || /[{}\/]/.test(ch);
+var boundary2 = (ch) => !ch || ENDS3.test(ch) || /[{}\/]/.test(ch);
 function pathsTo(text5, name, found, byName = false) {
   for (let at2 = text5.indexOf(name); at2 !== -1; at2 = text5.indexOf(name, at2 + 1)) {
     const next = text5[at2 + name.length];
-    if (byName && boundary(text5[at2 - 1]) && boundary(next)) {
+    if (byName && boundary2(text5[at2 - 1]) && boundary2(next)) {
       found.push(name);
       return;
     }
@@ -24897,7 +24964,7 @@ ${repository2}`;
   }
   /** What goes to the reviewer: `{ material, log, files, left, part, … }`, or null where nothing is changed. */
   async gather(place3, repository2, chat, into) {
-    const stand = (await this.repository.state(place3, { into })).repositories.find((one) => one.folder === repository2);
+    const stand = (await this.repository.state(place3, { into, repository: repository2 })).repositories.find((one) => one.folder === repository2);
     if (!stand?.files?.length) return null;
     const answers = this.objections.wrote(place3, repository2, new Set(stand.files.map((one) => one.path)), chat);
     const by = /* @__PURE__ */ new Map();
@@ -26095,17 +26162,23 @@ var Api = class {
    */
   async standing(asked2, id) {
     this.access.admit(asked2, { always: true });
+    const { repository: repository2 } = asked2.json;
+    if (repository2 !== void 0 && typeof repository2 !== "string") return refuse3(422, "invalid_request");
     const place3 = this.runs.placeOf(id);
     if (!place3) return json(200, { repositories: [] });
-    const found = await this.repository.state(place3, { into: (...of) => this.pulls.into(...of) });
+    const into = (...of) => this.pulls.into(...of);
+    const found = await this.repository.state(place3, { repository: repository2, into });
+    if (this.runs.placeOf(id) !== place3) return json(200, { repositories: [] });
     const wholes = found.repositories.map((one) => one.files ? this.whole.of(place3, one, id) : null);
     const reviews = this.objections.of(place3, found.repositories.map(({ folder, names: names5 = /* @__PURE__ */ new Set() }, index) => ({ folder, names: names5, whole: wholes[index] })), id);
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
-      const from = one.unreadable ? null : await this.repository.origin(place3, one.folder);
+      if (one.unreadable) return one;
+      const from = await this.repository.origin(place3, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
       const fixing = from && this.fixer.shown(from, pull?.number, pull);
       return { ...one, review: { ...reviews[index], ...wholes[index] ? { whole: wholes[index].shown } : {} }, ...from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}, ...pull ? { pull: publicPull(pull) } : {}, ...fixing ? { fixing } : {} };
     }));
+    if (this.runs.placeOf(id) !== place3) return json(200, { repositories: [] });
     return json(200, { ...found, repositories });
   }
   async standingLines(asked2, id) {
@@ -26114,7 +26187,7 @@ var Api = class {
     this.access.admit(asked2, { always: true });
     const place3 = this.runs.placeOf(id);
     const lines2 = place3 && await this.repository.lines(place3, { repository: repository2, path: name, from, seen }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
-    return lines2 ? json(200, lines2) : refuse3(404, "changes_gone", "These changes are not available any more.");
+    return lines2 && this.runs.placeOf(id) === place3 ? json(200, lines2) : refuse3(404, "changes_gone", "These changes are not available any more.");
   }
   /** One of the plans reads all of the branch, on a click. It runs on here, and `/git` tells how far it is. */
   async reviewWhole(asked2, id) {
@@ -35175,7 +35248,12 @@ var App = class {
       tmp ||= freshTmp(paths);
       return tmp;
     };
-    const repository2 = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log: log2 });
+    const repository2 = this.runs.projects.repository = new Repository({
+      home: this.access.home,
+      tmp: ours,
+      log: log2,
+      usable: (parent, child) => this.access.usable({ path: child }) || this.runs.made(parent)
+    });
     const pulls = new Pulls({ tmp: ours, file: path63.join(device.dir, "pull_choices.json"), ...hosts.pulls });
     this.fixer = this.runs.fixer = new CheckFixer({
       file: path63.join(device.dir, "check_fixer.json"),

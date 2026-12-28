@@ -14938,6 +14938,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `pulls.mjs` zählt ausstehende GitHub-Freigaben (`ACTION_REQUIRED`) als `checks.approval`.
   Sie pausieren den CheckFixer auch bei anderen roten Checks. Die Git-Leiste bittet
   um eine Entscheidung auf GitHub. Der Hinweis gilt je Seitenladung, Pull Request und Commit.
+  `POST …/git` beschreibt in `scope` den eigenen Git-Ordner oder die Anzahl direkter
+  Unterordner mit Git. Die Übersicht liest bis zu zwölf. Die Auswahl eines weiteren
+  Ordners (`repository`) erhält einen eigenen Abruf und eine eigene Ansicht. `Repository.lines`
+  prüft die Ordnergrenze erneut. Bei einer Verschiebung über die Grenze eines eingebetteten
+  Repositorys zählt Git im gewählten Projekt nur die hinzugefügte oder gelöschte Seite
+  mit allen ihren Zeilen. `App.changedFiles.displayName` kennzeichnet ungewöhnliche
+  Leer- und Steuerzeichen nur in der Anzeige. Anfragen verwenden den vollständigen Namen.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
   `connect-fix.js` (`App.connectFix`, dieselbe Gruppe) ist der Schalter für fehlgeschlagene Checks

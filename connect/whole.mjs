@@ -125,7 +125,7 @@ export class Whole extends Reviews {
 
   /** What goes to the reviewer: `{ material, log, files, left, part, … }`, or null where nothing is changed. */
   async gather(place, repository, chat, into) {
-    const stand = (await this.repository.state(place, { into })).repositories.find((one) => one.folder === repository);
+    const stand = (await this.repository.state(place, { into, repository })).repositories.find((one) => one.folder === repository);
     if (!stand?.files?.length) return null;
     const answers = this.objections.wrote(place, repository, new Set(stand.files.map((one) => one.path)), chat);
     const by = new Map();

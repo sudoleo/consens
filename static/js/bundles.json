@@ -1400,7 +1400,7 @@
         },
         {
           "file": "static/js/connect-git.js",
-          "note": "App.connectGit: the branch, the pull request with its checks, the state of the reviews and every changed file, one level down in the panel. Needs App.connect, App.connectPanel, App.lineNotes and App.agentChat at runtime; project-changes.js draws its files."
+          "note": "App.connectGit: the branch, the pull request with its checks, the state of the reviews and every changed file, one level down in the panel. Needs App.connect, App.connectPanel, App.changedFiles, App.lineNotes and App.agentChat at runtime; project-changes.js draws its files."
         },
         {
           "file": "static/js/named-files.js",

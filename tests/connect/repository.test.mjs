@@ -615,3 +615,144 @@ test("quoted Git headers and deletions keep the actual name of each file", { ski
   const patches = await repository.changed(shop, "", found.files);
   for (const [i, name] of names.entries()) assert.equal(patches.get(name), "@@ line 0\n-before " + i);
 });
+
+test("a signed selection reads just one more direct repository, never a sibling or an embedded file", { skip: process.platform === "win32" }, async (t) => {
+  const { server, app, browser, project: work, folder } = await granted(t);
+  const chat = await newChat(server), at = `/agent/chats/${chat}/git`;
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" } }));
+  const names = Array.from({ length: 13 }, (_, i) => `repo-${String(i + 1).padStart(2, "0")}`);
+  for (const name of names) {
+    git(work, "init", "-qb", "main", name);
+    put(path.join(work, name, "same"), name);
+  }
+  const last = names.at(-1), root = path.join(work, last);
+  fs.mkdirSync(path.join(work, "broken", ".git"), { recursive: true });
+  git(root, "init", "-qb", "inner", "nested");
+  put(path.join(root, "nested", "same"), "nested");
+  const mark = path.join(tempDir(t), "ran");
+  git(root, "config", "core.fsmonitor", `touch '${mark}'`);
+  const read = (body) => browser.send(server, `POST ${at}`, body);
+  const lines = (name) => browser.send(server, `POST ${at}/lines`, { repository: last, path: name });
+  const overview = (await read({})).json;
+  assert.equal(overview.repositories.length, 12);
+  assert.deepEqual(overview.repositories[0], { folder: "broken", unreadable: true });
+  assert.deepEqual(overview.scope, { kind: "children", total: 14, choices: names.slice(11) });
+  const seen = t.mock.method(app.api.repository, "one");
+  const chosen = (await read({ repository: last })).json;
+  assert.deepEqual(seen.mock.calls.map(({ arguments: [place] }) => place), [root]);
+  assert.deepEqual(chosen.repositories.map(({ folder, files }) => [folder, files.map(({ path }) => path)]), [[last, ["same"]]]);
+  assert.deepEqual((await lines("same")).json.lines, [["+", last]]);
+  assert.equal((await lines("nested/same")).status, 404);
+  assert.equal(fs.existsSync(mark), false);
+  fs.mkdirSync(path.join(root, ".ssh"));
+  assert.equal((await read({ repository: last })).json.repositories[0].unreadable, true);
+  assert.equal((await lines("same")).status, 404);
+  fs.rmdirSync(path.join(root, ".ssh"));
+  for (const repository of ["../else", `${last}/nested`, "./repo-01", "missing"]) assert.deepEqual((await read({ repository })).json.repositories, []);
+  fs.renameSync(root, path.join(work, "moved"));
+  fs.symlinkSync(path.join(work, names[0]), root);
+  assert.deepEqual((await read({ repository: last })).json.repositories, []);
+  assert.equal((await lines("same")).status, 404);
+  app.access.removeFolder(folder);
+  assert.deepEqual((await read({ repository: names[0] })).json, { repositories: [] });
+});
+
+test("a tracked directory that became an independent repository has its own preview only", async (t) => {
+  const home = tempDir(t), outer = path.join(home, "outer"), inner = path.join(outer, "inner"), repository = asked(t, home);
+  git(home, "init", "-qb", "main", outer);
+  put(path.join(inner, "same"), "outer\n");
+  git(outer, "add", ".");
+  git(outer, "commit", "-qm", "base");
+  put(path.join(inner, "same"), "changed\n");
+  const before = await first(repository, outer);
+  assert.equal(before.total, 1);
+  git(outer, "init", "-qb", "inside", inner);
+  put(path.join(inner, "same"), "inner\n");
+  const after = await first(repository, outer);
+  assert.deepEqual([after.open, after.total, after.sum], [0, 0, [0, 0]]);
+  assert.equal(await repository.lines(outer, before.files[0]), null);
+  assert.deepEqual(await repository.changed(outer, "", before.files), new Map());
+  assert.deepEqual((await repository.lines(inner, { path: "same" })).lines, [["+", "inner"]]);
+});
+
+for (const link of [false, true]) {
+  test(`a move out of a directory replaced by ${link ? "a symbolic link" : "another repository"} stays in the review`, { skip: link && process.platform === "win32" }, async (t) => {
+    const home = tempDir(t), folder = path.join(home, "outer"), repository = asked(t, home);
+    git(home, "init", "-qb", "main", folder);
+    put(path.join(folder, "old", "one"), "first\nsecond\nthird\n");
+    git(folder, "add", ".");
+    git(folder, "commit", "-qm", "base");
+    git(folder, "switch", "-qc", "move");
+    git(folder, "mv", "old", "new");
+    put(path.join(folder, "new", "one"), "first\nsecond\nthird\nextra\n");
+    if (link) {
+      fs.symlinkSync("new", path.join(folder, "old"));
+      git(folder, "add", "old");
+    }
+    git(folder, "commit", "-qam", "move");
+    if (!link) {
+      git(folder, "init", "-qb", "inner", "old");
+      put(path.join(folder, "old", "other"), "inner only\n");
+    }
+    const stand = await first(repository, folder);
+    assert.deepEqual([...stand.names].sort(), link ? ["new/one", "old"] : ["new/one"]);
+    const file = stand.files.find(one => one.path === "new/one");
+    assert.equal(file.lines, true);
+    assert.deepEqual(stand.sum, link ? [2, 0] : [4, 0]);
+    assert.equal(file.from, link ? "old/one" : undefined);
+    const preview = await repository.lines(folder, file);
+    assert.deepEqual(preview.lines.at(-1), ["+", "extra"]);
+    assert.equal(preview.lines.filter(([sign]) => sign === "+").length, file.added);
+    const patches = await repository.changed(folder, "", [file]);
+    assert.match(patches.get(file.path), /\+extra/);
+    assert.equal(patches.get(file.path).split("\n").filter(line => line.startsWith("+")).length, file.added);
+    assert.equal(await repository.lines(folder, { path: "old/other" }), null);
+  });
+}
+
+test("moving into a nested repository keeps just the deletion in the parent", async (t) => {
+  const home = tempDir(t), folder = path.join(home, "outer"), repository = asked(t, home);
+  git(home, "init", "-qb", "main", folder);
+  put(path.join(folder, "old"), "first\nsecond\n");
+  git(folder, "add", ".");
+  git(folder, "commit", "-qm", "base");
+  git(folder, "switch", "-qc", "move");
+  fs.mkdirSync(path.join(folder, "inner"));
+  git(folder, "mv", "old", "inner/one");
+  git(folder, "commit", "-qm", "move");
+  git(folder, "init", "-qb", "inner", "inner");
+  const stand = await first(repository, folder);
+  assert.deepEqual(plain(stand.files), [{ path: "old", kind: "deleted", added: 0, removed: 2, lines: true }]);
+  assert.deepEqual((await repository.lines(folder, stand.files[0])).lines, [["-", "first"], ["-", "second"]]);
+  assert.match((await repository.changed(folder, "", stand.files)).get("old"), /-second/);
+});
+
+for (const committed of [false, true]) {
+  test(`deletions remain visible under a replacement link (${committed ? "committed" : "open"})`, { skip: process.platform === "win32" }, async (t) => {
+    const home = tempDir(t), folder = path.join(home, "outer"), repository = asked(t, home);
+    git(home, "init", "-qb", "main", folder);
+    put(path.join(folder, "old", "one"), "first\nsecond\n");
+    put(path.join(folder, "old", "two"), "third\n");
+    git(folder, "add", ".");
+    git(folder, "commit", "-qm", "base");
+    git(folder, "switch", "-qc", "remove");
+    fs.rmSync(path.join(folder, "old"), { recursive: true });
+    put(path.join(home, "other", "one"), "not part of this project\n");
+    fs.symlinkSync("../other", path.join(folder, "old"));
+    if (committed) {
+      git(folder, "add", "-A");
+      git(folder, "commit", "-qm", "link");
+    }
+    const stand = await first(repository, folder);
+    assert.deepEqual([stand.open, stand.total, stand.sum], [committed ? 0 : 3, 3, [committed ? 1 : 0, 3]]);
+    assert.deepEqual([...stand.names].sort(), ["old", "old/one", "old/two"]);
+    const removed = stand.files.filter(file => file.kind === "deleted");
+    assert.equal(removed.length, 2);
+    const patches = await repository.changed(folder, "", removed);
+    for (const file of removed) {
+      const expected = file.path === "old/one" ? ["first", "second"] : ["third"];
+      assert.deepEqual((await repository.lines(folder, file)).lines, expected.map(text => ["-", text]));
+      assert.equal(patches.get(file.path), "@@ line 0\n-" + expected.join("\n-"));
+    }
+  });
+}

@@ -100,17 +100,28 @@
     return own && own.of === folderOf(chat) ? own : null;
   }
 
+  function active(chat) {
+    const own = stateOf(chat);
+    if (level?.chat !== chat || !level.extra) return own;
+    return own && own.of === level.extra.of ? level.extra : null;
+  }
+
   function follow(view, { fresh = false } = {}) {
     const other = now?.chat !== view.chat;
     now = view;
+    if (level?.chat === view.chat && level.of !== folderOf(view.chat)) {
+      App.projectChanges.clear(level.parts.files);
+      level.body.replaceChildren();
+      App.connectPanel.back();
+    }
     unable = !able(view);
     if (unable) return;
-    let own = stateOf(view.chat);
+    let own = active(view.chat);
     if (!own) chats.set(view.chat, own = { of: folderOf(view.chat), repositories: null, at: 0 });
     if (own.asking || (!fresh && !other && Date.now() - own.at < FRESH_MS)) { own.again ||= Boolean(own.asking && fresh); return; }
     own.asking = look(view, own, fresh).finally(() => {
       own.asking = null;
-      if (own.again && now?.chat === view.chat) { own.again = false; follow(now, { fresh: true }); }
+      if (own.again && now?.chat === view.chat && active(view.chat) === own) { own.again = false; follow(now, { fresh: true }); }
     });
   }
 
@@ -119,23 +130,25 @@
     if (unable && now && App.connectPanel?.chat() === now.chat && able(now)) follow(now);
   }));
 
+  const listing = (view, own) => ask(view.chat, "", own.repository ? { repository: own.repository } : {});
   async function look(view, own, soon) {
     const uid = App.connect.user();
     const request = own.request = {};
     clearTimeout(own.timer);
-    const still = () => uid === App.connect.user() && stateOf(view.chat) === own && own.request === request;
-    const found = await ask(view.chat, "", {}).catch(() => null);
+    const still = () => uid === App.connect.user() && active(view.chat) === own && own.request === request;
+    const found = await listing(view, own).catch(() => null);
     if (!still()) return;
     own.at = Date.now();
     own.retryLocal = !found;
-    if (!found) {
+    if (!found && !own.repository) {
       for (const one of own.repositories || []) if (one.asks) Object.assign(one, { stale: true, refreshing: false });
       if (own.repositories) schedule(view, own, still);
       return changed(view.chat);
     }
-    own.repositories = list(found.repositories).map(readRepository);
+    own.repositories = list(found?.repositories).filter(one => !own.repository || one.folder === own.repository).map(readRepository);
+    own.scope = found?.scope;
     changed(view.chat);
-    App.connectWhole.follow(view, own.repositories, () => { if (now?.chat === view.chat) follow(now, { fresh: true }); });
+    App.connectWhole.follow(view, own.repositories, () => { if (now?.chat === view.chat && active(view.chat) === own) follow(now, { fresh: true }); });
     pulls(view, own, still, soon);
   }
 
@@ -150,7 +163,7 @@
       if (target && found) {
         // A terminal can change branches without telling the page. Verify the local
         // branch before showing a refreshed PR or enabling actions for it.
-        const listed = await ask(view.chat, "", {}).catch(() => null);
+        const listed = await listing(view, own).catch(() => null);
         if (!still() || one.request !== request) return;
         const local = list(listed?.repositories).find(item => item.folder === one.folder);
         if (!local || local.unreadable || local.branch !== one.branch) {
@@ -186,23 +199,23 @@
     }, AGAIN_MS);
   }
   function refresh() {
-    const view = now, own = view && stateOf(view.chat);
+    const view = now, own = view && active(view.chat);
     if (!own || level?.chat !== view.chat || level.of !== own.of || !able(view)) return;
     // The button survives an identical redraw, but the cached repository object does not.
     const one = own.repositories?.find(item => item.folder === level.folder);
     if (!one?.asks || !one.stale || one.refreshing || level.choosing) return;
     if (own.asking) {
       const panel = level;
-      own.asking.then(() => { if (panel === level && !own.asking && stateOf(view.chat) === own) refresh(); });
+      own.asking.then(() => { if (panel === level && !own.asking && active(view.chat) === own) refresh(); });
       return;
     }
     const request = own.request, uid = App.connect.user();
     one.refreshing = true;
     render();
-    pulls(view, own, () => uid === App.connect.user() && stateOf(view.chat) === own && own.request === request, true, one);
+    pulls(view, own, () => uid === App.connect.user() && active(view.chat) === own && own.request === request, true, one);
   }
   document.addEventListener("visibilitychange", () => {
-    const own = !document.hidden && now && stateOf(now.chat);
+    const own = !document.hidden && now && active(now.chat);
     if (!own) return;
     if (own.waits || Date.now() - own.at > AGAIN_MS) { own.waits = false; follow(now, { fresh: true }); }
   });
@@ -235,14 +248,19 @@
     return App.connectFix.news(one) || (pull.checks.failed && !one.fixing?.on ? checksOf(pull) : "") || (pull.conflict ? t("Conflicts with {branch}", { branch: pull.into }) : "");
   }
   const troubleKey = one => JSON.stringify([one.folder, one.pull.url, one.pull.commit, one.pull.checks.approval ? "approval" : [one.pull.checks.failed, App.connectFix.news(one)]]);
-  const nameOf = one => [one.folder, one.branch || t("No branch")].filter(Boolean).join(" · ");
+  const nameOf = one => [App.changedFiles.displayName(one.folder), one.branch || t("No branch")].filter(Boolean).join(" · ");
 
   function rows(view) {
     const own = stateOf(view.chat);
     if (!own?.repositories?.length || !able(view)) return null;
     const waits = [], work = [];
+    const children = own.scope?.kind === "children";
+    if (children) work.push({ key: "git-scope", glyph: "folder", words: t("Direct Git folders"), tail: t("{shown} of {total}", { shown: own.repositories.length, total: number(own.scope.total) }) });
     for (const one of own.repositories) {
-      if (one.unreadable) continue;
+      if (one.unreadable) {
+        work.push({ key: `git:${one.folder}`, glyph: "branch", own: true, words: App.changedFiles.displayName(one.folder) || t("Git folder"), tail: t("Unreadable") });
+        continue;
+      }
       const run = from => open(view, one.folder, from);
       work.push({ key: `git:${one.folder}`, glyph: "branch", own: true, words: nameOf(one), tail: openWords(one), arrow: true, run });
       const checked = App.connectWhole.news(one);
@@ -258,19 +276,30 @@
       work.push({ key: `pull:${one.folder}`, mark: glyph(), own: true, words: t("Pull request #{number}", { number: one.pull.number }), tail: stateWords(one.pull), run: () => window.open(one.pull.url, "_blank", "noopener") });
       if (troubleOf(one) && !view.running && !seen.has(troubleKey(one))) waits.push({ key: `trouble:${one.folder}`, mark: glyph(), own: true, words: [one.folder, troubleOf(one)].filter(Boolean).join(" · "), arrow: true, run });
     }
+    if (children && Array.isArray(own.scope.choices)) {
+      for (const folder of own.scope.choices.slice(0, 100)) {
+        if (typeof folder !== "string" || !folder || folder.length > 255) continue;
+        work.push({ key: `more-git:${folder}`, glyph: "folder", own: true, words: App.changedFiles.displayName(folder), tail: t("Show Git status"), arrow: true, run: from => open(view, folder, from, true) });
+      }
+    }
     return work.length ? { waits, work } : null;
   }
 
   // --- One level down -----------------------------------------------------------------------
 
-  function open(view, folder, from) {
+  function open(view, folder, from, choose = false) {
     const one = stateOf(view.chat)?.repositories?.find(item => item.folder === folder);
-    const body = one && App.connectPanel.enter(from, { kind: "git", chat: view.chat, title: nameOf(one), leave: () => { level = null; } });
+    const extra = choose ? { of: folderOf(view.chat), repository: folder, repositories: null, at: 0 } : null;
+    const body = (one || extra) && App.connectPanel.enter(from, { kind: "git", chat: view.chat, title: one ? nameOf(one) : App.changedFiles.displayName(folder), leave: () => {
+      clearTimeout(extra?.timer);
+      level = null;
+      if (extra && now?.chat === view.chat && extra.of === folderOf(view.chat)) follow(now, { fresh: true });
+    } });
     if (!body) return;
     if (one?.pull && !one.stale) seen.add(troubleKey(one));
     const parts = Object.fromEntries(["stand", "ways", "pull", "review", "files"].map(name => [name, element("div", `git-${name}`)]));
     body.append(...Object.values(parts));
-    level = { chat: view.chat, of: folderOf(view.chat), folder, body, parts, said: {}, drafts: new Map() };
+    level = { chat: view.chat, of: folderOf(view.chat), folder, body, parts, extra, said: {}, drafts: new Map() };
     render();
     follow(view, { fresh: true });
   }
@@ -294,19 +323,67 @@
     return node;
   }
 
+  // Consent can arrive after the person has left this folder.
+  function controls(kind) {
+    const panel = level, { chat, selection } = panel, own = active(chat);
+    const target = selection.pull;
+    const current = () => now?.chat === chat && active(chat) === own && able(now);
+    const here = () => panel === level && current();
+    let sent = false;
+    return {
+      async ask(step, body) {
+        if (!here() || panel.selection !== selection || (kind === "repair" && target !== selection.pull)) {
+          throw Object.assign(new Error("Folder changed"), { name: "AbortError", code: "changes_gone" });
+        }
+        sent = true;
+        return ask(chat, step, body);
+      },
+      draw: () => { if (here()) render(); },
+      again() {
+        if ((!sent && kind !== "stop") || now?.chat !== chat || !able(now)) return;
+        // The same extra folder may have been reopened since dispatch.
+        const shown = active(chat);
+        if (shown?.of === own.of && shown.repository === own.repository) follow(now, { fresh: true });
+      },
+    };
+  }
+
   function render() {
-    const one = stateOf(level.chat)?.repositories?.find(item => item.folder === level.folder);
-    if (!one || !now) return;
+    const own = active(level.chat);
+    const one = own?.repositories?.find(item => item.folder === level.folder);
+    if (!now) return;
     const { running, latest } = now;
     if (!level.body.isConnected) { level = null; return; }
-    put("stand", [one.ahead, one.behind, one.into, one.commits, openWords(one), one.total], () => standOf(one));
+    if (!level.extra && (!one || one.unreadable)) {
+      App.projectChanges.clear(level.parts.files);
+      App.connectPanel.back();
+      return;
+    }
+    if (!one || one.unreadable) {
+      level.selection = null;
+      const message = own?.repositories === null ? t("Reading Git status…") : t("Git status unavailable.");
+      put("stand", message, () => [line(message)]);
+      for (const name of ["ways", "pull", "review"]) put(name, null, () => []);
+      App.projectChanges.clear(level.parts.files);
+      return;
+    }
+    const key = JSON.stringify([one.branch, one.commit, one.into]);
+    if (level.selection?.key !== key) level.selection = { key };
+    const number = one.pull?.number;
+    if (level.selection.pull?.number !== number || level.selection.pull?.stale !== one.stale) {
+      level.selection.pull = { number, stale: one.stale };
+    }
+    put("stand", [one.branch, one.ahead, one.behind, one.into, one.commits, openWords(one), one.total, own.scope?.kind], () => [
+      ...(level.extra ? [line(one.branch || t("No branch"))] : []), ...standOf(one),
+      ...(own.scope ? [line(t("Open nested repositories as separate projects."), "git-from")] : []),
+    ]);
     const ways = running || level.choosing ? [] : waysOf(one);
     put("ways", [ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
-    put("pull", [one.pull, one.choices, one.stale, one.stale && one.checkedAt, Boolean(one.refreshing), level.choosing, level.refused, running, App.connectFix.key(now, one)], () => [
+    put("pull", [key, one.pull, one.choices, one.stale, one.stale && one.checkedAt, Boolean(one.refreshing), level.choosing, level.refused, running, App.connectFix.key(now, one)], () => [
       ...(one.stale ? [line(lastKnown(one)), Object.assign(action(t("Refresh pull request"), refresh), { disabled: Boolean(one.refreshing) })] : []),
       ...choicesOf(one), ...(one.pull && !level.choosing ? pullOf(one, running) : []),
     ]);
-    put("review", [one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
+    put("review", [key, one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
     const notes = new Map();
     for (const mark of one.review.open) notes.set(mark.file, [...(notes.get(mark.file) || []), mark]);
     const about = file => (file.missing ? "This file is no longer here." : file.clash ? "Conflict" : notes.has(file.path) ? "Note" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
@@ -402,7 +479,7 @@
   }
 
   async function choose(number) {
-    const panel = level, own = panel && stateOf(panel.chat);
+    const panel = level, own = panel && active(panel.chat);
     const one = own?.repositories?.find(item => item.folder === panel.folder);
     if (!one || one.stale || one.refreshing || panel.choosing || one.fixing?.on || !one.choices.some(item => item.number === number)) return;
     one.request = null;
@@ -411,7 +488,7 @@
     render();
     const found = await ask(panel.chat, "/pull", { repository: one.folder, number }).catch(() => null);
     one.choosing = panel.choosing = false;
-    if (stateOf(panel.chat) !== own) return changed(panel.chat);
+    if (active(panel.chat) !== own) return changed(panel.chat);
     const selected = readPulls(found?.pull);
     panel.refused = selected.pull?.number !== number || selected.pull.state !== "open";
     if (!panel.refused) {
@@ -441,7 +518,7 @@
     if (!running && !one.stale && !pull.checks.approval && pull.checks.failed && !one.fixing?.on) parts.push(action(one.fixing?.why === "no_logs" ? t("Ask the AI to fix it without logs") : t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
     else if (!running && !one.stale && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(pull.into) }) + " " + t("Then push."))));
     if (one.stale && !one.fixing?.on) return parts;
-    if (pull.checks.total || one.fixing?.on) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
+    if (pull.checks.total || one.fixing?.on) parts.push(...App.connectFix.part(now, one, { ...controls("repair"), chat: partsOf(level.chat).chat, line, element, given }));
     return parts;
   }
 
@@ -494,7 +571,7 @@
       unread ? (checked ? counted(unread, "1 answer not checked", "{count} answers not checked") : t("Not checked by a reviewer")) : ""].filter(Boolean).join(" · ");
     const head = element("div", "git-review-head", said ? [line(said)] : []);
     if (!running && marks.length > 1) head.append(action(t("Have the AI fix all"), () => give(marks)));
-    const whom = element("div", "git-whole", App.connectWhole.part(now, one, { ask: (step, body) => ask(level.chat, step, body), action, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
+    const whom = element("div", "git-whole", App.connectWhole.part(now, one, { ...controls(whole?.status === "running" ? "stop" : "review"), action, line, element, given }));
     return [...(said ? [head] : []), ...(whom.childElementCount ? [whom] : []), ...marks.map(mark => markOf(mark, running, true))];
   }
 

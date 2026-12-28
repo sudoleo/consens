@@ -1904,10 +1904,16 @@ im selben Ordner Dateien offen, die keine Antwort dieses Chats geändert hat, bi
 Nachricht, sie liegen zu lassen. Namen von Ordnern, Branches und Dateien stehen darin in
 Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest die KI selbst.
 
-- `POST /agent/chats/{chat}/git {}` → `{repositories: [{folder, branch, commit, into, main,
-  ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?}],
-  missing?}`. `folder` ist leer, wenn der Ordner des Chats selbst im Repository liegt; sonst
-  stehen da bis zu zwölf Repositories eine Ebene darunter. `into` ist der Branch, in den dieser
+- `POST /agent/chats/{chat}/git {repository?}` → `{repositories: [{folder, branch, commit, into, main,
+  ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?, checkedAt?, stale?}],
+  scope?, missing?}`. Bei `scope.kind: "folder"` liegt der Chat im Repository und `folder`
+  ist leer. Bei `"children"` zählt `scope.total` die sichtbaren direkten Unterordner mit
+  `.git`, einschließlich unlesbarer Einträge (`unreadable`). Die Übersicht liest die ersten
+  zwölf. Für bis zu hundert weitere nennt `scope.choices` nur die Ordnernamen. Ein Klick
+  fragt mit `repository` genau einen davon ab. Der Rechner prüft bei jeder Anfrage erneut
+  die Freigabe und den Namen im aktuellen Verzeichnis. Ein fehlender Ordner ergibt eine
+  leere Liste. Tiefer liegende Repositories lassen sich als eigenes Projekt öffnen.
+  `into` ist der Branch, in den dieser
   gehört: das Ziel des offenen Pull Requests, sonst der Hauptbranch. `unpushed` ist `null`, wenn der
   Branch noch nie gepusht wurde. Höchstens 300 Dateien stehen in `files`, `total` zählt alle.
   `seen` verknüpft Branch, Commit, Vergleichsbasis und Dateimetadaten. Bei einer Änderung
