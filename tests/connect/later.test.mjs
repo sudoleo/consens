@@ -1441,3 +1441,20 @@ test("a continuation already opening for A stops after B and a return to A", asy
   assert.equal((await turnsOf(server, chat))[1].agent_failure.code, "account_changed");
   assert.equal(drivers.claude.log.length, 0);
 });
+
+test("a Stop just after the answer ends withdraws only its automatic continuation, also after restart", async (t) => {
+  const { server, app, home, chat, turns, drivers } = await ahead(t, 60_000, { begun: true });
+  const [turn] = await turns();
+  const stop = (request) => server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {});
+  await stop("other");
+  assert.ok(app.later.of(chat)?.auto);
+  await stop(turn.client_request_id);
+  await app.stop();
+  const next = await computer(t, { server, home });
+  assert.equal(next.app.later.of(chat), null);
+  assert.equal(drivers.claude.log.length + next.drivers.claude.log.length, 0);
+  assert.equal((await turns())[0].error_code, "limit_reached");
+  await server.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." });
+  await stop(turn.client_request_id);
+  assert.equal(next.app.later.of(chat)?.turn, turn.id, "a later click is independent");
+});

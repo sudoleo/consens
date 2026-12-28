@@ -205,7 +205,7 @@ export class Checks {
     if (status === "completed" && !run.several) this.reviews.mender.answered(run);
     if (status === "completed" && review?.status === "running") {
       const kept = log?.worked ? log : null;
-      this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: kept, watch, ground: groundOf(run, Boolean(kept)), whose: this.whose(run), wish: this.wish(run) });
+      this.reviews.launch({ ...turn }, { ...check, request: review.request_id, following: run.request, log: kept, watch, ground: groundOf(run, Boolean(kept)), whose: this.whose(run), wish: this.wish(run) });
     } else watch?.close();
     run.log = null;
     run.watch = null;

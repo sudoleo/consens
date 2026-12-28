@@ -15249,6 +15249,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
   `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
 - `runs.mjs` sichert beim manuellen Stopp den Stand vor dem Abbruchsignal.
+  Ein endgültiger Stopp gilt auch während einer technischen Unterbrechung.
+  `recover` prüft bei offenen Helfern die Kennungen von Helfer und Versuch in der
+  laufenden oder letzten Hauptantwort. `Runs.ask` wartet bei einer Prüfpause vor
+  dem ersten Helferversand und prüft das Konto danach erneut. Vor dem Versand
+  bleiben Nachträge für den Helfer als `early` gespeichert. Erst `passOnEarly`
+  reicht sie bei begonnener Arbeit weiter, auch bei „Jetzt senden“.
+  `Checks.ended` gibt nur automatischen Prüfungen die Anfragekennung der Antwort
+  als `following` mit. Der Desktop reicht einen späten Stopp wie die API an
+  `Later.halted` weiter. Tests in `tests/connect/{resume,delegate,checks,desktop,later}.test.mjs`.
   Nachgereichte Textstücke des Anbieters verlängern die Antwort danach nicht.
   Lesebestätigungen für bereits zugestellte Nachrichten werden weiter verarbeitet.
   Nachlaufende Befehlsabschlüsse und Dateiverweise sichert `Runs.compared`

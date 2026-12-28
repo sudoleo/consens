@@ -339,7 +339,7 @@ export class Helpers {
     const kept = this.runs.saveNow(run);
     for (const one of ours) this.begin(one, kept);
     this.show(call, true);
-    gone.addEventListener("abort", () => { if (!call.left) this.stop(run, "cancelled", call); });
+    gone.addEventListener("abort", () => { if (!call.left && !run.stopping && !run.over) this.stop(run, "interrupted", call); });
     this.heed(run);
     return this.report(run, ours, await waiting, gone);
   }

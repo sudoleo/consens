@@ -732,3 +732,15 @@ test("a measurement from before a pause cannot overwrite a new account's limits 
   await program.app.spent.settled();
   assert.ok(Object.values(spent.files("claude")).every(file => !fs.existsSync(file)));
 });
+
+test("the desktop Stop reaches a request that just began waiting for a refill", async (t) => {
+  const { program, server, is } = await app(t, { paired: true });
+  await is("ready");
+  const chat = await newChat(server);
+  const body = question(chat, "refill 600");
+  program.app.later.order(true, "en");
+  await server.ask("POST", "/agent", body);
+  assert.ok(program.app.later.of(chat)?.auto);
+  program.receive(`stop_run ${chat} ${body.client_request_id}`);
+  assert.equal(program.app.later.of(chat), null);
+});

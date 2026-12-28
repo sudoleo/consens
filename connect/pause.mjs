@@ -30,7 +30,7 @@ export const goesOn = (words) => [GOES_ON, words].filter(Boolean).join("\n\n");
 export function pausable(run, stop, still = () => {}) {
   run.rest = (until) => {
     if (run.over || run.stopping || run.paused) return;
-    const paused = { cut: Boolean(run.session) && !run.holds.open, until: Promise.race([until.then((said) => said && {}), run.halted.then(() => null)]), drop() {} };
+    const paused = { cut: Boolean(run.session && run.sentAt) && !run.holds.open, until: Promise.race([until.then((said) => said && {}), run.halted.then(() => null)]), drop() {} };
     run.paused = paused;
     paused.until.then(() => { run.paused = null; });
     if (!paused.cut) return;

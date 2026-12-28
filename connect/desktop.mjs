@@ -279,7 +279,7 @@ export class Desktop {
     if (command === "stop_run" && CHAT.test(value || "")) {
       // A chat can have an answer and the review of an earlier one at once. An older app names only the chat.
       const wanted = request || this.app?.runs.of(value)[0]?.request;
-      if (wanted) this.app?.runs.stop(value, wanted);
+      if (wanted && this.app && !this.app.runs.stop(value, wanted)) this.app.later.halted(value, wanted);
     } else if (command === "power") setPower(value === "mains");
     else if (COMMANDS.includes(command)) return this[command]();
     return undefined;
