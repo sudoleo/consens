@@ -79,6 +79,7 @@
     const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, marks = null, source = "", foot = null, fold = "" } = spec || {};
     if (!files.length && !foot) { host.replaceChildren(); host._changes = null; return; }
     const key = JSON.stringify([files, all, title, note, action?.label, Boolean(foot), fold]);
+    if (host._changes?.source !== source) host._changes = null;
     const own = host._changes ||= { key: "", open: new Set(), found: new Map(), last: new Map() };
     Object.assign(own, { look, marks, action, source, count: all });
     if (own.key === key) return;

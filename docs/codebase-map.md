@@ -14964,8 +14964,18 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
   ([Vertrag](connect.md#geänderte-zeilen-kommentieren)) und Stellen eines laufenden Projekts
   (`pointed`, [Vertrag](connect.md#draufzeigen)). `file-diff.js` gibt ihm
-  mit `on(box, lines, {source, path, rows})` seine Zeilen;
-  `source` ist `<Chat>:<Antwort>`, ohne sie (Kopien, Helfer) nehmen die Zeilen nichts an. Die
+  mit `on(box, lines, {source, path, rows, cut})` seine Zeilen.
+  Die Quelle bezeichnet den Chat und die Antwort oder den Git-Vergleich des Chats im Ordner.
+  Ohne Quelle (Kopien, Helfer) nehmen die Zeilen nichts an. `project-changes.js` verwirft beim Quellenwechsel die zwischengespeicherten Zeilen.
+  `line-selection.js` (`App.lineSelection`) lädt mit `project-files` vor `file-diff.js` und betreut
+  Maus, Touch und Tastatur im Vergleich. Das Eingabefeld kann Kommentare schon vorher speichern
+  und senden. Beim Zeichnen und Wiederherstellen sucht `line-selection.js` in derselben Quelle
+  und demselben Pfad den vollständigen Auszug samt Zeilenarten. War er schon beim Auswählen
+  nicht eindeutig, verhindert `ambiguousOrigin` auch im gespeicherten Entwurf eine spätere
+  Zuordnung zu einem übrig gebliebenen Duplikat. Nur ein beidseitig eindeutiger Treffer
+  aktualisiert die Zeilennummern. Jede Ansicht hat eigene Positionen (`ranges`), bei Widerspruch,
+  Lücken, Kürzung oder fehlender Eindeutigkeit bleibt der Kommentar als `stale` ohne Markierung.
+  Auch der Nachrichtenblock erhält dann den Zusatz `(outdated)`. Die
   wartenden (`#composerLines`, über `#questionInput` eingesetzt) gehören zum Entwurf:
   `composer-quote.js` trägt sie in `snapshot`/`set` als `{quote, lines}`, hängt sie in `compose`
   vor das Zitat und trennt sie in `split` wieder ab (`lines`), damit Entwürfe je Chat,
@@ -14973,7 +14983,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Nachricht ohne die Stellen einer Antwort, `unpack` mehrere wartende als ein Entwurf,
   `draft` eine Nachricht als der Entwurf, der sie war, `join` mehrere als eine Nachricht mit einem Block.
   `normalizeQuestionText` lässt den Block, wie er ist (Einrückung). Aussehen in `line-notes.css`.
-  Tests: `tests/js/line-notes.test.mjs`, `tests/e2e/test_connect_comments_frontend.py`.
+  Tests: `tests/js/line-notes.test.mjs`, `tests/js/composer-drafts.test.mjs`,
+  `tests/e2e/test_connect_comments_frontend.py`.
 - `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
   `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
   Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.

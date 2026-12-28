@@ -3,7 +3,7 @@
 // They wait over the message field and go out with the next message, never by
 // themselves.
 //
-//   on(box, lines, {source, path, rows})  makes the lines of a difference take
+//   on(box, lines, {source, path, rows, cut})  makes the lines of a difference take
 //        comments. `source`: the chat and the answer the difference is of,
 //        rows: [{node, button, at, kind, text, was, is}], `at` its place in the
 //        computer's list, was/is its number before and after the change
@@ -26,7 +26,7 @@
   const MARKER = "Comments on changed lines:"; // i18n-ignore
   const MARKERS = [MARKER, "Parts of the running project, as its page shows them:", "Comments on changed lines and parts of the running project:"]; // i18n-ignore
   const SPOT = /^\[(\d+)\] (.+), on the page (\S+) of “([^“”]*)”$/;
-  const HEAD = /^\[(\d+)\] (.+), lines? (\d+)(?:-(\d+))?( before the change)?$/;
+  const HEAD = /^\[(\d+)\] (.+), lines? (\d+)(?:-(\d+))?( before the change)?( \(outdated\))?$/;
   const EXCERPT = /^\|(?: ([-+ …]?)(.*))?$/;
   const MOST_LINES = 20;
   const LINE_CHARS = 200;
@@ -49,9 +49,9 @@
   function compose(notes) {
     if (!notes?.length) return "";
     const marker = MARKERS[!notes.some(({ spot }) => spot) ? 0 : notes.every(({ spot }) => spot) ? 1 : 2];
-    return [marker, ...notes.map(({ path, first, last, before, lines, text, spot }, index) => [
+    return [marker, ...notes.map(({ path, first, last, before, lines, text, spot, stale }, index) => [
       spot ? `[${index + 1}] ${oneLine(path)}, on the page ${spot.page} of “${spot.project}”` // i18n-ignore
-        : `[${index + 1}] ${oneLine(path)}, ${first === last ? `line ${first}` : `lines ${first}-${last}`}${before ? " before the change" : ""}`, // i18n-ignore
+        : `[${index + 1}] ${oneLine(path)}, ${first === last ? `line ${first}` : `lines ${first}-${last}`}${before ? " before the change" : ""}${stale ? " (outdated)" : ""}`, // i18n-ignore
       ...lines.map(([sign, words]) => `| ${sign}${words}`),
       ...(text.trim() ? [`↳ ${text.trim().replace(/\r?\n/g, "\n› ")}`] : [])].join("\n"))].join("\n\n");
   }
@@ -71,9 +71,9 @@
       if (!said && !spot) break;
       const words = said ? [lines[ahead].slice(2)] : [];
       if (said) for (ahead += 1; lines[ahead]?.startsWith("›"); ahead += 1) words.push(lines[ahead].slice(2));
-      const [, , path, first, last, before] = head;
+      const [, , path, first, last, before, stale] = head;
       if (spot) notes.push({ path, spot: { page: first, project: last }, lines: found, text: words.join("\n") });
-      else notes.push({ path, first: Number(first), last: Number(last || first), before: Boolean(before), lines: found, text: words.join("\n") });
+      else notes.push({ path, first: Number(first), last: Number(last || first), before: Boolean(before), ...(stale && { stale: true }), lines: found, text: words.join("\n") });
       end = at + lines.slice(0, ahead).join("\n").length;
       if (lines[ahead] !== "") break;
       line = ahead + 1;
@@ -118,7 +118,11 @@
   const nameOf = path => path.slice(path.lastIndexOf("/") + 1);
   const linesOf = ({ first, last, before }) => first === last ? t(before ? "Removed line {line}" : "Line {line}", { line: first })
     : t(before ? "Removed lines {first}–{last}" : "Lines {first}–{last}", { first, last });
-  const place = note => note.spot ? `${note.path} · ${note.spot.page === "/" ? note.spot.project || "/" : note.spot.page}` : `${nameOf(note.path)} · ${linesOf(note)}`;
+  function place(note) {
+    if (note.spot) return `${note.path} · ${note.spot.page === "/" ? note.spot.project || "/" : note.spot.page}`;
+    const label = `${nameOf(note.path)} · ${linesOf(note)}`;
+    return note.stale ? t("Outdated · {place}", { place: label }) : label;
+  }
   function counted(notes) {
     const count = notes.length;
     if (notes.some(({ spot }) => spot)) return count === 1 ? t("1 part of the running project") : t("{count} comments on the project", { count });
@@ -217,6 +221,8 @@
   }
   const clear = () => { if (notes.length) set([]); };
   function changed() {
+    const active = [...views].filter(view => view.box.isConnected);
+    for (const note of notes) if (note.source && active.length) App.lineSelection.align(note, active.filter(view => same(note, view)), LINE_CHARS);
     App.chatList?.draftsChanged?.();
     draw();
     for (const view of views) paint(view);
@@ -286,21 +292,21 @@
   // The comment being written: {source, path, view, from, to, anchor, note?, edit}.
   // It outlives its place, so a file closed and opened again still has it.
   let open = null;
-  // Lines marked by a drag or with Shift, without a comment yet: {view, from, to}
-  let pick = null;
+  const writing = () => Boolean(open?.edit.words().trim());
 
+  // An excerpt only identifies a location within the same source and file.
   const same = (one, other) => one.source === other.source && one.path === other.path;
-  const indexOf = (view, at) => view.rows.findIndex(row => row.at === at);
 
-  // What the message says of these rows.
-  function about(view, from, to) {
+  function target(view, from, to) {
     const rows = view.rows.slice(from, to + 1);
-    const now = rows.filter(row => row.kind !== "-");
-    const numbers = now.length ? now.map(row => row.is) : rows.map(row => row.was);
-    return { path: view.path, first: numbers[0], last: numbers.at(-1), before: !now.length };
+    const note = { ...App.lineSelection.about(view, from, to), source: view.source, at: [rows[0].at, rows.at(-1).at], lines: excerpt(rows) };
+    // A click identifies this occurrence, but a surviving duplicate cannot identify it after a redraw.
+    if (!App.lineSelection.locate(view, note, LINE_CHARS)) note.ambiguousOrigin = true;
+    return note;
   }
+
   const labelOf = (view, from, to) => {
-    const { first, last, before } = about(view, from, to);
+    const { first, last, before } = App.lineSelection.about(view, from, to);
     return first === last ? t(before ? "Comment on removed line {line}" : "Comment on line {line}", { line: first })
       : t(before ? "Comment on removed lines {first}–{last}" : "Comment on lines {first}–{last}", { first, last });
   };
@@ -310,28 +316,41 @@
     if (view.seen && !view.box.isConnected) { views.delete(view); return; }
     for (const node of view.lines.querySelectorAll(":scope > .line-note")) node.remove();
     const here = open?.view === view ? open : null;
-    const range = pick?.view === view ? pick : here;
-    const own = notes.filter(note => note.source && same(note, view));
+    const range = App.lineSelection.of(view) || here;
+    const own = notes.filter(note => !note.stale && view.ranges.get(note));
     view.rows.forEach((row, index) => {
       row.node.classList.toggle("is-picked", Boolean(range) && index >= range.from && index <= range.to);
-      row.node.classList.toggle("is-noted", own.some(({ at }) => row.at >= at[0] && row.at <= at[1]));
+      row.node.classList.toggle("is-noted", own.some(note => {
+        const { from, to } = view.ranges.get(note);
+        return index >= from && index <= to;
+      }));
     });
     for (const note of [...own].reverse()) {
       if (here?.note === note) continue;
-      const last = view.rows[indexOf(view, note.at[1])];
-      if (!last) continue;
+      const { from, to } = view.ranges.get(note);
+      const last = view.rows[to];
       const node = el("div", "line-note");
       const words = given(el("button", "line-note-text", note.text));
       words.type = "button";
       words.title = t("Change the comment");
-      words.addEventListener("click", () => begin(view, indexOf(view, note.at[0]), indexOf(view, note.at[1]), { note, focus: true }));
+      words.addEventListener("click", () => begin(view, from, to, { note, focus: true }));
       node.append(words, cross(t("Remove the comment on {place}", { place: place(note) }), () => {
         change(note, "");
         focusRow(view, view.rows.indexOf(last));
       }));
       last.node.after(node);
     }
-    if (here) {
+    if (here?.target.stale) {
+      if (here.edit.node.parentNode !== view.lines) view.lines.append(here.edit.node);
+      if (!here.warning) {
+        here.warning = given(el("strong", "line-note-warning", place(here.target)));
+        here.edit.node.prepend(here.warning);
+      }
+      here.edit.name(place(here.target));
+      here.edit.grow();
+    } else if (here) {
+      here.warning?.remove();
+      here.warning = null;
       const last = view.rows[here.to].node;
       // A field that is moved loses its focus.
       if (last.nextElementSibling !== here.edit.node) last.after(here.edit.node);
@@ -367,7 +386,7 @@
   // Words already written go along to the lines chosen now.
   function begin(view, from, to, { focus = false, anchor = from, note = null, text = "" } = {}) {
     if (from < 0 || to < 0) return;
-    pick = null;
+    App.lineSelection.clear();
     // Going on to a comment that is there already, the one begun is kept as well.
     if (note && open && !open.note && open.view && open.edit.words().trim()) finish(open.edit.words().trim());
     const before = open;
@@ -384,7 +403,7 @@
       open = { source: view.source, path: view.path, note, edit };
     }
     const old = open.view;
-    Object.assign(open, { source: view.source, path: view.path, view, from, to, anchor });
+    Object.assign(open, { source: view.source, path: view.path, view, from, to, anchor, target: target(view, from, to) });
     if (old && old !== view) paint(old);
     paint(view);
     rove(view, to);
@@ -395,26 +414,22 @@
   function finish(words) {
     const { view, from, to, note } = open;
     const held = open.edit.node.contains(document.activeElement);
-    const rows = view.rows.slice(from, to + 1);
-    const made = { ...about(view, from, to), lines: excerpt(rows), text: words, source: view.source, at: [rows[0].at, rows.at(-1).at] };
+    const made = { ...open.target, text: words };
+    // A deliberate click is unambiguous in this view even for repeated lines.
+    if (!made.stale) view.ranges.set(made, { from, to });
     open = null;
     view.lines.querySelector(":scope > .line-note-editor")?.remove();
     const at = note ? notes.indexOf(note) : -1;
     if (!words) { if (at >= 0) notes.splice(at, 1); }
-    else if (at >= 0) Object.assign(note, made);
+    else if (at >= 0) notes[at] = made;
     else notes.push(made);
     changed();
     if (held && desk?.matches) focusRow(view, to);
   }
 
-  function on(host, lines, { source, path, rows }) {
-    if (!source || !rows.length) return;
-    const view = { box: host, lines, source, path, rows, at: 0, seen: false };
-    const rowAt = node => {
-      const found = node?.nodeType === 1 ? node : node?.parentElement;
-      const row = found?.closest?.(".takes-note");
-      return row && lines.contains(row) ? rows.findIndex(({ node: own }) => own === row) : -1;
-    };
+  function on(host, lines, { source, path, rows, cut }) {
+    if (!source) return;
+    const view = { box: host, lines, source, path, rows, cut, ranges: new WeakMap(), at: 0, seen: false };
     host.classList.add("takes-notes");
     rows.forEach((row, index) => {
       row.node.classList.add("takes-note");
@@ -423,78 +438,43 @@
       row.button.setAttribute("aria-label", labelOf(view, index, index));
     });
     rove(view, Math.max(0, rows.findIndex(row => row.kind !== " ")));
+    for (const other of views) if (other.seen && !other.box.isConnected) views.delete(other);
     views.add(view);
 
-    lines.addEventListener("click", event => {
-      const index = rowAt(event.target);
-      if (index < 0 || event.detail > 1) return;
-      const selection = window.getSelection?.();
-      // Words marked in one line are there to be copied.
-      if (selection && !selection.isCollapsed && event.detail && lines.contains(selection.anchorNode)) return;
-      const here = open?.view === view ? open : null;
-      const touch = event.pointerType === "touch";
-      if (here && index === here.from && index === here.to && !here.edit.words().trim() && event.detail) { end(); return; }
-      if (pick?.view === view && index >= pick.from && index <= pick.to) begin(view, pick.from, pick.to, { focus: true });
-      else if (here && (touch || event.shiftKey)) {
-        begin(view, Math.min(here.anchor, index), Math.max(here.anchor, index), { focus: !touch, anchor: here.anchor, note: here.note });
-      } else begin(view, index, index, { focus: !touch });
-    });
+    App.lineSelection.bind(view, { begin, end, paint, focusRow, writing, current: () => open?.view === view ? open : null });
 
-    // Along the numbers a drag marks whole lines; over the words it is the
-    // browser's own marking, which then stays for copying.
-    lines.addEventListener("pointerdown", event => {
-      if (event.button || event.pointerType === "touch") return;
-      const from = rowAt(event.target);
-      if (from < 0) return;
-      const byNumber = Boolean(event.target.closest("button"));
-      const move = moved => {
-        const to = rowAt(moved.target);
-        if (!byNumber || to < 0 || (to === from && !pick)) return;
-        pick = { view, from: Math.min(from, to), to: Math.max(from, to) };
-        paint(view);
-      };
-      const stop = up => {
-        document.removeEventListener("pointermove", move);
-        document.removeEventListener("pointerup", stop);
-        document.removeEventListener("pointercancel", stop);
-        if (byNumber) {
-          const marked = pick;
-          pick = null;
-          if (up.type === "pointerup" && marked && marked.from !== marked.to) begin(view, marked.from, marked.to, { focus: true });
-          else paint(view);
-          return;
-        }
-        if (up.type !== "pointerup" || open?.edit.words().trim()) return;
-        const selection = window.getSelection?.();
-        if (!selection || selection.isCollapsed) return;
-        const ends = [rowAt(selection.anchorNode), rowAt(selection.focusNode)].sort((a, b) => a - b);
-        if (ends[0] >= 0 && ends[0] !== ends[1]) begin(view, ends[0], ends[1]);
-      };
-      document.addEventListener("pointermove", move);
-      document.addEventListener("pointerup", stop);
-      document.addEventListener("pointercancel", stop);
-    });
+    // project-changes builds the replacement before it removes the old view.
+    if ([...views].some(other => other !== view && same(other, view) && other.box.isConnected)) {
+      queueMicrotask(() => { if (host.isConnected) attach(view); });
+    } else attach(view);
+  }
 
-    lines.addEventListener("keydown", event => {
-      const index = event.target.closest?.("button") ? rowAt(event.target) : -1;
-      if (index < 0 || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === "Escape" && pick) pick = null;
-      else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const next = Math.max(0, Math.min(rows.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
-        const anchor = pick?.view === view ? pick.anchor : index;
-        pick = event.shiftKey ? { view, anchor, from: Math.min(anchor, next), to: Math.max(anchor, next) } : null;
-        focusRow(view, next);
-      } else return;
-      event.preventDefault();
-      event.stopPropagation();
-      paint(view);
-    });
-
+  function attach(view) {
     if (open && same(open, view) && !open.view?.box.isConnected) {
+      const range = App.lineSelection.locate(view, open.target, LINE_CHARS);
+      const anchor = open.anchor === open.to ? range?.to : range?.from;
       open.view = view;
-      open.to = Math.min(open.to, rows.length - 1);
+      if (range) Object.assign(open, range, { anchor, target: target(view, range.from, range.to) });
+      else {
+        open.from = open.to = -1;
+        open.target.stale = true;
+      }
     }
-    paint(view);
+    const matching = [...views].filter(other => same(view, other) && (other === view || other.box.isConnected));
+    notes.forEach((note, index) => {
+      if (!same(note, view)) return;
+      App.lineSelection.align(note, matching, LINE_CHARS);
+      // Do not replace a composer editor while someone is typing in it.
+      const row = box?.children[index];
+      if (!row) return;
+      row.querySelector(".composer-line-place").textContent = place(note);
+      const remove = row.querySelector(".line-note-remove");
+      if (remove) {
+        remove.title = t("Remove the comment on {place}", { place: place(note) });
+        remove.setAttribute("aria-label", remove.title);
+      }
+    });
+    for (const other of matching) paint(other);
   }
 
   // Lines marked with the mouse keep the marking for copying; the first
@@ -514,9 +494,9 @@
   let account;
   window.addEventListener("consensio:auth-state", event => {
     const uid = event.detail?.uid || "";
-    if (account && account !== uid) { pick = null; end({ focus: false }); }
+    if (account && account !== uid) { App.lineSelection?.clear(); end({ focus: false }); }
     account = uid;
   });
 
-  App.lineNotes = Object.freeze({ on, pointed, set, list, has, clear, compose, read, span, place, fill, brief, writing: () => Boolean(open?.edit.words().trim()) });
+  App.lineNotes = Object.freeze({ on, pointed, set, list, has, clear, compose, read, span, place, fill, brief, writing });
 })();

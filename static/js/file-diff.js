@@ -135,8 +135,9 @@
     }
     box.append(table);
     window.ConsensusCode?.file(sides.filter(side => side.some(line => typeof line !== "string")), path);
-    if (takesNotes) App.lineNotes.on(box, table, { source, path, rows });
-    if (data.cut || lines.length > MOST_LINES) box.append(el("p", "file-diff-cut", t("The rest is not shown here.")));
+    const cut = Boolean(data.cut || lines.length > MOST_LINES);
+    if (takesNotes) App.lineNotes.on(box, table, { source, path, rows, cut });
+    if (cut) box.append(el("p", "file-diff-cut", t("The rest is not shown here.")));
     return box;
   }
 
