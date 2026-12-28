@@ -1,0 +1,16 @@
+# Helpers
+Several AI sessions that work on parts of a task at the same time.
+
+## Helpers of the consens agent {#helpers}
+words: subagents, sub-agent, parallel, agents, Helfer, Unteragent, Teilaufgaben, gleichzeitig, delegate, delegieren, team, orchestrate, multi-agent, mehrere gleichzeitig losschicken, Aufgabe aufteilen, split the work, mehrere Leute, work in parallel, Team aus KIs, several agents, gleichzeitig recherchieren, Arbeit verteilen, sub tasks
+needs: helpers
+The agent can give parts of a task to helpers when the person asks for it, for example “let three helpers look at one country each”. A helper searches the web and reads sources and files, then reports; the agent puts the reports together. Helpers cannot use the workspace, the browser, Google or the memory, and cannot start helpers of their own. Up to four work side by side.
+
+They use the same daily allowance as the answer.
+
+## Helpers in a chat on the own plan {#plan-helpers}
+words: helpers Claude, helpers ChatGPT, subagents Claude Code, Codex helper, Helfer eigenes Abo, stop helper, Helfer stoppen, write to helper, helper window, helper waiting, mehrere KIs gleichzeitig, Unteraufgaben, was machen die einzelnen, subtasks started, wo sehe ich die Helfer, helper stuck, background agents, spawned agents, Unteragenten
+needs: own_plans
+In a chat on the own Claude or ChatGPT plan, asking for helpers starts up to {{ helpers }} per answer, or as many as the person names, at most {{ helpers_most }}. A line above the message field shows how many are working, done or waiting; it opens each one with what it was asked and what it does. There one can write to a helper, answer its question or stop it.
+
+Each uses the limit of the plan its model belongs to, so several at once use it up faster. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.

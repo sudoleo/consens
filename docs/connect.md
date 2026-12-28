@@ -396,7 +396,7 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_handbook?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
   `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite)
   Immer die erste Nachricht: Kommt etwas davor, beendet das Programm die Leitung (`protocol`)
@@ -1395,6 +1395,21 @@ schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
 durch denselben Markdown-Weg, Adressen nur http/https, Dateien öffnen über
 dieselbe abgesicherte Vorschau.
+
+### Handbuch
+
+`connect/handbook.mjs` gibt der KI eines Chats das Werkzeug `read_handbook {question?}`:
+was consens kann, wo etwas ist und was hilft, wenn etwas nicht geht. Es ist dasselbe
+Handbuch wie im Agenten ([handbook.md](handbook.md)) und liegt auf dem Server.
+
+**Fähigkeit.** `welcome.consens_handbook: true`. Fehlt sie (älterer Server), gibt es weder das
+Werkzeug noch den einen Satz in den Anweisungen. Ein älteres Programm überliest sie. Helfer
+bekommen den Satz nicht. Ein Codex-Thread, der vor dem Werkzeug begann, läuft ohne es weiter:
+Es steht bewusst nicht in `TOOLS_OF_CODEX`, sonst begänne jeder alte Thread neu.
+
+**`POST /connect/handbook {question}`** mit `Authorization: Bearer <Token des Rechners>`, höchstens
+500 Zeichen, 60 Aufrufe je Minute und Konto. Antwort: Abschnitte, oder dass
+nichts passt, samt allen Titeln. Die Frage wird weder gespeichert noch protokolliert.
 
 ## Viele Aufgaben gleichzeitig
 
