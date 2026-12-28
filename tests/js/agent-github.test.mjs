@@ -87,6 +87,117 @@ describe("the pull request card", () => {
     expect(card.dataset.state).toBe("succeeded");
   });
 
+  it("only checks a lost branch on reopen and needs a click for the missing pull request", async () => {
+    const { window, document, github } = setup();
+    document.getElementById("agentGithubSettings").remove();
+    const answer = document.getElementById("answer");
+    const render = () => github.render(answer, { key: "c:t", proposal: proposal({ status: "branch_pending" }),
+      chatId: "c", turnId: "t" });
+    const branch = "https://github.com/maxl/app/tree/consens/fix-1a2b";
+    const path = "/agent/chats/c/turns/t/pull-request";
+    window.fetch = vi.fn()
+      .mockResolvedValueOnce(reply({ pull_request: { status: "branch_ready", result: { url: branch } } }))
+      .mockResolvedValueOnce(reply({ pull_request: { status: "pull_pending" } }))
+      .mockResolvedValueOnce(reply({ pull_request: { status: "succeeded",
+        result: { number: 12, url: "https://github.com/maxl/app/pull/12" } } }));
+    render();
+    const card = answer.nextElementSibling;
+    await vi.waitFor(() => expect(card.dataset.state).toBe("branch_ready"));
+    render();
+    expect(window.fetch.mock.calls.map(([url]) => url)).toEqual([path + "/check"]);
+    expect(card.querySelector(".agent-pr-open").href).toBe(branch);
+    expect(card.querySelector(".agent-pr-link").hidden).toBe(true);
+    card.querySelector(".agent-pr-create").click();
+    await vi.waitFor(() => expect(card.dataset.state).toBe("succeeded"));
+    render();
+    expect(window.fetch.mock.calls.map(([url]) => url)).toEqual([path + "/check", path + "/continue", path + "/check"]);
+    expect(card.querySelector(".agent-pr-open").href).toBe("https://github.com/maxl/app/pull/12");
+    expect(card.querySelector(".agent-pr-create").hidden).toBe(true);
+  });
+
+  it("rechecks a branch after leaving the card and never offers to publish an expired preview", async () => {
+    const { window, document, github } = setup();
+    document.getElementById("agentGithubSettings").remove();
+    const answer = document.getElementById("answer");
+    const render = () => github.render(answer, { key: "c:t", chatId: "c", turnId: "t",
+      proposal: proposal({ status: "branch_pending", approval_until: "2000-01-01T00:00:00+00:00" }) });
+    window.fetch = vi.fn()
+      .mockResolvedValueOnce(reply({ pull_request: { status: "branch_ready" } }))
+      .mockResolvedValueOnce(reply({ pull_request: { status: "succeeded",
+        result: { number: 12, url: "https://github.com/maxl/app/pull/12" } } }));
+    render();
+    await vi.waitFor(() => expect(answer.nextElementSibling.dataset.state).toBe("branch_ready"));
+    expect(answer.nextElementSibling.querySelector(".agent-pr-create").hidden).toBe(true);
+    github.render(answer, { proposal: null });
+    render();
+    await vi.waitFor(() => expect(answer.nextElementSibling.dataset.state).toBe("succeeded"));
+    expect(window.fetch.mock.calls.map(([url]) => url.split("/").pop())).toEqual(["check", "check"]);
+  });
+
+  it("only offers another check after losing the server reply and finding a branch without a PR", async () => {
+    const { window, document, github } = setup();
+    document.getElementById("agentGithubSettings").remove();
+    const answer = document.getElementById("answer");
+    window.fetch = vi.fn().mockRejectedValueOnce(new Error("lost reply"))
+      .mockResolvedValueOnce(reply({ pull_request: { status: "pull_pending",
+        result: { url: "https://github.com/maxl/app/tree/consens/fix-1a2b" } } }))
+      .mockResolvedValueOnce(reply({ pull_request: { status: "pull_pending" } }));
+    github.render(answer, { key: "c:t", proposal: proposal(), chatId: "c", turnId: "t" });
+    const card = answer.nextElementSibling;
+    card.querySelector(".agent-pr-create").click();
+    await vi.waitFor(() => expect(card.dataset.state).toBe("pull_pending"));
+    expect(card.querySelector(".agent-pr-create").hidden).toBe(true);
+    expect(card.querySelector(".agent-pr-open").hidden).toBe(false);
+    card.querySelector(".agent-pr-check").click();
+    await vi.waitFor(() => expect(card.querySelector(".agent-pr-open").hidden).toBe(true));
+    expect(window.fetch.mock.calls.map(([url]) => url.split("/").pop())).toEqual(["pull-request", "check", "check"]);
+  });
+
+  it("keeps a recovered PR when an older branch check arrives after the saved turn", async () => {
+    const { window, document, github } = setup();
+    document.getElementById("agentGithubSettings").remove();
+    const answer = document.getElementById("answer");
+    const render = fields => github.render(answer, { key: "c:t", chatId: "c", turnId: "t", proposal: proposal(fields) });
+    const slow = Promise.withResolvers();
+    window.fetch = vi.fn(() => slow.promise);
+    render({ status: "branch_pending" });
+    await vi.waitFor(() => expect(window.fetch).toHaveBeenCalledOnce());
+    const url = "https://github.com/maxl/app/pull/12";
+    render({ status: "succeeded", result: { number: 12, url } });
+    slow.resolve(reply({ pull_request: proposal({ status: "branch_ready" }) }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(answer.nextElementSibling.dataset.state).toBe("succeeded");
+    expect(answer.nextElementSibling.querySelector(".agent-pr-open").href).toBe(url);
+    expect(answer.nextElementSibling.querySelector(".agent-pr-create").hidden).toBe(true);
+    expect(window.fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(["account", "turn", "preview"])("drops an old confirmation during token lookup after a change of %s", async change => {
+    const { window, document, github } = setup();
+    document.getElementById("agentGithubSettings").remove();
+    const answer = document.getElementById("answer");
+    const token = Promise.withResolvers();
+    window.auth.currentUser.getIdToken = () => token.promise;
+    window.fetch = vi.fn(async () => reply({ pull_request: proposal({ status: "pull_pending" }) }));
+    const first = { key: "c:t", chatId: "c", turnId: "t", proposal: proposal() };
+    github.render(answer, first);
+    const old = answer.nextElementSibling.querySelector(".agent-pr-create");
+    old.click();
+    if (change === "account") {
+      window.auth.currentUser = { uid: "u2", getIdToken: async () => "token2" };
+      window.dispatchEvent(new window.CustomEvent("consensio:auth-state"));
+    }
+    github.render(answer, { ...first, turnId: change === "turn" ? "other" : "t",
+      proposal: proposal(change === "preview" ? { hash: "b".repeat(64) } : {}) });
+    token.resolve("token");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    old.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(answer.nextElementSibling.dataset.state).toBe("pending");
+    expect(answer.nextElementSibling.querySelector(".agent-pr-create").disabled).toBe(false);
+  });
+
   it("says an expired preview cannot be sent and never links elsewhere than GitHub", () => {
     const { document, github } = setup();
     const answer = document.getElementById("answer");

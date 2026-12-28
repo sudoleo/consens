@@ -125,3 +125,19 @@ def discard_pull_request(request: Request, chat_id: str, turn_id: str, payload: 
     uid = _chat_uid(request)
     return invoke(uid, lambda: {"pull_request": PullRequests(db_firestore).discard(
         uid, chat_id, turn_id, payload.expected_hash)}, "discard pull request")
+
+
+@router.post("/agent/chats/{chat_id}/turns/{turn_id}/pull-request/check")
+@limiter.limit("20/minute")
+def check_pull_request(request: Request, chat_id: str, turn_id: str, payload: Decide):
+    uid = owner(request)
+    return invoke(uid, lambda: {"pull_request": PullRequests(db_firestore).recover(
+        uid, chat_id, turn_id, payload.expected_hash)}, "check pull request")
+
+
+@router.post("/agent/chats/{chat_id}/turns/{turn_id}/pull-request/continue")
+@limiter.limit("10/minute")
+def continue_pull_request(request: Request, chat_id: str, turn_id: str, payload: Decide):
+    uid = owner(request)
+    return invoke(uid, lambda: {"pull_request": PullRequests(db_firestore).recover(
+        uid, chat_id, turn_id, payload.expected_hash, create=True)}, "continue pull request")
