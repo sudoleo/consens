@@ -5269,7 +5269,7 @@ Was mit Gemini nicht geht:
 | Befehle ohne Rückfrage im Ordner des Chats | Die Sandbox von `agy` hat niemand gemessen, sie bleibt aus |
 | Ordner mit eigenen Hooks, MCP-Servern, Plugins oder Agenten unter `.agents`, `.agent` oder `.gemini/config.json` | `agy` startet sie von selbst, und ein Hook kann an Stelle des Nutzers Ja sagen (`startsPrograms`, vor jeder Frage geprüft) |
 | Regeldateien des Ordners weglassen | `AGENTS.md`, `GEMINI.md` und `.agents/rules` liest `agy` immer |
-| Helfer, Wecker und Workflows von `agy` selbst abschalten oder anzeigen | Dafür gibt es keine Regel. Was sie an Befehlen und Dateien wollen, fragt wie alles andere |
+| Helfer, Wecker und Workflows von `agy` selbst abschalten oder anzeigen | Dafür gibt es keine Regel. Was sie an Befehlen und Dateien wollen, fragt nach Googles Doku wie alles andere |
 | Eingaben in einen Befehl, der schon läuft (`manage_task`), einzeln erlauben | Erlaubt ist der Befehl. Ob `agy` für eine Eingabe noch einmal fragt, steht nirgends |
 | Anzeige, wie viel vom Abo übrig ist, und Verbrauch unter „Usage“ | Google beschreibt die Ausgabe nicht |
 | Hinweise während der Arbeit | Wann einer gelesen ist, steht nirgends. Er wartet bis zum Ende der Antwort |
