@@ -8581,7 +8581,11 @@ bricht ab (Firmen-Proxys puffern SSE). Davor greift seit 2026-10-08 der
 **gepufferte Agent-Stream**-Fallback (unten). Fehlerhinweise tragen die Aktion
 `retry` (`retryFailed` → `send(null, {retry})`): gleiche Frage, `file_ids`,
 `chat_id` und Bookmark, neue Request-Identität, aktuelles Modell; die Zeile des
-gescheiterten Laufs in der Sidebar wird übernommen.
+gescheiterten Laufs in der Sidebar wird übernommen. Wenn Connect die Abos
+zuvor aktualisieren muss, gilt der Klick nur für das aktuelle Konto, den
+geöffneten Chat, dessen letzte Nachricht und die Modellauswahl beim Klick.
+Bei fehlgeschlagener Aktualisierung zeigt die App einen Hinweis und wartet
+auf einen neuen Klick, ohne die Frage zu senden.
 
 **Agent-Turns laufen ohne Verbindung weiter (seit 2026-10-08).** Ein Turn
 hängt nicht mehr an der HTTP-Verbindung, die ihn gestartet hat. `POST /agent`

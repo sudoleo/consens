@@ -122,6 +122,47 @@ describe('a conversation that goes on with a model of the other side', () => {
     return page;
   };
 
+  it.each(['chat', 'turn', 'model'])('never redirects a saved retry when the %s changes during refresh', async change => {
+    const { w, d } = await opened({}, { status: 'failed', agent_failure: { code: 'provider_error' } });
+    const { App } = w, registry = App.runRegistry;
+    const pending = Promise.withResolvers();
+    let fresh = false;
+    App.connect = { ...App.connect, fresh: () => fresh, load: vi.fn(() => pending.promise) };
+    App.agentChat.act('retry');
+    expect(App.connect.load).toHaveBeenCalledOnce();
+    if (change === 'model') pick(d, w, 'x');
+    else {
+      const chatId = change === 'chat' ? `pc_${DEVICE}_${'d'.repeat(32)}` : PLAN;
+      const turnId = 'e'.repeat(32);
+      registry.showSavedView({ type: 'bookmark', bookmarkId: chatId }, {
+        chatId, bookmarkId: chatId, turnId, question: 'Two', executionMode: 'agent', historyTurns: [],
+        currentTurn: { id: turnId, question: 'Two', status: 'failed', agent_failure: { code: 'provider_error' } },
+      }, { unasked: change === 'turn' });
+    }
+    fresh = true;
+    pending.resolve(true);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
+    expect(App.chatHandoff.carry).not.toHaveBeenCalled();
+  });
+
+  it('stops after one attempt when the plan refresh fails and lets the person retry', async () => {
+    const { w } = await opened({}, { status: 'failed', agent_failure: { code: 'provider_error' } });
+    const { App } = w;
+    let fresh = false;
+    const load = vi.fn(async () => { fresh = load.mock.calls.length > 1; return fresh; });
+    App.connect = { ...App.connect, fresh: () => fresh, load };
+    App.toast = vi.fn();
+    App.agentChat.act('retry');
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(load).toHaveBeenCalledOnce();
+    expect(App.toast).toHaveBeenCalledOnce();
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
+    App.agentChat.act('retry');
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledOnce());
+    expect(w.streamSSERequest.mock.calls[0][1].question).toBe('One');
+  });
+
   it('stays on screen, says what Send does, and takes it back with the pick', async () => {
     const { w, d, field } = await opened();
     field.value = 'Two';

@@ -3,6 +3,7 @@
   "use strict";
   const App = window.App = window.App || {};
   const registry = App.runRegistry;
+  const selectedIdentity = () => registry.getSelectedConversationIdentity();
   const byId = id => document.getElementById(id);
   const createElement = tag => document.createElement(tag);
   const mainAnswerBody = () => byId("agentAnswerBody");
@@ -50,7 +51,7 @@
 
   function selectionKey() {
     const context = registry.visible();
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     return `${catalogOwner}:${context?.metadata.chatId || context?.basis?.chatId || basis?.chatId || (context ? `run:${context.runId}` : "draft")}`;
   }
   // Where the next message's settings come from: this session's pick for
@@ -90,7 +91,7 @@
       const begun = context.metadata.chatId || context.basis?.chatId || registry.isExecuting(context.runId);
       return begun ? planRun(context) || planComputer(context.basis?.chatId) : null;
     }
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     return basis ? planComputer(basis.chatId) : null;
   }
   // A model of the other side was picked in this chat: from the next Send on
@@ -98,7 +99,7 @@
   // message has no chat yet. `back`: the chat there it was carried from. Null
   // where the chat stays: the other side cannot take it, or must not.
   const goes = to => {
-    const context = registry.visible(), basis = registry.getSelectedConversationIdentity();
+    const context = registry.visible(), basis = selectedIdentity();
     const chatId = basis?.chatId || context?.metadata.chatId || context?.basis?.chatId;
     return Boolean(chatId) && chatFamily() === "agent" && !basis?.continuationUnavailable && basis?.said !== false
       && !App.googleGate?.chatHolds?.(chatId) && !basis?.googleData && Boolean(App.connect?.carries(to));
@@ -107,7 +108,7 @@
     const from = homeSide(), pick = from === null ? null : selections.get(selectionKey());
     const to = !isPlanId(pick?.model_id) ? "" : pick.device_id;
     if (!pick || to === undefined || to === from || !goes(to)) return null;
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     return { from, to, back: basis?.origin && !basis.temporary && planComputer(basis.origin) === to ? basis.origin : "" };
   }
   const chatSide = () => (moving() ? null : homeSide());
@@ -115,7 +116,7 @@
   function movingNotice() {
     const going = moving();
     if (!going) return null;
-    const temporary = registry.getSelectedConversationIdentity()?.temporary;
+    const temporary = selectedIdentity()?.temporary;
     const project = ["folder", "all"].includes(App.connect.project(openChat())?.access);
     const plan = going.to && App.connect.PROVIDERS[App.connect.planOf(selection().model_id)]?.name;
     return { message: plan ? App.t("When you send, this conversation goes along to {computer} and {plan}.", { computer: App.connect.deviceName(going.to), plan })
@@ -312,7 +313,7 @@
       selections.clear();
       repairNotices.clear();
     }
-    App.userSettings.chatReviewers?.show(look ? uid : "", registry.visible(), registry.getSelectedConversationIdentity());
+    App.userSettings.chatReviewers?.show(look ? uid : "", registry.visible(), selectedIdentity());
     const host = byId("agentModelControls");
     const select = byId("agentModelDropdown");
     const effort = byId("agentReasoningEffort");
@@ -479,7 +480,7 @@
   function pickOn(side) {
     const last = App.connect.lastPick(side);
     // The computer this conversation is on, goes to or came from.
-    const here = moving()?.to || homeSide() || planComputer(registry.getSelectedConversationIdentity()?.origin);
+    const here = moving()?.to || homeSide() || planComputer(selectedIdentity()?.origin);
     const known = last && (side === "consens" ? modelOf(last.model_id) : App.connect.entry({ ...last, device_id: here }));
     if (selectable(known)) return known;
     if (side !== "consens") return App.connect.firstReady([side], here) || App.connect.firstReady([side]);
@@ -549,7 +550,7 @@
   function chatFamily() {
     const context = registry.visible();
     if (context) return context.config.executionMode === "agent" ? "agent" : "consensus";
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     if (basis) return basis.executionMode === "agent" ? "agent" : "consensus";
     return null;
   }
@@ -1125,7 +1126,7 @@
   const openChat = () => {
     const context = registry.visible();
     if (context?.status === "failed" && context.metadata.unsent && !context.metadata.requestSent && !context.basis) return "";
-    return context?.metadata.chatId || registry.getSelectedConversationIdentity()?.chatId || "";
+    return context?.metadata.chatId || selectedIdentity()?.chatId || "";
   };
   // The set-up ended (connect-setup.js): its first model is the pick.
   function choosePlan(model) {
@@ -1321,7 +1322,7 @@
       // What the others read of the user's messages and this one did not.
       const here = registry.getSelectedConversationBasis();
       if (here?.chatId === chatId && here.turnId === turnId) returnUnread({ bookmarkId: here.bookmarkId, currentTurn: turn });
-      App.agentWorkspace?.refresh(registry.getSelectedConversationIdentity()?.chatId, true);
+      App.agentWorkspace?.refresh(selectedIdentity()?.chatId, true);
       return true;
     }
     if (now) {
@@ -1363,7 +1364,7 @@
   // Its model answers the next message too.
   function goOnWith(turn) {
     const { model_id, reasoning_effort, device_id } = turn.agent_settings;
-    if (registry.getSelectedConversationIdentity()?.turnId !== turnIdOf(turn) || !App.connect.entry({ model_id, device_id })?.available) return;
+    if (selectedIdentity()?.turnId !== turnIdOf(turn) || !App.connect.entry({ model_id, device_id })?.available) return;
     rememberSelection({ model_id, reasoning_effort, device_id });
     render();
   }
@@ -1766,7 +1767,7 @@
     return models.length <= comparisonLimit() && models.every(id => typeof id === 'string' && id.trim());
   }
   // No network, or the chat's computer is away: a message waits in this browser (connect-outbox.js).
-  const waitsHere = picked => !moving() && App.connectOutbox?.takes(picked, openChat()) === true && !registry.getSelectedConversationIdentity()?.temporary
+  const waitsHere = picked => !moving() && App.connectOutbox?.takes(picked, openChat()) === true && !selectedIdentity()?.temporary
     && (isPlanId(picked?.model_id) || !App.agentGoogle?.selection?.());
   // What is said then, though nothing stands in the way of Send.
   function waitNotice() {
@@ -1798,7 +1799,7 @@
   // What a plan's chat cannot take along is said before it is sent, never
   // left out quietly.
   function planBlocker(picked) {
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     if (App.connect.isDamaged?.(openChat())) return { message: 'A file of this chat is damaged on your computer. You can read or delete it, but not continue it.' };
     const blocker = waitsHere(picked) ? null : App.connect.sendBlocker(picked);
     // Under an answer that ended at the limit its card says it; else it stands below the field from the start.
@@ -1825,7 +1826,7 @@
     if (!hasValidComparisonSelection()) {
       return { message: comparisonRequirement('send'), action: 'compare', label: 'Choose models' };
     }
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: cannotContinue(basis) };
     // Google data needs the chat's consent (agent-google.js owns the rules).
     try {
@@ -1837,7 +1838,7 @@
   // "2 items need your review" after a run left external writes waiting.
   function pendingReviewCount() {
     const context = registry.visible();
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     const chatId = context?.metadata.chatId || basis?.chatId;
     if (!chatId || selectedMode() !== 'agent' || (context && registry.isExecuting(context.runId))) return 0;
     const count = Number(App.agentGoogle?.pendingCount?.(chatId));
@@ -1855,7 +1856,7 @@
     }
     // Bookmark dot and tab title follow the conversation on screen.
     const context = registry.visible();
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     const bookmarkId = context?.bookmark.id || basis?.bookmarkId;
     document.querySelectorAll('.bookmark.needs-review').forEach(row => {
       if (count && row.dataset.id === bookmarkId) return;
@@ -1936,16 +1937,21 @@
   }
   // Retry sends the failed message again, as a new turn in the same chat,
   // with its files and the model now selected (so a busy model can be swapped).
-  function retryFailed() {
+  async function retryFailed() {
     const context = registry.visible();
-    // What this page knows of the computer may be older than the user's click.
     if (chatSide() && !App.connect.fresh()) {
-      return App.connect.load({ force: true }).then(() => {
-        if (registry.visible() !== context) return;
-        const blocker = App.connect.sendBlocker(selection());
-        if (blocker) App.toast?.({ message: blocker.message });
-        else return retryFailed();
-      });
+      // Two reopened chats both have a null visible run. The same chat
+      // can also gain a new last turn while the plan list is in flight.
+      const target = () => {
+        const { chatId, turnId } = selectedIdentity() || {};
+        return JSON.stringify([registry.intent(), chatId, turnId, selection(), window.auth?.currentUser?.uid]);
+      };
+      const clicked = target();
+      await App.connect.load({ force: true });
+      if (registry.visible() !== context || target() !== clicked) return;
+      if (!App.connect.fresh()) return App.toast?.({ message: "Couldn’t refresh your plans. Try again." });
+      const blocker = App.connect.sendBlocker(selection());
+      if (blocker) return App.toast?.({ message: blocker.message });
     }
     if (context?.config.executionMode === 'agent' && ['failed', 'canceled'].includes(context.status) && !stoppedByHand(context)) {
       return send(null, { retry: {
@@ -1983,7 +1989,7 @@
   // many are chosen beside the field: several would only make copies again.
   const bringing = new Set();
   async function bringOver(question, turnId) {
-    const chatId = registry.getSelectedConversationIdentity()?.chatId;
+    const chatId = selectedIdentity()?.chatId;
     const busy = () => {
       const context = registry.visible();
       return context && registry.isExecuting(context.runId);
@@ -1995,7 +2001,7 @@
     bringing.add(chatId);
     try {
       // This answer's own choice, and one under way in the chat's newest turn: the message would go on without it.
-      for (const id of [turnId, registry.getSelectedConversationIdentity()?.turnId]) {
+      for (const id of [turnId, selectedIdentity()?.turnId]) {
         const choice = taking.get(id);
         if (choice && !(await madeUp(choice))) return;
       }
@@ -2166,7 +2172,7 @@
     // Until access is known, a session expected in Agent keeps Agent's words
     // (seeded before the first paint in app-bootstrap.js), as the greeting does.
     if (!looksAgent() || window.userCanAskQuestions?.() === false) return;
-    const basis = registry.getSelectedConversationIdentity();
+    const basis = selectedIdentity();
     // While a card waits above it, the field says what it does now: words go
     // to the agent with the card's answer (steer), or, for a key, into the
     // card's key field. Short enough for a phone beside the reviewers
@@ -3146,7 +3152,7 @@
   }
   const idleHere = chat => selectedMode() === "agent" && !registry.opening() && !registry.awaited()
     && !registry.isExecuting(registry.visible()?.runId) && !moving() && openChat() === chat
-    && registry.getSelectedConversationIdentity()?.chatId === chat;
+    && selectedIdentity()?.chatId === chat;
   const checkPausedFiles = "Check the attachments of your paused messages before sending.";
   // The tray also holds files of paused messages. Only unclaimed files belong
   // to a new message. Keep payload, names, previews and removal on the same
@@ -3255,7 +3261,7 @@
       if (questionField()?.value || passages().length || App.lineNotes?.has()) {
         App.showPopup?.("Clear the field before moving this message."); return;
       }
-      const bookmark = { id: registry.getSelectedConversationIdentity().bookmarkId };
+      const bookmark = { id: selectedIdentity().bookmarkId };
       if (App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark }, unpacked([item]))) {
         markNotes([item.noteId], WITHDRAWN);
         keepPaused(chat, queue.filter(other => other !== item));
@@ -4487,7 +4493,7 @@
         // Its computer is away, for who knows how long: the message does not
         // stand alone until then, what this browser kept of its chat comes with it.
         else if (state === "unknown" && record.followup && planComputer(record.body.chat_id) && intent === registry.intent()
-          && !registry.awaited() && !registry.opening() && !registry.visible() && !registry.getSelectedConversationIdentity()?.bookmarkId) {
+          && !registry.awaited() && !registry.opening() && !registry.visible() && !selectedIdentity()?.bookmarkId) {
           await window.openBookmark?.(chat, { quiet: true, unasked: true });
         }
         if (savedOnScreen(chat)) {
@@ -4547,7 +4553,7 @@
     ([saved?.currentTurn, ...(saved?.historyTurns || [])].some(turn => turn?.client_request_id === request) ? null : saved);
   // The saved chat is what the page shows, with no run of its own over it.
   const savedOnScreen = id => !registry.opening() && !registry.visible()
-    && registry.getSelectedConversationIdentity()?.bookmarkId === id;
+    && selectedIdentity()?.bookmarkId === id;
   // The turn is over and its answer saved: the chat on screen gets it, once
   // for each turn, whoever of the two that ask about it finds out first.
   const shownSaved = new Set();
@@ -4657,7 +4663,7 @@
     // ``after``: the chat's last answer may be a run of this page.
     const last = registry.visible();
     const onScreen = savedOnScreen(bookmarkId) || (after && last && !registry.isExecuting(last.runId) && !registry.opening()
-      && registry.getSelectedConversationIdentity()?.bookmarkId === bookmarkId);
+      && selectedIdentity()?.bookmarkId === bookmarkId);
     if (!onScreen || window.auth?.currentUser?.uid !== uid) return false;
     // The chat was read while the turn still ran: its answer came since. Who
     // asked with ``after`` draws it (connect-outbox.js show).
@@ -4695,7 +4701,7 @@
     const settings = record.settings || { model_id: body.model_id, reasoning_effort: body.reasoning_effort };
     // A run on screen has no saved chat of its own to go by.
     const shown = registry.visible();
-    const elsewhere = registry.opening() || (shown ? shown.bookmark.id || shown.runId : registry.getSelectedConversationIdentity()?.bookmarkId);
+    const elsewhere = registry.opening() || (shown ? shown.bookmark.id || shown.runId : selectedIdentity()?.bookmarkId);
     const background = !basis && (elsewhere ? elsewhere !== body.bookmark_id : away);
     let context;
     try {
@@ -5437,7 +5443,7 @@
         comparison_models: comparison_selection ?? null, file_ids, google_selection: null, google_data_consent: false } };
     writePending(uid, newestPending([...readPending(uid), record]));
     const last = registry.visible();
-    const blank = !registry.opening() && !registry.awaited() && !registry.getSelectedConversationIdentity()?.bookmarkId && (!last || (last.metadata.unsent && !registry.isExecuting(last.runId)))
+    const blank = !registry.opening() && !registry.awaited() && !selectedIdentity()?.bookmarkId && (!last || (last.metadata.unsent && !registry.isExecuting(last.runId)))
       && !questionField()?.value.trim();
     if (blank && last) byId("newRunButton")?.click();
     resume(record, uid, { away: !blank });
@@ -5491,11 +5497,11 @@
       return;
     }
     // Whatever is waited for: only the message this click was for goes out, in the chat it was written in.
-    const asked = () => JSON.stringify([registry.intent(), registry.getSelectedConversationIdentity()?.chatId, retry ? "" : questionField()?.value]);
+    const asked = () => JSON.stringify([registry.intent(), selectedIdentity()?.chatId, retry ? "" : questionField()?.value]);
     const clicked = asked();
     const sameDraft = retry || paused ? null : App.composerDrafts?.guardSend?.();
     // Without one nothing is awaited: the message stands on the page in the click itself.
-    const choice = retry ? null : taking.get(registry.getSelectedConversationIdentity()?.turnId);
+    const choice = retry ? null : taking.get(selectedIdentity()?.turnId);
     if (choice && (!(await madeUp(choice)) || asked() !== clicked)) return;
     const input = questionField();
     const draft = paused ? paused.item.text : retry ? retry.question : input?.value || "";
