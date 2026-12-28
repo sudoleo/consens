@@ -463,6 +463,12 @@
   background: var(--accent);
 }
 
+/* Dropping the duration alone leaves active transitions running when the
+   motion preference changes. Remove the properties being animated too. */
+@media (prefers-reduced-motion: reduce) {
+  .bench-bar, .bench-mini-bar, .bench-val, .bench-mini-val, .bench-ci { transition: none; }
+}
+
 /* Charts remain readable before the observer runs if scripts or motion are disabled. */
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .bench-chart:not(.is-visible) .bench-bar,
