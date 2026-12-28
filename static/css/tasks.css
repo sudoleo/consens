@@ -90,7 +90,6 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .tasks-sign { justify-self: center; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .tasks-sign.spinner { width: 14px; height: 14px; background: none; }
 .tasks-row:is([data-state="failed"], [data-state="asking"]) .tasks-sign { background: var(--partial-dot); }
-.tasks-row[data-state="failed"] .tasks-sign { background: var(--dispute); }
 .tasks-row[data-state="done"] .tasks-sign { background: var(--agree); }
 .tasks-copy { display: grid; gap: 1px; min-width: 0; }
 .tasks-name, .tasks-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -158,7 +157,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 @media (hover: hover) and (pointer: fine) { .project-way:hover { background: var(--hover); color: var(--ink); } }
 /* The project chat itself waits for the person. */
 .project-way[data-asks]::after {
-  content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot); box-shadow: 0 0 0 2px var(--ground);
+  content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--ground);
 }
 
 /* A line for each: its name, and at the other edge a word where there is something to do or to know. Its sign
@@ -182,8 +181,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .tasks-brief .tasks-sign > * { grid-area: 1 / 1; }
 .tasks-brief .tasks-sign > .spinner { width: 14px; height: 14px; }
 .tasks-glyph { width: 7px; height: 7px; border-radius: 50%; }
-.tasks-glyph.is-needs { background: var(--partial-dot); }
-.tasks-glyph.is-fails { background: var(--dispute); }
+.tasks-glyph:is(.is-needs, .is-fails) { background: var(--ink); }
 /* The ring that will turn once it is its turn. */
 .tasks-glyph.is-waits { box-sizing: border-box; width: 14px; height: 14px; border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); }
 .tasks-glyph.is-stopped { width: 8px; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 45%, transparent); }
@@ -218,7 +216,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .project-order-words.is-going { inset-inline: 12px; }
 .project-order-state { flex: none; color: var(--ink-3); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .project-order-state.is-going { right: 12px; }
-.project-order .tasks-sign { display: none; margin-right: var(--space-2); background: var(--partial-dot); }
+.project-order .tasks-sign { display: none; margin-right: var(--space-2); background: var(--ink); }
 .project-order[data-asks] .tasks-sign { display: block; }
 .project-order[data-asks] .project-order-state { color: var(--ink); font-weight: var(--font-weight-medium); }
 .project-order-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }

@@ -2175,7 +2175,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .chat-letter { min-width: 0; font-variant-numeric: tabular-nums; }
 .chat-letter > summary { max-width: 100%; }
 .chat-letter > summary > span { min-width: 0; overflow-wrap: anywhere; }
-.chat-letter[data-failed] > summary > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: var(--space-2); border-radius: 50%; background: var(--dispute); vertical-align: 1px; }
+.chat-letter[data-failed] > summary > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: var(--space-2); border-radius: 50%; background: var(--ink); vertical-align: 1px; }
 .chat-letter > .agent-vm-fold-list { padding-bottom: var(--space-3); }
 /* Several under each other: each to its own finger. */
 @media (pointer: coarse) { .chat-letter:not(:only-child) > summary { align-items: center; min-height: 44px; } }

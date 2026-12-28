@@ -11493,7 +11493,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten; `App.watch.openProject(id)` öffnet sie, gerufen aus dem Menü
   „Projects“, beim Anlegen und vom Namen in der Seitenleiste. Oben nur der Name, darunter je offenem Chat eine Zeile
   (`#projectPageBody`), in der Reihenfolge Needs you · Failed oder Limit reached · Working · Waiting. Eine Zeile sagt nichts doppelt: Das Zeichen zeigt den Stand
-  (Ring = arbeitet, Haken = fertig, farbiger Punkt = braucht jemanden oder fehlgeschlagen), das Wort am rechten Rand steht nur, wo es etwas zu tun oder zu wissen gibt.
+  (Ring = arbeitet, Haken = fertig, Punkt in `--ink` = braucht jemanden oder fehlgeschlagen), das Wort am rechten Rand steht nur, wo es etwas zu tun oder zu wissen gibt.
   „Working“ und „Done“ hören nur Vorleseprogramme (`.is-silent`). Was der Projektchat verteilt hat, steht unter seinem Auftrag
   (`.project-order`): dem Titel des Chats beim ersten Auftrag (`orders[].first`), sonst dessen ersten Worten, rechts „2 of 4 done“, ein Klick führt in den Projektchat an diese Stelle;
   wartet der Projektchat selbst, steht dort „Needs you“. Darunter alle Aufgaben des Auftrags, auch die fertigen, ihre Zeichen in einer eigenen Spalte vor dem Namen (`.is-signed`). Danach „Your own chats“,

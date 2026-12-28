@@ -4652,8 +4652,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .sidebar .chat-sign { color: var(--ink); }
 .chat-sign > svg { display: block; width: 16px; height: 16px; margin: -1.5px; fill: none; stroke: var(--agree); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chat-sign[data-state="spent"] > svg { stroke: var(--partial-dot); }
-.chat-sign > i { display: block; width: 7px; height: 7px; margin: 3px; border-radius: 50%; background: var(--partial-dot); }
-.chat-sign[data-state="failed"] > i { background: var(--dispute); }
+.chat-sign > i { display: block; width: 7px; height: 7px; margin: 3px; border-radius: 50%; background: var(--ink); }
 .chat-sign[hidden] { display: none; }
 /* One line where the project says nothing (chat-list.js). */
 .is-short > .bookmark { min-height: 36px; }
