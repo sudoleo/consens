@@ -714,6 +714,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
 | `connect_cloud.py` | `GET /connect/cloud/{helfer}/files/{datei}`: Dateien, die ein Auftrag vom Cloud-Rechner mitbringt, für den verbundenen Rechner, mit dessen Token ([`docs/connect.md`](connect.md#der-cloud-rechner-als-helfer)). |
+| `connect_chats.py` | `POST /connect/chats`: Die KI eines Chats auf einem verbundenen Rechner sucht und liest die Chats des Kontos, mit dessen Token und nur während einer erlaubten Antwort ([`docs/connect.md`](connect.md#chats-die-bei-consens-liegen)). |
 | `connect_memory.py` | `POST /connect/memory`: Änderungen am Gedächtnis, die die KI eines Chats auf einem verbundenen Rechner macht, mit dessen Token ([`docs/connect.md`](connect.md#gedächtnis)). |
 | `connect_share.py` | `POST /agent/connect/share-result`: Pending-Snapshot aus einer Antwort, die nur der Browser hat (`services/connect_share.py`, [`docs/connect.md`](connect.md#teilen)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
@@ -13971,8 +13972,8 @@ werden nirgends zurückgedreht, der Hinweis danach sagt es.
 ### Suche im Text der Chats
 Firestore kann keinen Text durchsuchen, und je Suche alle Turns eines Kontos zu
 lesen wäre teuer. Deshalb liegt der reine Text jeder Nachricht (Frage, Antwort)
-gepackt ein zweites Mal in `chat_texts` (§5): eine Suche liest je Chat ein
-kleines Dokument, höchstens einmal in 10 Minuten (Speicher in
+gepackt ein zweites Mal in `chat_texts` (§5): eine Suche liest die Pakete des
+Kontos und die losen Teile daneben, höchstens einmal in 10 Minuten (Speicher in
 `app/services/chat_text_search.py`, ein Prozess; Schreiben und Löschen ändern
 ihn mit). Suchen, die währenddessen dazukommen, warten auf dasselbe Lesen.
 
@@ -13983,17 +13984,57 @@ Chat) oder ist es `0` (abgezweigter Chat), schreibt
 `GET /bookmarks/{id}/conversation` den Text der ohnehin gelesenen Nachrichten
 und markiert das Bookmark mit der letzten Seite. Die Oberfläche liest vom Ende
 her und oft nur die erste Seite (`order=newest`): Dann holt `later_whole` den
-Rest des Chats einmal im selben Pool nach. Einen Lauf über alle alten
-Chats gibt es nicht. Temporäre Chats und Chats mit Google-Daten stehen nicht
+Rest des Chats einmal im selben Pool nach. Alles andere kommt dazu, wenn der
+Agent des Kontos zum ersten Mal nach früheren Chats sucht (unten); einen Lauf
+über alle Konten gibt es nicht. Temporäre Chats und Chats mit Google-Daten stehen nicht
 darin. Die erste Google-Markierung entfernt die Textteile in derselben
 Transaktion, auch wenn keine Antwort mehr folgt. Bei überlappenden Änderungen
 verwirft der Prozess den betroffenen Kontocache, damit ein später zurückkehrender
 Schreibvorgang entfernte Treffer nicht wiederherstellt. Auch beim Nachtragen
-gelten die Grenzen von 600 Teilen je Konto und 24 MiB insgesamt. Chats des
+gilt die Grenze von 24 MiB Speicher für alle Konten zusammen. Chats des
 eigenen Abos liegen auf dem Computer des Nutzers und fehlen hier; dort sucht
 der Computer selbst (unten). Geschrieben wird in einer Transaktion, die Kontolöschung und
 Chatstatus liest; gelöscht wird mit dem Chat (`_purge_chat`) und dem Konto
 (`delete_all_chats`).
+
+**Pakete und Nachholen** (`chat_text_packs.py`). Ein Dokument je Chat wäre bei
+1.000 Chats ein Lesevorgang je Chat. Liegen mehr als 60 lose Teile da, kommen
+die älteren in ein Paket (`pack-{hex}`, bis 700 kB). `caught_up` läuft vor
+jeder Suche eines Agenten: Es geht die Einträge der Seitenleiste einmal vom
+ältesten an durch, schreibt fehlende Texte, auch die von Einträgen ohne Chat
+(Vergleiche und alles aus der Zeit vor gespeicherten Chats, Schlüssel
+`saved_{bookmark_id}`), und merkt sich in `chat_texts/state`, wie weit es ist;
+danach liest es nur, was seither benutzt wurde. Eine Suche wartet 20 s darauf,
+dann sagt sie, dass sie noch nicht vollständig ist, und das Nachholen läuft
+weiter; höchstens drei Suchen eines Kontos warten zugleich. Gibt es nichts
+Neues, läuft gar keins. Ein Chat, der sich nicht lesen lässt, hält keinen
+anderen auf: Er steht in `state.left` und kommt nach einer Minute, einer Stunde und
+dann täglich wieder dran, wenn jemand sucht. Fällt die
+Datenbank aus, ruht das Nachholen eines Kontos 30 s. Was über 24 MiB hat, wird
+nicht im Speicher gehalten, sondern je Suche einmal gelesen; über 32 MiB oder 600
+Dokumenten fehlen die ältesten, und die Suche sagt, dass sie nicht vollständig
+ist (`missing`: `later` heißt, der nächste Aufruf findet mehr, `some`, dass er
+es nicht tut). Die Schreibtransaktion liest jeden Chat noch einmal: Was gelöscht,
+temporär oder mit Google-Daten ist, kommt nicht hinein. Löschen und
+Google-Markierung nehmen einen Chat auch aus seinem Paket; ein neuer Name steht
+als loser Teil daneben, bis er mit ins nächste Paket kommt.
+
+**Für die KI** (`account_chats.py`): `find` (Wörter, Zeitraum, Seiten), `look`,
+`read`, eine Quelle für `search_chats` des eigenen Agenten
+(`agent_chat_search.py`) und für Chats auf dem Computer des Nutzers
+(`connect_chats.py`, [Vertrag](connect.md#chats-die-bei-consens-liegen)). Jeder
+genannte Chat wird an seinem Dokument geprüft. Lesevorgänge je Suche, gemessen
+mit `tests/test_account_chats.py::test_what_a_search_reads` an kurzen Chats
+(dazu bis zu 60 lose Teile; ein Paket fasst rund 100 bis 400 Chats):
+
+| Chats im Konto | erste Suche, einmalig | danach | innerhalb von 10 Minuten |
+|---|---|---|---|
+| 200 | ~800 | ~15 | ~12 |
+| 1.000 | ~4.000 | ~22 | ~12 |
+| 2.000 (Höchstzahl) | ~8.000 | ~32 | ~12 |
+
+Die erste liest je Chat ohne Suchtext seine Nachrichten (die Zahl steigt mit
+ihnen) und je Eintrag ohne Chat zwei Dokumente.
 
 **Suchen.** `POST /bookmarks/search` (`{query}`, POST, damit Gesuchtes in keinem
 Zugriffslog steht) → je Chat ein Treffer `{bookmark_id, chat_id, turn_id, place,
@@ -14023,7 +14064,7 @@ Treffer in dieselbe Liste kommen; die von consens warten nie darauf. Ist ein Com
 aus oder sein Programm älter, steht höchstens eine leise Zeile (`#bookmarksSearchNote`,
 in ⌘K die Statuszeile), und nur, wenn Chats von dort in der Liste stehen.
 
-Tests: `tests/test_chat_text_search.py`, `tests/js/chat-search.test.mjs`,
+Tests: `tests/test_chat_text_search.py`, `tests/test_account_chats.py`, `tests/js/chat-search.test.mjs`,
 `tests/e2e/test_chat_search_frontend.py` (samt Weg über den echten Server und
 den Emulator).
 
@@ -14844,6 +14885,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   höchstens einmal. `user_memory.on_change` meldet jede Änderung am Gedächtnis eines Kontos, der
   Router sagt sie den Rechnern weiter (`_memory_changed`). Vertrag:
   [`docs/connect.md`](connect.md#gedächtnis). Tests: `tests/test_connect_memory.py`.
+- Die Chats bei consens für Chats auf dem Rechner (`connect_chats.py`, eine Instanz `connect_chats`; Route
+  in `routers/connect_chats.py`): `_allow_chats` merkt sich die Nachricht, `search` und `read` geben weiter,
+  was `account_chats.py` findet. Die Erlaubnis je Antwort hat es mit dem Gedächtnis gemeinsam
+  (`connect_allowance.py`). Vertrag: [`docs/connect.md`](connect.md#chats-die-bei-consens-liegen). Tests:
+  `tests/test_connect_chats.py`.
 - Laufende Projekte ([Vertrag](connect.md#laufende-projekte)): `WS /connect/view` ist die zweite,
   binäre Leitung eines Rechners, nur solange jemand ein Projekt ansieht (`connect_views.py`:
   `ViewLines`, `serve`, `issue_open`/`read_session`). `POST /connect/views` macht aus der Freigabe
@@ -15820,7 +15866,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   der Nutzer dran ist. `runs.mjs` meldet `begun`, `read` und `ended`; bei `withheld` bewahren `ended` und `recover`
   ungelesene Startnachrichten auf. `defer` merkt sich die Turn-ID für die nächste Anfragekennung und zählt
   denselben Fehlversuch nach einem Neustart nur einmal.
-  `chats_tool.mjs` sind die vier Werkzeuge der KI (`search_chats` sucht über alle Projekte mit derselben `Search` wie die Seite, `app.mjs`). `work_told.mjs` schreibt
+  `chats_tool.mjs` sind die vier Werkzeuge der KI (`search_chats` sucht über alle Projekte mit derselben `Search` wie die Seite, `app.mjs`, und über `consens_chats.mjs` in den Chats bei consens; `ask_consens.mjs` ist die Anfrage neben der Leitung, auch für `memory.mjs`). `work_told.mjs` schreibt
   auf, was eine laufende Antwort bisher getan hat und worauf sie wartet. Wartet der Empfänger auf den Projektordner
   (`queued` und `short === "folder"`), weist `message_chat` den Absender darauf hin, den Ordner freizugeben,
   bevor er auf eine Antwort wartet. Auf der Seite zeichnen `agent-activity.js` (`chatLink`), `thread-history.js markWatchRun` und
@@ -17325,7 +17371,11 @@ app/services/
   chat_export.py             Ein Chat als ein Markdown-Dokument (load_turns, document) für GET /bookmarks/{id}/markdown
   saved_prompts.py           Eigene Prompts des Kontos in chat_state/saved_prompts (list/create/update/delete, MAX_PROMPTS 50)
   chat_text_search.py        Text der Chats für die Suche der Seitenleiste: gepackt in chat_texts schreiben (later, index_turns), search mit Ausschnitt, 10-min-Speicher je Konto, delete_for_chat/delete_for_account; siehe §4 „Suche im Text der Chats“
-  agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos nach Titel, Startdatum, letzter Frage finden (mit erster Frage) und einen per chat_id mit Fragen und Antworten lesen, dazu wer jede Antwort prüfte und was offen ist (`review_told`); nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
+  chat_text_packs.py         Pakete der Suchtexte und ihr einmaliges Nachholen je Konto (caught_up), siehe ebendort
+  account_chats.py           Frühere Chats des ganzen Kontos für die KI finden (Volltext, Zeitraum) und lesen: find, look, read
+  connect_allowance.py       Allowances: was eine Nachricht der Antwort auf dem Rechner bei consens erlaubt, bis sie zu Ende ist
+  connect_chats.py           ConnectChats: account_chats für einen Chat auf dem Rechner
+  agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos über account_chats finden (mit erster Frage und Fundstelle) und einen per chat_id mit Fragen und Antworten lesen, dazu wer jede Antwort prüfte und was offen ist (`review_told`); nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
   agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; seit 2026-11-01 auch Fakten über consens.io), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
   agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS
   agent_source_evidence.py   Quellenauszüge für die Vergleichsergebnisse des Agenten: Google-Weiterleitungen beim Eintreffen einer Vergleichsantwort durch ihre Seiten ersetzt (resolve_redirects, 3 s), Zitattext + gestützter Satz je Vergleichsantwort, Seitenabruf ohne Suchtext, gepoolte Quellenliste mit Zeichenbudget (nur im Speicher)
@@ -17948,8 +17998,11 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
 - `users/{uid}/chat_texts/{chat_id}-{teil}` — der durchsuchbare Text eines Chats
   (`chat_id`, `bookmark_id`, `updated_at`, `turns.{turn_id}` = zlib über
   `[position, frage, antwort]`, 20 Nachrichten je Teil; `turns` ist vom Index
-  ausgenommen). Enthält Inhalte: geht mit dem Chat und dem Konto. Siehe §4
-  „Suche im Text der Chats“.
+  ausgenommen), dazu `title`, `started`, `used` des Chats. `pack-{hex}`
+  (`pack: true`, `chat_ids`, `turns.{teil}` = solche Teile vieler Chats, auch
+  `saved_{bookmark_id}-0` für Einträge ohne Chat) und `state` (`until`,
+  `until_id`: bis zu welchem Eintrag alles darin ist; `left`: davor nicht lesbare; `outages`: Läufe in Folge, die an der nächsten Seite abbrachen, nach drei geht es Eintrag für Eintrag weiter). Enthält Inhalte: geht
+  mit dem Chat, dem Eintrag und dem Konto. Siehe §4 „Suche im Text der Chats“.
 - `temporary_chats/{sha256(uid:chat)[:40]}` — seit 2026-11-01 der Löschtermin
   eines temporären Chats (`uid`, `chat_id`, `expires_at`, `updated_at`;
   `TEMPORARY_CHAT_TTL` = 23 h nach Anlage bzw. jeder Nachricht (versprochen 24 h, stündlicher Loop), in deren

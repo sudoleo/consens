@@ -26,6 +26,7 @@ import { Looks } from "./looks.mjs";
 import { Simulators } from "./simulator.mjs";
 import { SimulatorTools } from "./simulator_tool.mjs";
 import { Lookup } from "./lookup.mjs";
+import { ConsensChats } from "./consens_chats.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
 import { Naming } from "./naming.mjs";
@@ -194,7 +195,8 @@ export class App {
     });
     // One for the page and the AI: it learns from the store what changed, which tells only one.
     const search = new Search({ store: this.store });
-    this.runs.toolbox.parts.push(new ChatTools(this.runs, this.letters, search));
+    this.consensChats = new ConsensChats(device);
+    this.runs.toolbox.parts.push(new ChatTools(this.runs, this.letters, search, this.consensChats));
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, search, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
@@ -280,7 +282,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, live, browser }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_cloud: cloud, news, planned_news: planned, live, browser }) {
     if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
@@ -292,6 +294,7 @@ export class App {
     this.pictures.able = pictures === true;
     this.cloud.able = cloud === true;
     this.memory.able = memory === true;
+    this.consensChats.able = chats === true;
     this.looks.beside = browser === true;
     this.runs.news.linked(news === true, planned === true);
     this.runs.standing.linked(live === true);

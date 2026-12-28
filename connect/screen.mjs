@@ -24,8 +24,15 @@ const [PICTURE, WORDS] = [1, 2];
 const MOST_HEARD = 1024 * 1024;
 /** So many pictures are on their way to one viewer. Another one waits until one of them was seen, and is then the newest. */
 const FLYING = 2;
-/** From this many changes within `span` on, something moves, and then more pictures count for more than sharp ones. */
-const MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400, rare: 30_000 };
+/**
+ * When the film counts for more than sharp pictures: while somebody scrolls, and once `changes` frames in a row came
+ * within `gap` of each other, for as long as there are `least` in a second. The film has half the points, so each
+ * change between the two shows on whatever stands still. That is why it takes more to begin one than to go on with it.
+ * From `many` frames a second on, of which a picture hides some, it is worth a look, which ends after `listen` at the latest.
+ */
+const MOTION = { many: 10, listen: 1000, changes: 12, gap: 60, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 30_000 };
+/** From one look at the motion that found none until the next one, twice as long each time. */
+const AGAIN = { first: 2000, most: 8000 };
 /** So long after a sharp picture Chrome may still draw the page cut off: up to 33 ms were measured on Linux without a graphics card. */
 const RESTORED = 100;
 /** Between two pictures, while somebody does something and while nobody does. */
@@ -120,7 +127,7 @@ export function addressOf(text) {
 /** One page of the person's that shows it. `out`: `write(bytes)` and `close()` of its line. */
 class Viewer {
   constructor(screen, out) {
-    Object.assign(this, { screen, out, flying: new Map(), last: 0, level: 0, good: 0, size: null, touch: false, heard: Buffer.alloc(0) });
+    Object.assign(this, { screen, out, flying: new Map(), last: 0, level: 0, good: 0, late: 0, size: null, touch: false, heard: Buffer.alloc(0) });
   }
 
   get ready() { return this.flying.size < FLYING; }
@@ -157,11 +164,17 @@ class Viewer {
     if (!sent) return;
     this.flying.delete(number);
     const took = Date.now() - sent;
-    if (took > SLOW) Object.assign(this, { level: Math.min(LEVELS.length - 1, this.level + 1), good: 0 });
-    else if (took < FAST) {
-      this.good += 1;
-      if (this.good >= 8 && this.level) Object.assign(this, { level: this.level - 1, good: 0 });
+    if (took > SLOW) {
+      // One late answer is a busy computer and not yet a slow line, and every change of level is seen as a flash.
+      if (this.late && sent >= this.late) this.level = Math.min(LEVELS.length - 1, this.level + 1);
+      if (!this.late || sent >= this.late) this.late = Date.now();
+      this.good = 0;
+      return;
     }
+    this.late = 0;
+    if (took >= FAST) return;
+    this.good += 1;
+    if (this.good >= 8 && this.level) Object.assign(this, { level: this.level - 1, good: 0 });
   }
 
   take(bytes) {
@@ -189,8 +202,12 @@ class Viewer {
 /** Makes the pictures: sharp ones as long as little changes, and those of the browser's own film while something moves. */
 class Camera {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, around: new Set(), idle: new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, before: "", large: "", same: null, around: new Set(), idle: new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    this.settle();
   }
+
+  /** What is known of the motion of one page. */
+  settle() { Object.assign(this, { drew: [], own: [], run: 0, filming: 0, listening: 0, again: 0, patience: AGAIN.first }); }
 
   /** Follows the window that counts, as long as somebody looks. */
   async follow() {
@@ -204,7 +221,7 @@ class Camera {
     this.before = this.large = "";
     this.same = null;
     this.idle.clear();
-    this.changes = [];
+    this.settle();
     clearTimeout(this.timer);
     this.timer = null;
     clearTimeout(this.check);
@@ -261,9 +278,11 @@ class Camera {
     // A busy browser leaves frames out, the last one too. So it is looked at once more when all is quiet.
     this.look(MOTION.settled);
     const now = Date.now();
-    this.changes = [...this.changes.filter((at) => now - at < MOTION.span), now];
-    if ((enlarged || this.changes.length < MOTION.changes) && now - this.screen.scrolled > MOTION.scrolled) {
-      this.still(0);
+    const scrolls = now - this.screen.scrolled <= MOTION.scrolled;
+    if (scrolls && this.filming) this.filming = now;
+    if (!scrolls) this.moves(now, enlarged || transition ? 0 : drawn, one.scaled || 0);
+    if (!scrolls && !this.filming) {
+      this.still(this.listening ? MOTION.quiet : 0);
       return;
     }
     // Film from before a rotation can arrive after the new still, even at the same size.
@@ -273,7 +292,34 @@ class Camera {
       this.around.clear();
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
     }
-    this.still(MOTION.quiet);
+    this.still(scrolls ? MOTION.quiet : MOTION.settled);
+  }
+
+  /**
+   * Whether the page moves faster than sharp pictures can follow. Taking one makes the browser draw frames too, and
+   * hides those of the page. So where there are many of them the camera takes none for a moment, and counts what the
+   * page draws by itself (`drawn`, 0 for any other frame) until two of them are too far apart.
+   */
+  moves(now, drawn, scaled) {
+    // What moved before a rest says nothing about what moves after it.
+    if (now - (this.drew.at(-1) || 0) > 2000) Object.assign(this, { again: 0, patience: AGAIN.first });
+    this.drew = [...this.drew.filter((at) => now - at < 1000), now];
+    const last = this.own.at(-1) || 0;
+    if (drawn) this.own = [...this.own.filter((at) => drawn - at < 1000), drawn];
+    if (this.filming) {
+      if (now - this.filming >= 1000 && this.own.length < MOTION.least) this.filming = 0;
+      return;
+    }
+    if (!this.listening) {
+      if (this.drew.length < MOTION.many || now < this.again) return;
+      Object.assign(this, { listening: now, run: 0 });
+    }
+    const alone = drawn && last > Math.max(scaled, this.listening);
+    if (alone && drawn - last <= MOTION.gap) this.run += 1;
+    if (this.run >= MOTION.changes) Object.assign(this, { filming: now, listening: 0, patience: AGAIN.first });
+    else if ((alone && drawn - last > MOTION.gap) || now - this.listening > MOTION.listen) {
+      Object.assign(this, { listening: 0, again: now + this.patience, patience: Math.min(AGAIN.most, this.patience * 2) });
+    }
   }
 
   pace(now) {
@@ -300,7 +346,7 @@ class Camera {
   // Seeing a frame or finishing a capture unblocks a missed shot. Neither
   // should bring forward a sharp picture scheduled for the end of motion.
   resume() {
-    if (this.due && !this.timer) this.still(0);
+    if (this.due && !this.timer) this.still(this.listening ? MOTION.quiet : 0);
   }
 
   async take() {
@@ -312,6 +358,7 @@ class Camera {
     // The one that was seen next asks for it.
     if (!ready.length) return;
     this.due = false;
+    this.filming = this.listening = 0;
     this.busy = one;
     const { mapping, around } = this;
     this.around = new Set();
@@ -767,7 +814,8 @@ export class Screen {
       // The first timer can fire before Chrome processes a delayed wheel.
       // Without a film frame the acknowledgement is our last chance to see it.
       if (params.type === "mouseWheel") this.camera.still(MOTION.quiet);
-      if (params.type === "mouseReleased") this.camera.still(0);
+      // A film shows the click by itself, and a sharp picture in the middle of it would be a flash.
+      if (params.type === "mouseReleased") this.camera.still(this.camera.filming ? MOTION.settled : 0);
     }, (error) => {
       if (error.code === "late" && !now.over && !now.dialog) this.page?.hangs(now).catch(() => {});
     });

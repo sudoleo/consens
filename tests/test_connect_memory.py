@@ -9,7 +9,7 @@ import pytest
 
 from test_connect_line import MARKER, OTHER, UID, headers, message, server, until  # noqa: F401 - pytest finds the server here
 from app.api.routers import connect as router_module, connect_memory as memory_router
-from app.services import agent_memory, connect_memory as service, user_memory
+from app.services import agent_memory, connect_allowance, connect_memory as service, user_memory
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 
 PLAN = "plan:claude:opus"
@@ -163,7 +163,7 @@ def test_the_end_of_the_answer_ends_it_and_time_does(server, consens):  # noqa: 
     consens.sent(computer)
     assert consens.code(computer, add()) == "not_allowed"
     consens.sent(computer, run="r-2")
-    consens.clock.now += service.ALLOWED_SECONDS + 1
+    consens.clock.now += connect_allowance.ALLOWED_SECONDS + 1
     assert consens.code(computer, add(), run="r-2") == "not_allowed"
     consens.sent(computer, run="r-3")
     server.hub.on_drop(UID, computer.id)
@@ -216,13 +216,13 @@ def test_one_message_changes_at_most_twelve(server, consens):  # noqa: F811
 
 
 def test_many_messages_never_fill_the_server(consens):
-    for number in range(service.MOST_ALLOWANCES + 5):
+    for number in range(connect_allowance.MOST_ALLOWANCES + 5):
         consens.memory.allow(UID, "one", f"r-{number}")
         if number == 7:
             consens.memory.withdraw(UID, "one", "r-7", over=True)
     kept = {run for _, _, run in consens.memory._allowed}
     # The one that was over went first, then the oldest.
-    assert len(kept) == service.MOST_ALLOWANCES and not kept & {"r-7", "r-0", "r-3"} and "r-4" in kept
+    assert len(kept) == connect_allowance.MOST_ALLOWANCES and not kept & {"r-7", "r-0", "r-3"} and "r-4" in kept
 
 
 def test_the_profile_says_how_only_to_a_program_that_can_and_only_when_it_is_on(server, consens):  # noqa: F811

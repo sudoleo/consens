@@ -235,6 +235,8 @@ class Line:
         self.cloud = False
         # Whether its AI can change the user's memory (connect_memory.py).
         self.memory = False
+        # Whether its AI can look through the user's chats at consens (connect_chats.py).
+        self.consens_chats = False
         # Whether it finds files by name for an "@" in the message field.
         self.files = False
         # Whether its running projects can be looked at (connect_views.py).
