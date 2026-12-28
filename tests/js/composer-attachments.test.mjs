@@ -21,7 +21,7 @@ const BODY = `<div class="input-section">
     <button id="attachmentViewerPrev" hidden></button><button id="attachmentViewerNext" hidden></button><div id="attachmentViewerStrip" hidden></div></div></dialog>`;
 
 function boot() {
-  const ctx = loadScripts(["static/js/native-bridge.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/user-settings.js", "static/js/run-mode.js", "static/js/image-zoom.js", "static/js/picture-slides.js", "static/js/attachments.js", "static/js/attachment-viewer.js", "static/js/agent-mode.js"], {
+  const ctx = loadScripts(["static/js/native-bridge.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/user-settings.js", "static/js/run-mode.js", "static/js/image-zoom.js", "static/js/picture-slides.js", "static/js/attachments.js", "static/js/image-markup.js", "static/js/attachment-viewer.js", "static/js/agent-mode.js"], {
     body: BODY,
     before(window) {
       window.TextEncoder = TextEncoder;
@@ -66,6 +66,32 @@ describe("composer attachment tray", () => {
     expect(tray.querySelector(".attachment-chip-preview")).toBe(preview);
     expect(document.querySelectorAll("#attachmentBar")).toHaveLength(1);
     expect(window.getAttachmentsPayload()[0].data).toBe(FILE.data);
+  });
+
+  it("replaces only the selected draft picture, keeping markup out of metadata and requests", () => {
+    const { window, document } = boot();
+    const original = { name: "shot.png", mime: "image/png", size: 3, data: "YWJj" };
+    const marked = { ...original, data: "ZGVm" };
+    const markup = { original, marks: [{ x: 2, y: 3, text: "Here" }] };
+    const origin = { source: "google_drive", file_id: "abc" };
+    window.pendingAttachments = [{ ...original }, { ...original, origin, from: "chat-picture" }];
+    window.renderAttachmentChips();
+    const opened = vi.spyOn(window.App.attachmentViewer, "open").mockImplementation(() => {});
+    document.querySelectorAll("#attachmentBar .attachment-chip-preview")[1].click();
+    const item = opened.mock.calls[0][0];
+    const edit = window.App.imageMarkup.editor(item);
+    expect(edit({ ...marked, markup })).toBe(true);
+    expect(window.getAttachmentsPayload()).toEqual([original, { ...marked, origin }]);
+    expect(window.pendingAttachments[1]).toMatchObject({ markup, from: "chat-picture" });
+    expect(window.App.attachments.messageMeta()[1]).toEqual({
+      name: marked.name, size: marked.size, mime: marked.mime, origin: { source: "google_drive" },
+    });
+    expect(edit(original)).toBe(true);
+    expect(window.pendingAttachments[1]).toEqual({ ...original, origin, from: "chat-picture" });
+    window.App.attachments.exchange({ reads: 0, files: [{ ...original }] });
+    expect(edit(marked)).toBe(false);
+    expect(window.App.imageMarkup.editor(item)).toBeUndefined();
+    expect(window.getAttachmentsPayload()).toEqual([original]);
   });
 
   it("takes the note about a model that reads no files back once the agent answers", () => {

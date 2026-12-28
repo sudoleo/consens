@@ -2216,11 +2216,22 @@
   // words stay in the thread, where the pencil still brings them back (then
   // false, ``threadOnly``); its files have no other place than the field.
   const pausedUploads = new WeakMap();
+  // Only for putting a refused upload back. The upload itself never sees the unmarked image.
+  const markedUploads = new WeakMap();
+  function restoreUploadErrors(originals, payload) {
+    originals?.forEach((file, i) => {
+      if (payload[i]?.error) file.error = payload[i].error;
+      else delete file.error;
+    });
+  }
   function restoreUnsentDraft(context) {
     if ((context.metadata.requestSent && !context.metadata.restoreDraft) || context.metadata.draftRestored
         || !registry.isAuthCurrent(context)) return;
     context.metadata.draftRestored = true;
-    const files = pausedUploads.get(context) || (context.attachments || []).map(file => ({ ...file }));
+    const originals = markedUploads.get(context);
+    // The upload clears context.attachments before the request can start.
+    const files = pausedUploads.get(context) || originals || (context.attachments || []).map(file => ({ ...file }));
+    restoreUploadErrors(originals, context.attachments);
     pausedUploads.delete(context);
     const here = registry.onScreen(context.runId);
     if (here && (questionField()?.value || App.quote?.text?.())) {
@@ -3100,9 +3111,12 @@
   function takePausedBack(entries) {
     for (const [chat, items, bookmark] of entries) pauseMessages(chat, restoreQueue(items), bookmark);
   }
-  function reservedFiles(bookmark) {
-    if (!bookmark || pausedOwner !== window.auth?.currentUser?.uid) return [];
-    const items = [...pausedChats.values()].filter(entry => entry.bookmark === bookmark).flatMap(entry => entry.items);
+  function reservedFiles(bookmark, { waiting = false } = {}) {
+    if (!bookmark) return [];
+    const items = pausedOwner === window.auth?.currentUser?.uid
+      ? [...pausedChats.values()].filter(entry => entry.bookmark === bookmark).flatMap(entry => entry.items) : [];
+    // Editing would replace the attachment ID even if the pixels stayed identical.
+    if (waiting) items.push(...(registry.visible()?.metadata.queue || []));
     if (!items.some(item => item.files)) return [];
     const tray = originalsInTray();
     if (items.some(item => item.bare)) return tray;
@@ -5576,6 +5590,7 @@
       // A second click while the first is written down is the same message.
       if (App.attachments?.isImporting?.() || putAside || !stillSelected()) return;
       putAside = true;
+      // While the outbox writes, editing a picture can put a different file in the same slot.
       const originals = selected?.originals ?? originalsInTray();
       const project = own && App.connectAccess?.known(own.device_id, home || "");
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
@@ -5731,6 +5746,7 @@
         App.attachments?.detachForMessage?.(selected.originals);
       }
     } else if (!recovery && !retry) {
+      if (originals.some(file => file.markup)) markedUploads.set(context, originals);
       App.composerDrafts?.sending?.(context, originals);
       emptyField(input, originals);
     }
@@ -5746,7 +5762,8 @@
       const left = waited.items?.filter(item => !known.has(item.noteId));
       if (left?.length) {
         const keys = queuedFiles(left);
-        App.composerDrafts?.giveBack(context, { ...unpacked(left), files: files.filter((_, i) => keys.includes(uploadKeys[i])) });
+        restoreUploadErrors(originals, files);
+        App.composerDrafts?.giveBack(context, { ...unpacked(left), files: originals.filter((_, i) => keys.includes(uploadKeys[i])) });
       }
       sentInAnotherTab(context);
       return true;
@@ -5929,6 +5946,7 @@
       settlePending(context);
       if (context.status === "failed") askedInVain(context);
       restoreUnsentDraft(context);
+      markedUploads.delete(context);
       flushQueue(context);
       if (registry.isAuthCurrent(context)) registry.renderVisible();
       if (context.metadata.takenElsewhere) goAlong(context);

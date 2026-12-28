@@ -162,6 +162,34 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     dom.window.close();
   });
 
+  it.each(["refuse", "cancel", "send"])("keeps the original and the marks local when comparing pictures (%s)", async action => {
+    const { window, document, registry, dom } = boot();
+    const original = { name: "test.png", mime: "image/png", size: 3, data: "QUJD" };
+    const flat = { ...original, data: "REVG" };
+    const edited = { ...flat, markup: { original, marks: [{ x: 1, y: 1, text: "Here" }] } };
+    window.pendingAttachments = [edited];
+    window.getAttachmentsPayload = () => window.pendingAttachments.length ? [flat] : [];
+    window.App.attachments = { detachForMessage() { window.pendingAttachments = []; return [flat]; } };
+    const back = vi.fn(window.App.composerDrafts.giveBack);
+    window.App.composerDrafts = { ...window.App.composerDrafts, giveBack: back };
+    document.getElementById("questionInput").value = "Compare these";
+    if (action !== "send") window.fetch.mockImplementationOnce(async () => {
+      if (action === "cancel") registry.cancel(registry.visible().runId);
+      return { ok: false, status: 403, json: async () => ({ detail: { error: "Refused", code: "ai_consent_required" } }) };
+    });
+    await window.sendQuestion();
+    if (action === "send") {
+      expect(back).not.toHaveBeenCalled();
+      expect(window.streamSSERequest).toHaveBeenCalledTimes(2);
+      for (const [, payload] of window.streamSSERequest.mock.calls) expect(payload.attachments).toEqual([flat]);
+    } else {
+      expect(window.streamSSERequest).not.toHaveBeenCalled();
+      expect(back).toHaveBeenCalledTimes(1);
+      expect(back.mock.calls[0][1].files).toEqual([edited]);
+    }
+    dom.window.close();
+  });
+
   it("keeps files over the total limit in the composer instead of sending them to every model", async () => {
     const { window, document, dom } = boot();
     // base64 of `bytes` bytes, the way the composer holds a file.

@@ -80,6 +80,23 @@ function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
 const names = base => [...base.records.values()].map(drafts => drafts.map(([key, files]) => `${key}: ${files.map(file => file.name)}`).join("; ")).sort();
 
 describe("the files of a draft", () => {
+  it("keeps the original and editable marks even for same-sized PNGs with identical endings", async () => {
+    const base = database();
+    const page = boot(base);
+    const original = { name: "shot.png", mime: "image/png", size: 21, data: "AAAA" + "A".repeat(24) };
+    const marked = text => ({ ...original, data: "BBBB" + "A".repeat(24),
+      markup: { original, marks: [{ x: 10, y: 5, text }] } });
+    page.attach(marked("A"));
+    await page.settle();
+    page.window.pendingAttachments[0] = marked("B");
+    page.window.renderAttachmentChips();
+    await page.settle();
+    gone(page);
+    const back = boot(base, { tab: page.tab() });
+    await back.settle();
+    expect(back.window.pendingAttachments).toEqual([marked("B")]);
+  });
+
   it("are each tab's own once a tab was duplicated, and still come back to both", async () => {
     const base = database();
     const first = boot(base);

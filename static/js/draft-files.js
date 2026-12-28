@@ -121,13 +121,13 @@
     return own.id;
   }
   function stored(file) {
-    const { name, mime, size, data } = file;
+    const { name, mime, size, data, markup } = file;
     const id = identity(file);
-    return { name, mime, size, data, id, expires: identities.get(file).expires };
+    return { name, mime, size, data, ...(markup && { markup }), id, expires: identities.get(file).expires };
   }
-  function restored({ name, mime, size, data, id, expires }) {
+  function restored({ name, mime, size, data, markup, id, expires }) {
     if (expires !== undefined && !(expires > Date.now())) return null;
-    const file = { name, mime, size, data };
+    const file = { name, mime, size, data, ...(markup && { markup }) };
     if (typeof id === "string" && id && Number.isFinite(expires)) identities.set(file, { id, expires, name, data });
     return file;
   }

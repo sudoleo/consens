@@ -69,7 +69,7 @@
   const field = () => document.getElementById("questionInput");
   const typed = () => field()?.value || "";
   const join = (...texts) => [...new Set(texts)].filter(text => text?.trim()).join("\n\n");
-  const chars = tray => (tray?.files || []).reduce((sum, file) => sum + (file.data?.length || 0), 0);
+  const chars = tray => (tray?.files || []).reduce((sum, file) => sum + (file.data?.length || 0) + (file.markup?.original?.data?.length || 0), 0);
 
   // Consent and project selection can outlive the click. Compare original
   // objects: even a replacement with the same name is a different file.

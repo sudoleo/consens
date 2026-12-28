@@ -9,7 +9,7 @@
 // touches (touch-action: none), and Ctrl + wheel and Safari's gestures over
 // the frame are cancelled.
 //
-// App.imageZoom.attach(img, { frame, active }) -> { zoomed(), reset(), startAt(scale), detach() }.
+// App.imageZoom.attach(img, { frame, active, drawing }) -> { zoomed(), reset(), startAt(scale), detach() }.
 // startAt(scale) shows the picture enlarged from its top left corner, where
 // a wide or tall diagram begins, instead of fitted (attachments.js).
 // The picture keeps its layout box; a transform (origin top left) moves it
@@ -105,7 +105,7 @@
   const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
   // ---- A picture that zooms ----------------------------------------------------
-  function attach(img, { frame = img?.parentElement, active } = {}) {
+  function attach(img, { frame = img?.parentElement, active, drawing } = {}) {
     if (!img || !frame) return null;
     let state = { ...FITTED };
     let settleTimer = 0;
@@ -133,7 +133,7 @@
       const outer = frame.getBoundingClientRect();
       const room = { left: outer.left + frame.clientLeft, top: outer.top + frame.clientTop,
         width: frame.clientWidth || outer.width, height: frame.clientHeight || outer.height };
-      return { base, frame: room, max: maxScale(img.naturalWidth, base.width) };
+      return { base, frame: room, max: maxScale(img.naturalWidth || drawing?.canvas.width, base.width) };
     }
     // The frame clips from the first zoomed frame on, and lets go only once
     // a jump back has ended (its scrollbars would flash in between).
@@ -171,10 +171,20 @@
       }
     }
     function onDown(event) {
-      if (event.pointerType === 'mouse' && (event.button !== 0 || !(state.scale > 1))) return;
+      const draw = drawing?.enabled();
+      if (event.pointerType === 'mouse' && (event.button !== 0 || (!draw && !(state.scale > 1)))) return;
       pointers.set(event.pointerId, spot(event));
       if (event.pointerType === 'mouse') event.preventDefault();
       try { img.setPointerCapture?.(event.pointerId); } catch (error) { /* a pointer already gone */ }
+      // A second finger turns even an unfinished stroke into a pinch.
+      if (gesture?.kind === 'draw') drawing.cancel();
+      if (draw && pointers.size === 1) {
+        settle();
+        lastTap = press = null;
+        gesture = { kind: 'draw' };
+        drawing.start(event);
+        return;
+      }
       press = pointers.size === 1 ? { id: event.pointerId, time: event.timeStamp, ...spot(event) } : null;
       begin();
     }
@@ -185,7 +195,8 @@
       if (!gesture) return;
       event.preventDefault();
       const held = [...pointers.values()];
-      if (gesture.kind === 'pinch' && held.length >= 2) {
+      if (gesture.kind === 'draw') drawing.move(event);
+      else if (gesture.kind === 'pinch' && held.length >= 2) {
         const next = pinch(gesture.start, gesture.at, middle(held[0], held[1]),
           apart(held[0], held[1]) / gesture.apart, gesture.base, gesture.max);
         apply(clamp(next, gesture.base, gesture.frame));
@@ -198,6 +209,10 @@
     function onUp(event) {
       if (!pointers.has(event.pointerId)) return;
       pointers.delete(event.pointerId);
+      if (gesture?.kind === 'draw') {
+        if (event.type === 'pointerup') drawing.end(event);
+        else drawing.cancel();
+      }
       // A double tap toggles where it lands; the mouse has dblclick.
       const tapped = event.type === 'pointerup' && event.pointerType !== 'mouse' && press?.id === event.pointerId
         && event.timeStamp - press.time < TAP_MS;
@@ -213,7 +228,7 @@
       begin();
     }
     function onDoubleClick(event) {
-      if (lastPointer && lastPointer !== 'mouse') return;
+      if (drawing?.enabled() || drawing?.entering?.() || (lastPointer && lastPointer !== 'mouse')) return;
       event.preventDefault();
       toggle(spot(event));
     }
@@ -324,7 +339,7 @@
     };
     App.popover.pull(surface, {
       enabled: () => dialog.open && dialog.dataset.presentation === 'page' && Boolean(App.popover.phone?.())
-        && Boolean(surface.querySelector('.attachment-viewer-body > img'))
+        && Boolean(surface.querySelector('.attachment-viewer-body > img, canvas.picture-markup-pan'))
         && !surface.querySelector('.attachment-viewer-body.is-zoomed'),
       dim: fraction => {
         clearScrim(fraction !== null);

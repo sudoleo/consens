@@ -418,6 +418,14 @@ def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, ph
         expect(page.locator("#attachmentViewerCount")).to_have_text("3 / 4")
         page.keyboard.press("ArrowRight")
         expect(page.locator("#attachmentViewerTitle")).to_have_text("Picture f")
+        if width != 390:
+            last = page.locator("#attachmentViewerNext")
+            expect(last).to_have_attribute("aria-disabled", "true")
+            last.hover()
+            # A disabled arrow keeps the resting background even under the pointer.
+            resting = viewer.locator(".attachment-viewer-nav.is-prev span").evaluate("el => getComputedStyle(el).backgroundColor")
+            expect(last.locator("span")).to_have_css("opacity", "0.65")
+            expect(last.locator("span")).to_have_css("background-color", resting)
         expect(viewer.locator(".attachment-viewer-image")).to_be_visible()
         _snapshot(page, f"agent-picture-gallery-viewer-{width}-{'dark' if dark else 'light'}")
         page.keyboard.press("Escape")
