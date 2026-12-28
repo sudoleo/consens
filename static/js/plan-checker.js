@@ -95,7 +95,7 @@
         models.length || !link ? why?.words || t("Not connected yet") : t("Not connected yet"), why?.words);
     }
     if (!model) return say("gone", t("Choose a new reviewer"), t("Reviewer"), pays, t("The model you chose is no longer there."));
-    const words = base.depth === "along" ? t("{model} checks live", names)
+    const words = base.depth === "along" ? t("{model} · Live review", names)
       : base.depth === "work" ? t("{model} checks the work", names) : t("{model} checks the answer", names);
     return say("on", words, base.depth === "along" ? words : t("{model} checks", names), pays);
   }

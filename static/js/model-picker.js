@@ -1572,28 +1572,21 @@
   // rules; it only draws into the parent's menu while linked.
 
   function renderLevelRow(state, { name, hint, level, disabled = false, title = "", onEnter }) {
-    const row = document.createElement("button");
+    const row = el("button", "model-picker-option model-picker-row-open model-picker-level-option");
     row.type = "button";
-    row.className = "model-picker-option model-picker-row-open model-picker-level-option";
     row.dataset.pickerLevel = level;
     row.dataset.focusKey = `level:${level}`;
     row.tabIndex = -1;
     row.disabled = disabled;
     if (title) row.title = title;
-    const label = document.createElement("span");
-    label.className = PRESET_LABEL_CLASS;
-    const nameEl = document.createElement("span");
-    nameEl.className = "model-picker-preset-name";
-    nameEl.textContent = name;
+    const label = el("span", PRESET_LABEL_CLASS);
+    const nameEl = el("span", "model-picker-preset-name", name);
     label.appendChild(nameEl);
     if (hint) {
-      const hintEl = document.createElement("span");
-      hintEl.className = "model-picker-preset-hint";
-      hintEl.textContent = hint;
+      const hintEl = el("span", "model-picker-preset-hint", hint);
       label.appendChild(hintEl);
     }
-    const chevron = document.createElement("span");
-    chevron.className = "model-picker-option-chevron";
+    const chevron = el("span", "model-picker-option-chevron");
     chevron.setAttribute("aria-hidden", "true");
     row.append(label, chevron);
     row.addEventListener("click", event => {
@@ -1931,13 +1924,11 @@
     const checkbox = byId(pref.checkId);
     const included = checkbox ? checkbox.checked : true;
 
-    const row = document.createElement("div");
-    row.className = "model-picker-row";
+    const row = el("div", "model-picker-row");
     row.classList.toggle("is-excluded", !included);
 
-    const toggle = document.createElement("button");
+    const toggle = el("button", "model-picker-row-toggle");
     toggle.type = "button";
-    toggle.className = "model-picker-row-toggle";
     toggle.dataset.focusKey = `toggle:${pref.key}`;
     toggle.setAttribute("role", "checkbox");
     toggle.setAttribute("aria-checked", String(included));
@@ -1961,22 +1952,15 @@
       renderCustomModelPicker(select);
     });
 
-    const open = document.createElement("button");
+    const open = el("button", "model-picker-option model-picker-row-open");
     open.type = "button";
-    open.className = "model-picker-option model-picker-row-open";
     open.dataset.focusKey = `open:${pref.key}`;
-    const label = document.createElement("span");
-    label.className = PRESET_LABEL_CLASS;
-    const name = document.createElement("span");
-    name.className = "model-picker-preset-name";
-    name.textContent = pref.label;
-    const hint = document.createElement("span");
-    hint.className = "model-picker-preset-hint";
-    hint.textContent = currentOptionLabel(providerSelect);
+    const label = el("span", PRESET_LABEL_CLASS);
+    const name = el("span", "model-picker-preset-name", pref.label);
+    const hint = el("span", "model-picker-preset-hint", currentOptionLabel(providerSelect));
     label.append(name, hint);
     open.append(createFamilyMark(pref.provider), label);
-    const chevron = document.createElement("span");
-    chevron.className = "model-picker-option-chevron";
+    const chevron = el("span", "model-picker-option-chevron");
     chevron.setAttribute("aria-hidden", "true");
     open.appendChild(chevron);
     open.addEventListener("click", event => {
