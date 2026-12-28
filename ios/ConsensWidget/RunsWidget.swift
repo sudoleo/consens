@@ -137,7 +137,7 @@ private struct RunName: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .foregroundStyle(.primary)
-            // Hidden where the person lets a locked iPhone show no such thing.
+            // Lets iOS hide it wherever it redacts private content on a locked iPhone.
             .privacySensitive()
     }
 }

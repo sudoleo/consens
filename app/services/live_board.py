@@ -33,6 +33,8 @@ import time
 import unicodedata
 from dataclasses import dataclass, field, replace
 
+from cachetools import TTLCache
+
 from app.core.observability import safe_exception
 from app.services import apns
 from app.services.web_push import GONE, RETRY, SENT
@@ -79,6 +81,8 @@ ORDER = (WAITING, FAILED, WORKING, DONE)
 # Two of these signs make a flag.
 FLAGS = "".join(map(chr, range(0x1F1E6, 0x1F200)))
 MAX_DISPLAYS = 10
+# A run being prepared read its chat before it was named, and says the old name after.
+NAMED_SECONDS = 2 * 60
 
 
 def _now() -> float:
@@ -168,6 +172,7 @@ _boards: dict[str, Board] = {}
 # By the SHA-256 of the display's key.
 _started: dict[str, Started] = {}
 _endings: list[Ending] = []
+_named = TTLCache(maxsize=4096, ttl=NAMED_SECONDS, timer=_now)
 _working = _busy = _closing = False
 
 
@@ -204,7 +209,8 @@ def _joins(text: str, at: int) -> bool:
 def short_name(value: object) -> str:
     """The beginning of a chat's name, for one line. "" without one, and the app has a word for that."""
     # Nothing that cannot be seen, turns the writing round or is no valid text (half an emoji).
-    kept = (sign for sign in str(value or "") if sign.isspace() or sign == "\u200d" or unicodedata.category(sign)[0] != "C")
+    # What comes from a computer can be of any length.
+    kept = (sign for sign in str(value or "")[:NAME_CHARS * 8] if sign.isspace() or sign == "\u200d" or unicodedata.category(sign)[0] != "C")
     text = " ".join("".join(kept).split())
     if len(text) <= NAME_CHARS:
         return text
@@ -224,17 +230,21 @@ def running(uid: str, chat: str, state: str, since: float, name: str = "") -> No
         if before and not before.source and before.state == state:
             return
         if before or len(board.runs) < MAX_RUNS:
-            board.runs[chat] = before.turned(state) if before and before.state in ACTIVE else Shown(state, since, name=short_name(name))
+            board.runs[chat] = before.turned(state) if before and before.state in ACTIVE else Shown(state, since, name=_named.get((uid, chat)) or short_name(name))
             _touch(board)
 
 
 def named(uid: str, chat: str, name: str) -> None:
     """A chat kept here has another name."""
+    if not apns.configured():
+        return
+    name = short_name(name)
     with _lock:
+        _named[(uid, chat)] = name
         board = _boards.get(uid)
         run = board.runs.get(chat) if board else None
-        if run and run.name != short_name(name):
-            board.runs[chat] = replace(run, name=short_name(name))
+        if run and run.name != name:
+            board.runs[chat] = replace(run, name=name)
             _touch(board)
 
 
@@ -323,11 +333,14 @@ def computer_away(uid: str, device: str, *, now: bool = False) -> None:
     """Its line is gone. ``now``: and it does not come back."""
     with _lock:
         board = _boards.get(uid)
-        if board is None:
+        sources = {run.source for run in board.runs.values() if run.source and device in ("", run.source)} if board else ()
+        if not sources:
             return
-        for source in {run.source for run in board.runs.values() if run.source and device in ("", run.source)}:
-            since = _now() - (AWAY_SECONDS if now else 0)
-            board.away[source] = min(board.away.get(source, since), since)
+        if now:
+            # Its chats open nowhere any more, whatever became of them.
+            board.runs = {chat: run for chat, run in board.runs.items() if run.source not in sources}
+        for source in sources:
+            board.away.pop(source, None) if now else board.away.setdefault(source, _now())
         _touch(board, GATHER if now else AWAY_SECONDS)
 
 
@@ -426,6 +439,8 @@ def phone_left(phone: str, *, of: str = "", but: str = "") -> None:
 def forget(uid: str) -> None:
     """The account is being deleted."""
     with _lock:
+        for key in [key for key in _named if key[0] == uid]:
+            del _named[key]
         board = _boards.get(uid)
         if board:
             board.runs.clear()

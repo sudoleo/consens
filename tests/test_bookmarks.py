@@ -1709,11 +1709,14 @@ def test_deleting_a_chat_bookmark_also_deletes_its_chat():
     bookmark_ref = DeletableBookmarkRef("chat_bookmark", {"query": "Q", "chat_id": chat_id})
     chat_store = RecordingChatStore()
 
-    response = _delete_bookmark(bookmark_ref, chat_store)
+    with patch.object(bookmarks_router.push, "over") as over:
+        response = _delete_bookmark(bookmark_ref, chat_store)
 
     assert response.status_code == 200
     assert bookmark_ref.deleted is True
     assert chat_store.deleted == [("uid-1", chat_id)]
+    # Nothing on a phone names it any more.
+    over.assert_called_once_with("uid-1", "chat_bookmark")
 
 
 def test_a_stopped_chat_deleted_before_its_entry_is_saved_goes_by_its_id():

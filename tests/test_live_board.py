@@ -66,6 +66,7 @@ def lock(client, db, apple, monkeypatch):  # noqa: F811
         monkeypatch.setattr(live_board, name, value)
     monkeypatch.setattr(live_board, "time", SimpleNamespace(
         monotonic=lambda: lock.now, time=lambda: 1_700_000_000 + lock.now, sleep=lambda seconds: None))
+    live_board._named.clear()
     return lock
 
 
@@ -161,6 +162,20 @@ def test_a_name_that_comes_later_or_changes_is_shown(lock):
     computer((HERE, "done", {"name": "After all"}))
     lock.after(live_board.GATHER)
     assert sorted(lock.chats()) == [("After all", "done"), ("Named now", "done")]
+
+
+def test_a_run_prepared_before_its_chat_was_named_has_the_new_name(lock):
+    lock.sign_on()
+    live_board.named(UID, CHAT, "New")
+    begin(name="Old")
+    begin(uid=OTHER, name="Somebody else's")
+    lock.after(live_board.START_AFTER)
+    assert lock.chats() == [("New", "working")]
+    # Long after, the chat's own entry says it.
+    live_board.ended(UID, CHAT)
+    lock.after(live_board.NAMED_SECONDS)
+    begin(name="Newer")
+    assert next(iter(live_board._boards[UID].runs.values())).name == "Newer"
 
 
 @pytest.mark.parametrize("value, said", [
@@ -327,15 +342,18 @@ def test_a_computer_that_is_back_in_time_changes_nothing(lock):
     assert lock.after(live_board.AWAY_SECONDS) == []
 
 
-def test_a_computer_that_was_removed_takes_its_runs_with_it(lock):
+@pytest.mark.parametrize("which", [COMPUTER, ""])
+def test_a_computer_that_was_removed_takes_its_chats_with_it(lock, which):
     lock.sign_on()
-    computer((HERE, "working"))
+    computer((HERE, "working"), (THERE, "working"))
     begin()
     lock.follow()
     lock.after()
-    live_board.computer_away(UID, COMPUTER, now=True)
+    computer((HERE, "working"), (THERE, "done"))
+    lock.after(live_board.GATHER)
+    live_board.computer_away(UID, which, now=True)
     [(_, content)] = lock.after(live_board.CALM)
-    assert content["working"] == 1 and content["chat"] == CHAT
+    assert content["working"] == 1 and content["chat"] == CHAT and "done" not in content
 
 
 def test_old_news_of_a_computer_is_none_for_the_display(lock):

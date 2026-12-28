@@ -1152,16 +1152,17 @@ sie begannen. Je Chat eine Zeile, links der Anfang seines Namens, rechts, wie es
   und Zeit. Gekürzt wird immer der Name, nie der Status.
 - **Name:** der aus der Liste der Chats (`title`, sonst die erste Frage). Der Server
   schneidet ihn auf 40 Zeichen, nie mitten durch ein Emoji (`live_board.short_name`). Ohne
-  Namen steht dort „Neuer Chat“. Ein neuer Name kommt mit der nächsten ruhigen Meldung an.
+  Namen steht dort „Neuer Chat“. Ein neuer Name kommt mit der nächsten ruhigen Meldung an, ein gelöschter Chat geht sofort.
 - **Tipp:** Eine Zeile öffnet ihren Chat (`Link` auf `consens://chat/<id>`, `AppLink.chat`).
   Apple beschreibt das nur für die aufgeklappte Insel, es geht auch auf dem Sperrbildschirm.
   Daneben und in der kompakten Insel gilt `widgetURL`: der Chat, der am längsten wartet, sonst
   der einzige, sonst die App.
 - **Kompakte Insel:** links die Marke, rechts das Zeichen, die Zeit oder die Zahl, kein Name.
 - **Wer die Namen sieht:** Sie gehen über Apple und stehen auf dem gesperrten iPhone, anders
-  als bei den Mitteilungen, die keinen Titel zeigen. Sie sind `privacySensitive()`: iOS
-  verdeckt sie, wo die Person solche Inhalte auf dem gesperrten Gerät ausgeblendet hat. Am
-  Server liegen sie nur im Arbeitsspeicher und in keinem Protokoll.
+  als bei den Mitteilungen, die keinen Titel zeigen. Mit `privacySensitive()`
+  kann iOS sie auf dem gesperrten Gerät verdecken; wann es das bei einer Live-Anzeige tut, sagt
+  Apple nicht, darauf bauen wir also nichts. Am Server liegen die Namen nur im Arbeitsspeicher
+  und in keinem Protokoll.
 
 **Nur mit Apple-Schlüssel am Server.** Eine verlassene App schläft nach
 Sekunden und erfährt das Ende nicht. Deshalb gibt es eine Anzeige nur, solange das
@@ -1226,16 +1227,17 @@ letzte einer Anzeige so lange, bis Apple sie hat.
 **Nichts bleibt auf „Arbeitet“ stehen:**
 
 - Jede Meldung gilt 15 Minuten, alle 10 kommt eine. Danach steht bei dem, was lief,
-  **Öffnen** und keine Zeit. Was fertig ist, bleibt fertig.
-- Ein Computer ohne Leitung verliert seine laufenden Antworten nach 90 s, ein getrennter
-  sofort. Kommt er zurück, schickt er alles neu.
+  **Öffnen** und keine Zeit. Was fertig ist, bleibt fertig. iOS sieht frühestens zwei Minuten
+  nach einer Meldung nach, ob sie abgelaufen ist.
+- Ein Computer ohne Leitung verliert seine laufenden Antworten nach 90 s. Kommt er zurück,
+  schickt er alles neu. Einer, den die Person trennt, verschwindet sofort mit allen Chats.
 - Vor dem Ende des Server-Prozesses beendet er seine Anzeigen. Der nächste beginnt für die
   Computer eine neue.
 - iOS beendet eine Anzeige nach acht Stunden; kurz davor löst der Server sie ab.
 - Hat jemand die App im App-Umschalter beendet, sagt Apple nicht zu, dass iOS sie weckt.
   Dann kennt niemand die Adresse: Die Anzeige gilt 3 Minuten, dann steht dort **Öffnen**. Nach
   20 Minuten versucht es der Server auf diesem iPhone noch einmal, danach erst wieder, wenn
-  die App offen war, oder nach knapp acht Stunden.
+  die App eine Anzeige meldet oder selbst eine beginnt, oder nach knapp acht Stunden.
 
 **Farben** von Schrift und Grund kommen von iOS. Eigene passen nicht: Der
 Sperrbildschirm löst beide in verschiedenen Schemata auf.
