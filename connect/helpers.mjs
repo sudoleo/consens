@@ -109,12 +109,12 @@ export class Helpers {
     return text || "none";
   }
 
-  /** What a helper cannot do on this computer (policy.commandMode). Without commands Codex has no way to open a file. */
+  /** What a helper cannot do on this computer (policy.commandMode). Only a read-only helper gets a text reader instead of commands. */
   limits(access) {
     const lacking = (provider) => this.offers().some(({ id }) => id.startsWith(`plan:${provider}:`)) && !this.runs.commands(provider, access);
     return [
       lacking("claude") ? "A helper with a plan:claude model cannot run commands here." : "",
-      lacking("chatgpt") ? "A helper with a plan:chatgpt model cannot run commands here and cannot open files of the working folder other than pictures. It can create files." : "",
+      lacking("chatgpt") ? "A regular plan:chatgpt helper cannot run commands here and cannot open files except pictures. It can create files." : "",
     ].filter(Boolean);
   }
 
@@ -130,6 +130,7 @@ export class Helpers {
     return [
       tool("delegate", "Delegate", [
         "Hands tasks to helpers. Each helper is an agent of its own on this computer that can search the web, read pages and work with files.",
+        "For a reviewer or a task limited to reading, set `read_only` on that task. It stays read-only on follow-up messages.",
         "Helpers use up the person's plans on top of your own steps, so use them only when the person asked for helpers, for agents working in parallel or for a certain model, in their own words. A question that would merely benefit from them is no such request.",
         "All tasks of a call start at once as far as this computer has room, the others wait in line. The call returns when all of them are over, with each helper's answer or the reason it failed and any partial text marked incomplete.",
         "If the person or another chat writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
@@ -147,6 +148,7 @@ export class Helpers {
           items: object({
             title: { type: "string", description: "A few words the person sees" },
             task: { type: "string", description: "Everything the helper gets to know" },
+            read_only: { type: "boolean", description: "True limits this helper to reading and web search. Give it relative file names. No edits, commands, external tools or messages to peers. Otherwise it inherits this chat's rights. Models at consens always have web access only." },
             model: { type: "string", description: `One of the models in the description, as written there: plan:…${this.runs.consens?.able ? ", or in the message: consens:…" : ""}` },
           }, ["title", "task"]),
         },
@@ -297,6 +299,7 @@ export class Helpers {
   read(run, input) {
     const tasks = input?.tasks;
     if (!Array.isArray(tasks) || !tasks.length) return "`tasks` must be a list with a `title` and a `task` in each entry.";
+    if (Object.keys(input).some((key) => !["tasks", "up_to", "together"].includes(key))) return "Only `tasks`, `up_to` and `together` go here. Set `read_only` on each task that needs it.";
     const wish = this.wished(run, input);
     if (typeof wish === "string") return wish;
     const { most, used } = this.room(run, wish.up_to || MOST_HELPERS);
@@ -310,18 +313,20 @@ export class Helpers {
       const task = typeof entry?.task === "string" ? entry.task.trim() : "";
       if (!title || !task) return "Every entry of `tasks` needs a `title` and a `task`.";
       if (task.length > TASK_CHARS) return `The task "${title}" is longer than ${TASK_CHARS} characters.`;
+      if (Object.keys(entry).some((key) => !["title", "task", "model", "read_only"].includes(key))) return "Each task accepts only `title`, `task`, `model` and `read_only`.";
+      if (entry.read_only !== undefined && typeof entry.read_only !== "boolean") return "`read_only` must be true or false.";
       const modelId = entry.model ?? selection.model_id;
       if (String(modelId).startsWith("consens:")) {
         const found = run.named.find((one) => one.modelId === modelId);
         if (!found) return `"${String(modelId).slice(0, 100)}" cannot be used: ${FAILURES.not_allowed} Models right now: ${this.models(run.named)}.`;
-        wanted.push({ title, task, ...found, provider: "consens", effort: "", effortId: "default" });
+        wanted.push({ title, task, ...found, read_only: true, provider: "consens", effort: "", effortId: "default" });
         continue;
       }
       const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId) || [];
       const refusal = this.refusal(provider, model);
       if (refusal) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal)} Models right now: ${this.models(run.named)}.`;
       const own = modelId === selection.model_id;
-      wanted.push({ title, task, modelId, provider, model, label: this.label(provider, model), effort: own ? run.effort : "", effortId: own ? selection.reasoning_effort : "default" });
+      wanted.push({ title, task, read_only: entry.read_only, modelId, provider, model, label: this.label(provider, model), effort: own ? run.effort : "", effortId: own ? selection.reasoning_effort : "default" });
     }
     return { wanted, wish };
   }
@@ -490,12 +495,12 @@ export class Helpers {
    * The agent may use partial text. With several answers (several.mjs),
    * `text` means a complete answer the person may choose.
    */
-  prepare(call, { title, label, provider, folder = "", folder_at = "", own = false, family = "", ...wanted }) {
+  prepare(call, { title, label, provider, folder = "", folder_at = "", own = false, family = "", read_only = false, ...wanted }) {
     const { run } = call;
     const { store } = this.runs;
     const parent = store.get(run.chat);
     const number = run.helpers.length + 1;
-    const helper = { id: "", request: `${run.turn.id}-helper-${number}`, title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "", ...(family ? { family } : {}) };
+    const helper = { id: "", request: `${run.turn.id}-helper-${number}`, title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "", ...(family ? { family } : {}), ...(read_only ? { read_only } : {}) };
     const one = { call, helper, number, label, provider, wanted, text: "", reason: "", told: false, own, sent: 0, mail: new Map() };
     try {
       helper.id = store.create({ title, temporary: parent.temporary, parent: { chat: run.chat, turn: run.turn.id }, ...(own ? { folder, folder_at } : { folder: parent.folder, folder_at: parent.folder_at }) }).id;
@@ -701,7 +706,7 @@ export class Helpers {
     return helpers.map(({ number, helper, label, provider, reason, cut, missing, recovery }, index) => {
       const state = cut ? `cut off: ${reason}${provider === "consens" || missing ? "" : " \`message_helper\` lets it go on"}` : texts[index] || recovery ? "done" : "done, and its result was returned";
       const receipt = recovery ? ` (report ${recovery.state}, receipt unconfirmed. Only if missing, call wait_for_helpers with recover: ${number})` : "";
-      return `${number}. ${helper.title} (${label}): ${state}${receipt}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`;
+      return `${number}. ${helper.title} (${label}${helper.read_only ? ", read-only" : ""}): ${state}${receipt}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`;
     });
   }
 
@@ -729,7 +734,7 @@ export class Helpers {
     if (refusal) return `Helper ${number} cannot go on: ${reasonOf(provider, refusal)}`;
     run.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
-    const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
+    const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, ...(helper.read_only ? { read_only: true } : {}), state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
     if (!one.told && one.text) (one.pending ||= []).push({ helper, call: one.call, hasText: true });
     const before = one.told ? "" : this.cut(unreported(one), RESULT_CHARS);
     Object.assign(one, {

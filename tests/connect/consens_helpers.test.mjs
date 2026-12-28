@@ -38,6 +38,7 @@ test("a named model works at consens and its text comes back like any helper's",
   const [helper] = await until(() => live(answer)?.helpers);
   assert.deepEqual(begun, { t: "helper_start", id: helper.id, run: body.client_request_id, model: "gemini-pro", task: "Check the sources.", timezone: "Europe/Berlin" });
   assert.deepEqual([helper.provider, helper.label, helper.family, helper.state], ["consens", "Gemini 3 Pro", "Gemini", "running"]);
+  assert.equal(helper.read_only, true);
   assert.equal(app.runs.active.length, 1, "it takes no place here");
 
   server.tell({ t: "helper_step", id: helper.id, thoughts: [{ id: "r", text: "**Reading both sources**\n\nThe first one is older. " }] });

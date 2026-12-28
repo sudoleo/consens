@@ -11,7 +11,7 @@ import { Holds } from "../../connect/holds.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { shownHold } from "../../connect/person.mjs";
-import { writeGit } from "../../connect/policy.mjs";
+import { claudeArgs, claudeReadsOnly, claudeSettings, codexAgreed, codexConfig, writeGit } from "../../connect/policy.mjs";
 import { sumOf } from "../../connect/proof.mjs";
 import { readsOnly } from "../../connect/quiet.mjs";
 import { Browser } from "./browser.mjs";
@@ -387,6 +387,78 @@ function program(name) {
 }
 const words = (events) => events.filter(({ k }) => k === "text").map(({ text }) => text).join("");
 
+test("read-only helpers have no shell or file editor, even with automatic approvals", async () => {
+  const workspace = tempDir(), tmp = tempDir();
+  const options = { access: "read", commands: "", workspace, tmp, tokenCommand: ["x"] };
+  const file = path.join(workspace, "note.txt");
+  fs.writeFileSync(file, "unchanged");
+  const { permissions } = claudeSettings(options);
+  const args = claudeArgs(options);
+  assert.deepEqual(args[args.indexOf("--tools") + 1].split(","), ["Read", "WebSearch", "AskUserQuestion"]);
+  assert.ok(args.includes("--restricted"));
+  const init = { tools: ["AskUserQuestion", "Read", "WebSearch"], permissionMode: "default", mcp_servers: [] };
+  assert.ok(claudeReadsOnly(init));
+  for (const change of [{ tools: undefined }, { tools: [...init.tools, "Write"] }, { permissionMode: "bypassPermissions" }, { mcp_servers: [{ name: "extra" }] }]) {
+    assert.equal(claudeReadsOnly({ ...init, ...change }), false);
+  }
+  assert.equal(permissions.allow.length, 2);
+  assert.match(permissions.allow[0], /^Read\(/);
+  const rights = { ...options, folder: workspace, there: () => true, hold: async () => ({ action: "continue" }) };
+  for (const tool_name of ["Edit", "Write", "Bash", "WebFetch"]) {
+    assert.ok(permissions.deny.includes(tool_name));
+    assert.equal((await claudePermission({ tool_name, input: { file_path: file, command: "touch note.txt" } }, rights)).behavior, "deny");
+  }
+  const config = codexConfig(options);
+  for (const text of ['"." = "read"', '":root" = "deny"', "shell_tool = false", "unified_exec = false", "view_image = false"]) assert.ok(config.includes(text), text);
+  assert.doesNotMatch(config, /= "write"|danger-full-access/);
+  assert.throws(() => codexConfig({ ...options, commands: "free" }), { code: "sandbox_unavailable" });
+  const read = (name, more) => codexRequest("item/tool/call", { tool: "read_file", arguments: { path: name } }, { ...rights, ...more });
+  assert.equal((await read("note.txt")).contentItems[0].text, "unchanged");
+  fs.writeFileSync(path.join(workspace, "long.txt"), "a".repeat(31_999) + "📎end");
+  assert.match((await read("long.txt")).contentItems[0].text, /Next offset: 31999/);
+  const rest = await codexRequest("item/tool/call", { tool: "read_file", arguments: { path: "long.txt", offset: 31_999 } }, rights);
+  assert.equal(rest.contentItems[0].text, "📎end");
+  assert.equal(await read("note.txt", { there: () => false }), null);
+  assert.equal(await read("note.txt", { access: "all" }), null);
+  fs.writeFileSync(path.join(workspace, ".env"), "private");
+  for (const name of ["../note.txt", file, ".env"]) assert.equal((await read(name)).success, false);
+  if (process.platform !== "win32") {
+    fs.symlinkSync(file, path.join(workspace, "link"));
+    assert.equal((await read("link")).success, false);
+  }
+  for (const action of ["fileChange", "commandExecution"]) {
+    assert.deepEqual(await codexRequest(`item/${action}/requestApproval`, {}, rights), { decision: "decline" });
+  }
+  assert.equal(fs.readFileSync(file, "utf8"), "unchanged");
+  const agreed = (type, networkAccess) => codexAgreed("", { approvalPolicy: "never", sandbox: { type, networkAccess } }, "read");
+  assert.ok(agreed("readOnly", false));
+  assert.ok(!agreed("readOnly", true) && !agreed("workspaceWrite", false) && !agreed("dangerFullAccess", false));
+});
+
+test("Codex confirms read-only access on start and resume and can read the working file", posix, async (t) => {
+  const fake = program("codex");
+  fs.writeFileSync(path.join(fake.dir, "reader"), "");
+  fs.writeFileSync(path.join(fake.workspace, "note.txt"), "Orange");
+  for (const session of ["", "t-1"]) {
+    const reader = new ChatGPTSession({ ...fake, codexHome: path.join(fake.dir, "codex-home"), model: "gpt-test", effort: "", commands: "", access: "read", tokenCommand: ["x"], session });
+    t.after(() => reader.close());
+    const ask = async (text) => {
+      const events = [];
+      const result = await reader.ask(text, event => events.push(event), { hold: () => assert.fail("a reader never asks for more access") });
+      assert.equal(result.k, "done");
+      return words(events);
+    };
+    assert.match(await ask("read file `note.txt`"), /Orange/);
+    assert.match(await ask("patch `note.txt`"), /decline/);
+    reader.close();
+    await reader.gone;
+  }
+  const sent = fs.readFileSync(path.join(fake.dir, "said.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const start = sent.find(item => item.method === "thread/start");
+  assert.ok(start.params.dynamicTools.some(tool => tool.name === "read_file"));
+  assert.ok(sent.some(item => item.method === "thread/resume"));
+});
+
 test("Codex that does not go by the rules it was given is asked nothing", posix, async (t) => {
   const fake = program("codex");
   const open = (more) => {
@@ -411,7 +483,7 @@ test("Codex that does not go by the rules it was given is asked nothing", posix,
   await session.gone;
   fs.writeFileSync(path.join(fake.dir, "lenient"), "");
   const said = fs.statSync(path.join(fake.dir, "said.jsonl")).size;
-  for (const more of [{}, { session: "t-1" }]) {
+  for (const more of [{}, { session: "t-1" }, { access: "read", commands: "" }, { session: "t-1", access: "read", commands: "" }]) {
     const lenient = open(more);
     assert.equal((await lenient.ask("run `x`", () => {}, { hold })).code, "sandbox_unavailable");
     // Whatever still runs in its temporary folder is ended after it: here the next one shares it.

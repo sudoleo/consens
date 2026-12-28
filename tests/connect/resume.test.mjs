@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { publicTurn, turnId as turnIdOf } from "../../connect/frames.mjs";
-import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
+import { computer, frames, granted, newChat, question, sleep, until } from "./helpers.mjs";
 
 const GPT = "plan:chatgpt:gpt-test";
 const last = (result) => result.frames.at(-1);
@@ -527,3 +527,36 @@ for (const [model_id, nextModel] of [["plan:claude:opus", "plan:claude:opus"], [
     assert.equal(again.app.store.get(helper.id).turn_count, 2);
   });
 }
+
+test("a helper stays read-only across a restart and repeated messages", async (t) => {
+  const one = await computer(t);
+  const { server } = one;
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, hand({ task: "slow hush", read_only: true })));
+  await until(() => live(cut)?.helpers[0].state === "running" && one.drivers.claude.log.length === 2);
+  assert.equal(one.drivers.claude.log[1].access, "read");
+  const next = await computer(t, await powerCut(server, one));
+  const more = [["message_helper", { helper: 1, message: "continue", read_only: false }], ["wait_for_helpers", {}]];
+  const { data } = last(await goOn(server, chat, `use ${JSON.stringify([...more, ...more])}`));
+  assert.deepEqual(entries(data.turn).map(({ helpers }) => helpers[0].read_only), [true, true]);
+  assert.deepEqual(next.drivers.claude.log.map(({ access }) => access), ["own", "read", "read"]);
+});
+
+test("resuming with a lower parent grant narrows the editor and keeps the reviewer read-only", async (t) => {
+  const first = await granted(t);
+  const { server, browser, folder, project } = first;
+  const chat = await newChat(server);
+  const tasks = hand({ task: "hush", model: GPT, read_only: true }, { task: "hush", read_only: false });
+  const cut = browser.at(server, { id: folder, access: "all" }).request("POST", "/agent", question(chat, tasks));
+  await until(() => live(cut)?.helpers.length === 2 && first.drivers.chatgpt.log.length && first.drivers.claude.log.length === 2);
+  assert.deepEqual([first.drivers.chatgpt.log[0].access, first.drivers.claude.log[1].access], ["read", "all"]);
+  const next = await computer(t, { ...await powerCut(server, first), userHome: first.user });
+  assert.equal((await server.ask("PATCH", `/chats/${chat}/access`, { access: "folder" })).status, 200);
+  const again = [1, 2].map(helper => ["message_helper", { helper, message: "continue", read_only: false }]);
+  const { data } = last(await goOn(browser.at(server, { id: folder, access: "folder" }), chat, `use ${JSON.stringify([...again, ["wait_for_helpers", {}]])}`));
+  assert.equal(data.turn.status, "completed");
+  const [main, editor] = next.drivers.claude.log;
+  const [reader] = next.drivers.chatgpt.log;
+  assert.deepEqual([main.access, reader.access, editor.access], ["folder", "read", "folder"]);
+  assert.deepEqual([reader.workspace, editor.workspace, reader.commands, reader.tools], [project, project, "", null]);
+});

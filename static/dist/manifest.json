@@ -1,5 +1,5 @@
 {
-  "sources": "d538cac003aa",
+  "sources": "1f6f3785293b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -815,7 +815,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.e1d1f1bc6a88.js",
+      "src": "/static/dist/app.f9888133e878.js",
       "module": false,
       "defer": true
     }
@@ -1014,7 +1014,7 @@
     },
     {
       "name": "helper-window",
-      "src": "/static/dist/later-helper-window.d49f021f7f08.js",
+      "src": "/static/dist/later-helper-window.b8f07df21392.js",
       "style": "/static/dist/later-helper-window.366a1563142a.css"
     },
     {
@@ -1190,8 +1190,8 @@
   "previous_assets": [
     "app.da30075e13ac.css",
     "app.b6d892e464a8.css",
+    "app.e1d1f1bc6a88.js",
     "app.7cfa50a1c501.js",
-    "app.d979d298da6c.js",
     "auth.8695a7d7b540.js",
     "auth.3ff4e423024a.js",
     "demo.148b634e6806.js",
@@ -1263,8 +1263,8 @@
     "later-helper-rounds.225b1b0cad66.js",
     "later-helper-rounds.6c2c8fa84b1a.js",
     "later-helper-window.4d7b2e030672.css",
+    "later-helper-window.d49f021f7f08.js",
     "later-helper-window.9141651f0b84.js",
-    "later-helper-window.6d3b9e94e657.js",
     "later-memory-notes.a94574bd327e.js",
     "later-mention.0720a6dd1a85.js",
     "later-mention.cbdd17fd585d.js",

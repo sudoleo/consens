@@ -14,7 +14,7 @@ import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { ClaudeTasks, TASK_TOOLS } from "../plan.mjs";
 import { realFolder } from "../places.mjs";
-import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
+import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReadsOnly, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
@@ -524,6 +524,7 @@ export class ClaudeSession {
   constructor({ command, workspace, reads = [], pictures = "", tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
     this.record = review ? "" : session;
+    if (access === "read" && (commands || tools)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Whether anybody asks here again. */
@@ -580,7 +581,14 @@ export class ClaudeSession {
       if (this.turn && !this.turn.stopping) this.turn.error ||= "session_lost";
     }
     if (event.type === "result" && !this.lasts) this.spend(event);
-    if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
+    if (event.type === "system" && event.subtype === "init") {
+      if (this.access === "read" && !claudeReadsOnly(event)) {
+        this.lines.kill("SIGKILL");
+        this.turn?.fail("sandbox_unavailable");
+        return;
+      }
+      this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
+    }
     if (event.type === "control_response" && event.response?.request_id === "account") {
       clearTimeout(this.limit);
       if (paidByPlan(event.response.response?.account)) this.connect();

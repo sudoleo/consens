@@ -156,6 +156,9 @@ test("what cannot be is refused as a whole and in words, never exchanged for som
     [hand("hi", { task: "hi", model: "opus" }), /REFUSED "opus" cannot be used/],
     [hand("a", "b", "c", "d", "e"), /REFUSED One answer can have 4 helpers/],
     [hand({ task: " " }), /REFUSED Every entry/],
+    [use(["delegate", { ...tasksOf("review"), read_only: true }]), /Set `read_only` on each task.*Nothing was started/],
+    [hand("hi", { task: "review", readOnly: true }), /REFUSED Each task accepts only.*Nothing was started/],
+    [hand("hi", { task: "review", read_only: "true" }), /REFUSED `read_only` must be true or false.*Nothing was started/],
     ["delegate []", /REFUSED `tasks` must be/],
   ]) assert.match((await said(text)).response, reason);
   app.providers.allowed = ["claude"];
@@ -393,6 +396,7 @@ test("what the models are told are facts, and it stays short enough for both pro
   assert.ok(longest.description.length <= 4096, String(longest.description.length));
   assert.ok(description.includes("cannot open files") && !description.includes("A helper with a plan:claude"));
   assert.ok(JSON.stringify(inputSchema).length < 5000);
+  assert.equal(inputSchema.properties.tasks.items.properties.read_only.type, "boolean");
   const told = instructions({ commands: true, helper: true });
   // What is written between steps goes to a person only from the answer itself.
   assert.deepEqual([{ helper: true }, { side: true, commands: "" }, {}].map((one) => instructions({ commands: true, ...one }).includes(BETWEEN_STEPS)), [false, false, true]);

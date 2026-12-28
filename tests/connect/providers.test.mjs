@@ -1074,3 +1074,16 @@ test("Claude confirms a finding only when its tool response went out", async () 
   }
   assert.deepEqual(receipts, [false, true]);
 });
+
+test("Claude stops a read-only helper if its actual tools or permission mode allow more", () => {
+  const init = { type: "system", subtype: "init", permissionMode: "default", tools: ["Read", "WebSearch", "AskUserQuestion"], mcp_servers: [] };
+  for (const change of [{ tools: ["Read", "Bash"] }, { permissionMode: "bypassPermissions" }, { mcp_servers: [{ name: "extra" }] }, {}]) {
+    const seen = [];
+    const session = {
+      access: "read", lines: { kill: signal => seen.push(signal) },
+      turn: { fail: code => seen.push(code), message: event => seen.push(event.subtype) },
+    };
+    ClaudeSession.prototype.receive.call(session, { ...init, ...change });
+    assert.deepEqual(seen, Object.keys(change).length ? ["SIGKILL", "sandbox_unavailable"] : ["init"]);
+  }
+});

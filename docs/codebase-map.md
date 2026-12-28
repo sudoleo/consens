@@ -15309,6 +15309,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Modell den Text gelesen hat. In einer fortgesetzten Sitzung kann
   `wait_for_helpers({recover: Nummer})` den bezeichneten fehlenden Bericht
   einmal nachreichen, ohne den Helfer erneut zu starten.
+  `delegate.tasks[].read_only: true` begrenzt einen Helfer auf Lesen. Das Feld steht am
+  Helfer im Aktivitätseintrag, bleibt bei `Helpers.goAgain` und `adopt` erhalten und
+  erscheint in Zeile und Fenster (`connect-helpers.js`, `helper-window.js`). `Runs.opened` prüft weiterhin
+  Ordner und Gerät des Hauptlaufs und gibt dem Anbieter intern `access: "read"`,
+  ohne Befehle, zusätzliche Ordner, eigene Server oder Helferwerkzeuge. `Holds.known`
+  lehnt Zugriffsanfragen des Lesers auch bei Full Auto vor jeder Freigabe ab. `policy.mjs`
+  prüft die von Claude Code gemeldeten Werkzeuge (Read, WebSearch und Rückfragen) und den Modus. Codex muss bei Start
+  und Fortsetzung `readOnly` ohne Netzwerk und ohne Freigaben bestätigen. Sein Werkzeug
+  `read_file` (`asking.mjs`) liest Text über `workspace.mjs takeResult` im Arbeitsordner
+  nach erneuter Rechteprüfung. Tests in `tests/connect/{delegate,together,resume,holds}.test.mjs`.
   `forwarded` merkt sich für die Dauer des
   Hauptlaufs, in welche Runde eine Notiz umgeleitet wurde. „Jetzt senden“,
   Wiederholen und Zurücknehmen beziehen sich auf diese Runde. Nach Ende des

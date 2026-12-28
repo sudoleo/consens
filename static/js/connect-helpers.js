@@ -36,7 +36,7 @@
       if (!/^[0-9a-f]{32}$/.test(item?.id || "") || !STATES.has(item.state)) continue;
       found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: item.family === "cloud" ? App.t("Cloud computer") : words(item.label, 80), on: item.family === "cloud" ? words(item.on, 80) : "",
         request: words(item.request, 128), since: Date.parse(item.since || "") || 0, ended: Date.parse(item.ended_at || "") || 0,
-        waiting: item.waiting === true && item.state === "running", step: item.step && typeof item.step === "object" ? item.step : null, gist: words(item.gist, 200), code: words(item.code, 40),
+        readOnly: item.read_only === true, waiting: item.waiting === true && item.state === "running", step: item.step && typeof item.step === "object" ? item.step : null, gist: words(item.gist, 200), code: words(item.code, 40),
         resets_at: words(item.resets_at, 40), copy: item.copy === true, wakes: item.wakes === true && !works(item) });
     }
     return found;
@@ -134,7 +134,7 @@
       if (made.row.dataset.state !== helper.state) made.row.dataset.state = helper.state;
       if (made.plan !== helper.plan) { made.plan = helper.plan; made.logo.replaceChildren(...mark(helper.plan, helper.family)); }
       say(made.name, helper.title || helper.label);
-      const now = doing(helper, device);
+      const now = [helper.readOnly && App.t("Read-only"), doing(helper, device)].filter(Boolean).join(" · ");
       say(made.line, helper.family === "cloud" && works(helper) && helper.title && now ? `${helper.label} · ${now}` : now);
       // Nobody knows how it stands with one whose computer is away.
       const state = helper.away ? "queued" : helper.state;

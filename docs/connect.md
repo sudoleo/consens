@@ -721,7 +721,7 @@ von consens (`agent_delegation.py`); das Modell liest die Bitte, kein Wortvergle
 immer zu sehen:
 - Ein Aufruf ist ein Eintrag der Aktivität: `{version: 1, id, kind: "tool", name:
   "delegate", status, helpers: [{id, request, title, provider, label, state:
-  "queued"|"running"|"done"|"failed", since, ended_at, step, gist, code, resets_at?}]}`. Anfang und
+  "queued"|"running"|"done"|"failed", since, ended_at, step, gist, code, resets_at?, read_only?}]}`. Anfang und
   Ende eines Helfers kommen sofort, `step` höchstens alle 400 ms. Der Eintrag steht auch
   im gespeicherten Turn. Mehrere Aufrufe in einer Antwort sind mehrere Einträge.
 - In `/tasks` trägt die Aufgabe dazu `helpers: {done, total}` und `plans` (beteiligte
@@ -735,6 +735,17 @@ immer zu sehen:
 - Er arbeitet im Ordner des Chats, zu dem er gehört, und geht mit ihm. Dateien, die er
   anlegt, kommen mit der Antwort, der er hilft: Arbeiten mehrere im selben Ordner,
   wüsste niemand, von wem eine ist.
+- **Nur Lesezugriff** gilt je Auftrag in `delegate`. Bei `tasks[].read_only: true` darf
+  ein Helfer Dateien im Arbeitsordner lesen, im Web suchen und Rückfragen stellen.
+  Die Einschränkung bleibt bei Nachrichten und nach einer Unterbrechung bestehen.
+  In Zeile und Fenster steht „Nur Lesezugriff“. Der Helfer erhält weder Befehle
+  noch Schreibrechte, zusätzliche Ordner, eigene Server oder Werkzeuge für Nachrichten an andere Helfer.
+  Claude Code liest mit `Read`. Codex bekommt für Textdateien bis 5 MB `read_file`
+  mit relativem Pfad. Meldet Claude Code zusätzliche Werkzeuge, Server oder einen
+  anderen Berechtigungsmodus oder bestätigt Codex den Lesemodus beim Start oder
+  Fortsetzen nicht, endet der Auftrag mit `sandbox_unavailable`. Ohne die Einschränkung gelten
+  die Rechte des Chats. Helfer mit einem Modell von consens bleiben auf Websuche
+  und Lesen im Web beschränkt.
 - Stopp auf der Antwort beendet alle Helfer. Auch nach einem Absturz zwischen dem
   Speichern des Stopps und dem Signal an den Helfer gilt der Stopp für denselben Versuch.
   Reißt der wartende `delegate`-Aufruf ab, vermerkt Connect eine technische Unterbrechung.
@@ -3331,7 +3342,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   und Codex werden weder geladen noch verändert. Von selbst gibt es nur den MCP-Server des
   Programms (`toolbox.mjs`); dazu kommt auf der Stufe „Ganzer Computer“, was der
   Nutzer [einzeln einschaltet](#eigene-skills-und-werkzeuge).
-- Für einen Helfer gelten Sandbox und Rechte jedes Chats.
+- Die Rechte des Hauptchats bilden die Obergrenze für einen Helfer. Mit `read_only: true`
+  erhält er auch bei einem schreibberechtigten Hauptchat nur Lesezugriff.
 - Ein Lauf je Chat. Wie viele zugleich, entscheidet der Computer (`connect/slots.mjs`).
 
 Claude: `claude -p` mit `stream-json` in beide Richtungen, `--setting-sources ""`,
@@ -3880,7 +3892,9 @@ Browser weg, der ihn eingeschaltet hat, löscht ihn das Programm (`Runs.endAuto`
 wieder. Alle Seiten sehen ihn als `project.auto`.
 
 **Für wen er gilt.** Für den Chat und was für ihn arbeitet: Helfer und mehrere Modelle nebeneinander fragen über ihn
-(`Runs.owner`). Eine geplante Aufgabe hat ihre eigene Abmachung; läuft sie auf derselben Stufe in diesem Chat, gelten dessen
+(`Runs.owner`). Bei Helfern mit `read_only` lehnt `Holds.known` Befehle, Adressen und Cloud-Aufträge
+auch bei Full Auto ab. „Immer erlauben“ gilt nur im Chat des fragenden Helfers.
+Eine geplante Aufgabe hat ihre eigene Abmachung. Läuft sie auf derselben Stufe in diesem Chat, gelten dessen
 Freigaben wie bisher auch bei `always`. Ein abgezweigter Chat erbt nichts. Für neue Chats merkt sich der Browser je
 Computer die letzte Wahl, die vor einem neuen Chat getroffen wurde, an oder aus, wie bei der Stufe. Ein Klick an einer Rückfrage oder in
 einem laufenden Chat ändert daran nichts.

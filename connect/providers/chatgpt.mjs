@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { ASK_USER, codexRequest } from "../asking.mjs";
+import { ASK_USER, READ_FILE, codexRequest } from "../asking.mjs";
 import { Answer, clip, liveInput, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
@@ -117,6 +117,7 @@ function describe(item, workspace, servers) {
       ...(item.aggregatedOutput ? { output: item.aggregatedOutput } : {}), ...(ran ? { exit_code: item.exitCode } : {}),
     };
   }
+  if (item.type === "dynamicToolCall" && item.tool === READ_FILE.name) return { name: "read", state, path: String(item.arguments?.path || "") };
   if (item.type === "fileChange") {
     const paths = (item.changes || []).map((change) => shownPath(workspace, change.path));
     return { name: "edit", state, paths, path: paths.join(", ") };
@@ -429,13 +430,13 @@ export function planWindows(limits) {
 export class ChatGPTSession {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
   constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true, onSpent = null }) {
-    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, onSpent, patience, thread: session || "" });
+    Object.assign(this, { workspace, reads, model, effort, instructions, commands, access, review, mend, log, onIdleLimits, onSpent, patience, thread: session || "" });
     this.unknown = new Unknown("chatgpt", log);
     // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
-    this.look = token && !mend && search ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl })
+    this.look = token && !mend && search ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder" || access === "read", token, base: baseUrl })
       .then((found) => { this.spend(found.usage); return found; }, (error) => { this.spend(error.usage); throw error; }) : null;
     /** `{ tool, call }` of memory.mjs, for a chat that may change the person's memory. */
-    this.memory = review || mend ? null : memory;
+    this.memory = review || mend || access === "read" ? null : memory;
     this.resuming = Boolean(session);
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     this.turn = null;
@@ -569,7 +570,7 @@ export class ChatGPTSession {
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
-      folder: this.workspace, reads: this.reads, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
+      folder: this.workspace, reads: this.reads, access: this.access, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });
@@ -654,7 +655,7 @@ export class ChatGPTSession {
     }
     const search = this.look ? [SEARCH_WEB] : [];
     // A review replaces what makes Codex a coding agent, and leaves no record.
-    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...(this.memory ? [this.memory.tool] : []), ...search] });
+    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...(this.access === "read" ? [READ_FILE] : []), ...(this.memory ? [this.memory.tool] : []), ...search] });
     this.agreed(started);
     this.thread = started.thread.id;
     await this.servers.started();
@@ -662,7 +663,7 @@ export class ChatGPTSession {
 
   /** Codex says which rules it goes by. If they are not the ones it was given, nothing is asked at all. */
   agreed(said) {
-    if (codexAgreed(this.commands, said)) return;
+    if (codexAgreed(this.commands, said, this.access)) return;
     this.lines.kill("SIGKILL");
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
