@@ -74,8 +74,14 @@ export class Gauges {
   }
 
   async disk() {
-    const said = await Promise.race([this.room().catch(() => null), this.wait(this.patience).then(() => null)]);
-    const [free, total] = said ? [said.bavail * said.bsize, said.blocks * said.bsize] : [0, 0];
-    return total > 0 ? { free, total, low: free < Math.min(DISK_LOW, total * DISK_SHARE) } : null;
+    return diskSpace(this.room, this.wait, this.patience);
   }
+}
+
+export async function diskSpace(measure, wait = later, patience = PATIENCE) {
+  const said = await Promise.race([measure().catch(() => null), wait(patience).then(() => null)]);
+  if (!said) return null;
+  const free = said.bavail * said.bsize, total = said.blocks * said.bsize;
+  if (!Number.isFinite(free) || !Number.isFinite(total) || total <= 0 || free < 0 || free > total) return null;
+  return { free, total, low: free < Math.min(DISK_LOW, total * DISK_SHARE) };
 }

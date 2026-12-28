@@ -2001,7 +2001,7 @@ var helpersOf = (turn) => [...new Map(turn.agent_activity.flatMap((item) => item
 function helping(turn) {
   const all = helpersOf(turn);
   if (!all.length) return {};
-  return { helpers: { done: all.filter(({ state }) => state === "done" || state === "failed").length, total: all.length }, plans: [.../* @__PURE__ */ new Set([turn.provider, ...all.map(({ provider }) => provider)])] };
+  return { helpers: { done: all.filter(({ state }) => state === "done" || state === "failed").length, total: all.length }, plans: [.../* @__PURE__ */ new Set([turn.provider, ...all.map(({ provider: provider2 }) => provider2)])] };
 }
 var waits = (run2) => Boolean(run2.holds?.open || run2.helpers?.some(({ helper }) => helper.waiting));
 var inLine = (run2) => run2.queued || Boolean(run2.several && run2.helpers.every(({ helper }) => helper.state === "queued"));
@@ -2806,7 +2806,7 @@ function marked(answer, findings) {
 }
 var plain = (notes) => notes.map(({ model: _model, ...note }) => note);
 var PLANS = { anthropic: "Claude", openai: "ChatGPT" };
-var nameOf = ({ provider, provider_label: maker, model }, source) => source === "plan" && PLANS[provider] || model?.label || maker;
+var nameOf = ({ provider: provider2, provider_label: maker, model }, source) => source === "plan" && PLANS[provider2] || model?.label || maker;
 var heardOf = (review) => review?.audit?.feedback ? review.audit.feedback.status === "done" : review?.for_agent === true && ["succeeded", "partial"].includes(review.status);
 function verdicts(turn) {
   const review = turn?.agent_review;
@@ -3825,8 +3825,8 @@ function runs(access, commands, auto) {
   const where = access === "folder" && mode === "contained" ? "project" : mode;
   return auto && RUNS_AUTO[where] || RUNS[where];
 }
-function autoNote(provider, known4, auto) {
-  if (provider !== "chatgpt" || !known4 || Boolean(known4.auto) === auto) return "";
+function autoNote(provider2, known4, auto) {
+  if (provider2 !== "chatgpt" || !known4 || Boolean(known4.auto) === auto) return "";
   return `
 
 [consens.io, written by the app: ${auto ? "the person switched on Full auto for this chat. From now on commands and pages of websites go ahead without anybody being asked." : "Full auto is off in this chat again. What needs the person’s yes is put before them, and they may be away."}]`;
@@ -3853,7 +3853,7 @@ function projectRules(folder) {
     }
   });
 }
-function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", chats = [], reads: reads2 = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", chats = [], reads: reads2 = [], pictures = "", copies = false, skills = [], provider: provider2 = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, memory } = profile2;
   const timezone = zoneOf(profile2.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -3862,7 +3862,7 @@ function instructions({ profile: profile2 = {}, commands, auto = false, model, l
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language2) ? namesTold(language2) : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
-    ...side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy: copy2, chats }), runs(access, commands, auto), access === "folder" ? auto && WEB_AUTO[provider] || WEB[provider] : ""],
+    ...side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy: copy2, chats }), runs(access, commands, auto), access === "folder" ? auto && WEB_AUTO[provider2] || WEB[provider2] : ""],
     listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads2.length ? `What the person attached lies outside the working folder, for reading only: ${reads2.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads2.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
@@ -4017,10 +4017,10 @@ var GONE = ".gone";
 var deriveTitle = (text5) => String(text5 || "").replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS).trim();
 function sessionsOf({ sessions, past = [], folder = "" }) {
   const all = new Map(past.map((session) => [`${session.id} ${session.origin}`, session]));
-  for (const [provider, session] of Object.entries(sessions || {})) {
+  for (const [provider2, session] of Object.entries(sessions || {})) {
     if (!session?.id) continue;
-    const origin = provider === "claude" && session.origin ? session.origin : folder;
-    if (![...all.values()].some(({ id }) => id === session.id)) all.set(`${session.id} ${origin}`, { provider, id: session.id, origin });
+    const origin = provider2 === "claude" && session.origin ? session.origin : folder;
+    if (![...all.values()].some(({ id }) => id === session.id)) all.set(`${session.id} ${origin}`, { provider: provider2, id: session.id, origin });
   }
   return [...all.values()];
 }
@@ -4664,8 +4664,8 @@ var Several = class {
     const { store } = this.runs;
     const chat = store.get(chatId);
     const child = store.get(id);
-    const { provider } = this.answerOf(id);
-    const { id: session, home = id, origin, memory, who, saves, told: told7, noted: noted2, auto } = child.sessions[provider] || {};
+    const { provider: provider2 } = this.answerOf(id);
+    const { id: session, home = id, origin, memory, who, saves, told: told7, noted: noted2, auto } = child.sessions[provider2] || {};
     const beside = entryOf(turn).helpers.find((helper) => helper.id === id).copy === true || Boolean(child.copy);
     store.save({
       ...chat,
@@ -4674,7 +4674,7 @@ var Several = class {
         answer: id,
         ...beside ? { folder: chat.folder, folder_at: chat.folder_at, proves: chat.proves, left: lying(child) } : { ...lying(child), left: lying(chat) },
         // The provider's own record stays where it was written, and belongs to the folder it was written in.
-        sessions: session && !beside ? { [provider]: { id: session, ...origin ? { origin } : {}, ...memory === void 0 ? {} : { memory }, ...who ? { who } : {}, ...saves ? { saves } : {}, ...told7 ? { told: told7 } : {}, ...noted2 ? { noted: noted2 } : {}, ...auto ? { auto } : {}, seen: turn.position, home } } : {}
+        sessions: session && !beside ? { [provider2]: { id: session, ...origin ? { origin } : {}, ...memory === void 0 ? {} : { memory }, ...who ? { who } : {}, ...saves ? { saves } : {}, ...told7 ? { told: told7 } : {}, ...noted2 ? { noted: noted2 } : {}, ...auto ? { auto } : {}, seen: turn.position, home } } : {}
       }
     });
     return this.settle(chatId);
@@ -4808,9 +4808,9 @@ var COPIED = [
 ];
 function copied(turn, chat, position) {
   const copy2 = { ...structuredClone(Object.fromEntries(COPIED.filter((name) => name in turn).map((name) => [name, turn[name]]))), chat_id: chat, position };
-  const { side: _side, temporary: _temporary, several, picked: _picked, ...settings } = copy2.agent_settings;
-  if (undecided(turn)) settings.label = several.map(({ label }) => label).join(", ");
-  copy2.agent_settings = settings;
+  const { side: _side, temporary: _temporary, several, picked: _picked, ...settings2 } = copy2.agent_settings;
+  if (undecided(turn)) settings2.label = several.map(({ label }) => label).join(", ");
+  copy2.agent_settings = settings2;
   if (several) copy2.agent_activity = copy2.agent_activity.filter(({ name }) => name !== "ask_several");
   if (copy2.agent_review?.status === "running") delete copy2.agent_review;
   if (copy2.agent_failure) delete copy2.agent_failure.resumable;
@@ -5190,12 +5190,12 @@ var CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat"];
 var ACCESS_TOOLS = ["ask_for_access"];
 var SHOW_TOOLS = ["show_pictures"];
 var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS];
-function commandMode({ provider, access = "own", sandbox, allowed, platform = process.platform }) {
+function commandMode({ provider: provider2, access = "own", sandbox, allowed, platform = process.platform }) {
   if (allowed === false) return "";
   if (access === "all") return "free";
   if (!sandbox) return "asks";
-  if (provider === "claude") return access === "own" || platform === "darwin" ? "contained" : "asks";
-  return access === "own" && (allowed === true || containedByDefault(provider, platform)) ? "contained" : "asks";
+  if (provider2 === "claude") return access === "own" || platform === "darwin" ? "contained" : "asks";
+  return access === "own" && (allowed === true || containedByDefault(provider2, platform)) ? "contained" : "asks";
 }
 var GIT_SAFE = "[safe]\n	bareRepository = explicit\n";
 var GIT_CONFIG = "gitconfig";
@@ -5430,9 +5430,9 @@ function claudeMendSettings(options2) {
   };
 }
 var claudeMendArgs = (options2) => [...claudeArgs({ ...options2, access: "own", pages: options2.pages || options2.access === "all" }), "--fork-session", "--no-session-persistence"];
-function containedByDefault(provider, platform = process.platform) {
+function containedByDefault(provider2, platform = process.platform) {
   if (platform === "win32") return false;
-  return provider === "claude" || platform !== "darwin";
+  return provider2 === "claude" || platform !== "darwin";
 }
 var toml = (value) => JSON.stringify(value);
 var CODEX_OFF = [
@@ -6117,6 +6117,21 @@ In a single chat you can always choose less, and change this later: consens-conn
   "asks.number": ["Nummer oder eigene Antwort: ", "Number or your own answer: "],
   "asks.numbers": ["Nummern mit Komma oder eigene Antwort: ", "Numbers with commas, or your own answer: "],
   "doctor.version": ["consens connect {version}, Node {node}, {system}", "consens connect {version}, Node {node}, {system}"],
+  "doctor.service_state": ["Letzte Meldung des Dienstes zu den Anbietern", "Last provider status reported by the service"],
+  "doctor.home": ["Connect-Daten", "Connect data"],
+  "doctor.chats": ["Chatverläufe", "Chat history"],
+  "doctor.files": ["Arbeitsdateien", "Working files"],
+  "doctor.disk": ["{place}: {free} frei.", "{place}: {free} available."],
+  "doctor.disk_low": ["{place}: Nur noch {free} frei. Schaffe Platz auf diesem Laufwerk.", "{place}: Only {free} left. Free up space on this drive."],
+  "doctor.disk_full": ["{place}: Kein Speicherplatz mehr frei. Schaffe Platz auf diesem Laufwerk.", "{place}: No space left. Free up space on this drive."],
+  "doctor.disk_unknown": ["{place}: Freier Platz unbekannt. Prüfe, ob das Laufwerk angeschlossen und der Ordner zugänglich ist.", "{place}: Could not check free space. Check that the drive is connected and the folder is accessible."],
+  "doctor.settings_read": ["Connect kann settings.json nicht lesen. Prüfe die Datei und die Leserechte.", "Connect cannot read settings.json. Check the file and its read permissions."],
+  "doctor.settings_damaged": ["settings.json enthält ungültige Einstellungen. Prüfe das JSON-Format.", "Invalid settings in settings.json. Check the JSON format."],
+  "doctor.pair_read": ["Connect kann die Verbindungsdaten nicht lesen. Prüfe die Leserechte für device.json und left.json.", "Connect cannot read the pairing details. Check read permissions for device.json and left.json."],
+  "doctor.pair_damaged": ["Die Verbindungsdaten sind beschädigt. Prüfe device.json und left.json.", "Pairing details are damaged. Check device.json and left.json."],
+  "doctor.chatgpt_login": ["ChatGPT: Anmeldung gespeichert. Gültigkeit nicht online geprüft.", "ChatGPT: Sign-in saved. Validity was not checked online."],
+  "doctor.claude_found": ["Claude Code gefunden. Version und Anmeldung prüft der laufende Dienst.", "Claude Code found. The running service checks the version and sign-in."],
+  "doctor.claude_settings": ["Claude: Ohne lesbare Einstellungen konnte Connect Claude Code nicht prüfen.", "Claude: Connect could not check Claude Code without readable settings."],
   "doctor.copy_pending": ["Projektkopie „{folder}“ wurde vorsichtshalber behalten. Prüfe den Ordner und schließe fehlende Laufwerke wieder an. Beim nächsten Start prüft Connect die Kopie erneut.", "Project copy “{folder}” was kept as a precaution. Check the folder and reconnect any missing drives. Connect will check the copy again at startup."],
   "doctor.copy_kept": ["Am Speicherort einer Projektkopie lag ein anderer Ordner. Er wurde nicht gelöscht.", "A different folder was found where a project copy was stored. It was left untouched."],
   "doctor.running": ["Das Programm läuft und startet mit dem Computer.", "The program is running and starts with the computer."],
@@ -7250,12 +7265,12 @@ function fileMark(folder, name) {
     return void 0;
   }
 }
-function comparison({ names: names5, settings, branch, commit }, into) {
-  const remotes = [...settings.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
-  const said5 = branch && settings.get(`branch.${branch}.remote`);
+function comparison({ names: names5, settings: settings2, branch, commit }, into) {
+  const remotes = [...settings2.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
+  const said5 = branch && settings2.get(`branch.${branch}.remote`);
   const remote2 = remotes.includes(said5) ? said5 : remotes.includes("origin") ? "origin" : remotes[0] || "";
-  const source = settings.get(`remote.${remote2}.url`) || "";
-  const address3 = settings.get("remote.upstream.url") || source;
+  const source = settings2.get(`remote.${remote2}.url`) || "";
+  const address3 = settings2.get("remote.upstream.url") || source;
   const wish = into(address3, branch, source);
   const main2 = names5.main(remote2, wish);
   const other = main2 && names5.commit(main2.ref);
@@ -7331,20 +7346,20 @@ var Repository = class {
     const own2 = fs16.mkdtempSync(path16.join(this.tmp(), "git-"));
     try {
       const env = { ...childEnv(), GIT_DIR: own2, GIT_WORK_TREE: root, GIT_INDEX_FILE: path16.join(own2, "index"), GIT_OBJECT_DIRECTORY: path16.join(names5.common, "objects"), GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" };
-      const settings = await this.settings(names5.common, own2);
+      const settings2 = await this.settings(names5.common, own2);
       const { commit, branch } = names5.head;
       if (!commit && !branch) return null;
       for (const dir of ["refs", "objects", "info"]) fs16.mkdirSync(path16.join(own2, dir));
       fs16.writeFileSync(path16.join(own2, "HEAD"), commit ? `${commit}
 ` : "ref: refs/heads/none\n");
-      const plain7 = [...settings].filter(([key, value]) => PLAIN.has(key) && /^[\w-]{0,20}$/.test(value)).map(([key, value]) => {
+      const plain7 = [...settings2].filter(([key, value]) => PLAIN.has(key) && /^[\w-]{0,20}$/.test(value)).map(([key, value]) => {
         const at2 = key.indexOf(".");
         return `[${key.slice(0, at2)}]
 	${key.slice(at2 + 1)} = ${value}
 `;
       });
       fs16.writeFileSync(path16.join(own2, "config"), `[core]
-	repositoryformatversion = ${settings.has("extensions.objectformat") ? 1 : 0}
+	repositoryformatversion = ${settings2.has("extensions.objectformat") ? 1 : 0}
 	bare = false
 ${plain7.join("")}`);
       for (const [from, name] of [[git, "index"], [names5.common, "shallow"], [names5.common, "info/exclude"], [names5.common, "info/attributes"], [git, "info/sparse-checkout"], ...fs16.readdirSync(git).filter((name2) => /^sharedindex\.[0-9a-f]+$/.test(name2)).map((name2) => [git, name2])]) {
@@ -7357,7 +7372,7 @@ ${plain7.join("")}`);
       }
       fs16.appendFileSync(path16.join(own2, "info", "attributes"), "\n* -filter\n");
       const ask = (...args) => output(this.program, ["-C", folder, ...QUIET2, ...args], { cwd: own2, env });
-      return await work3(ask, { root, prefix: path16.relative(root, folder).split(path16.sep).join("/"), names: names5, settings, branch, commit, nothing: NOTHING[settings.get("extensions.objectformat")] || NOTHING.sha1 });
+      return await work3(ask, { root, prefix: path16.relative(root, folder).split(path16.sep).join("/"), names: names5, settings: settings2, branch, commit, nothing: NOTHING[settings2.get("extensions.objectformat")] || NOTHING.sha1 });
     } finally {
       fs16.rmSync(own2, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -7373,12 +7388,12 @@ ${plain7.join("")}`);
     }));
   }
   /** The branch this one goes into and the commit both began with. */
-  async against(ask, { names: names5, settings, branch, commit, nothing }, into) {
-    const { remote: remote2, main: main2, other, basis } = comparison({ names: names5, settings, branch, commit }, into);
-    const said5 = branch && settings.get(`branch.${branch}.remote`);
+  async against(ask, { names: names5, settings: settings2, branch, commit, nothing }, into) {
+    const { remote: remote2, main: main2, other, basis } = comparison({ names: names5, settings: settings2, branch, commit }, into);
+    const said5 = branch && settings2.get(`branch.${branch}.remote`);
     let from = "";
     if (commit && other) from = commit === other ? commit : (await ask("merge-base", commit, other).catch(() => "")).trim();
-    const [, merged] = /^refs\/heads\/(.+)$/.exec(branch && said5 === remote2 && settings.get(`branch.${branch}.merge`) || "") || [];
+    const [, merged] = /^refs\/heads\/(.+)$/.exec(branch && said5 === remote2 && settings2.get(`branch.${branch}.merge`) || "") || [];
     const pushed = branch && remote2 && [merged, branch].filter(Boolean).map((name) => names5.commit(`refs/remotes/${remote2}/${name}`)).find(Boolean);
     return { basis, remote: remote2, main: main2, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
   }
@@ -7489,12 +7504,12 @@ ${plain7.join("")}`);
     const found = this.program && this.allowed(folder, repository2) ? gitOf(path16.join(folder, repository2), this.home) : null;
     if (!found) return null;
     const names5 = new Names(found);
-    const settings = await this.settings(names5.common, this.tmp()).catch(() => /* @__PURE__ */ new Map());
+    const settings2 = await this.settings(names5.common, this.tmp()).catch(() => /* @__PURE__ */ new Map());
     const { branch, commit } = names5.head;
-    const { basis } = comparison({ names: names5, settings, branch, commit }, into);
-    const remote2 = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
-    const source = settings.get(`remote.${remote2}.url`) || "";
-    const origin = branch && source && names5.main(remote2)?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
+    const { basis } = comparison({ names: names5, settings: settings2, branch, commit }, into);
+    const remote2 = settings2.has(`remote.${settings2.get(`branch.${branch}.remote`)}.url`) ? settings2.get(`branch.${branch}.remote`) : "origin";
+    const source = settings2.get(`remote.${remote2}.url`) || "";
+    const origin = branch && source && names5.main(remote2)?.name !== branch ? { address: settings2.get("remote.upstream.url") || source, source, branch, commit } : null;
     return { origin, basis };
   }
   async origin(folder, repository2 = "") {
@@ -7978,7 +7993,7 @@ function fill(form, env) {
     headers: { ...texts(form.headers), ...Object.fromEntries(Object.entries(form.named || {}).map(([name, from]) => [name, get(from)])), ...form.bearer ? { Authorization: `Bearer ${get(form.bearer)}` } : {} }
   };
 }
-function serverFor(provider, form, { env, workspace }) {
+function serverFor(provider2, form, { env, workspace }) {
   let filled2;
   try {
     filled2 = fill(form, env);
@@ -7986,7 +8001,7 @@ function serverFor(provider, form, { env, workspace }) {
     return null;
   }
   const { command: command2, args, url, env: own2, headers } = filled2;
-  if (provider === "claude") {
+  if (provider2 === "claude") {
     return {
       ...form.way === "stdio" ? { type: "stdio", command: command2, args, env: own2 } : { type: form.way, url, headers, ...form.helper ? { headersHelper: form.helper } : {}, ...form.oauth ? { oauth: form.oauth } : {} },
       timeout: CALL_WAIT * 1e3,
@@ -8008,9 +8023,9 @@ function serverFor(provider, form, { env, workspace }) {
 var NAME3 = /^[A-Za-z][\w./:-]{0,79}$/;
 var MOST2 = 50;
 var Unknown = class {
-  constructor(provider, log2 = () => {
+  constructor(provider2, log2 = () => {
   }) {
-    Object.assign(this, { provider, log: log2 });
+    Object.assign(this, { provider: provider2, log: log2 });
     this.told = /* @__PURE__ */ new Set();
   }
   heard(kind, name) {
@@ -8146,10 +8161,10 @@ function newEnough(version, minimum = MINIMUM_CLAUDE) {
   for (let i = 0; i < 3; i += 1) if (Number(parts2[i + 1]) !== wanted3[i]) return Number(parts2[i + 1]) > wanted3[i];
   return true;
 }
-async function findClaude({ env = process.env, home = os9.homedir(), hint = "" } = {}) {
+function* claudePrograms({ env = process.env, home = os9.homedir(), hint = "" } = {}) {
   const name = process.platform === "win32" ? "claude.exe" : "claude";
   const files = [
-    ...hint ? [hint] : [],
+    ...typeof hint === "string" && hint ? [hint] : [],
     ...[
       path18.join(home, ".local", "bin"),
       path18.join(home, ".claude", "local"),
@@ -8159,9 +8174,13 @@ async function findClaude({ env = process.env, home = os9.homedir(), hint = "" }
     ].map((folder) => path18.join(folder, name))
   ];
   if (process.platform === "win32") files.push(...files.map((file) => path18.join(path18.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
-  let old = null;
   for (const file of new Set(files)) {
-    if (!path18.isAbsolute(file) || !fs19.existsSync(file)) continue;
+    if (path18.isAbsolute(file) && fs19.existsSync(file)) yield file;
+  }
+}
+async function findClaude({ env = process.env, ...options2 } = {}) {
+  let old = null;
+  for (const file of claudePrograms({ env, ...options2 })) {
     const { code: code2, stdout } = await run(file, ["--version"], { env: childEnv(env) });
     if (code2 !== 0) continue;
     const found = { command: file, version: stdout.trim().split(" ")[0] };
@@ -9578,7 +9597,7 @@ var Reader2 = class {
     for (const chat of await names(this.chats)) {
       this.abort.signal.throwIfAborted();
       try {
-        for (const { provider, id } of sessionsOf(JSON.parse(await fs22.promises.readFile(path21.join(this.chats, chat, "chat.json"), "utf8")))) if (provider !== "chatgpt") ids.add(id);
+        for (const { provider: provider2, id } of sessionsOf(JSON.parse(await fs22.promises.readFile(path21.join(this.chats, chat, "chat.json"), "utf8")))) if (provider2 !== "chatgpt") ids.add(id);
       } catch {
       }
     }
@@ -9863,7 +9882,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.31";
+var VERSION2 = "1.14.32";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -11477,8 +11496,8 @@ var RealClaude = class {
     }
   }
   forgetOne(session, home) {
-    const { provider = "claude", id = "", origin = "" } = session || {};
-    if (provider !== "claude" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path26.isAbsolute(origin)) return;
+    const { provider: provider2 = "claude", id = "", origin = "" } = session || {};
+    if (provider2 !== "claude" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path26.isAbsolute(origin)) return;
     const file = path26.join(home, ".claude", "projects", recordsOf(origin), id);
     for (const own2 of [`${file}.jsonl`, file]) {
       try {
@@ -12075,7 +12094,7 @@ var Providers = class {
   }
 };
 function setCommands(paths, id, value) {
-  changeSettings(paths, (settings) => ({ ...settings, commands: { ...settings.commands, [id]: value } }));
+  changeSettings(paths, (settings2) => ({ ...settings2, commands: { ...settings2.commands, [id]: value } }));
 }
 
 // connect/gate.mjs
@@ -12092,17 +12111,17 @@ var Gate = class {
     Object.assign(this, { runs: runs4, providers, allows });
   }
   /** Whose plan it is right now. Kept as `who` when something begins. */
-  account(provider) {
-    return this.providers.account(provider);
+  account(provider2) {
+    return this.providers.account(provider2);
   }
   /** The same after a look, where something may have changed: for what begins or goes out next. */
-  async settled(provider, options2) {
-    await this.providers.fresh(provider, options2);
-    return this.account(provider);
+  async settled(provider2, options2) {
+    await this.providers.fresh(provider2, options2);
+    return this.account(provider2);
   }
   /** Whom a check was asked of, by what was known `then` (`providers.now`): it keeps to that account until it is over. */
-  chosen(provider, then) {
-    return this.providers.chosen(provider, then);
+  chosen(provider2, then) {
+    return this.providers.chosen(provider2, then);
   }
   /** `begin` of a request by `run`, whose plan can be used up meanwhile (`spent`). `given()` is what holds after the look. */
   async last(run2, given2) {
@@ -12310,8 +12329,8 @@ var Mender = class {
   async ask(run2, turn, request, anew) {
     const { runs: runs4 } = this;
     const { turn: _turn, ground, who, session: before, tools: tools2, ...opened } = this.opened.get(turn.chat_id);
-    const { provider } = turn;
-    Object.assign(run2, ground, { who, provider, generation: runs4.gate.providers.generation(provider), session: null, askedAt: Date.now(), spent: null, said: null, outcomeCounted: false, refused: false });
+    const { provider: provider2 } = turn;
+    Object.assign(run2, ground, { who, provider: provider2, generation: runs4.gate.providers.generation(provider2), session: null, askedAt: Date.now(), spent: null, said: null, outcomeCounted: false, refused: false });
     const folder = sessionDir(runs4.tmp());
     let left2;
     const gone2 = new Promise((resolve) => {
@@ -12329,8 +12348,8 @@ var Mender = class {
     });
     try {
       const tmp = privateDir(path27.join(folder, "t"));
-      door = tools2 && provider === "claude" ? await runs4.toolbox.shown(tools2) : null;
-      opening = runs4.drivers[provider].open({
+      door = tools2 && provider2 === "claude" ? await runs4.toolbox.shown(tools2) : null;
+      opening = runs4.drivers[provider2].open({
         ...opened,
         session: anew ? "" : before,
         tmp,
@@ -17579,7 +17598,7 @@ var REASONS = {
   not_allowed: "consens no longer allows this for this answer.",
   hold_timeout: "It asked the person for something, and nobody answered."
 };
-var reasonOf = (provider, code2) => provider === "consens" && REASONS[code2] || FAILURES[code2] || FAILURES.provider_error;
+var reasonOf = (provider2, code2) => provider2 === "consens" && REASONS[code2] || FAILURES[code2] || FAILURES.provider_error;
 var words4 = (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, LABEL_CHARS).toWellFormed() : "";
 function namedModels(list7) {
   return (Array.isArray(list7) ? list7 : []).slice(0, MOST4).flatMap((one) => {
@@ -17926,12 +17945,12 @@ var HelperReviews = class {
     const { check } = run2;
     const own2 = wanted3 === void 0 || wanted3 === `plan:${check?.provider}:${check?.model}`;
     if (own2 && !check?.provider) return `The person chose no model of their plans as reviewer for this chat, so \`model\` has to name one. Models right now: ${helpers.models()}.`;
-    const [, provider, model] = own2 ? [null, check.provider, check.model] : PLAN.exec(wanted3) || [];
-    const refusal3 = helpers.refusal(provider, model);
-    if (refusal3) return `"${String(own2 ? model : wanted3).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal3)} Models right now: ${helpers.models()}.`;
-    const source = provider === one.provider ? "same" : "other";
+    const [, provider2, model] = own2 ? [null, check.provider, check.model] : PLAN.exec(wanted3) || [];
+    const refusal3 = helpers.refusal(provider2, model);
+    if (refusal3) return `"${String(own2 ? model : wanted3).slice(0, 100)}" cannot be used: ${reasonOf(provider2, refusal3)} Models right now: ${helpers.models()}.`;
+    const source = provider2 === one.provider ? "same" : "other";
     if (!checks.may(one.provider, source)) return "This model cannot review that helper right now.";
-    return { provider, model, effort: own2 ? check.effort : "", source, own: check?.own || "", depth: checks.depths.includes("work") ? "work" : "answer" };
+    return { provider: provider2, model, effort: own2 ? check.effort : "", source, own: check?.own || "", depth: checks.depths.includes("work") ? "work" : "answer" };
   }
   async review(run2, one, { model }, gone2) {
     const { helpers, checks } = this;
@@ -17963,14 +17982,14 @@ var HelperReviews = class {
   begin(run2, one, turn, reader2) {
     const { helpers: { runs: runs4, label }, checks } = this;
     const { gate, store } = runs4;
-    const { provider, model, source, depth: depth2 } = reader2;
+    const { provider: provider2, model, source, depth: depth2 } = reader2;
     const log2 = depth2 === "answer" ? null : one.log || WorkLog.of(turn, checks.folder(turn));
     const kept = log2?.worked ? log2 : null;
     const ground = one.last ? groundOf(one.last, Boolean(kept)) : { ...checks.ground(turn, Boolean(kept)), device: run2.device };
     const wish = { provider: turn.provider, source, depth: depth2 };
     if (gate.refused({ ground, wish })) return null;
-    const known4 = source === "same" ? one.last?.who || store.get(turn.chat_id).sessions[provider]?.who : run2.agreed?.who[provider];
-    const check = { ...reader2, request: randomUUID7(), label: label(provider, model), log: kept, ground, wish, tell: true, whose: known4 || gate.chosen(provider, run2.signedIn) };
+    const known4 = source === "same" ? one.last?.who || store.get(turn.chat_id).sessions[provider2]?.who : run2.agreed?.who[provider2];
+    const check = { ...reader2, request: randomUUID7(), label: label(provider2, model), log: kept, ground, wish, tell: true, whose: known4 || gate.chosen(provider2, run2.signedIn) };
     one.review = check.request;
     const step2 = `review-${check.request}`;
     const { helper } = one;
@@ -18028,10 +18047,10 @@ ${others.map((other) => this.about(other)).join("\n")}
       "More can join later. `helpers_at_work` says how things stand, `message_helper` tells one of them something.]"
     ].join(" ");
   }
-  about({ number: number3, helper, label, provider, wanted: wanted3 }) {
+  about({ number: number3, helper, label, provider: provider2, wanted: wanted3 }) {
     const state = { queued: "waits in line", running: helper.waiting ? "waits for the person" : "at work", done: "over", failed: "over, without a result" }[helper.state];
     const now2 = helper.state === "running" && doing2(helper.step);
-    return `${number3}. ${helper.title} (${label}), ${state}${provider === "consens" ? ", cannot be messaged" : ""}. Task: ${line5(wanted3.task) || "from before"}${now2 ? ` Now: ${now2}` : ""}${helper.gist ? ` Result: ${helper.gist}` : ""}`;
+    return `${number3}. ${helper.title} (${label}), ${state}${provider2 === "consens" ? ", cannot be messaged" : ""}. Task: ${line5(wanted3.task) || "from before"}${now2 ? ` Now: ${now2}` : ""}${helper.gist ? ` Result: ${helper.gist}` : ""}`;
   }
   async call({ parent: { run: run2, one } }, name, input) {
     if (run2.over || run2.stopping) return refused6("The answer you help with is over.");
@@ -18142,7 +18161,7 @@ var Helpers = class {
   }
   /** What a helper cannot do on this computer (policy.commandMode). Without commands Codex has no way to open a file. */
   limits(access) {
-    const lacking = (provider) => this.offers().some(({ id }) => id.startsWith(`plan:${provider}:`)) && !this.runs.commands(provider, access);
+    const lacking = (provider2) => this.offers().some(({ id }) => id.startsWith(`plan:${provider2}:`)) && !this.runs.commands(provider2, access);
     return [
       lacking("claude") ? "A helper with a plan:claude model cannot run commands here." : "",
       lacking("chatgpt") ? "A helper with a plan:chatgpt model cannot run commands here and cannot open files of the working folder other than pictures. It can create files." : ""
@@ -18230,9 +18249,9 @@ var Helpers = class {
   /** From the agent. */
   async message(run2, one, text5) {
     while (one.waking) await one.waking;
-    const { number: number3, provider } = one;
+    const { number: number3, provider: provider2 } = one;
     if (unfinished(one.helper)) {
-      if (provider === "consens") return refused7(`Helper ${number3} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
+      if (provider2 === "consens") return refused7(`Helper ${number3} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
       if (await this.runs.note(one.helper.id, one.helper.request, { id: randomBytes15(6).toString("hex"), text: text5, fromAgent: true })) {
         this.passed(run2, one, text5);
         return { parts: [`Helper ${number3} has the message.`] };
@@ -18307,8 +18326,8 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     return true;
   }
   /** Why this model of a plan cannot be asked, or nothing. The person may ask a used-up plan once more. A model on its own may not. */
-  refusal(provider, model) {
-    return !provider || !validModel(model) ? "model_unavailable" : this.runs.refused(provider, model) || this.limited(provider) && "limit_reached";
+  refusal(provider2, model) {
+    return !provider2 || !validModel(model) ? "model_unavailable" : this.runs.refused(provider2, model) || this.limited(provider2) && "limit_reached";
   }
   /** What the call asks for, checked as a whole before anything starts, or the reason why not as text. */
   read(run2, input) {
@@ -18333,11 +18352,11 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
         wanted3.push({ title, task, ...found, provider: "consens", effort: "", effortId: "default" });
         continue;
       }
-      const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId) || [];
-      const refusal3 = this.refusal(provider, model);
-      if (refusal3) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal3)} Models right now: ${this.models(run2.named)}.`;
+      const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId) || [];
+      const refusal3 = this.refusal(provider2, model);
+      if (refusal3) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider2, refusal3)} Models right now: ${this.models(run2.named)}.`;
       const own2 = modelId === selection.model_id;
-      wanted3.push({ title, task, modelId, provider, model, label: this.label(provider, model), effort: own2 ? run2.effort : "", effortId: own2 ? selection.reasoning_effort : "default" });
+      wanted3.push({ title, task, modelId, provider: provider2, model, label: this.label(provider2, model), effort: own2 ? run2.effort : "", effortId: own2 ? selection.reasoning_effort : "default" });
     }
     return { wanted: wanted3, wish };
   }
@@ -18455,13 +18474,13 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
    * The agent may use partial text. With several answers (several.mjs),
    * `text` means a complete answer the person may choose.
    */
-  prepare(call, { title, label, provider, folder = "", folder_at = "", own: own2 = false, family = "", ...wanted3 }) {
+  prepare(call, { title, label, provider: provider2, folder = "", folder_at = "", own: own2 = false, family = "", ...wanted3 }) {
     const { run: run2 } = call;
     const { store } = this.runs;
     const parent = store.get(run2.chat);
     const number3 = run2.helpers.length + 1;
-    const helper = { id: "", request: `${run2.turn.id}-helper-${number3}`, title, provider, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "", ...family ? { family } : {} };
-    const one = { call, helper, number: number3, label, provider, wanted: wanted3, text: "", reason: "", told: false, own: own2, sent: 0, mail: /* @__PURE__ */ new Map() };
+    const helper = { id: "", request: `${run2.turn.id}-helper-${number3}`, title, provider: provider2, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "", ...family ? { family } : {} };
+    const one = { call, helper, number: number3, label, provider: provider2, wanted: wanted3, text: "", reason: "", told: false, own: own2, sent: 0, mail: /* @__PURE__ */ new Map() };
     try {
       helper.id = store.create({ title, temporary: parent.temporary, parent: { chat: run2.chat, turn: run2.turn.id }, ...own2 ? { folder, folder_at } : { folder: parent.folder, folder_at: parent.folder_at } }).id;
     } catch (error) {
@@ -18472,7 +18491,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     return one;
   }
   begin(one, kept) {
-    const { call: { run: run2 }, helper, provider, label, wanted: { task, modelId, model, effort, effortId, files = [] } } = one;
+    const { call: { run: run2 }, helper, provider: provider2, label, wanted: { task, modelId, model, effort, effortId, files = [] } } = one;
     if (!helper.id || !kept) {
       this.finish(one, { agent_failure: { code: "disk_full" } });
       return;
@@ -18481,7 +18500,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
       this.runs.start(helper.id, {
         request: helper.request,
         question: task,
-        provider,
+        provider: provider2,
         model,
         label,
         effort,
@@ -18600,8 +18619,8 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
   recall({ helpers }, held) {
     const texts = helpers.map(({ text: text5, early }) => held && early ? "" : text5);
     const rooms = shares(texts, RESULT_CHARS);
-    return helpers.map(({ number: number3, helper, label, provider, reason, cut: cut5 }, index) => {
-      const state = cut5 ? `cut off: ${reason}${provider === "consens" ? "" : " `message_helper` lets it go on"}` : texts[index] ? "done" : "done, and its result was returned";
+    return helpers.map(({ number: number3, helper, label, provider: provider2, reason, cut: cut5 }, index) => {
+      const state = cut5 ? `cut off: ${reason}${provider2 === "consens" ? "" : " `message_helper` lets it go on"}` : texts[index] ? "done" : "done, and its result was returned";
       return `${number3}. ${helper.title} (${label}): ${state}${texts[index] ? `
 
 ${this.cut(texts[index], rooms[index])}` : ""}`;
@@ -18616,19 +18635,19 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
   }
   async goAgain(run2, one, text5, noteId) {
     const { store } = this.runs;
-    const { helper, number: number3, provider, label, wanted: wanted3 } = one;
+    const { helper, number: number3, provider: provider2, label, wanted: wanted3 } = one;
     if (helper.code === "cancelled") return `Helper ${number3} was stopped and stays so.`;
-    if (provider === "consens") return `Helper ${number3} worked at consens and cannot go on.`;
+    if (provider2 === "consens") return `Helper ${number3} worked at consens and cannot go on.`;
     await this.left(one);
     if (run2.over || run2.stopping) return "This answer is over.";
     const refused15 = Date.parse(helper.refused_at || helper.ended_at || "");
     const free = Date.parse(helper.resets_at || "") || refused15 + SHORTEST_WINDOW;
     const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused15 : null;
-    const refusal3 = this.runs.refused(provider, wanted3.model) || this.limited(provider, refusedAt, Boolean(noteId)) && "limit_reached" || !store.get(helper.id) && "provider_error";
-    if (refusal3) return `Helper ${number3} cannot go on: ${reasonOf(provider, refusal3)}`;
+    const refusal3 = this.runs.refused(provider2, wanted3.model) || this.limited(provider2, refusedAt, Boolean(noteId)) && "limit_reached" || !store.get(helper.id) && "provider_error";
+    if (refusal3) return `Helper ${number3} cannot go on: ${reasonOf(provider2, refusal3)}`;
     run2.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
-    const again = { id: helper.id, request: `${run2.turn.id}-helper-${number3}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
+    const again = { id: helper.id, request: `${run2.turn.id}-helper-${number3}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider: provider2, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
     Object.assign(one, {
       cut: false,
       told: false,
@@ -18648,7 +18667,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     if (!noteId) this.passed(run2, one, text5);
     this.write(one.call);
     this.begin(one, this.runs.saveNow(run2));
-    if (one.helper.code === "disk_full") return `Helper ${number3} cannot go on: ${reasonOf(provider, "disk_full")}`;
+    if (one.helper.code === "disk_full") return `Helper ${number3} cannot go on: ${reasonOf(provider2, "disk_full")}`;
     if (unfinished(one.helper)) {
       for (const wait2 of run2.waits) if (wait2.some.includes(one)) wait2.left.add(one);
     }
@@ -19278,15 +19297,15 @@ var Planned = class {
   }
   /** Begins a run or throws why not. `request` says which click it was. */
   async begin(task, { order = task.order, due = null, device, request = randomBytes16(16).toString("hex") }) {
-    const { provider, model } = order;
+    const { provider: provider2, model } = order;
     this.rights(task, device);
     const waiting = task.waits;
     const conditional = due && order.source !== void 0;
     if (conditional && !this.compare(task)) return;
     if (!this.online()) refuse("offline");
-    if (this.providers.refusal(provider, model) === "signed_out") {
-      await this.providers.seen(provider);
-      if (["installing", "signing_in"].includes(this.providers.states[provider].state)) refuse("signing_in");
+    if (this.providers.refusal(provider2, model) === "signed_out") {
+      await this.providers.seen(provider2);
+      if (["installing", "signing_in"].includes(this.providers.states[provider2].state)) refuse("signing_in");
     }
     for (const plan of plansOf(order)) await this.providers.fresh(plan);
     if (task.chat && !this.broken(task.chat)) await this.runs.several.settled(task.chat);
@@ -19310,18 +19329,18 @@ var Planned = class {
     const run2 = this.claim(task, { due, request, revision });
     const reader2 = readerOf(order);
     const quiet = Boolean(due && task.only_news && order.when.every !== "once" && task.runs.some(({ state }) => state === "done"));
-    const check = order.check && !(reader2 && departs(this.providers, order, { plans: [reader2] })) ? this.runs.after.read(order.check, provider) : null;
+    const check = order.check && !(reader2 && departs(this.providers, order, { plans: [reader2] })) ? this.runs.after.read(order.check, provider2) : null;
     try {
       this.runs.start(task.chat, {
         request,
         question: order.text,
         files: [],
-        provider,
+        provider: provider2,
         model,
         modelId: order.modelId,
         effort: order.effort,
         effortId: order.effortId,
-        label: this.providers.label(provider, model),
+        label: this.providers.label(provider2, model),
         place: this.access.place(this.store.known(task.chat), order.project),
         device,
         signed: true,
@@ -19338,7 +19357,7 @@ var Planned = class {
       throw error;
     }
     if (quiet) this.runs.closeWarm(task.chat);
-    const refused15 = this.providers.refusal(provider, model);
+    const refused15 = this.providers.refusal(provider2, model);
     if (refused15) this.runs.stop(task.chat, request, refused15);
     return run2;
   }
@@ -19374,8 +19393,8 @@ var Planned = class {
     const last = count7 && this.store.shown(() => this.store.turn(task.chat, count7));
     if (last?.agent_settings?.planned?.task !== task.id) return false;
     this.runs.closeWarm(task.chat);
-    const { provider } = task.order;
-    if (sessions[provider]) this.runs.remember(task.chat, provider, null);
+    const { provider: provider2 } = task.order;
+    if (sessions[provider2]) this.runs.remember(task.chat, provider2, null);
     return true;
   }
   /** The answer of a run is over (runs.mjs `end`). */
@@ -19514,11 +19533,11 @@ var Planned = class {
     if (when.every === "once" && given2.when !== void 0 && !(Date.parse(when.at) > this.now() && Date.parse(when.at) < this.now() + FAR2)) throw new Refusal(422, "time_over");
     const { id = "", access = "own" } = given2.project === void 0 && was ? was.project : given2.project || {};
     if (source !== void 0 && (access !== "folder" || !id || when.every === "once" || !guarded2 && id !== was?.project.id)) bad();
-    const { provider, model: name, modelId, effort, effortId } = { ...was, ...model };
-    const check = readCheck(given2.check === void 0 ? was?.provider === provider && was.check || null : given2.check);
+    const { provider: provider2, model: name, modelId, effort, effortId } = { ...was, ...model };
+    const check = readCheck(given2.check === void 0 ? was?.provider === provider2 && was.check || null : given2.check);
     const switches = Object.fromEntries(["only_news", "mail", "telegram"].map((key) => [key, given2[key] === void 0 ? before?.[key] : given2[key]]));
     if (check === void 0 || Object.values(switches).some((value) => value !== void 0 && typeof value !== "boolean")) bad();
-    return { text: text5, source, name: nameOf3(given2.name ?? before?.given ?? "", text5), given: given2.name ?? before?.given ?? "", provider, model: name, modelId, effort, effortId, when, project: { id, access }, check, ...switches };
+    return { text: text5, source, name: nameOf3(given2.name ?? before?.given ?? "", text5), given: given2.name ?? before?.given ?? "", provider: provider2, model: name, modelId, effort, effortId, when, project: { id, access }, check, ...switches };
   }
   /**
    * Makes a task, once for each `id`, however often the page sends it. `key`
@@ -19595,9 +19614,9 @@ var Planned = class {
     return id && access !== "own" ? this.access.path(id) : "";
   }
   /** What is to run needs somebody whose plan it uses. */
-  named({ provider }, { who }) {
-    if (who[provider] === UNKNOWN) throw new Refusal(409, "account_unsure");
-    if (!who[provider]) throw new Refusal(409, "signed_out");
+  named({ provider: provider2 }, { who }) {
+    if (who[provider2] === UNKNOWN) throw new Refusal(409, "account_unsure");
+    if (!who[provider2]) throw new Refusal(409, "signed_out");
   }
   /**
    * `project.again`: the person chose the folder anew, also if it is the one
@@ -19771,8 +19790,8 @@ var Planned = class {
     };
   }
   reviewer({ check: { source, model_id: id = "" } }) {
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(id) || [];
-    return { source, ...provider ? { provider, model: this.providers.label(provider, model) } : {} };
+    const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(id) || [];
+    return { source, ...provider2 ? { provider: provider2, model: this.providers.label(provider2, model) } : {} };
   }
   folderOf(id) {
     const place3 = this.access.path(id);
@@ -20642,11 +20661,11 @@ var Slots = class {
     }
   }
   /** Whether `provider` takes one more besides its `running` ones. */
-  takes(provider, running) {
-    const eased = this.eased[provider];
+  takes(provider2, running) {
+    const eased = this.eased[provider2];
     if (!eased) return true;
     if (this.now() >= eased.until) {
-      delete this.eased[provider];
+      delete this.eased[provider2];
       return true;
     }
     return running < eased.most;
@@ -20656,9 +20675,9 @@ var Slots = class {
     this.last = this.now();
   }
   /** `running` counts this provider's answers, the one that just ended included. */
-  ended(provider, code2, running) {
-    if (code2 === "provider_busy") this.eased[provider] = { most: Math.max(1, Math.floor(running / 2)), until: this.now() + this.ease };
-    else if (!code2 && this.eased[provider]) this.eased[provider].most += 1;
+  ended(provider2, code2, running) {
+    if (code2 === "provider_busy") this.eased[provider2] = { most: Math.max(1, Math.floor(running / 2)), until: this.now() + this.ease };
+    else if (!code2 && this.eased[provider2]) this.eased[provider2].most += 1;
   }
 };
 
@@ -21470,7 +21489,7 @@ var FolderName = class {
       return {
         ...rest,
         folder: to,
-        sessions: Object.fromEntries(Object.entries(chat2.sessions || {}).map(([provider, session]) => [provider, session?.origin ? { ...session, origin: here(session.origin) } : session])),
+        sessions: Object.fromEntries(Object.entries(chat2.sessions || {}).map(([provider2, session]) => [provider2, session?.origin ? { ...session, origin: here(session.origin) } : session])),
         // Where the provider's record began: that is where it is found when the chat is deleted.
         past: sessionsOf(chat2),
         ...chat2.allowed?.commands ? { allowed: { ...chat2.allowed, commands: chat2.allowed.commands.map((one) => ({ ...one, folder: here(one.folder) })) } } : {}
@@ -21512,9 +21531,9 @@ var MARKS3 = 20;
 var CAME = ["text", "aside", "tool", "wrote", "note"];
 var BEFORE = ["status", "unstarted", "retry", "rerouted"];
 var repeatedLimit = (run2, said5) => run2.refused && said5.code === "limit_reached" && (!said5.resets_at || said5.resets_at <= run2.refused.resets_at);
-function seenThrough(chat, provider, position) {
-  const record3 = chat.sessions?.[provider];
-  return record3 ? { ...chat, sessions: { ...chat.sessions, [provider]: { ...record3, seen: position } } } : chat;
+function seenThrough(chat, provider2, position) {
+  const record3 = chat.sessions?.[provider2];
+  return record3 ? { ...chat, sessions: { ...chat.sessions, [provider2]: { ...record3, seen: position } } } : chat;
 }
 var unsent = (turn) => turn.status === "pending" && turn.resumed && !turn.sent && !turn.begun;
 var editsFile = ({ name }) => name === TOOLS.write || name === TOOLS.edit;
@@ -21689,7 +21708,7 @@ var Runs = class {
     return this.several.offered(chatId) ? "undecided" : "";
   }
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", askedNoteId = "", later: later2 = null, planned = null, fixing = null, letters = null, tamed = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
+  start(chatId, { request, question, provider: provider2, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", askedNoteId = "", later: later2 = null, planned = null, fixing = null, letters = null, tamed = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const unprompted = Boolean(planned || fixing || letters || later2?.round);
@@ -21710,7 +21729,7 @@ var Runs = class {
     if (moved2 || proofs !== keyed(chat)) this.closeWarm(chatId);
     const position = chat.turn_count + 1;
     const theirs = unprompted && chat.turn_count ? chosen(this.store.turn(chatId, chat.turn_count)) : void 0;
-    const settings = {
+    const settings2 = {
       model_id: modelId,
       model,
       label,
@@ -21731,7 +21750,7 @@ var Runs = class {
       schema_version: 1,
       id: turnId(chatId, request),
       chat_id: chatId,
-      provider,
+      provider: provider2,
       position,
       status: "pending",
       question,
@@ -21744,14 +21763,14 @@ var Runs = class {
       updated_at: now2,
       client_request_id: request,
       assistant_response: "",
-      agent_settings: settings,
+      agent_settings: settings2,
       agent_activity: [],
       agent_reasoning_truncated: false,
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...resume ? { resumed: true } : {},
       // The program may stop while copying, waiting in line or opening a provider.
       // Only dispatch admits the question and its files to later prompts.
-      ...several || provider !== "consens" ? { withheld: true } : {},
+      ...several || provider2 !== "consens" ? { withheld: true } : {},
       // A helper that goes on: the page says whose words these are.
       ...askedBy ? { asked_by: askedBy } : {},
       ...askedNoteId ? { asked_note_id: askedNoteId } : {},
@@ -21786,7 +21805,7 @@ var Runs = class {
       running: position,
       model_label: label,
       attachment_count: files.length,
-      provider: chat.answered ? chat.provider : provider,
+      provider: chat.answered ? chat.provider : provider2,
       // An answer nobody has read yet stays that. One that goes on is no answer of its own.
       unseen: unprompted && !later2?.round ? chat.unseen ?? null : null
     };
@@ -21797,8 +21816,8 @@ var Runs = class {
       if (type === "activity" && !instead) this.step(run2, data);
     } });
     signedIn2 ??= parent?.run.verified || parent?.run.signedIn || this.gate.providers.now();
-    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named3, images, memory, cloud, check: several ? null : check, signedIn: signedIn2, side: Boolean(chat.side_of), later: later2, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed };
-    run2.apart = several ? this.several : provider === "consens" ? this.consens : null;
+    const run2 = { chat: chatId, request, turn, live, writer, provider: provider2, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named3, images, memory, cloud, check: several ? null : check, signedIn: signedIn2, side: Boolean(chat.side_of), later: later2, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed };
+    run2.apart = several ? this.several : provider2 === "consens" ? this.consens : null;
     if (!run2.apart && !run2.side && place3.path) {
       run2.target = parent ? parent.one.own ? chat.folder : parent.run.folder : chat.twin?.folder || (chat.apart ? "" : place3.path);
     }
@@ -22394,7 +22413,7 @@ var Runs = class {
    * say which of its rounds are its own.
    */
   stepsOf(turn, writer) {
-    const rounds = (turn.agent_activity || []).flatMap(({ helpers = [] }) => helpers).filter(({ id, provider }) => id && provider !== "consens").map(({ id, request }) => this.store.shown(() => this.store.findTurn(id, turnId(id, request))));
+    const rounds = (turn.agent_activity || []).flatMap(({ helpers = [] }) => helpers).filter(({ id, provider: provider2 }) => id && provider2 !== "consens").map(({ id, request }) => this.store.shown(() => this.store.findTurn(id, turnId(id, request))));
     return [turn, ...rounds].flatMap((one) => {
       const steps = one?.agent_activity || [];
       if (!writer) return steps;
@@ -22434,18 +22453,18 @@ var Runs = class {
     return folder;
   }
   /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, and what it was told then of the person's skills (`taught`) and of the project at consens (`guided`); Claude Code only the folder. `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
-  origin(provider, folder, commands, taught = "", saves = false, guided = "") {
-    return provider === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}${saves ? ` ${NAME5}` : ""}${guided && ` ${guided}`}` : folder;
+  origin(provider2, folder, commands, taught = "", saves = false, guided = "") {
+    return provider2 === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}${saves ? ` ${NAME5}` : ""}${guided && ` ${guided}`}` : folder;
   }
-  remember(chatId, provider, session) {
+  remember(chatId, provider2, session) {
     const chat = this.store.get(chatId);
-    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session }, past: sessionsOf(chat) });
+    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider2]: session }, past: sessionsOf(chat) });
   }
   /** Known as soon as the provider program says so: cut off before its end, its record is there all the same. */
-  began(chatId, provider, id, origin) {
+  began(chatId, provider2, id, origin) {
     const chat = this.store.get(chatId);
     const past = chat ? sessionsOf(chat) : [];
-    if (chat && !past.some((known4) => known4.id === id && known4.origin === origin)) this.store.keep({ ...chat, past: [...past, { provider, id, origin }] });
+    if (chat && !past.some((known4) => known4.id === id && known4.origin === origin)) this.store.keep({ ...chat, past: [...past, { provider: provider2, id, origin }] });
   }
   /**
    * Codex keeps in a thread what it was told when that began. One that got the
@@ -22454,15 +22473,15 @@ var Runs = class {
    * with every start, but what it was told with a question or changed itself
    * (`noted`) stands in its record as well.
    */
-  recalls(provider, session) {
-    return session.noted === true || provider === "chatgpt" && session.memory !== false;
+  recalls(provider2, session) {
+    return session.noted === true || provider2 === "chatgpt" && session.memory !== false;
   }
   /** From here on the session's record holds something of the memory. Written down before it does, for this program may die in between. */
-  carries({ chat, provider, entry: entry3 }) {
+  carries({ chat, provider: provider2, entry: entry3 }) {
     entry3.memory = true;
     entry3.noted = true;
-    const record3 = this.store.get(chat)?.sessions[provider];
-    if (record3 && record3.noted !== true) this.remember(chat, provider, { ...record3, memory: true, noted: true });
+    const record3 = this.store.get(chat)?.sessions[provider2];
+    if (record3 && record3.noted !== true) this.remember(chat, provider2, { ...record3, memory: true, noted: true });
   }
   /** Changes what stands in the turn of an answer, also one that has just ended. */
   changed(run2, change) {
@@ -22487,28 +22506,28 @@ var Runs = class {
    * answer ends without it. `run.early`: the message is still being written.
    */
   async opened(run2, folder, words7 = "") {
-    const { chat: chatId, provider, model, effort, turn, place: place3 } = run2;
+    const { chat: chatId, provider: provider2, model, effort, turn, place: place3 } = run2;
     const { access } = place3;
-    const [who] = await Promise.race([Promise.all([this.gate.settled(provider), access === "own" ? this.readProfile() : null]), run2.halted.then(() => [])]);
+    const [who] = await Promise.race([Promise.all([this.gate.settled(provider2), access === "own" ? this.readProfile() : null]), run2.halted.then(() => [])]);
     if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
     const strayed = this.strayed(run2);
     if (strayed) return strayed;
-    if (who !== this.gate.account(provider) || who === UNKNOWN && (run2.verified || run2.parent)) return this.changedLogin(run2);
-    const generation = this.gate.providers.generation(provider);
-    run2.verified ??= { ...run2.signedIn, [provider]: { turns: generation, pending: false } };
-    const commands = run2.side ? "" : this.commands(provider, access);
-    const extras = this.extras.chosen({ access: run2.side ? "own" : access, provider, folder: place3.path, id: place3.id });
+    if (who !== this.gate.account(provider2) || who === UNKNOWN && (run2.verified || run2.parent)) return this.changedLogin(run2);
+    const generation = this.gate.providers.generation(provider2);
+    run2.verified ??= { ...run2.signedIn, [provider2]: { turns: generation, pending: false } };
+    const commands = run2.side ? "" : this.commands(provider2, access);
+    const extras = this.extras.chosen({ access: run2.side ? "own" : access, provider: provider2, folder: place3.path, id: place3.id });
     run2.used = extras.used;
     const chat = this.store.get(chatId);
-    const before = chat.sessions[provider];
+    const before = chat.sessions[provider2];
     const may = access === "own" && !keyed(chat) && !run2.early?.auto;
     const facts = this.known.value;
     const offered = may && !run2.parent && !chat.temporary ? this.memory?.offered(facts) : null;
     const saves = this.known.at ? Boolean(offered) : before?.saves === true;
     const { guide } = run2.side ? this.store.get(chat.side_of) || {} : this.owner(chatId);
-    run2.origin = this.origin(provider, folder, commands, extras.taught, saves, markOf(guide));
+    run2.origin = this.origin(provider2, folder, commands, extras.taught, saves, markOf(guide));
     const beside = run2.side ? this.beside.read(chatId) : null;
-    let known4 = before && (before.origin ?? (provider === "claude" && chat.folder)) === run2.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
+    let known4 = before && (before.origin ?? (provider2 === "claude" && chat.folder)) === run2.origin && (may || !this.recalls(provider2, before)) && !this.foreign(before, who) ? before : null;
     run2.home = known4?.home;
     const home = this.store.path(run2.home || chatId);
     if (words7 && known4?.begun !== turn.position) return { k: "failed", code: "interrupted" };
@@ -22519,10 +22538,10 @@ var Runs = class {
     run2.reading = reads2;
     const hears = Boolean(run2.check?.mend && run2.check.depth === "along");
     const auto = !run2.fixedPermissions && !run2.side && (run2.early?.auto || this.auto(chatId));
-    const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run2));
+    const suggests = provider2 === "claude" && Boolean(this.suggesting?.wants(run2));
     const raise = Boolean(run2.raises && !run2.parent && !run2.planned && (run2.early ? run2.early.signed : this.store.get(chatId)?.signed));
     const chats = run2.parent || run2.side ? [] : chatTools(chat, place3);
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads2, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, chats]);
+    const key = JSON.stringify([chatId, provider2, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads2, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, chats]);
     let entry3 = this.ready.get(chatId);
     const ready = entry3?.key === key && entry3.generation === generation && who !== UNKNOWN && entry3.session.alive && sameFolder(entry3.lies, run2.lies);
     if (beside) {
@@ -22536,7 +22555,7 @@ var Runs = class {
       entry3.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry3 = { key, who, generation, chat: chatId, home, provider, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent), auto, saves, signed: run2.early?.signed === true, remembers: provider === "claude" && offered ? offered.tool : null };
+      entry3 = { key, who, generation, chat: chatId, home, provider: provider2, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent), auto, saves, signed: run2.early?.signed === true, remembers: provider2 === "claude" && offered ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run2.side || run2.parent && !this.helpers.linked(run2) ? null : this.toolbox.door(entry3)]);
       entry3.door = door;
       if (run2.stopping || run2.over) {
@@ -22553,11 +22572,11 @@ var Runs = class {
       }
       const profile2 = { ...rest, ...may ? { memory } : {}, ...run2.timezone ? { timezone: run2.timezone } : {} };
       const { tmp } = entry3;
-      entry3.pictures = provider === "claude" && commands && access !== "all" && !run2.side && !(run2.parent && !run2.parent.one.own) ? realFolder(privateDir(`${tmp}p`)) : "";
-      entry3.memory = Boolean(profile2.memory) || Boolean(known4 && this.recalls(provider, known4));
-      entry3.told = known4 && this.recalls(provider, known4) ? known4.told || UNTOLD : may && versionOf2(facts) || null;
+      entry3.pictures = provider2 === "claude" && commands && access !== "all" && !run2.side && !(run2.parent && !run2.parent.one.own) ? realFolder(privateDir(`${tmp}p`)) : "";
+      entry3.memory = Boolean(profile2.memory) || Boolean(known4 && this.recalls(provider2, known4));
+      entry3.told = known4 && this.recalls(provider2, known4) ? known4.told || UNTOLD : may && versionOf2(facts) || null;
       entry3.noted = known4?.noted === true;
-      const { skills, servers: servers2 } = this.extras.ready(extras, { provider, workspace: folder });
+      const { skills, servers: servers2 } = this.extras.ready(extras, { provider: provider2, workspace: folder });
       entry3.opened = {
         chat: chatId,
         workspace: folder,
@@ -22590,7 +22609,7 @@ var Runs = class {
           pictures: entry3.pictures,
           copies: run2.reads.length > 0,
           skills,
-          provider,
+          provider: provider2,
           browser: Boolean(door && !run2.parent && this.looks?.there) && (this.looks.beside ? "beside" : true),
           simulator: Boolean(door && !run2.parent && this.simulator?.way(entry3)),
           shows: Boolean(door && !run2.parent && !run2.side),
@@ -22598,14 +22617,14 @@ var Runs = class {
         })
       };
       entry3.beside = { servers: servers2, tools: door && { url: door.url, token: door.token } };
-      const opening = this.drivers[provider].open({
+      const opening = this.drivers[provider2].open({
         ...entry3.opened,
         ...entry3.beside,
         tmp,
         session: known4?.id || "",
         plan: known4 ? this.planned(chatId, turn.position) : [],
         onSuggestion: suggests ? (text5) => this.suggesting.heard(entry3, text5) : null,
-        memory: provider === "chatgpt" && offered ? { tool: offered.tool, call: (input, gone2) => this.memory.call(entry3, NAME5, input, gone2) } : null,
+        memory: provider2 === "chatgpt" && offered ? { tool: offered.tool, call: (input, gone2) => this.memory.call(entry3, NAME5, input, gone2) } : null,
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation keeps the session ready.
         onIdleLimits: (windows) => {
@@ -22630,7 +22649,7 @@ var Runs = class {
   /** `words`: the same answer goes on after a pause (pause.mjs). */
   async ask(run2, folder, words7 = "") {
     if (words7) await run2.entry.session.gone;
-    const { chat: chatId, provider, turn } = run2;
+    const { chat: chatId, provider: provider2, turn } = run2;
     if (this.early.has(chatId)) await Promise.race([this.early.get(chatId).over, run2.halted]);
     const opened = await this.opened(run2, folder, words7);
     if (opened.k) return opened;
@@ -22673,21 +22692,21 @@ ${undone}`}${run2.clashes ? `
 
 ${run2.clashes.note}` : ""}${run2.missing ? `
 
-${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, auto)}${words7 ? "" : plannedNote(run2.planned)}${words7 ? "" : fixingNote(run2.fixing)}`;
+${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, auto)}${words7 ? "" : plannedNote(run2.planned)}${words7 ? "" : fixingNote(run2.fixing)}`;
     const carried = new Map([...missed.files, ...own2].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES3).map((file) => ({ name: file.placed, source: this.attached(run2, file) })).filter(({ source }) => fs42.existsSync(source));
     const whole2 = withHistory(missed, question + notes, cut5);
     const begin2 = async () => {
-      await this.gate.settled(provider, { force: true });
+      await this.gate.settled(provider2, { force: true });
       if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       if (run2.fixing && !run2.begun) {
         for (let attempt2 = 0; attempt2 < 2; attempt2++) {
-          const { marks } = this.gate.providers.now()[provider];
+          const { marks } = this.gate.providers.now()[provider2];
           const changed = await Promise.race([run2.fixing.changed().catch(() => true), run2.halted]);
           if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
           if (changed) return { k: "failed", code: "checkout_changed" };
-          if (marks === this.gate.providers.now()[provider].marks) break;
-          await this.gate.settled(provider, { force: true });
+          if (marks === this.gate.providers.now()[provider2].marks) break;
+          await this.gate.settled(provider2, { force: true });
           if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
           const refused16 = this.strayed(run2);
           if (refused16) return refused16;
@@ -22701,7 +22720,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
     const asking = entry3.session.ask(words7 || (beside ? [known4 ? "" : beside.conversation(), beside.pending, whole2].filter(Boolean).join("\n\n") : whole2), (event) => {
       run2.heard = Date.now();
       if (this.ofPlan(run2, event) || this.shut) return;
-      if (event.k === "session") this.began(chatId, provider, event.id, folder);
+      if (event.k === "session") this.began(chatId, provider2, event.id, folder);
       if (run2.stopping === "cancelled" && event.k === "text") return;
       if (run2.over || event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run2, event.id) : null;
@@ -22735,9 +22754,9 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
     }));
     const result = await Promise.race([asking, given2]);
     if (result.session && !run2.over && !turn.withheld && !unsent(turn)) {
-      this.began(chatId, provider, result.session, folder);
+      this.began(chatId, provider2, result.session, folder);
       const read4 = result.k === "done" || result.code === "cancelled" && run2.stopping === "cancelled" && (!cut5 || !withoutWork(turn));
-      this.remember(chatId, provider, { ...this.belongs(run2), id: result.session, origin: run2.origin, memory: entry3.memory, seen: run2.seen, ...run2.begun ? { begun: turn.position } : {} });
+      this.remember(chatId, provider2, { ...this.belongs(run2), id: result.session, origin: run2.origin, memory: entry3.memory, seen: run2.seen, ...run2.begun ? { begun: turn.position } : {} });
       run2.read = read4;
     }
     return result;
@@ -22768,8 +22787,8 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
   }
   // An interruption from a crash can still be resumed with its question.
   // An interruption at the account check must keep it out of future prompts.
-  changedLogin({ agreed, provider }) {
-    const code2 = agreed ? this.gate.account(provider) ? "account_changed" : "signed_out" : "interrupted";
+  changedLogin({ agreed, provider: provider2 }) {
+    const code2 = agreed ? this.gate.account(provider2) ? "account_changed" : "signed_out" : "interrupted";
     return { k: "failed", code: code2, withheld: true };
   }
   /**
@@ -22778,12 +22797,12 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
    * before the question goes out as well. The folder is looked after by `intact`.
    */
   strayed(run2) {
-    const { agreed, provider, parent, planned } = run2;
+    const { agreed, provider: provider2, parent, planned } = run2;
     if (run2.stopping || run2.over) return null;
     const then = run2.verified || run2.signedIn;
-    const changes = this.gate.providers.generation(provider) - then[provider].turns;
+    const changes = this.gate.providers.generation(provider2) - then[provider2].turns;
     if (changes > 1 || changes && (run2.verified || parent)) return this.changedLogin(run2);
-    if (!agreed && changes && this.gate.providers.same(provider, then) === UNKNOWN) return this.changedLogin(run2);
+    if (!agreed && changes && this.gate.providers.same(provider2, then) === UNKNOWN) return this.changedLogin(run2);
     if (!agreed) return null;
     const asked2 = parent?.one.own ? parent.run : run2;
     if ((asked2.later || asked2.fixing) && !run2.begun && this.store.get(asked2.chat)?.archived_at) return { k: "failed", code: "cancelled" };
@@ -22795,8 +22814,8 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
     }
     const overtaken = planned && !run2.begun ? this.plans.overtaken(planned) : "";
     if (overtaken) return { k: "failed", code: overtaken };
-    if (parent && !(provider in agreed.who)) return null;
-    if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;
+    if (parent && !(provider2 in agreed.who)) return null;
+    if (!departs(this.gate.providers, agreed, { plans: [provider2] })) return null;
     return this.changedLogin(run2);
   }
   /** Where the record of this answer lies, if not with its chat, whose account it is (a hash, no address), and what it knows of the memory (memory.mjs). */
@@ -22860,9 +22879,9 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
     return [];
   }
   /** A provider program that is running anyway for this account, or null. */
-  session(provider, owner) {
-    const open4 = [...[...this.running.values()].filter((run2) => run2.provider === provider), ...[...this.ready.values()].filter((entry3) => entry3.provider === provider)];
-    return open4.find((run2) => run2.session?.alive && (run2.who || run2.entry?.who || owner) === owner && (owner !== this.gate.account(provider) || this.current(run2)))?.session || null;
+  session(provider2, owner) {
+    const open4 = [...[...this.running.values()].filter((run2) => run2.provider === provider2), ...[...this.ready.values()].filter((entry3) => entry3.provider === provider2)];
+    return open4.find((run2) => run2.session?.alive && (run2.who || run2.entry?.who || owner) === owner && (owner !== this.gate.account(provider2) || this.current(run2)))?.session || null;
   }
   /** The profile as last seen; a question waits only while there has never been one or something in it has changed. */
   async readProfile() {
@@ -22993,17 +23012,17 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     this.log("run_ended", { chat: run2.chat, provider: run2.provider, code: result.code || "ok", ms: Date.now() - run2.startedAt });
   }
   /** How many runs its provider has at this moment, this one included. */
-  alike({ provider, holds: holds2, side }) {
-    return this.busy.filter((one) => one.provider === provider).length + (holds2 && !side ? 0 : 1);
+  alike({ provider: provider2, holds: holds2, side }) {
+    return this.busy.filter((one) => one.provider === provider2).length + (holds2 && !side ? 0 : 1);
   }
   /**
    * Whether what a provider says of the plan while `run` is answered is about
    * the account whose plan is shown. After somebody else signed in, a program
    * that is still at work goes on with the one it began with.
    */
-  current({ provider, who, entry: entry3, generation = entry3?.generation }) {
-    const now2 = this.gate.account(provider);
-    return now2 !== UNKNOWN && (!who || who === now2) && (generation === void 0 || generation === this.gate.providers.generation(provider));
+  current({ provider: provider2, who, entry: entry3, generation = entry3?.generation }) {
+    const now2 = this.gate.account(provider2);
+    return now2 !== UNKNOWN && (!who || who === now2) && (generation === void 0 || generation === this.gate.providers.generation(provider2));
   }
   /**
    * What a provider program says of its plan while it answers. Returns whether
@@ -23040,8 +23059,8 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     if (said5.code === "limit_reached") this.giveUp(run2.provider, said5);
   }
   /** For a question beside an answer that is no run of its own: it counts for its plan like one. `hindered` as above. */
-  asking(provider, given2) {
-    const asker2 = { provider, generation: this.gate.providers.generation(provider), startedAt: Date.now(), get who() {
+  asking(provider2, given2) {
+    const asker2 = { provider: provider2, generation: this.gate.providers.generation(provider2), startedAt: Date.now(), get who() {
       return given2().who;
     } };
     return {
@@ -23051,13 +23070,13 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     };
   }
   /** The plan is used up: whoever is about to ask the provider, for the first time or once more, hears so instead of asking in vain. */
-  giveUp(provider, { code: code2, resets_at: said5 }) {
-    const resets_at = this.freeAgain(provider, said5);
+  giveUp(provider2, { code: code2, resets_at: said5 }) {
+    const resets_at = this.freeAgain(provider2, said5);
     const result = { k: "failed", code: code2, resets_at };
     const refusedAt = Date.now();
     for (const run2 of [...this.running.values()]) {
-      if (run2.several) (run2.spentPlans ||= {})[provider] = { code: code2, ...resets_at ? { resets_at: iso2(resets_at) } : {} };
-      if (run2.provider !== provider || run2.several) continue;
+      if (run2.several) (run2.spentPlans ||= {})[provider2] = { code: code2, ...resets_at ? { resets_at: iso2(resets_at) } : {} };
+      if (run2.provider !== provider2 || run2.several) continue;
       run2.refusedAt = refusedAt;
       if (run2.queued) this.end(run2, result);
       else run2.spent = result;
@@ -23186,7 +23205,7 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
    * anything is different by then, opens another. `auto`: the message will
    * switch on Full auto. Resolves to whether one waits.
    */
-  async warmUp(chatId, { provider, model, label, effort, place: place3, device, auto = false, signed: signed2 = false, check, suggests, raises = false, timezone }) {
+  async warmUp(chatId, { provider: provider2, model, label, effort, place: place3, device, auto = false, signed: signed2 = false, check, suggests, raises = false, timezone }) {
     this.spare(chatId);
     const busy = () => !this.store.get(chatId) || Boolean(this.refusal(chatId, ""));
     if (busy() || this.easy?.on || !await this.mayWarm().catch(() => false)) return false;
@@ -23197,7 +23216,7 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
       signedIn: this.gate.providers.now(),
       early: { auto, signed: signed2 && (!chat.turn_count || chat.signed === true) },
       chat: chatId,
-      provider,
+      provider: provider2,
       model,
       effort,
       timezone,
@@ -23229,19 +23248,19 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
         }
         this.hold(entry3);
         setTimeout(() => {
-          if (!this.shut) this.gate.settled(provider).catch(() => {
+          if (!this.shut) this.gate.settled(provider2).catch(() => {
           });
         }, NOTED).unref();
         return true;
       }).catch((error) => {
-        this.log("warm_failed", { chat: chatId, provider, error: error.code || error.name });
+        this.log("warm_failed", { chat: chatId, provider: provider2, error: error.code || error.name });
         return false;
       }).finally(() => {
         if (this.early.get(chatId) === opening) this.early.delete(chatId);
       });
     } catch (error) {
       this.early.delete(chatId);
-      this.log("warm_failed", { chat: chatId, provider, error: error.code || error.name });
+      this.log("warm_failed", { chat: chatId, provider: provider2, error: error.code || error.name });
       return false;
     }
     return opening.over;
@@ -23712,7 +23731,7 @@ var Reviews = class {
     return turn;
   }
   /** A review by one of the plans that is about to begin. */
-  running({ request, provider, model, label, mend: mend2, tell: tell2 }, turn) {
+  running({ request, provider: provider2, model, label, mend: mend2, tell: tell2 }, turn) {
     return {
       version: 1,
       mode: "audit",
@@ -23723,7 +23742,7 @@ var Reviews = class {
       answer_hash: hashOf(turn.assistant_response),
       answer_version: 1,
       comparisons: [],
-      audit: { reviewers: [{ ...MAKERS[provider], model: { model, label }, status: "running" }], ...mend2 ? { feedback: wanted() } : {} },
+      audit: { reviewers: [{ ...MAKERS[provider2], model: { model, label }, status: "running" }], ...mend2 ? { feedback: wanted() } : {} },
       ...tell2 ? { for_agent: true } : {}
     };
   }
@@ -23748,7 +23767,7 @@ var Reviews = class {
       await this.mended(run2, pass);
     });
   }
-  follow(turn, { request, provider, model, effort, own: own2, log: log2 = null, watch = null, ground = null, whose: whose2, wish = null }, work3) {
+  follow(turn, { request, provider: provider2, model, effort, own: own2, log: log2 = null, watch = null, ground = null, whose: whose2, wish = null }, work3) {
     const { chat_id: chat } = turn;
     const run2 = {
       // Like an answer's: whatever takes a right or a folder away finds it by them (runs.mjs `lower`, `enforce`).
@@ -23760,7 +23779,7 @@ var Reviews = class {
       request,
       turn,
       live: this.runs.live.open(chat, request),
-      provider,
+      provider: provider2,
       model,
       effort,
       own: own2,
@@ -23810,11 +23829,11 @@ var Reviews = class {
     return { request: reviewRequest(run2.turn, this.before(run2.turn), run2.log), instructions: reviewInstructions(/* @__PURE__ */ new Date(), run2.own, Boolean(run2.log)) };
   }
   /** Whose voice the notes of this plan are. */
-  voice(provider) {
-    return MAKERS[provider].provider_label;
+  voice(provider2) {
+    return MAKERS[provider2].provider_label;
   }
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. `search`: whether it may look on the web (naming.mjs may not). */
-  async reader(chat, { provider, model, effort }, instructions2, { once: once2 = false, search = true } = {}) {
+  async reader(chat, { provider: provider2, model, effort }, instructions2, { once: once2 = false, search = true } = {}) {
     const { runs: runs4 } = this;
     const folder = sessionDir(runs4.tmp());
     let left2;
@@ -23827,7 +23846,7 @@ var Reviews = class {
       left2();
     };
     try {
-      const session = await runs4.drivers[provider].open({
+      const session = await runs4.drivers[provider2].open({
         chat,
         workspace: privateDir(path46.join(folder, "empty")),
         tmp: privateDir(path46.join(folder, "t")),
@@ -24310,21 +24329,21 @@ var Checks = class {
     this.reviews.enforce();
   }
   /** The `check` of a message, or null: a wish that does not fit never keeps the answer from coming. */
-  read(given2, provider) {
+  read(given2, provider2) {
     const { source, model_id: id, reasoning_effort: effort = "default", depth: depth2 } = given2 && typeof given2 === "object" ? given2 : {};
-    if (!SOURCES2.includes(source) || !this.may(provider, source)) return null;
+    if (!SOURCES2.includes(source) || !this.may(provider2, source)) return null;
     const more = { source, mend: given2.findings_to_agent === true, own: ownWords(given2.reviewer_instructions) };
     if (source === "consens") return more;
     const [, reader2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(id || "") || [];
-    if (!reader2 || reader2 === provider !== (source === "same") || !validModel(model) || !(effort === "default" || validEffort(effort))) return null;
+    if (!reader2 || reader2 === provider2 !== (source === "same") || !validModel(model) || !(effort === "default" || validEffort(effort))) return null;
     return { ...more, provider: reader2, model, effort: effort === "default" ? "" : effort, depth: DEPTHS.includes(depth2) && this.depths.includes(depth2) ? depth2 : "answer" };
   }
-  may(provider, source) {
-    return Array.isArray(this.open[provider]) && this.open[provider].includes(source);
+  may(provider2, source) {
+    return Array.isArray(this.open[provider2]) && this.open[provider2].includes(source);
   }
   /** The same for a check that has been wished for: `depth` can be closed on its own. consens' models have none, they read the answer. */
-  allows({ provider, source, depth: depth2 = "answer" }) {
-    return this.may(provider, source) && (depth2 === "answer" || this.depths.includes(depth2));
+  allows({ provider: provider2, source, depth: depth2 = "answer" }) {
+    return this.may(provider2, source) && (depth2 === "answer" || this.depths.includes(depth2));
   }
   /** A new message: it never waits for the mending of the answer before it. */
   begun(run2) {
@@ -24379,8 +24398,8 @@ var Checks = class {
       run2.watch.add(event);
     } else run2.log.add(event);
   }
-  wish({ provider, check: { source, depth: depth2 } }) {
-    return { provider, source, depth: depth2 };
+  wish({ provider: provider2, check: { source, depth: depth2 } }) {
+    return { provider: provider2, source, depth: depth2 };
   }
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
   concluding({ check, watch }, turn) {
@@ -24848,15 +24867,15 @@ var Shortening = class {
   /** `place` and `device`: where the chat may work and which browser asked for it (`Api.permit`). It ends once one of the two no longer holds. */
   start(id, request, { turn, record: record3 }, { place: place3, device }) {
     const { runs: runs4 } = this;
-    const { provider, agent_settings: settings } = turn;
+    const { provider: provider2, agent_settings: settings2 } = turn;
     const run2 = {
       ...groundNow({ chat: id, place: place3, device }),
       request,
-      provider,
+      provider: provider2,
       turnId: turn.id,
       recordId: record3.id,
-      model: settings.model,
-      effort: settings.reasoning_effort === "default" ? "" : settings.reasoning_effort,
+      model: settings2.model,
+      effort: settings2.reasoning_effort === "default" ? "" : settings2.reasoning_effort,
       // Counted with the checks, which stand beside the answers as well (runs.mjs).
       review: true,
       live: runs4.live.open(id, request),
@@ -24888,7 +24907,7 @@ var Shortening = class {
    */
   async place(run2, record3) {
     const { runs: runs4 } = this;
-    const { chat, provider, place: place3, model, effort } = run2;
+    const { chat, provider: provider2, place: place3, model, effort } = run2;
     await runs4.early.get(chat)?.over;
     const kept = runs4.ready.get(chat);
     if (kept) {
@@ -24910,12 +24929,12 @@ var Shortening = class {
       home,
       tmp: sessionDir(runs4.tmp()),
       beside: {},
-      opened: { chat, workspace: folder, reads: [], model, effort, commands: runs4.commands(provider, place3.access), access: place3.access, instructions: "", home }
+      opened: { chat, workspace: folder, reads: [], model, effort, commands: runs4.commands(provider2, place3.access), access: place3.access, instructions: "", home }
     };
   }
   async drive(run2, record3) {
     const { runs: runs4 } = this;
-    const { provider } = run2;
+    const { provider: provider2 } = run2;
     const release2 = runs4.awake();
     const timer = setTimeout(() => runs4.stop(run2.chat, run2.request, "provider_error"), this.longest);
     let left2;
@@ -24926,13 +24945,13 @@ var Shortening = class {
     let entry3 = null;
     let opening = null;
     try {
-      run2.who = await Promise.race([runs4.gate.settled(provider), run2.halted]) ?? UNKNOWN;
+      run2.who = await Promise.race([runs4.gate.settled(provider2), run2.halted]) ?? UNKNOWN;
       if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       run2.generation = runs4.gate.providers.generation(run2.provider);
       entry3 = runs4.foreign(record3, run2.who) ? null : await this.place(run2, record3);
       if (!entry3) return { k: "failed", code: "not_shortened" };
       if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
-      opening = runs4.drivers[provider].open({ ...entry3.opened, ...entry3.beside, tmp: entry3.tmp, session: record3.id, shorten: true });
+      opening = runs4.drivers[provider2].open({ ...entry3.opened, ...entry3.beside, tmp: entry3.tmp, session: record3.id, shorten: true });
       run2.session = await Promise.race([opening, run2.halted]) || null;
       if (!run2.session || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       const given2 = run2.halted.then(() => new Promise((resolve) => {
@@ -24962,9 +24981,9 @@ var Shortening = class {
     if (run2.over) return;
     run2.over = true;
     const { runs: runs4 } = this;
-    const { chat, provider } = run2;
+    const { chat, provider: provider2 } = run2;
     const current = result.k === "done" && this.found(chat);
-    const turn = current && current.turn.id === run2.turnId && current.turn.provider === provider && current.record.id === run2.recordId && (!result.session || result.session === run2.recordId) ? current.turn : null;
+    const turn = current && current.turn.id === run2.turnId && current.turn.provider === provider2 && current.record.id === run2.recordId && (!result.session || result.session === run2.recordId) ? current.turn : null;
     const reason = result.k === "done" ? "not_shortened" : result.code;
     const code2 = FAILURES[reason] || reason === "not_shortened" ? reason : "provider_error";
     if (turn) {
@@ -24981,7 +25000,7 @@ var Shortening = class {
     runs4.live.finish(chat, run2.request);
     runs4.onChange();
     runs4.next();
-    runs4.log("shorten_ended", { chat, provider, code: turn ? "ok" : code2, ms: Date.now() - run2.startedAt });
+    runs4.log("shorten_ended", { chat, provider: provider2, code: turn ? "ok" : code2, ms: Date.now() - run2.startedAt });
   }
 };
 
@@ -25161,7 +25180,7 @@ ${repository2}`;
     }).reverse();
   }
   /** Returns the code of a refusal, or null: then it runs. */
-  async ask(chat, repository2, { request, provider, model, label, effort, own: own2, whose: whose2, into }) {
+  async ask(chat, repository2, { request, provider: provider2, model, label, effort, own: own2, whose: whose2, into }) {
     const { runs: runs4 } = this;
     const place3 = runs4.placeOf(chat);
     if (!place3) return "folder_gone";
@@ -25181,7 +25200,7 @@ ${repository2}`;
     const late = runs4.refusal(chat, request, key) || (runs4.placeOf(chat) === place3 ? null : "folder_gone");
     if (late) return late;
     const { log: log2, ...rest } = found;
-    this.start({ chat_id: chat, id: "", place: place3, repository: repository2, assistant_response: "", ...rest }, { request, provider, model, label, effort, own: own2, whose: whose2, ground, log: log2 });
+    this.start({ chat_id: chat, id: "", place: place3, repository: repository2, assistant_response: "", ...rest }, { request, provider: provider2, model, label, effort, own: own2, whose: whose2, ground, log: log2 });
     return null;
   }
 };
@@ -25633,9 +25652,9 @@ var Api = class {
       clearTimeout(timer);
       if (!this.store.get(id)) return missing2();
     }
-    for (const { provider, model } of models) {
-      if (this.providers.refusal(provider, model) !== "signed_out") continue;
-      await this.providers.seen(provider);
+    for (const { provider: provider2, model } of models) {
+      if (this.providers.refusal(provider2, model) !== "signed_out") continue;
+      await this.providers.seen(provider2);
       if (!this.store.get(id)) return missing2();
       const meanwhile2 = this.store.findTurn(id, turnId(id, request));
       if (meanwhile2) return this.repeat(this.store.get(id), meanwhile2, question, body);
@@ -25644,7 +25663,7 @@ var Api = class {
     if (!this.store.get(id)) return missing2();
     const meanwhile = this.store.findTurn(id, turnId(id, request));
     if (meanwhile) return this.repeat(chat, meanwhile, question, body);
-    const refusal3 = this.runs.refusal(id, request) || models.map(({ provider, model }) => this.providers.refusal(provider, model)).find(Boolean);
+    const refusal3 = this.runs.refusal(id, request) || models.map(({ provider: provider2, model }) => this.providers.refusal(provider2, model)).find(Boolean);
     if (refusal3) return refuse3(409, refusal3, "", { recoverable: false });
     if (body.resume === true && !this.goesOn(id, body.turn)) return stale();
     const side = Boolean(chat.side_of);
@@ -25783,9 +25802,9 @@ var Api = class {
   }
   /** A model as the page names it, in what a run needs, or null. */
   asked({ model_id: modelId, reasoning_effort: effortId = "default" }) {
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId || "") || [];
-    if (!provider || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return null;
-    return { provider, model, modelId, effortId, effort: effortId === "default" ? "" : effortId, label: this.providers.label(provider, model) };
+    const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId || "") || [];
+    if (!provider2 || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return null;
+    return { provider: provider2, model, modelId, effortId, effort: effortId === "default" ? "" : effortId, label: this.providers.label(provider2, model) };
   }
   /** The person goes on with one of several answers. Those that are still being written end with it. */
   async pick(asked2, id, turnId2) {
@@ -26039,30 +26058,30 @@ var Api = class {
     const { json: body } = asked2;
     const signedIn2 = this.providers.now();
     const request = body.client_request_id;
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
+    const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
     const effortId = body.reasoning_effort || "default";
     if (!REQUEST2.test(request || "")) return refuse3(422, "invalid_request");
-    if (!provider || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return refuse3(422, "model_unavailable");
-    if (this.providers.refusal(provider, model) === "signed_out") await this.providers.seen(provider);
+    if (!provider2 || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return refuse3(422, "model_unavailable");
+    if (this.providers.refusal(provider2, model) === "signed_out") await this.providers.seen(provider2);
     const found = this.store.get(id) && this.store.findTurn(id, turnId2);
     if (!found) return refuse3(404, "answer_unavailable", "Answer not found");
     const turn = this.reviews.shown(found);
     if (this.reviews.stands(turn, request)) return reviewed(turn);
     const closed2 = this.unreviewable(turn);
     if (closed2) return closed2;
-    const refusal3 = this.reviews.refusal(turn, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
+    const refusal3 = this.reviews.refusal(turn, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider2, model);
     if (refusal3) return refuse3(409, refusal3);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider, signedIn2),
+      whose: this.runs.gate.chosen(provider2, signedIn2),
       ground: this.runs.groundOf(id),
       mend: body.findings_to_agent === true && this.heeded(asked2, id),
       tell: body.tell_agent === true && this.heeded(asked2, id),
       own: ownWords(body.reviewer_instructions),
       request,
-      provider,
+      provider: provider2,
       model,
-      label: this.providers.label(provider, model),
+      label: this.providers.label(provider2, model),
       effort: effortId === "default" ? "" : effortId
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -26076,9 +26095,9 @@ var Api = class {
     if (running) return { status: 200, type: "text/event-stream", stream: this.live.get(id, running).follow() };
     const found = this.shortening.found(id);
     if (!found) return refuse3(409, "nothing_to_shorten", "There is nothing to summarize in this chat right now.");
-    const { provider } = found.turn;
-    if (this.providers.unready(provider) === "signed_out") await this.providers.seen(provider);
-    const refusal3 = this.shortening.refusal(id, request) || this.providers.refusal(provider, found.turn.agent_settings.model);
+    const { provider: provider2 } = found.turn;
+    if (this.providers.unready(provider2) === "signed_out") await this.providers.seen(provider2);
+    const refusal3 = this.shortening.refusal(id, request) || this.providers.refusal(provider2, found.turn.agent_settings.model);
     if (refusal3) return refuse3(409, refusal3);
     const now2 = this.shortening.found(id);
     if (!now2) return refuse3(409, "nothing_to_shorten", "There is nothing to summarize in this chat right now.");
@@ -26325,20 +26344,20 @@ var Api = class {
     const { json: body } = asked2;
     const signedIn2 = this.providers.now();
     const { repository: repository2 = "", client_request_id: request, reasoning_effort: effort = "default" } = body;
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
+    const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
     if (!REQUEST2.test(request || "") || typeof repository2 !== "string") return refuse3(422, "invalid_request");
-    if (!provider || !validModel(model) || !(effort === "default" || validEffort(effort))) return refuse3(422, "model_unavailable");
+    if (!provider2 || !validModel(model) || !(effort === "default" || validEffort(effort))) return refuse3(422, "model_unavailable");
     this.access.admit(asked2, { always: true });
     if (!this.checks.depths.includes("work")) return refuse3(409, "not_possible", "This cannot be checked right now.");
-    if (this.providers.refusal(provider, model) === "signed_out") await this.providers.seen(provider);
-    const refusal3 = this.providers.refusal(provider, model) || await this.whole.ask(id, repository2, {
+    if (this.providers.refusal(provider2, model) === "signed_out") await this.providers.seen(provider2);
+    const refusal3 = this.providers.refusal(provider2, model) || await this.whole.ask(id, repository2, {
       request,
-      provider,
+      provider: provider2,
       model,
-      label: this.providers.label(provider, model),
+      label: this.providers.label(provider2, model),
       effort: effort === "default" ? "" : effort,
       own: ownWords(body.reviewer_instructions),
-      whose: this.runs.gate.chosen(provider, signedIn2),
+      whose: this.runs.gate.chosen(provider2, signedIn2),
       into: (...of) => this.pulls.into(...of)
     });
     return refusal3 ? refuse3(refusal3 === "folder_gone" || refusal3 === "changes_gone" ? 404 : 409, refusal3) : json(200, { status: "running" });
@@ -26984,25 +27003,25 @@ import path51 from "node:path";
 var OPEN_FOR = 10 * 6e4;
 var START_FOR = 9e4;
 var UNDER_WAY = /* @__PURE__ */ new Set(["opening", "open"]);
-var nameOf4 = (id, provider) => `${id} ${provider}`;
+var nameOf4 = (id, provider2) => `${id} ${provider2}`;
 function webPage(address3) {
   const url = new URL(address3);
   if (!["https:", "http:"].includes(url.protocol)) throw new Error("address");
   return url.href;
 }
-var loginThrough = ({ drivers, model, tmp }) => async ({ provider, server, open: open4, signal }) => {
+var loginThrough = ({ drivers, model, tmp }) => async ({ provider: provider2, server, open: open4, signal }) => {
   const root = sessionDir(tmp());
   const inside5 = (name) => privateDir(path51.join(root, name));
   let session = null;
   const close = () => session?.close();
   signal.addEventListener("abort", close, { once: true });
   try {
-    session = await drivers[provider].open({
+    session = await drivers[provider2].open({
       workspace: inside5("empty"),
       reads: [],
       tmp: inside5("tmp"),
       home: inside5("home"),
-      model: model(provider),
+      model: model(provider2),
       effort: "",
       commands: "",
       access: "all",
@@ -27035,54 +27054,54 @@ var Logins = class {
   get able() {
     return Boolean(this.enter && this.openPage);
   }
-  of(entry3, provider) {
-    const one = this.known.get(nameOf4(entry3.id, provider));
+  of(entry3, provider2) {
+    const one = this.known.get(nameOf4(entry3.id, provider2));
     return one?.print === entry3.print ? one : null;
   }
-  set({ id, print: print2 }, provider, state, name = this.known.get(nameOf4(id, provider))?.name) {
-    const before = this.of({ id, print: print2 }, provider);
+  set({ id, print: print2 }, provider2, state, name = this.known.get(nameOf4(id, provider2))?.name) {
+    const before = this.of({ id, print: print2 }, provider2);
     if (before?.state === state && before.name === name) return;
-    this.known.set(nameOf4(id, provider), { print: print2, state, name });
+    this.known.set(nameOf4(id, provider2), { print: print2, state, name });
     this.onChange();
   }
   /** What an answer's program says of it: "up", "login" or "down". `name` is what it is called there, under which the key is kept as well. */
-  heard(entry3, provider, state, name) {
-    const before = this.of(entry3, provider)?.state;
+  heard(entry3, provider2, state, name) {
+    const before = this.of(entry3, provider2)?.state;
     if (state === "down" || state === "login" && UNDER_WAY.has(before)) return;
     if (state === "up" && !before) return;
-    this.set(entry3, provider, state === "up" ? "in" : "needed", name);
+    this.set(entry3, provider2, state === "up" ? "in" : "needed", name);
   }
   /** For the page: `{claude: "needed" | "opening" | "open" | "failed" | "in"}`, without what nothing is known of. */
   shown(entry3) {
     if (!this.able) return {};
-    return Object.fromEntries((entry3.providers || []).map((provider) => [provider, this.of(entry3, provider)?.state]).filter(([, state]) => state));
+    return Object.fromEntries((entry3.providers || []).map((provider2) => [provider2, this.of(entry3, provider2)?.state]).filter(([, state]) => state));
   }
   /** Changes once the person has logged in to one of these, "" before. */
-  mark(entries2, provider) {
-    return entries2.map(({ id }) => this.times.get(nameOf4(id, provider)) || 0).filter(Boolean).join("-");
+  mark(entries2, provider2) {
+    return entries2.map(({ id }) => this.times.get(nameOf4(id, provider2)) || 0).filter(Boolean).join("-");
   }
   /** The page asks for it. Returns whether that begins. Asked again it begins anew: the tab may be closed. */
-  begin(entry3, provider) {
-    if (!this.able || entry3.kind !== "server" || !entry3.on || !entry3.providers.includes(provider)) return false;
-    const config = this.configFor(provider, entry3);
+  begin(entry3, provider2) {
+    if (!this.able || entry3.kind !== "server" || !entry3.on || !entry3.providers.includes(provider2)) return false;
+    const config = this.configFor(provider2, entry3);
     if (!config?.url) return false;
     this.end();
-    const job = this.current = { entry: entry3, provider, leaving: new AbortController() };
-    const name = this.of(entry3, provider)?.name || entry3.name.replace(/[^\w-]/g, "_").slice(0, 40) || "server";
-    this.set(entry3, provider, "opening", name);
+    const job = this.current = { entry: entry3, provider: provider2, leaving: new AbortController() };
+    const name = this.of(entry3, provider2)?.name || entry3.name.replace(/[^\w-]/g, "_").slice(0, 40) || "server";
+    this.set(entry3, provider2, "opening", name);
     this.run(job, { name, title: entry3.name, config }).catch(() => false).then((done) => {
       if (this.current !== job) return;
       this.current = null;
       clearTimeout(job.timer);
       job.leaving.abort();
-      if (done) this.times.set(nameOf4(entry3.id, provider), (this.times.get(nameOf4(entry3.id, provider)) || 0) + 1);
-      this.log("server_login", { provider, done });
-      this.set(entry3, provider, done ? "in" : "failed");
+      if (done) this.times.set(nameOf4(entry3.id, provider2), (this.times.get(nameOf4(entry3.id, provider2)) || 0) + 1);
+      this.log("server_login", { provider: provider2, done });
+      this.set(entry3, provider2, done ? "in" : "failed");
     });
     return true;
   }
   async run(job, server) {
-    const { entry: entry3, provider, leaving: leaving2 } = job;
+    const { entry: entry3, provider: provider2, leaving: leaving2 } = job;
     const late = new Promise((resolve) => {
       leaving2.signal.addEventListener("abort", () => resolve(false), { once: true });
     });
@@ -27096,9 +27115,9 @@ var Logins = class {
       if (leaving2.signal.aborted) return;
       await this.openPage(webPage(address3));
       wait2(this.openFor);
-      this.set(entry3, provider, "open");
+      this.set(entry3, provider2, "open");
     };
-    return Promise.race([this.enter({ provider, server, open: open4, signal: leaving2.signal }), late]);
+    return Promise.race([this.enter({ provider: provider2, server, open: open4, signal: leaving2.signal }), late]);
   }
   /** The one under way is over, and what it was about is as before. */
   end() {
@@ -27297,7 +27316,7 @@ var Extras = class {
   constructor({ access, paths, home = access.home, env = home === os20.homedir() ? process.env : {}, log: log2 = () => {
   }, logins = {} }) {
     Object.assign(this, { access, env, log: log2, copies: paths.skills });
-    this.logins = new Logins({ configFor: (provider, entry3) => serverFor(provider, entry3.form, { env, workspace: home }), log: log2, ...logins });
+    this.logins = new Logins({ configFor: (provider2, entry3) => serverFor(provider2, entry3.form, { env, workspace: home }), log: log2, ...logins });
     const claude = env.CLAUDE_CONFIG_DIR || path53.join(home, ".claude");
     this.claude = { skills: path53.join(claude, "skills"), commands: path53.join(claude, "commands"), servers: env.CLAUDE_CONFIG_DIR ? path53.join(claude, ".claude.json") : path53.join(home, ".claude.json") };
     const codex = env.CODEX_HOME || path53.join(home, ".codex");
@@ -27376,16 +27395,16 @@ var Extras = class {
    * nothing is read as long as nothing is switched on. `key` changes with every
    * part and once the person has logged in at a server, `taught` with the skills alone.
    */
-  chosen({ access, provider, folder = "", id = "" }) {
+  chosen({ access, provider: provider2, folder = "", id = "" }) {
     if (access !== "all" || !this.access.tools.length) return NOTHING2;
-    const entries2 = this.read(folder ? [{ id, path: folder }] : []).filter((entry3) => entry3.on && (!entry3.providers || entry3.providers.includes(provider)));
+    const entries2 = this.read(folder ? [{ id, path: folder }] : []).filter((entry3) => entry3.on && (!entry3.providers || entry3.providers.includes(provider2)));
     if (!entries2.length) return NOTHING2;
     const prints = (list7) => hash2(list7.map((one) => [one.id, one.print]), 16);
     const skills = entries2.filter(({ kind }) => kind === "skill");
-    return { key: `${prints(entries2)}${this.logins.mark(entries2, provider)}`, taught: skills.length ? prints(skills) : "", used: entries2.map((entry3) => ({ id: entry3.id, print: entry3.print })), entries: entries2 };
+    return { key: `${prints(entries2)}${this.logins.mark(entries2, provider2)}`, taught: skills.length ? prints(skills) : "", used: entries2.map((entry3) => ({ id: entry3.id, print: entry3.print })), entries: entries2 };
   }
   /** The same, ready for the provider program. A server without `config` cannot start as things are, which the person hears like of any other that did not. */
-  ready({ entries: entries2 }, { provider, workspace }) {
+  ready({ entries: entries2 }, { provider: provider2, workspace }) {
     const skills = [];
     const servers2 = [];
     const names5 = /* @__PURE__ */ new Set([TAKEN]);
@@ -27399,7 +27418,7 @@ var Extras = class {
       let name = plain7;
       for (let i = 2; names5.has(name.toLowerCase()); i += 1) name = `${plain7}_${i}`;
       names5.add(name.toLowerCase());
-      servers2.push({ id: entry3.id, name, title: plainText(entry3.name, 80), config: serverFor(provider, entry3.form, { env: this.env, workspace }), became: (state) => this.logins.heard(entry3, provider, state, name) });
+      servers2.push({ id: entry3.id, name, title: plainText(entry3.name, 80), config: serverFor(provider2, entry3.form, { env: this.env, workspace }), became: (state) => this.logins.heard(entry3, provider2, state, name) });
     }
     return { skills, servers: servers2 };
   }
@@ -27412,10 +27431,10 @@ var Extras = class {
     }
   }
   /** From the page: the person is to log in at one of their servers, at this computer. */
-  logIn(id, provider) {
+  logIn(id, provider2) {
     const entry3 = this.find(id);
     if (!entry3?.on) throw new Refusal(404, "tool_unknown");
-    if (!this.logins.begin(entry3, provider)) throw new Refusal(409, "login_unavailable");
+    if (!this.logins.begin(entry3, provider2)) throw new Refusal(409, "login_unavailable");
   }
   /** A login under way for something that is switched off by now. */
   enforce() {
@@ -27583,8 +27602,8 @@ var Hosting = class {
     if (entry3.state !== "ended") return id;
     const ground = this.runs.groundOf(chat);
     const { place: place3, at: at2 } = ground;
-    const { provider } = this.runs.store.get(chat);
-    if (!this.runs.commands(provider || "claude", place3.access)) no7(409, "not_allowed");
+    const { provider: provider2 } = this.runs.store.get(chat);
+    if (!this.runs.commands(provider2 || "claude", place3.access)) no7(409, "not_allowed");
     const lies2 = identityOf(entry3.folder);
     if (this.runs.lost({ chat, place: place3, at: at2, folder: entry3.folder, lies: lies2 })) no7(409, "folder_gone");
     const locked3 = place3.access !== "all" && lockable(this.platform) && (entry3.locked || entry3.access === "all");
@@ -32300,20 +32319,20 @@ var OF_THE_PLAN = ["limit_reached", "signed_out", "not_eligible"];
 var oneLine2 = (text5) => String(text5 ?? "").replace(/\s+/g, " ").trim();
 var plainLine = (text5) => oneLine2(String(text5 ?? "").normalize("NFC").replace(new RegExp("(?![\\t\\n])\\p{C}", "gu"), ""));
 var asData = (text5, most) => Array.from(oneLine2(withoutSecrets(String(text5 ?? "")))).slice(0, most).join("");
-function smallest(provider, models) {
-  const model = SMALL[provider].map((name) => models.find(({ id, label }) => name.test(id) || name.test(label))).find(Boolean) || models.at(-1);
+function smallest(provider2, models) {
+  const model = SMALL[provider2].map((name) => models.find(({ id, label }) => name.test(id) || name.test(label))).find(Boolean) || models.at(-1);
   return model ? { model: model.id, effort: EFFORTS2.find((effort) => model.efforts?.includes(effort)) || "" } : null;
 }
 async function askAside({ runs: runs4, reviews, providers, room, longest }, asked2, { system: system2, text: text5, still, ended: ended2 }) {
-  const { chat, provider } = asked2;
-  const plan = smallest(provider, providers.states[provider].models);
-  if (!plan || !still() || runs4.gate.refused({ to: provider, ...asked2 }, { soon: true }) || !await room().catch(() => false)) return null;
-  const asking = runs4.asking(provider, () => asked2);
+  const { chat, provider: provider2 } = asked2;
+  const plan = smallest(provider2, providers.states[provider2].models);
+  if (!plan || !still() || runs4.gate.refused({ to: provider2, ...asked2 }, { soon: true }) || !await room().catch(() => false)) return null;
+  const asking = runs4.asking(provider2, () => asked2);
   let timer;
   const over = Promise.race([ended2, new Promise((resolve) => {
     timer = setTimeout(resolve, longest, null);
   })]);
-  const opening = reviews.reader(chat, { provider, ...plan }, system2, { once: true, search: false });
+  const opening = reviews.reader(chat, { provider: provider2, ...plan }, system2, { once: true, search: false });
   try {
     const session = await Promise.race([opening, over]);
     const result = session && await Promise.race([session.ask(text5, asking.heard, { begin: async () => still() ? asking.begin() : { k: "failed", code: "cancelled" } }), over]);
@@ -32388,7 +32407,7 @@ var Naming = class {
   }
   /** `run` is at work, so its program is open and its plan has taken the question. */
   begun(run2) {
-    const { chat: id, turn, provider } = run2;
+    const { chat: id, turn, provider: provider2 } = run2;
     if (run2.parent || run2.side || run2.several || run2.unprompted || this.open.has(id)) return;
     const { store } = this.runs;
     const chat = store.get(id);
@@ -32396,7 +32415,7 @@ var Naming = class {
     const first = turn.position === 1 ? turn : store.shown(() => store.turn(id, 1));
     if (!unnamed2(chat, first)) return;
     const topic = first.withheld ? turn : first;
-    const asked2 = { chat: id, title: chat.title, question: topic.question, newest: topic !== turn && !turn.resumed ? turn.question : "", provider, main: run2, who: run2.who, ground: groundOf(run2) };
+    const asked2 = { chat: id, title: chat.title, question: topic.question, newest: topic !== turn && !turn.resumed ? turn.question : "", provider: provider2, main: run2, who: run2.who, ground: groundOf(run2) };
     let end;
     const ended2 = new Promise((resolve) => {
       end = () => resolve(null);
@@ -32407,7 +32426,7 @@ var Naming = class {
   }
   async name(asked2, ended2) {
     const { runs: runs4 } = this;
-    const { chat, question, newest, provider } = asked2;
+    const { chat, question, newest, provider: provider2 } = asked2;
     const result = await askAside(this, asked2, { system: NAMING, text: titleRequest(question, newest), still: () => this.still(asked2), ended: ended2 });
     if (!result) return;
     const name = result.k === "done" ? readTitle(result.text, question) : "";
@@ -32415,7 +32434,7 @@ var Naming = class {
       runs4.store.save({ ...runs4.store.get(chat), title: name, title_source: "generated" });
       runs4.tasks.listed(chat);
     }
-    runs4.log("chat_named", { chat, provider, code: name ? "ok" : result.code || "unusable" });
+    runs4.log("chat_named", { chat, provider: provider2, code: name ? "ok" : result.code || "unusable" });
   }
   /** The chat is there, and nobody has given it a name meanwhile. */
   still({ chat, title }) {
@@ -32531,7 +32550,7 @@ var Next = class {
     if (waiting?.entry === entry3) await waiting.over;
   }
   async ask(run2, waiting) {
-    const { chat: id, turn, provider, who } = run2;
+    const { chat: id, turn, provider: provider2, who } = run2;
     const { store } = this.runs;
     const before = [];
     for (let at2 = Math.max(1, turn.position - EARLIER2); at2 < turn.position; at2++) {
@@ -32539,7 +32558,7 @@ var Next = class {
       if (earlier && !heldBack(earlier) && !earlier.agent_settings?.letters) before.push(earlier.question);
     }
     const still = () => this.open.get(id) === waiting && this.still(run2);
-    const result = await askAside(this, { chat: id, provider, main: run2, who, ground: groundOf(run2) }, {
+    const result = await askAside(this, { chat: id, provider: provider2, main: run2, who, ground: groundOf(run2) }, {
       system: PREDICTING,
       text: nextRequest(turn.question, turn.assistant_response, before),
       still,
@@ -32945,13 +32964,21 @@ function forgetToken(paths, over) {
   });
 }
 var wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
-function readBoth(paths) {
-  const device = readJson(paths.device, null, { damaged: null });
+function readBoth(paths, { strict = false } = {}) {
+  const missing3 = /* @__PURE__ */ Symbol();
+  const options2 = strict ? {} : { damaged: null };
+  const device = readJson(paths.device, missing3, options2);
+  if (device === missing3) return [null, false];
+  if (strict && device?.revoked !== true && (typeof device?.token !== "string" || !device.token || typeof device.account !== "string" || !device.account || typeof device.key !== "string" || !ACCOUNT_KEY.test(device.key))) throw Object.assign(new Error("damaged"), { code: "damaged" });
   if (!device?.token) return [null, false];
-  return [device, readJson(paths.left, null, { damaged: null })?.token === print(device.token)];
+  const left2 = readJson(paths.left, missing3, options2);
+  if (strict && left2 !== missing3 && (typeof left2?.token !== "string" || !/^[0-9a-f]{64}$/.test(left2.token))) {
+    throw Object.assign(new Error("damaged"), { code: "damaged" });
+  }
+  return [device, left2?.token === print(device.token)];
 }
-function readDevice(paths) {
-  const [device, left2] = readBoth(paths);
+function readDevice(paths, options2) {
+  const [device, left2] = readBoth(paths, options2);
   return device && !left2 && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }
 var HELD_FOR = 200;
@@ -33571,13 +33598,13 @@ var ProjectTools = class {
     Object.assign(this, { runs: runs4, running, platform, firstLook });
   }
   /** How one runs here: "free", "locked", "asks", or "" for a chat without commands. */
-  way({ provider, place: place3 }) {
-    const commands = this.runs.commands(provider, place3.access);
+  way({ provider: provider2, place: place3 }) {
+    const commands = this.runs.commands(provider2, place3.access);
     return !commands ? "" : commands === "free" ? "free" : lockable(this.platform) ? "locked" : "asks";
   }
   /** Whether the person can be asked to let one out of the lock: only where they can be asked for a command as well. */
-  leaves({ provider, place: place3 }) {
-    return place3.access === "folder" || this.runs.commands(provider, place3.access) === "asks";
+  leaves({ provider: provider2, place: place3 }) {
+    return place3.access === "folder" || this.runs.commands(provider2, place3.access) === "asks";
   }
   tools(entry3) {
     const way = this.way(entry3);
@@ -33690,8 +33717,8 @@ var later = (ms) => new Promise((resolve) => {
 });
 var statfs = () => fs58.promises.statfs(os27.homedir());
 var Gauges = class {
-  constructor({ strain, cpus = os27.cpus, disk = statfs, clock = Date.now, wait: wait2 = later, patience = PATIENCE5 }) {
-    Object.assign(this, { strain, cpus, room: disk, clock, wait: wait2, patience });
+  constructor({ strain, cpus = os27.cpus, disk: disk2 = statfs, clock = Date.now, wait: wait2 = later, patience = PATIENCE5 }) {
+    Object.assign(this, { strain, cpus, room: disk2, clock, wait: wait2, patience });
     this.samples = [];
   }
   /** `{cpu, memory, disk}`, null for what this system does not say. */
@@ -33699,7 +33726,7 @@ var Gauges = class {
     const at2 = this.clock();
     if (!this.said || at2 - this.at >= SHARED3 || at2 < this.at) {
       this.at = at2;
-      this.said = Promise.all([this.cpu(), this.memory(), this.disk()]).then(([cpu, memory, disk]) => ({ cpu, memory, disk }));
+      this.said = Promise.all([this.cpu(), this.memory(), this.disk()]).then(([cpu, memory, disk2]) => ({ cpu, memory, disk: disk2 }));
       this.said.catch(() => {
         this.said = null;
       });
@@ -33733,11 +33760,16 @@ var Gauges = class {
     return free === null || !(total > 0) ? null : { free: Math.round(free), total, state: strain.name };
   }
   async disk() {
-    const said5 = await Promise.race([this.room().catch(() => null), this.wait(this.patience).then(() => null)]);
-    const [free, total] = said5 ? [said5.bavail * said5.bsize, said5.blocks * said5.bsize] : [0, 0];
-    return total > 0 ? { free, total, low: free < Math.min(DISK_LOW, total * DISK_SHARE) } : null;
+    return diskSpace(this.room, this.wait, this.patience);
   }
 };
+async function diskSpace(measure, wait2 = later, patience = PATIENCE5) {
+  const said5 = await Promise.race([measure().catch(() => null), wait2(patience).then(() => null)]);
+  if (!said5) return null;
+  const free = said5.bavail * said5.bsize, total = said5.blocks * said5.bsize;
+  if (!Number.isFinite(free) || !Number.isFinite(total) || total <= 0 || free < 0 || free > total) return null;
+  return { free, total, low: free < Math.min(DISK_LOW, total * DISK_SHARE) };
+}
 
 // connect/load.mjs
 var LOOK5 = 5e3;
@@ -34774,10 +34806,10 @@ var sized = (text5, name) => {
   const [, value, unit] = new RegExp(`${name} = ([\\d.,]+)([KMGT])`).exec(text5) || [];
   return value ? Number(value.replace(",", ".")) * 1024 ** ("KMGT".indexOf(unit) + 1) : null;
 };
-function readMac(text5, { total, disk = null }) {
+function readMac(text5, { total, disk: disk2 = null }) {
   const said5 = (name) => number2(new RegExp(`${name}: (\\d+)`).exec(text5)?.[1] ?? NaN);
   const share = said5("kern.memorystatus_level");
-  return { total, free: share === null ? null : total * share / 100, warned: said5("kern.memorystatus_vm_pressure_level"), swap: sized(text5, "used"), disk };
+  return { total, free: share === null ? null : total * share / 100, warned: said5("kern.memorystatus_vm_pressure_level"), swap: sized(text5, "used"), disk: disk2 };
 }
 function readLinux({ meminfo = "", pressure = "" }, { total }) {
   const kb = (name) => {
@@ -34802,13 +34834,13 @@ function reader({ platform = process.platform, execute = run, total = os29.total
   if (platform === "darwin") {
     return async () => {
       const { stdout } = await execute("/usr/sbin/sysctl", ["kern.memorystatus_level", "kern.memorystatus_vm_pressure_level", "vm.swapusage"], { env: { LC_ALL: "C" }, timeout: PATIENCE6 });
-      let disk = null;
+      let disk2 = null;
       try {
         const { bavail, bsize } = fs61.statfsSync("/System/Volumes/VM");
-        disk = bavail * bsize;
+        disk2 = bavail * bsize;
       } catch {
       }
-      return { ...readMac(stdout, { total, disk }), load: load() };
+      return { ...readMac(stdout, { total, disk: disk2 }), load: load() };
     };
   }
   if (platform === "linux") return async () => ({ ...readLinux({ meminfo: file("/proc/meminfo"), pressure: file("/proc/pressure/memory") }, { total }), load: load() });
@@ -34832,7 +34864,7 @@ function pace(trail, name, least = ENOUGH) {
 }
 function judge(trail) {
   const seen = trail.at(-1);
-  const { total, free = null, warned = null, disk = null, some = null, full: full2 = null, room = null, commit = null, limit = null, load = 0 } = seen;
+  const { total, free = null, warned = null, disk: disk2 = null, some = null, full: full2 = null, room = null, commit = null, limit = null, load = 0 } = seen;
   const swapping = pace(trail, "swap");
   const low = (share, most) => free !== null && free < Math.min(total * share, most);
   const promised = commit !== null && limit ? commit / limit : 1;
@@ -34841,7 +34873,7 @@ function judge(trail) {
   const fell = recent.length > 1 && recent[0].free - free >= total * FALL;
   const sudden = Boolean(fell && falls < 0 && (free - total * 0.05) / -falls * 1e3 <= SOON4);
   const struggles = warned >= 2;
-  const critical = warned >= 4 || struggles && swapping >= SWAP_RACES || struggles && disk !== null && disk < DISK_LOW2 && swapping >= SWAP_RESTS || some !== null && full2 >= STALLS_ALL || warned === null && (room !== null && low(0.04, GB6) && room < 256 * MB4 || limit && (promised < 0.03 || low(0.03, GB6)));
+  const critical = warned >= 4 || struggles && swapping >= SWAP_RACES || struggles && disk2 !== null && disk2 < DISK_LOW2 && swapping >= SWAP_RESTS || some !== null && full2 >= STALLS_ALL || warned === null && (room !== null && low(0.04, GB6) && room < 256 * MB4 || limit && (promised < 0.03 || low(0.03, GB6)));
   const tight = critical || sudden || struggles || swapping >= SWAP_GROWS || some >= STALLS || warned === null && low(0.08, 2 * GB6) || promised < 0.08;
   const calm = !critical && !sudden && !fell && swapping !== null && swapping < SWAP_RESTS && !(some >= STALLS) && load < BUSY_CORES;
   return { level: critical ? 2 : tight ? 1 : 0, sudden, calm };
@@ -36033,9 +36065,9 @@ var App = class {
   }
   /** What a person at this computer can decide, for its window and its terminal. */
   local() {
-    const holds2 = [...this.runs.running.values()].filter((run2) => run2.holds?.open && !run2.holds.hold.reviewer && run2.holds.hold.access?.kind !== "cloud").map(({ chat, request, provider, holds: { hold, folder } }) => {
+    const holds2 = [...this.runs.running.values()].filter((run2) => run2.holds?.open && !run2.holds.hold.reviewer && run2.holds.hold.access?.kind !== "cloud").map(({ chat, request, provider: provider2, holds: { hold, folder } }) => {
       const { title, temporary } = this.store.get(chat) || {};
-      return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
+      return { chat, request, provider: provider2, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
     });
     return { ...this.access.local(), holds: holds2 };
   }
@@ -36628,7 +36660,7 @@ var Desktop = class {
     });
     if (!this.door) return false;
     try {
-      if (this.entry && readJson(this.paths.settings, {})?.app !== this.entry) changeSettings(this.paths, (settings) => ({ ...settings, app: this.entry }));
+      if (this.entry && readJson(this.paths.settings, {})?.app !== this.entry) changeSettings(this.paths, (settings2) => ({ ...settings2, app: this.entry }));
     } catch (error) {
       this.log("save_failed", { error: error.code || error.name });
     }
@@ -36643,7 +36675,7 @@ var Desktop = class {
   }
   set(name, value) {
     if (value === this.is(name)) return;
-    changeSettings(this.paths, ({ [name]: _, ...settings }) => value ? { ...settings, [name]: true } : settings);
+    changeSettings(this.paths, ({ [name]: _, ...settings2 }) => value ? { ...settings2, [name]: true } : settings2);
   }
   /** The line and the plans, if this computer is connected and not paused. */
   begin() {
@@ -36733,7 +36765,7 @@ var Desktop = class {
     const { stdout } = await run(process.env.SHELL || "/bin/zsh", ["-ilc", "command -v claude"], { timeout: 5e3 });
     const found = stdout.trim().split("\n").at(-1);
     if (!path66.isAbsolute(found || "") || !fs66.existsSync(found)) return;
-    changeSettings(this.paths, (settings) => ({ ...settings, claude: found }));
+    changeSettings(this.paths, (settings2) => ({ ...settings2, claude: found }));
     this.app?.providers.refresh("claude");
   }
   connection() {
@@ -36772,9 +36804,9 @@ var Desktop = class {
       fresh: !this.device && !fs66.existsSync(this.paths.device),
       // Helpers are part of the task they help and end with it.
       running: [...app?.runs.running.values() || []].filter((run2) => !run2.parent).map((run2) => {
-        const { chat, request, provider, startedAt } = run2;
+        const { chat, request, provider: provider2, startedAt } = run2;
         const { title, temporary } = app.store.get(chat) || {};
-        return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: waits(run2) };
+        return { chat, request, provider: provider2, since: startedAt, title: temporary ? "" : title || "", waiting: waits(run2) };
       }),
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
       person: app ? app.local() : null,
@@ -37109,13 +37141,77 @@ function pendingCopies(device) {
   }
   return pending2;
 }
-async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady }) {
+async function storageFolder(target) {
+  let dir = target;
+  for (; ; ) {
+    try {
+      await fs67.promises.lstat(dir);
+      break;
+    } catch (error) {
+      const parent = path67.dirname(dir);
+      if (error.code !== "ENOENT" || parent === dir) throw error;
+      dir = parent;
+    }
+  }
+  const real3 = await fs67.promises.realpath(dir);
+  if (!(await fs67.promises.stat(real3)).isDirectory()) throw new Error("not a folder");
+  if (dir !== target) await fs67.promises.access(real3, fs67.constants.W_OK | fs67.constants.X_OK);
+  return real3;
+}
+async function disk(place3, dir, statfs2) {
+  const space = await diskSpace(async () => statfs2(await storageFolder(dir)));
+  if (!space) return [false, "doctor.disk_unknown", { place: place3 }];
+  if (!space.free) return [false, "doctor.disk_full", { place: place3 }];
+  const mib = Math.floor(space.free / 1024 ** 2);
+  return [!space.low, space.low ? "doctor.disk_low" : "doctor.disk", { place: place3, free: mib ? `${mib} MiB` : "<1 MiB" }];
+}
+function settings(paths, found) {
+  try {
+    const file = fs67.lstatSync(paths.settings, { throwIfNoEntry: false });
+    if (!file) return {};
+    const target = file.isSymbolicLink() ? fs67.statSync(paths.settings) : file;
+    if (!target.isFile()) {
+      found.push([false, "doctor.settings_read"]);
+      return null;
+    }
+    const value = readJson(paths.settings, {});
+    if (value && typeof value === "object" && !Array.isArray(value) && (value.claude == null || typeof value.claude === "string")) return value;
+    found.push([false, "doctor.settings_damaged"]);
+  } catch (error) {
+    found.push([false, error.code === "damaged" ? "doctor.settings_damaged" : "doctor.settings_read"]);
+  }
+  return null;
+}
+async function provider(id, paths, config, live, drivers) {
+  try {
+    let status;
+    if (drivers) status = await drivers[id].look();
+    else if (live?.providers?.[id]) status = live.providers[id];
+    else if (id === "claude") {
+      if (!config) return [null, "doctor.claude_settings"];
+      const found = claudePrograms({ hint: config.claude }).next().value;
+      return found ? [null, "doctor.claude_found"] : [false, "state.absent.claude"];
+    } else {
+      status = new ChatGPTAccount(paths.chatgpt).status();
+      if (status.state === "ready") return [null, "doctor.chatgpt_login"];
+    }
+    return [status.state === "limited" ? null : status.state === "ready", ...describe3(id, status)];
+  } catch {
+    return [false, ...describe3(id, { state: "error", detail: "provider_error" })];
+  }
+}
+async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady, statfs: statfs2 = fs67.promises.statfs }) {
   const found = [[null, "doctor.version", { version: VERSION2, node: process.versions.node, system: `${os33.type()} ${os33.release()} ${process.arch}` }]];
-  const device = readDevice(paths);
+  let device;
+  try {
+    device = readDevice(paths, { strict: true });
+    if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
+  } catch (error) {
+    found.push([false, error.code === "damaged" ? "doctor.pair_damaged" : "doctor.pair_read"]);
+  }
   const live = await tell(paths, "status", { timeout: 5e3 });
-  if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
-  else if (!live) found.push([false, "stopped"]);
-  else {
+  if (device && !live) found.push([false, "stopped"]);
+  if (device && live) {
     if (live.keptOther) found.push([null, "doctor.copy_kept"]);
     found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
     found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
@@ -37125,17 +37221,19 @@ async function examine({ paths, service, base, drivers, request = globalThis.fet
     const reached = await request(`${device?.base || base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(1e4) }).then((answer) => answer.status < 500, () => false);
     found.push([reached, reached ? "doctor.reach" : "doctor.no_reach"]);
   }
-  const own2 = drivers || { claude: new RealClaude({ paths }), chatgpt: new RealChatGPT({ paths, program: new CodexProgram(paths.programs) }) };
-  for (const [id, driver] of Object.entries(own2)) {
-    const state = await driver.look().catch(() => ({ state: "error", detail: "provider_error" }));
-    found.push([state.state === "ready", ...describe3(id, state)]);
-  }
+  const config = settings(paths, found);
+  if (!drivers && PROVIDERS.some((id) => live?.providers?.[id])) found.push([null, "doctor.service_state"]);
+  for (const id of drivers ? Object.keys(drivers) : PROVIDERS) found.push(await provider(id, paths, config, live, drivers));
   const shielded = await sandbox();
   found.push([shielded, shielded ? "doctor.sandbox" : "doctor.no_sandbox"]);
   if (!shielded && process.platform === "linux") found.push([null, "doctor.sandbox_linux"]);
   const sleeps = await minutes().catch(() => null);
   if (sleeps !== null) found.push(sleeps ? [null, "doctor.sleep", { minutes: sleeps }] : [null, "doctor.no_sleep"]);
   if (process.platform === "darwin") found.push([null, "doctor.lid"]);
+  const checks = [disk("home", paths.home, statfs2)];
+  if (device) checks.push(disk("chats", path67.join(device.dir, "chats"), statfs2));
+  checks.push(disk("files", paths.files, statfs2));
+  found.push(...await Promise.all(checks));
   return found;
 }
 function describe3(id, { state, detail, account }) {
@@ -37359,8 +37457,8 @@ var Terminal = class {
       else if (done.error === "invalid") put2.delete(open4?.hold.id);
     }
   }
-  put({ provider, title, hold: { kind, access, request, options: options2, multiple } }) {
-    const values = { name: NAMES3[provider], chat: title ? ` („${title}“)` : "" };
+  put({ provider: provider2, title, hold: { kind, access, request, options: options2, multiple } }) {
+    const values = { name: NAMES3[provider2], chat: title ? ` („${title}“)` : "" };
     if (kind === "ask") {
       this.say("asks.question", { ...values, request });
       options2.forEach(({ label, description }, index) => this.print(`  ${index + 1}  ${label}${description ? `: ${description}` : ""}`));
@@ -37535,7 +37633,7 @@ var Cli = class {
     this.say("access.now", { level: this.level(level) });
     if (level === "folder") this.say("folder.hint");
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
-    if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
+    if (claude) changeSettings(this.paths, (settings2) => ({ ...settings2, claude: claude.command }));
     if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
     else if (!await this.service.install()) {
       this.say("pair.no_service");
@@ -37748,7 +37846,10 @@ var Cli = class {
   }
   async doctor() {
     const lines2 = await examine({ paths: this.paths, service: this.service, base: this.flags.base || this.env.CONSENS_BASE || BASE });
-    for (const [good, key, values] of lines2) this.print(`${good === null ? " " : good ? "✓" : "!"} ${say(key, this.lang, { command: this.name, ...values })}`);
+    for (const [good, key, values] of lines2) {
+      const place3 = values?.place && say(`doctor.${values.place}`, this.lang);
+      this.print(`${good === null ? " " : good ? "✓" : "!"} ${say(key, this.lang, { command: this.name, ...values, place: place3 })}`);
+    }
     return lines2.some(([good]) => good === false) ? 1 : 0;
   }
   async uninstall() {

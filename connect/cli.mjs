@@ -328,7 +328,10 @@ class Cli {
 
   async doctor() {
     const lines = await examine({ paths: this.paths, service: this.service, base: this.flags.base || this.env.CONSENS_BASE || BASE });
-    for (const [good, key, values] of lines) this.print(`${good === null ? " " : good ? "✓" : "!"} ${say(key, this.lang, { command: this.name, ...values })}`);
+    for (const [good, key, values] of lines) {
+      const place = values?.place && say(`doctor.${values.place}`, this.lang);
+      this.print(`${good === null ? " " : good ? "✓" : "!"} ${say(key, this.lang, { command: this.name, ...values, place })}`);
+    }
     return lines.some(([good]) => good === false) ? 1 : 0;
   }
 

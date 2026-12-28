@@ -236,15 +236,26 @@ export function forgetToken(paths, over) {
 
 export const wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
 
-function readBoth(paths) {
-  // Without a readable one only connecting again helps, and that is what the person is told.
-  const device = readJson(paths.device, null, { damaged: null });
+function readBoth(paths, { strict = false } = {}) {
+  // Doctor must distinguish a missing connection from a truncated or incomplete record.
+  const missing = Symbol();
+  const options = strict ? {} : { damaged: null };
+  const device = readJson(paths.device, missing, options);
+  if (device === missing) return [null, false];
+  if (strict && device?.revoked !== true && (
+    typeof device?.token !== "string" || !device.token || typeof device.account !== "string" || !device.account
+    || typeof device.key !== "string" || !ACCOUNT_KEY.test(device.key)
+  )) throw Object.assign(new Error("damaged"), { code: "damaged" });
   if (!device?.token) return [null, false];
-  return [device, readJson(paths.left, null, { damaged: null })?.token === print(device.token)];
+  const left = readJson(paths.left, missing, options);
+  if (strict && left !== missing && (typeof left?.token !== "string" || !/^[0-9a-f]{64}$/.test(left.token))) {
+    throw Object.assign(new Error("damaged"), { code: "damaged" });
+  }
+  return [device, left?.token === print(device.token)];
 }
 
-export function readDevice(paths) {
-  const [device, left] = readBoth(paths);
+export function readDevice(paths, options) {
+  const [device, left] = readBoth(paths, options);
   return device && !left && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }
 
