@@ -12,23 +12,8 @@ struct ChatHeader: View {
             HStack(spacing: 10) {
                 HStack(spacing: 10) {
                     if controls.surface == .thread && controls.project == true {
-                        Button {
-                            chat.perform(.project)
-                        } label: {
-                            ViewThatFits(in: .horizontal) {
-                                Label("Updates", systemImage: "chevron.backward")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .fixedSize()
-                                Image(systemName: "chevron.backward")
-                            }
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(.capsule)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .accessibilityLabel(Text("Project updates"))
-                        .accessibilityIdentifier("chat.project")
+                        circle("arrow.backward", Text("Back to project"), id: "project") { chat.perform(.project) }
+                            .glassEffectTransition(.materialize)
                     }
                     if controls.surface != .start {
                         // Matched to the capsule, its icon would stand on the
@@ -77,6 +62,9 @@ struct ChatHeader: View {
                         .buttonStyle(.plain)
                     }
                 }
+                // On insertion the model's glass capsule can keep its old
+                // hit area over both buttons. Give this layout its own group.
+                .id(controls.surface == .thread && controls.project == true)
                 // Only this side. On Send the keyboard goes just before the
                 // page's word, and an animated goodbye would show buttons of
                 // the start that were not back on screen yet.

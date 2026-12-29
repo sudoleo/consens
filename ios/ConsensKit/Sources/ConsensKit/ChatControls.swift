@@ -80,11 +80,13 @@ public struct ChatControls: Decodable, Equatable, Sendable {
         }
         public let rows: [Row]
         public let summary, detail, time, state: String
+        public let dismiss: String?
         public let open: Bool
         public let height, gap: Int
 
         var valid: Bool {
             (38...400).contains(height) && (0...1200).contains(gap)
+                && (dismiss?.utf8.count ?? 0) <= 256
                 && (1...64).contains(rows.count) && Set(rows.map(\.id)).count == rows.count
                 && rows.allSatisfy { row in
                     row.id.utf8.count == 32 && row.provider.utf8.count <= 160

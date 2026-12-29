@@ -1754,7 +1754,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   unter dem Finger steht. Ein `LazyVStack` baut die Zeilen mit laufenden
   Fortschrittsanzeigen in Sichtweite auf. Die Seite hält die
   Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
-  und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
+  und Position. Bei abgeschlossenen Aufgaben liefert das optionale `dismiss` die Beschriftung
+  für das Ausblenden. Der Tipp meldet Index −2 und die letzte Helfer-ID. Web und App prüfen
+  diese vor dem Ausblenden. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
   Mit `chat-plan` verankert `PlanTray` den Plan am selben Feld. `App.planBar.visibleRows()`
   liefert die Beschriftung der aktuellen Zeile und für die aufgeklappte Liste
   bis zu 20 Schritte. `native-chat.js` übergibt die Maße und Texte in
@@ -16649,7 +16651,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
   und `manifest.json`. Beide sind eingecheckt. Nach jeder Änderung an `connect/`
-  erzeugt `npm run build:connect` beide Dateien neu. Auch unter Windows muss das
+  erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
   Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert
