@@ -6,7 +6,7 @@ it("shows the waiting question first and never counts queued work as running", (
   let update;
   let tasks = [];
   const { window, document } = loadScripts([...GERMAN_SCRIPTS, "static/js/tasks-button.js"], {
-    body: '<button id="sidebarTasks"><span class="sidebar-tasks-sign"></span><span id="sidebarTasksCount"></span></button>',
+    body: '<button id="sidebarTasks"><span class="sidebar-tasks-sign"></span></button>',
     before(w) {
       useGerman(w);
       w.App = { connectTasks: { all: () => tasks, subscribe: fn => { update = fn; } } };
@@ -17,14 +17,14 @@ it("shows the waiting question first and never counts queued work as running", (
   const check = (states, words, mark) => {
     tasks = states.map(state => ({ state }));
     update();
-    expect(button.textContent).toBe(words);
+    expect(button.textContent, "the row says it with its sign alone").toBe("");
     expect(button.getAttribute("aria-label")).toBe(words ? "Aufgaben, " + words : "Aufgaben");
     expect(sign.classList.contains("spinner")).toBe(mark === "spinner");
     expect(sign.classList.contains("is-waiting")).toBe(mark === "is-waiting");
   };
   check(["queued"], "1 wartet");
-  check(["asking", "running", "queued"], "1 wartet auf dich · 1 läuft · 1 wartet", "is-waiting");
-  check(["asking", "asking"], "2 warten auf dich", "is-waiting");
-  check(["running", "running", "queued", "queued"], "2 laufen · 2 warten", "spinner");
+  check(["asking", "running", "queued"], "1 braucht dich · 1 arbeitet · 1 wartet", "is-waiting");
+  check(["asking", "asking"], "2 brauchen dich", "is-waiting");
+  check(["running", "running", "queued", "queued"], "2 arbeiten · 2 warten", "spinner");
   check(["done", "failed", "later"], "");
 });

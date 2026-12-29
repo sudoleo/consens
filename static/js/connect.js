@@ -152,6 +152,8 @@
       shorten: raw.shorten >= 1,
       // Whether a message can bring the instructions of the chat's project (plan-project.js).
       guides: raw.guides >= 1,
+      // Whether a chat there can hand the tasks of its project to chats of their own (chat-projects.js "The project chat").
+      coordinates: raw.coordinates >= 1,
       // Which programs of the plans it can put there, and open the sign-in of (connect-setup.js).
       installs: Number.isInteger(raw.installs) ? raw.installs : 0,
       // Whether it can tell how a chat's project stands in Git (connect-git.js).
@@ -599,7 +601,7 @@
       connect: row && { label: provider.connect, hint: row.hint, run: opener => App.connectSetup?.open({ opener, plan, device: row.device || "" }) } };
   }
 
-  // Green: it answers now. Amber: the user can do something. Grey: it is away.
+  // Green: it answers now. Ink: the user can do something. Grey: it is away.
   const toneOf = kind => (!kind ? "on" : ["offline", "gone"].includes(kind) ? "away" : "off");
 
   // What is left at a glance: the window that ends first.
@@ -914,7 +916,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next", "dictated"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   // Carried ids are reused on other computers and in other chats.
@@ -1166,10 +1168,10 @@
       can: !PROVIDERS[plan]?.lacks?.shortening && turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
   }
 
-  function readTurn(raw, device, chatId) {
+  function readTurn(raw, device, planChat) {
     if (!record(raw)) return null;
     // `plan_chat`: where a check of this answer is asked for (plan-review.js).
-    const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent", plan_chat: chatId };
+    const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent", plan_chat: planChat };
     if (raw.asked_by === "user" && typeof raw.asked_note_id === "string" && /^[0-9a-f]{12,32}$/.test(raw.asked_note_id)) {
       turn.asked_note_id = raw.asked_note_id;
     }
@@ -1204,13 +1206,31 @@
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }
     if (Array.isArray(turn.agent_activity)) turn.agent_activity = turn.agent_activity.filter(record).map(item => readActivity(item, device));
+    // What came of an order in a project chat (order-tasks.js).
+    if (Array.isArray(raw.tasks)) turn.tasks = raw.tasks.slice(0, 200).filter(record).map(one => ({ id: chatId(device, one.id), title: text(one.title, 300), task: readGiven(one, device) })).filter(one => one.id && one.task);
     return turn;
   }
 
-  // Another chat on the same computer, as this page opens it.
+  // A chat that a project chat began (connect/coordinate.mjs): by which one, for which of its orders, whether the person has written in it, and how its last answer ended.
+  function readGiven(raw, device) {
+    const by = record(raw) ? chatId(device, raw.by) : "", pictures = readPictures(raw?.pictures);
+    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), ...(raw.taken === true ? { taken: true } : {}), state: text(raw.state, 20), code: text(raw.code, 40), ...(pictures.length ? { pictures } : {}) } : null;
+  }
+
+  // Each a file of the chat that shows it (connect/shown.mjs).
+  function readPictures(raw) {
+    return (Array.isArray(raw) ? raw : []).filter(one => /^[0-9a-f]{32}$/.test(one?.id) && amount(one.width) && amount(one.height))
+      .slice(0, 40).map(({ id, width, height, title, svg }) => ({ id, width, height, title: text(title, 300), ...(svg === true ? { svg } : {}) }));
+  }
+
+  // As long as a task can be (connect/coordinate.mjs), with the sign that more follows.
+  const LETTER_CHARS = 30010;
+  // Another chat on the same computer, as this page opens it. `state`: not its agent wrote, the
+  // app says how an answer there ended (connect/coordinate.mjs).
   function readPlace(raw, device) {
     const id = record(raw) ? chatId(device, raw.id) : "";
-    return id ? { id, title: text(raw.title, 300) } : null;
+    return id ? { id, title: text(raw.title, 300), ...(["done", "failed", "stopped"].includes(raw.state) ? { state: raw.state, code: text(raw.code, 40) } : {}), ...(raw.task === true ? { task: true } : {}),
+      ...(raw.text ? { text: text(raw.text, LETTER_CHARS) } : {}) } : null;
   }
 
   function readActivity(item, device) {
@@ -1224,10 +1244,9 @@
     // How a wait ended comes without its kind (connect/holds.mjs drop) and adds to what is known.
     const rest = item.kind !== "hold" ? { ...given }
       : { ...given, state: item.state === "over" ? "ended" : item.state, ...(item.halt === undefined || HALTS.includes(item.halt) ? {} : { plan: true }) };
-    // What a sentence between two steps showed (connect/shown.mjs), each a file of the chat.
+    // What a sentence between two steps showed.
     if (item.pictures !== undefined) {
-      const pictures = (Array.isArray(item.pictures) ? item.pictures : []).filter(one => /^[0-9a-f]{32}$/.test(one?.id) && amount(one.width) && amount(one.height))
-        .slice(0, 40).map(({ id, width, height, title }) => ({ id, width, height, title: text(title, 300) }));
+      const pictures = readPictures(item.pictures);
       if (pictures.length) rest.pictures = pictures; else delete rest.pictures;
     }
     const rerouted = readRerouted(settings?.rerouted);
@@ -1259,6 +1278,8 @@
       title_source: raw.title_source === "generated" ? "generated" : "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
+      ...(raw.coordinates === true ? { coordinates: true, orders: (Array.isArray(raw.orders) ? raw.orders : []).filter(record).slice(-20).map(one => ({ id: text(one.id, 64), text: text(one.text, 200), ...(one.first === true ? { first: true } : {}) })), order: text(raw.order, 64) } : {}),
+      ...(readGiven(raw.task, device) ? { task: readGiven(raw.task, device) } : {}),
       ...(raw.archived === true ? { archived: true, archived_at: raw.archived_at || null } : {}) };
   }
 

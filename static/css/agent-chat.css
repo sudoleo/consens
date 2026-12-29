@@ -498,7 +498,7 @@ body:not(.is-hero) #agentAnswer:has(> #agentAnswerActivity > .is-answering, > .a
 .agent-composer-notice.agent-review-notice { align-items: center; gap: 8px 10px; padding: 4px 0 4px 12px; margin: 0 0 6px; text-align: left; box-sizing: border-box; border: 0;
   background: transparent; color: var(--ink); }
 .agent-review-notice[hidden] { display: none; }
-.agent-review-notice-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--partial-dot); }
+.agent-review-notice-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ink); }
 .agent-review-notice #agentReviewMessage { flex: 1 1 auto; min-width: 0; font-weight: 500; }
 .agent-composer-notice.agent-review-notice button { text-decoration: none; padding: 4px 12px; min-height: 32px; border: 1px solid var(--line);
   border-radius: var(--radius-xs); background: var(--ground); color: var(--ink); font-weight: 500; }
@@ -507,9 +507,9 @@ body:not(.is-hero) #agentAnswer:has(> #agentAnswerActivity > .is-answering, > .a
 }
 .agent-progress-review { margin: -6px 0 16px; }
 .agent-progress-review-jump { gap: 7px; color: var(--agent-ink, var(--ink)); border-color: var(--line); background: transparent; }
-.agent-progress-review-jump::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--partial-dot); flex: none; }
+.agent-progress-review-jump::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); flex: none; }
 /* Leading dot, so it never collides with the row's hover/touch delete control. */
-.sidebar .bookmark.needs-review p::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--partial-dot); vertical-align: middle; }
+.sidebar .bookmark.needs-review p::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--ink); vertical-align: middle; }
 @media (pointer: coarse) {
   .agent-answer-error-actions button, .agent-progress-review-jump, .agent-composer-notice.agent-review-notice button { min-height: 44px; }
 }
@@ -1119,7 +1119,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-review-status { color: var(--ink-2); font-weight: 400; }
 .agent-review-status::before { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 7px 2px 0; border-radius: 50%; background: var(--ink-3); }
 .agent-review-status[data-state="succeeded"]::before { background: var(--agree); }
-.agent-review-status:is([data-state="partial"], [data-state="failed"], [data-state="missing"])::before { background: var(--partial-dot); }
+.agent-review-status:is([data-state="partial"], [data-state="failed"], [data-state="missing"])::before { background: var(--partial); }
 .agent-evidence-links { justify-content: flex-start; gap: var(--space-1) var(--space-3); margin-left: -8px; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
 @media (min-width: 641px) {
@@ -2009,7 +2009,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-activity-findings li + li { margin-top: 4px; }
 .agent-activity-findings li:not([data-type]) { color: var(--ink-3); font-size: var(--font-size-xs); }
 .agent-activity-findings li[data-type]::before {
-  content: ''; position: absolute; left: 0; top: calc(.8em - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--partial-dot);
+  content: ''; position: absolute; left: 0; top: calc(.8em - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--partial);
 }
 .agent-activity-findings li[data-type="contradiction"]::before { background: var(--dispute); }
 .agent-activity-insight-actions { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; }
@@ -2167,14 +2167,24 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* A Watch's scheduled run in the chat (thread-history.js): one quiet line
    above its task, which the Watch sent, not the user, with its time. */
 .thread-watch-run { margin: 0 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
-/* Another chat wrote it (agent-activity.js chatLink): the same quiet line, and a
-   click opens that chat. */
+/* What another chat sent (agent-activity.js letterLine): a line at the answer's edge, in the look of a line of the
+   work, and behind it the words. The bubble is the user's own. */
+:is(.thread-ask, .thread-history-question).is-letter { align-items: stretch; }
+:is(.thread-ask, .thread-history-question).is-letter > :is(.thread-ask-bubble, .message-attachments) { display: none; }
+.is-letter > .thread-watch-run { display: grid; gap: 6px; margin: 0; font-size: inherit; }
+.chat-letter { min-width: 0; font-variant-numeric: tabular-nums; }
+.chat-letter > summary { max-width: 100%; }
+.chat-letter > summary > span { min-width: 0; overflow-wrap: anywhere; }
+.chat-letter[data-failed] > summary > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: var(--space-2); border-radius: 50%; background: var(--ink); vertical-align: 1px; }
+.chat-letter > .agent-vm-fold-list { padding-bottom: var(--space-3); }
+/* Several under each other: each to its own finger. */
+@media (pointer: coarse) { .chat-letter:not(:only-child) > summary { align-items: center; min-height: 44px; } }
+.agent-user-message.agent-user-message.is-letter { align-self: stretch; width: auto; max-width: none; margin-inline: 0; padding: 0; border-radius: 0; background: none; }
 .chat-letter-link {
   display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); line-height: 1.4;
   text-align: start; overflow-wrap: anywhere; cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) { .chat-letter-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
-.thread-watch-run > .chat-letter-link { text-align: end; }
 @media (pointer: coarse) { .chat-letter-link { padding-block: 8px; } }
 /* A run whose task the chat already shows (syncThread): only that line,
    centred like a messenger's notice; its words stand once, further up. */
@@ -2488,7 +2498,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   background: var(--pc-unconfirmed);
 }
 .passage-check-count.is-disputed::before { background: var(--dispute); }
-.passage-check-count.is-split::before { background: var(--partial-dot); }
+.passage-check-count.is-split::before { background: var(--partial); }
 .passage-check-count.is-holds::before { background: var(--pc-holds); }
 @media (hover: hover) and (pointer: fine) {
   .passage-check-count:hover { color: var(--ink); }

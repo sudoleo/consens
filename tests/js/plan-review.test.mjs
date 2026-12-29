@@ -95,6 +95,20 @@ it.each([
   expect(calls).toEqual([]);
 });
 
+it('is not offered below an answer that only gave tasks to other chats', async () => {
+  const { w, button, turn, draw } = await boot();
+  w.bookmarksData = [{ id: 'x', task: { by: turn.plan_chat, serves: ['another'] } }, { id: 'y' }];
+  draw();
+  expect(button()).not.toBeNull();
+  w.bookmarksData[0].task.serves.push(TURN);
+  draw();
+  expect(button()).toBeNull();
+  w.bookmarksData = [];
+  turn.tasks = [{ id: 'x' }];
+  draw();
+  expect(button()).toBeNull();
+});
+
 it.each([
   ['the chosen plan', 'other', { providers: { claude: usedUp, chatgpt: plan() } }, /^Not checked\. Claude can check again from /],
   ['consens', 'consens', { budget: 'out' }, /^Not checked\. From 01:00 you can have other AIs check this answer\.$/],

@@ -270,7 +270,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5l1.6 1.6L8.5 5M12 6.5h8M4 17l1.6 1.6 2.9-3.1M12 17h8"/></svg>
           <span>Tasks</span>
           <span class="sidebar-tasks-sign" aria-hidden="true"></span>
-          <span id="sidebarTasksCount" class="sidebar-tasks-count" aria-hidden="true" data-i18n-skip></span>
         </button>
       </div>
       <!-- Scheduled, the row under Tasks: mobile-header.js brings #viewSwitch here. -->
@@ -1113,6 +1112,26 @@
       </header>
       <p id="tasksPageEmpty" class="tasks-empty" data-i18n-skip hidden></p>
       <div id="tasksPageBody"></div>
+    </div>
+  </main>
+
+  <!-- One project (/app/project#<id>): its chats by how they stand. The field below them is the composer of its
+       project chat, which lies behind the page (project-page.js). -->
+  <main id="projectPage" class="watch-page tasks-page project-page" hidden>
+    <div class="watch-page-inner">
+      <p id="projectPageEmpty" class="tasks-empty" role="status" data-i18n-skip hidden></p>
+      <div id="projectPageInner" hidden>
+        <header class="project-head">
+          <h1 id="projectPageTitle" tabindex="-1" translate="no" data-i18n-skip></h1>
+          <div class="project-ways">
+            <button type="button" id="projectPageChat" class="project-way" aria-label="Project chat" title="Project chat" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5c4.7 0 8.5 3.2 8.5 7.2s-3.8 7.2-8.5 7.2c-.9 0-1.8-.1-2.6-.4L5 20.2l.9-3.5c-1.5-1.3-2.4-3-2.4-5 0-4 3.8-7.2 8.5-7.2Z"/></svg></button>
+            <button type="button" id="projectPageMenu" class="project-way" aria-label="Project options" title="Project options" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg></button>
+          </div>
+        </header>
+        <div id="projectPageBody"></div>
+        <button type="button" id="projectPageDone" class="project-done" aria-expanded="false" aria-controls="projectPageOver" hidden><span data-i18n-skip></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg></button>
+        <div id="projectPageOver" hidden></div>
+      </div>
     </div>
   </main>
 

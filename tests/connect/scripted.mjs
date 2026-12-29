@@ -15,7 +15,7 @@
  * that step on a used-up plan. `steps` are commands before the answer, which
  * run only here (with `prints` said while one runs, until there is a file "step"; what was written into the answer is read then), `files` are written into the chat's folder as an agent edits
  * them, `runs` are commands that really run there, `uses` calls of the program's own tools as the model reaches them (what came
- * back goes into the file "used"), `work` what a reviewer notes on one of all these, and `halt` where
+ * back goes into the file "used"), `asks` a question to the person whose answer it waits for ({question, options}), `work` what a reviewer notes on one of all these, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
  * memory, made in one call after the first piece of the answer; `without` is
  * the answer where there is no such tool. `full` is how much of 200,000 tokens
@@ -24,6 +24,8 @@
  * `fails` the code the answer ends with after its words. Summarizing waits for
  * the file "shorten". A check and a mend wait for the files "review"
  * and "mend" in the folder, one of a whole branch, which finds `whole`, for "whole", so that a test can look at the page meanwhile.
+ * `asks` without options is what it wants to be allowed ({command, why}). `picture:?` in the answer or in what a tool
+ * gets is the newest picture that the question names.
  * `beat` is the pause between two pieces of the answer. Where the folder holds
  * a file "times", it gets the moment of the question, of each piece (with how
  * many characters are out by then) and of the end, so that a test can tell the
@@ -113,7 +115,9 @@ class ScriptedSession extends FakeSession {
       emit({ k: "tool", id: `run-${i}`, name: "command", state: "running", command });
       emit({ k: "tool", id: `run-${i}`, name: "command", state: "succeeded", command, output: stdout + stderr, exit_code: status });
     }
-    for (const [name, input] of said.uses || []) {
+    const named = [...text.matchAll(/picture:[\w-]+/g)].at(-1)?.[0] || "", filled = (words) => words.replaceAll("picture:?", named);
+    for (const [name, wanted] of said.uses || []) {
+      const input = JSON.parse(filled(JSON.stringify(wanted)));
       this.leaving = new AbortController();
       try {
         const { message: { result, error } } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });
@@ -123,8 +127,13 @@ class ScriptedSession extends FakeSession {
         return { k: "failed", code: this.stopping ? "cancelled" : "provider_error", session: this.id };
       }
     }
+    if (said.asks && !paused) {
+      await given.hold(said.asks.options ? { ...said.asks, options: said.asks.options.map((label) => ({ label, description: "" })) } : { folder: workspace, ...said.asks });
+      if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
+    }
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];
+    answer = filled(answer);
     if (said.rerouted) emit({ k: "rerouted", ...said.rerouted });
     if (said.silent) {
       emit({ k: "retry", state: "waiting" });

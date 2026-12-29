@@ -32,7 +32,7 @@
   content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: color-mix(in srgb, var(--ink) 30%, transparent);
 }
-.helper-sign:is([data-state="failed"], [data-state="asking"])::before { background: var(--partial-dot); }
+.helper-sign:is([data-state="failed"], [data-state="asking"])::before { background: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
   .helper-row:hover { background: var(--hover); }
   .helper-more:hover { color: var(--ink); }

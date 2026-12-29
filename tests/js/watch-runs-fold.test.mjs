@@ -180,16 +180,51 @@ describe("A Watch's runs in its chat", () => {
   });
 });
 
-it("a message that another chat wrote says from which one, and a click opens that", () => {
-  const { window, document } = loadScripts(["static/js/agent-activity.js", "static/js/thread-history.js"], {
-    body: '<div id="threadHistory" hidden></div><div id="threadAsk" class="thread-ask" hidden></div>' });
-  const chats = [{ id: "pc_x_1", title: "Release" }, { id: "pc_x_2", title: "" }];
-  window.App.followup.renderStoredTurns([turn("a", { question: "hi" }), turn("b", { question: "The tests are green.", agent_settings: { watch_run: { once: true, plan: true, chats } }, created_at: at(0, 10) })]);
-  const label = document.querySelector(".thread-watch-run");
-  expect([...label.querySelectorAll("button")].map(node => node.textContent)).toEqual(["From the chat “Release” · 10:00", "From the chat “(untitled)” · 10:00"]);
-  expect(label.hasAttribute("aria-hidden")).toBe(false);
+it("what other chats sent is a line for each and no bubble, with its words and the way there behind it", async () => {
+  const { window, document } = loadScripts(["static/js/agent-activity.js", "static/js/connect-rounds.js", "static/js/thread-history.js"], {
+    body: '<div id="threadHistory" hidden></div><div id="threadAsk" class="thread-ask" hidden><p id="threadAskText"></p></div>' });
+  const chats = [{ id: "pc_x_1", title: "Release", text: "The tests are green." }, { id: "pc_x_2", title: "" }];
+  window.App.followup.renderStoredTurns([turn("a", { question: "hi" }), turn("b", { question: "Both are green.", agent_settings: { watch_run: { once: true, plan: true, chats } }, created_at: at(0, 10) })]);
+  const label = document.querySelector(".thread-watch-run"), question = label.parentNode;
+  const lines = [...label.children];
+  expect(lines.map(line => line.querySelector("summary").textContent)).toEqual(["From the chat “Release” · 10:00", "From the chat “(untitled)” · 10:00"]);
+  expect([question.classList.contains("is-letter"), label.hasAttribute("aria-hidden")]).toEqual([true, false]);
   expect(document.querySelectorAll(".thread-history-question h2")[1]?.textContent || "").toContain("From the chat “Release”");
   window.openBookmark = id => { window.opened = id; };
+  for (const line of lines) line.open = true;
+  await new Promise(resolve => setTimeout(resolve));
+  // An older program sends no words of their own along.
+  expect(lines.map(line => line.querySelector(".agent-user-note-text").textContent)).toEqual(["The tests are green.", "Both are green."]);
   label.querySelector("button").click();
   expect(window.opened).toBe("pc_x_1");
+  // The same words twice are two letters, not a task that repeats.
+  window.App.followup.syncThread();
+  expect(question.classList.contains("is-watch-repeat")).toBe(false);
+  // On one day they bring no day with them, which would push down what is being read; a second day has both.
+  expect(days(document)).toEqual([]);
+  const answer = turn("c", { question: "Thanks.", created_at: at(0, 11) });
+  const over = (id, when) => window.App.followup.renderStoredTurns([turn(id, { question: "hi", created_at: when }), turn("e", { question: "x", agent_settings: { watch_run: { once: true, plan: true, chats } }, created_at: at(0, 10) }), answer]);
+  over("d", at(1, 9));
+  expect(days(document)).toEqual(["Yesterday", "Today"]);
+  over("f", at(0, 9));
+  expect(days(document)).toEqual([]);
+  // On the live question a line that was opened stays open once it has its time.
+  const ask = document.getElementById("threadAsk");
+  const live = created_at => window.App.followup.markWatchRun(ask, { agent_settings: { watch_run: { once: true, plan: true, chats } }, created_at });
+  live(undefined);
+  ask.querySelectorAll("details")[1].open = true;
+  live(at(0, 11));
+  expect([...ask.querySelectorAll("details")].map(line => [line.querySelector("summary").textContent, line.open])).toEqual([["From the chat “Release” · 11:00", false], ["From the chat “(untitled)” · 11:00", true]]);
+  // Folded in one chat (order-tasks.js), it stands in the next one, whose newest question is another letter.
+  const line = ask.querySelector(".thread-watch-run");
+  line.setAttribute("data-order-folded", "");
+  ask.setAttribute("data-order-close", "");
+  live(at(0, 12));
+  expect([line.hasAttribute("data-order-folded"), ask.hasAttribute("data-order-close")]).toEqual([true, true]);
+  window.App.followup.markWatchRun(ask, { agent_settings: { watch_run: { once: true, plan: true, chats: [chats[1]] } }, created_at: at(0, 12) });
+  expect([ask.querySelector(".thread-watch-run").hasAttribute("data-order-folded"), ask.hasAttribute("data-order-close")]).toEqual([false, false]);
+  window.App.followup.markWatchRun(ask, null);
+  expect([ask.classList.contains("is-letter"), ask.querySelector(".thread-watch-run")]).toEqual([false, null]);
+  // An opened line tells of it later.
+  await new Promise(resolve => setTimeout(resolve));
 });

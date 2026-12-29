@@ -18,16 +18,7 @@ html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-tasks-open svg { width: var(--row-glyph); height: var(--row-glyph); flex: none; }
 .sidebar-tasks-sign { flex: none; margin-left: auto; }
 .sidebar-tasks-sign.spinner { width: 12px; height: 12px; color: var(--ink); }
-.sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot); }
-/* New work must not push the chats down as their rows start moving.
-   Keep the most urgent count first, with all counts in the accessible name. */
-.sidebar-tasks-open:where(:has(.sidebar-tasks-count:not(:empty))) {
-  display: grid; grid-template-columns: var(--row-glyph) minmax(0, 1fr) auto;
-  row-gap: 0; align-content: center;
-}
-#sidebarTasks svg { grid-area: 1 / 1 / 3; }
-#sidebarTasks .sidebar-tasks-sign { grid-area: 1 / 3 / 3; margin-left: 0; }
-.sidebar-tasks-count { grid-area: 2 / 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .sidebar-tasks-open[aria-current="page"] { background: var(--sidebar-active, var(--selected)); }
 .sidebar-tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
@@ -48,7 +39,7 @@ html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-toggle[data-news] > .task-dot {
   display: block; position: absolute; top: 5px; right: 4px;
   width: 7px; height: 7px; border-radius: 50%;
-  background: var(--partial-dot);
+  background: var(--ink);
 }
 .app-mobile-header .sidebar-toggle[data-news] > .task-dot { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--ground); }
 .sidebar-toggle[data-news="done"] > .task-dot { background: var(--agree); }
@@ -89,7 +80,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .tasks-sign { justify-self: center; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .tasks-sign.spinner { width: 14px; height: 14px; background: none; }
-.tasks-row:is([data-state="failed"], [data-state="asking"]) .tasks-sign { background: var(--partial-dot); }
+.tasks-row:is([data-state="failed"], [data-state="asking"]) .tasks-sign { background: var(--ink); }
 .tasks-row[data-state="done"] .tasks-sign { background: var(--agree); }
 .tasks-copy { display: grid; gap: 1px; min-width: 0; }
 .tasks-name, .tasks-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -126,6 +117,8 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
   .tasks-section { margin-top: 24px; }
   .tasks-row { margin: 0 -10px; }
   .tasks-open { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 11px; padding-inline: 10px; }
+  .tasks-brief .tasks-row { margin-inline: -12px; }
+  .tasks-brief .tasks-open { padding-inline: 12px; }
   .tasks-mark { display: none; }
   .tasks-time { min-width: 0; }
   /* What a task waits for is longer than a phone is wide. */
@@ -134,8 +127,184 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
   .tasks-row.has-time { grid-template-columns: minmax(0, 1fr); padding-bottom: 11px; }
   .tasks-row.has-time > .tasks-go { justify-self: start; margin: 0 0 0 35px; }
 }
+
+/* --- One project (project-page.js) ------------------------------------------------ */
+/* Name, list, field: nothing else stands on it. The page is as wide as the field at its foot. */
+.project-page.watch-page:not(.is-empty) .watch-page-inner { max-width: var(--app-container-width); padding-bottom: 196px; }
+.project-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.project-head h1 {
+  min-width: 0; margin: 0; overflow: hidden; color: var(--ink); text-align: left; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--font-size-2xl); font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.25;
+}
+.project-ways { flex: none; display: flex; gap: 2px; margin-right: -8px; }
+.project-way {
+  position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.project-way[hidden] { display: none; }
+.project-way svg { width: 20px; height: 20px; }
+.project-way:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.project-way[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .project-way:hover { background: var(--hover); color: var(--ink); } }
+/* The project chat itself waits for the person. */
+.project-way[data-asks]::after {
+  content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--ground);
+}
+
+/* A line for each: its name, and at the other edge a word where there is something to do or to know. Its sign
+   stands before the name in a column of its own (.is-signed: what a project chat gave to others), else right
+   before the word. Colour only at the dot of what needs somebody. */
+.tasks-brief { --sign: 16px; --sign-gap: var(--space-4); margin-top: 0; }
+.tasks-brief .tasks-open { position: relative; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 0; min-height: 44px; padding-block: 8px; }
+.tasks-brief .tasks-copy { grid-area: 1 / 1; padding-right: var(--space-4); }
+.tasks-brief .tasks-time { grid-area: 1 / 3; min-width: 0; font-size: var(--font-size-sm); }
+.tasks-brief .tasks-mark { display: none; }
+.tasks-brief .tasks-name { font-weight: var(--font-weight-regular); transition: color var(--dur-state) var(--ease-standard); }
+.tasks-brief .tasks-row:is([data-look="needs"], [data-look="fails"]) .tasks-time { color: var(--ink); font-weight: var(--font-weight-medium); }
+.tasks-brief.is-signed .tasks-row[data-look="done"] .tasks-name { color: var(--ink-2); }
+/* Its sign says it, so only a screen reader hears it. */
+.tasks-brief .tasks-time.is-silent { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The word before, on its way out over the new one (task-rows.js swap). */
+:is(.tasks-time, .project-order-words, .project-order-state, .order-state).is-going { position: absolute; pointer-events: none; }
+.tasks-brief .tasks-time.is-going { justify-self: end; align-self: center; }
+
+.tasks-brief .tasks-row .tasks-sign { grid-area: 1 / 2; justify-self: start; display: grid; place-items: center; width: var(--sign); height: var(--sign); margin-right: var(--space-2); border-radius: 0; background: none; }
+.tasks-brief .tasks-sign > * { grid-area: 1 / 1; }
+.tasks-brief .tasks-sign > .spinner { width: 14px; height: 14px; }
+.tasks-glyph { width: 7px; height: 7px; border-radius: 50%; }
+.tasks-glyph:is(.is-needs, .is-fails) { background: var(--ink); }
+/* The ring that will turn once it is its turn. */
+.tasks-glyph.is-waits { box-sizing: border-box; width: 14px; height: 14px; border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); }
+.tasks-glyph.is-stopped { width: 8px; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.tasks-glyph.is-done { width: 16px; height: 16px; border-radius: 0; }
+.tasks-glyph svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tasks-brief.is-signed .tasks-open { grid-template-columns: var(--sign) minmax(0, 1fr) auto; }
+.tasks-brief.is-signed .tasks-row .tasks-sign { grid-area: 1 / 1; margin: 0; }
+.tasks-brief.is-signed .tasks-copy { grid-area: 1 / 2; padding-left: var(--sign-gap); }
+.tasks-brief:not(.is-signed) .tasks-sign:is([data-look=""], [data-look="done"], [data-look="waits"], [data-look="stopped"]) { display: none; }
+.tasks-brief:not(.is-signed) .tasks-row .tasks-sign[data-look="works"] { margin-right: 0; }
+
+/* What a task has shown (order-tasks.js), under its name. */
+.task-pictures { grid-column: 1 / -1; display: flex; gap: var(--space-2); min-width: 0; margin: 0 12px var(--space-3) calc(12px + var(--sign) + var(--sign-gap)); }
+.task-pictures > .agent-vm-picture.is-step.has-size:not([data-gallery-size]) {
+  --tile: 104px; flex: none; width: min(calc(var(--tile) * var(--picture-width) / var(--picture-height)), calc(50% - var(--space-1))); min-width: 72px; height: var(--tile); margin: 0;
+}
+.task-pictures > .agent-vm-picture.has-size:not([data-gallery-size]) .agent-vm-picture-open { width: 100%; height: 100%; aspect-ratio: auto; }
+.task-pictures > .agent-vm-picture.has-size:not([data-gallery-size]) .agent-vm-picture-open img { object-position: left top; }
+.task-pictures > .agent-vm-picture:not(.is-loading, .is-failed, [data-row-more]) .agent-vm-picture-open::after { box-shadow: inset 0 0 0 1px var(--line); }
+.task-pictures .agent-vm-picture-failed { padding: 0 var(--space-2); text-align: center; }
+
+.project-page .tasks-brief:not([hidden]) ~ .tasks-brief { margin-top: var(--space-5); }
+.project-page .tasks-brief .tasks-section-head { min-height: 44px; margin: 0; }
+.project-page .tasks-brief .tasks-heading { font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); }
+/* An order of the project chat (project-page.js headOf) over the tasks it was divided into. */
+.project-order { margin: 0 -12px; font: inherit; }
+.project-order-open {
+  position: relative; display: flex; align-items: center; gap: 0; width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink); cursor: pointer; font: inherit; text-align: left;
+}
+.project-order-words { flex: 1; min-width: 0; overflow: hidden; padding-right: var(--space-4); font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.project-order-words.is-going { inset-inline: 12px; }
+.project-order-state { flex: none; color: var(--ink-3); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.project-order-state.is-going { right: 12px; }
+.project-order .tasks-sign { display: none; margin-right: var(--space-2); background: var(--ink); }
+.project-order[data-asks] .tasks-sign { display: block; }
+.project-order[data-asks] .project-order-state { color: var(--ink); font-weight: var(--font-weight-medium); }
+.project-order-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .project-order-open:hover { background: var(--hover); } }
+
+/* --- What came of a message in the project chat (order-tasks.js) --------------------- */
+.order-tasks { position: relative; margin: var(--space-2) 0; }
+.order-state { display: flex; align-items: center; min-height: 44px; margin: 0; color: var(--ink-3); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; line-height: 1.5; }
+.order-state[hidden], .order-rows[hidden] { display: none; }
+.order-state.is-going { top: 0; left: 0; }
+/* A question of one of them over the message field (order-asks.js): whose it is, and the way there. */
+.order-ask-task {
+  position: relative; justify-self: start; max-width: 100%; overflow: hidden; margin: 0 0 var(--space-1); padding: 0; border: 0; background: none; color: var(--ink-3);
+  font: inherit; font-size: var(--font-size-ui); line-height: 20px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+/* Its row is lower than a finger: it takes the space around it. */
+@media (pointer: coarse) { .order-ask-task { margin: -12px 0 calc(var(--space-1) - 12px); padding: 12px 0; } }
+/* The name says what a glyph would. Heavier than the card's own columns (connect-access.css), whichever file comes later. */
+#orderHold > .agent-hold-card { grid-template-columns: minmax(0, 1fr); }
+#orderHold > .agent-hold-card > .agent-hold-glyph { display: none; }
+#orderHold > .agent-hold-card .agent-hold-actions { margin-left: 0; }
+/* Folded with their order: opened there. */
+.thread-history-turn[data-order-folded], .thread-watch-run[data-order-folded] { display: none; }
+.order-tasks[data-folded] ~ .agent-watch-pill-row { display: none; }
+/* The last answer follows the line as a row does the one above it. */
+.thread-history-turn.is-agent-turn[data-order-close] { margin-bottom: var(--space-2); }
+body.single-agent-active :is(.thread-ask, .thread-history-question)[data-order-close] { margin-bottom: 0; }
+.project-done, .order-fold {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 -12px; padding: 8px 12px;
+  border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink-3); cursor: pointer;
+  font: inherit; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; text-align: left;
+}
+.project-done[hidden], .order-fold[hidden] { display: none; }
+/* Each by its own name: a rule that any button could match keeps others in the start's sheet (frontend-styles.mjs). */
+.project-done svg, .order-fold svg { width: 12px; height: 12px; transition: transform var(--dur-state) var(--ease-standard); }
+.project-done[aria-expanded="true"] svg, .order-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.project-done:focus-visible, .order-fold:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { :is(.project-done, .order-fold):hover { color: var(--ink); } }
+.bookmark-menu-note { overflow: hidden; max-width: 260px; padding: 6px 10px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+[data-popover][data-sheet] > .bookmark-menu-note { max-width: none; padding: 2px 20px 6px; font-size: 13px; }
+/* The head of the page as a field (chat-projects.js startRename). */
+.project-head.is-renaming > h1 { display: none; }
+.project-head > input.bookmark-rename-input, .project-head > input.bookmark-rename-input:focus {
+  flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: var(--ink);
+  font: inherit; font-size: var(--font-size-2xl); font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.25; height: 1.25em;
+}
+
+/* The field is the composer of the chat behind the page, where every chat has it; of the chat itself nothing shows.
+   Hidden as a whole, because a rule for "everything else in it" keeps the later sheets in app.css
+   (scripts/frontend-styles.mjs). */
+body.is-project-view .container { display: block !important; }
+body.is-project-view:not(.is-project-empty) .container {
+  /* A formatting context of its own, or a margin inside pushes the page down. */
+  display: flow-root !important; position: relative; z-index: 5; visibility: hidden; container-type: normal; height: 0; min-height: 0 !important; padding: 0; overflow: clip;
+}
+body.is-project-view.is-project-laid .input-section { visibility: visible; }
+body.is-project-view .input-section > :is(.composer-starters, .start-plans),
+body:is(.is-project-view:not(.is-project-empty), .is-project-sending) .hero-greeting { display: none !important; }
+body.is-project-view .watch-back-to-chat { display: none !important; }
+/* The folder is the project: its name stands on the page already. */
+body.is-project-view.is-project-folder .composer-lead > .composer-access { display: none; }
+/* Nothing in it yet: the start screen with the project's name. */
+body.is-project-view.is-project-empty #projectPage { display: none; }
+@media (min-width: 641px) {
+  body.is-project-view:not(.is-project-empty) .input-section {
+    position: fixed; inset: auto 0 0 var(--app-sidebar-offset, 0px); z-index: 5; box-sizing: border-box;
+    width: min(var(--app-container-width), calc(100% - var(--app-sidebar-offset, 0px) - 48px)); margin: 0 auto; padding: 8px 0 calc(20px + env(safe-area-inset-bottom, 0px)); transform: none;
+  }
+  /* A tablet's keyboard (composer-keyboard.js). */
+  body.is-project-view.keyboard-open:not(.is-project-empty) .input-section { padding-bottom: 6px; transform: translateY(calc(-1 * var(--keyboard-lift, 0px))); }
+  body.is-project-view:not(.is-project-empty) .input-section::before {
+    content: ""; position: absolute; inset: -20px -12px 0; z-index: -1; background: var(--composer-halo); pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px);
+  }
+}
+@media (max-width: 640px) {
+  .project-head { margin-bottom: 12px; }
+  .project-head > :is(h1, input.bookmark-rename-input, input.bookmark-rename-input:focus) { font-size: 1.75rem; }
+  /* In the bar, where a chat has its own. */
+  .project-ways { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 5px); right: max(12px, env(safe-area-inset-right, 0px)); z-index: calc(var(--z-header) + 1); gap: 0; margin: 0; }
+  .project-way { width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }
+  .project-way svg { width: 22px; height: 22px; }
+  .project-way[data-asks]::after { top: 9px; right: 8px; }
+  body.is-project-view:not(.is-project-empty) .app-mobile-header .mobile-new-run { display: none; }
+  body.is-project-view .app-bottom-edge { display: none; }
+  /* The iPhone app's bar stands under the page, and the start screen's field above it already. Without a header the
+     tools stand beside the name. */
+  html.native-tabs-ready body.is-project-view:not(.is-hero, .keyboard-open) .input-section { padding-bottom: calc(var(--native-foot) + 8px); }
+  html.native-tabs-ready .project-ways { position: static; margin-right: -11px; }
+  /* The button that takes the keyboard away stands there then. */
+  html.native-tabs-ready body.keyboard-open.is-writing .project-ways { visibility: hidden; }
+  html.native-tabs-ready .project-page.watch-page .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
+}
+
 /* Without a pointer that hovers a finger stops a task in its chat. */
 @media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }
 @media (forced-colors: active) {
-  .task-dot, .tasks-sign:not(.spinner), .tasks-stop::before { background: CanvasText; forced-color-adjust: none; }
+  .task-dot, .chat-sign > i { background: CanvasText; forced-color-adjust: none; }
+  .tasks-sign:not(.spinner, .tasks-brief *), .tasks-glyph:is(.is-needs, .is-fails, .is-stopped), .tasks-stop::before { background: CanvasText; forced-color-adjust: none; }
 }

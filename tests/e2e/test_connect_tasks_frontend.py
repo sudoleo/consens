@@ -93,7 +93,7 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
         assert list(found) == ["Heute", "Letzte 7 Tage"], found
         assert found["Heute"][0] == "Steuerunterlagen sortieren", "the newest message"
         assert {"Mietvertrag prüfen", "App für meine Ausgaben", "Vier Tage Lissabon", "Bewerbung kürzen"} < set(found["Heute"])
-        expect(row(page, "Steuerunterlagen").locator(".chat-state")).to_have_text("wartet")
+        expect(row(page, "Steuerunterlagen").locator(".chat-state")).to_have_text("Wartet")
         expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("Limit erreicht")
         weights = [row(page, title).locator("p").evaluate("el => getComputedStyle(el).fontWeight") for title in ("Mietvertrag prüfen", "Bewerbung kürzen", "Vier Tage Lissabon")]
         assert weights[0] == weights[1] != weights[2], "what is not read yet has the stronger name"
@@ -104,8 +104,7 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
         expect(row(page, "Bewerbung kürzen").locator(".chat-sign > svg")).to_be_visible()
         expect(row(page, "Bewerbung kürzen").get_by_role("img", name="Fertig, noch nicht geöffnet")).to_be_visible()
         entry = page.locator("#sidebarTasks")
-        expect(entry.locator("#sidebarTasksCount")).to_have_text("2 laufen · 1 wartet")
-        expect(entry).to_have_accessible_name("Aufgaben, 2 laufen · 1 wartet")
+        expect(entry).to_have_accessible_name("Aufgaben, 2 arbeiten · 1 wartet")
         assert entry.evaluate("el => el.scrollWidth <= el.clientWidth")
         expect(entry.locator(".sidebar-tasks-sign.spinner")).to_be_visible()
         if view[0] >= 1100:
@@ -118,7 +117,7 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
                 assert same[0] == same[1], (style, same)
             words = [part.evaluate("el => el.getBoundingClientRect().x") for part in (new_chat.locator("span"), entry.locator("span").first)]
             assert words[0] == words[1], words
-        expect(row(page, "Vier Tage Lissabon").get_by_role("img", name="Läuft")).to_have_class(re.compile("spinner"))
+        expect(row(page, "Vier Tage Lissabon").get_by_role("img", name="Arbeitet")).to_have_class(re.compile("spinner"))
         time, mark = (row(page, "Vier Tage Lissabon").locator(part).bounding_box() for part in (".chat-state", ".chat-sign"))
         assert time["x"] + time["width"] <= mark["x"], "the time keeps clear of the sign beside it"
         heights = {box["height"] for box in (part.bounding_box() for part in page.locator("#bookmarksContainer .bookmark:visible").all())}
@@ -127,7 +126,7 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
         page.locator("#sidebarTasks").click()
         page.wait_for_url("**/app/tasks")
         listed = page.locator("#tasksPage")
-        expect(listed.get_by_role("heading")).to_have_text(["Aufgaben", "Wartet auf dich", "Läuft", "Als Nächstes", "Fertig"])
+        expect(listed.get_by_role("heading")).to_have_text(["Aufgaben", "Braucht dich", "Arbeitet", "Wartet", "Fertig"])
         expect(listed.locator('[data-state="running"] .tasks-words').last).to_have_text(re.compile("auswertung.js"))
         expect(listed.locator('[data-state="failed"] .tasks-words')).to_contain_text("aufgebraucht")
         expect(listed.locator("#tasksPageLeft")).to_have_text(re.compile(r"Claude 39.% übrig · ChatGPT 39.% übrig"))
@@ -222,20 +221,23 @@ def test_a_chat_rises_once_when_its_message_is_sent_and_nothing_moves_when_the_a
 
 def test_the_entry_shows_whether_something_works_or_only_waits(browser, phase4_server):
     context, page = tasks_app(browser, phase4_server, tasks=[task(1, "Mietvertrag prüfen")])
-    sign, count = page.locator(".sidebar-tasks-sign"), page.locator("#sidebarTasksCount")
+    sign, entry = page.locator(".sidebar-tasks-sign"), page.locator("#sidebarTasks")
     try:
         expect(sign).to_have_class(re.compile("spinner"))
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", waiting=True))
         expect(sign).to_have_class(re.compile("is-waiting"))
         expect(sign).not_to_have_class(re.compile("spinner"))
-        expect(page.locator("#sidebarTasks")).to_have_accessible_name("Aufgaben, 1 wartet auf dich")
+        expect(entry).to_have_accessible_name("Aufgaben, 1 braucht dich")
+        dot, ink = sign.evaluate("el => [getComputedStyle(el).backgroundColor, getComputedStyle(el.parentElement).color]")
+        assert dot == ink, "what waits for the person is ink, not a colour of the answers"
+        expect(entry).to_have_text("Aufgaben")
         shot(page, "aufgaben-leiste-wartet")
         page.evaluate("tasks => window.__tasks({ tasks })", [task(2, "Entwurf"), task(3, "Korrektur", "queued")])
-        expect(count).to_have_text("1 wartet auf dich · 1 läuft · 1 wartet")
+        expect(entry).to_have_accessible_name("Aufgaben, 1 braucht dich · 1 arbeitet · 1 wartet")
         expect(sign).to_have_class(re.compile("is-waiting"))
         page.evaluate("gone => window.__tasks({gone})", [f"{number:032x}" for number in (2, 3)])
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "done", gist="Alles gut."))
-        expect(count).to_have_text("")
+        expect(entry).to_have_accessible_name("Aufgaben")
         expect(sign).to_be_hidden()
     finally:
         context.close()

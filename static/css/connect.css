@@ -23,7 +23,7 @@
   transform: translateY(-1px);
 }
 .connect-state[data-tone="on"] .connect-dot { background: var(--agree); }
-.connect-state[data-tone="off"] .connect-dot { background: var(--partial-dot); }
+.connect-state[data-tone="off"] .connect-dot { background: var(--ink); }
 .connect-state[data-tone="away"] .connect-dot { opacity: 0.6; }
 .connect-state[data-tone="waiting"] .connect-dot { animation: connect-breathe var(--dur-beat) var(--ease-standard) infinite; }
 @keyframes connect-breathe {
@@ -321,7 +321,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
   height: 8px;
   margin-left: -18px;
   border-radius: 50%;
-  background: var(--partial-dot);
+  background: var(--ink);
   transform: translateY(-1.5px);
 }
 .plan-card[data-tone="dispute"] .plan-card-title::before { background: var(--dispute); }
@@ -366,7 +366,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
   border-radius: 50%;
   background: var(--agree);
 }
-[data-tone="off"] > .model-picker-status-dot { background: var(--partial-dot); }
+[data-tone="off"] > .model-picker-status-dot { background: var(--ink); }
 [data-tone="away"] > .model-picker-status-dot { background: var(--ink-3); opacity: 0.6; }
 .model-picker-display.is-away .model-picker-display-mark { opacity: 0.45; filter: grayscale(1); }
 /* The empty field says why itself. */
@@ -452,7 +452,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-menu:not([data-sheet]):has(.model-picker-checker-start) .model-picker-preset-option:not(:has(.model-picker-pro-badge)) .model-picker-preset-hint { display: none; }
 [data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { max-height: min(var(--sheet-max), 632px) !important; }
 @media (max-height: 700px) {
-  [data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { --sheet-max: calc(var(--sheet-room, 100dvh) - env(safe-area-inset-top, 0px) - 12px); }
+  [data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { --sheet-max: calc(var(--sheet-view) - env(safe-area-inset-top, 0px) - 12px); }
   [data-popover][data-sheet].has-rail:has(.model-picker-checker-start) .model-picker-panel .model-picker-plan-models .model-picker-option { min-height: 44px !important; padding-block: 6px !important; }
   [data-popover][data-sheet].has-rail:has(.model-picker-checker-start) .model-picker-plan-note { font-size: 14px; line-height: 1.4; }
 }

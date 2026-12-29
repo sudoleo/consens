@@ -418,7 +418,8 @@
   const tasksPage = window.location.pathname === "/app/tasks";
   const usagePage = window.location.pathname === "/app/usage";
   const chatsPage = window.location.pathname === "/app/chats";
-  const watchPage = tasksPage || usagePage || chatsPage || window.location.pathname === "/app/watches";
+  const projectPage = window.location.pathname === "/app/project";
+  const watchPage = tasksPage || usagePage || chatsPage || projectPage || window.location.pathname === "/app/watches";
   // The Watches page as it will stand (watch-dashboard.js): the field, one
   // wide card and two, then the rows. Nothing below moves when they arrive.
   window.App.watchSkeleton = function () {
@@ -574,7 +575,7 @@
   let draftSeeded = false;
   const seeded = new Set();
   const SEED_KEYS = ["body", "opening", "sidebar", "auth", "input", "starters", "switch", "watches",
-    "families", "agentChip", "consensusChip", "demo", "send", "icons", "bookmarks", "login", ...(tasksPage ? ["tasks"] : []), ...(usagePage ? ["usage"] : []), ...(chatsPage ? ["chats"] : [])];
+    "families", "agentChip", "consensusChip", "demo", "send", "icons", "bookmarks", "login", ...(tasksPage ? ["tasks"] : []), ...(usagePage ? ["usage"] : []), ...(chatsPage ? ["chats"] : []), ...(projectPage ? ["project"] : [])];
   function once(key, node) {
     if (seeded.has(key) || !node) return null;
     seeded.add(key);
@@ -593,6 +594,7 @@
       if (tasksPage) document.body.classList.add("is-tasks-view");
       if (usagePage) document.body.classList.add("is-usage-view");
       if (chatsPage) document.body.classList.add("is-chats-view");
+      if (projectPage) document.body.classList.add("is-project-view");
       // This account's sidebar is an inbox (inbox.js).
       if (!guestExpected() && read("consensio.inbox.v1")) document.documentElement.classList.add("is-inbox");
       // The way to Tasks was there on the last visit (tasks-page.js).
@@ -699,7 +701,7 @@
       }
     }
     // The switch says "Watches" before it is ever painted as "Chat".
-    if (!watchPage || tasksPage || usagePage || chatsPage) {
+    if (!watchPage || tasksPage || usagePage || chatsPage || projectPage) {
       seeded.add("switch");
       seeded.add("watches");
     }
@@ -709,6 +711,8 @@
     if (usage) document.getElementById("usagePage").hidden = false;
     const chats = chatsPage && once("chats", document.getElementById("chatsPageBody"));
     if (chats) document.getElementById("chatsPage").hidden = false;
+    const project = projectPage && once("project", document.getElementById("projectPageBody"));
+    if (project) document.getElementById("projectPage").hidden = false;
     const watches = once("switch", document.getElementById("viewSwitchWatches"));
     if (watches) {
       const chat = document.getElementById("viewSwitchConsensus");

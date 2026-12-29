@@ -65,6 +65,7 @@
   // "agent_model") or the catalog default.
   function preferredSource() {
     const context = registry.visible();
+    if (suggestedHere()) return { value: suggested, source: "session" };
     const session = selections.get(selectionKey());
     if (session) return { value: session, source: "session" };
     const saved = context?.consensus.completedTurn?.agent_settings || context?.metadata.agentSettings
@@ -77,6 +78,15 @@
   }
   function preferredSelection() {
     return preferredSource().value;
+  }
+  // The plan's model for the new chat behind a project's page (project-page.js), which nobody picked: it goes with
+  // that chat, is kept nowhere, and any pick beats it.
+  let suggested = null;
+  const suggestedHere = () => Boolean(suggested) && !registry.visible() && !selectedIdentity();
+  function suggest(model) {
+    if (!model && !suggested) return;
+    suggested = model ? { model_id: model.model_id, device_id: model.device_id, reasoning_effort: "default" } : null;
+    render();
   }
   // --- The user's own plans (connect.js, docs/connect.md) ---
   // Such a chat lives on the user's computer, every other one at consens; a
@@ -192,6 +202,7 @@
   // options.derived: a repair the app makes itself, not a choice (see
   // App.userSettings.set); it never wins over the account's own pick.
   function rememberSelection(value, options) {
+    if (!options?.derived) suggested = null;
     selections.set(selectionKey(), value);
     App.userSettings.set("agent_model", { model_id: value.model_id, reasoning_effort: value.reasoning_effort }, options);
     // Which computer it runs on is this browser's knowledge, not the account's.
@@ -592,7 +603,7 @@
     return !window.auth?.currentUser && App.isGuest?.() === true;
   }
   function modeState() {
-    return { family: chatFamily(), canUse: canUse(), pending: accessPending(), guest: guest() };
+    return { family: chatFamily() || (suggestedHere() ? "agent" : null), canUse: canUse(), pending: accessPending(), guest: guest() };
   }
   // Agent's look before its access is known: a session
   // app-bootstrap.js expects in Agent (html.agent-shell-expected) keeps
@@ -1992,7 +2003,7 @@
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
         dictated: context.metadata.spoken?.length > 0,
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
-        projectId: context.config.projectId || null, mcpServers: context.config.mcpServers,
+        projectId: context.config.projectId || null, coordinates: context.config.coordinates === true, mcpServers: context.config.mcpServers,
         replaces: context.metadata.requestSent && context.metadata.agentTurnId || context.metadata.replaces || "",
       } });
     }
@@ -2211,7 +2222,8 @@
     input.placeholder = blocker?.field ? blocker.field : registry.opening() ? 'Ask a follow-up'
       : passage ? App.t('Ask about passage {number}', { number: passage })
       : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
-      ? 'Ask a follow-up' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
+      ? App.chatProjects?.handsOut?.(basis.bookmarkId) ? 'What should get done?' : 'Ask a follow-up'
+      : App.chatProjects?.leads?.() ? 'What should get done?' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
         : App.askPlaceholder?.() ?? input.placeholder;
   }
   function runningPlaceholder(hold) {
@@ -4191,8 +4203,12 @@
     }
     if (hold.ask) return askCard(hold, { decide: (action, choice = null) => decideHold(context, seen, action, "", choice), save: input => saveSecret(context, seen, input) });
     if (hold.domain) return domainCard(context, hold, seen);
+    return haltCard(hold, { decide: action => decideHold(context, seen, action) });
+  }
+  // `decide(action)` answers it: here for the run on the page, in connect-hold.js for one beside it.
+  function haltCard(hold, { decide, shell = cardShell }) {
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";
-    const { card, body, alert, title } = cardShell(`is-plain ${kind}`, holdGlyphs.pause);
+    const { card, body, alert, title } = shell(`is-plain ${kind}`, holdGlyphs.pause);
     title.textContent = holdTitle(hold);
     alert.append(...reasonLines(hold));
     // On the user's own computer the step can have changed something already.
@@ -4206,8 +4222,8 @@
     if (hold.step) body.append(holdEvidence(hold));
     // Going on is no safer than ending: neither is the filled one.
     body.append(cardStatus(), cardActions(
-      holdButton("Stop here", "agent-ask-choice agent-hold-deny", () => decideHold(context, seen, hold.halt ? "deny" : "stop")),
-      holdButton(hold.gate ? "Let it run" : "Let it continue", "agent-ask-choice agent-hold-continue", () => decideHold(context, seen, "continue"))));
+      holdButton("Stop here", "agent-ask-choice agent-hold-deny", () => decide(hold.halt ? "deny" : "stop")),
+      holdButton(hold.gate ? "Let it run" : "Let it continue", "agent-ask-choice agent-hold-continue", () => decide("continue"))));
     return card;
   }
   function clearSecretField(host) {
@@ -4245,8 +4261,7 @@
   // grows when it opens and the keyboard takes its share of the screen
   // (agent-chat.css --hold-room). The card scrolls in itself beyond it.
   const PHONE_QUERY = "(max-width: 1099px)";
-  function fitHold() {
-    const host = byId("agentHold");
+  function fitHold(host = byId("agentHold")) {
     const section = host?.closest(".input-section");
     if (!host || !section || host.hidden || !window.matchMedia?.(PHONE_QUERY)?.matches) {
       host?.style.removeProperty("--hold-room");
@@ -5675,7 +5690,9 @@
     const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
     if (asked() !== clicked) return;
     // Another chat is at work there: whether this one gets a copy is asked at the field, and nothing goes out yet.
-    const ownCopy = planProject && !retry?.resume && !retry?.alone
+    // The project chat reads the folder and works beside it, so it needs no copy.
+    const coordinates = Boolean(planProject) && !several.length && (retry ? retry.coordinates === true : !home && App.chatProjects?.leads?.() === true);
+    const ownCopy = planProject && !coordinates && !App.chatProjects?.handsOut?.(home) && !retry?.resume && !retry?.alone
       ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !paused && !several.length && following?.text !== draft) : false;
     if (ownCopy === null) {
       held = paused ? () => resumeMessages(paused.chat, paused.item, paused) : () => send(null, { retry });
@@ -5765,7 +5782,7 @@
             mcpServers,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
-            temporary, projectId, ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}),
+            temporary, projectId, ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}), ...(coordinates ? { coordinates } : {}),
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
@@ -5951,6 +5968,7 @@
         ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),
+        ...(context.config.coordinates && !context.config.temporary ? { coordinates: true } : {}),
       };
       if (check) body.check = check;
       context.metadata.findingsToAgent = refinesAnswer(body);
@@ -6026,7 +6044,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun, messageMenu, askCard, sourcePills: streamSourcePills,
+    looksAgent, begun, messageMenu, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
@@ -6038,7 +6056,7 @@
     defaultModelId: () => catalog?.default_model_id || "",
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
-    choosePlan, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
+    choosePlan, suggest, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning, stoppedHere, dropPaused, pausedAside, takePausedBack, reservedFiles,
@@ -6078,8 +6096,8 @@
   window.addEventListener("consensio:workspace-handback", continueAfterHandback);
   window.addEventListener("consensio:app-restart", restartApp);
   window.addEventListener("consensio:run-registry-change", settleHandback);
-  window.addEventListener("resize", fitHold);
-  window.visualViewport?.addEventListener?.("resize", fitHold);
+  window.addEventListener("resize", () => fitHold());
+  window.visualViewport?.addEventListener?.("resize", () => fitHold());
   // The field opens and closes under the card (composer-collapse.js), the
   // line under it comes and goes: the whole composer is watched. The card's
   // own height changes it too, but leaves the room the same.

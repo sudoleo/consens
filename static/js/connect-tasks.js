@@ -67,7 +67,10 @@
     App.connect.setAuthor(id, plan);
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     const later = raw.state === "failed" ? at(raw.later) : 0;
-    return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+    return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, quiet: raw.quiet === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+      asks: raw.waiting === true ? text(raw.asks, 300) : "",
+      // Which question of its own that is. None where one of its helpers asks.
+      ask: raw.waiting === true ? text(raw.ask, 40) : "",
       questions: raw.waiting === true && Array.isArray(raw.questions)
         ? raw.questions.slice(0, 16).filter(key => typeof key === "string" && /^[a-f0-9]{32}$/.test(key)) : [],
       since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
@@ -84,9 +87,11 @@
   // the answer that page has heard. Once for each: the chat then follows by itself.
   let brought = "";
   function bring() {
-    const { id = "", turn = "" } = onScreen() || {};
+    const { id = "", turn = "" } = onScreen({ behind: true }) || {};
     const own = id ? App.connect?.chat?.(id) : null;
     const task = own && lines.get(own.device)?.tasks.get(id);
+    // This page still writes the answer before, and asks again once that has ended (runsChanged).
+    if (EXECUTING.has(App.runRegistry?.visible?.()?.status)) return;
     if (!task || ours(task.request) || (!working(task) && (!task.turn || task.turn === turn))) return;
     const what = `${id} ${task.request} ${working(task) ? "" : task.turn}`;
     if (what === brought) return;
@@ -114,7 +119,7 @@
     for (const raw of Array.isArray(data.gone) ? data.gone : []) {
       const id = App.connect.chatId(device, raw);
       // Stopped by another page.
-      if (working(line.tasks.get(id)) && !ours(line.tasks.get(id).request) && onScreen()?.id === id) App.bookmarkUi?.refresh?.(id);
+      if (working(line.tasks.get(id)) && !ours(line.tasks.get(id).request) && onScreen({ behind: true })?.id === id) App.bookmarkUi?.refresh?.(id);
       // Gone while it worked: stopped, so there is no answer to speak of.
       if (["running", "queued"].includes(line.tasks.get(id)?.state)) gists.set(id, "");
       line.tasks.delete(id);
@@ -153,7 +158,7 @@
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
     // Back after a while: what ended and was looked at elsewhere is no task any more.
     if (data.all === true && line.stood) App.runRegistry?.outrun?.("");
-    const { id = "" } = data.all === true && line.stood ? onScreen() || {} : {};
+    const { id = "" } = data.all === true && line.stood ? onScreen({ behind: true }) || {} : {};
     if (App.connect.chat(id)?.device === device && !line.tasks.has(id)) App.bookmarkUi?.refresh?.(id);
     if (data.all === true && line.stood) App.connectChats?.again?.(device);
     line.stood = true;
@@ -329,6 +334,8 @@
       if (said?.state === "asking" && (!run.requestIdentity || run.requestIdentity === said.request)) {
         if (own.state === "running") own.state = "asking";
         own.questions = said.questions;
+        own.asks = said.asks;
+        own.ask = said.ask;
         own.request = said.request;
       }
       own.worksIn = said?.worksIn || "";
@@ -339,6 +346,26 @@
   }
 
   const busy = () => [...all().values()].some(working);
+
+  // --- An order of a project chat (docs/connect.md "Koordinierender Chat") --------------
+
+  // A chat that a project chat began stands in the list with that one's entry (chat-list.js), until the person has
+  // written in it or pinned it: the id of the project chat, or "".
+  const partOf = meta => (meta?.task && !meta.task.taken && !meta.pinned ? meta.task.by : "");
+  // How a project chat stands with all it gave away; `own`: how it stands itself. What needs the person comes first, then
+  // what is at work. `progress`: how many tasks of the order that is under way are done.
+  function whole(id, own) {
+    const metas = (window.bookmarksData || []).filter(meta => partOf(meta) === id);
+    const parts = metas.map(meta => all().get(meta.id)).filter(task => working(task) || ["later", "failed"].includes(task?.state));
+    if (!parts.length || own?.state === "asking") return own;
+    const asks = parts.find(task => task.state === "asking"), fails = !asks && parts.find(task => task.state === "failed");
+    const lead = (window.bookmarksData || []).find(meta => meta?.id === id), order = lead?.order || lead?.orders?.at(-1)?.id;
+    const served = metas.filter(meta => meta.task.serves.includes(order)), done = served.filter(meta => (all().get(meta.id)?.state || meta.task.state) === "done").length;
+    const since = Math.min(...(served.length ? served : metas).map(meta => Date.parse(meta.task.begun) || Date.now()));
+    if (!asks && own?.state === "failed") return own;
+    return { state: asks ? "asking" : fails ? "failed" : own?.state === "running" || parts.some(task => task.state === "running") ? "running" : "queued", at: asks?.since || fails?.ended || since, since, asks: text(asks?.asks), alone: own,
+      progress: served.length > 1 ? App.t("{done} of {total} done", { done, total: served.length }) : "" };
+  }
 
   // When the message was sent that another page or device waits for in this
   // chat, or 0 (chat-list.js). The time heard first counts: a run that comes
@@ -375,7 +402,7 @@
 
   // --- News of other chats ----------------------------------------------------------
 
-  const NEWS = { done: "Done, not opened yet", failed: "Waiting for you", asking: "Waiting for you" };
+  const NEWS = { done: "Done, not opened yet", failed: "Needs you", asking: "Needs you" };
 
   function chatInFront() {
     const registry = App.runRegistry;
@@ -388,7 +415,10 @@
   function tell() {
     facing = chatInFront();
     const own = all();
-    const others = [...own.values(), ...(App.inbox?.news() || []).filter(({ id }) => !own.has(id))].filter(task => task.id !== facing);
+    // What came of a task while its order goes on is no news: the project chat has it (connect/news.mjs). And before
+    // whoever has the project chat open stands what its tasks ask (order-asks.js).
+    const parts = new Map((window.bookmarksData || []).filter(partOf).map(meta => [meta.id, partOf(meta)]));
+    const others = [...own.values(), ...(App.inbox?.news() || []).filter(({ id }) => !own.has(id))].filter(task => task.id !== facing && !(parts.has(task.id) && (parts.get(task.id) === facing || (task.quiet && task.state === "done"))));
     const news = others.find(task => NEWS[task.state] && task.state !== "done") || others.find(task => task.state === "done");
     const button = document.getElementById("toggleSidebarButton");
     if (button) {
@@ -409,8 +439,12 @@
 
   // --- Seen -----------------------------------------------------------------------
 
-  function onScreen() {
-    if (document.visibilityState === "hidden" || document.body.classList.contains("is-watch-view")) return null;
+  // `behind`: also the chat behind the page of its project. Nobody reads its
+  // answer there, but the field at the foot of that page is the chat's own
+  // (project-page.js), so it has to be as far as its computer is.
+  function onScreen({ behind = false } = {}) {
+    const { classList } = document.body;
+    if (document.visibilityState === "hidden" || (classList.contains("is-watch-view") && !(behind && classList.contains("is-project-laid")))) return null;
     const registry = App.runRegistry;
     if (!registry || registry.opening?.()) return null;
     const run = registry.visible?.();
@@ -445,6 +479,7 @@
     if (now !== runsSeen) {
       runsSeen = now;
       changed();
+      bring();
     }
     if (chatInFront() !== facing) tell();
     look();
@@ -477,7 +512,7 @@
     const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
     if (task.state === "queued" && task.short === "folder") return App.t("Waiting for this folder to be free");
     if (task.state === "queued") return App.t(task.short === "easy" ? "Waiting because you’re going easy on your computer" : task.short ? "Starts as soon as there is memory free" : "Starts as soon as there is room");
-    if (task.state === "asking") return App.t("Waiting for you");
+    if (task.state === "asking") return inWords(task.asks) || App.t("Needs you");
     if (task.state === "done") return inWords(task.gist);
     if (["failed", "later"].includes(task.state)) {
       const words = App.planLater?.line(task);
@@ -572,13 +607,17 @@
   window.addEventListener("online", wake);
   window.addEventListener("consensio:run-registry-change", runsChanged);
   window.addEventListener("consensio:runs-elsewhere", () => changed());
-  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, sentAt,
+  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, sentAt, partOf, whole,
     // An answer of this chat that is not the one to `request`: begun in another tab or on another device.
     another: (id, request) => [...lines.values()].some(({ tasks }) => {
       const task = tasks.get(id);
       return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
     }),
-    line, age, look, tell, stop, begin, resume, canResume, freeAt, connected,
+    // Back at the chat from a page that lay over it.
+    look() { bring(); look(); },
+    line, age, tell, stop, begin, resume, canResume, freeAt, connected,
+    // Whether every computer that is on has said what it works on.
+    heard: () => [...lines.values()].every(({ online, stood }) => stood || !online),
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),

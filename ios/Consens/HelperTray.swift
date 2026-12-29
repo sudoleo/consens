@@ -163,7 +163,7 @@ private struct HelperLines: View {
         case "running": ProgressView().controlSize(.small)
         case "done": Image(systemName: "checkmark").foregroundStyle(.green)
         case "failed": Image(systemName: "exclamationmark.circle").foregroundStyle(.red)
-        case "asking": Image(systemName: "questionmark.circle").foregroundStyle(.orange)
+        case "asking": Image(systemName: "questionmark.circle").foregroundStyle(.primary)
         default: Image(systemName: "clock").foregroundStyle(.secondary)
         }
     }

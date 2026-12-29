@@ -253,6 +253,8 @@ class Line:
         self.shorten = 0
         # Whether it reads the instructions of a project that come with a message.
         self.guides = 0
+        # Whether a chat there can have others do the work on its project.
+        self.coordinates = 0
         # Whether it can put Claude Code there when somebody asks for it.
         self.installs = 0
         # Whether it can tell how a project stands in Git.

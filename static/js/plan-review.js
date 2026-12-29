@@ -339,6 +339,9 @@
     return line;
   }
 
+  // The answer says which tasks came of it, once it is read again; until then the list of chats does.
+  const gaveOut = turn => turn.tasks?.length > 0 || (window.bookmarksData || []).some(item => item?.task?.by === turn.plan_chat && item.task?.serves?.includes(turn.id || turn.turn_id));
+
   // {cells: what stands in the row, hint: whether the sentence stands below}
   function cells(view) {
     const { check } = view;
@@ -347,7 +350,8 @@
     if (running(check)) return { cells: [progress(check)], hint: false };
     if (["succeeded", "partial"].includes(check.review?.status)) return { cells: [], hint: false };
     const { own, consens, nobody: none } = ways(check);
-    const press = own || consens || none ? button(own?.plan, check) : null;
+    // One that gave tasks to other chats says little of its own: their answers and what comes of them are what to check.
+    const press = !gaveOut(view.turn) && (own || consens || none) ? button(own?.plan, check) : null;
     const words = check.problem ? "" : wordsFor(check);
     const line = words ? node("span", "plan-check-words", words) : null;
     // Not under every older answer: there the first click says it and sends

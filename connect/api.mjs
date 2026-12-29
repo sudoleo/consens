@@ -43,6 +43,8 @@ const QUESTION_CHARS = 200_000;
 const NOTE_CHARS = 4000;
 const NOTES = 20;
 const FILES = 5;
+/** More than a project can have at work at once. */
+const MOST_STOPPED = 200;
 /** As many as the list below an answer can name. */
 const MOST_PATHS = 200;
 /** Names of files in a body, or none at all. */
@@ -74,8 +76,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, search, install, signIn, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -102,6 +104,7 @@ export class Api {
       ["POST", "/chats/warm", this.warm],
       ["POST", "/chats/carried", this.carry],
       ["DELETE", `/chats/${chat}`, this.remove],
+      ["POST", "/chats/stop", this.stopChats],
       ["POST", `/chats/${chat}/seen`, this.seen],
       ["GET", "/tasks", this.tasks],
       ["POST", "/agent", this.ask],
@@ -273,8 +276,11 @@ export class Api {
     if (through) turns = turns.map(turn => turn.position <= through && turn.agent_failure?.resumable
       ? { ...turn, agent_failure: { ...turn.agent_failure, resumable: false } } : turn);
     const running = turns.findLast((turn) => turn.status === "pending");
+    const served = new Set(this.store.known(id)?.coordinates ? this.runs.coordination.begunBy(id).flatMap(({ serves = [] }) => serves) : []);
+    // Under the answer that gave the first of them (coordinate.mjs). The list of the page may not reach as far back.
+    const given = (turn) => (served.has(turn.id) ? { tasks: this.runs.coordination.tasksOf(id, turn.id) } : {});
     return success({
-      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more, ...(newest ? { order: "newest" } : {}),
+      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => ({ ...publicTurn(this.reviews.shown(turn)), ...given(turn) })), ...more, ...(newest ? { order: "newest" } : {}),
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],
@@ -542,6 +548,10 @@ export class Api {
     const branch = current.moved?.branch && current.moved.after === current.turn_count;
     if (current.apart && !current.twin && !apart && !branch && place.path) return refuse(409, "copy_incomplete", "", { recoverable: false });
     if (apart && !place.path) return refuse(422, "invalid_request");
+    // The one that coordinates a project is that from its first message on, and works beside the folder (coordinate.mjs).
+    const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
+    if (coordinates && (!place.path || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
+    if (current.coordinates && (apart || models.length > 1)) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
     // A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level.
@@ -554,7 +564,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || right?.letters ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, agreed: right?.agreed,
+      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -972,6 +982,12 @@ export class Api {
     const after = Number(query.get("after") || 0);
     if (!REQUEST.test(request) || !Number.isInteger(after) || after < 0) return refuse(422, "invalid_request");
     return json(200, this.live.read(id, request, after));
+  }
+
+  /** The person stops a project: these chats, and what those of them that coordinate have begun. */
+  stopChats({ json: { chats } }) {
+    if (!Array.isArray(chats) || !chats.length || chats.length > MOST_STOPPED || !chats.every((id) => ID.test(id))) return refuse(422, "invalid_request");
+    return success({ chats: this.coordination.stop(chats) });
   }
 
   stop(_request, id, request) {

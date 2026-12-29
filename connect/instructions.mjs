@@ -96,11 +96,15 @@ const CHATS = {
   search_chats: " `search_chats` finds the person's other chats, on this computer and at consens, however old, and `read_chat` returns what was said in one: what they speak of from before may stand there. It also says whether a reviewer read an answer and what came of it, with the chat_id \"this\" for the answers of this chat.",
   list_chats: " `list_chats` names those that work on this project now and says what each does.",
   message_chat: " `message_chat` writes to the agent in another chat.",
+  start_chat: " `start_chat` begins a new one with a task.",
 };
 
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
-function whereOf({ access, helper, project, copy, chats }) {
+function whereOf({ access, helper, project, copy, chats, coordinates }) {
   const others = Object.entries(CHATS).map(([name, words]) => (chats.includes(name) ? words : "")).join("");
+  if (coordinates) {
+    return `In this chat the person has the work on their project coordinated. The project lies in ${coordinates}. You can read it there, not change it, and other chats may be at work in it now. Work on it is done in chats of its own. Your working folder is another one that belongs to this chat; nothing in it is in the project.${others}`;
+  }
   const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (copy === "chat") {
     return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make stays in the copy. The project may be running from its own folder at the same time, so a port can be taken."
@@ -188,10 +192,11 @@ export function projectRules(folder) {
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
  * `raise`: that of access_tool.mjs is there, `handbook`: that of handbook.mjs. `chats`: which of chats_tool.mjs are.
+ * `coordinates`: the project folder, for the chat in which the work on it is coordinated (coordinate.mjs).
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -204,7 +209,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...(side ? [SIDE] : access === "read" ? [HERE,
       `You share the working folder with the other model. You have read-only access. Inspect files with ${CATALOG[provider].reads}. You can search the web. You cannot edit files, run commands or message other helpers. Report findings to the model that asked you.`,
-    ] : [HERE, whereOf({ access, helper, project, copy, chats }), runs(access, commands, auto), access === "folder" || (access === "own" && provider === "gemini") ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
+    ] : [HERE, whereOf({ access, helper, project, copy, chats, coordinates }), runs(access, commands, auto), access === "folder" || (access === "own" && provider === "gemini") ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,

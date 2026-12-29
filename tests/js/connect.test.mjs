@@ -281,6 +281,34 @@ describe('what comes back from a computer', () => {
     expect(frame('final', { chat_id: CHAT, turn: { id: 't2', consensus: 'Yes', agent_settings: { from_chats: 'x' } } }).turn.agent_settings).not.toHaveProperty('watch_run');
   });
 
+  it('reads what a project chat gave to others, live and saved, under this page’s ids', async () => {
+    const other = 'e'.repeat(32), id = `pc_${DEVICE}_${other}`, by = `pc_${DEVICE}_${CHAT}`;
+    const asked = { ...SHAPES.turn, tasks: [{ id: other, title: 'Fix the header', by: CHAT, serves: ['t1'], begun: '2026-12-28T09:00:00Z', state: 'failed', code: 'limit_reached', more: 1 }, { id: '../x', title: 'No', by: CHAT }, { id: other, title: 'Nobody’s' }] };
+    const { connect } = await boot(undefined, { answer: url => url.includes('/conversation') ? new Response(JSON.stringify({ turns: [asked] })) : null });
+    const { turns: [saved] } = await (await connect.fetch(`/bookmarks/${OWN}/conversation?limit=20`)).json();
+    const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { chat_id: CHAT, turn: asked });
+    for (const one of [saved, turn]) expect(one.tasks).toEqual([{ id, title: 'Fix the header', task: { by, serves: ['t1'], begun: '2026-12-28T09:00:00Z', state: 'failed', code: 'limit_reached' } }]);
+  });
+
+  it('reads the pictures a task has shown, and of each only what draws it', async () => {
+    const { connect } = await boot();
+    const [one, two] = ['a', 'b'].map(digit => digit.repeat(32));
+    const read = task => connect.readEntry({ id: CHAT, title: 'Fix the header', provider: 'claude', task: { by: 'e'.repeat(32), serves: ['t1'], begun: 'x', state: '', ...task } }, DEVICE).task;
+    expect(read({ taken: true, pictures: [{ id: one, width: 800, height: 600, title: 'Header', path: '/Users/x/a.png' }, { id: two, width: 10, height: 10, title: 'Logo', svg: true }] }))
+      .toMatchObject({ taken: true, pictures: [{ id: one, width: 800, height: 600, title: 'Header' }, { id: two, width: 10, height: 10, title: 'Logo', svg: true }] });
+    expect(read({ pictures: [{ id: one, width: 800, height: 600, title: '', path: '/Users/x/a.png' }] }).pictures[0]).not.toHaveProperty('path');
+    for (const wrong of ['x', [{ id: '../x', width: 1, height: 1 }], [{ id: one, width: 'wide', height: 1 }], [null]]) expect(read({ taken: 1, pictures: wrong })).toEqual({ by: `pc_${DEVICE}_${'e'.repeat(32)}`, serves: ['t1'], begun: 'x', state: '', code: '' });
+  });
+
+  it('knows a project chat, the last orders in it and which one it is at', async () => {
+    const { connect } = await boot();
+    const read = more => connect.readEntry({ id: CHAT, title: 'Shop', provider: 'claude', ...more }, DEVICE);
+    const orders = Array.from({ length: 25 }, (_, index) => ({ id: `o${index}`, text: `Order ${index}`, first: index === 24, more: 1 }));
+    const entry = read({ coordinates: true, orders: [...orders, null, 'x'], order: 'o24' });
+    expect([entry.coordinates, entry.orders.length, entry.orders[0], entry.orders.at(-1), entry.order]).toEqual([true, 20, { id: 'o5', text: 'Order 5' }, { id: 'o24', text: 'Order 24', first: true }, 'o24']);
+    expect(Object.keys(read({ orders }))).not.toEqual(expect.arrayContaining(['orders']));
+  });
+
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
     const { connect } = await boot();
     const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });

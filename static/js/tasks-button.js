@@ -13,8 +13,8 @@
     if (window.innerWidth < 1100 && document.querySelector(".sidebar.active")) document.getElementById("sidebarToggleInner")?.click();
   }
 
-  // The way in (index.html #sidebarTasks), how many are open and whether any
-  // of them is at work or all wait for the person. This browser
+  // The way in (index.html #sidebarTasks): its sign says whether something is
+  // at work or waits for the person, its name says how many. This browser
   // remembers that there is one: it stands from the first frame then
   // (app-bootstrap.js), instead of pushing the list down once the computers
   // are known.
@@ -37,13 +37,11 @@
     const sign = button.querySelector(".sidebar-tasks-sign");
     sign.classList.toggle("spinner", running > 0 && !asking);
     sign.classList.toggle("is-waiting", asking > 0);
-    const number = document.getElementById("sidebarTasksCount");
     const words = [
-      asking && (asking === 1 ? App.t("1 waiting for you") : App.t("{count} waiting for you", { count: App.format.number(asking) })),
-      running && (running === 1 ? App.t("1 running") : App.t("{count} running", { count: App.format.number(running) })),
-      queued && (queued === 1 ? App.t("1 queued") : App.t("{count} queued", { count: App.format.number(queued) })),
+      asking && (asking === 1 ? App.t("1 needs you") : App.t("{count} need you", { count: App.format.number(asking) })),
+      running && (running === 1 ? App.t("1 working") : App.t("{count} working", { count: App.format.number(running) })),
+      queued && (queued === 1 ? App.t("1 waiting") : App.t("{count} waiting", { count: App.format.number(queued) })),
     ].filter(Boolean).join(" · ");
-    if (number.textContent !== words) number.textContent = words;
     const label = words ? App.t("Tasks, {status}", { status: words }) : App.t("Tasks");
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
     if (isOpen()) button.setAttribute("aria-current", "page");
@@ -57,6 +55,9 @@
       const button = document.getElementById("sidebarChats");
       if (chatsOpen()) button?.setAttribute("aria-current", "page");
       else button?.removeAttribute("aria-current");
+      const projects = document.getElementById("sidebarProjects");
+      if (document.body.classList.contains("is-project-view")) projects?.setAttribute("aria-current", "page");
+      else projects?.removeAttribute("aria-current");
     };
     chats();
     window.addEventListener("consensio:view-changed", () => {
@@ -64,6 +65,7 @@
       chats();
       if (chatsOpen()) App.chatsPage.render();
       // Drawn before the page fades in, not after it.
+      if (document.getElementById("projectPage")?.hidden === false) App.projectPage.render();
       if (isOpen()) App.tasksPage.render();
       else App.connectTasks.look();
     });

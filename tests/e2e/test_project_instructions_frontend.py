@@ -98,7 +98,7 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
     page.wait_for_timeout(200)
     page.screenshot(path=str(SHOTS / 'project-instructions-chat-dark.png'))
     dark(page, False)
-    page.locator('.chat-project-toggle').click()
+    page.locator('.chat-project-back').click()
     page.locator(f'.bookmark[data-id="{other}"] > p').click()
     expect(glyph).to_be_hidden()
 
