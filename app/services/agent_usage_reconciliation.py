@@ -161,6 +161,14 @@ def _apply(db, uid, receipt_ref, *, actual, now, retry=False) -> bool:
             reconciled = agent_quota.reconcile(daily, estimate, charged)
             # The admin's sums, in the ledger as every call's (agent_quota.count_claim).
             totals = dict(reconciled.get("agent_usage") or {})
+            # count_settlement can already include the provisional cost.
+            # Remove it once, in the same transaction that replaces the estimate.
+            usage = receipt.get("usage") or {}
+            provisional = usage.get("estimated_cost_nano_usd") or 0
+            if provisional:
+                source = "provider_cost_nano_usd" if usage.get("cost_source") == "provider" else "catalog_cost_nano_usd"
+                for field in ("estimated_cost_nano_usd", source):
+                    totals[field] = max(0, totals.get(field, 0) - provisional)
             totals["reconciled_calls"] = totals.get("reconciled_calls", 0) + 1
             totals["reconciled_micro_eur"] = totals.get("reconciled_micro_eur", 0) + charged
             agent_quota.write_ledger(tx, db, daily_ref, daily, {**reconciled, "agent_usage": totals})

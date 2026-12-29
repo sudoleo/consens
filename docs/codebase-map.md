@@ -2858,8 +2858,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`(limit − used − estimated) / limit`, abgerundet, `<1%` statt 0 bei Rest),
   verfügbar für neue Arbeit (`remaining`, also ohne Holds/Reservierungen),
   Zustand `ok|low|out` (≤ 25 % bzw. ≤ 0) und die Reset-Zeit.
-  `canStart(mode)` ist dieselbe Regel wie die Server-Admission (verfügbar ≥
-  erwartete Tokens des Modus, `null` = unbekannt), `runShare(mode)` der
+  `canStart(mode)` prüft die erwarteten Kosten des Modus. Bei unbekanntem
+  oder veraltetem Stand und bei einem Engpass allein durch Reservierungen
+  entscheidet der Server (`null`). `runShare(mode)` ist der
   ungefähre Anteil eines typischen Laufs („≈ 8 %"). Feuert
   `consensio:token-budget`. Agent (`agent-chat.js::receiveBudget`) speist
   dasselbe Objekt; `App.agentChat.tokenBudget()` liest es nur noch.
@@ -9790,7 +9791,9 @@ erhält `quota_estimate` und `quota_reconcile=pending` (mit Provider-
 OpenRouter `GET /generation?id=…` im Hintergrund ab (angestoßen vom Budgetabruf,
 solange im heutigen oder gestrigen Ledger `estimates_pending > 0` steht, je UID
 höchstens einmal pro Minute, in Unit/E2E/Mock aus) und ersetzt die Schätzung
-transaktional durch die gemessenen Tokens; der Belegstatus
+transaktional durch die gemessenen Kosten. Dabei entfällt auch der vorläufige
+Preis in den Admin-Summen. `usage_totals` ergänzt die nachgemessenen Kosten
+aus `reconciled_micro_eur` als Anbieterpreis in Nano-USD. Der Belegstatus
 `pending → measured|final` ist der Exactly-once-Zaun und zählt
 `estimates_pending` im selben Schritt herunter. Nach sechs Versuchen oder
 24 Stunden bleibt die Schätzung endgültig. Bis 2026-11-03 löste `estimated > 0`
@@ -11788,7 +11791,8 @@ Consensus-Lauf danach (`/consensus`) kommt aus dem Browser nicht mehr.
    die Zahl der gefragten Modelle (1 bis `MAX_RUN_FAMILIES`, sonst ignoriert)
    und landet als `planned_operations` am Run-Beleg. Antwort: finaler
    `system_prompt`, `token_budget` und `run_estimate`. Vorher blockt
-   `usageLimit.blockIfExhausted` clientseitig mit derselben Regel.
+   `usageLimit.blockIfExhausted` bei sicher verbrauchtem Kontingent. Bei
+   unklarem Stand oder einer eventuell abgelaufenen Reservierung prüft der Server.
    Echtzeitdaten holen sich die Modelle über das gemeinsame OpenRouter-Web-Tool
    in jedem Modell-Call (`engines.py`), daher kein Intent-Router mehr.
    Bei `usage_storage_busy` wiederholt der Client `/prepare` kurz mit demselben
@@ -13201,7 +13205,10 @@ Agent.
     und Engines, mit `stream_options.include_usage`), `cancellable_post_json`
     (Judges, Repairs, Resolve) und `engines.query_model` meldet
     `prompt_tokens + completion_tokens` an den per ContextVar gebundenen
-    Meter. Threads über `copy_context().run` (Coverage-Judge, Provider-Fan-out,
+    Meter. Bei Streams führt `_metered_openrouter_chunks` getrennte Meldungen
+    zu Preis und Tokenzahl bis zum Abschluss zusammen. Auch ein allein
+    gemeldeter Endpreis zählt. Zwischenstände vor weiteren Ausgaben verfallen.
+    Threads über `copy_context().run` (Coverage-Judge, Provider-Fan-out,
     Resolve) melden in denselben Meter. Fehlt die finale Usage (Abbruch,
     Timeout, Tab zu), gilt dieselbe begrenzte Schätzung wie bei Agent: 50 %
     der Call-Grenze (Input-Schätzung + Output-Cap); eine HTTP-Ablehnung kostet
@@ -13221,11 +13228,15 @@ Agent.
     `usage_repository.book_operation` (`booked_operations` als Zaun) in die
     Kontoperiode ihrer Admission; `final=True` (Consensus, Resolve, API) gibt
     den Rest-Hold frei, bei Compare die Buchung, mit der alle bei `/prepare`
-    angekündigten Antworten (`planned_operations`) gebucht sind (seit
-    2026-10-27; vorher hielt ein fertiger Compare-Lauf seinen Rest bis zum
-    Ablauf, und die Sidebar nannte ihn „für eine laufende Nachricht
-    zurückgehalten“). Ohne Zahl (Legacy, eigene Keys) läuft der Hold ab. Gebucht wird vor dem `final`-Event (das das gebuchte
-    `token_budget` trägt) bzw. beim Schließen des Streams. Ein Buchungsfehler
+    angekündigten Antworten (`planned_operations`) gebucht sind. Bei Abbruch
+    oder Teilausfall schließt `query-send.js` den Vergleich mit
+    `/usage/run/release` und aktualisiert den Kontostand. Ab
+    `compare_closed_at` darf kein Modell mehr starten. Sobald alle bereits
+    gestarteten Operationen gebucht sind, wird der Rest frei. Ohne Zahl
+    läuft der Hold ab. Die Buchung erfolgt vor dem `final`-Event (mit
+    `token_budget`) oder beim Schließen des Streams. Nach einem Reset
+    erhält der Browser den aktuellen Stand, auch wenn die verspätete
+    Buchung in die ursprüngliche Periode fällt. Ein Buchungsfehler
     bricht die Antwort nie ab, sondern wird als `Token booking failed` geloggt.
     Seit 2026-10-31 sind `measured`/`estimated` Mikro-Euro (der Meter liest
     `usage.cost`, sonst Katalogpreis; Tokens nur noch im Log).
@@ -13759,7 +13770,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   admittiert und konsumiert sofort; der Fan-out bestätigt den Consume nur noch
   und claimt seine Operation (`/consensus` und `/resolve` gibt es seit
   2026-10-25 nicht mehr). `/usage` und `/user_status` liefern `token_budget`;
-  `/usage/run/release` gibt nur nicht konsumierte Läufe (samt Hold) frei.
+  `/usage/run/release` gibt Reservierungen frei und beendet angefangene
+  Vergleiche mit bekannter Modellzahl. Deren Status bleibt `consumed`,
+  damit noch laufende Antworten abgerechnet werden können.
   Bookmark-, Feedback- und Vote-Grenzen liegen ebenfalls persistent in
   Firestore (`persistence_guard.py`); es gibt keinen prozesslokalen Abuse-
   Counter mehr.
@@ -17872,7 +17885,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
     `admission_estimate`, `token_limit_at_admission`, `booked_operations`
     (`{operation: {measured, estimated, booked_at}}`, Exactly-once-Zaun der
     Buchung), `request_fingerprint`, `expires_at`,
-    `operation_claims` mit Claim-Zeit/Payload-Fingerprint und
+    `operation_claims` mit Claim-Zeit/Payload-Fingerprint, bei vorzeitig
+    beendetem Vergleich `compare_closed_at` und
     `status=reserved|consumed|released`. `utc_date` ist nur der Abrechnungstag;
     `expires_at` (`execution_expiry`) ist die getrennte Ausführungs-/Retry-
     Gültigkeit: Ende des Abrechnungstags, mindestens aber zwei Stunden

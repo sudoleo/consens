@@ -3,7 +3,7 @@ import { loadScripts } from './helpers/appWindow.mjs';
 
 const MARKUP = `
   <div id="usageDisplay"><span id="watchUsageDisplay"><strong>3 / 5</strong></span><span id="countdownDisplay"></span></div>
-  <input type="checkbox" id="reasoningToggle">
+  <input type="checkbox" id="reasoningToggle"><input type="checkbox" id="useOwnKeysSwitch">
   <section id="sidebarQuota" tabindex="-1"><h2 id="quotaHeading"><button id="quotaDetails">Limits</button></h2><div id="quotaSources"></div></section>
   <div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>`;
 
@@ -125,6 +125,34 @@ it('orders concurrent snapshots and fences other accounts', () => {
   // again, and its first snapshot replaces the token one of the same day.
   expect(api.apply({ limit: 1000000, used: 5, revision: 1, day: '2026-10-02', unit: 'micro_eur' })).toBe(true);
   expect(api.current().unit).toBe('micro_eur');
+  dom.window.close();
+});
+
+it('shows no daily Compare estimate for an active personal key, with or without Reasoning', () => {
+  const { w, d, dom } = boot({ page: true });
+  d.dispatchEvent(new w.Event('DOMContentLoaded'));
+  w.App.tokenBudget.apply({ limit: 1000000, used: 400000, remaining: 600000, revision: 1, unit: 'micro_eur', run_estimates: euroEstimates });
+  const details = () => notes(d, 'settingsQuotaSources').textContent;
+  expect(details()).toContain('6%');
+  d.getElementById('useOwnKeysSwitch').click();
+  expect(details()).toContain('OpenRouter');
+  expect(details()).not.toContain('6%');
+  d.getElementById('reasoningToggle').click();
+  expect(details()).not.toContain('20%');
+  d.getElementById('useOwnKeysSwitch').click();
+  expect(details()).toContain('20%');
+  dom.window.close();
+});
+
+it('lets the server decide when only a reservation or an outdated balance would block Compare', () => {
+  const { w, dom } = boot();
+  const api = w.App.tokenBudget;
+  api.apply({ limit: 1000000, used: 900000, reserved: 60000, remaining: 40000, revision: 1, run_estimates: euroEstimates });
+  expect(api.canStart('compare')).toBeNull();
+  api.apply({ limit: 1000000, used: 970000, reserved: 10000, remaining: 20000, revision: 2, run_estimates: euroEstimates });
+  expect(api.canStart('compare')).toBe(false);
+  api.markStale();
+  expect(api.canStart('compare')).toBeNull();
   dom.window.close();
 });
 

@@ -372,6 +372,7 @@
   "Reasoning run": "Lauf mit Nachdenken",
   "(last confirmed value)": "(zuletzt bestätigter Wert)",
   "Loading your allowance…": "Dein Kontingent wird geladen…",
+  "Comparisons use your OpenRouter key and leave this allowance untouched.": "Vergleiche laufen über deinen OpenRouter-Schlüssel und verbrauchen kein Tageskontingent.",
   "A Compare run uses about {share}.": "Ein Vergleich verbraucht etwa {share}.",
   "A Reasoning run uses about {share}.": "Eine Anfrage mit Nachdenken verbraucht etwa {share}.",
   "Compare and Agent share this allowance; it returns at the reset.": "Vergleich und Agent teilen sich dieses Kontingent; es füllt sich beim Zurücksetzen wieder auf.",

@@ -181,12 +181,14 @@
     return Number.isSafeInteger(value) && value > 0 ? value : null;
   }
 
-  /* Same rule as the server's admission. null when the account is unknown
-     (guest, still loading): then the server decides. */
+  /* null leaves the admission decision to the server. */
   function canStart(mode) {
     var v = view();
     var need = estimate(mode);
-    if (!v || need === null) return null;
+    if (!v || need === null || v.stale) return null;
+    // A canceled stream can settle after its last visible account snapshot.
+    // Only the server knows whether a hold that makes the difference is live.
+    if (v.available < need && v.left >= need && v.reserved > 0) return null;
     return v.available >= need;
   }
 

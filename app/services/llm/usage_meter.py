@@ -62,8 +62,12 @@ def normalize_usage(raw) -> dict | None:
     reasoning_tokens, cached_input_tokens, cost_nano_usd (None if unnamed)}."""
     if not isinstance(raw, dict):
         return None
-    prompt = raw.get("prompt_tokens", raw.get("input_tokens"))
-    completion = raw.get("completion_tokens", raw.get("output_tokens"))
+    # A provider may give only the final price. There are then no tokens
+    # to report, but the account has an exact charge (including a free call).
+    cost = _nanos(raw.get("cost"))
+    missing = 0 if cost is not None else None
+    prompt = raw.get("prompt_tokens", raw.get("input_tokens", missing))
+    completion = raw.get("completion_tokens", raw.get("output_tokens", missing))
     if type(prompt) is not int or type(completion) is not int or prompt < 0 or completion < 0:
         return None
     details = raw.get("completion_tokens_details") or raw.get("output_tokens_details") or {}
@@ -73,7 +77,7 @@ def normalize_usage(raw) -> dict | None:
     return {"input_tokens": prompt, "output_tokens": completion,
             "reasoning_tokens": reasoning if type(reasoning) is int and reasoning >= 0 else 0,
             "cached_input_tokens": cached if type(cached) is int and 0 <= cached <= prompt else 0,
-            "cost_nano_usd": _nanos(raw.get("cost"))}
+            "cost_nano_usd": cost}
 
 
 def _prices(model) -> tuple[Decimal, Decimal, Decimal]:

@@ -1,5 +1,5 @@
 {
-  "sources": "a4931955eb4a",
+  "sources": "ca7d643ef4d4",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -797,7 +797,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.353e2f4d24ec.js",
+      "src": "/static/dist/head.0a0baa5eb88a.js",
       "module": false,
       "defer": false
     },
@@ -821,7 +821,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.b3ad1cee1df9.js",
+      "src": "/static/dist/app.e10e8b2b6b76.js",
       "module": false,
       "defer": true
     }
@@ -1197,16 +1197,16 @@
   "previous_assets": [
     "app.0a0b55321f6c.css",
     "app.4e41c8055005.css",
+    "app.b3ad1cee1df9.js",
     "app.c9925832a654.js",
-    "app.62e6080d8aaf.js",
     "auth.33e2e4cf21cb.js",
     "auth.e8d2853bc3e1.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
     "firebase.a2657125b8ab.js",
     "firebase.1627a9822283.js",
+    "head.353e2f4d24ec.js",
     "head.15548e0ada9e.js",
-    "head.64360b6a05db.js",
     "home.64349d9d510a.css",
     "home.70438387c812.css",
     "landing.470af3961383.css",

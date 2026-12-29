@@ -83,6 +83,32 @@ def test_native_distinct_bookings_preserve_both_charges(native_db):
     assert sum(item["measured"] for item in saved["booked_operations"].values()) == 28
 
 
+def test_native_compare_stop_and_late_answer_release_one_hold_and_keep_one_charge(native_db):
+    db, uid = native_db, native_db.owner()
+    repository = FirestoreUsageRepository(db)
+    budget = repository.admission("free", mode="compare")
+    repository.reserve(uid, "partial", RunKind.REGULAR, budget, planned_operations=2)
+    repository.consume(uid, "partial")
+    repository.claim_operation(uid, "partial", "ask:openai", "e" * 64)
+
+    def settle():
+        return FirestoreUsageRepository(db).book_operation(uid, "partial", "ask:openai", measured=11, estimated=0)
+
+    race_with_worker_retry(
+        lambda: FirestoreUsageRepository(db).release(uid, "partial"),
+        settle,
+        snapshot=lambda: tree(db.collection("users").document(uid)),
+    )
+    assert repository.release(uid, "partial").idempotent
+    assert settle()["used"] == 11
+    ledger = agent_quota.quota_ref(db, uid, budget.period).get().to_dict()
+    assert ledger["used"] == 11 and ledger["pipeline_holds"] == {}
+    with pytest.raises(UsageTransitionError):
+        repository.claim_operation(uid, "partial", "ask:gemini", "f" * 64)
+    with pytest.raises(UsageTransitionError):
+        repository.book_operation(uid, "partial", "ask:gemini", measured=17, estimated=0)
+
+
 def test_native_release_consume_have_one_terminal_winner(native_db):
     db, now = native_db, datetime.now(timezone.utc)
     uid = db.owner()

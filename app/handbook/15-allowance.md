@@ -7,6 +7,8 @@ Every account has one daily allowance shared by everything that runs on consens:
 
 At 10% or less, a brief notice shows which limit is low, how much is left and when it refills. Tap it to open [[Limits]]. It appears once per period for the model selected for the next message.
 
+When a comparison stops or a model cannot start, the unused part of the reservation is released as soon as the models that started have been counted. A model that already started can still cost part of the allowance. With an own OpenRouter key, [[Limits]] shows that comparisons use that key.
+
 There is no fixed number of messages: a short question uses little, a long task with files, high reasoning and several reviewers uses much.
 
 ## What uses much of the allowance, and how to save {#save-allowance}

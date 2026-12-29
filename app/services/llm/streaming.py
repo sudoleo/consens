@@ -341,23 +341,39 @@ def _iter_openrouter_chunks(*, api_key: str, payload: dict) -> Iterator[StreamEv
 
 def _metered_openrouter_chunks(api_key, request_payload, metered) -> Iterator[StreamEvent]:
     whole = WholeText()
+    usage = {}
+    finished = False
     for _, data_str in _openrouter_sse(api_key=api_key, request_payload=request_payload):
         raise_if_provider_cancelled()
         if data_str.strip() == "[DONE]":
             # The only transport-level confirmation that the stream ended on
             # purpose. A plain EOF (socket closed, proxy cut) yields nothing.
+            if usage:
+                metered.observe(usage)
             yield {"type": "done"}
             return
         data = whole.of(data_str, _parse_json(data_str))
         if not data:
             continue
-        if data.get("usage"):
-            metered.observe(data["usage"])
         if data.get("error"):
             raise _ProviderResponseError(data["error"])
-        for choice in data.get("choices") or []:
-            if not isinstance(choice, dict):
-                continue
+        choices = [choice for choice in data.get("choices") or [] if isinstance(choice, dict)]
+        # OpenRouter can send the price and the counts in separate trailing
+        # chunks. A running count before more output is no final measurement.
+        if usage:
+            for choice in choices:
+                output = choice.get("delta") or choice.get("message") or {}
+                if isinstance(output, dict) and any(output.get(key) for key in (
+                    "content", "reasoning", "reasoning_content", "reasoning_details", "tool_calls"
+                )):
+                    usage.clear()
+                    break
+        if isinstance(data.get("usage"), dict):
+            usage.update((key, value) for key, value in data["usage"].items() if value is not None)
+        finished = finished or any(choice.get("finish_reason") for choice in choices)
+        if finished and usage:
+            metered.observe(usage)
+        for choice in choices:
             delta = choice.get("delta") or choice.get("message") or {}
             if not isinstance(delta, dict):
                 continue

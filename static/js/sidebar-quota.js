@@ -145,16 +145,18 @@
   // an admin sees (.admin-only).
   function notesOf(view) {
     var mode = nextRunMode();
-    var share = mode !== "agent" && tokens() ? tokens().runShare(mode) : null;
+    var personal = mode !== "agent" && el("useOwnKeysSwitch")?.checked;
+    var share = mode !== "agent" && !personal && tokens() ? tokens().runShare(mode) : null;
     var unit = tokens().current() ? tokens().current().unit : undefined;
     var notes = [];
+    if (personal) notes.push(window.App.t("Comparisons use your OpenRouter key and leave this allowance untouched."));
     if (share) {
       notes.push(mode === "deep_think" ? window.App.t("A Reasoning run uses about {share}.", { share: share })
         : window.App.t("A Compare run uses about {share}.", { share: share }));
     }
     if (view.reserved > 0) notes.push(window.App.t("{share} is held for a message still running.", { share: shareOf(view.reserved, view.limit) }));
     if (view.estimated > 0) notes.push(window.App.t("{share} is an estimate until the exact use is known.", { share: shareOf(view.estimated, view.limit) }));
-    if (view.state === "out") notes.push("Compare and Agent share this allowance; it returns at the reset.");
+    if (!personal && view.state === "out") notes.push("Compare and Agent share this allowance; it returns at the reset.");
     if (view.stale) notes.push("Last confirmed value; it refreshes when the connection is back.");
     return { admin: fmt(view.left, unit) + " of " + fmt(view.limit, unit), notes: notes };
   }
@@ -463,7 +465,7 @@
     // model, and both what the page learns about the user's computers.
     window.addEventListener("consensio:run-mode-change", sync);
     document.addEventListener("change", function (event) {
-      if (event.target && /^(?:reasoningToggle|agentModelDropdown)$/.test(event.target.id)) sync();
+      if (event.target && /^(?:reasoningToggle|agentModelDropdown|useOwnKeysSwitch)$/.test(event.target.id)) sync();
     });
     if (window.App.connect && window.App.connect.subscribe) window.App.connect.subscribe(function () { setTimeout(sync); });
 
