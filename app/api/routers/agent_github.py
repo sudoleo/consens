@@ -26,6 +26,10 @@ COOKIE = "consens_github_oauth"
 COOKIE_PATH = "/agent/github"
 
 
+class Connect(Strict):
+    app: bool = False
+
+
 class Finish(Strict):
     state: str = Field(min_length=32, max_length=200)
     code: str = Field(min_length=1, max_length=4000)
@@ -62,14 +66,14 @@ def connection(request: Request):
 
 @router.post("/agent/github/connect")
 @limiter.limit("10/minute")
-def connect(request: Request):
+def connect(request: Request, payload: Connect | None = None):
     uid = owner(request)
     if not configured():
         raise HTTPException(503, "GitHub is not set up on this installation.")
     started = {}
 
     def operation():
-        data, browser = GitHubConnections(db_firestore).start(uid)
+        data, browser = GitHubConnections(db_firestore).start(uid, app=bool(payload and payload.app))
         started["browser"] = browser
         return data
     response = invoke(uid, operation, "start GitHub connection")

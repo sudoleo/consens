@@ -1,6 +1,7 @@
 """The page a provider's OAuth redirect lands on (Google, GitHub, a user's MCP server).
 
-``page`` hands code and state to the window that started the connection,
+``page`` hands code and state to the window that started the connection
+(or to the iPhone app's sign-in sheet, ``to_app``),
 ``finishing_page`` redeems them itself. The policy allows no script but
 its own, so the i18n middleware passes it by (``OAUTH_CALLBACK_PATHS``) and
 the page writes the reader's language itself.
@@ -12,19 +13,41 @@ import html
 import json
 import secrets
 
+from urllib.parse import urlencode
+
 from fastapi import Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.core import i18n
 from app.core.i18n_middleware import request_language
+
+
+# The iPhone app's sign-in sheet (ios/Consens/WebSignIn.swift) ends at this
+# scheme. Nothing registers it: outside that sheet it opens no app.
+APP_SCHEME = "consens-sign-in"
+# A ``state`` with it belongs to a sign-in the app started.
+APP_STATE = "app."
+
+
+def to_app(request: Request) -> RedirectResponse | None:
+    """The answer for the app's sheet, None for a browser. The app's own web
+    view holds the cookie, so only there can the answer be redeemed."""
+    query = request.query_params
+    if not query.get("state", "").startswith(APP_STATE):
+        return None
+    fields = {key: query[key] for key in ("state", "code", "iss", "error") if key in query}
+    return RedirectResponse(f"{APP_SCHEME}://callback?{urlencode(fields)}", 302,
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
 def _t(text: str, language: str, service: str, *, context: str = "") -> str:
     return i18n.t(text, language, {"service": service}, context=context)
 
 
-def page(request: Request, *, service: str, message: str) -> HTMLResponse:
+def page(request: Request, *, service: str, message: str) -> HTMLResponse | RedirectResponse:
     """``message`` is the ``type`` the opener listens for."""
+    if answer := to_app(request):
+        return answer
     language = request_language(request)
     nonce = secrets.token_urlsafe(24)
     title = _t("{service} connection", language, service, context="oauth callback")

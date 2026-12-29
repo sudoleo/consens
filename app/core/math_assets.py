@@ -23,15 +23,28 @@ import re
 from jinja2 import pass_context
 
 # Delimiters KaTeX's auto-render knows (see ``delimiters`` in math-render.js).
-_DELIMITER = re.compile(r"\$\$|\\\(|\\\[|\\begin\{")
+_DELIMITER = re.compile(r"\\\(|\\\[|\\begin\{")
 # Same complete spans as withMathSegments in math-render.js. Opener and
 # closer are looked up apart: one pattern with ".*?" between them reads to
 # the end of the text again from every opener that is never closed, and an
 # answer of many unclosed "\[" kept a share page busy for seconds.
 _MATH_OPEN_RE = re.compile(
-    r"\$\$|\\\[|\\\(|\\begin\{(equation|align|alignat|gather|CD)\*?\}"
+    r"\$\$+|\\\[|\\\(|\\begin\{(equation|align|alignat|gather|CD)\*?\}"
 )
-_MATH_CLOSE = {"$$": "$$", "\\[": "\\]", "\\(": "\\)"}
+_MATH_CLOSE = {"\\[": "\\]", "\\(": "\\)"}
+# "$$" is a price class too ("| Osteria | $$ | Pasta |"). Two of them hold a
+# formula only as isDisplayMath in math-render.js says, three or more dollar
+# signs never delimit one.
+_DOLLAR_CLOSE = re.compile(r"(?<!\$)\$\$(?!\$)")
+_TEX_COMMAND = re.compile(r"\\[A-Za-z]")
+_LETTER = r"[^\W\d_]"
+_TEXT_START = re.compile(r"[),.;:!?–—]")
+_FORMULA_START = re.compile(r"[^\W_]|[(+\-−|\[{√∑∫∏∂∇∀∃¬∞]")
+_TEXT_INSIDE = re.compile(
+    r"^\|\s|\s\|$|[(–—]$|(?:^|[^\\])\$|\*\*|[`€£¥]|\n[ \t]*\n|\n[ \t]*[-*+•] +" + _LETTER + r"{3}|"
+    + _LETTER + r"{2}\s+" + _LETTER + r"{2}"
+)
+_FORMULA_SIGNAL = re.compile(r"(?:[^\W_]|[)\]}])[\^_](?:[^\W_]|[{(+\-−])|[=<>≤≥≠≈]")
 _MATH_END_RES = {
     name: re.compile(r"\\end\{" + name + r"\*?\}")
     for name in ("equation", "align", "alignat", "gather", "CD")
@@ -69,6 +82,19 @@ def is_inline_formula(body: str) -> bool:
         _LATEX_SIGNAL.search(body) or _SIMPLE_FORMULA.search(body))
 
 
+def is_display_formula(body: str) -> bool:
+    """Whether what stands between two "$$" is a formula (isDisplayMath in math-render.js)."""
+    inner = body.strip()
+    if _TEXT_START.match(inner):
+        return False
+    if _TEX_COMMAND.search(inner):
+        return True
+    if not _FORMULA_START.match(inner) or not re.search(r"[^\W_]", inner) or _TEXT_INSIDE.search(inner):
+        return False
+    return bool(_FORMULA_SIGNAL.search(inner)) or not (
+        re.search(_LETTER + "{3}", inner) or re.fullmatch(_LETTER + "{2}", inner) and inner.islower())
+
+
 def math_spans(text):
     """Yield (start, end) of each complete delimited formula, left to right."""
     unclosed = set()
@@ -78,11 +104,21 @@ def math_spans(text):
         if opening is None:
             return
         kind = opening[1] or opening[0]
+        if kind.startswith("$$$"):
+            position = opening.end()
+            continue
         end = -1
         if kind not in unclosed:
             if opening[1]:
                 closing = _MATH_END_RES[kind].search(text, opening.end())
                 end = closing.end() if closing else -1
+            elif kind == "$$":
+                closing = _DOLLAR_CLOSE.search(text, opening.end())
+                end = closing.end() if closing else -1
+                if closing and not is_display_formula(text[opening.end():closing.start()]):
+                    # The second "$$" of a refused pair may open a formula itself.
+                    position = opening.end()
+                    continue
             else:
                 closer = _MATH_CLOSE[kind]
                 found = text.find(closer, opening.end())
@@ -90,7 +126,7 @@ def math_spans(text):
         if end < 0:
             # No closer from here on means none for any later opener either.
             unclosed.add(kind)
-            position = opening.start() + 1
+            position = opening.start() + (2 if kind == "$$" else 1)
             continue
         yield opening.start(), end
         position = end
@@ -119,7 +155,7 @@ def contains_math(value, _depth: int = 0) -> bool:
             return True
         if "$" not in value and "\\" not in value:
             return False
-        if _DELIMITER.search(value):
+        if _DELIMITER.search(value) or "$$" in value and next(math_spans(value), None):
             return True
         return any(
             is_inline_formula(match.group(1))

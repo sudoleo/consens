@@ -6,11 +6,10 @@ from contextlib import contextmanager
 from contextvars import copy_context
 from threading import BoundedSemaphore, Lock
 from typing import Literal
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.routers.agent import require_agent_access
@@ -27,9 +26,6 @@ from app.services.mcp_connections import (COOKIE, LATE, OFF, STATE_SECONDS, Conn
 
 router = APIRouter(prefix="/agent/mcp")
 COOKIE_PATH = "/agent/mcp/oauth"
-# The iPhone app's sign-in sheet (ios/Consens/WebSignIn.swift) ends at this
-# scheme. Nothing registers it: outside that sheet it opens no app.
-APP_SCHEME = "consens-sign-in"
 _workers = ThreadPoolExecutor(max_workers=CAPACITY, thread_name_prefix="mcp-api")
 _slots = BoundedSemaphore(CAPACITY)
 # Of these one account holds at most so many: its own server may be slow.
@@ -191,13 +187,7 @@ def drop_sign_ins(request: Request):
 @router.get("/oauth/callback")
 def callback(request: Request):
     """Where the sign-in service sends the person back."""
-    query = request.query_params
-    if query.get("state", "").startswith("app."):
-        # The app started this in its own web view, which holds the cookie.
-        # Its sheet hands it the answer; only there can it be redeemed.
-        fields = {key: query[key] for key in ("state", "code", "iss", "error") if key in query}
-        return RedirectResponse(f"{APP_SCHEME}://callback?{urlencode(fields)}", 302, headers={"Cache-Control": "no-store"})
-    return oauth_callback.finishing_page(request, finish=COOKIE_PATH + "/finish")
+    return oauth_callback.to_app(request) or oauth_callback.finishing_page(request, finish=COOKIE_PATH + "/finish")
 
 
 @router.post("/oauth/finish")

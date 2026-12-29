@@ -113,7 +113,6 @@
     const input = document.getElementById("questionInput");
     const spoken = bubble?.hasAttribute("data-dictated") ? App.quote?.authored?.(question) || [question] : undefined;
     const { text, quote } = App.quote?.unpack?.([question], spoken) || { text: question };
-    const heard = () => { if (spoken) App.dictated.add(input, spoken); };
     if (!turn || !question.trim() || editing?.()) return;
     const current = session();
     if (!current()) return;
@@ -128,7 +127,7 @@
       if (!current() || chosen !== App.runRegistry.intent() || document.body.classList.contains("is-watch-view")) return;
       if (!before && own(chatId)) {
         App.agentChat.anotherChat(question);
-        heard();
+        if (spoken) App.dictated.add(input, spoken);
         App.connectAccess?.like(chatId);
         App.toast?.({ message: FILES_STAY });
         App.trackAppEvent?.("app_message_edit", { earlier: true });
@@ -139,10 +138,8 @@
         document.getElementById("newRunButton")?.click();
         if (ids) App.composerDrafts.setMcp({ temporary: false, ids });
       } else if (!await start({ chatId, turnId: before.dataset.turnId }) || !current()) return;
-      if (quote) App.quote.set(quote);
-      input.value = text;
-      heard();
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      // "New chat" may hold a draft of its own, which the click above brought back.
+      App.composerDrafts.land({ text, quote, spoken });
       App.quote?.focusComposer?.();
       App.trackAppEvent?.("app_message_edit", { earlier: true });
     } catch (error) {

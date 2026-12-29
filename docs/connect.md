@@ -3462,8 +3462,10 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   entstand, heißt `Chat <Datum>-<Zufall>` und bekommt einmal den Titel des Chats als Namen, die Zufallskennung
   bleibt. Das geht erst, wenn von dem Chat nichts mehr offen ist (Antwort, wacher Prozess, Projekt, Helfer,
   Zurücknehmen); geprüft wird alle 30 Sekunden. Der neue Name steht vorher als `naming` in `chat.json`, damit
-  der nächste Start eine abgebrochene Umbenennung zu Ende führt. Sitzungen, „Zurücknehmen“ und beendete Projekte
-  ziehen mit um. Claude Code findet seine Sitzung über die Kennung auch aus dem umbenannten Ordner, schreibt
+  der nächste Start eine abgebrochene Umbenennung zu Ende führt. Sitzungen, „Zurücknehmen“, beendete Projekte
+  und das [Beheben von Checks](#fehlgeschlagene-checks-von-selbst-beheben) ziehen mit um, und ein voller Pfad
+  aus einer früheren Antwort öffnet weiter seine Datei. Liegt im Ordner oder bis zu zwei Ebenen darunter eine Python-Umgebung
+  (`pyvenv.cfg`), behält er seinen Namen: Ihre Programme kennen den Pfad, an dem sie entstanden. Claude Code findet seine Sitzung über die Kennung auch aus dem umbenannten Ordner, schreibt
   die Aufzeichnung aber unter dem ersten Namen weiter; `past` merkt sich diese Stelle fürs Löschen. Das Modell
   erfährt den neuen Namen einmal mit der nächsten Nachricht. Benennt jemand den Chat später um, bleibt der Ordner.
 - Arbeitsordner je Chat: `~/consens/<Titel>-<Zufall>`, die Zufallskennung würfelt
@@ -5000,7 +5002,7 @@ Befehl ([Rückfragen](#rückfragen), `access.stays: true`). Dasselbe geschieht a
 **Derselbe Port.** Ein Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) startet sein eigenes Projekt aus der
 Kopie. Hat das des Nutzers oder eines anderen Chats den Port schon und endet es deshalb, startet das
 Programm es genau einmal neu, mit `PORT` auf einem freien. Wer seinen Port fest eingetragen hat, endet mit
-`port_taken`, und die KI hört das.
+`port_taken`, und die KI hört das. „Noch einmal starten“ macht es ebenso, auch nach einem Neustart von Connect.
 
 **Enden.** Durch Nutzer oder KI, mit dem Chat, wenn Ordner, Stufe oder Verbindung wegfallen,
 mit dem Programm, und nach 2 Stunden ohne Zuschauer und ohne Antwort im Chat (im Akkubetrieb

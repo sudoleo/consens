@@ -1527,7 +1527,7 @@ var Writer = class {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.ended || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.ended || data.from_user || data.from_agent || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
     else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: void 0 });
     else if ((data.name === TOOLS.write || data.name === TOOLS.edit) && (data.path || data.paths === null)) {
       this.unsaved.set(event.id, { name: data.name, path: data.path, paths: data.paths });
@@ -1907,6 +1907,10 @@ function publicReview({ agent_review: { first, ...review }, assistant_response: 
 }
 function publicTurn(turn) {
   const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, repeats: _repeats, recalled: _recalled, report_session: _reportSession, sent: _sent, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
+  if (shown.unread_notes) {
+    shown.unread_notes = shown.unread_notes.filter((note) => !note.from_agent);
+    if (!shown.unread_notes.length) delete shown.unread_notes;
+  }
   return {
     ...shown,
     consensus: turn.assistant_response,
@@ -3448,6 +3452,7 @@ function asker(turn) {
 }
 var DICTATED = "[The person dictated this message, at least in part: speech recognition may have changed or dropped words.]\n";
 var heardWords = (text6, dictated) => dictated ? `${DICTATED}${text6}` : text6;
+var agentSender = (helper) => helper ? `Helper ${JSON.stringify(helper)}` : "The main agent";
 var ownWords = (text6) => text6.startsWith(DICTATED) ? text6.slice(DICTATED.length) : text6;
 var attributed = (turn) => turn.agent_settings?.letters ? `[Message ${asker(turn)}]
 
@@ -3793,7 +3798,7 @@ function placeAttachment(folder, file, source) {
     return name;
   }
 }
-function snapshot(folder) {
+function snapshot(folder, shown) {
   const files = /* @__PURE__ */ new Map();
   let left2 = MAX_ENTRIES;
   const visit = (dir, depth2) => {
@@ -3813,7 +3818,9 @@ function snapshot(folder) {
       if (entry3.isDirectory() && depth2 < MAX_DEPTH) visit(full2, depth2 + 1);
       if (!entry3.isFile()) continue;
       try {
-        const { size: size3, mtimeMs, ino } = fs7.lstatSync(full2);
+        const stat = fs7.lstatSync(full2);
+        if (shown?.get(full2) === markOf2(stat)) continue;
+        const { size: size3, mtimeMs, ino } = stat;
         files.set(path6.relative(folder, full2), `${size3} ${mtimeMs} ${ino}`);
       } catch {
       }
@@ -3822,8 +3829,8 @@ function snapshot(folder) {
   visit(folder, 0);
   return files;
 }
-function changedFiles(folder, before) {
-  const after = snapshot(folder);
+function changedFiles(folder, before, shown) {
+  const after = snapshot(folder, shown);
   return [...after.keys()].filter((name) => after.get(name) !== before.get(name)).sort();
 }
 function takeResult(folder, name) {
@@ -4034,7 +4041,11 @@ function wordsOf2(turn, newest, remaining) {
   const room = transferred(turn) ? remaining - 12e3 : HISTORY_CHARS;
   const shorten2 = newest || transferred(turn) && turn.carried && room >= 8e3 && turn.question.length + turn.assistant_response.length > room;
   const asked2 = heardWords(shorten2 ? cutText(turn.question, room / 2) : turn.question, turn.agent_settings?.dictated);
-  const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text: text6, dictated, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${heardWords(text6, dictated)}`);
+  const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat || item.from_agent) && item.text).map((item) => {
+    const { text: text6, dictated, from_chat: chat, from_agent: agent, from_helper: helper } = item;
+    const sender2 = chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : agent ? agentSender(helper) : "Person";
+    return `${sender2}, while it was being answered: ${heardWords(text6, dictated)}`;
+  });
   const added = notes.length ? `
 
 ${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
@@ -9196,7 +9207,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.15.0";
+var VERSION = "1.15.2";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -11666,20 +11677,22 @@ var Line = class {
     return this.lines.send({ jsonrpc: "2.0", ...message3 });
   }
   request(method, params, limit = REQUEST_TIMEOUT2) {
-    return new Promise((resolve, reject) => {
-      this.next += 1;
-      const id = this.next;
-      const timer = limit ? setTimeout(() => {
-        this.calls.delete(id);
-        reject(new Error("timeout"));
-      }, limit) : null;
-      const settle2 = (done) => (value) => {
-        clearTimeout(timer);
-        done(value);
-      };
-      this.calls.set(id, { resolve: settle2(resolve), reject: settle2(reject) });
-      if (!this.send({ id, method, params })) this.calls.get(id).reject(new Error("exit"));
-    });
+    return new Promise((resolve, reject) => this.call(method, params, resolve, reject, limit));
+  }
+  // A refused prompt must be settled before a thought on the next line of the same block.
+  call(method, params, resolve, reject, limit = 0) {
+    const id = ++this.next;
+    const timer = limit ? setTimeout(() => {
+      this.calls.delete(id);
+      reject(new Error("timeout"));
+    }, limit) : null;
+    const settle2 = (done) => (value) => {
+      clearTimeout(timer);
+      done(value);
+    };
+    const call = { resolve: settle2(resolve), reject: settle2(reject) };
+    this.calls.set(id, call);
+    if (!this.send({ id, method, params }) && this.calls.delete(id)) call.reject(new Error("exit"));
   }
   async begin() {
     const { protocolVersion } = await this.request("initialize", {
@@ -11792,6 +11805,7 @@ var GeminiTurn = class {
     this.hurried = null;
     this.breaks = 0;
     this.notes = /* @__PURE__ */ new Map();
+    this.refusedNotes = /* @__PURE__ */ new Set();
     this.place = PLACES.nothing;
     this.rounds = 0;
     this.message = "";
@@ -11825,6 +11839,7 @@ var GeminiTurn = class {
   }
   /** While nothing runs and nothing is said, a round is under way already, and that one goes without the note. */
   take(id, text6) {
+    this.refusedNotes.delete(id);
     this.notes.set(id, { text: text6, round: this.rounds + (this.place >= PLACES.step && !this.since.size ? 1 : 0) });
   }
   read(id) {
@@ -12045,7 +12060,7 @@ var GeminiSession = class {
     turn.open += 1;
     turn.sent = true;
     if (!beside) turn.retries.asked();
-    this.line.request("session/prompt", { sessionId: this.thread, prompt }, 0).then(({ stopReason }) => {
+    this.line.call("session/prompt", { sessionId: this.thread, prompt }, ({ stopReason }) => {
       turn.closed();
       if (this.turn !== turn) return;
       if (stopReason === "end_turn") for (const id of notes) turn.read(id);
@@ -12057,7 +12072,7 @@ var GeminiSession = class {
       turn.open -= 1;
       if (this.turn !== turn) return;
       if (beside && !carries2 && !turn.stopping && this.alive) {
-        for (const id of notes) turn.notes.delete(id);
+        for (const id of notes) if (turn.notes.delete(id)) turn.refusedNotes.add(id);
         this.answered(turn);
       } else this.failed(turn, turn.stopping ? "cancelled" : code2);
     });
@@ -12166,7 +12181,7 @@ ${this.instructions}
   async hurry(id) {
     const { turn } = this;
     if (!turn || turn.leaving) return false;
-    if (!turn.notes.has(id)) return true;
+    if (!turn.notes.has(id)) return !turn.refusedNotes.has(id);
     turn.breaking = turn.hurried ? turn.breaking : new Promise((resolve) => {
       turn.hurried = resolve;
       turn.breaks += 1;
@@ -12174,7 +12189,8 @@ ${this.instructions}
       this.takeBack();
       setTimeout(resolve, CANCEL_GRACE, false).unref();
     });
-    return await turn.breaking || !turn.notes.has(id);
+    const hurried = await turn.breaking;
+    return !turn.refusedNotes.has(id) && (hurried || !turn.notes.has(id));
   }
   async shorten() {
     return { k: "failed", code: "not_shortened", session: this.thread };
@@ -14634,10 +14650,11 @@ var WorkLog = class _WorkLog {
   /** What a saved turn shows of its work: for an answer whose provider program is long gone. `said`: also its words in between. */
   static of(turn, folder, { said: said5 = false } = {}) {
     const log2 = new _WorkLog({ folder });
-    for (const { kind, id, name, status, text: text6, items, from_user: added, dictated, from_chat: chat, pictures, command: command2, output: output2, exit_code, queries, sources, host, server, tool, path: file, action, target, page: page3, url } of turn.agent_activity) {
+    for (const { kind, id, name, status, text: text6, items, from_user: added, dictated, from_chat: chat, from_agent, from_helper, pictures, command: command2, output: output2, exit_code, queries, sources, host, server, tool, path: file, action, target, page: page3, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log2.add({ k: "note", text: heardWords(text6, dictated) });
       else if (chat) log2.add({ k: "letter", text: text6 });
+      else if (from_agent) log2.add({ k: "note", text: text6, from_agent, from_helper });
       else if (said5 && kind === "progress" && (text6 || pictures?.length) && /\/note(?:-|$)/.test(id)) log2.add({ k: "aside", text: `${text6 || ""}${namedPictures(pictures)}` });
       else if (name === "update_plan") log2.add({ k: "plan", items });
       else if (kind === "tool" && what && !(what === "own" && !tool)) log2.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command: command2, output: output2, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...["browse", "simulate"].includes(what) ? { action, target, url, output: page3 } : {} });
@@ -14657,6 +14674,7 @@ var WorkLog = class _WorkLog {
       const completed = event.items.filter((item) => item?.status === "completed").map((item) => this.clean(item.content, 200));
       if (completed.length) this.push({ kind: "step", completed });
     } else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
+    else if (event.k === "note" && event.from_agent) this.app(`${agentSender(event.from_helper)} wrote: ${this.clean(event.text)}`);
     else if (event.k === "note") this.push({ kind: "user", user_added: this.clean(event.text) });
     else if (event.k === "letter") this.push({ kind: "app", app: `The agent of another chat wrote, not the user: ${this.clean(event.text)}` });
     else if (event.k === "reasoning") this.thought(event);
@@ -15716,10 +15734,10 @@ var Clock = class {
       if (named(alarm?.id) && typeof alarm.kind === "string" && Number.isFinite(alarm.at)) this.alarms.set(alarm.id, alarm);
     }
   }
-  on(kind, { ring, missed = () => {
+  on(kind, { ring, missed: missed2 = () => {
   }, turned = () => {
   }, stays = false }) {
-    this.kinds.set(kind, { ring, missed, turned, stays });
+    this.kinds.set(kind, { ring, missed: missed2, turned, stays });
   }
   /** Whether somebody still sees to an alarm that rang. */
   get busy() {
@@ -16391,6 +16409,12 @@ var CheckFixer = class {
       else if (order.on && !this.clock.get(PREFIX2 + order.id)) this.over(order, "away");
     }
     this.keep();
+  }
+  /** The folder of a chat has another name now (folder_name.mjs). It is the same one: what was allowed for it goes on. */
+  renamed(from, to) {
+    const moved2 = [...this.orders.values()].filter(({ place: place3 }) => place3 === from);
+    for (const order of moved2) order.place = to;
+    if (moved2.length) this.keep();
   }
   /** One for each branch of a repository or fork on this computer, whichever chat and folder it is seen from. */
   idOf({ address: address3, source, branch }) {
@@ -19819,13 +19843,14 @@ var HelperReviews = class {
     if (gate.refused({ ground, wish })) return null;
     const known4 = source === "same" ? one.last?.who || store.get(turn.chat_id).sessions[provider2]?.who : run2.agreed?.who[provider2];
     const check = { ...reader2, request: randomUUID7(), label: label(provider2, model), log: kept, ground, wish, tell: true, whose: known4 || gate.chosen(provider2, run2.signedIn) };
-    one.review = check.request;
     const step2 = `review-${check.request}`;
     const { helper } = one;
     run2.writer.reviewed(step2, "running", { helper, label: check.label });
     checks.reviews.start(turn, check);
     const reading = runs4.running.get(checks.reviews.key(turn));
+    (run2.helperReviews ||= /* @__PURE__ */ new Set()).add(reading);
     reading.finished.then(() => {
+      run2.helperReviews.delete(reading);
       const { agent_review: review } = store.findTurn(turn.chat_id, turn.id) || {};
       if (!run2.over) run2.writer.reviewed(step2, ["succeeded", "partial"].includes(review?.status) ? "succeeded" : "failed", { helper, label: check.label });
     });
@@ -19833,7 +19858,7 @@ var HelperReviews = class {
   }
   /** Nobody waits for them once the answer is over. A review is a run as well, and has no helpers. */
   stop(run2, reason) {
-    for (const { helper, review } of run2.helpers || []) if (review) this.helpers.runs.stop(helper.id, review, reason);
+    for (const review of run2.helperReviews || []) this.helpers.runs.stop(review.chat, review.request, reason);
   }
 };
 
@@ -19939,6 +19964,18 @@ function shares(texts, room) {
 }
 var joined = (texts) => texts.filter(Boolean).join("\n\n[After what the person wrote to it then:]\n\n");
 var unreported = ({ before, text: text6 }) => joined([before, text6]);
+var missed = (agent, person) => [
+  agent && "It finished before reading a message from you, so that is still open",
+  person && "It finished before reading a message from the person"
+].filter(Boolean).join(". ");
+function reportText(turn, text6) {
+  const waiting = turn.unread_notes || [];
+  const warning = missed(waiting.some((note) => note.from_agent && !note.from_helper), waiting.some((note) => !note.from_agent));
+  return warning ? `[${warning}.]
+
+${text6}` : text6;
+}
+var stoppedTurn = (turn) => turn?.stopped || turn?.error_code === "cancelled";
 var refused8 = (reason) => ({ parts: [reason], failed: true });
 var partial = (turn) => !turn.withheld && turn.assistant_response?.trim() && !["cancelled", "declined"].includes(turn.agent_failure?.code || turn.error_code) ? `[Incomplete helper response]
 ${turn.assistant_response}` : "";
@@ -20048,6 +20085,7 @@ var Helpers = class {
   async call(entry3, name, input, gone2) {
     const run2 = [...this.runs.running.values()].find((one2) => one2.entry === entry3);
     if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused8("No answer is running in this chat.");
+    if (run2.sentAt) this.runs.passOnEarly(run2);
     if (run2.parent) return this.together.call(run2, name, input);
     this.runs.underWay(run2);
     if (name === "delegate") return this.delegate(run2, input, gone2);
@@ -20109,7 +20147,7 @@ ${this.cut(had, RESULT_CHARS2)}` : ""}`], sent };
   /** The running answer this chat helps, and which of its helpers it is, or null. */
   of(chatId) {
     for (const run2 of this.runs.running.values()) {
-      const one = !run2.over && !run2.several && run2.helpers.find(({ helper }) => helper.id === chatId);
+      const one = !run2.over && !run2.several && run2.helpers?.find(({ helper }) => helper.id === chatId);
       if (one) return { run: run2, one };
     }
     return null;
@@ -20299,12 +20337,12 @@ ${this.cut(had, RESULT_CHARS2)}` : ""}`], sent };
     const parts2 = some.map((one, index) => {
       const { number: number4, helper, label, reason } = one;
       one.told = !unfinished(helper);
-      const { unheard: unheard2, missedUser } = one;
+      const warning = missed(one.unheard, one.missedUser);
       if (one.told) {
         reports.push(...this.takeEarlier(one), { helper, call: one.call, hasText: Boolean(one.text) });
         one.unheard = one.missedUser = false;
       }
-      return `${number4}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard2 ? ". It finished before reading a message from you, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `
+      return `${number4}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${warning ? `. ${warning}` : ""}${texts[index] ? `
 
 ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
@@ -20502,11 +20540,11 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
       for (const round of earlier.reverse()) {
         const result = attempt2(round.helper);
         if (!result || result.withheld) continue;
-        const text6 = result.status === "completed" ? result.assistant_response : partial(result);
+        const text6 = reportText(result, result.status === "completed" ? result.assistant_response : partial(result));
         if (text6) reports.push({ ...round, id: result.id, text: text6 });
       }
       const last = attempt2(saved);
-      const stopped = saved.code === "cancelled" || last?.error_code === "cancelled";
+      const stopped = saved.code === "cancelled" || stoppedTurn(last);
       if (stopped && !reports.length) continue;
       candidates.push({ latest: latest3, reports, last, stopped });
     }
@@ -20537,7 +20575,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
       }
       const { model, label, selection, reasoning_effort: effortId } = last.agent_settings;
       const cut5 = saved.state !== "done";
-      const text6 = cut5 ? partial(last) : last.assistant_response;
+      const text6 = reportText(last, cut5 ? partial(last) : last.assistant_response);
       if (text6) reports.push({ ...latest3, id: last.id, text: text6 });
       run2.helpers.push({
         reports,
@@ -20607,8 +20645,9 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     if (one.missing) return one.reason;
     if (helper.code === "cancelled") return `Helper ${number4} was stopped and stays so.`;
     if (provider2 === "consens") return `Helper ${number4} worked at consens and cannot go on.`;
-    await this.left(one);
+    const previous = await this.left(one);
     if (run2.over || run2.stopping) return "This answer is over.";
+    if (stoppedTurn(previous)) return `Helper ${number4} was stopped and stays so.`;
     const refused17 = Date.parse(helper.refused_at || helper.ended_at || "");
     const free = Date.parse(helper.resets_at || "") || refused17 + SHORTEST_WINDOW;
     const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused17 : null;
@@ -20655,6 +20694,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     });
     await Promise.race([before.entry?.session?.gone, late]);
     clearTimeout(timer);
+    return before.turn;
   }
   /** The call as one entry of the activity. A state shows at once, several of the same moment together; steps come at a calm pace. */
   show(call, quick = false) {
@@ -20688,7 +20728,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
         own2 = store.get(helper.id) && store.findTurn(helper.id, turnId(helper.id, helper.request));
       } catch {
       }
-      const done = own2?.status === "completed";
+      const done = own2?.status === "completed" && !own2.stopped;
       if (this.runs.store.get(helper.id)?.copy) helper.copy = true;
       delete helper.waiting;
       delete helper.question_key;
@@ -20697,7 +20737,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
         step: null,
         ended_at: own2?.completed_at || own2?.failed_at || (/* @__PURE__ */ new Date()).toISOString(),
         gist: done ? gistOf(own2.assistant_response) : "",
-        code: done ? "" : own2?.error_code || code2,
+        code: done ? "" : stoppedTurn(own2) ? "cancelled" : own2?.error_code || code2,
         ...!done && own2?.agent_failure?.resets_at ? { resets_at: own2.agent_failure.resets_at } : {}
       });
     }
@@ -20793,9 +20833,10 @@ function readCron(text6) {
     days: (([...found]) => found.length === 7 ? [] : found)(sorted3(days.map((day2) => day2 || 7)))
   };
 }
-function offsetOf(zone, at2) {
+function offsetIn(zone) {
+  if (zone === "UTC") return () => 0;
   try {
-    const parts2 = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    const format = new Intl.DateTimeFormat("en-US", {
       timeZone: zone,
       hourCycle: "h23",
       year: "numeric",
@@ -20803,10 +20844,13 @@ function offsetOf(zone, at2) {
       day: "numeric",
       hour: "numeric",
       minute: "numeric"
-    }).formatToParts(new Date(at2)).map(({ type, value }) => [type, Number(value)]));
-    return Math.round((Date.UTC(parts2.year, parts2.month - 1, parts2.day, parts2.hour, parts2.minute) - Math.floor(at2 / MINUTE) * MINUTE) / MINUTE);
+    });
+    return (at2) => {
+      const parts2 = Object.fromEntries(format.formatToParts(new Date(at2)).map(({ type, value }) => [type, Number(value)]));
+      return Math.round((Date.UTC(parts2.year, parts2.month - 1, parts2.day, parts2.hour, parts2.minute) - Math.floor(at2 / MINUTE) * MINUTE) / MINUTE);
+    };
   } catch {
-    return NaN;
+    return () => NaN;
   }
 }
 function moved(rule2, by) {
@@ -20837,17 +20881,20 @@ function describe3({ minutes, hours, dates, months, days }) {
   if (every && dates.length === range2(1, 31, every).length && dates.every((date, i) => date === 1 + i * every)) return rhythm("day", { n: every, times });
   return dates.length <= 3 ? rhythm("month", { times, dates }) : OTHER;
 }
-function nextOf({ minutes, hours, dates, months, days }, after) {
-  const day2 = new Date(after);
-  day2.setHours(12, 0, 0, 0);
-  for (let i = 0; i < FAR; i += 1, day2.setDate(day2.getDate() + 1)) {
-    if (!months.includes(day2.getMonth() + 1)) continue;
-    const date = dates.includes(day2.getDate());
-    const weekday = days.includes(day2.getDay() || 7);
+function nextOf({ minutes, hours, dates, months, days }, after, offsetAt = null) {
+  const offset = offsetAt ? offsetAt(after) : -new Date(after).getTimezoneOffset();
+  const day2 = new Date(after + offset * MINUTE);
+  day2.setUTCHours(0, 0, 0, 0);
+  for (let i = 0; i < FAR; i += 1, day2.setUTCDate(day2.getUTCDate() + 1)) {
+    if (!months.includes(day2.getUTCMonth() + 1)) continue;
+    const date = dates.includes(day2.getUTCDate());
+    const weekday = days.includes(day2.getUTCDay() || 7);
     if (dates.length && days.length ? !date && !weekday : dates.length && !date || days.length && !weekday) continue;
     for (const hour of hours) {
       for (const minute of minutes) {
-        const at2 = new Date(day2.getFullYear(), day2.getMonth(), day2.getDate(), hour, minute).getTime();
+        const wall = day2.getTime() + (hour * 60 + minute) * MINUTE;
+        if (offsetAt && wall - offset * MINUTE <= after) continue;
+        const at2 = offsetAt ? wall - offsetAt(wall - offset * MINUTE) * MINUTE : new Date(day2.getUTCFullYear(), day2.getUTCMonth(), day2.getUTCDate(), hour, minute).getTime();
         if (at2 > after) return at2;
       }
     }
@@ -20858,9 +20905,16 @@ function cron(text6, { now: now2, zone = "" }) {
   const [, named3, plain8] = /^\s*(?:CRON_TZ|TZ)=(\S+)\s+(.*)$/s.exec(String(text6 || "")) || [null, zone, text6];
   const rule2 = readCron(plain8);
   if (!rule2) return { rhythm: OTHER, next: null, rule: null };
-  const by = named3 ? -new Date(now2).getTimezoneOffset() - offsetOf(named3, now2) : 0;
-  const here = Number.isNaN(by) ? null : moved(rule2, by);
-  return here ? { rhythm: describe3(here), next: nextOf(here, now2), rule: here } : { rhythm: OTHER, next: null, rule: null };
+  if (!named3 || named3 === Intl.DateTimeFormat().resolvedOptions().timeZone) return { rhythm: describe3(rule2), next: nextOf(rule2, now2), rule: rule2 };
+  const offset = offsetIn(named3);
+  const difference2 = (at2) => -new Date(at2).getTimezoneOffset() - offset(at2);
+  if (!Number.isFinite(difference2(now2))) return { rhythm: OTHER, next: null, rule: null };
+  const next = nextOf(rule2, now2, offset);
+  const by = difference2(next ?? now2);
+  const here = moved(rule2, by);
+  if (!here) return { rhythm: OTHER, next: null, rule: null };
+  const stable = range2(0, 53).every((week) => difference2(now2 + week * 7 * DAY6 * MINUTE) === by);
+  return { rhythm: describe3(here), next, rule: stable ? here : null };
 }
 var once = (at2) => rhythm("once", { times: Number.isFinite(at2) ? [new Date(at2).toISOString()] : [] });
 function rrule(text6, { now: now2 }) {
@@ -21537,7 +21591,10 @@ var Planned = class {
     if (!sameTarget(home, agreed.target, read4.project)) refuse("folder_changed");
     this.access.place(home || {}, read4.project);
     this.named(read4, agreed);
-    const now2 = iso3(this.now());
+    const confirmed = this.now();
+    const next = nextTime(read4.when, confirmed);
+    if (next === null) throw new Refusal(422, "time_over");
+    const now2 = iso3(confirmed);
     const { name, given: called, only_news, mail, telegram } = read4;
     const task = {
       id,
@@ -21556,7 +21613,7 @@ var Planned = class {
       updated_at: now2,
       ...taken3 ? { taken: taken3 } : {},
       last_due: null,
-      next: iso3(nextTime(read4.when, this.now())),
+      next: iso3(next),
       waits: null,
       runs: []
     };
@@ -22742,7 +22799,7 @@ var News = class {
     const own2 = OF_TASKS.includes(kind);
     if (own2 ? this.planned === false : !chat || this.able === false && !(task && this.planned)) return;
     if (chat?.temporary || chat?.parent) return;
-    const key = question && question !== "main" ? `${id}:${question}` : own2 ? kind : id;
+    const key = question && question !== "main" ? `${id}:${question}` : own2 ? `${kind}:${task?.run || ""}` : id;
     if (question && question !== "main" && kind !== "waiting" && this.waiting.get(key)?.kind === "waiting") {
       this.waiting.delete(key);
       return;
@@ -22929,7 +22986,7 @@ var Shown = class {
     this.held = "";
     this.known = /* @__PURE__ */ new Map();
     this.placed = /* @__PURE__ */ new Set();
-    this.names = /* @__PURE__ */ new Set();
+    this.versions = /* @__PURE__ */ new Map();
     this.count = 0;
     this.previewed = /* @__PURE__ */ new Set();
     this.standing = /* @__PURE__ */ new Set();
@@ -23090,9 +23147,10 @@ var Shown = class {
       const bytes2 = wrong2 ? converted(file.bytes, MAX_FILE, this.about().tmp) : file.bytes;
       const kind = bytes2 && pictureOf(bytes2);
       if (!kind) return void 0;
-      this.names.add(real3);
       const given2 = path44.basename(name);
-      return this.keep(bytes2, { name: wrong2 ? `${given2.slice(0, given2.length - path44.extname(given2).length)}.${kind.ending}` : given2, ...kind, origin: { source: "vm", path: name.split(path44.sep).join("/"), caption } });
+      const saved = this.keep(bytes2, { name: wrong2 ? `${given2.slice(0, given2.length - path44.extname(given2).length)}.${kind.ending}` : given2, ...kind, origin: { source: "vm", path: name.split(path44.sep).join("/"), caption } });
+      if (saved && file.mark) this.versions.set(real3, file.mark);
+      return saved;
     });
   }
   /** The same picture has one file in an answer, unless the text has two places for it. */
@@ -23386,6 +23444,10 @@ import fs42 from "node:fs";
 import path45 from "node:path";
 var DATED = /^Chat \d{4}-\d\d-\d\d(-[0-9a-f]{8})$/;
 var datedName = (now2 = /* @__PURE__ */ new Date()) => `Chat ${now2.toLocaleDateString("sv")}`;
+function holdsPython(folder, below = 2) {
+  const entries2 = fs42.readdirSync(folder, { withFileTypes: true });
+  return entries2.some(({ name }) => name === "pyvenv.cfg") || below > 0 && entries2.some((one) => one.isDirectory() && one.name !== "node_modules" && one.name !== ".git" && holdsPython(path45.join(folder, one.name), below - 1));
+}
 function renamedNote({ renamed } = {}, known4) {
   if (!renamed || known4?.seen > renamed.after) return "";
   return `The folder of this chat was renamed after its title: it is now ${nameOf2(renamed.to)}, before it was ${nameOf2(renamed.from)}. The files in it are the same. Paths from before with the old name do not exist any more.`;
@@ -23426,6 +23488,10 @@ var FolderName = class {
     if (!to) return;
     if (openWorkspace(files, from, at2)) {
       if (fs42.lstatSync(to, { throwIfNoEntry: false })) return this.drop(id);
+      if (holdsPython(from)) {
+        this.refused.add(id);
+        return this.drop(id);
+      }
       store.save({ ...chat, naming: to });
       try {
         fs42.renameSync(from, to);
@@ -23454,8 +23520,9 @@ var FolderName = class {
   }
   /** Everything that knows the folder by its path. The chat itself comes last, so that a start in between does the rest once more. */
   moved(id, from, to) {
-    const { store, undo } = this.runs;
+    const { store, undo, fixer } = this.runs;
     undo.renamed(id, from, to);
+    fixer?.renamed(from, to);
     const follow = (chat2) => {
       const { naming, ...rest } = chat2;
       const here = (text6) => text6 === from ? to : typeof text6 === "string" && text6.startsWith(`${from} `) ? to + text6.slice(from.length) : text6;
@@ -24367,10 +24434,10 @@ var Runs = class {
    * writes nothing in a folder of the person's own, nor in a copy of one. There
    * it lies in the chat's own folder all the same. Returns how to call that place.
    */
-  lay(run2, folder, missed) {
+  lay(run2, folder, missed2) {
     if (run2.side) return "";
     const chat = this.store.get(run2.chat), owner = this.owner(run2.chat);
-    const files = [...missed.files.filter((file) => !left(owner, file)), ...run2.turn.attachments || []];
+    const files = [...missed2.files.filter((file) => !left(owner, file)), ...run2.turn.attachments || []];
     const theirs = Boolean(run2.place.path && !chat.coordinates || chat.copy);
     const desk = theirs && (files.length || run2.cloud) ? this.workspace(this.owner(run2.chat).id) : folder;
     const news = files.filter((file) => this.put(run2, desk, file));
@@ -24550,9 +24617,9 @@ var Runs = class {
     run2.home = known4?.home;
     const home = this.store.path(run2.home || chatId);
     if (words7 && known4?.begun !== turn.position) return { k: "failed", code: "interrupted" };
-    let { missed, cut: cut5 } = words7 ? { missed: { files: [], recent: [], count: 0 }, cut: "" } : this.missed(run2, known4);
+    let { missed: missed2, cut: cut5 } = words7 ? { missed: { files: [], recent: [], count: 0 }, cut: "" } : this.missed(run2, known4);
     this.intact(run2);
-    const where = run2.early ? "" : this.lay(run2, folder, missed);
+    const where = run2.early ? "" : this.lay(run2, folder, missed2);
     const reads2 = readOnly ? [] : this.readable(run2);
     run2.reading = reads2;
     const hears = Boolean(run2.check?.mend && run2.check.depth === "along");
@@ -24565,7 +24632,7 @@ var Runs = class {
     const ready = entry3?.key === key && entry3.generation === generation && who !== UNKNOWN && entry3.session.alive && sameFolder(entry3.lies, run2.lies);
     if (beside) {
       known4 = ready ? before : null;
-      missed = history(this.store, chatId, known4?.seen || 0, turn.position);
+      missed2 = history(this.store, chatId, known4?.seen || 0, turn.position);
       turn.agent_settings.side = { chat_id: chat.side_of, position: beside.position };
     }
     const besideText = beside && !known4 ? beside.conversation() : "";
@@ -24668,7 +24735,7 @@ var Runs = class {
         return { k: "failed", code: run2.stopping };
       }
     }
-    return { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, besideText, auto };
+    return { entry: entry3, known: known4, missed: missed2, cut: cut5, where, may, beside, besideText, auto };
   }
   /** `words`: the same answer goes on after a pause (pause.mjs). */
   async ask(run2, folder, words7 = "") {
@@ -24677,7 +24744,7 @@ var Runs = class {
     if (this.early.has(chatId)) await Promise.race([this.early.get(chatId).over, run2.halted]);
     const opened = await this.opened(run2, folder, words7);
     if (opened.k) return opened;
-    const { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, besideText, auto } = opened;
+    const { entry: entry3, known: known4, missed: missed2, cut: cut5, where, may, beside, besideText, auto } = opened;
     await Promise.race([run2.changing?.ready, run2.halted]);
     if (run2.over) {
       this.discard(entry3);
@@ -24717,9 +24784,11 @@ ${undone}`}${run2.clashes ? `
 ${run2.clashes.note}` : ""}${run2.missing ? `
 
 ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, auto)}${words7 ? "" : plannedNote(run2.planned)}${words7 ? "" : fixingNote(run2.fixing)}`;
-    const carried = new Map([...missed.files, ...own2].filter((file) => file.placed).map((file) => [file.id, file]));
-    const attached = [...carried.values()].slice(-MOST_FILES3).map((file) => ({ name: file.placed, source: this.attached(run2, file) })).filter(({ source }) => fs43.existsSync(source));
-    const whole2 = withHistory(missed, question + notes, cut5);
+    const carried = new Map(missed2.files.filter((file) => file.placed).map((file) => [file.id, file]));
+    for (const file of own2) carried.delete(file.id);
+    const recent = [...carried.values()].slice(Math.max(0, carried.size + own2.length - MOST_FILES3));
+    const attached = [...own2, ...recent].slice(0, MOST_FILES3).map((file) => ({ name: file.placed, source: this.attached(run2, file) })).filter(({ source }) => fs43.existsSync(source));
+    const whole2 = withHistory(missed2, question + notes, cut5);
     let listening = true, dispatched = false;
     const begin2 = async () => {
       if (!listening || run2.over) return { k: "failed", code: "interrupted" };
@@ -24753,19 +24822,20 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       run2.heard = Date.now();
       if (this.ofPlan(run2, event) || this.shut) return;
       if (event.k === "session") this.began(chatId, provider2, event.id, folder);
-      if (run2.stopping === "cancelled" && event.k === "text") return;
+      if (run2.stopping === "cancelled" && (event.k === "text" || event.k === "aside")) return;
       if (event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run2, event.id) : null;
       if (note?.app) return;
-      this.after?.heard(run2, note?.letter ? { k: "letter", text: note.from.text } : event);
+      const received = note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}, from_agent: note.fromAgent === true } : event;
+      this.after?.heard(run2, note?.letter ? { k: "letter", text: note.from.text } : note?.fromAgent ? received : event);
       if (CAME.includes(event.k)) run2.came = true;
       if (event.k === "wrote") return;
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run2);
-      run2.writer.handle(note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}, from_agent: note.fromAgent === true } : event);
+      run2.writer.handle(received);
       if (note && !note.fromAgent) this.coordination?.added(run2, note.text);
       if (note?.letter && this.saveNow(run2)) this.letters?.read(event.id);
-      if (works && (!run2.parent || run2.sentAt)) this.passOnEarly(run2);
+      if (works && dispatched) this.passOnEarly(run2);
     }, {
       attachments: attached,
       begin: begin2,
@@ -24903,7 +24973,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
     const parent = run2.parent?.one.own && run2.parent.run;
     const { chat, turn } = parent || run2;
     let cut5 = "", uncertain = "";
-    const missed = history(this.store, chat, parent ? 0 : known4?.seen || 0, turn.position, {
+    const missed2 = history(this.store, chat, parent ? 0 : known4?.seen || 0, turn.position, {
       limit: run2.planned?.fresh ? TOLD_RUNS : Infinity,
       skip: parent ? null : (one) => this.letters?.comes(one),
       onLast: (last, empty) => {
@@ -24917,7 +24987,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
         return held;
       }
     });
-    return { missed, cut: [cut5, uncertain].filter(Boolean).join("\n\n") };
+    return { missed: missed2, cut: [cut5, uncertain].filter(Boolean).join("\n\n") };
   }
   /** The list a session was at last, for a program that takes it up again: Claude Code only says what changes in it. */
   planned(chat, before) {
@@ -24965,8 +25035,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
   collect(run2, folder, before) {
     const kept = [];
     let shared = 0;
-    for (const name of changedFiles(folder, before)) {
-      if (run2.writer.pictures?.names.has(path46.join(folder, name))) continue;
+    for (const name of changedFiles(folder, before, run2.writer.pictures?.versions)) {
       const bytes2 = shared === MAX_RESULTS ? "large" : takeResult(folder, name);
       if (bytes2 === "large") kept.push(name);
       if (!Buffer.isBuffer(bytes2)) continue;
@@ -25429,15 +25498,16 @@ ${keptFiles(kept, path46.basename(folder), this.known.value.language)}`);
     if (run2.several) return this.several.note(run2, id, text6, dictated);
     if (run2.apart) return false;
     if (run2.notes.has(id) && run2.notes.get(id).text !== text6) return false;
-    const queued = run2.parent && !letter && [...run2.notes.values()].some((note) => note.early && !note.letter);
-    const ready = run2.session && (!run2.parent || run2.sentAt && !queued);
+    const queued = !letter && [...run2.notes.values()].some((note) => note.early && !note.letter);
+    const ready = run2.session && run2.sentAt && !queued;
+    const waiting = { id, text: text6, ...dictated ? { dictated } : {}, ...fromAgent ? { from_agent: true, ...from ? { from_helper: from.title } : {} } : {} };
     if (letter && !run2.notes.has(id)) {
       const note = { text: text6, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
       run2.notes.set(id, note);
       if (ready) this.deliver(run2, id, note);
     } else if (!run2.notes.has(id) && !ready) {
       const before = run2.turn.unread_notes;
-      run2.turn.unread_notes = [...before || [], { id, text: text6, ...dictated ? { dictated } : {} }];
+      run2.turn.unread_notes = [...before || [], waiting];
       if (!this.saveNow(run2)) {
         if (before) run2.turn.unread_notes = before;
         else delete run2.turn.unread_notes;
@@ -25451,7 +25521,7 @@ ${keptFiles(kept, path46.basename(folder), this.known.value.language)}`);
         if (sent) this.given(run2, note);
         if (note.read) return true;
         if (!sent || run2.over) return false;
-        run2.turn.unread_notes = [...run2.turn.unread_notes || [], { id, text: text6, ...dictated ? { dictated } : {} }];
+        run2.turn.unread_notes = [...run2.turn.unread_notes || [], waiting];
         this.saveNow(run2);
         return true;
       });
@@ -25461,7 +25531,7 @@ ${keptFiles(kept, path46.basename(folder), this.known.value.language)}`);
   /** Something the model should know between its steps, from this program itself. A waiting for helpers goes on, for it is no reason to end it. */
   tell(run2, text6) {
     const id = randomBytes24(6).toString("hex");
-    if (!run2.session || run2.paused || run2.parent && !run2.sentAt) return;
+    if (!run2.session || run2.paused || !run2.sentAt) return;
     run2.notes.set(id, { text: text6, read: false, app: true, fromAgent: true, woke: true, sent: run2.session.note(id, text6).catch(() => false) });
   }
   passOnEarly(run2) {
@@ -26548,10 +26618,11 @@ function placeIn(said5) {
   const [, name, line7] = /^(.*?)(?:(?::|#L)(\d{1,7})(?:[:\-–]L?\d{1,7}){0,2})?$/s.exec(said5) || [];
   return { name: name || "", line: Number(line7) || 0 };
 }
-async function namedFile(folder, said5, find) {
+async function namedFile(folder, said5, find, was = "") {
   const { name: given2, line: line7 } = placeIn(said5);
   const plain8 = given2.split(path48.sep === "\\" ? /[/\\]/ : "/").join(path48.sep).replace(/^\.[/\\]/, "");
-  let name = path48.isAbsolute(plain8) ? path48.relative(folder, plain8) : path48.normalize(plain8);
+  const before = was && path48.relative(path48.join(path48.dirname(folder), was), plain8);
+  let name = !path48.isAbsolute(plain8) ? path48.normalize(plain8) : inside3(before) ? before : path48.relative(folder, plain8);
   if (!inside3(name)) throw refuse2("file_gone");
   if (!plainFile(folder, name)) {
     const end = name.split(path48.sep).join("/");
@@ -27870,6 +27941,13 @@ var Api = class {
     this.runs.unsigned(id);
     return true;
   }
+  // Both ways of passing on notes belong to one click. Its confirmation
+  // can be accepted only once, including when the page asks for both.
+  reviewOptions(asked2, id) {
+    const mend2 = asked2.json.findings_to_agent === true, tell2 = asked2.json.tell_agent === true;
+    const allowed = (mend2 || tell2) && this.heeded(asked2, id);
+    return { mend: allowed && mend2, tell: allowed && tell2 };
+  }
   /** Whether the cut-off answer the person clicked is still what the chat ends with. */
   goesOn(id, clicked) {
     const { turn_count: count7, replacedThrough = 0 } = this.store.get(id);
@@ -28126,7 +28204,7 @@ var Api = class {
     if (closed2) return closed2;
     const under2 = ours && this.reviews.sent(turn, request) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
     if (under2.stopped || this.runs.gate.refused(under2)) return refuse3(409, this.runs.shut ? "device_offline" : "cancelled");
-    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked2, id), tell: body.tell_agent === true && this.heeded(asked2, id), ...under2 });
+    const begun = ours ? turn : this.reviews.begin(turn, request, { ...this.reviewOptions(asked2, id), ...under2 });
     return reviewed(begun, { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
   /** A plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
@@ -28149,10 +28227,9 @@ var Api = class {
     if (refusal3) return refuse3(409, refusal3);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
+      ...this.reviewOptions(asked2, id),
       whose: this.runs.gate.chosen(provider2, signedIn2),
       ground: this.runs.groundOf(id),
-      mend: body.findings_to_agent === true && this.heeded(asked2, id),
-      tell: body.tell_agent === true && this.heeded(asked2, id),
       own: ownWords2(body.reviewer_instructions),
       request,
       provider: provider2,
@@ -28517,8 +28594,9 @@ var Api = class {
     this.access.admit(asked2, { always: true });
     const place3 = this.runs.placeOf(id);
     if (!place3) return refuse3(404, "folder_gone", "This folder cannot be used any more.");
+    const { folder, renamed } = this.store.get(id);
     try {
-      return json(200, await namedFile(place3, said5, (words7) => this.lookup.find(place3, words7)));
+      return json(200, await namedFile(place3, said5, (words7) => this.lookup.find(place3, words7), place3 === folder ? renamed?.from : ""));
     } catch (error) {
       if (!["file_gone", "file_unclear", "file_unreadable"].includes(error.code)) throw error;
       return refuse3(error.code === "file_gone" ? 404 : 409, error.code, "This file cannot be shown.");
@@ -29695,7 +29773,7 @@ var Hosting = class {
     if (this.runs.lost({ chat, place: place3, at: at2, folder: entry3.folder, lies: lies2 })) no7(409, "folder_gone");
     const locked3 = place3.access !== "all" && lockable(this.platform) && (entry3.locked || entry3.access === "all");
     try {
-      return this.running.again(id, { locked: locked3, access: place3.access, folder: entry3.folder, place: place3, device: "", at: at2, lies: lies2, apart: entry3.right.apart }).id;
+      return this.running.again(id, { locked: locked3, access: place3.access, folder: entry3.folder, place: place3, device: "", at: at2, lies: lies2, apart: Boolean(place3.path) && entry3.folder !== place3.path }).id;
     } catch (error) {
       return WORDS4[error.code] ? no7(409, error.code) : Promise.reject(error);
     }
@@ -30722,8 +30800,8 @@ var Window = class {
       this.url = params.frame.url + (params.frame.urlFragment || "");
       this.open.clear();
       this.requests.clear();
-      const missed = params.frame.unreachableUrl;
-      this.failed = missed ? { url: missed, code: this.refusal || "not_loaded" } : null;
+      const missed2 = params.frame.unreachableUrl;
+      this.failed = missed2 ? { url: missed2, code: this.refusal || "not_loaded" } : null;
       this.refusal = "";
       this.shown ||= /^https?:/.test(this.url);
       this.marks.clear();
@@ -32691,12 +32769,12 @@ var Looks = class {
     screen.shown = true;
     const open4 = addresses.length ? all.filter(({ one }) => one && !one.over).map(({ one }) => one) : screen.page.windows;
     const pages2 = [...new Set(open4)].map(({ url, wanted: wanted3, title }) => ({ url: /^https?:/.test(url) ? url : wanted3 || "", ...title ? { title } : {} })).filter(({ url }) => url);
-    const missed = all.filter(({ error }) => error).map(({ address: address3, error }) => `- ${address3}: ${error}`);
+    const missed2 = all.filter(({ error }) => error).map(({ address: address3, error }) => `- ${address3}: ${error}`);
     const text6 = [
       pages2.length ? `Beside the chat, in front of the person:
 ${pages2.map(({ url }, i) => `${i + 1}. ${url}`).join("\n")}` : "Nothing was opened.",
-      missed.length ? `Not loaded:
-${missed.join("\n")}` : ""
+      missed2.length ? `Not loaded:
+${missed2.join("\n")}` : ""
     ].filter(Boolean).join("\n\n");
     return { text: text6, failed: !pages2.length, pages: pages2 };
   }

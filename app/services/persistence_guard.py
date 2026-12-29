@@ -252,15 +252,26 @@ def _keep_read(current: dict, patch: dict) -> dict:
     return patch
 
 
+def _answer_stood(current: dict, patch: dict) -> bool:
+    """Whether the entry already holds an answer of the turn ``patch`` saves.
+    A turn's entry is first made without one, when it starts."""
+    responses = current.get("responses") if isinstance(current.get("responses"), dict) else {}
+    return bool(patch.get("turn_id") and patch["turn_id"] == current.get("turn_id")
+                and str(responses.get("consensus") or "").strip())
+
+
 def _reopen_settled(current: dict, patch: dict) -> dict:
     """New content brings a settled chat back into the list.
 
     Only a save with an answer moves the chat's ``timestamp`` (the list's
     order); a pin, a move or a name does not. A follow-up asked from the
     archive, or an answer that lands after Settle, would otherwise go on in
-    a chat the list does not show. Checked inside the write, like the title.
+    a chat the list does not show. An answer that already stood is saved
+    again after its review and when it is recovered: nothing new. Checked
+    inside the write, like the title.
     """
-    if is_archived(current) and "timestamp" in patch and ARCHIVED_FIELD not in patch:
+    if (is_archived(current) and "timestamp" in patch and ARCHIVED_FIELD not in patch
+            and not _answer_stood(current, patch)):
         return {**patch, ARCHIVED_FIELD: False, ARCHIVED_AT_FIELD: None}
     return patch
 

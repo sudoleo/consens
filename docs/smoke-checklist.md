@@ -284,6 +284,10 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       nur suchen. Der Link führt zum eindeutig passenden PR.
       Automatisiert: `test_agent_github.py`, `agent-github.test.mjs`,
       `test_agent_github_frontend.py`.
+- [ ] GitHub, Gmail und Kalender in der iPhone-App am Gerät verbinden: iOS
+      fragt, das Sheet zeigt die Anmeldung des Dienstes und schließt sich danach
+      selbst, die App nennt das verbundene Konto. Bei GitHub ohne installierte App
+      folgt ein zweites Sheet mit der Installation. Abbrechen ändert nichts.
 - [ ] Nachsteuern wie in Claude Code (2026-11-15, jedes Konto, echter
       Lauf): Während der Agent sucht, Text tippen und Enter: das Feld leert
       sich, die Nachricht steigt in einer ruhigen Bewegung an ihren Platz

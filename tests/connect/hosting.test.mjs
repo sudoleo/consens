@@ -8,9 +8,12 @@ import path from "node:path";
 import test from "node:test";
 
 import { lockable } from "../../connect/contained.mjs";
+import { Hosting } from "../../connect/hosting.mjs";
+import { identityOf } from "../../connect/identity.mjs";
 import { ProjectTools } from "../../connect/projects_tool.mjs";
+import { Running } from "../../connect/running.mjs";
 import { Browser } from "./browser.mjs";
-import { computer, frames, granted, newChat, question, sleep, until } from "./helpers.mjs";
+import { computer, frames, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const mac = { skip: !lockable() };
 const posix = { skip: process.platform === "win32" };
@@ -309,6 +312,31 @@ test("a manual restart keeps the project ID but never the previous view", posix,
   assert.notEqual(first, second);
   assert.match((await server.viewer.get(first)).refused, /ended|over/);
   assert.match((await server.viewer.get(second)).text, /hello/);
+});
+
+test("a project of a chat's own copy starts again beside the one that has its port, also after a restart", posix, async (t) => {
+  const dir = tempDir(t), project = path.join(dir, "shop"), folder = path.join(dir, "copy"), chat = "c".repeat(32);
+  for (const one of [project, folder]) fs.mkdirSync(one);
+  const other = http.createServer((q, r) => r.end("the other one")).listen(0, "127.0.0.1");
+  await once(other, "listening");
+  t.after(() => other.close());
+  fs.writeFileSync(path.join(folder, "server.cjs"), `require("node:http").createServer((q, r) => r.end("copy")).listen(Number(process.env.PORT) || ${other.address().port}, "127.0.0.1");`);
+  const make = () => {
+    const running = new Running({ file: path.join(dir, "running.json"), tmp: () => dir, times: hosts.times, mains: hosts.mains });
+    running.found = { at: Infinity, path: Promise.resolve(process.env.PATH) };
+    t.after(() => running.shutdown());
+    return running;
+  };
+  const first = make();
+  const { id } = first.start({ chat, command: `${NODE} server.cjs`, folder, title: "Shop", access: "folder", apart: true });
+  assert.equal((await first.ready(id)).state, "up");
+  await first.shutdown();
+  const next = make();
+  await next.recover();
+  const runs = { tasks: { hosted() {} }, groundOf: () => ({ place: { access: "folder", path: project }, at: identityOf(folder) }), store: { get: () => ({ provider: "claude" }) }, commands: () => true, lost: () => "" };
+  new Hosting({ running: next, views: {}, access: { admit: () => "k" }, platform: "linux", runs }).again({}, chat, id);
+  const { state, code, port } = await next.ready(id);
+  assert.deepEqual([state, code, port === other.address().port], ["up", undefined, false]);
 });
 
 test("a line that only looks open after the computer slept is given up, and a new one takes its place", posix, async (t) => {

@@ -137,8 +137,7 @@ def test_the_review_reads_the_days_chats_and_saves_one_change_with_undo(db):
                                     "changes": [
         {"op": "add", "id": "", "text": "Will neben der Arbeit in KI/Wirtschaft promovieren; kommt aus Hannover."},
         {"op": "delete", "id": "m000000", "text": ""},
-        {"op": "update", "id": "m999999", "text": "An unknown memory"},
-        {"op": "add", "id": "", "text": "Password: hunter22"},
+        {"op": "delete", "id": "m999999", "text": ""},
     ]}])
     assert service.run() == {"reviewed": 0, "changed": 1, "skipped": 0, "failed": 0, "retry": 0}
 
@@ -419,7 +418,7 @@ def test_unusable_changes_are_dropped_and_a_full_memory_makes_room_first(monkeyp
         {"op": "add", "id": "x", "text": "New one"},
         {"op": "add", "id": "", "text": "Second new one"},
         {"op": "delete", "id": "m000001", "text": "ignored"},
-        {"op": "update", "id": "m000001", "text": "A twice"},
+        {"op": "delete", "id": "m000001", "text": ""},
         {"op": "update", "id": "m000002", "text": "B, sharper"},
         {"op": "launch", "id": "", "text": "?"},
         "not a change",
@@ -431,6 +430,30 @@ def test_unusable_changes_are_dropped_and_a_full_memory_makes_room_first(monkeyp
     ]
     assert memory_review.changes("not json", items) == []
     assert memory_review.changes('{"changes": "none"}', items) == []
+
+
+@pytest.mark.parametrize("refused", [
+    {"op": "update", "id": "m000001", "text": "A and B " * 100},
+    {"op": "update", "id": "m000009", "text": "A and B"},
+    {"op": "add", "id": "", "text": "Password: hunter22"},
+    {"op": "add", "id": "", "text": "A and B " * 100},
+    {"op": "update", "id": "m000002", "text": "A and B"},
+])
+def test_a_merge_whose_text_is_dropped_deletes_nothing(refused):
+    """The deleted memory's words were to live on in the text that is gone."""
+    items = [{"id": f"m00000{n}", "text": text} for n, text in enumerate("ABC", 1)]
+    sharper = {"op": "update", "id": "m000003", "text": "C, sharper"}
+    delete = {"op": "delete", "id": "m000002", "text": ""}
+    for order in ([delete, sharper, refused], [refused, sharper, delete]) if refused["id"] != "m000002" else ([delete, sharper, refused],):
+        assert memory_review.changes(json.dumps({"changes": order}), items) == [sharper]
+
+
+def test_a_merge_cut_off_by_the_most_changes_deletes_nothing(monkeypatch):
+    monkeypatch.setattr(memory_review, "MAX_CHANGES", 1)
+    items = [{"id": "m000001", "text": "A"}, {"id": "m000002", "text": "B"}]
+    reply = json.dumps({"changes": [{"op": "delete", "id": "m000002", "text": ""},
+                                    {"op": "update", "id": "m000001", "text": "A and B"}]})
+    assert memory_review.changes(reply, items) == []
 
 
 def test_sorting_into_groups_is_no_change_and_does_not_use_up_the_reviews_changes(monkeypatch):

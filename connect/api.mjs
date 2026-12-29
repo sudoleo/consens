@@ -1360,8 +1360,9 @@ export class Api {
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
     if (!place) return refuse(404, "folder_gone", "This folder cannot be used any more.");
+    const { folder, renamed } = this.store.get(id);
     try {
-      return json(200, await namedFile(place, said, (words) => this.lookup.find(place, words)));
+      return json(200, await namedFile(place, said, (words) => this.lookup.find(place, words), place === folder ? renamed?.from : ""));
     } catch (error) {
       if (!["file_gone", "file_unclear", "file_unreadable"].includes(error.code)) throw error;
       return refuse(error.code === "file_gone" ? 404 : 409, error.code, "This file cannot be shown.");

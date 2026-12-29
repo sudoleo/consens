@@ -106,6 +106,17 @@ test("a failed check becomes an ordinary message with what it said, and a green 
   assert.equal((await one.tries()).length, 1);
 });
 
+test("it goes on when the folder of the chat gets another name", { skip }, async (t) => {
+  const one = await setup(t, { fixer: { settle: 60_000 } });
+  await one.turn();
+  const [order] = one.app.fixer.orders.values();
+  const from = order.place, to = `${from} renamed`;
+  one.app.fixer.renamed(`${from}-other`, to);
+  assert.equal(order.place, from);
+  one.app.fixer.renamed(from, to);
+  assert.deepEqual(JSON.parse(fs.readFileSync(one.app.fixer.file, "utf8")).orders.map(({ place }) => place), [to], "the next start knows it too");
+});
+
 test("a page that opens the chat during a try learns that nobody typed the message", { skip }, async (t) => {
   const one = await setup(t);
   await one.turn(true, { words: "slow" });
