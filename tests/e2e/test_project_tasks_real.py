@@ -4,6 +4,7 @@ questions and, once all of them are done, one line (docs/connect.md,
 the program; only the words of the plans are written down here.
 """
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -12,7 +13,7 @@ from test_connect_checks_real import CLAUDE, GPT, Computer, ask, empty_account, 
 from test_connect_frontend import DESKTOP, PHONE, PHONE_DARK, suffix
 from test_connect_git_real import begin, ended
 from test_connect_real import serving, until
-from test_project_page_real import comes, to_project
+from test_project_page_real import begin_project, comes, to_projects
 
 from tests.e2e_worker import port
 
@@ -50,6 +51,8 @@ def served(tmp_path, browser):
         {"ask": PHOTOS, "answer": "Zwölf Fotos sind gelöscht.", "asks": {"command": "rm -rf fotos/alt", "why": "Auf keiner Seite werden sie noch gezeigt."}},
         {"ask": LINKS, "answer": "Alle neun Links führen ans Ziel.", "asks": {"question": "Der Link zu Facebook geht nicht mehr. Soll er weg?", "options": ["Ja, weg damit", "Nein"]}},
         {"ask": MORE, "answer": "Mache ich."},
+        {"ask": "Zwölf Fotos sind gelöscht.", "answer": "Die alten Fotos sind weg."},
+        {"ask": "Alle neun Links führen ans Ziel.", "answer": "Im Fuß stimmen alle Links."},
         {"ask": "Der Warenkorb zeigt jetzt die Versandkosten.", "answer": DONE},
         {"ask": "Die Röstungen stehen auf der Startseite.", "answer": "Die Startseite ist fertig."},
         {"ask": "Die Datenschutzseite ist auf dem neuesten Stand.", "answer": "Google Analytics steht nicht mehr auf der Datenschutzseite."},
@@ -106,8 +109,7 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     page, tag = begin(browser, base, view, None), suffix(view)
     ask(page, LOOKED)
     ended(page, "Warenkorb und den Produktseiten")
-    to_project(page, "roesterei-shop")
-    page.locator("#questionInput").fill(WISH)
+    begin_project(page, WISH)
     page.wait_for_timeout(600)
     page.evaluate(WATCH, ".input-section .chat-input-container")
     page.locator("#sendButton").click()
@@ -130,8 +132,9 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     assert inside(card)
     snap(page, f"aufgaben-1-frage-{tag}")
     if view == DESKTOP:
-        # Among all chats the order is one entry, which stands for its tasks, too.
-        comes(lambda: listed(page), [[WISH, "Braucht dich", "asking"], [LOOKED, "", ""]])
+        # Among all chats the project is one row.
+        comes(lambda: listed(page), [[LOOKED, "", ""]])
+        expect(page.locator(".project-row .chat-state")).to_have_text("Braucht dich")
         snap(page, f"aufgaben-1-liste-{tag}")
     page.evaluate(WATCH, ".order-tasks .tasks-row")
     computer.let("step")
@@ -175,8 +178,7 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     assert leaps(page) < 1.5
 
     if view == DESKTOP:
-        comes(lambda: listed(page)[0][2], "running")
-        assert len(listed(page)) == 2
+        expect(page.locator(".project-row .chat-state")).to_have_text("Arbeitet")
         page.locator("#bookmarkSearchTrigger").click()
         page.locator("#chatSearch").fill("Versandkosten")
         until(lambda: any(row[0] == "Versandkosten im Warenkorb" for row in listed(page)))
@@ -187,27 +189,28 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     line.scroll_into_view_if_needed()
     line.click()
     expect(line).to_have_attribute("aria-expanded", "false")
-    # The page of the project shows what is done and was not looked at with its picture, at last one for the whole order.
-    to_project(page, "roesterei-shop")
-    news = page.locator("#projectPageNews > .project-news")
-    pictures = lambda: news.locator("img").evaluate_all("all => all.map(img => img.naturalWidth > 0)")
-    until(lambda: news.count() == 2 and pictures() == [True])
+    # The page of the project shows the last picture of what is done.
+    to_projects(page).nth(1).click()
+    expect(page.locator("#projectPage")).to_be_visible()
+    updates = page.locator("#projectPageLatest > .project-entry")
+    pictures = lambda entry: entry.locator(".project-entry-picture img").evaluate_all("all => all.map(img => img.naturalWidth > 0)")
+    until(lambda: pictures(updates.filter(has_text="Neue Röstungen auf der Startseite")) == [True])
     page.wait_for_timeout(500)
     snap(page, f"projekt-fertig-1-{tag}")
     computer.let("answers")
-    expect(news).to_have_count(1)
-    expect(news.locator(".project-news-open")).to_contain_text("Warenkorb, Startseite und Datenschutzseite sind fertig")
-    until(lambda: pictures() == [True])
+    whole = updates.first
+    expect(whole).to_contain_text("Warenkorb, Startseite und Datenschutzseite sind fertig")
+    expect(whole.locator(".project-from-name")).to_have_text("Projektchat")
     page.wait_for_timeout(500)
     snap(page, f"projekt-fertig-2-{tag}")
     page.locator("#projectPageBack").click()
-    tile = page.locator("#projectsPage .project-tile", has_text="roesterei-shop")
-    expect(tile).to_have_accessible_name("roesterei-shop Fertig")
+    tile = page.locator("#projectsPage .project-tile", has_not_text="Neues Projekt")
+    expect(tile).to_have_accessible_name(re.compile("Fertig$"))
     page.wait_for_timeout(500)
     snap(page, f"projekt-fertig-3-{tag}")
     tile.click()
     page.wait_for_function("() => !document.body.classList.contains('is-paging')")
-    news.locator(".project-news-open").click()
+    whole.locator(".project-entry-open").click()
     ended(page, "So sieht der Warenkorb jetzt aus")
     fold = line
     expect(fold).to_have_text("3 Dinge fertig")
@@ -219,7 +222,7 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     page.wait_for_timeout(500)
     snap(page, f"aufgaben-4-fertig-{tag}")
     if view == DESKTOP:
-        comes(lambda: listed(page), [[WISH, "", ""], [LOOKED, "", ""]])
+        comes(lambda: listed(page), [[LOOKED, "", ""]])
     fold.scroll_into_view_if_needed()
     fold.click()
     comes(lambda: [row[3] for row in rows(page)], [2, 2, 0])
@@ -241,10 +244,10 @@ def test_leave_for_a_task_is_given_in_the_project_chat(browser, served):
     page, tag = begin(browser, base, PHONE_DARK, None), suffix(PHONE_DARK)
     ask(page, LOOKED)
     ended(page, "Warenkorb und den Produktseiten")
-    to_project(page, "roesterei-shop")
+    begin_project(page, REST)
     # Its tasks may do what the project chat may, and that one asks before each command.
     page.evaluate("() => App.connectAccess.setAuto(false)")
-    ask(page, REST)
+    page.locator("#sendButton").click()
     ended(page, "Zwei Chats sind an der Arbeit.")
     card = page.locator(CARDS)
     # One after the other, the one that asked first in front, with all that its own chat shows of it.
@@ -272,11 +275,12 @@ def test_leave_for_a_task_is_given_in_the_project_chat(browser, served):
     assert len(texts[0]) == len(texts[1]) == 3
 
     # A message to the project chat goes out meanwhile. Nobody asks for a copy: what is at work there is its own.
-    to_project(page, "roesterei-shop")
-    # Both ask on the page of the project as well: the command says what it belongs to, the question speaks for itself.
+    page.go_back()
+    expect(page.locator("#projectPage")).to_be_visible()
+    # Both ask on the page of the project as well, each under the name of its chat.
     asks = page.locator("#projectPageAsks .agent-hold-card")
     expect(asks).to_have_count(2)
-    expect(asks.first.locator(".order-ask-task")).to_have_text("Alte Fotos löschen")
+    expect(page.locator("#projectPageAsks .project-from-name")).to_have_text(["Alte Fotos löschen", "Links im Fuß prüfen"])
     expect(asks.first.locator("pre")).to_have_text("rm -rf fotos/alt")
     expect(asks.last.locator(".project-ask-way")).to_have_text("Der Link zu Facebook geht nicht mehr. Soll er weg?")
     page.wait_for_timeout(500)

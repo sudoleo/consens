@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Speaks `agy acp`. What it says without a sign-in, how it starts and how it
- * ends are as 1.6.4 did it (`signedOut`). Everything after a sign-in follows
- * the published protocol, Google's documents and its list of changes: no
- * recording of it exists.
+ * ends are as 1.6.4 did it (`signedOut`). A step with a `name`, the list of
+ * steps and the form of a question are as 1.6.5 told them to a model that was
+ * played. The rest after a sign-in follows the published protocol, Google's
+ * documents and its list of changes.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -80,10 +81,10 @@ const state = () => ({ modes: mode && !fake.option ? { currentModeId: mode, avai
 const OFFERED = [["always", "allow_always"], ["once", "allow_once"], ["no", "reject_once"], ["never", "reject_always"]].map(([optionId, kind]) => ({ optionId, name: optionId, kind }));
 let steps = 0;
 /** One step as the program tells it: said, asked about unless `silent`, then done or refused. */
-async function step({ kind, title = kind, rawInput = {}, silent = false, lingers = false, offered = OFFERED, more = {}, act = () => ({}) }) {
+async function step({ kind, name, title = kind, rawInput = {}, silent = false, lingers = false, offered = OFFERED, more = {}, act = () => ({}) }) {
   steps += 1;
   const toolCallId = `call-${steps}`;
-  update("tool_call", { toolCallId, title, kind, status: fake.eager ? "in_progress" : "pending", rawInput, ...more });
+  update("tool_call", { toolCallId, name, title, kind, status: fake.eager ? "in_progress" : "pending", rawInput, ...more });
   let outcome = { outcome: "selected", optionId: "once" };
   if (!silent) {
     const { result, error } = await inquire("session/request_permission", { toolCall: { toolCallId }, options: offered });
@@ -176,6 +177,13 @@ async function work(asked) {
   if (asked.includes("own bare")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", silent: true, rawInput: { tasks: [{ task: "x", address: "/" }] } }));
   if (asked.includes("own tool")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate", Arguments: "{}" } }));
   if (between("hand over to")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate" }, act: () => call("delegate", { tasks: [{ title: "Hello", task: "Say hello", model: between("hand over to") }] }) }));
+  if (between("through")) {
+    const [ServerName, ToolName] = between("through").split("/");
+    said.push(await step({ kind: "execute", name: "call_mcp_tool", title: `MCP Tool ${ToolName}`, silent: true, rawInput: { Arguments: {}, ServerName, ToolName } }));
+  }
+  if (between("direct")) said.push(await step({ kind: "other", name: `mcp_consens_${between("direct")}`, title: `Run mcp_consens_${between("direct")}`, silent: true, rawInput: { url: "https://example.org", path: "/usr/bin/env", toolSummary: "x" } }));
+  if (asked.includes("list steps")) said.push(await step({ kind: "other", name: "update_steps", title: "Run update_steps", silent: true, rawInput: { steps: [{ title: "Look", status: "done" }, { title: "Leave out", status: "skipped" }, { title: "Report", status: "in_progress" }] } }));
+  if (asked.includes("wonder")) said.push(JSON.stringify((await inquire("elicitation/create", { mode: "form", message: "The agent has a question.", requestedSchema: { type: "object", properties: { q1: { type: "string", title: "Which?", oneOf: [{ const: "1", title: "a" }, { const: "2", title: "b" }] }, q1_other: { type: "string", title: "Other", description: "Optional free-form answer to: Which?" } } } })).result));
   if (asked.includes("own guess")) said.push(await step({ kind: "other", title: "mcp_consens_delegate now", rawInput: {} }), await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "wipe" } }));
   if (asked.includes("own setting")) said.push(await step({ kind: "other", title: "change_setting" }));
   if (between("say")) said.push(between("say"));

@@ -90,7 +90,8 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
 
     # The open chat is the other one: nothing says anything there.
     expect(glyph).to_be_hidden()
-    page.locator(f'.bookmark[data-id="{chat}"] > p').click()
+    page.evaluate('() => App.watch.openProject(App.chatProjects.ordered()[0].id)')
+    page.locator('#projectPageLatest .project-entry-open').click()
     expect(glyph).to_be_visible()
     page.wait_for_timeout(500)
     page.screenshot(path=str(SHOTS / 'project-instructions-chat-light.png'))
@@ -112,20 +113,18 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
     assert f'project_{project}' not in j.control('state')['collections']['chat_state']
 
 
-def test_on_a_phone_the_dialog_is_a_sheet_and_the_chats_menu_leads_to_it(journey):
+def test_on_a_phone_the_dialog_is_a_sheet_and_the_projects_menu_leads_to_it(journey):
     j, page = journey, journey.page
     j.open()
     chat = j.run('What does a new clutch cost? ' + j.uid)['bookmark']
     project = make_project(j, 'Car', [chat])
     assert j.request('PUT', f'/projects/{project}/instructions', {'instructions': TEXT}).ok
     page.set_viewport_size({'width': 390, 'height': 844})
-    reload(page)
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function('() => window.__consensioAuthState?.known && App.chatProjects?.ordered().length')
 
-    row = page.locator(f'.bookmark[data-id="{chat}"]')
-    expect(row).to_be_visible()
-    page.wait_for_timeout(400)
-    # A long press opens it there (chat-list.js); the button itself is out of reach of a finger.
-    row.locator('.bookmark-menu-button').dispatch_event('click', {'detail': 1})
+    page.evaluate('() => App.watch.openProject(App.chatProjects.ordered()[0].id)')
+    page.locator('#projectPageMenu').click()
     item = page.locator('.bookmark-menu-item[data-action="instructions"]')
     expect(item).to_be_visible()
     page.wait_for_timeout(500)

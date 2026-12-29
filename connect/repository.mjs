@@ -612,6 +612,36 @@ export class Repository {
     return { left: [...left], branch };
   }
 
+  /**
+   * Which of `names` a copy has committed and pushed, and from which branch:
+   * they reach the folder it was made of through Git, so they must not be
+   * written there as well, where they would stand in the way of a pull.
+   */
+  async pushed(folder, names, original, known) {
+    const gone = new Set();
+    let branch = "";
+    if (!this.program || !known.length) return { names: gone, branch };
+    const inner = known.map((name) => path.dirname(name)).map((name) => (name === "." ? "" : name.split(path.sep).join("/"))).sort((a, b) => b.length - a.length);
+    const left = new Set(names);
+    for (const repository of inner) {
+      const place = path.join(folder, repository), other = gitOf(path.join(original, repository), this.home), git = path.join(place, ".git");
+      const inside = repository ? `${repository}/` : "", mine = [...left].filter((name) => name.startsWith(inside));
+      for (const name of mine) left.delete(name);
+      if (!mine.length || !other || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory() || pending(git)) continue;
+      const before = new Names(other).head.commit;
+      const kept = await this.inside(place, async (ask, { names: refs }) => {
+        const far = [...refs.tips("remotes")], { commit } = refs.head;
+        if (refs.git !== git || !commit || commit === before || !far.length || (await ask("rev-list", "--max-count=1", commit, "--not", ...far.slice(-MOST_TIPS))).trim()) return null;
+        const open = new Set(parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")).map((line) => line.slice(3)));
+        return new Set([...parts(await ask("ls-files", "-z")), ...mine.map((name) => name.slice(inside.length)).filter((name) => !fs.lstatSync(path.join(place, name), { throwIfNoEntry: false }))].filter((name) => !open.has(name)));
+      }).catch(() => null);
+      if (!kept) continue;
+      for (const name of mine) if (kept.has(name.slice(inside.length))) gone.add(name);
+      branch ||= headOf(git);
+    }
+    return { names: gone, branch };
+  }
+
   /** Whether Git would commit the file with exactly this text: on Windows it writes other line ends into the folder than it keeps, and those are no change. */
   async stores(ask, name, text) {
     const sum = (await ask("hash-object", "--", name).catch(() => "")).trim();

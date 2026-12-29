@@ -4673,6 +4673,27 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 /* Beside the name the seconds have their room from the first one on, so that it stands still. */
 .bookmark.is-short[data-task="running"] > .chat-about > .chat-state { box-sizing: border-box; min-width: calc(6.5ch + 8px); text-align: right; }
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
+/* A project among the chats (project-rows.js): one line for all of its chats, with its sign before the name. */
+.project-row {
+  display: flex; align-items: center; box-sizing: border-box; width: 100%; min-height: 36px; margin: 0 0 2px; padding: 0 var(--row-pad);
+  border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--row-quiet); cursor: pointer; font: inherit; font-size: var(--font-size-sm); line-height: var(--row-line); text-align: left;
+}
+.project-row[hidden] { display: none; }
+.project-row:is(.is-around, [data-state="needs"], [data-state="works"], [data-state="done"]) { color: var(--ink); }
+.project-row:is([data-state="needs"], [data-state="done"]) > .project-row-name { font-weight: var(--font-weight-medium); }
+.project-row > .folder-art { flex: none; display: grid; place-items: center; width: 16px; height: 16px; margin-right: 9px; }
+.project-row > .folder-art > .chat-project-glyph { width: 20px; height: 20px; margin: -2px; }
+.project-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-row > .chat-state { color: var(--ink-3); font-size: var(--font-size-xs); }
+.project-row[data-state="needs"] > .chat-state { color: var(--ink); }
+.project-row > .chat-sign { flex: none; }
+.project-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.project-row.is-around { background: var(--sidebar-active, var(--selected)); }
+@media (hover: hover) and (pointer: fine) { .project-row:hover:not(.is-around) { background: var(--hover); color: var(--ink); } }
+@media (max-width: 1099px) { .project-row { border-radius: var(--radius-sm); } .project-row.is-around { background: var(--drawer-tint-strong); } }
+/* A page is open then, and its way in has the mark. */
+body.is-watch-view .project-row.is-around { background: transparent; }
+@media (max-width: 640px) { .project-row { min-height: 46px; font-size: var(--font-size-base); } .project-row > .folder-art { width: 18px; height: 18px; } }
 .sidebar .bookmark.is-folded { display: none; }
 .sidebar .is-ghost { position: absolute !important; min-height: 0 !important; margin: 0 !important; pointer-events: none; }
 /* The words a search found stand in the line's place. */

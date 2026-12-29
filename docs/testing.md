@@ -195,6 +195,8 @@ Läufen lohnt mehr:
 
 **Gemini mit einem echten Konto, von Hand:** `node tests/connect/gemini_trial.mjs` geht nach `agy login` einmal durch alles, was
 bei Gemini zählt ([connect.md](connect.md#gemini-über-googles-agy)). Es verbraucht Kontingent und läuft in keiner Suite.
+Ohne Konto und kostenlos prüft `node tests/connect/gemini_offline.mjs` am Mac das installierte `agy` gegen ein gespieltes Modell,
+am besten nach jeder neuen Fassung von `agy` ([connect.md](connect.md#gemini-über-googles-agy)).
 
 Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 `cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft

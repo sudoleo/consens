@@ -97,7 +97,7 @@ const HANDBOOK_TOOLS = ["read_handbook"];
 /** And for tasks at set times (planned_tool.mjs). */
 const SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
 /** And with the person's other chats (chats_tool.mjs). */
-const CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat", "start_chat"];
+const CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat", "start_chat", "post_update"];
 /** And for asking to work beyond the folder (access_tool.mjs). */
 const ACCESS_TOOLS = ["ask_for_access"];
 /** And for pictures it shows while it works (show_tool.mjs). */

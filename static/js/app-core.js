@@ -612,6 +612,8 @@
   function glideComposer(change) {
     if (nativeField()) return change();
     const body = document.body;
+    // A chat laid behind the page of a project has its field at the foot of that page at once.
+    if (body.matches(".is-project-view:not(.is-project-sending)")) return change();
     const composer = document.querySelector(".input-section");
     const box = composer?.querySelector(".chat-input-container");
     const wasHero = body.classList.contains("is-hero");

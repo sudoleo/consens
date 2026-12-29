@@ -1,12 +1,11 @@
 // =====================================================================
 // chat-projects.js
 // App.chatProjects: the projects, named groups of chats. Two kinds look and
-// behave alike: those the person made (app/services/chat_projects.py) and the
-// folders on the user's computers in which a chat works (connect-folders.js).
-// They are looked at and begun on pages of their own (projects-page.js, all of
-// them; project-page.js, one); the list of chats beside those pages always
-// shows every chat and says on its row which project it stands in
-// (chat-about.js). This module keeps the projects and does what is done with
+// behave alike: those the person made (app/services/chat_projects.py) and
+// those that a project chat makes of a folder on the user's computers
+// (connect-folders.js). They are looked at and begun on pages of their own
+// (projects-page.js, all of them; project-page.js, one). In the list of chats
+// a project is one row (project-rows.js) in place of its chats. This module keeps the projects and does what is done with
 // them: begin a chat or a whole project, rename, delete with Undo, move a chat
 // in or out. A folder is the computer's: it can only be hidden, and it is
 // never filled from here, for a chat that has begun keeps the folder it works
@@ -44,7 +43,6 @@
 //   all()                both kinds, {id, name, hint, folder}
 //   stateOf(id)          "needs" the person, "works", "done" and not seen yet, or ""
 //   standing(id)         how one chat stands itself, without what it gave to others
-//   isNews(id)           the end of this task is not said by the chat that gave it
 //   halted(id)           this project chat has said nothing since one of its tasks was stopped
 //   known(id), nameOf(id), heard()   heard: consens has named the projects
 //   bring(id), hasChats(id), onPage(id)   all chats of the project whose page is open, whether they are here, and
@@ -65,12 +63,13 @@
 //   startsIn(), toDraft(id)   the project of whose new chat the field is, "" for one that begins, else null; and
 //                        the way to the words that wait there
 //   fixes()              the next new chat works where its project does
-//   startNew(), begin(words)     a new chat that begins a project, and the project its first message begins: the
-//                        folder chosen for it, or one of its own; returns its id
+//   startNew(), begin(words)     a new chat that begins a project, and the project its first message begins;
+//                        returns its id
 //   sketch(id), awaited(list)    what a waiting first message keeps of the project it begins, null for one that
 //                        stands; and all that such messages begin now (connect-outbox.js)
 //   unsaved(id), made(id)     it is nowhere but here yet; it stands at consens now: resolves with its id, or null
 //                        where it cannot or is gone
+//   homeOf(chat)         the project to which Back leads from this chat, or ""
 //   about(id), chatsOf(id)       one of either kind {id, name, hint, folder}, and its chats, the last used first
 //   leadOf(id), canLead(id)      its project chat, the one that hands out tasks (docs/connect.md "Koordinierender
 //                        Chat"), or null; the computer on which one could begin, or null
@@ -215,13 +214,13 @@
   }
 
   // The title its first chat gets names a project that began with a message. A computer's chat is called by its first
-  // words until then, and its list does not say which of the two it is.
+  // words until then, and its list does not say which of the two it is. A task is no first chat, however early it ended.
   const naming = new Set();
   const plain = words => String(words || "").replace(/\s+/g, " ").replace(/…$/, "").trim().toLowerCase();
   function nameByTitle() {
     for (const project of projects) {
       if (!project.auto || unsaved.has(project.id) || naming.has(project.id)) continue;
-      const first = chatsOf(project.id).at(-1), title = String(first?.title || "").replace(/\s+/g, " ").trim();
+      const first = chatsOf(project.id).filter(chat => !chat.task?.by).at(-1), title = String(first?.title || "").replace(/\s+/g, " ").trim();
       if (!title || !(bare(first.id) ? !plain(title).startsWith(plain(project.name)) : first.title_source === "generated")) continue;
       naming.add(project.id);
       call("PATCH", `/projects/${encodeURIComponent(project.id)}`, { name: title.slice(0, NAME_CHARS), auto: true }).then(data => {
@@ -249,6 +248,12 @@
     const metas = new Map((window.bookmarksData || []).map(item => [item?.id, item]));
     return (members.get(id) || []).map(row => metas.get(row.dataset.id)).filter(Boolean)
       .sort((one, other) => String(other.timestamp || "").localeCompare(String(one.timestamp || "")));
+  }
+
+  // The project whose row stands for this chat in the list, or "". Back leads there from the chat.
+  function homeOf(chat) {
+    for (const [id, rows] of members) if (rows.some(row => row.dataset.id === chat)) return metaOf(chat)?.pinned ? "" : id;
+    return "";
   }
 
   const rowOf = id => document.querySelector(`#bookmarksContainer > .bookmark[data-id="${cssValue(id)}"]`);
@@ -572,21 +577,18 @@
     if (App.temporaryChat?.armed?.()) App.temporaryChat.arm?.(false);
     takeField("");
   }
-  // The first message goes out now. A folder chosen for it is the project; its chat becomes the project chat where the
-  // folder has none.
+  // The first message goes out now. Where a folder was chosen for it, its chat becomes the project chat and works there:
+  // the folder is the place, not the project, and can have several of them.
   function begin(words) {
     const next = App.connectAccess?.next?.();
     document.body.classList.add("project-armed");
-    if (next?.id && next.access !== "own") {
-      armedLead = `${next.device}/${next.id}`;
-      return armedLead;
-    }
     const project = { id: freshId(), name: firstWords(words), created_at: new Date().toISOString(), instructions: false, auto: true };
     projects.push(project);
     // It holds only what begins in it here: nothing to fetch.
     loaded.add(project.id);
     unsaved.set(project.id, null);
     armedId = project.id;
+    if (next?.id && next.access !== "own") armedLead = project.id;
     syncHero();
     sync();
     return project.id;
@@ -983,7 +985,9 @@
   window.addEventListener("consensio:run-registry-change", event => {
     if (["visible", "saved-view"].includes(event.detail?.type)) disarm();
     // Its answers show the tasks (order-tasks.js), which must not push them down later.
-    if (event.detail?.type === "opening" && metaOf(App.runRegistry.opening())?.coordinates) App.later?.load("tasks", { quiet: true });
+    const opens = event.detail?.type === "opening" && App.runRegistry.opening();
+    // And the finger leads back from it to the page of its project (projects-page.js).
+    if (opens && (metaOf(opens)?.coordinates || homeOf(opens))) App.later?.load("tasks", { quiet: true });
   });
   window.addEventListener("consensio:temporary-chat", event => {
     if (event.detail?.armed) disarm();
@@ -1016,8 +1020,8 @@
   }
 
   App.chatProjects = Object.freeze({
-    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, halted, isNews: id => Boolean(rowOf(id)) && newsOf(rowOf(id)) !== "", bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
-    handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
+    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
     choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.

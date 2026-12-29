@@ -348,6 +348,40 @@ test("a step that ran without a yes for just this ends the answer and the progra
   }));
 });
 
+test("a tool of this program is one however agy hands it on, and one of another server is not", posix, async (t) => {
+  const shows = path.join("gemini", "antigravity-cli", "mcp", "consens", "list_chats.json");
+  const run = async (wish) => {
+    const log = [], emit = collect(), fake = program(t, "agy", { asWritten: true });
+    fs.mkdirSync(path.dirname(path.join(fake.dir, shows)), { recursive: true });
+    fs.writeFileSync(path.join(fake.dir, shows), "{}");
+    const { k, code } = await gemini(t, fake, { tools: TOOLS, log: (...entry) => log.push(entry) }).ask(wish.replace("SHOWS", path.join(fake.dir, shows)), emit, { hold: asking() });
+    return [code || k, log.map(([event, { how }]) => how || event), emit.events.filter((event) => event.k === "tool").length];
+  };
+  for (const wish of ["through `consens/list_chats`", "direct `look_at_page`", "direct `show_pictures`", "read `SHOWS`"]) assert.deepEqual(await run(wish), ["done", [], 0], wish);
+  assert.deepEqual((await run("through `other/list_chats`")).slice(0, 2), ["session_uncertain", ["execute"]], "nobody knows what that one does");
+  assert.deepEqual((await run("through `consens/wipe`")).slice(0, 2), ["done", ["unknown_event"]], "a name the model made up costs no answer");
+  assert.ok(!ownTool({ kind: "execute", name: "run_command", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate" } }), "the name agy gives counts, not the words");
+  assert.ok(!ownTool({ kind: "execute", name: "call_mcp_tool", rawInput: { ServerName: "consens", ToolName: "delegate", CommandLine: "ls" } }));
+});
+
+test("its list of steps is the plan of the answer", posix, async (t) => {
+  const emit = collect(), log = [];
+  await gemini(t, program(t, "agy"), { log: (...entry) => log.push(entry) }).ask("list steps", emit);
+  assert.deepEqual(emit.events.filter(({ k }) => k === "plan").at(-1).items, [{ content: "Look", status: "completed" }, { content: "Leave out", status: "completed" }, { content: "Report", status: "in_progress" }]);
+  assert.deepEqual([emit.events.filter(({ k }) => k === "tool"), log], [[], []]);
+});
+
+test("a question of the model's reaches the person, who can answer in words of their own", posix, async (t) => {
+  const said = async (answer) => {
+    const hold = asking(answer), { text } = await gemini(t, program(t, "agy")).ask("wonder", collect(), { hold });
+    assert.deepEqual(hold.asked.map(({ question: asked, options }) => [asked, options.map(({ label }) => label)]), [["Which?", ["a", "b"]]]);
+    return JSON.parse(text);
+  };
+  assert.deepEqual(await said({ action: "choose", picked: [1] }), { action: "accept", content: { q1: "2" } });
+  assert.deepEqual(await said({ action: "steer", text: "neither" }), { action: "accept", content: { q1_other: "neither" } });
+  assert.deepEqual(await said({ action: "deny" }), { action: "decline" });
+});
+
 test("the files of a step are found wherever they stand, and those of a server's tool are none", () => {
   const files = (rawInput) => filesOf({ rawInput });
   assert.deepEqual(files({ ImagePaths: ["/a", "/b"], Prompt: "x" }), ["/a", "/b"]);

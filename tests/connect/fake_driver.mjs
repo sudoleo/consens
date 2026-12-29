@@ -96,7 +96,7 @@ export async function callTool({ url, token }, method, params, { id = (calls += 
 
 /** The fake's commands and the storm's count of them belong to this question alone. */
 export function currentQuestion(text) {
-  const part = text.replace(/\[Message from another chat, [^]*?` writes back\.\]\n\n/g, "")
+  const part = text.replace(/\[(?:Message from another chat|Task for this chat), [^]*?(?:` writes back|once your answer is over)\.\]\n\n/g, "")
     .replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "")
     .split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1);
   // followUp can start with the live review receipt, even without a verdict.

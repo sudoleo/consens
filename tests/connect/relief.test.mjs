@@ -95,7 +95,7 @@ test("one waits for room and says so, whoever is alone never does, and the perso
   app.runs.stop(first, one.client_request_id);
 });
 
-test("a computer that stands at its warning and holds takes one more after the other", async (t) => {
+test("a computer that stands at its warning takes one question somebody waits for, and while it holds one more after the other", async (t) => {
   const { app, server, look } = await struggling(t);
   await look(TIGHT);
   let now = Date.now();
@@ -110,10 +110,17 @@ test("a computer that stands at its warning and holds takes one more after the o
   const working = () => chats.filter((chat) => app.runs.running.get(chat) && !app.runs.running.get(chat).queued).length;
   const again = async () => { await app.runs.slots.look(); app.runs.next(); return working(); };
   app.strain.calm = false;
-  now += 60_000;
-  assert.equal(await again(), 1, "it still gets worse");
+  assert.equal(await again(), 2, "it still gets worse, but the person sits in front of it");
+  const [ahead, waits] = [app.runs.running.get(chats[1]), app.runs.running.get(chats[2])];
+  assert.deepEqual([ahead.ahead, waits.short], [true, "memory"], "one at a time");
+  ahead.ahead = false;
+  assert.equal(app.runs.attended({}), true);
+  for (const nobody of [{ unprompted: true }, { parent: {} }, { several: {} }]) assert.equal(app.runs.attended(nobody), false, "nobody waits for that one");
+  app.runs.slots.easy = true;
+  assert.equal(app.runs.attended({}), false, "the person wants it spared");
+  app.runs.slots.easy = false;
+  ahead.ahead = true;
   app.strain.calm = true;
-  assert.equal(await again(), 2);
   assert.equal(await again(), 2, "what the second one takes is not known yet");
   now += 21_000;
   assert.equal(await again(), 3);

@@ -502,7 +502,11 @@ export class Runs {
       if (run.side) {
         if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.most) continue;
       } else if (!this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length)) continue;
-      if (!run.side && !this.asked(run) && !this.slots.left(busy.length, active.length - busy.length)) continue;
+      const full = !run.side && !this.slots.left(busy.length, active.length - busy.length);
+      run.ahead = full && !this.asked(run) && this.attended(run);
+      if (full && !this.asked(run) && !run.ahead) continue;
+      // What is kept ready for later in other chats makes room for it.
+      if (run.ahead) for (const chat of [...this.ready.keys()]) if (chat !== run.chat) this.closeReady(chat);
       // The line can be long; what was true when the question came may not be any more.
       const refusal = this.refused(run.provider, run.turn.agent_settings.model);
       if (refusal) this.end(run, { k: "failed", code: refusal });
@@ -543,6 +547,18 @@ export class Runs {
 
   /** The person let it, or the answer it helps, begin although it would wait. */
   asked(run) { return Boolean(run.anyway || run.parent?.run.anyway); }
+
+  /**
+   * Whether somebody sits in front of it while only memory is short. One such
+   * question at a time begins all the same: one program more weighs less than a
+   * silent minute after a short question. Not once the computer is about to
+   * stand still, nor where the person wants it spared.
+   */
+  attended(run) {
+    const { active, busy, slots } = this;
+    if (run.parent || run.unprompted || run.several || slots.easy || slots.strain.level > 1 || busy.some((one) => one.ahead)) return false;
+    return slots.reason(busy.length, active.length - busy.length) === "memory";
+  }
 
   /** The person does not want to wait for memory, or not this once to spare the computer. Returns whether there is such a question; one that has begun meanwhile is none to complain about. */
   beginAnyway(chatId, request) {
@@ -1296,7 +1312,7 @@ export class Runs {
         chat: chatId, workspace: folder, reads, pictures: entry.pictures, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(desk || folder) : [], coordinates: desk,
-          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
+          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : chat.started_by && !chat.by_hand ? "task" : "chat",
           reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), shows: Boolean(door && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
         }),
       };

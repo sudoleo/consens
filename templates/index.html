@@ -1154,11 +1154,14 @@
           <h1 id="projectPageTitle" tabindex="-1" translate="no" data-i18n-skip></h1>
         </header>
         <div id="projectPageAsks" class="project-asks"></div>
-        <div id="projectPageNews" class="project-newses"></div>
-        <div id="projectPageWork" class="project-work" data-flow="work" hidden>
-          <div id="projectPageTasks" hidden></div>
-        </div>
-        <ul id="projectPageEarlier" class="project-chats" data-flow="earlier" aria-label="Chats" hidden></ul>
+        <section id="projectPageWork" class="project-group" data-flow="work" aria-labelledby="projectPageWorkTitle" hidden>
+          <h2 id="projectPageWorkTitle">Working</h2>
+          <ul id="projectPageWorking" class="project-entries"></ul>
+        </section>
+        <section id="projectPageRest" class="project-group" data-flow="rest" aria-labelledby="projectPageRestTitle" hidden>
+          <h2 id="projectPageRestTitle">Updates</h2>
+          <ul id="projectPageLatest" class="project-entries"></ul>
+        </section>
         <button type="button" id="projectPageMore" class="project-more" hidden>Show more</button>
       </div>
     </div>

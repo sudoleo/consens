@@ -199,7 +199,7 @@ describe("focus ring and press (E4, E11)", () => {
   it("hides the ring behind no hover tint", () => {
     const offenders = [];
     // The account name draws its ring on its ::before, which spans the row;
-    // what waits or is done in a project on its ::after, which spans the block; the
+    // what is said on the page of a project on its ::after, which spans the block; the
     // rename field shows its underline, and a
     // field of a tool server's form that of its whole row (agent-mcp.css); a
     // memory's text draws its ring on its ::after, which spans the row, a
@@ -209,7 +209,7 @@ describe("focus ring and press (E4, E11)", () => {
     // and so does a helper's text that the page itself gave the keys to. A
     // passage's comment field is there only while it has the keys. The picture
     // viewer's dialog is the whole window and nothing one operates.
-    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|project-ask-plain:focus-visible$|project-news-open:focus-visible$|project-page :is\(h1, \.project-start\):focus$|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|start-plans-connect\.connect-btn\.is-small:focus-visible$|html\[data-by-pointer\] :focus-visible:not\(:where\(input, textarea, select, \[contenteditable\]\)\)$|helper-body\[data-handed\]:focus-visible$|textarea\.passage-field:focus$|attachment-viewer-dialog:focus-visible$/;
+    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|project-ask-plain:focus-visible$|project-entry-open:focus-visible$|project-page :is\(h1, \.project-start\):focus$|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|start-plans-connect\.connect-btn\.is-small:focus-visible$|html\[data-by-pointer\] :focus-visible:not\(:where\(input, textarea, select, \[contenteditable\]\)\)$|helper-body\[data-handed\]:focus-visible$|textarea\.passage-field:focus$|attachment-viewer-dialog:focus-visible$/;
     for (const file of APP_CSS.filter(file => !file.endsWith("variables.css"))) {
       const css = read(file);
       for (const match of css.matchAll(/([^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)) {

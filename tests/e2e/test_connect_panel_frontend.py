@@ -430,19 +430,9 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         expect(page.locator(".sidebar .bookmark:visible")).to_have_count(9)
         page.evaluate("() => { document.getElementById('chatSearch').value = ''; filterBookmarks(''); }")
 
-        # A folder is a project, with its chats on its page.
-        chats = page.locator("#projectPageEarlier .project-chat")
-        page.locator("#sidebarProjects").click()
-        for name, count in (("website", 9), ("notizen", 1)):
-            page.locator("#projectsPage .project-tile", has_text=name).click()
-            expect(page.locator("#projectPageTitle")).to_have_text(name)
-            expect(chats).to_have_count(count)
-            if name == "website":
-                page.locator("#projectPageBack").click()
-                page.wait_for_function("() => !document.body.classList.contains('is-paging')")
-        if phone:
-            assert_tappable(page, "#projectPageBack, #projectPageMenu")
-        begin_in = lambda name: page.evaluate("""name => { const folder = App.chatProjects.all().find(one => one.name === name).folder;
+        # A folder is only the place: none of these began a project in it.
+        assert page.evaluate("() => App.chatProjects.all().length") == 0
+        begin_in = lambda name: page.evaluate("""name => { const folder = [...document.querySelectorAll('.bookmark')].map(App.connectFolders.ofRow).find(one => one?.name === name);
           document.getElementById('newRunButton').click(); App.connectFolders.start(folder); }""", name)
         begin_in("notizen")
         expect(page.locator("#composerAccess")).to_contain_text("notizen")
