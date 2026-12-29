@@ -1,6 +1,9 @@
 """The daily chat review's digest (scripts/daily_chat_review.py): what it
 reads from a turn's work log and Watch fields, content-free."""
 import json
+import re
+
+import pytest
 
 from scripts.daily_chat_review import turn_tools, watch_summary
 
@@ -250,3 +253,105 @@ def test_two_photos_sent_without_words_are_no_repeated_question():
     # The same photo sent again is the same message, as are the same words.
     assert same_message(first, {**first, "attachments": [dict(first["attachments"][0], id="f_new")]})
     assert same_message({"question": "Best to bet"}, {"question": "Best to bet", "attachments": []})
+
+
+@pytest.fixture
+def report(tmp_path, monkeypatch):
+    """The script with its state in a folder of the test's own; ``begin(text)``
+    prints the first part of a report as a fresh collect does."""
+    from datetime import datetime, timezone
+    from scripts import daily_chat_review as review
+    monkeypatch.setattr(review, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(review, "PENDING_FILE", tmp_path / "pending.json")
+    monkeypatch.setattr(review.task_state.Path, "home", lambda: tmp_path / "home")
+    # A collect that does not go on with the begun report would read production.
+    monkeypatch.setattr(review, "_env", lambda: pytest.fail("collected anew"))
+
+    def begin(text, collected_at=None):
+        review.print_part({"last_seen": "2026-12-29T04:52:51+00:00", "hours": 0, "report": "ab12",
+                           "collected_at": (collected_at or datetime.now(timezone.utc)).isoformat(),
+                           "parts": review.split_parts(text), "printed": 0, "next": 0})
+
+    review.begin = begin
+    yield review
+    del review.begin
+
+
+def digest_text(turns, question="Wie spät ist es in Zürich? 🕰️ "):
+    return json.dumps({"turns": turns, "allowance_by_user": {"U1": [{"day": "2026-12-28"}]}, "turn_list": [
+        {"user": f"U{n}", "question": question * 20, "flow": {"tools": {"web_search": n}}} for n in range(turns)]},
+        ensure_ascii=False, indent=1)
+
+
+def body(output):
+    return re.fullmatch(r"=== [^\n]* ===\n(.*)\n=== [^\n]* ===\n", output, re.DOTALL).group(1)
+
+
+def test_a_long_report_comes_whole_in_parts_and_only_then_can_be_saved(report, capsys):
+    text = digest_text(120)
+    assert len(text.encode()) > 80_000
+    report.begin(text)
+    outputs = [capsys.readouterr().out]
+    while "NOT complete" in outputs[-1]:
+        assert report.main(["save"]) == 1
+        assert "Not saved" in capsys.readouterr().out
+        assert not report.STATE_FILE.exists()
+        assert report.main(["collect"]) == 0
+        outputs.append(capsys.readouterr().out)
+    assert len(outputs) > 5
+    # Under the limit with room for the libraries' warnings, whichever way it is counted.
+    assert max(len(output.encode()) for output in outputs) < 17_000
+    assert "".join(body(output) for output in outputs) == text
+    assert all(body(output).startswith("  {\n") for output in outputs[1:])
+    assert report.main(["save"]) == 0
+    assert json.loads(report.STATE_FILE.read_text())["last_seen"] == "2026-12-29T04:52:51+00:00"
+    # The excerpts are gone with it, and a second run has nothing left to save.
+    assert not report.PENDING_FILE.exists()
+    assert report.main(["save"]) == 1
+
+
+@pytest.mark.parametrize("question", ["ä🕰️" * 1000, "x" * 2500, "zeile\n" * 700])
+def test_a_single_message_beyond_the_limit_is_split_without_loss(report, question):
+    text = digest_text(2, question)
+    parts = report.split_parts(text)
+    assert len(parts) > 2
+    assert max(len(part.encode()) for part in parts) <= report.PART_BYTES
+    assert "".join(parts) == text
+
+
+def test_a_short_report_is_complete_at_once(report, capsys):
+    report.begin(digest_text(1))
+    assert "is complete" in capsys.readouterr().out
+    assert report.main(["save"]) == 0
+
+
+def test_a_run_that_joins_a_begun_report_gets_the_first_part_after_the_last(report, capsys):
+    report.begin(digest_text(50))
+    total = int(re.search(r"part 1 of (\d+)", capsys.readouterr().out).group(1))
+    seen = []
+    for _ in range(total):
+        report.main(["collect"])
+        seen.append(int(re.search(r"part (\d+) of", capsys.readouterr().out).group(1)))
+    assert seen == [*range(2, total + 1), 1]
+
+
+def test_an_old_report_or_one_of_another_window_is_not_continued(report):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    report.begin(digest_text(50), now - timedelta(hours=2))
+    assert report.begun_report(0, now) is None
+    report.begin(digest_text(50), now)
+    assert report.begun_report(48, now) is None
+    assert report.begun_report(0, now)
+    # What a collect without parts left behind says nothing about what was printed.
+    report.task_state.save(report.PENDING_FILE, {"last_seen": now.isoformat(), "collected_at": now.isoformat()})
+    assert report.begun_report(0, now) is None
+    assert report.main(["save"]) == 1
+
+
+def test_turns_beyond_the_limit_wait_for_the_next_run(report):
+    turns = [(n, {"n": n}) for n in range(report.MAX_TURNS + 5)]
+    shown, reached = report.oldest_first(turns, turns[-1][0])
+    assert [entry["n"] for entry in shown] == list(range(report.MAX_TURNS))
+    assert reached == report.MAX_TURNS - 1
+    assert report.oldest_first(turns[:3], 99) == ([{"n": 0}, {"n": 1}, {"n": 2}], 99)

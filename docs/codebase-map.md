@@ -19050,9 +19050,18 @@ gestellte Rückfrage nicht als verspätet gilt; dessen gleiche Frage zählt nich
 `next_message` `same`/`edited`/`new` für die nächste Nachricht im Chat, denn
 der Stop legt die Worte zurück ins Feld, und `next_after_seconds`) und Prüfstatus, dazu
 gezählte Warnungen aus dem Render-Log (alle Konten, auch eigene; das Log kennt
-kein Konto, `server_warnings_scope` sagt das im JSON). `collect` gibt JSON aus und merkt sich
-den Stand in `pending.json`, `save` übernimmt ihn nach `state.json` (beides
-unter `.tasks/consens-chat-review/`, `scripts/task_state.py`). Der Task schreibt
+kein Konto, `server_warnings_scope` sagt das im JSON). `collect` gibt JSON in
+Teilen von höchstens 16.000 Bytes aus (`PART_BYTES`; Claude Code kürzt Ausgaben
+über 30.000 Zeichen), getrennt zwischen zwei Turns, nur ein übergroßer Turn an
+Zeilen oder mitten darin. Derselbe Befehl gibt den nächsten Teil aus, nach dem
+letzten wieder den ersten, und jede Ausgabe sagt, ob noch einer fehlt: So
+genügen die freigegebenen Befehle. Teile und Stand liegen in `pending.json`
+(nur für den Besitzer lesbar, enthält Gesprächsauszüge; ein über eine Stunde
+alter Bericht wird nicht fortgesetzt, sondern neu erhoben). `save` verweigert,
+bis jeder Teil ausgegeben ist, übernimmt den Stand dann nach `state.json` und
+löscht `pending.json` (beides unter `.tasks/consens-chat-review/`,
+`scripts/task_state.py`). Über 40 Turns (`MAX_TURNS`) zeigt ein Bericht die
+ältesten, der Rest bleibt für den nächsten Lauf (`turns_left_for_next_run`). Der Task schreibt
 daraus einen kurzen Bericht mit Vorschlägen, die Max bestätigen muss; beide
 Befehle sind in `.claude/settings.local.json` freigegeben. Weil Läufe
 geplanter Tasks in der Desktop-App still enden, pingt ein Task, der Max
