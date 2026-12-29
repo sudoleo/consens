@@ -23,6 +23,17 @@ describe("leaving the start screen", () => {
     expect(box.getBoundingClientRect).toHaveBeenCalled();
   });
 
+  it("hands the project field to UIKit without measuring the start screen in between", () => {
+    const { window, box, body } = shell("is-hero is-project-field");
+    window.document.documentElement.classList.add("native-tabs-ready");
+    window.App.nativeChat = { available: () => true };
+    window.App.anchorGlide();
+    body.classList.replace("is-project-field", "is-project-sending");
+    window.exitHeroMode();
+    expect(body.classList.contains("is-hero")).toBe(false);
+    expect(box.getBoundingClientRect).not.toHaveBeenCalled();
+  });
+
   it("uses only the last destination when two crossings precede the next paint", () => {
     const { window, box, body } = shell("is-hero");
     const pending = new Set();

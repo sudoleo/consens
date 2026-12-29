@@ -443,6 +443,8 @@ def test_a_project_in_the_app_keeps_the_bar_and_has_its_field_above_it(browser, 
         snap(page, "app-projekte")
         page.evaluate("""() => {
             window.fieldFades = 0;
+            window.fieldFocus = 0;
+            document.getElementById('questionInput').addEventListener('focus', () => window.fieldFocus++);
             document.addEventListener('animationstart', e => {
                 if (e.animationName === 'project-field') window.fieldFades++;
             });
@@ -452,7 +454,7 @@ def test_a_project_in_the_app_keeps_the_bar_and_has_its_field_above_it(browser, 
         expect(field).to_be_visible()
         state(page, "history")
         page.wait_for_timeout(500)
-        assert page.evaluate("window.fieldFades") == 0
+        assert page.evaluate("[window.fieldFades, window.fieldFocus]") == [0, 0]
         snap(page, "app-projektseite")
         box = field.bounding_box()
         # The bar is 83 px high, with the strip for the home indicator.
