@@ -1,7 +1,16 @@
 # Eigene Abos in consens (`connect`)
 
-Wer Claude oder ChatGPT schon bezahlt, schreibt in consens mit diesen Modellen
-über das eigene Abo. [Gemini](#gemini) ist der dritte Anbieter und noch nicht für andere offen. Diese Chats leben auf dem Computer des Nutzers; consens.io
+Auf dem eigenen Computer gelten die Kontingente des verbundenen Kontos.
+[OpenAI](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
+öffnet unterstützte Open-Source-Werkzeuge auch für ChatGPT Free. Entscheidend für
+consens ist die Freigabe zur Nutzung des Kontingents bei „Continue with ChatGPT“.
+Ein Login bei Codex allein sagt darüber nichts aus. [Claude Code](https://code.claude.com/docs/en/setup)
+braucht einen bezahlten Tarif mit diesem Zugang, etwa Pro.
+[Gemini](#gemini) kann über ein privates Google-Konto kostenlos bis zum
+[Wochenlimit](https://antigravity.google/docs/plans) genutzt werden, sobald es für
+das betreffende consens-Konto freigeschaltet ist.
+
+Diese Chats leben auf dem Computer des Nutzers; consens.io
 ist Oberfläche und Leitung. Diese Datei ist der Vertrag zwischen den drei Teilen.
 Weicht der Code ab, gilt der Code, und diese Datei wird im selben Commit
 korrigiert.
@@ -5515,7 +5524,7 @@ Windows und Linux. Kein Test holt etwas von Google: `tests/connect/vendor_gemini
 | Helfer, Wecker und Workflows von `agy` selbst abschalten oder anzeigen | Dafür gibt es keine Regel. Was sie an Befehlen und Dateien wollen, fragt nach Googles Doku wie alles andere |
 | Eingaben in einen Befehl, der schon läuft (`manage_task`), einzeln erlauben | Erlaubt ist der Befehl. Ob `agy` für eine Eingabe noch einmal fragt, steht nirgends |
 | Bilder von `agy` selbst (`generate_image`) einzeln erlauben | Ob es davor fragt, steht nirgends. Nimmt es ein Bild von außerhalb des Ordners, endet die Antwort; sonst steht der Schritt als `unknown_event` im Protokoll |
-| Verbrauch in Tokens unter „Usage“ | Die Zahlen je Antwort (`turnUsage`, `usage` am Ende einer Frage) sind nicht beschrieben, und eigene Aufzeichnungen wie bei Claude Code und Codex nennt Google keine. Gemini kommt dort nicht vor, sein Limit steht im selben Fenster wie die anderen |
+| Verbrauch in Tokens unter „Usage“ | Die Zahlen je Antwort (`turnUsage`, `usage` am Ende einer Frage) sind nicht beschrieben, und eigene Aufzeichnungen wie bei Claude Code und Codex nennt Google keine. Die Seite zeigt den Verbrauch der aktuellen Google-Limits je Konto separat. Sie rechnet ihn nicht in Tokens oder Geld um |
 | Antworten nach einer Prüfung verfeinern (auch keine Anmerkungen des Prüfers während der Arbeit, sie stehen an der Antwort und gehen mit der nächsten Nachricht mit), einen Chat nachträglich benennen | Beides braucht eine Sitzung ganz ohne Werkzeuge (`bare`), und die Websuche lässt sich nicht abschalten. Nennt `agy` keinen Namen, behält der Chat seine Frage |
 | Lange Chats auf Knopfdruck zusammenfassen | kein beschriebener Befehl |
 | Eigene Skills und Werkzeuge | nur für Claude Code und Codex |
@@ -6414,8 +6423,8 @@ Anbieter öffnet. Ungefragt steht davon genau ein Hinweis da, auf dem leeren Sta
 öffnet oder löst der Nutzer selbst aus. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsch vom
 Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js` (`App.planHint`), die Fenster in `connect-setup.js`.
 
-- **Startbildschirm.** Unter den Beispielfragen (am Handy darüber, als eine Zeile): „Nutze dein Claude- und
-  ChatGPT-Abo in consens“, ein Satz zum Nutzen, „Verbinden“ und ×. Er steht nur da, wenn feststeht, dass kein
+- **Startbildschirm.** Unter den Beispielfragen (am Handy darüber, als eine Zeile): die Einladung zum Verbinden,
+  die Kontovoraussetzungen der freigeschalteten Anbieter, „Verbinden“ und ×. Er steht nur da, wenn feststeht, dass kein
   Rechner bekannt ist und das Konto ihn nicht weggeklickt hat; ein Rechner, der nur aus ist, zählt als bekannt.
   Nicht für Gäste, im temporären Chat, in Projekten, bei unbestätigter Adresse. Mit Text im Feld geht er wie die
   Beispielfragen. Er verschiebt nichts, was schon da steht, und fehlt in Fenstern, in die er nicht passt (unter 660 px
@@ -6431,8 +6440,7 @@ Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js
   - bereit: „Mit ChatGPT-Abo fragen“ (oder Claude) öffnet einen neuen Chat mit der Nachricht im
     Feld, gesendet wird nichts von selbst;
   - verbunden, Computer aus: wann es wieder geht, ohne Knopf;
-  - nicht verbunden: „Du bezahlst schon Claude oder ChatGPT?“ mit „Claude oder ChatGPT
-    verbinden“, bei nur einem offenen Anbieter mit dessen Namen allein. Diese Fassung steht an höchstens drei Kalendertagen (`plan_offer`). Wer den Knopf
+  - nicht verbunden: die Kontovoraussetzungen der offenen Anbieter mit dem Knopf zum Verbinden. Diese Fassung steht an höchstens drei Kalendertagen (`plan_offer`). Wer den Knopf
     drückt, beginnt neu zu zählen.
   Im Verlauf bleibt nur „Das Tageskontingent war aufgebraucht.“
   Vor dem Senden steht dasselbe schon unter dem Feld, mit „Mit Claude fragen“ oder „Mit ChatGPT fragen“,

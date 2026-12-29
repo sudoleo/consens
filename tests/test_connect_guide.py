@@ -191,6 +191,16 @@ def test_whoever_has_it_first_reads_about_the_own_plans(client, switches, monkey
         assert named(between(seen.text, '<main id="main"', "</main>")) == plans
 
 
+@pytest.mark.parametrize("chatgpt, claude, plans", OPEN)
+def test_account_requirements_are_visible_before_download(client, switches, chatgpt, claude, plans):
+    switches("all", chatgpt, claude)
+    for path, block in (("/de/help/connect", '<p class="lead">'), ("/de", 'id="own-plan-title"')):
+        page = client.get(path).text
+        lead = between(page, block, "</p>")
+        assert ("ChatGPT Free geht ohne Abo" in lead) is ("ChatGPT" in plans)
+        assert ("Abo mit Claude Code" in lead) is ("Claude" in plans)
+
+
 def test_both_languages(client, switches):
     switches("all", "all", claude="all")
     english, german = client.get("/help/connect").text, client.get("/de/help/connect").text

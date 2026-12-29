@@ -511,8 +511,9 @@ def test_benchmark_values_are_immediate_without_motion_or_scripts(browser, phase
     context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
     page = context.new_page()
     try:
-        page.goto(phase4_server + path, wait_until="domcontentloaded")
-        # A screenshot after the first second misses the staggered reveal.
+        # Without scripts DOMContentLoaded can precede the stylesheets. With
+        # scripts the first frame matters, before any staggered reveal.
+        page.goto(phase4_server + path, wait_until="domcontentloaded" if scripts else "load")
         for selector in (".bench-mini-bar", ".bench-mini-val", ".bench-bar", ".bench-val", ".bench-ci"):
             assert page.locator(selector).evaluate_all("""items => items.length > 0 && items.every(el => {
                 const css = getComputedStyle(el);
