@@ -19,7 +19,7 @@ let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
 // `remove`: what the DELETE is answered with. `knows`: the program on the computer has the way.
-async function boot({ own = false, knows = 1, remove = async () => json(200, { status: "withdrawn" }), post = async () => json(200, { status: "added" }) } = {}) {
+async function boot({ own = false, knows = 1, pictures = false, remove = async () => json(200, { status: "withdrawn" }), post = async () => json(200, { status: "added" }) } = {}) {
   const calls = [];
   const run = {};
   ctx = loadScripts(["user-settings", "run-mode", "run-registry", "dictated-text", "composer-drafts", "token-budget", "model-picker", "request-deadline", "connect",
@@ -39,7 +39,7 @@ async function boot({ own = false, knows = 1, remove = async () => json(200, { s
           calls.push([method, path, options.body ? JSON.parse(options.body) : null]);
           return method === "DELETE" ? remove(path) : post(path);
         }
-        const data = path === "/agent/connect" ? { enabled: true, devices: [{ id: DEVICE, name: "Mac", platform: "macos", online: true, chats: knows,
+        const data = path === "/agent/connect" ? { enabled: true, devices: [{ id: DEVICE, name: "Mac", platform: "macos", online: true, chats: knows, note_images: pictures,
           providers: { claude: { state: "ready", models: [{ id: "m1", label: "M1", efforts: [], default: true }], usage: [] } } }] }
           : path.endsWith("/chats") ? { chat: { id: CHAT } }
             : path === "/agent/models" ? { default_model_id: "x", models: [{ id: "x", label: "X", provider: "gemini", reasoning_efforts: ["default"] }] } : {};
@@ -412,7 +412,119 @@ describe.each([["at consens", false, CHAT], ["on the user's computer", true, CHA
   });
 });
 
+describe("a picture in a running chat", () => {
+  async function setup(options = {}) {
+    const here = await boot({ own: true, pictures: true, ...options });
+    const { w } = here;
+    const file = { name: "Screen.png", data: "QUJD", mime: "image/png" };
+    const uploads = [];
+    w.pendingAttachments = [file];
+    w.getAttachmentsPayload = () => w.pendingAttachments.map(item => ({ ...item }));
+    w.App.draftFiles = { save: vi.fn(), keepable: () => true, identity: item => item === file ? "original" : "another" };
+    w.App.readJson = response => response.json();
+    Object.defineProperty(w.crypto, "subtle", { value: {} });
+    w.App.connectKey = { sum: async () => "sum", sent: async ({ body }, go) => go(JSON.stringify(body)) };
+    const fetch = w.fetch;
+    w.fetch = async (url, opts) => {
+      if (opts?.method !== "PUT") return fetch(url, opts);
+      uploads.push({ url, bytes: [...opts.body] });
+      if (options.upload) return options.upload(url);
+      const answer = json(200, { file: { id: url.split("/").pop(), status: "ready" } });
+      answer.clone = () => answer;
+      return answer;
+    };
+    return { ...here, uploads, file };
+  }
+
+  it("keeps an unread picture from another device paused with its attachment after an interruption", async () => {
+    const { w, queue, ended } = await boot({ own: true, pictures: true });
+    const note = { id: "c".repeat(32), text: "Read this", note_files: [{ id: "remote", name: "Screen.png" }] };
+    await ended({ status: "failed", agent_failure: { code: "interrupted" }, unread_notes: [note] });
+    expect(queue.querySelector('[data-state="paused"]').textContent).toContain("Paused with files");
+    const saved = JSON.parse(w.sessionStorage.getItem("consensio.pausedMessages.v1"));
+    expect(saved.chats[0][1][0]).toMatchObject({ text: note.text, files: true });
+    expect(w.sendQuestion).not.toHaveBeenCalled();
+  });
+
+  it("binds the uploaded bytes to the note, and the receipt leaves a second identical picture alone", async () => {
+    const { w, calls, uploads, file, read, ended, context } = await setup();
+    const discarded = vi.fn();
+    w.App.composerDrafts = { ...w.App.composerDrafts, discardFiles: discarded };
+    await w.App.agentChat.steer();
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].bytes).toEqual([65, 66, 67]);
+    const id = uploads[0].url.split("/").pop();
+    expect(calls).toHaveLength(1);
+    const body = calls[0][2];
+    expect(body).toEqual({ image_text: file.name, note_id: expect.any(String), file_ids: [id], attached: { [id]: { name: file.name, sum: "sum" } } });
+    const next = { ...file };
+    w.pendingAttachments.push(next);
+    expect(w.App.agentChat.waitingAttachments()).toEqual([file]);
+    read(body.note_id, file.name);
+    read(body.note_id, file.name);
+    expect(discarded).toHaveBeenCalledTimes(1);
+    const [bookmark, matches] = discarded.mock.calls[0];
+    expect(bookmark).toBe(context.bookmark.id);
+    expect(matches(file)).toBe(true);
+    expect(matches(next)).toBe(false);
+    await ended();
+    expect(w.sendQuestion).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("never sends just the words on an older device or a failed upload (supported = %s)", async pictures => {
+    const { say, calls, uploads, context } = await setup({ pictures, upload: () => json(503, {}) });
+    await say("Check this screenshot");
+    expect(uploads).toHaveLength(pictures ? 1 : 0);
+    expect(calls).toEqual([]);
+    expect(context.metadata.queue[0]).toMatchObject({ state: "queued", files: ["id:original"], text: "Check this screenshot" });
+  });
+
+  it("does not deliver to a finished reply when the upload comes back late", async () => {
+    let reply;
+    const { say, ended, calls, uploads } = await setup({ upload: url => new Promise(resolve => {
+      const answer = json(200, { file: { id: url.split("/").pop(), status: "ready" } });
+      answer.clone = () => answer;
+      reply = () => resolve(answer);
+    }) });
+    const pending = say("Look");
+    await vi.waitFor(() => expect(uploads).toHaveLength(1));
+    await ended();
+    reply();
+    await pending;
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("a message that waits for the end", () => {
+  it("sends a photo on its own once and only adds new photos to the next message", async () => {
+    const { w, words, calls, ended, field } = await boot();
+    const photo = { name: "Screen.png", data: "QUJD", mime: "image/png" };
+    w.pendingAttachments = [photo];
+    w.getAttachmentsPayload = () => w.pendingAttachments.map(item => ({ ...item }));
+    const { agentChat } = w.App;
+    expect(agentChat.steering("")).toBeTruthy();
+    await agentChat.steer({ now: true });
+    expect(words()).toEqual(["Screen.png"]);
+    expect(agentChat.waitingAttachments()).toEqual([photo]);
+    expect(agentChat.steering("")).toBeNull();
+    w.pendingAttachments.push({ ...photo, name: "Second.png" });
+    await agentChat.steer();
+    expect(words()).toEqual(["Screen.png", "Second.png"]);
+    expect(calls).toEqual([]);
+    await ended();
+    expect(w.sendQuestion).toHaveBeenCalledTimes(1);
+    expect(field.value).toBe("Screen.png\n\nSecond.png");
+  });
+
+  it("does not interpret sending a photo during import as Stop", async () => {
+    const { w, words, calls } = await boot();
+    w.App.attachments = { isImporting: () => true };
+    expect(w.App.agentChat.steering("")).toBeTruthy();
+    await w.App.agentChat.steer();
+    expect(w.App.showPopup).toHaveBeenCalledWith(expect.stringContaining("being added"));
+    expect([words(), calls]).toEqual([[], []]);
+  });
+
   it("keeps the original attachment references on an edit and waits for the tray before sending", async () => {
     const { w, say, edit, ended, calls, field } = await boot();
     const file = { name: "claim.pdf", data: "QUJD" };

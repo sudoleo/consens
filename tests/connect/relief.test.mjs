@@ -220,7 +220,8 @@ test("a command waits for the heavy one of another chat, not for its own, once a
   assert.ok(await waited(b) < 50, "all is well");
   await look(CRITICAL);
   assert.ok(await waited(a) < 50, "its own");
-  assert.ok(await waited(b) >= 190);
+  b.anyway = true;
+  assert.ok(await waited(b) >= 190, "real memory pressure still applies to an explicit start");
   assert.ok(await waited(b) < 50, "it has waited for that one");
   b.waited.clear();
   app.relief.times.breath = 60_000;

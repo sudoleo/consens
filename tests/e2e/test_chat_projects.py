@@ -143,6 +143,8 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     # One row stands for the chats of the project.
     line = page.locator('#bookmarksContainer > .project-row')
     expect(line).to_contain_text('Thesis')
+    expect(line.locator('.project-row-kind')).to_have_text('Project')
+    expect(line.locator('.project-row-kind')).to_be_visible()
     expect(row).to_be_hidden()
     expect(other).to_contain_class('is-short')
     expect(other.locator('.chat-place')).to_be_hidden()

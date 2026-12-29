@@ -101,23 +101,29 @@ def write(page, words="Bau die Kontaktseite um."):
     page.locator("#sendButton").click()
 
 
+def choose_direct(page):
+    page.locator("#composerAccess").click()
+    menu = page.locator("#connectPlaceMenu")
+    settled(menu)
+    switch = menu.get_by_role("switch", name="In eigener Kopie")
+    expect(switch).to_have_attribute("aria-checked", "true")
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "false")
+    menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
+
+
 @VIEWS
-def test_a_message_asks_first_while_another_chat_works_there(browser, phase4_server, view):  # noqa: F811
+def test_another_writer_automatically_starts_this_chat_in_a_copy(browser, phase4_server, view):  # noqa: F811
     context, page, _ = begun(browser, phase4_server, view, working=[works()])
     try:
         notice = page.locator("#agentComposerNotice")
         write(page)
-        expect(notice).to_contain_text(f"„{OTHER}“ arbeitet gerade in diesem Ordner.")
-        expect(notice.get_by_role("button")).to_have_text(["In eigener Kopie", "Direkt im Projekt"])
-        expect(page.locator("#questionInput")).to_have_value("Bau die Kontaktseite um.")
-        assert not page.evaluate("() => window.__asked")
-        fits(page)
-        picture(page, "1-angebot", view)
-        notice.get_by_role("button", name="In eigener Kopie").click()
         page.wait_for_function("() => Boolean(window.__frame)")
         body = page.evaluate("() => window.__asked[0].body")
         assert (body["own_copy"], body["project"]) == (True, {"id": WEBSITE, "access": "folder"})
         expect(notice).to_be_hidden()
+        assert page.evaluate("() => window.__asked.length") == 1
+        fits(page)
         frame(page, "accepted", chat_id=body["chat_id"], turn_id="t1", status="accepted")
         expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
         picture(page, "2-laeuft", view)
@@ -128,8 +134,8 @@ def test_a_message_asks_first_while_another_chat_works_there(browser, phase4_ser
 def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase4_server):  # noqa: F811
     context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
     try:
+        choose_direct(page)
         write(page)
-        page.get_by_role("button", name="Direkt im Projekt").click()
         page.wait_for_function("() => Boolean(window.__frame)")
         body = page.evaluate("() => window.__asked[0].body")
         assert "own_copy" not in body
@@ -145,15 +151,15 @@ def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase
         context.close()
 
 
-@pytest.mark.parametrize("answer, copy", [("In eigener Kopie", True), ("Direkt im Projekt", False)])
-def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, answer, copy):  # noqa: F811
+@pytest.mark.parametrize("copy", [True, False])
+def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, copy):  # noqa: F811
     context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
     try:
-        notice = page.locator("#agentComposerNotice")
+        if not copy:
+            choose_direct(page)
         # The clock stands: another message is no double click, however soon it comes.
         page.evaluate("() => { const now = Date.now(); Date.now = () => now; }")
         write(page)
-        notice.get_by_role("button", name=answer).click()
         page.wait_for_function("() => Boolean(window.__frame)")
         body = page.evaluate("() => window.__asked[0].body")
         assert body.get("own_copy", False) is copy
@@ -165,8 +171,8 @@ def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, answer, co
         page.evaluate("() => App.agentChat.anotherChat()")
         expect(page.locator("#composerAccess")).to_have_text("website")
         write(page, "Und jetzt die Startseite.")
-        expect(notice.get_by_role("button")).to_have_text(["In eigener Kopie", "Direkt im Projekt"])
-        assert page.evaluate("() => window.__asked.length") == 1
+        page.wait_for_function("() => window.__asked.length === 2")
+        assert page.evaluate("() => window.__asked[1].body.own_copy") is True
     finally:
         context.close()
 
@@ -328,7 +334,6 @@ def test_a_message_without_room_for_a_copy_says_so(browser, phase4_server, view)
     try:
         page.evaluate("() => { window.__refuse = { status: 409, code: 'copies_full', error: 'x' }; }")
         write(page)
-        page.get_by_role("button", name="In eigener Kopie").click()
         card = page.locator("#agentPlanCard")
         expect(card).to_contain_text("Es gibt schon zu viele Kopien von Projekten")
         expect(card).not_to_contain_text("Discard")

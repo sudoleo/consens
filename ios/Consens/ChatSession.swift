@@ -10,8 +10,9 @@ import WebKit
 @Observable
 final class ChatSession {
     enum Action: String {
-        case edit, height, paste, send, stop, demo, options, dictate, model, history, new, top, latest, temporary,
-            login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry, helper
+        case edit, height, paste, send, stop, demo, options, dictate, model, history, project, new, top, latest,
+            temporary, login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry,
+            helper
 
         fileprivate var feedback: HapticKind? {
             switch self {
@@ -39,6 +40,7 @@ final class ChatSession {
     @ObservationIgnored private(set) var interacted = false
     @ObservationIgnored private var pendingFocus = false
     @ObservationIgnored private var height = 0
+    @ObservationIgnored private var measuredSurface: ChatControls.Surface = .start
     /// The channel of a height that has not gone out yet.
     @ObservationIgnored private var heightQueued: String?
     @ObservationIgnored private var microphoneTap: ContinuousClock.Instant?
@@ -107,7 +109,9 @@ final class ChatSession {
         if next.focus > 0 && (changedOwner || next.focus != old?.focus) {
             pendingFocus = true
         }
-        if next.visible && (changedOwner || old?.visible != true) && height > 0 {
+        // The large start editor may have been the last one measured before
+        // visiting a project. Its height would move the chat twice on return.
+        if next.visible && next.surface == measuredSurface && (changedOwner || old?.visible != true) && height > 0 {
             deliver(.height)
         }
         let display = next.presentation
@@ -197,7 +201,9 @@ final class ChatSession {
 
     func measured(_ points: CGFloat) {
         let value = Int(ceil(points))
-        guard value != height, value >= 44 else { return }
+        let surface = controls?.surface ?? .start
+        guard value != height || surface != measuredSurface, value >= 44 else { return }
+        measuredSurface = surface
         height = value
         deliver(.height)
     }
@@ -219,6 +225,7 @@ final class ChatSession {
         interacted = true
         microphoneTap = nil
         guard let controls, controls.showsHeader else { return }
+        if action == .project && (controls.surface != .thread || controls.project != true) { return }
         if controls.surface == .header && ![.new, .history, .login, .signup, .top, .model].contains(action) { return }
         if action == .dictate {
             guard controls.dictate else { return }
@@ -419,6 +426,7 @@ final class ChatSession {
             await attached?.value
             if action == .height, let self {
                 if heightQueued == controls.channel { heightQueued = nil }
+                guard self.controls?.surface == measuredSurface else { return }
                 message["height"] = height
             }
             guard self?.controls?.channel == controls.channel else { return }

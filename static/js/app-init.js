@@ -323,7 +323,13 @@
           else syncSendAccess(window.userCanAskQuestions(), isGuestComposer(), hasUnverifiedSession());
         });
         // A file alone can be sent, and one the models cannot take blocks it.
-        window.addEventListener("consensio:attachments-change", () => window.updateQuestionInputAccess());
+        window.addEventListener("consensio:attachments-change", () => {
+          window.updateQuestionInputAccess();
+          if (window.isRunActive?.()) {
+            window.App.syncSendButtonRunning?.();
+            window.App.nativeChat?.sync();
+          }
+        });
 
         function sendAccess(text, canAsk, guest) {
           const agent = window.App.agentChat?.isSelected?.();

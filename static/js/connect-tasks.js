@@ -128,11 +128,13 @@
     }
     for (const raw of Array.isArray(data.deleted) ? data.deleted : []) App.connectChats?.forget?.(App.connect.chatId(device, raw));
     // Named, pinned or settled on another page. An older program does not say so.
+    const listed = new Map();
     for (const raw of Array.isArray(data.rows) ? data.rows : []) {
       const entry = App.connect.readEntry(raw, device);
       if (!entry) continue;
       // A correction can arrive after this answer left the unread tasks.
       if (typeof raw.gist === "string" && gists.get(entry.id)) gists.set(entry.id, text(raw.gist));
+      if (!entry.archived) listed.set(entry.id, entry);
       App.bookmarkUi?.changed?.(entry);
     }
     for (const raw of Array.isArray(data.tasks) ? data.tasks : []) {
@@ -158,7 +160,7 @@
     // A chat that began on another page has no row here yet.
     const known = new Set((window.bookmarksData || []).map(item => item?.id));
     const rows = [...line.tasks.values()].filter(task => !known.has(task.id)
-      && !App.runRegistry?.list?.().some(run => run.bookmark?.id === task.id)).map(task => ({
+      && !App.runRegistry?.list?.().some(run => run.bookmark?.id === task.id)).map(task => listed.get(task.id) || ({
       id: task.id, chat_id: task.id, title: task.title, query: task.title, title_source: "user", mode: "Agent", execution_mode: "agent",
       project_id: null, pinned: false, pinned_at: null, timestamp: new Date(task.since || task.ended || Date.now()).toISOString() }));
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
@@ -346,7 +348,9 @@
         own.request = said.request;
       }
       own.worksIn = said?.worksIn || "";
-      own.short = own.state === "queued" ? said?.short || "" : "";
+      // The task feed and the chat stream can cross. A previous question's
+      // wait must never put a Start button on the next one.
+      own.short = own.state === "queued" && said?.request === own.request ? said?.short || "" : "";
       view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step, said: said.said } : own);
     }
     return view;
@@ -573,7 +577,8 @@
     const task = all().get(id);
     const own = App.connect.chat(id);
     const kept = own && lines.get(own.device)?.tasks.get(id);
-    if (task?.state !== "queued" || task.short === "folder" || !kept?.request) return;
+    if (task?.state !== "queued" || !["easy", "memory"].includes(task.short) || !kept?.request
+        || kept.state !== "queued" || kept.request !== task.request) return;
     App.connect.request("POST", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/requests/${encodeURIComponent(kept.request)}/start`, {})
       // It has begun meanwhile, and that is what was wanted.
       .catch(error => { if (error?.code !== "not_running") App.showPopup?.("Your computer couldn’t do that. Try again."); });

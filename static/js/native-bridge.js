@@ -106,6 +106,7 @@
       // iOS' own search over the page, above the keyboard.
       find: () => post("find", {}, "").then(() => undefined),
       pickedFile,
+      pickedData: file => originals.get(file),
       // Files from the app's own picker: source "camera", "photos" or
       // "files", at most `count`. WebKit tells the app neither an input's
       // accept nor its capture, so only a request can name one of them.
@@ -127,14 +128,24 @@
     });
   }
 
+  // The picker already supplied the upload bytes in base64. Only the exact
+  // immutable File can reuse them. A resized photo has a new Blob.
+  const originals = new WeakMap();
   function pickedFile(file) {
     const name = String(file.name || "file");
     const type = String(file.mime || "");
     if (typeof file.data !== "string") return { name, type, size: Number(file.size) || 0 };
-    const binary = atob(file.data);
+    const bytes = typeof Uint8Array.fromBase64 === "function" ? Uint8Array.fromBase64(file.data) : decodeBytes(file.data);
+    const picked = new File([bytes], name, { type });
+    originals.set(picked, file.data);
+    return picked;
+  }
+
+  function decodeBytes(data) {
+    const binary = atob(data);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return new File([bytes], name, { type });
+    return bytes;
   }
 
   // The app accepts a bare media type: a charset or other parameter goes.

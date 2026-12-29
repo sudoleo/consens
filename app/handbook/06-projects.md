@@ -5,29 +5,32 @@ Keep related chats together, see how they stand, have tasks handed out, give com
 words: folder, group chats, Ordner, Projekt anlegen, gruppieren, Projekte, organize, sortieren, Themen, zusammenhalten, categories, Ordner anlegen, make a folder, alles zu einem Thema zusammen, Chats ordnen, keep things together, in one folder, Chats sortieren, für die Arbeit und privat trennen, sort my chats, Mappe, Sammlung, group my conversations, Projekt teilen mit Kollegen, share a project
 [[Projects]] in the sidebar → [[New project]]: write what it is about and send. That makes the project and begins its first chat. It gets its name from the title of that chat; [[Rename]] in the menu “…” of its page changes it. Whoever leaves the page without sending leaves nothing behind.{% if has.own_plans %} To work in a folder of the own computer, choose it there as in any new chat. The folder is only the place where the project works: one folder can have several projects, and a chat that merely works in a folder is in no project.{% endif %} Up to {{ max_projects }} projects, names up to {{ project_name_chars }} characters, no projects inside projects.
 
-The page [[Projects]] has a tile for each project. What needs the person comes first, then what is at work, then what was used last. Each says how it stands: [[Needs you]], [[Working]], [[Done]] while the result was not looked at yet, else the day it was last used. A dot at [[Projects]] in the sidebar means that one of them needs the person. In the list of chats a project is one row in place of its chats, for example “consens · 2 working”; it opens the page of the project. A pinned chat keeps its own row, and the search{% if has.inbox %} and [[All chats]] show{% else %} shows{% endif %} every chat.
+The page [[Projects]] has a tile for each project. What needs the person comes first, then what is at work, then what was used last. Each says how it stands: [[Needs you]], [[Working]], [[Done]] while the result was not looked at yet, else the day it was last used. A dot at [[Projects]] in the sidebar means that one of them needs the person. In the chat list look for [[Project]] below the name. It stays there after reading. The same row counts running and waiting tasks separately and opens the project. A pinned chat keeps its own row, and the search{% if has.inbox %} and [[All chats]] show{% else %} shows{% endif %} every chat.
 
 A project here holds chats and instructions. It has no shared files: a file belongs to the chat it was added to. Projects belong to one account and cannot be shared with others.
 
 ## The page of a project {#project-page}
 words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture updates, Bild-Updates, was ist passiert, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
-[[Projects]] → choose the project. From top to bottom, and only what there is:
-- What waits for the person. {% if has.own_plans %}A question or an approval of a chat on the own computer can be answered right there; anything else{% else %}It{% endif %} opens its chat with a click, also a chat that failed.
-- What is at work: each task with the step it is at and for how long.
-- [[Updates]], the newest first: what happened, and below it in small which chat it comes from and when. The result of every task stands there, with its last picture.{% if has.own_plans %} To hear more on the way, tell the project chat in one's own words, for example “I want picture updates from every task”; it passes that on, and the tasks post words or pictures while they work.{% endif %}
+Open [[Projects]] and choose the project. Its page shows:
+- Requests for your attention. {% if has.own_plans %}Answer questions and approvals from your computer here. {% endif %}Tap other requests or errors to open their chats.
+- Active tasks with their current step and elapsed time.{% if has.own_plans %}
+- [[Waiting]] includes tasks that will resume later. Tap a task for the reason. If only memory or [[Go easy on this computer]] holds it back, choose [[Start anyway]] for this task or [[Turn off Go easy]] for the computer.{% endif %}
+- [[Updates]] shows the newest results first with chat, time and last picture.{% if has.own_plans %} Ask the project chat for picture updates from every task to see progress here as well.{% endif %}
 
-A click on any of them opens its chat, and Back or a swipe to the right leads to the project again. Scheduled tasks are not part of a project.
+Tap an entry for its chat. Go back or swipe right to return. Scheduled tasks stay separate.
 
-“…” at the top holds the rest: [[Stop all]] while something is going on, [[Instructions]], [[Rename]] and what else belongs to the project{% if has.own_plans %}; for a project in a folder also where it lies, and [[New chat]] where the field goes on with a project chat{% endif %}. [[Stop all]] ends every running and waiting answer of the project, and nothing goes on by itself afterwards.
+“…” includes [[Instructions]], [[Rename]]{% if has.own_plans %}, the folder location and [[New chat]] where the field continues a project chat{% endif %}. [[Stop all]] ends all running and waiting answers and prevents automatic restarts.
 
-The message field at the bottom begins a new chat in the project{% if has.own_plans %} or writes to its project chat{% endif %}. While a temporary chat is open the page has no field.
+The field begins a chat in this project{% if has.own_plans %} or writes to its project chat{% endif %}. A temporary chat hides the field.
 
 ## The project chat, which hands out tasks {#project-chat}
 words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Aufgaben verteilen, delegate, parallel, several tasks at once, mehrere Aufgaben gleichzeitig, start chats, Unteraufgaben, project manager, collect results
 needs: own_plans
-A project can have one chat that coordinates: told what is to be done, it starts a chat of its own for each task, writes to them and hears by itself how they ended. It begins with the first message in the field of the project's page, if that goes to a model of the own plan on a reachable computer with a current consens program and in a folder. A project of one's own that has no chat in a folder yet begins an ordinary chat instead.
+One project chat coordinates the work. It gives each task its own chat, sends instructions and receives the results. The first message on the project page starts it when you choose a model of your own plan on a reachable computer with a current consens program and a folder. A project with no folder chat yet begins an ordinary chat.
 
-Afterwards the field of the page writes to it. Below its answer stands one line, for example “Working on 3 things”, later “3 things done”; a click unfolds the tasks with small pictures of what they have shown. What a task asks can be answered there and on the project's page. The tasks belong to the project: in the list of chats its one row stands for them, with a dot when one of them needs the person. The search finds them. A notification comes when somebody is needed and once when all is done.
+Tap [[Open project chat]] for the full conversation. On iPhone, [[Updates]] at the top of a chat takes you back to its project page. Opening and closing the keyboard keeps you on the updates. Sending a message opens the project chat.
+
+Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions there or on the project page. The chat list groups tasks under the project and marks it with a dot when you are needed. Search finds individual tasks. Notifications tell you when someone needs you and when all tasks are done.
 
 The chats it starts can be stopped or written to and are never allowed more than the project chat. It reads the project folder but changes nothing there itself.
 

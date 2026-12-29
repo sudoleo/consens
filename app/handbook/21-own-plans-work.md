@@ -27,7 +27,7 @@ If a file was changed again since, only this answer's part is taken out where th
 ## Two chats in one project: copies {#plan-copies}
 words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated
 needs: own_plans
-Chats that write in the same folder wait for each other. To work at the same time, switch on [[In a copy of its own]] in the folder button. If another chat already works in the folder, the message field offers the choice: [[In a copy of its own]] or [[Directly in the project]].
+When another chat is working directly in the same folder, consens automatically sends your message in a separate copy if the computer supports copies. The folder button shows [[{folder} · copy]]. To use the original folder, turn off [[In a copy of its own]] in that menu before sending. Chats that write directly in the same folder take turns. If the copy cannot be made, the message waits for your choice.
 
 Its changes reach the project only with [[Bring into the project]] below the answer. If the project has changed at the same place, [[Have the AI combine them]]. [[Bring into the copy]] fetches what is new in the project, [[Take the files out of the project again]] undoes bringing them in. [[Discard the copy]] deletes the copy with everything that is only in it. Commits made in the copy stay there until they are pushed or merged.
 
@@ -121,7 +121,7 @@ words: slow computer, Computer langsam, memory, RAM, Arbeitsspeicher, lüfter, f
 needs: own_plans
 How many answers run together depends on the memory of the computer (fewer on battery); the rest wait in line and start by themselves. The page [[Tasks]] shows what is running and what comes next; [[Start anyway]] lets one begin that waits only for memory or to spare the computer.
 
-[[Go easy on this computer]] ([[Limits]] → the computer, or [[Settings]] → [[Connections]] → the computer) leaves more room for other programs: at most two answers at a time, big commands one after the other. It costs nothing extra; several tasks just finish later. When memory gets tight, consens says so and shows what uses it; quitting a large program helps most. If one command uses far too much, consens ends just that command and the answer goes on.
+[[Go easy on this computer]] ([[Limits]] → the computer, or [[Settings]] → [[Connections]] → the computer) normally runs up to two answers together and spaces out heavy commands. A message you write to the project chat can use one extra place when there is enough memory. [[Start anyway]] lets the chosen answer and its heavy commands proceed while the setting stays on. Use [[Turn off Go easy]] on the project page or in a waiting chat to switch it off for the computer. Memory protection still applies. When memory gets tight, consens says so and shows what uses it; quitting a large program helps most. If one command uses far too much, consens ends just that command and the answer goes on.
 
 ## Instructions, memory and notes in these chats {#plan-instructions}
 words: custom instructions own plan, project instructions, CLAUDE.md, memory own plan, Gedächtnis im eigenen Abo, Anweisungen, rules, hält sich nicht an CLAUDE.md, ignores my rules, Regeln im Projekt, follows AGENTS.md, kennt mein Gedächtnis nicht

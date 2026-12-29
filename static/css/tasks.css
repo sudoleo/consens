@@ -194,6 +194,24 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 /* On its way out (project-page.js fadeStart). */
 .project-start-left { position: fixed; z-index: 4; pointer-events: none; }
 .project-head { margin-bottom: 18px; }
+.project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.project-actions:has(> :not([hidden])) { margin-top: 12px; }
+.project-actions button, .project-entry-start {
+  display: inline-flex; gap: 7px; align-items: center; min-height: 44px; padding: 6px 12px;
+  background: transparent; border: 0; border-radius: 22px; font: inherit; font-size: .9375rem;
+  color: var(--ink); cursor: pointer; overflow-wrap: anywhere;
+}
+.project-actions button[hidden], .project-entry-start[hidden] { display: none; }
+.project-actions .project-chat, .project-entry-start { background: var(--raise); font-weight: 500; }
+.project-actions #projectPageEasy { border: 1px solid var(--line); }
+body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
+.project-chat svg { width: 18px; height: 18px; flex: none; }
+.project-actions button:focus-visible, .project-entry-start:focus-visible { outline: var(--focus-ring); }
+.project-actions button:disabled { opacity: .6; }
+.project-entry-start { position: relative; margin: 0 0 4px 26px; }
+@media (hover: hover) and (pointer: fine) {
+  .project-actions button:hover, .project-entry-start:hover { background: var(--hover); }
+}
 /* Its name as a field (project-menu.js startRename). */
 .project-head.is-renaming > h1 { display: none; }
 .project-head > input.bookmark-rename-input, .project-head > input.bookmark-rename-input:focus {
@@ -260,6 +278,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 .project-entry-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 /* What works says one step at a time, so its row keeps its height. */
 #projectPageWorking .project-entry-words { display: block; text-overflow: ellipsis; white-space: nowrap; }
+#projectPageWaiting .project-entry-words { display: block; }
 .project-entry-words.is-going { position: absolute; inset: 0; pointer-events: none; }
 /* An update says first what happened; a small tag under it names where it comes from. The line beside them makes them one course of events, not chats to choose from. */
 #projectPageLatest .project-entry-open { display: flex; flex-direction: column-reverse; padding: 9px 12px 13px 38px; }
@@ -447,6 +466,12 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   html.native-tabs-ready body.is-project-view:not(.is-hero, .keyboard-open) .input-section { padding-bottom: calc(var(--native-foot) + 8px); }
   /* The button that takes the keyboard away stands there then. */
   html.native-tabs-ready body.keyboard-open.is-writing .project-way { visibility: hidden; }
+  /* The sticky project bar otherwise covers the keyboard dismissal button. */
+  html.native-tabs-ready body.is-project-view.keyboard-open.is-writing .app-mobile-header {
+    z-index: calc(var(--z-header) + 2);
+    pointer-events: none;
+  }
+  html.native-tabs-ready body.is-project-view #nativeKeyboardDone { pointer-events: auto; }
   html.native-tabs-ready .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
 /* No room beside a name: the sign stands in the line of its word. */

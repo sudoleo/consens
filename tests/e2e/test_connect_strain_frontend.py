@@ -280,12 +280,17 @@ def test_the_line_offers_to_spare_the_computer_and_a_question_says_that_it_waits
         chat = page.evaluate("App.connectTasks.front()")
         waiting = {**task(1, "Mietvertrag prüfen", "queued", request="req-9", short="easy", since=_iso(minutes=-1)), "id": chat.split("_")[-1]}
         page.evaluate("data => window.__tasks(data)", {"strain": None, "tasks": [waiting]})
-        expect(line).to_contain_text("Deine Nachricht wartet, weil du deinen Rechner schonst. Es laufen höchstens zwei Antworten gleichzeitig.")
+        expect(line).to_contain_text("„Rechner schonen“ ist an. Diese Antwort wartet, bis ein Platz frei wird.")
+        off = line.get_by_role("button", name="„Rechner schonen“ ausschalten")
+        expect(off).to_be_in_viewport()
         expect(line.get_by_role("button", name="Details")).to_have_count(0)
         assert fits(page)
         shot(page, f"schalter-wartet-{tag}")
         line.get_by_role("button", name="Trotzdem starten").click()
         page.wait_for_timeout(300)
         assert len(station.begun) == 1
+        off.click()
+        expect(page.get_by_text("„Rechner schonen“ ist auf", exact=False)).to_be_visible()
+        assert station.eased == [True, False]
     finally:
         context.close()

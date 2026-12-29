@@ -2441,11 +2441,13 @@
       }
       if (item.kind !== 'progress' || !isAddressed(item) || !(item.text || item.from_chat)) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
-      if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null });
+      if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null,
+        pictures: item.from_user && Array.isArray(item.note_files) ? item.note_files.slice(0, 5).filter(file => typeof file?.name === 'string'
+          && /^[a-f0-9]{32}$/.test(file.id) && /^image\/(png|jpeg|webp|gif)$/.test(file.mime)) : null });
       asked = Boolean(item.from_user);
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
-    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, back: item.back, row: item.row, sent: item.sent, change: item.change,
+    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, pictures: item.pictures, waits: true, back: item.back, row: item.row, sent: item.sent, change: item.change,
       // One line speaks for all that wait, under the last.
       ...(index === waiting.length - 1 ? { label: steering.label, hurry: steering.hurry } : {}) }));
     return [...found.values()];
@@ -2549,6 +2551,13 @@
       }
       node.append(words);
       view.messages.set(message.id, node);
+    }
+    // On receipt the same picture opens its stored file. The temporary
+    // preview belongs to the draft until then, and has no edit controls.
+    if (message.pictures?.length && (!node._pictures || node.classList.contains('is-waiting') !== Boolean(message.waits))) {
+      const bar = node._pictures ||= document.createElement('div');
+      bar.className = 'attachment-bar message-attachments';
+      if (App.attachments?.renderMessageAttachments?.(bar, message.pictures) && !bar.parentNode) node.prepend(bar);
     }
     node.classList.toggle('is-waiting', Boolean(message.waits));
     let state = node._state;

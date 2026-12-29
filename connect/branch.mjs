@@ -128,6 +128,11 @@ export class Branches {
     const { store, changes } = this.runs;
     const ids = new Set(turns.map(({ id }) => id));
     const sent = new Set(turns.flatMap(({ attachments = [] }) => attachments.map(({ id }) => id)));
+    // A picture delivered during an answer belongs to its message in the
+    // activity, independently of the files attached to the first question.
+    for (const turn of turns) for (const step of turn.agent_activity || []) {
+      if (step.from_user) for (const file of step.note_files || []) sent.add(file.id);
+    }
     for (const file of store.files(from)) if (sent.has(file.id) || ids.has(file.turn_id)) store.saveFile(to, file, store.bytes(from, file.id));
     if (!changes?.kept) return;
     for (const id of ids) {

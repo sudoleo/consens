@@ -132,6 +132,7 @@
       consensChats: raw.consens_chats === true,
       // Whether it finds files of a chat's folder by their name (connect-files.js).
       files: raw.files === true,
+      noteImages: raw.note_images === true,
       // Whether its running projects can be looked at from here (connect-projects.js). The server says it
       // while the computer is there; this page remembers it.
       projects: showed(raw, "projects"),
@@ -944,7 +945,7 @@
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id", "dictated"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "image_text", "file_ids", "now", "note_id", "dictated"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
       to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
     { method: "DELETE", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)$/,
@@ -1044,7 +1045,8 @@
   // Remembers a file as this browser has it, for the signature of its message.
   // Resolves the bytes to send.
   function attached(id, file, book = attachments) {
-    const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
+    const data = String(file.data || "").split(",").pop();
+    const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(data) : Uint8Array.from(atob(data), char => char.charCodeAt(0));
     if (App.connectKey) book.set(id, { name: headerName(file.name || ""), sum: App.connectKey.sum(bytes) });
     return bytes;
   }
@@ -1424,7 +1426,7 @@
     const { uid } = state;
     // It is one account's: neither its words nor what comes back outlive it on this page.
     const still = value => { if (state.uid !== uid) throw new DOMException("Another account", "AbortError"); return value; };
-    if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
+    if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project, own.body.own_copy);
     const body = still(await vouched(await guided(own), own.chat));
     const response = still(await App.connectKey.sent({ uid, device: own.device, line: own.line, body, sign: own.sign },
       signed => fetch(own.url, { ...init, body: signed })));

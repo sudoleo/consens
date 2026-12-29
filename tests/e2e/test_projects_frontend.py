@@ -466,13 +466,17 @@ def test_a_project_in_the_app_keeps_the_bar_and_has_its_field_above_it(browser, 
         assert 844 - 140 < box["y"] + box["height"] <= 844 - 83
         # On the keyboard it stands at its edge, and the button that closes the keyboard has its corner to itself.
         ways, done = page.locator("#projectPageMenu"), page.locator("#nativeKeyboardDone")
-        page.locator("#questionInput").focus()
+        top = page.evaluate("window.scrollY")
+        page.locator("#questionInput").tap()
         keyboard(page, 336)
         expect(done).to_be_visible()
         expect(ways).to_be_hidden()
         page.wait_for_function("el => { const { bottom } = el.getBoundingClientRect(); return bottom <= innerHeight - 336 && bottom > innerHeight - 380; }", arg=field.element_handle())
-        page.evaluate("() => document.getElementById('questionInput').blur()")
+        done.tap()
+        expect(page.locator("#questionInput")).not_to_be_focused()
         keyboard(page, 0)
+        expect(page.locator("#projectPage")).to_be_visible()
+        assert page.evaluate("window.scrollY") == top
         expect(done).to_be_hidden()
         expect(ways).to_be_visible()
         page.locator("#projectPageBack").tap()

@@ -255,6 +255,7 @@ class Line:
         self.guides = 0
         # Whether a chat there can have others do the work on its project.
         self.coordinates = 0
+        self.note_images = False
         # Whether it can put Claude Code there when somebody asks for it.
         self.installs = 0
         # Whether it can tell how a project stands in Git.

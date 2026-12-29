@@ -21,6 +21,15 @@ import Testing
         return try JSONDecoder().decode(ChatControls.self, from: json)
     }
 
+    @Test func projectNavigationOnlyComesFromTheCurrentPage() throws {
+        let legacy = try controls(["surface": "thread"])
+        #expect(legacy.project == nil)
+        let project = try controls(["surface": "thread", "project": true])
+        #expect(project.presentation.project == true)
+        memory.confirm(project, chat)
+        #expect(memory.remembered == nil)
+    }
+
     @Test func theNextStartLooksLikeTheLastEmptyOne() throws {
         #expect(memory.remembered == nil)
         memory.confirm(try controls(), chat)

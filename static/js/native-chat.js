@@ -321,6 +321,10 @@
     return String((run ? run.bookmark?.id : App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId) || "").slice(0, 100);
   }
 
+  function projectOf(chat) {
+    return chat && App.watch?.openProject && App.chatProjects?.homeOf?.(chat) || "";
+  }
+
   // UIKit follows an interactive keyboard drag without a WebKit notification.
   // Read the same labels, timer and row order that the web sheet uses.
   function helperTray(view) {
@@ -358,6 +362,7 @@
     const model = modelSelect()?._customModelPicker?.displayButton;
     const view = surface();
     const preview = demoPreview();
+    const chat = openChat();
     // While a card asks, the run stands still and the card takes the room
     // above the field: with the keyboard up, the arrow lay on the question.
     const latest = view === "thread" && !byId("agentHold")?.matches(":not([hidden])")
@@ -385,7 +390,7 @@
         ? title.querySelector(".app-mobile-title-text")?.textContent.trim().slice(0, 300) || "" : "",
       model: wired && model && !model.disabled
         ? (openingModel() || model.querySelector(".model-picker-display-text")?.textContent.trim() || "").slice(0, 200) : "",
-      chat: openChat(),
+      chat, project: view === "thread" && !preview && Boolean(projectOf(chat)),
       editable: !input.disabled && !preview, attach: wired && !preview && !plus.disabled && !plus.hidden,
       dictate: wired && !preview && !!mic && !mic.hidden && !mic.disabled,
       temporary: wired && temporary && !temporary.hidden ? temporary.getAttribute("aria-pressed") === "true" : null,
@@ -449,6 +454,24 @@
 
   function sync() {
     if (!failed && !frame) frame = requestAnimationFrame(publish);
+  }
+
+  // The project already rendered this thread behind its web editor. Measure
+  // the return with the same line breaks and bottom inset as the native chat,
+  // before the bridge round trip. A failed mount restores the web editor.
+  function prepareThread() {
+    if (failed || !wired || document.activeElement === input || surface() !== "thread") return;
+    // The loading view may already own the native field. Its waiting
+    // messages only take up space once the actual chat replaces it.
+    if (root.classList.contains("native-chat")) {
+      App.reserveForComposer?.(section.getBoundingClientRect().height);
+      return;
+    }
+    if (last?.surface !== "web") return;
+    root.classList.add("native-chat");
+    App.reserveForComposer?.(section.getBoundingClientRect().height);
+    last = null;
+    sync();
   }
 
   function requestFocus() {
@@ -529,6 +552,13 @@
       case "model": App.openModelPicker?.(modelSelect()); break;
       case "reviewers": byId("composerModelPicker")?.click(); break;
       case "history": byId("toggleSidebarButton")?.click(); break;
+      case "project": {
+        const chat = openChat();
+        const home = view === "thread" && last?.project && chat === last.chat && projectOf(chat);
+        if (!home) return false;
+        App.watch.openProject(home, { restore: true });
+        break;
+      }
       case "new": byId("mobileNewRunButton")?.click(); break;
       case "top": byId("mobileChatTitle")?.click(); break;
       case "latest": App.chatScroll?.latest(); break;
@@ -546,7 +576,7 @@
   function connect() {
     if (!App.nativeNavigation) return;
     App.nativeChat = {
-      sync, receive, menu, menusAhead, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
+      sync, prepareThread, receive, menu, menusAhead, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
       aboveField,
       available: () => !failed, submitting: () => submitting,
     };
@@ -582,6 +612,7 @@
       sync();
     });
     window.addEventListener("consensio:auth-state", sync);
+    window.addEventListener("consensio:projects", sync);
     window.addEventListener("consensio:next-message", sync);
     App.connect?.subscribe?.(sync);
     window.addEventListener("pageshow", event => { if (event.persisted) { last = null; sync(); } });

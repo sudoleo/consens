@@ -107,6 +107,26 @@ describe("App.connectTasks", () => {
     expect(state.request.mock.calls).toEqual([["POST", `/connect/d/${MAC}/agent/chats/${HEX(1)}/requests/r%3A1/start`, {}]]);
   });
 
+  it("keeps a queued worker's project even if the first page of chats has not loaded", async () => {
+    const { window, streams, state } = boot();
+    await settle();
+    const row = { id: chat(4), task: { by: chat(3) }, title: "Test" };
+    window.App.connect.readEntry = () => row;
+    streams[0].say({ all: true, rows: [row], tasks: [said(4, "queued", { request: "r", short: "easy" })] });
+    expect(state.addRows).toHaveBeenCalledWith([row]);
+  });
+
+  it("never starts a waiting request from a previous turn", async () => {
+    const run = { runId: "r", requestIdentity: "new", status: "running", bookmark: { id: chat(1) }, config: { executionMode: "agent", planDevice: MAC },
+      metadata: { agentActivity: [{ kind: "status", status: "queued" }] } };
+    const { tasks, streams, state } = boot({ runs: [run] });
+    await settle();
+    streams[0].say({ tasks: [said(1, "queued", { request: "old", short: "easy" })] });
+    expect(tasks.get(chat(1)).short).toBe("");
+    tasks.begin(chat(1));
+    expect(state.request).not.toHaveBeenCalled();
+  });
+
   it("draws the list only when a task changes how it stands, not for its steps", async () => {
     const { tasks, streams, state } = boot();
     await settle();

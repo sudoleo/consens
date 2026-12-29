@@ -584,13 +584,13 @@
         "static/js/agent-workspace.js",
         {
           "file": "static/js/google-gate.js",
-          "note": "App.googleGate: which chats hold Google data and the consent to it, and whether the (+) menu may offer Google. Stands in for App.agentGoogle and App.agentDrive until the group \"google\" is there. Before agent-mcp.js and agent-chat.js, which ask at runtime."
+          "note": "App.googleGate: which chats hold Google data and the consent to it, and whether the (+) menu may offer Google. Stands in for App.agentGoogle and App.agentDrive until the group \"google\" is there. Before agent-mcp-account.js and agent-chat.js, which ask at runtime."
         },
         {
           "file": "static/js/agent-mcp-sign-in.js",
           "note": "App.mcpSignIn: signing in to a server under Your tools, in a window, in this tab or in the app's sheet. Before agent-mcp.js, which starts it."
         },
-        "static/js/agent-mcp.js",
+        "static/js/agent-mcp-account.js",
         {
           "file": "static/js/temporary-chat.js",
           "note": "App.temporaryChat: the temporary Agent chat of this tab (the switch at the top right, the dashed field and the note under it, leaving it deletes it). Listens to App.runRegistry; agent-chat.js, run-view.js and app-update.js ask it at runtime."
@@ -656,6 +656,12 @@
         },
         "static/js/model-answer-reader.js"
       ]
+    },
+    {
+      "name": "mcp",
+      "note": "The tools picker and server settings. agent-mcp-account.js keeps chat choices available while these controls are closed.",
+      "provides": {"mcpPicker": {"waits": ["open", "load", "add"], "until": {"reset": null}}},
+      "files": ["static/js/agent-mcp.js"]
     },
     {
       "name": "diagrams",

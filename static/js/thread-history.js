@@ -138,18 +138,22 @@
   // stretch, so the text being read stays without the page being scrolled,
   // also under a finger and in a browser that follows scrollTo() late.
   const LAST_TURNS = 10;
-  const isNative = () => document.documentElement.classList.contains("native-chat");
+  const isNative = () => document.documentElement.classList.contains("native-chat") || document.documentElement.classList.contains("native-tabs-ready");
+  // The field of a project belongs to a chat behind it. WebKit can still
+  // report rects for this column. Its geometry is not the page's scroll.
+  const behindPage = () => document.body.classList.contains("is-watch-view");
   // A chat opens on its newest answer. Two long answers above it already
   // cover several screens: the click that opens it waits for no more, the
   // rest of LAST_TURNS follows in the next frames (fill). Keep more of a
   // terse exchange or a Watch, where several updates can fold into one line.
   function initialCount(turns) {
+    const native = isNative();
     let characters = 0;
     for (let count = 1; count <= Math.min(LAST_TURNS, turns.length); count++) {
       const turn = turns[turns.length - count];
       if (turn.agent_settings?.watch_run) return LAST_TURNS;
       characters += Math.min(1200, String(turn.consensus || "").length);
-      if (characters >= 2400) return count;
+      if (count >= 2 && characters >= (native ? 900 : 2400)) return count;
     }
     return LAST_TURNS;
   }
@@ -168,6 +172,9 @@
   let touching = false, movedAt = -Infinity;
 
   const turnNodes = history => Array.from(history.children).filter(node => node.classList.contains("thread-history-turn"));
+  // A correction can have the same length. Keep the string by reference,
+  // without duplicating whole answers in data attributes.
+  const renderedText = new WeakMap();
   // How many turns the server has before this one, about.
   const beforeOf = turn => Math.max(1, (Number(turn.position) || 2) - 1);
   const waiting = () => rest.turns.length + (rest.chat ? rest.before : 0);
@@ -219,7 +226,8 @@
     rest = { history, stretch: stretchOf(), turns, chat, before: mark ? beforeOf(mark.turn) : 0, failed: false };
     history.prepend(rest.stretch);
     setNote();
-    setHeight(Math.round(waiting() * average()));
+    rest.unmeasured = behindPage();
+    setHeight(rest.unmeasured ? 0 : Math.round(waiting() * average()));
     // The row tapped to come here may have gone without its touchend.
     touching = false;
     soon();
@@ -268,7 +276,7 @@
   // What is left of the stretch once nothing waits, or what it lacked: only
   // this moves the page, so only while it rests.
   function settle() {
-    if (!rest || !stands()) return;
+    if (!rest || !stands() || behindPage()) return;
     const { history, stretch } = rest;
     const { height } = rest;
     const wanted = height + Math.round(waiting() * average() - height);
@@ -307,14 +315,15 @@
     if (!rest) return;
     if (!stands()) { rest = null; return; }
     // Under a page of its own (Watches) or behind a chat that loads.
-    if (!rest.history.getClientRects().length) return;
+    if (behindPage() || !rest.history.getClientRects().length) return;
+    measureShown();
     const edge = rest.stretch.getBoundingClientRect().bottom;
     const native = isNative();
     // A browser's search from its menu finds only what is built; the app has none.
     const few = !native && turnNodes(rest.history).length < LAST_TURNS;
     if (rest.turns.length && (few || edge > -NEAR_PX)) {
       // The chat just opened is painted first, unless the gap shows in it.
-      if (!native && !rest.painted && edge < 0) { rest.painted = true; soon(); return; }
+      if (!rest.painted && edge < 0) { rest.painted = true; soon(); return; }
       // No height to take from yet (it was hidden when it was drawn).
       if (rest.height <= 1) { settleLater(); return; }
       // During the slide back from History, leave offscreen Markdown until
@@ -331,7 +340,7 @@
           return;
         }
       }
-      const budget = edge > window.innerHeight ? EMPTY_FRAME_MS : native ? 3 : FRAME_MS;
+      const budget = native ? 3 : edge > window.innerHeight ? EMPTY_FRAME_MS : FRAME_MS;
       build(edge > -NEAR_PX ? Infinity : LAST_TURNS - turnNodes(rest.history).length, performance.now() + budget);
       if (rest?.turns.length) { soon(); return; }
     }
@@ -424,8 +433,16 @@
   for (const [type, on] of [["touchstart", true], ["touchend", false], ["touchcancel", false]]) {
     window.addEventListener(type, () => { touching = on; }, { passive: true, capture: true });
   }
-  // Shown again after Watches, or after a chat that could not be opened.
-  for (const type of ["consensio:view-changed", "consensio:run-registry-change"]) window.addEventListener(type, soon);
+  // The spacer must be there before chat-scroll positions the latest turn.
+  function measureShown() {
+    if (!rest?.unmeasured || !stands() || behindPage()) return;
+    const height = Math.round(waiting() * average());
+    if (!height) return;
+    rest.unmeasured = false;
+    setHeight(height);
+  }
+  window.addEventListener("consensio:view-changed", () => { measureShown(); soon(); });
+  window.addEventListener("consensio:run-registry-change", soon);
   // The browser's find, its select all and its print see what is in the page.
   window.addEventListener("beforeprint", () => {
     whole();
@@ -541,6 +558,7 @@
     // Up to here the conversation took place in another chat (chat-handoff.js).
     // A temporary one is gone with the move.
     seams(history, turns) {
+      if (!turns.some(turn => turn.carried) && !history.querySelector(".thread-seam")) return;
       const nodes = new Map(turnNodes(history).map(node => [node.dataset.turnId, node]));
       for (const turn of turns) {
         const node = nodes.get(String(turn.turn_id || turn.id || ""));
@@ -581,6 +599,7 @@
       turn.className = agentTurn ? "thread-history-turn is-agent-turn" : "thread-history-turn";
       if (turnId) turn.dataset.turnId = turnId;
       turn.dataset.turnKey = this.turnKey(turnData);
+      renderedText.set(turn, turnData.consensus);
 
       const question = createElement("div");
       question.className = "thread-history-question";
@@ -999,6 +1018,8 @@
     syncThread() {
       const history = document.getElementById("threadHistory");
       const ask = document.getElementById("threadAsk");
+      if (!ask?.classList.contains("is-watch-run") && !ask?.querySelector(".thread-day")
+          && !history?.querySelector(".is-watch-run, .thread-day")) return;
       const items = [];
       for (const node of history?.children || []) {
         if (node.classList?.contains("thread-watch-fold")) items.push({ host: node, at: shownTime(node), fold: true });
@@ -1133,32 +1154,39 @@
       history.dataset.historyChat = chatId;
       const adopts = wanted.some(turn => options.adopt?.owns?.(turn));
       const from = same ? start : adopts ? 0 : Math.max(0, wanted.length - initialCount(wanted));
-      let kept = 0;
-      while (same && kept < shown.length && from + kept < wanted.length
-          && shown[kept].dataset.turnKey === this.turnKey(wanted[from + kept])) {
-        // A handoff keeps the live answer and its plan card on screen.
-        if (options.moved) {
-          const body = shown[kept].querySelector("[data-task-turn]");
-          if (body) window.App.taskChecks?.scope(body, { chatId, turnId: body.dataset.taskTurn, checked: wanted[from + kept].task_checks });
+      const plan = [];
+      for (let index = from; index < wanted.length; index++) {
+        const turn = wanted[index];
+        const node = same && shown[index - from];
+        if (node && node.dataset.turnKey === this.turnKey(turn)
+            && (!renderedText.has(node) || renderedText.get(node) === turn.consensus)) {
+          // A handoff keeps the live answer and its plan card on screen.
+          if (options.moved) {
+            const body = node.querySelector("[data-task-turn]");
+            if (body) window.App.taskChecks?.scope(body, { chatId, turnId: body.dataset.taskTurn, checked: turn.task_checks });
+          }
+          continue;
         }
-        kept += 1;
+        plan.push({ node, turn, built: options.adopt?.owns?.(turn) ? null : this.buildHistoryTurn(turn, chatId) });
       }
-      const plan = wanted.slice(from + kept).map(turnData => options.adopt?.owns?.(turnData)
-        ? { turnData, adopt: true } : { turnData, built: this.buildHistoryTurn(turnData, chatId) });
-      const nodes = plan.map(item => item.adopt ? options.adopt.take(item.turnData) : item.built.node);
-      const hooks = plan.filter(item => item.built).map(item => item.built.attached);
+      const nodes = plan.map(item => item.built ? item.built.node : options.adopt.take(item.turn));
       if (same || !shown.length) {
-        // Same conversation: drop only what no longer belongs (a turn that
-        // went back to the live answer), append the rest.
-        shown.slice(kept).forEach(node => node.remove());
-        history.append(...nodes);
+        // A late review near the top need not remove any later answers,
+        // including the one being read, or collapse their scroll range.
+        let changed = 0;
+        while (plan[changed]?.node) {
+          plan[changed].node.replaceWith(nodes[changed]);
+          changed++;
+        }
+        if (changed < nodes.length) history.append(...nodes.slice(changed));
+        for (let i = wanted.length - from; i < shown.length; i++) shown[i].remove();
       } else {
         drop();
         history.style.paddingTop = "";
         history.replaceChildren(...nodes);
       }
-      history.hidden = !nodes.length && !kept;
-      hooks.forEach(attached => attached());
+      history.hidden = wanted.length === from;
+      for (const item of plan) item.built?.attached();
       this.seams(history, wanted);
       if (rest) {
         rest.turns = wanted.slice(0, from);
@@ -1166,7 +1194,7 @@
         rest.before = mark ? beforeOf(mark.turn) : 0;
         setNote();
       } else if (!history.hidden && (from || mark)) begin(history, wanted.slice(0, from), mark);
-      this.foldQuietRuns(history);
+      if (history.querySelector(".is-watch-run, .thread-watch-fold")) this.foldQuietRuns(history);
       this.syncThread();
       window.App.farTurns?.watch(history);
       soon();

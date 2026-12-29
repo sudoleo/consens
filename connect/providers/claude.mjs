@@ -743,15 +743,18 @@ export class ClaudeSession {
   }
 
   /** Claude Code takes "/clear" and its like for itself, and the model never sees them. After a line break it does not. */
-  write(text, note, command = "") {
+  write(text, note, command = "", images = []) {
     const uuid = randomUUID();
     this.turn?.expect(uuid, note);
-    return this.lines.send({ type: "user", uuid, message: { role: "user", content: command || (text.startsWith("/") ? `\n${text}` : text) }, parent_tool_use_id: null, session_id: "" });
+    const words = command || (text.startsWith("/") ? `\n${text}` : text);
+    const content = images.length ? [{ type: "text", text: words },
+      ...images.map(({ mime, data }) => ({ type: "image", source: { type: "base64", media_type: mime, data } }))] : words;
+    return this.lines.send({ type: "user", uuid, message: { role: "user", content }, parent_tool_use_id: null, session_id: "" });
   }
 
-  async note(id, text, { personal = false } = {}) {
+  async note(id, text, { personal = false, images } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal, this.turn.shows), { id, text, personal, at: Date.now() })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal, this.turn.shows), { id, text, personal, at: Date.now() }, "", images)) return false;
     this.turn.behind.look();
     return true;
   }

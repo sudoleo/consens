@@ -131,7 +131,9 @@
       // The registry is already with the next chat, `run` is still this one's.
       save();
       current = id;
-      covered = false;
+      // The project can select its own chat behind Updates. That chat
+      // hasn't been read at the window's current scroll position.
+      covered = document.body.classList.contains("is-watch-view");
     }
     run = registry()?.visible?.()?.runId || "";
   });

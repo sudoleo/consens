@@ -172,6 +172,24 @@ describe("composer keyboard in Safari", () => {
 });
 
 describe("composer keyboard in the iPhone app", () => {
+  it("lifts the project editor without moving the updates for the chat underneath", async () => {
+    const { document, body, window, tell, settle, scrolled } = phone({ app: true });
+    body.classList.add("is-project-view", "is-watch-view", "is-project-laid");
+    const field = document.getElementById("questionInput");
+    window.scrollY = 350;
+    field.focus();
+    expect(field.classList.contains("project-field-lifting")).toBe(true);
+    tell(comes);
+    await settle(55);
+    expect(field.classList.contains("project-field-lifting")).toBe(false);
+    field.blur();
+    tell(goes);
+    expect(scrolled).toEqual([]);
+    body.classList.remove("is-project-view", "is-watch-view", "is-project-laid");
+    field.focus();
+    expect(field.classList.contains("project-field-lifting")).toBe(false);
+  });
+
   it("moves with the keyboard as soon as the app says where it goes, in its time", async () => {
     const { tell, section, body, settle } = phone({ app: true });
     tell(comes.detail);

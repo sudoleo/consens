@@ -32,6 +32,7 @@ const INTERRUPT_GRACE = 5000;
 const USAGE_LIMIT = 10_000;
 const GO_ON = "The last step was broken off so that my message above is read at once. Go on with it in mind.";
 const IMAGES = /\.(png|jpe?g|webp|gif)$/i;
+const noteInput = (text, images = []) => [{ type: "text", text }, ...images.map(({ mime, data }) => ({ type: "image", url: `data:${mime};base64,${data}` }))];
 
 /** The account's own list, in the order OpenAI wants it shown. */
 export async function readChatGPTModels(token, { request = globalThis.fetch, url = "https://api.openai.com/v1/models" } = {}) {
@@ -611,8 +612,8 @@ export class ChatGPTSession {
     }).then(() => confirm?.(this.turn === turn && !turn.stopping), () => confirm?.(false));
   }
 
-  steer(turn, text, id) {
-    return this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, ...(id ? { clientUserMessageId: id } : {}), input: [{ type: "text", text }] });
+  steer(turn, text, id, images) {
+    return this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, ...(id ? { clientUserMessageId: id } : {}), input: noteInput(text, images) });
   }
 
   request(method, params) {
@@ -737,7 +738,7 @@ export class ChatGPTSession {
     const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID(), text: GO_ON }];
     for (const note of notes) note.as = notes[0].id;
     Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
-    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text, personal }) => ({ type: "text", text: liveInput(text, personal, turn.shows) })) });
+    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.flatMap(({ text, personal, images }) => noteInput(liveInput(text, personal, turn.shows), images)) });
   }
 
   /**
@@ -745,13 +746,13 @@ export class ChatGPTSession {
    * answers early and goes on by itself, and the model reads the note. Codex
    * gives none back, so from here on it cannot be taken back.
    */
-  async note(id, text, { personal = false } = {}) {
+  async note(id, text, { personal = false, images } = {}) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    const note = { id, text, personal };
+    const note = { id, text, personal, ...(images ? { images } : {}) };
     turn.notes.set(id, note);
     try {
-      await this.steer(turn, liveInput(text, personal, turn.shows), id);
+      await this.steer(turn, liveInput(text, personal, turn.shows), id, images);
       return true;
     } catch {
       // Read already, or on its way with the words the answer went on with.

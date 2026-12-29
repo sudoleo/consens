@@ -120,7 +120,7 @@ def begin_project(page, words):
 READ = """() => { const words = (at, part) => { const one = at.querySelector(part); return one && one.checkVisibility() ? one.textContent.trim() : ''; };
   const all = selector => [...document.querySelectorAll('#projectPage ' + selector)].filter(one => one.checkVisibility() && !one.classList.contains('is-leaving'));
   return [...all('.project-ask').map(one => '? ' + (words(one, '.project-ask-words') || words(one, '.agent-hold-title'))),
-    ...all('#projectPageWorking > .project-entry').map(one => '~ ' + words(one, '.project-from-name')),
+    ...all('#projectPageWorking > .project-entry, #projectPageWaiting > .project-entry').map(one => '~ ' + words(one, '.project-from-name')),
     ...all('#projectPageLatest > .project-entry').map(one => words(one, '.project-from-name') + ': ' + words(one, '.project-entry-words'))]; }"""
 
 

@@ -285,16 +285,17 @@ def test_the_list_says_whether_a_program_can_work_on_projects(server):
         older.close()
 
 
-def test_the_list_says_whether_a_program_finds_files(server):
+@pytest.mark.parametrize("name", ["files", "note_images"])
+def test_the_list_only_advertises_file_features_while_supported(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
-    computer = server.connected(hello={"files": True})
-    assert listed()["files"] is True
+    computer = server.connected(hello={name: True})
+    assert listed()[name] is True
     computer.close()
     until(lambda: not listed()["online"])
-    assert "files" not in listed(), "nobody can ask it now"
-    older = Computer(server, computer.token, hello={"files": "yes"})
+    assert name not in listed(), "nobody can ask it now"
+    older = Computer(server, computer.token, hello={name: "yes"})
     older.next("welcome")
-    assert "files" not in listed()
+    assert name not in listed()
     older.close()
 
 

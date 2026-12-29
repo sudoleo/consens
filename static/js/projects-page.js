@@ -260,7 +260,7 @@
       drag.width = document.documentElement.clientWidth;
       if (App.motion?.reduced?.()) return;
       if (drag.home) {
-        if (App.projectPage.behind(drag.home)) begin(page(), 0, drag.width, drag.home);
+        if (App.projectPage.behind(drag.home)) begin(page(), App.watch.stoodAt("project", drag.home), drag.width, drag.home);
       } else {
         render(true);
         begin(node("projectsPage"), App.watch.stoodAt("projects"), drag.width);
@@ -280,7 +280,7 @@
     setTimeout(() => window.removeEventListener("click", stop, true), 80);
     const lifted = event.type === "pointerup", speed = lifted ? pace.speed(event.timeStamp) : 0;
     const goes = lifted && (speed > .5 ? share > .05 : speed > -.5 && share > 1 / 3);
-    const leave = home ? () => { App.watch.openProject(home).then(end); } : () => { if (moving) moving.arrived = true; App.watch.openProjects({ anew: false }); };
+    const leave = home ? () => { App.watch.openProject(home, { restore: true }).then(end); } : () => { if (moving) moving.arrived = true; App.watch.openProjects({ anew: false }); };
     if (!moving) { if (goes) leave(); return; }
     const width = moving.width, way = goes ? 1 - share : share;
     if (way * width < 1) { if (goes) leave(); else end(); return; }

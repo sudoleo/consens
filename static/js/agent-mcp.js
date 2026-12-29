@@ -1,36 +1,14 @@
-// Settings and the composer's (+) menu share account connections. Only an
-// unsent first message has a local choice. The server owns every saved chat.
+// The picker and server settings are only needed once somebody opens them.
 (() => {
   'use strict';
   const App = window.App = window.App || {};
   const el = id => document.getElementById(id);
-  const option = el('attachMcpOption'), settings = el('mcpSettings');
-  if (!option || !settings) return;
-  let owner = '', generation = 0, dialog, listState = '';
+  const settings = el('mcpSettings');
+  if (!settings || !App.agentMcp) return;
+  const {account, active, chat, temporaryDraft, draft, remember, manage} = App.agentMcp;
+  let owner = account(), generation = 0, dialog, listState = '';
   const pending = new Map();
   const uid = () => window.auth?.currentUser?.uid || '';
-  const active = () => owner && owner === uid() && App.agentGoogle?.agentActive() &&
-    !App.agentGoogle.usesGoogle() && !App.agentChat?.pick?.()?.device_id;
-  // Editing the very first question has no preceding answer to branch
-  // from. Its draft takes the IDs already returned with the chat.
-  const saved = new Map();
-  function remember(id, ids) {
-    if (!owner || owner !== uid() || !id) return;
-    if (ids?.length) saved.set(id, ids);
-    else saved.delete(id);
-  }
-  function chat() {
-    const run = App.runRegistry?.visible?.();
-    // A refused first message starts another chat when sent again, even if
-    // /chats already assigned an ID before /agent refused it.
-    return App.runRegistry?.getSelectedConversationIdentity?.()?.chatId || run?.basis?.chatId ||
-      (!run?.metadata?.draftRestored && run?.metadata?.chatId) || '';
-  }
-  const temporaryDraft = () => Boolean(App.temporaryChat?.armed?.() || App.temporaryChat?.unanswered?.());
-  function draft(temporary) {
-    const choice = App.composerDrafts?.mcp;
-    return choice && choice.temporary === temporary && active() ? choice.ids : undefined;
-  }
   const failed = error => App.userError(error, {fallback: 'Couldn’t load your tools. Try again.'});
 
   function node(tag, cls, text) {
@@ -88,35 +66,18 @@
     return result;
   }
 
-  function sync() {
-    const next = uid() === App.mcpAccount ? uid() : '';
-    if (next !== owner) {
-      if (owner && owner !== uid()) App.mcpSignIn?.forget();
-      settings.querySelector('form')?.remove();
-      generation++;
-      owner = next;
-      listState = '';
-      for (const request of pending.values()) request.clear();
-      pending.clear();
-      looking = null;
-      saved.clear();
-      App.composerDrafts?.setMcp();
-      if (dialog?.open) App.modalDialog.close(dialog);
-      el('mcpList').replaceChildren();
-      el('mcpStatus').textContent = '';
-      el('mcpAdd').hidden = false;
-    }
-    settings.hidden = el('mcpGroup').hidden = !owner;
-    option.hidden = !active();
-    if (owner && App.mcpSignIn?.returned(owner)) manage();
-  }
-  async function manage() {
-    if (dialog) App.modalDialog.close(dialog);
-    if (!await App.openSettings('agentSettingsSection')) return;
-    requestAnimationFrame(() => {
-      if (App.popover?.phone?.()) settings.querySelector('[data-settings-open-page]')?.click();
-      else settings.scrollIntoView({block: 'center'});
-    });
+  function reset(next) {
+    settings.querySelector('form')?.remove();
+    generation++;
+    owner = next;
+    listState = '';
+    for (const request of pending.values()) request.clear();
+    pending.clear();
+    looking = null;
+    if (dialog?.open) App.modalDialog.close(dialog);
+    el('mcpList').replaceChildren();
+    el('mcpStatus').textContent = '';
+    el('mcpAdd').hidden = false;
   }
   // Every "Sign in" goes through here. ``say`` shows one sentence where the
   // person pressed it; ``target`` is a new server or a known one's ID.
@@ -237,11 +198,11 @@
     count();
   }
 
-  async function open() {
-    if (!active()) return;
+  async function open(user, id, temporary, run) {
+    // The first click can outlive its chat while this group loads.
+    if (!active() || user !== owner || id !== chat() || dialog?.open ||
+        (!id && (run !== App.runRegistry?.visible?.() || temporary !== temporaryDraft()))) return;
     App.closeAttachMenu?.();
-    const id = chat(), temporary = temporaryDraft();
-    const run = App.runRegistry?.visible?.();
     const sheet = dialog = node('dialog', 'modal');
     sheet.id = 'mcpDialog';
     sheet.setAttribute('aria-labelledby', 'mcpDialogTitle');
@@ -257,7 +218,7 @@
     const actions = node('div', 'mcp-actions');
     const done = button('Done', save, 'btn');
     done.disabled = true;
-    const edit = button('Manage tools', manage);
+    const edit = button('Manage tools', () => { App.modalDialog.close(sheet); manage(); });
     actions.append(edit, done);
     content.append(close, title, list, status, actions);
     sheet.append(content);
@@ -601,25 +562,14 @@
     list.replaceWith(list.cloneNode(false));
     clearForm();
   });
-  el('mcpAdd').addEventListener('click', add);
-  option.addEventListener('click', open);
-  el('attachTrigger')?.addEventListener('click', sync, true);
   App.mcpSignIn?.watch(() => {
     for (const request of pending.values()) if (!request.source.isConnected) request.clear();
     if (listState || pending.size) refresh().catch(() => {});
   });
-  window.addEventListener('consensio:auth-state', () => { clearForm(); sync(); });
-  for (const event of ['consensio:agent-google-change', 'consensio:agent-actions-change',
-    'consensio:attachments-change', 'consensio:run-mode-change']) {
-    window.addEventListener(event, sync);
-  }
-  if (typeof IntersectionObserver === 'function') {
-    new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) load(); }).observe(settings);
-  } else settings.addEventListener('focusin', load);
-  function forEdit(id) {
-    if (!owner || owner !== uid()) return;
-    return active() ? saved.get(id) || [] : [];
-  }
-  App.agentMcp = {sync, load, draft, remember, forEdit};
-  sync();
+  window.addEventListener('consensio:auth-state', clearForm);
+  App.mcpPicker = {
+    reset, open,
+    load(user) { if (user === owner && owner === uid()) return load(); },
+    add(user) { if (owner && user === owner && owner === uid() && !el('mcpAdd').hidden) add(); },
+  };
 })();

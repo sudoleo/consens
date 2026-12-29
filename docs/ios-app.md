@@ -659,7 +659,13 @@ von `App.popover` oder `App.modalDialog` ist.
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
   liegen bereit, bevor jemand tippt. 150 ms nach Änderungen an
   `ChatSession.presentation` und nach jeder Auswahl holt die App alle drei mit
-  `menusAhead`. Die Sprungtaste und die Höhe der Ablage aktualisiert
+  `menusAhead`. Beim Wechsel aus der Projektseite reserviert `prepareThread` den Platz des nativen Felds schon vor der ersten Antwort der Brücke.
+  Sobald die Nachrichten eintreffen, berücksichtigt die erste Positionierung auch wartende Nachrichten über dem Feld.
+  Das Ladebild behält in WebKit einen Pixel Scrollbereich, damit die alte Position der Updates nicht kurz wieder erscheint.
+  Die gemessene Höhe gilt nur für die jeweilige Ansicht. Dadurch verschiebt das höhere Startfeld den Chat beim Öffnen nicht.
+  Beim Dateiversand aktualisiert die Seite auch bei leerem Text `submit` und `blank`. Eine frische Datei zählt als Nachricht.
+  Die App verarbeitet ausgewählte Bilder nacheinander. Für unveränderte Dateien verwendet die Seite die Daten der Brücke erneut.
+  Die Sprungtaste und die Höhe der Ablage aktualisiert
   `ChatComposer` getrennt. Das Textecho und die Cursorposition bleiben bei
   UIKit, die Seite ersetzt den Entwurf über eine neue Revision. So lösen
   Positionsmeldungen beim Scrollen keine neue Menüabfrage aus. Ein Menü, das erst beim Öffnen fragt, zeigt eine Ladezeile und
@@ -882,7 +888,7 @@ App-Version**.
 | `find` | `{}` | `{}` | `App.native.find()` öffnet iOS' Suche über der Seite: **+ › Im Chat suchen** (`native-chat.js`) |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
-| `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
+| `chat-header` | keine eigene Anfrage | keine | Bei `project: true` bietet die Kopfzeile „Updates“ an. Vor der Aktion `project` prüft die Seite den aktuellen Chat und dessen Projekt erneut. `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
 | `chat-helpers` | keine eigene Anfrage | keine | `chat-controls.helpers` liefert die sichtbaren Zeilen mit Status, Höhe und Abstand zum Feld. `HelperTray` ist direkt am Feld verankert. Erst nach Bestätigung wird die Web-Leiste unsichtbar und behält ihren Platz. `helper` schickt die aktuelle ID und den Zeilenindex zurück, −1 für die Zusammenfassung. |
 | `chat-menus` | keine Anfrage | keine | `App.nativeChat.menusAhead` liefert alle Menüs vorab, `App.nativeChat.menu` eines beim Öffnen: je einen Einmalschlüssel und die Menühierarchie. |
 | `chat-suggestion` | keine eigene Anfrage | keine | `chat-controls.suggestion` trägt, was als Nächstes geschrieben werden könnte (`composer-next.js`). Die App zeigt es im leeren Feld in Grau; ihr Pfeil sendet die Aktion `suggestion` an `App.nativeChat.receive`, und die Seite setzt es als Entwurf ein. |

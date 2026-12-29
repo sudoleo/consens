@@ -224,6 +224,9 @@ describe("native bridge", () => {
     const read = new Promise(resolve => reader.addEventListener("load", () => resolve(reader.result)));
     reader.readAsText(files[0]);
     await expect(read).resolves.toBe("Hallo Welt");
+    expect(window.App.native.pickedData(files[0])).toBe(window.btoa("Hallo Welt"));
+    expect(window.App.native.pickedData(files[0].slice(0))).toBeUndefined();
+    expect(window.App.native.pickedData(files[1])).toBeUndefined();
     // Too large for the page: no bytes, enough to say so.
     expect(files[1]).toEqual({ name: "IMG_0001.jpeg", type: "image/jpeg", size: 20971520 });
   });

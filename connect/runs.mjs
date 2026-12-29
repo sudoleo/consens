@@ -414,6 +414,7 @@ export class Runs {
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, consensChats, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
+    run.coordinator = Boolean(chat.coordinates && !unprompted && !parent && !several);
     // Reserve the destination as soon as the run leaves the queue, before drive's first await.
     // Copying only reads the source. A chat with a pending copy never starts work in the original.
     if (!run.apart && !run.side && place.path && !chat.coordinates) {
@@ -552,11 +553,14 @@ export class Runs {
    * Whether somebody sits in front of it while only memory is short. One such
    * question at a time begins all the same: one program more weighs less than a
    * silent minute after a short question. Not once the computer is about to
-   * stand still, nor where the person wants it spared.
+   * stand still. In easy mode the person must still be able to direct their
+   * tasks. Only the coordinator can take one extra place, and only if the
+   * switch alone is holding it back. Its tasks and automatic reports wait.
    */
   attended(run) {
     const { active, busy, slots } = this;
-    if (run.parent || run.unprompted || run.several || slots.easy || slots.strain.level > 1 || busy.some((one) => one.ahead)) return false;
+    if (run.parent || run.unprompted || run.several || slots.strain.level > 1 || busy.some((one) => one.ahead)) return false;
+    if (slots.easy) return run.coordinator === true && !slots.strain.level && slots.reason(busy.length, active.length - busy.length) === "easy";
     return slots.reason(busy.length, active.length - busy.length) === "memory";
   }
 
@@ -564,6 +568,8 @@ export class Runs {
   beginAnyway(chatId, request) {
     const run = this.of(chatId).find((one) => one.request === request);
     if (!run || run.stopping) return false;
+    if (!run.queued) return true;
+    if (run.short !== "easy" && run.short !== "memory") return false;
     run.anyway = true;
     this.next();
     return true;
@@ -1438,7 +1444,7 @@ export class Runs {
       const note = event.k === "note" ? this.delivered(run, event.id) : null;
       // This program's own words to the model are nobody's in the chat.
       if (note?.app) return;
-      const received = note ? { ...event, ...(note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}), from_agent: note.fromAgent === true } : event;
+      const received = note ? { ...event, ...(note.files ? { note_files: note.files } : {}), ...(note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}), from_agent: note.fromAgent === true } : event;
       this.after?.heard(run, note?.letter ? { k: "letter", text: note.from.text } : note?.fromAgent ? received : event);
       if (CAME.includes(event.k)) run.came = true;
       if (event.k === "wrote") return;
@@ -2145,19 +2151,27 @@ export class Runs {
    * false the page still has it. A `letter` of another chat stays with
    * letters.mjs until it is read, so nothing of it stands in the turn before.
    */
-  async note(chatId, request, { id, text, dictated = false, fromAgent = false, letter = false, from = null }) {
+  async note(chatId, request, { id, text, dictated = false, fromAgent = false, letter = false, from = null, images = [] }) {
     const run = this.running.get(chatId);
+    // Forwarding to a helper, a second model or a future session carries
+    // words alone. The page keeps the whole message for the next turn.
+    if (images.length && (run?.request !== request || run.parent || run.several || run.turn.asked_note_id === id
+        || !["chatgpt", "claude", "gemini"].includes(run.provider))) return false;
     if (!fromAgent && run?.request !== request) return this.helpers.heard(chatId, request, { id, text, dictated });
     if (!run || run.request !== request || run.stopping) return false;
     if (!fromAgent && run.turn.asked_note_id === id) return run.turn.question === text;
     if (run.several) return this.several.note(run, id, text, dictated);
     if (run.apart) return false;
     if (run.notes.has(id) && run.notes.get(id).text !== text) return false;
+    const files = images.map(({ id, name, mime, size }) => ({ id, name, mime, size }));
+    if (run.notes.has(id) && JSON.stringify(run.notes.get(id).files || []) !== JSON.stringify(files)) return false;
     // Before dispatch Claude could take a note for the first question. After
     // dispatch, a later note must not pass one still waiting for the first event.
     const queued = !letter && [...run.notes.values()].some((note) => note.early && !note.letter);
     const ready = run.session && run.sentAt && !queued;
+    if (files.length && !ready && !run.notes.has(id)) return false;
     const waiting = { id, text, ...(dictated ? { dictated } : {}), ...(fromAgent ? { from_agent: true, ...(from ? { from_helper: from.title } : {}) } : {}) };
+    if (files.length) waiting.note_files = files;
     // The same note again: its first delivery decides, however that went.
     if (letter && !run.notes.has(id)) {
       const note = { text, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
@@ -2175,9 +2189,9 @@ export class Runs {
       }
       run.notes.set(id, { text, dictated, read: false, early: true, fromAgent, from, sent: Promise.resolve(true) });
     } else if (!run.notes.has(id)) {
-      const note = { text, dictated, read: false, fromAgent, from };
+      const note = { text, dictated, read: false, fromAgent, from, ...(files.length ? { files } : {}) };
       run.notes.set(id, note);
-      note.sent = run.session.note(id, heardWords(text, dictated), { personal: !fromAgent }).catch(() => false).then((sent) => {
+      note.sent = run.session.note(id, heardWords(text, dictated), { personal: !fromAgent, ...(files.length ? { images } : {}) }).catch(() => false).then((sent) => {
         if (sent) this.given(run, note);
         if (note.read) return true;
         if (!sent || run.over) return false;

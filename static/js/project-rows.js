@@ -19,45 +19,56 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  const WORKS = new Set(["running", "queued", "later"]);
   const GROUP = Object.freeze({ needs: "you", done: "you", works: "running" });
   const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
 
-  const made = new Map();          // project -> {node, art, name, words, sign, state}
+  const made = new Map();          // project -> its row and the parts that can change
   const placed = new Map();        // project -> {group, state, at}: where it stands since when
   let waits = false;
 
   function make(id) {
     const node = Object.assign(document.createElement("button"), { type: "button", className: "project-row" });
-    const [art, name, words, sign] = ["folder-art", "project-row-name", "chat-state", "chat-sign"].map(part => Object.assign(document.createElement("span"), { className: part }));
+    const [art, name, detail, kind, words, sign] = ["folder-art", "project-row-name", "project-row-detail", "project-row-kind", "chat-state", "chat-sign"].map(part => Object.assign(document.createElement("span"), { className: part }));
     // The person's own words, and the app's in the page's language already.
-    for (const part of [name, words]) part.dataset.i18nSkip = "";
+    for (const part of [name, detail]) part.dataset.i18nSkip = "";
     name.translate = false;
     art.innerHTML = App.chatProjects.folderGlyph();
     art.setAttribute("aria-hidden", "true");
     sign.setAttribute("aria-hidden", "true");
-    node.append(art, name, words, sign);
+    detail.append(kind, words);
+    node.append(art, name, detail, sign);
     node.dataset.project = id;
-    const parts = { node, art, name, words, sign, state: null };
+    const parts = { node, art, name, kind, words, sign, state: null };
     made.set(id, parts);
     return parts;
   }
   const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
   // The project chat waits while its tasks work, so it is not counted with them.
-  const atWork = rows => rows.filter(row => WORKS.has(App.chatProjects.standing(row.dataset.id).state)).length;
   function wordsOf(state, rows) {
     if (state === "needs") return App.t("Needs you");
     if (state === "done") return App.t("Done");
     if (state !== "works") return "";
-    const count = atWork(rows);
-    return count > 1 ? App.t("{count} working", { count: App.format.number(count) }) : App.t("Working");
+    let working = 0, waiting = 0;
+    for (const row of rows) {
+      const { state } = App.chatProjects.standing(row.dataset.id);
+      if (state === "queued" || state === "later") waiting++;
+      else if (state === "running") working++;
+    }
+    if (!waiting && working <= 1) return App.t("Working");
+    if (!working && waiting === 1) return App.t("Waiting");
+    return [
+      working === 1 ? App.t("1 working") : working && App.t("{count} working", { count: App.format.number(working) }),
+      waiting === 1 ? App.t("1 waiting") : waiting && App.t("{count} waiting", { count: App.format.number(waiting) }),
+    ].filter(Boolean).join(" · ");
   }
 
   function dress(parts, project, state, rows, around) {
-    const { node, art, name, words, sign } = parts;
+    const { node, art, name, kind, words, sign } = parts;
     App.connectFolders?.decorate(art, project.folder?.device || "", project.folder?.id || "");
     say(name, [project.name, project.hint].filter(Boolean).join(" · "));
+    // A folder's icon can be any favicon. Its type stays when "Done" is read.
+    say(kind, App.t("Project"));
     say(words, wordsOf(state, rows));
     if (node.classList.contains("is-around") !== around) node.classList.toggle("is-around", around);
     if (parts.state === state) return;

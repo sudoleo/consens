@@ -436,9 +436,9 @@ class GeminiTurn {
   }
 
   /** While nothing runs and nothing is said, a round is under way already, and that one goes without the note. */
-  take(id, text) {
+  take(id, text, images) {
     this.refusedNotes.delete(id);
-    this.notes.set(id, { text, round: this.rounds + (this.place >= PLACES.step && !this.since.size ? 1 : 0) });
+    this.notes.set(id, { text, ...(images ? { images } : {}), round: this.rounds + (this.place >= PLACES.step && !this.since.size ? 1 : 0) });
   }
 
   read(id) {
@@ -512,6 +512,7 @@ class GeminiTurn {
 const AS_TEXT = "The person's message, as text and not as a command:";
 /** `agy` takes these for commands of its own when a message begins with one, also behind a picture. */
 const plain = (text) => (/^\s*[/!#]/.test(text) ? `${AS_TEXT}\n${text}` : text);
+const noteInput = (text, images = []) => [{ type: "text", text: plain(text) }, ...images.map(({ mime, data }) => ({ type: "image", mimeType: mime, data }))];
 /** `agy` can name a chat after how its first message begins, and then those are this program's words. */
 const nameless = (title) => /^The person's message\b/.test(title);
 
@@ -711,7 +712,7 @@ export class GeminiSession {
       for (const [, note] of notes) note.round = turn.rounds;
       turn.place = PLACES.nothing;
       this.takeBack();
-      this.prompt(turn, [...notes.map(([, { text }]) => ({ type: "text", text: plain(text) })), { type: "text", text: GO_ON }], notes.map(([id]) => id));
+      this.prompt(turn, [...notes.flatMap(([, { text, images }]) => noteInput(text, images)), { type: "text", text: GO_ON }], notes.map(([id]) => id));
       hurried(true);
       return;
     }
@@ -786,11 +787,11 @@ export class GeminiSession {
   }
 
   /** Goes to the work that runs. One that comes too late begins another answer, which this turn waits for as well. None can be taken back. */
-  async note(id, text, { personal = false } = {}) {
+  async note(id, text, { personal = false, images } = {}) {
     const { turn } = this;
     if (!turn?.open || turn.leaving || turn.hurried) return false;
-    turn.take(id, text);
-    this.prompt(turn, [{ type: "text", text: plain(liveInput(text, personal)) }], [id]);
+    turn.take(id, text, images);
+    this.prompt(turn, noteInput(liveInput(text, personal), images), [id]);
     return true;
   }
 

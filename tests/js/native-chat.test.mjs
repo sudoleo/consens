@@ -46,6 +46,56 @@ async function phone({ mounted = true, capable = true, header = true, state = "c
 }
 
 describe("the iPhone chat editor", () => {
+  it("goes back to the updates of this chat only while it belongs to the project", async () => {
+    const p = await phone();
+    const app = p.window.App;
+    app.composer.isStartScreen = () => false;
+    let bookmarkId = "worker";
+    app.runRegistry = { getSelectedConversationIdentity: () => ({ bookmarkId }) };
+    app.chatProjects = { homeOf: chat => chat === "worker" ? "device/project" : "" };
+    app.watch = { openProject: vi.fn() };
+    p.window.dispatchEvent(new p.window.Event("consensio:projects"));
+    await p.frame();
+    expect(p.last()).toMatchObject({ surface: "thread", project: true });
+    expect(p.command("project")).toBe(true);
+    expect(app.watch.openProject).toHaveBeenCalledWith("device/project", { restore: true });
+    bookmarkId = "outside";
+    expect(p.command("project")).toBe(false);
+    expect(app.watch.openProject).toHaveBeenCalledTimes(1);
+    await p.frame();
+    expect(p.last().project).toBe(false);
+  });
+
+  it("measures a prepared project thread with native spacing and restores the editor if mounting fails", async () => {
+    const p = await phone();
+    const body = p.document.body.classList;
+    const root = p.document.documentElement.classList;
+    body.add("is-watch-view", "is-project-view");
+    p.chat.sync();
+    await p.frame();
+    expect(root.contains("native-chat")).toBe(false);
+    p.window.App.composer.isStartScreen = () => false;
+    p.window.App.reserveForComposer = vi.fn(() => expect(root.contains("native-chat")).toBe(true));
+    body.remove("is-watch-view", "is-project-view");
+    p.publish.mockResolvedValueOnce(false);
+    p.chat.prepareThread();
+    expect(p.window.App.reserveForComposer).toHaveBeenCalledOnce();
+    await p.frame();
+    expect(root.contains("native-chat")).toBe(false);
+  });
+
+  it("reserves the waiting row before a loaded chat replaces the opening view", async () => {
+    const p = await phone();
+    p.window.App.composer.isStartScreen = () => false;
+    p.chat.sync();
+    await p.frame();
+    const section = p.document.querySelector(".input-section");
+    section.getBoundingClientRect = () => ({ height: 195 });
+    p.window.App.reserveForComposer = vi.fn();
+    p.chat.prepareThread();
+    expect(p.window.App.reserveForComposer).toHaveBeenCalledWith(195);
+  });
+
   it("keeps project typing in WebKit until the chat takes the draft", async () => {
     const p = await phone();
     const body = p.document.body.classList;

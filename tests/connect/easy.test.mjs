@@ -93,6 +93,8 @@ test("a third question waits, says why, and begins with a place, a word of the p
   assert.equal(app.easy.shown().times, 1, "it counts until the person had enough of it");
   assert.ok(app.easy.shown().ms >= 30_000 && app.easy.shown().ms < 40_000);
   assert.equal(app.runs.running.get(third).queued, true, "only the one it was said of");
+  assert.equal(app.runs.beginAnyway(chats[0], asked[0].one.client_request_id), true);
+  assert.equal(app.runs.asked(app.runs.running.get(chats[0])), false, "a late tap grants no new exception");
 
   app.runs.running.get(third).sparedAt -= 5000;
   app.runs.stop(chats[0], asked[0].one.client_request_id);
@@ -136,6 +138,12 @@ test("two heavy commands of two chats run one after the other, the second no lon
   assert.ok(await waited(b) < 400);
   assert.deepEqual(processes.asked, [], "off, nobody even looks");
   await easy(true);
+  b.anyway = true;
+  processes.asked = [];
+  await app.relief.breath(b);
+  await app.relief.breath(b);
+  assert.deepEqual(processes.asked, [], "the request started anyway stays exempt across commands");
+  b.anyway = false;
   assert.ok(await waited(a) < 400, "its own");
   assert.ok(await waited(b) >= 890, "never longer");
   assert.equal(app.easy.shown().times, 1);

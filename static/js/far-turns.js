@@ -26,14 +26,18 @@
     && Boolean(window.CSS?.supports?.("content-visibility", "auto"));
 
   const watched = new Set();
+  const behind = new Set();
   let list = null, shape = "", settling = 0;
 
   const near = able ? new IntersectionObserver(entries => {
     const waking = [], skipping = [];
     for (const { target, isIntersecting, boundingClientRect } of entries) {
       if (!target.isConnected) forget(target);
+      // The project's hidden column still reports intersections in WebKit,
+      // at a different width and with different line breaks from the chat.
+      else if (document.body.classList.contains("is-watch-view")) behind.add(target);
       else if (isIntersecting) {
-        if (target.classList.contains(FAR)) waking.push(target);
+        if (target.classList.contains(FAR)) waking.push({ target, bottom: boundingClientRect?.bottom });
       }
       // Folded or under another page (Watches) it has no height to keep.
       else if (boundingClientRect.height && !settling && !target.classList.contains(FAR)) {
@@ -50,7 +54,18 @@
   function forget(turn) {
     near.unobserve(turn);
     watched.delete(turn);
+    behind.delete(turn);
   }
+
+  window.addEventListener("consensio:view-changed", () => {
+    if (!behind.size || document.body.classList.contains("is-watch-view")) return;
+    for (const turn of behind) {
+      near.unobserve(turn);
+      if (turn.isConnected) near.observe(turn);
+      else watched.delete(turn);
+    }
+    behind.clear();
+  });
 
   // What changed in it meanwhile (a mark that came late) shows in its height
   // now. Above the window that must not move the text being read, and not
@@ -59,11 +74,17 @@
     // A flick can bring many turns back at once. The last edge above
     // the reader includes every height change above it, in one layout.
     let anchor = null, before = -Infinity;
-    for (const turn of turns) {
-      const bottom = turn.getBoundingClientRect().bottom;
+    for (const { target: turn, bottom: reported } of turns) {
+      const bottom = reported ?? turn.getBoundingClientRect().bottom;
       if (bottom <= 0 && bottom > before) { anchor = turn; before = bottom; }
     }
-    for (const turn of turns) {
+    // The observer's coordinates can predate a swipe. Measure only its
+    // candidate, and never apply the distance scrolled as a height change.
+    if (anchor) {
+      before = anchor.getBoundingClientRect().bottom;
+      if (before > 0) anchor = null;
+    }
+    for (const { target: turn } of turns) {
       turn.classList.remove(FAR);
       turn.style.removeProperty("--turn-height");
     }

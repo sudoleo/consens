@@ -53,13 +53,13 @@ The current step stays visible until the first words of the answer appear. Earli
 
 ## Write while the agent is working {#write-while-working}
 words: interrupt, steer, add information, queue, unterbrechen, dazwischen schreiben, nachreichen, Nachricht hinterher, warten, Warteschlange, correction while running, send now, sofort senden, noch was vergessen zu sagen, während er schreibt, mittendrin ergänzen, während er arbeitet, add something while it works, second message, zweite Nachricht schicken, change direction mid-way, läuft noch, reingrätschen
-Just write and send: the message reaches the agent before its next step, and it goes on with it. [[Send now]] (⌘Enter, Ctrl+Enter) stops the current step and hands the message over at once. A message with files, or one sent when the answer is almost done, waits and goes out after the answer.
+Just write and send: the message reaches the agent before its next step, and it goes on with it. [[Send now]] (⌘Enter, Ctrl+Enter) stops the current step and hands the message over at once. You can send a picture by itself, even while the answer is running. The send arrow appears as soon as the picture is ready. The file name stands for the message if you leave the text blank.{% if has.own_plans %} A current version of consens on your computer can deliver photos and screenshots directly to a running ChatGPT, Claude or Gemini answer. Tap a delivered thumbnail to open the picture.{% endif %} Where the answer cannot take the files, or the answer is almost done, the files and your words wait together until it ends.
 
 Waiting messages stand above the field and can be changed or removed until they are read. After [[Stop]] they pause. You can remove them, move them up or send them with [[Resume]], [[Resume all]] or a new message. If you stop the first file upload, the original message and its files return to the field.
 
 ## Stop an answer {#stop}
 words: cancel, abort, halt, abbrechen, stoppen, anhalten, Stopp, Escape, beenden, hört nicht auf, hör auf, falsche Richtung, make it stop, Knopf zum Anhalten, Antwort abbrechen, redet zu viel, stop talking, stop generating
-The send button becomes [[Stop]] while an answer is written; on a keyboard Esc does the same while the message field is empty. What is already there stays in the chat, and the next message can build on it. What was used until then counts towards the allowance.
+The send button becomes [[Stop]] while an answer is written and the message field has no new text or attachments; on a keyboard Esc does the same while the message field is empty. What is already there stays in the chat, and the next message can build on it. What was used until then counts towards the allowance.
 
 [[The answer couldn’t be stopped. Try again.]] appears when the server could not be reached. Reload the page if it goes on.
 

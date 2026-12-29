@@ -33,7 +33,7 @@ const BODY = `
 // Bild ist immer ein Bruchteil des Originals.
 const ENCODED_BYTES = 140 * 1024;
 
-function boot({ withCanvas = true, withBitmap = true, decodes = true } = {}) {
+function boot({ withCanvas = true, withBitmap = true, decodes = true, native = false } = {}) {
   const alerts = [];
   const drawn = [];
   const objectUrls = [];
@@ -53,6 +53,7 @@ function boot({ withCanvas = true, withBitmap = true, decodes = true } = {}) {
         // in a browser window: alert() would fail this test.
         window.alert = () => { throw new Error("alert() is not used for attachments"); };
         window.App = { composerNotice: { show: (message) => alerts.push(String(message)), clear() {} } };
+        if (native) window.App.native = { can: key => key === "pick-files" };
         window.URL.createObjectURL = (blob) => {
           objectUrls.push(blob);
           return "blob:image";
@@ -124,6 +125,58 @@ async function pick(harness, file, imageSize) {
 }
 
 describe("client-side image compression", () => {
+  it("uses the picker bytes only for the unmodified file", async () => {
+    const harness = boot({ native: true });
+    const { window } = harness;
+    const file = fakeFile(window, "probe.txt", "text/plain", 8);
+    window.App.native.pickedData = input => input === file ? "YWJjZA==" : undefined;
+    const read = vi.spyOn(window.FileReader.prototype, "readAsDataURL");
+    const attachments = await pick(harness, file);
+    expect(attachments[0].data).toBe("YWJjZA==");
+    expect(read).not.toHaveBeenCalled();
+    const photo = fakeFile(window, "photo.png", "image/png", 4000000);
+    window.App.native.pickedData = input => input === photo ? "original" : undefined;
+    const next = await pick(harness, photo, [4032, 3024]);
+    expect(next.at(-1).data).not.toBe("original");
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("opens a second camera photo only after releasing the first bitmap", async () => {
+    const { window, closed } = boot({ native: true });
+    const decode = window.createImageBitmap;
+    window.__imageSize = [4032, 3024];
+    const at = [];
+    window.createImageBitmap = file => { at.push(closed.length); return decode(file); };
+    const files = ["a.png", "b.png"].map(name => fakeFile(window, name, "image/png", 4000000));
+    await Promise.all(files.map(file => window.App.attachmentImage.shrink(file, file.name)));
+    expect(at).toEqual([0, 1]);
+    expect(closed).toEqual(["a.png", "b.png"]);
+  });
+
+  it("keeps the existing thumbnail and focused button while another file loads and indexes removal after a deletion", async () => {
+    const harness = boot();
+    const { window, document } = harness;
+    await pick(harness, fakeFile(window, "first.png", "image/png", 100), [64, 64]);
+    const image = document.querySelector("#attachmentBar img");
+    const remove = document.querySelector("#attachmentBar .attachment-chip-remove");
+    remove.focus();
+    const pending = Promise.withResolvers();
+    window.App.attachmentImage = { shrink: () => pending.promise };
+    const loaded = pick(harness, fakeFile(window, "second.png", "image/png", 100));
+    expect(document.querySelector("#attachmentBar .is-loading .attachment-chip-preview")).not.toBeNull();
+    expect(document.querySelector("#attachmentBar img")).toBe(image);
+    pending.resolve(null);
+    await loaded;
+    expect(document.querySelector("#attachmentBar img")).toBe(image);
+    expect(image).not.toBeNull();
+    expect(document.activeElement).toBe(remove);
+    const second = document.querySelectorAll("#attachmentBar .attachment-chip-remove")[1];
+    remove.click();
+    expect(document.activeElement).toBe(second);
+    second.click();
+    expect(window.pendingAttachments).toHaveLength(0);
+  });
+
   it("keeps the import with its draft while the image module loads", async () => {
     const harness = boot();
     const { App } = harness.window;

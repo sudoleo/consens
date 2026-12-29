@@ -293,6 +293,25 @@ import WebKit
         let told = try await shell.page.callJavaScript(heights) as? [String]
         #expect(told?.last == "c2 180")
         #expect(told?.filter { $0.hasPrefix("c2") }.count == 1)
+
+        // The project uses the web editor. On return only the new thread
+        // height may go out, even when the start editor was just measured.
+        func show(_ surface: String) async throws {
+            let json = try await shell.page.callJavaScript(
+                "return JSON.stringify({...snapshot, channel: 'c2', surface})", arguments: ["surface": surface])
+            shell.chat.accept(
+                try JSONDecoder().decode(ChatControls.self, from: Data(try #require(json as? String).utf8)))
+            await shell.chat.finishEditing()
+        }
+        try await show("start")
+        shell.chat.measured(120)
+        await shell.chat.finishEditing()
+        try await show("web")
+        try await show("thread")
+        shell.chat.measured(50)
+        await shell.chat.finishEditing()
+        let after = try await shell.page.callJavaScript(heights) as? [String]
+        #expect(Array((after ?? []).suffix(3)) == ["c2 180", "c2 120", "c2 50"])
     }
 
     @Test func theNativeMicrophoneTapIsShortLivedAndSingleUse() async throws {

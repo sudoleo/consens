@@ -1037,7 +1037,11 @@ export class Api {
 
   async note(asked, id, request) {
     const { json: body } = asked;
-    const text = typeof body.text === "string" ? body.text.trim() : "";
+    // A previous version of the computer may reconnect between upload and
+    // delivery. It must reject the entire message rather than read just text.
+    const pictures = body.image_text !== undefined || body.file_ids !== undefined;
+    const words = pictures ? body.image_text : body.text;
+    const text = typeof words === "string" ? words.trim() : "";
     const note = body.note_id === undefined ? randomBytes(6).toString("hex") : body.note_id;
     if (!text) return refuse(422, "invalid_request", "Write a message first.");
     if (!REQUEST.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse(422, "invalid_request");
@@ -1052,8 +1056,23 @@ export class Api {
     // A helper that is over goes on with it, as long as the answer it helps does.
     const run = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
+    const images = [];
+    if (pictures) {
+      const ids = body.file_ids;
+      if (body.text !== undefined || !Array.isArray(ids) || !ids.length || ids.length > FILES || new Set(ids).size !== ids.length
+          || ids.some((key) => typeof key !== "string" || !ID.test(key))) return refuse(422, "invalid_request");
+      for (const key of ids) {
+        const file = this.store.file(id, key);
+        const proof = body.attached?.[key];
+        if (file?.kind !== "upload" || file.turn_id || file.status !== "ready" || !/^image\/(png|jpeg|webp|gif)$/.test(file.mime)
+            || typeof proof?.name !== "string" || fileName(proof.name) !== file.name) return refuse(409, "file_changed");
+        const bytes = this.store.bytes(id, key);
+        if (bytes.length > MAX_FILE || proof.sum !== sumOf(bytes) || pictureOf(bytes)?.mime !== file.mime) return refuse(409, "file_changed");
+        images.push({ id: key, name: file.name, mime: file.mime, size: bytes.length, data: bytes.toString("base64") });
+      }
+    }
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
-    if (await this.runs.note(id, request, { id: note, text, dictated: body.dictated === true })) {
+    if (await this.runs.note(id, request, { id: note, text, dictated: body.dictated === true, images })) {
       this.fixer.spoken(owner.id);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now = await this.runs.hurry(id, note);
@@ -1061,7 +1080,8 @@ export class Api {
     }
     // A repeat whose first delivery the finished answer already took in.
     const turn = this.store.findTurn(id, turnId(id, request));
-    const read = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`) && item.text === text);
+    const read = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`) && item.text === text
+      && JSON.stringify(item.note_files?.map(file => file.id) || []) === JSON.stringify(images.map(file => file.id)));
     return read ? json(200, { status: "added", id: note }) : gone();
   }
 
