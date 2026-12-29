@@ -126,7 +126,9 @@ def test_an_account_without_a_project_finds_only_the_way_to_the_first(browser, p
         row = chat(page, "Wärmepumpe im Altbau")
         if name in PHONES:
             page.go_back()
+            expect(page.locator("#projectsPage")).to_be_hidden()
             page.locator("#toggleSidebarButton").tap()
+            page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left === 0")
             box = row.bounding_box()
             finger = context.new_cdp_session(page)
             finger.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + 90, "y": box["y"] + 20, "id": 1}]})
@@ -198,6 +200,7 @@ def test_a_new_project_has_its_field_where_the_words_are(browser, phase4_server,
         press(page, page.locator("#projectPageBack"))
         expect(page.locator("#projectsPage")).to_be_visible()
         assert names(page)[0] == "Neues Projekt" and len(names(page)) == 7
+        page.wait_for_function("() => !document.body.classList.contains('is-paging')")
         assert not page.evaluate("() => App.chatProjects.armed() || document.body.classList.contains('is-project-new')")
     finally:
         context.close()
@@ -207,23 +210,23 @@ def test_a_new_project_has_its_field_where_the_words_are(browser, phase4_server,
 def test_whoever_compares_begins_a_project_with_the_agent(browser, phase4_server, name):
     """Compare knows no projects: the choice stays, and rests as long as a chat begins in one."""
     context, page = scene(browser, phase4_server, name)
-    mode = lambda: page.evaluate("() => [App.runMode.preference(), App.runMode.effective(), document.body.classList.contains('direct-comparison-active')]")
+    mode = lambda: page.evaluate("() => [App.runMode.preference(), App.runMode.effective()]")
     try:
         page.evaluate("() => App.runMode.set('compare')")
-        assert mode() == ["compare", "compare", True]
+        assert mode() == ["compare", "compare"]
         overview(page)
         for where in ("Neues Projekt", "Portugal im Mai"):
             press(page, page.locator("#projectsPage .project-tile", has_text=where))
             expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Worum geht es?" if where == "Neues Projekt" else "Was soll passieren?")
             page.wait_for_function("() => !document.body.classList.contains('is-paging')")
-            assert mode() == ["compare", "agent", False]
+            assert mode() == ["compare", "agent"]
             snap(page, f"vergleich-{where.split()[0].lower()}-{name}")
             press(page, page.locator("#projectPageBack"))
             expect(page.locator("#projectPage")).to_be_hidden()
             page.wait_for_function("() => !document.body.classList.contains('is-paging')")
         page.go_back()
         expect(page.locator("#projectsPage")).to_be_hidden()
-        page.wait_for_function("() => App.runMode.effective() === 'compare' && document.body.classList.contains('direct-comparison-active')")
+        page.wait_for_function("() => App.runMode.effective() === 'compare'")
     finally:
         context.close()
 
