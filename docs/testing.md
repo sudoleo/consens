@@ -1023,6 +1023,21 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 geplant um 18:47 UTC auf `main` und auf Abruf (`gh workflow run desktop.yml --ref <branch>`), nie bei
 Push oder PR. Die Tests aus `tests/connect/` laufen auf Linux trotzdem bei jedem Push (`tests.yml`).
 
+Für die Ersteinrichtung unter Windows läuft in diesem Workflow jede Nacht der Job
+`windows-plans` auf Windows Server 2025 x64 und Windows 11 ARM64. Einzeln starten
+mit `gh workflow run desktop.yml --ref <branch> -f windows_plans=true`. Der reguläre
+manuelle Paketbau und der reine Mac-Lauf starten ihn nicht.
+`./dev.ps1 check windows-plans` ist ausschließlich für kurzlebige Windows-Runner von
+GitHub vorgesehen. Der Runner legt ein lokales Standardkonto an, lädt dessen Profil
+und entfernt das Konto am Ende. Die VM samt Benutzerprofil wird danach verworfen.
+`desktop/tests/windows-plans.mjs` prüft Identität und Gruppen, die Installation und
+Erkennung von Claude Code, Codex und Antigravity CLI über Connect sowie den Beginn
+der Anmeldung. Claude Code startet die Anmeldung mit `auth login --claudeai`, Gemini
+mit `agy login`. Beide Prozesse enden bei der Anmeldeadresse. Bei ChatGPT prüft der
+Test die Übergabe an den Browser und bricht vor dem Öffnen ab. Keine Anmeldedaten,
+kein Modellaufruf. Die persönliche Bestätigung und das Zusammenspiel mit einem
+echten Browser prüft man weiterhin von Hand.
+
 **Warum abends geplant und „nachts“ genannt.** GitHub startete die geplanten Läufe um über sechs
 Stunden verspätet. So sind sie meist fertig, wenn der CI-Wächter (`consens-ci-watch`) um 03:50 Uhr
 liest und Rotes repariert. Vor einem Merge oder Deploy wartet niemand auf sie.

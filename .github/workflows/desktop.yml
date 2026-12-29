@@ -11,6 +11,10 @@ on:
     - cron: '47 18 * * *'
   workflow_dispatch:
     inputs:
+      windows_plans:
+        description: "Only test installing Claude, ChatGPT and Gemini as a standard Windows user"
+        type: boolean
+        default: false
       mac:
         description: "Only the Mac, on this Intel machine (macos-26-intel, macos-15-intel), when none with an Apple chip is to be had"
         type: string
@@ -19,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || inputs.mac }}
+  group: desktop-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || inputs.windows_plans && 'windows-plans' || inputs.mac }}
   cancel-in-progress: true
 
 env:
@@ -30,7 +34,7 @@ env:
 # Later steps run after a failed one as well: a run on two systems should tell all it can.
 jobs:
   mac:
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !inputs.windows_plans && !github.event.pull_request.draft }}
     runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 60
     env:
@@ -102,7 +106,7 @@ jobs:
 
   # No package of its own, but the same program from the terminal.
   linux:
-    if: ${{ !inputs.mac && !github.event.pull_request.draft }}
+    if: ${{ !inputs.windows_plans && !inputs.mac && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -117,8 +121,32 @@ jobs:
           npm install --global @anthropic-ai/claude-code
           node desktop/tests/programs.mjs --claude
 
+  # Hosted runners start with administrator rights. Only the disposable account
+  # below may install the programs. No checkout credentials or personal accounts.
+  windows-plans:
+    if: ${{ inputs.windows_plans || github.event_name == 'schedule' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          architecture: ${{ matrix.arch }}
+      - name: Install, discover and start sign-in as a standard user
+        shell: pwsh
+        run: ./dev.ps1 check windows-plans
+
   windows:
-    if: ${{ !inputs.mac && !github.event.pull_request.draft }}
+    if: ${{ !inputs.windows_plans && !inputs.mac && !github.event.pull_request.draft }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
