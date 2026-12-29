@@ -5975,8 +5975,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Alle Mails aus**: Der Schalter bei E-Mail in `dialog.wd-notify` ist die
     Kontoeinstellung `watch_emails` (fehlt = an). `false` geht dem Schalter
     jeder Watch und Aufgabe vor, ohne ihn zu ändern; im Panel steht dann statt
-    seiner „Off for all Watches and tasks“ mit dem Weg zurück (`mailOff`). Der
-    Server fragt sie vor jedem Versand ab (`notification_delivery._mail_allowed`),
+    seiner „Off for all Watches and tasks“ mit dem Weg zurück (`mailOff`).
+    Über `data-dialog-key` findet der Benachrichtigungsdialog nach einem Wechsel
+    den neuen Schalter für E-Mail oder Telegram im selben Panel wieder.
+    Der Server fragt die Einstellung vor jedem Versand ab (`notification_delivery._mail_allowed`),
     also auch für Mails, die schon warten: `skipped/emails_off`, nicht lesbar
     heißt später noch einmal. Follower ohne Konto, Telegram und
     Geräte-Mitteilungen berührt sie nicht.

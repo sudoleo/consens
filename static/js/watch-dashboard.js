@@ -766,6 +766,7 @@
   function mailOff(key) {
     const change = button('wd-pill', App.t('Change'), event => openNotifications(event.currentTarget));
     change.dataset.focusKey = key;
+    change.dataset.dialogKey = key;
     return setting(key, App.t('Email'), App.t('Off for all Watches and tasks'), { action: change });
   }
 
@@ -1083,6 +1084,8 @@
   function switchControl(key, labelId, checked, onFlip) {
     const control = button('wd-switch');
     control.dataset.focusKey = key;
+    // The notification dialog can replace its opener with this switch.
+    control.dataset.dialogKey = key;
     control.setAttribute('role', 'switch');
     control.setAttribute('aria-checked', String(Boolean(checked)));
     control.setAttribute('aria-labelledby', labelId);
@@ -1277,6 +1280,7 @@
     if (!page.telegram?.configured) return null;
     const setUp = button('wd-pill', App.t('Set up'), event => openNotifications(event.currentTarget));
     setUp.dataset.focusKey = 'telegram';
+    setUp.dataset.dialogKey = 'telegram';
     return setting('telegram', 'Telegram', App.t('Not connected'), { action: setUp });
   }
 
