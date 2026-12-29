@@ -38,6 +38,25 @@ const told = preview => [...preview.children].filter(node => !node.classList.con
     : node.querySelector(".agent-user-message-text")?.textContent || node.textContent);
 
 describe("the calm live view", () => {
+  it("measures a paced thought only when its words actually change", () => {
+    const { app, activity, events, render, preview, status, wait } = setup();
+    const think = (id, text) => {
+      activity.receive(events, { version: 1, id, kind: "reasoning", format: "summary", text });
+      render();
+    };
+    think("a", "**First thought**");
+    const row = preview();
+    let reads = 0;
+    row.getBoundingClientRect = () => { reads++; return { height: 20, top: 50 }; };
+    think("b", "**Second thought**");
+    expect(status()).toBe("First thought");
+    expect(reads).toBe(0);
+    wait(4100);
+    expect(status()).toBe("Second thought");
+    expect(reads).toBeGreaterThan(0);
+    app.dom.window.close();
+  });
+
   it("keeps a sign of work after the first sentence only while the answer is still in progress", () => {
     const { host, render, activity, events, preview } = setup();
     const pending = spec => {

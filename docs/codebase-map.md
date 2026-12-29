@@ -1008,7 +1008,7 @@ Die Demo übergibt die Aufrufe hinter dem Turn (Prüfer-Sitzungen `kind: "audit"
 `messages`, Antworten `kind: "comparison"` mit `text`, das Werkzeugereignis
 `audit_answer`) als ganzen Schnappschuss an
 `App.agentDelegation.demo({turnId, running, agents, usage})`; Fixtures
-`DEMO_DATA.answer` und `notes`, Deutsch in `demo-server.json`:
+`demo-scenario.js` mit `answer` und `notes`, Deutsch in `demo-server.json`:
 dieselben Modell-Icons neben der Uhr, dieselbe Aktivitätsleiste und derselbe
 Lichtweg wie ein echter Lauf, ohne Request und ohne Stop; Tokenzahlen sind aus
 den Fixture-Texten geschätzt (~4 Zeichen/Token). `demo(null)` gibt alles frei
@@ -2221,7 +2221,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (SVG-X 16px, Strich 1,75, 32-px-Kreis, auf Touch 44 px Trefferfläche);
     nirgends mehr „×“/„✕“-Glyphen (Test).
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
-  Tokens für Skript, jedes einmal gelesen und gemerkt: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
+  Tokens für Skript. Nach `load` liest `prepare` die Werte in der ersten
+  freien Zeit, damit eine erste Animation beim Senden das Layout nicht
+  zwischen zwei Änderungen messen muss. Bei früherem Zugriff liest das
+  Skript den betreffenden Wert direkt. Jeder Wert bleibt für das jeweilige
+  Layout gespeichert. `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
   `"release"` 160), `ease("out")`, `reduced()`,
   `finger()` (Tempo eines Fingers über seine letzten 80 ms) und
   `carry(way, width, speed, name)` (Dauer und Kurve für den Restweg im selben Tempo),
@@ -2738,9 +2742,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `--app-sidebar-offset` und `--reader-left-rail` (Antwort-Reader). Der Griff
   `#sidebarResizer` (`role="separator"`, nach `#appSidebar` eingefügt,
   `position: fixed` auf der Kante) gibt es nur ab 1100px bei offener Sidebar;
-  die Overlay-Sidebar (≤1099px) behält `min(82vw, 360px)`. Ziehen (Pointer
-  Capture, `body.is-resizing-sidebar` schaltet Transitions und Textauswahl ab),
-  Doppelklick = 260px und Speicher löschen, Pfeiltasten ±10 (Shift ±40),
+  die Overlay-Sidebar (≤1099px) behält `min(82vw, 360px)`. Beim Ziehen hält
+  der Griff den Zeiger per Pointer Capture. Seine Fläche deckt die Seite ab,
+  damit die Texte im Verlauf ihre Cursor- und Auswahlstile behalten können.
+  Pro Bild gilt die letzte Bewegung. Beim Loslassen, Abbruch oder Verlust
+  des Zeigers übernimmt und speichert `finish` auch eine noch ausstehende
+  Breite. Doppelklick = 260px und Speicher löschen, Pfeiltasten ±10 (Shift ±40),
   Pos1/Ende = Grenzen. Grenzen 240px („Neuer Chat“ passt neben Lupe und
   Menüsymbol der Kopfzeile; bei 230px blieben am Mac 2px, Chromium unter Linux
   schnitt das Wort ab) bis min(480px, 40 % des Fensters); ein
@@ -2808,6 +2815,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`.app-nav-float`, `.app-top-actions`) decken den Text direkt dahinter mit
   ihrem `::before` ab. Auf der Watch-Seite bleibt der Rand 76 px hoch und
   blendet `--ground` ab 46 px aus (`.app-mobile-header.is-scrolled`, `mobile-header.js`).
+  Die Kopfzeile liest die Scrollposition beim Start, beim Scrollen und wenn
+  das Watch-Dashboard die Sichtbarkeit wechselt. Änderungen der Klassen am
+  Body wie beim Ziehen der Seitenleiste lösen keine Messung aus.
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
   bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
@@ -5279,12 +5289,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Die 16-px-Regel für Touch-Felder in `typography.css` nimmt den Zwilling aus.
   Sie würde sonst die kopierte Schriftgröße des 17-px-Fragefelds überstimmen
   und beim ersten Umbruch die obere Zeile abschneiden.
+  Beim Tippen prüft `keepsHeight` am Feld selbst, ob der Text weiter in die
+  Mindesthöhe passt oder bei erreichter Maximalhöhe noch mehr als zweimal
+  so hoch ist wie der sichtbare Inhalt. Dann entfällt die Kopie in den
+  Zwilling. Breitenwechsel und Kürzen nahe der Grenze messen erneut.
   Tippen verschiebt den Chat nie: Chrome holt den Cursor des sticky Composers
   ins Bild, als stuende er am Seitenende (42 px je Taste), verschiebt die Seite
   sofort und meldet es erst im Frame. Der Waechter (`beforeinput` merkt
   `scrollY`, `scroll` setzt zurueck, der naechste Frame beendet ihn) haelt die
   Stelle von vor der ersten Taste eines Frames, auch wenn schnelle Tasten sich
-  einen Frame teilen; ein Feld unter der Handy-Tastatur bleibt dem Browser.
+  einen Frame teilen. Ein Rad- oder Wischereignis hebt den Schutz sofort auf.
+  Ein Feld unter der Handy-Tastatur bleibt dem Browser überlassen.
   `tests/js/composer-autosize.test.mjs` prueft diese Ereignisgrenzen; der Smoke-
   Browserfall prueft echtes Layout inklusive der abgeschlossenen Transition.
 - **Hero ↔ Thread gleitet (2026-10-03)** — `.input-section` hat keine
@@ -6690,8 +6705,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
   baut beim Öffnen bis zu 2.400 Zeichen Antworttext auf, auf iOS 900
-  (mindestens zwei Turns, höchstens 1.200 Zeichen je Turn und 10 Turns). Bei
-  Watch-Läufen das volle Fenster. Im Browser folgen die übrigen bis 10 in den
+  (mindestens zwei Turns, höchstens 1.200 Zeichen je Turn und 10 Turns).
+  Bis 640 px Browserbreite genügt zum Start eine einzelne Antwort mit
+  mindestens 1.600 Zeichen. Für die iPhone-App bleiben es mindestens zwei,
+  bei Watch-Läufen das volle Fenster. Im Browser folgen die übrigen bis 10 in den
   Bildern nach dem ersten gezeichneten, in der App erst beim Hochscrollen.
   Hinter einer Projektseite bleibt der Verlauf stehen. Erst wenn der Chat
   sichtbar wird, misst er den Platz über dem Verlauf. Beim Abgleich der
@@ -6701,8 +6718,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Frühere Turns entstehen beim Hochscrollen (2500 px Vorlauf) und werden
   6000 px vorher geladen. Ist mehr als ein Bildschirm Platz, wartet der
   Aufbau auf das Ende der Verlaufsbewegung. Ein Finger hat Vorrang.
-  In der App beträgt das Zeitbudget dafür 3 ms pro Frame, mindestens ein
-  Turn und mehr bei einem noch leeren Bildschirm. Über ihnen hält `.thread-earlier`
+  Beim automatischen Nachladen beginnt `fill` innerhalb von 3 ms höchstens
+  zwei Turns pro Bild. Ist der Ausschnitt ganz leer, sind es bis zu vier
+  innerhalb von 5 ms im Browser und weiterhin 3 ms in der iPhone-App.
+  Mindestens einer wird fertig. Die anschließende Messung des eingefügten
+  Inhalts braucht zusätzlich Zeit. `seams` und `farTurns.watch` prüfen beim
+  Voranstellen nur diese neuen Turns. Über ihnen hält `.thread-earlier`
   ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
   unter dem Finger). Verschiebt der Browser beim Einfügen den Ausschnitt
@@ -6841,8 +6862,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `offer` nur, solange ihre aktuelle Zeile steht). Erst `ask(source, runId)`
   fragt den Browser, und nur bei `default`; hat er inzwischen unbemerkt
   entschieden (Safari ohne `permissions.query`), gilt dessen Antwort und
-  Schalter wie Zeile ziehen sofort nach. Ein Weckruf (`registry.update`) zeichnet die Zeile nach
-  20 s neu, falls bis dahin kein Ereignis kam. Den Schalter `#runNotifySwitch`
+  Schalter wie Zeile ziehen sofort nach. Der Weckruf für das Angebot prüft
+  die Berechtigung erst nach 20 s, wenn der Lauf noch sichtbar und aktiv ist,
+  und zeichnet bei `default` die Zeile über `registry.update` neu.
+  Den Schalter `#runNotifySwitch`
   (Einstellungen › Agent, `#runNotifySetting` nur wo `supported()`) und
   `#runNotifyPermission` (was der Browser erlaubt) bindet es selbst.
 - **`app-update.js`** (seit 2026-10-15, nach `tab-status.js`, `App.appUpdate`) —
@@ -7434,6 +7457,10 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   lägen sie darunter.
 - **`static/demo.js`** (ES-Modul) spielt über `runDemoFlow` den Agenten
   (`runAgentDemoFlow`) oder den Vergleich (`runCompareDemoFlow`) lokal ab.
+  Die Beispielantworten und Anmerkungen lädt `App.demoScenario.read()`
+  über die Gruppe `demo-scenario` erst für die Wiedergabe. Erst dann übersetzt
+  `demoInPageLanguage` ihr HTML. Ein Chatwechsel, eine Änderung im Feld
+  oder ein neuer Chat während der Anfrage bricht den Start ab.
   Die Moduswahl wartet auf `App.agentChat.demoView` oder das Ende der verzögerten Skripte.
   Die interaktive Korrektur nutzt die normale Prüfung (siehe „Beispielchat starten“).
   `App.demoPlaying()` gilt vom Start bis zum Abschluss oder Abbruch.
@@ -9709,7 +9736,9 @@ agent-delegation.js verwendet das bestehende geordnete Activity-Journal,
 überlappende Modell-Icons und die Agent-Detailseitenleiste auch für Vergleichs-
 und Prüfer-Aufrufe (kind `comparison`/`audit`; gespeicherte Vergleichsmodus-Turns
 auch `judge`). Der Stapel dedupliziert identische API-Modelle, die
-Seitenleiste behält jeden Aufruf. Ausnahme Prüfer (seit 2026-10-26):
+Seitenleiste behält jeden Aufruf. `render` verwendet dieselben Zeilen für
+Übersicht und Anzahl und formatiert die Anzahl erst bei sichtbarem Schalter.
+Ausnahme Prüfer (seit 2026-10-26):
 Die Sitzungen eines Prüfers (neue nach gescheiterter Runde oder vollem
 Gespräch) bilden eine Zeile unter der ID seiner ersten (`reviewerRows`;
 Zustand der arbeitenden bzw. letzten Sitzung, Tokens und `span` über alle,
@@ -12053,7 +12082,8 @@ und Differences. Er enthält Datum/Wochentag, Uhrzeit bei Prompt-Erzeugung sowie
 die konfigurierte Referenzzeitzone (Default `Europe/Berlin`) inklusive Sommer-/Winterzeit-Offset. Es ist
 kein beim Serverstart eingefrorener Wert. Agent-Nachrichten nehmen seit
 2026-10-27 die Zeitzone des Geräts (`AgentRequest.timezone`, aus
-`Intl.DateTimeFormat` in `agent-chat.js`; ein unbekannter Name zählt als keiner)
+`Temporal.Now.timeZoneId()` oder ersatzweise `Intl.DateTimeFormat` in
+`agent-chat.js`, bei jedem Senden aktuell, ein unbekannter Name zählt als keiner)
 für den App-Kontext (`get_agent_turn_context(device_timezone=…)`,
 `get_date_context(device=True)`), die Prüfer seit 2026-11-05 ebenso (die Route
 setzt `AnswerAudit.timezone`, `review_system_prompt(device_timezone=…)`);
@@ -21752,10 +21782,21 @@ zerlegt die wachsende Antwort an Leerzeilen außerhalb von Code-/Mathe-Blöcken 
 Top-Level-Blöcke; fertige Blöcke werden genau einmal geparst, nur der letzte
 offene neu. Listen und Zitate über Leerzeilen bleiben zusammen. Eine Grenze gilt
 bei einer vollständigen Folgezeile oder schon bei einem Buchstaben an ihrem
-linken Rand. Endet ein Listenpunkt in einem Textknoten mit einem Buchstaben,
-kann `extendListWords` weitere durch Leerzeichen getrennte Wörter direkt mit
-`appendData` anfügen. Neue Zeilen, Formatierung und Checklisten mit
-mitwachsender Beschriftung für Screenreader durchlaufen den Parser.
+linken Rand. Falls noch kein Markdown gebraucht wurde, lässt
+`markdown-stream.js` nach dem Laden den Lexer einmal ohne DOM-Arbeit anlaufen.
+Das passiert nur bei sichtbarer App und mindestens 7 ms freier Zeit laut
+`requestIdleCallback`. Ist das erste Zeitfenster zu kurz, gibt es einen
+zweiten Versuch ohne Zeitdruck. Bei einem Absatz oder Listenpunkt kann `extendWords` durch
+Leerzeichen getrennte Wörter direkt mit `appendData` anfügen, wenn der
+Textknoten das Ende der Quelle unverändert enthält. Bei einer einfachen
+Liste mit einer Zeile pro Punkt schickt `growList` nur den letzten
+Punkt und den Zuwachs durch Parser und Sanitizer. Ändert sich bei nummerierten
+Schritten die Darstellung der Titel, wird die ganze Liste aktualisiert.
+Verschachtelte und lose Listen, Links und Checklisten mit mitwachsender Beschriftung für
+Screenreader bleiben beim vollständigen Parsen des offenen Blocks.
+`extendCode` ergänzt einen einfachen offenen Codeblock als Text vor dem
+abschließenden Zeilenumbruch. Mögliche Zäune, SVG oder abweichende
+Einrückung gehen wieder durch den Parser.
 Bei einem eigenen `decorate` gilt das nur mit `plainWords: true`, wie für
 `streamSourcePills`. Ein Zaun schließt nur mit gleichem Zeichen und
 mindestens gleicher Länge, und zwischen `<details>` (oder einem anderen
@@ -21829,11 +21870,19 @@ Antwort die 160 ms ab: mit getaktetem Text ihr erster Buchstabe
 (`#agentAnswerBody.is-awaiting-trace`). Am 2026-10-30 verbarg die erste Fassung
 die Antwort auch mit Takt, und ihr erster Brocken (`ANSWER_HOLD_CHARS`, 300
 Zeichen) lief in 0,15 s ungesehen ein: das Licht schien zu fehlen.
-Jede andere Änderung der Live-Zeilen läuft durch `settle(view, change)`
-(FLIP): Höhe gleitet in `SETTLE_MS` (220 ms), bleibende Zeilen gleiten von
+Die Bewegung der Live-Zeilen steuert `settle(view, change, start)`
+(FLIP). Unveränderte einfache Absätze am Anfang der Vorschau überspringt
+die Messung. Eine einzelne getaktete Denkzeile misst sie erst, wenn der
+angezeigte Text wechselt. Neue Absätze kommen direkt vor die wartende
+Statuszeile. Liegt nur diese Zeile mehr als einen halben Bildschirm
+unter dem sichtbaren Bereich und folgt die Seite der Antwort gerade
+nicht, entfällt die Höhenanimation beim Anhängen. Die Höhe gleitet
+sonst abhängig von der Strecke (`foldTiming`),
+bleibende Zeilen gleiten von
 ihrer alten Lage (Transform), neue blenden ein, gehende (gefaltet oder
 entfernt) blenden als `.agent-progress-ghost` an ihrer Stelle aus (nur Wörter
-und Schrift der Zeile, ohne Rolle oder Status). Das gilt auch für eine
+und Schrift der Zeile, ohne Rolle oder Status). Die Schrift aller gleichzeitig
+gehenden Zeilen wird zusammen ermittelt. Das gilt auch für eine
 Denkzeile, die beim Überblenden (`crossfade`) die Zeilenzahl ändert.
 Die Verschiebung der Zeilen und die Position ausblendender Kopien werden
 relativ zur Oberkante der Live-Vorschau gemessen. Mitlaufender Bildlauf zwischen beiden Messungen

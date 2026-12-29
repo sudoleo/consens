@@ -28,6 +28,37 @@ function stream(window, document, text, step) {
 }
 
 describe("incremental streamed Markdown", () => {
+  it.each([
+    [[20], false, 1],
+    [[7], false, 1],
+    [[4, 8], false, 1],
+    [[4, 2], false, 0],
+    [[4, 20], true, 0],
+    [[20], true, 0],
+  ])(
+    "warms only an unused lexer in at most two idle periods (%j ms, used by last call %s)", (times, used, expected) => {
+      const idle = [];
+      let calls = 0;
+      const { window, document, dom } = loadScripts([
+        "static/vendor/marked/12.0.2/marked.min.js",
+        "static/vendor/dompurify/3.5.2/dist/purify.min.js",
+        "static/js/markdown-stream.js",
+      ], { body: '<div id="agentAnswerBody"></div>', before(w) {
+        w.requestIdleCallback = run => { idle.push(run); };
+      } });
+      window.dispatchEvent(new window.Event("load"));
+      const lexer = window.marked.lexer;
+      window.marked.lexer = text => { calls++; return lexer(text); };
+      times.forEach((time, i) => {
+        if (used && i === times.length - 1) window.renderMarkdownFragment("Already here.");
+        idle.shift()({ timeRemaining: () => time });
+      });
+      expect(idle).toHaveLength(0);
+      expect(calls).toBe(expected);
+      expect(document.getElementById("agentAnswerBody").childNodes.length).toBe(0);
+      dom.window.close();
+    });
+
   it("keeps a repeated paragraph when the previous tail becomes final", () => {
     const { window, document } = boot();
     const el = document.createElement("div");
@@ -110,6 +141,72 @@ describe("incremental streamed Markdown", () => {
     expect(el.querySelectorAll("li")).toHaveLength(3);
   });
 
+  it.each(["", "Hier sind die Möglichkeiten.\n\n"])("keeps earlier bullets out of the parser after %j", lead => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    const intro = lead + Array.from({ length: 80 }, (_, i) => `- **Route ${i}** durch die Stadt.`).join("\n");
+    window.renderMarkdownStream(el, intro);
+    const first = el.querySelector("strong");
+    let text = intro;
+    for (const extra of ["\n- Nächste", " Möglichkeit.", "\n- **Abfahrt", "** um", " fünf.", "\n- Rückfahrt\n- Ende"]) {
+      text += extra;
+      const parsed = window.renderMarkdownStream(el, text);
+      expect(parsed).toBeLessThan(80);
+      expect(el.querySelector("strong")).toBe(first);
+      const fresh = document.createElement("div");
+      window.renderMarkdownStream(fresh, text);
+      expect(el.innerHTML).toBe(fresh.innerHTML);
+    }
+    const writes = el._markdownWrites;
+    expect(window.renderMarkdownStream(el, text)).toBe(0);
+    expect(el._markdownWrites).toBe(writes);
+  });
+
+  it("reuses numbered steps through split markers without restarting their counter", () => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    let text = Array.from({ length: 60 }, (_, i) => `${i + 5}. **Step ${i + 5}.** Take the train.\n`).join("");
+    window.renderMarkdownStream(el, text);
+    const first = el.querySelector("li");
+    for (const extra of ["65.", " **", "Next", " stop.**", " Get off here.\n", "66. **Arrival.** Walk home.\n"]) {
+      text += extra;
+      expect(window.renderMarkdownStream(el, text)).toBeLessThan(80);
+      expect(el.querySelector("li")).toBe(first);
+      const fresh = document.createElement("div");
+      window.renderMarkdownStream(fresh, text);
+      expect(el.innerHTML).toBe(fresh.innerHTML);
+    }
+    expect(el.querySelector("ol.md-steps").start).toBe(5);
+  });
+
+  it.each([
+    ["- One\n- Two", "\n\n- Three"],
+    ["- One\n\n- Two\n- Three\n- ", "Four"],
+    ["- One\n- Two", "\n  - Three"],
+    ["- One\n- Two", "\n* Other list"],
+    ["- One\n- Two", "\n- [ ] Three"],
+    ["- One\n- Two", "\n- [Link](https://example.org)"],
+    ["- One\n- Two", "\n- العربية"],
+    ["- One\n- Two", "\n- <img src='https://example.org/a'>"],
+    ["- One\n- Two", "\n\nNext paragraph"],
+    ["1. **One** here\n2. **Two** there", "\n3. Three"],
+    ["1. **One.** Here\n2. **Two** there", "\n3. **Three**"],
+    ["1. **One.** Here\n2. **Two.**", "\n3. **Three**"],
+    ["1. **One.** Here\n2. **Two.** There", "\n3. **Three** und weiter\n4. **Four**"],
+    ["1. First\n2. Second", "\n3) Third"],
+    ["1. First\n2. Second", "\n3. Third\n\nParagraph"],
+    ["Ein [Link", " mit Titel](https://example.org)"],
+    ["www.example.org", " and here."],
+    ["An **open", " mark."],
+  ])("matches a fresh render across a change of structure in %s + %s", (before, extra) => {
+    const { window, document } = boot();
+    const el = document.createElement("div"), fresh = document.createElement("div");
+    window.renderMarkdownStream(el, before);
+    window.renderMarkdownStream(el, before + extra);
+    window.renderMarkdownStream(fresh, before + extra);
+    expect(el.innerHTML).toBe(fresh.innerHTML);
+  });
+
   it("rechecks markup, unfinished marks and arbitrary decorators on list growth", () => {
     const { window, document } = boot();
     const el = document.createElement("div");
@@ -132,6 +229,30 @@ describe("incremental streamed Markdown", () => {
       expect(el.innerHTML).toBe(expected.innerHTML);
       expect(el.querySelector("img")).toBeNull();
     }
+  });
+
+  it.each(["```", "~~~"])("extends literal code in %s without reparsing or replacing the selection", fence => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    document.body.append(el);
+    let text = fence + "js\nconst name = 'Zürich';";
+    window.renderMarkdownStream(el, text);
+    const code = el.querySelector("code").firstChild;
+    const selection = window.getSelection();
+    selection.setBaseAndExtent(code, 6, code, 10);
+    for (const extra of ["\n", "\n\n", "  const x = ", "'<img src=x>';", "\n", "a & b", "\n"]) {
+      text += extra;
+      expect(window.renderMarkdownStream(el, text)).toBe(0);
+      expect(el.querySelector("code").firstChild).toBe(code);
+      expect(selection.toString()).toBe("name");
+      expect(el.querySelector("img")).toBeNull();
+      const fresh = document.createElement("div");
+      window.renderMarkdownStream(fresh, text);
+      expect(el.innerHTML).toBe(fresh.innerHTML);
+    }
+    text += fence + "\n\nEnd";
+    expect(window.renderMarkdownStream(el, text)).toBeGreaterThan(0);
+    expect(el.querySelector("p").textContent).toBe("End");
   });
 
   it("shows an opened bold span as bold before its closing asterisks arrive", () => {
@@ -244,7 +365,7 @@ describe("incremental streamed Markdown", () => {
     expect(window.isPlainMarkdown(el, text)).toBe(true);
   });
 
-  it("commits a table at the first word of the next paragraph and parses only that paragraph as it grows", () => {
+  it("commits a table at the first word of the next paragraph and appends its words without parsing", () => {
     const { window, document } = boot();
     const el = document.createElement("div");
     const table = "| Route | Cost |\n|---|---:|\n" + "| North to south | 25 |\n".repeat(36) + "\n";
@@ -253,7 +374,7 @@ describe("incremental streamed Markdown", () => {
     const first = el.querySelector("td");
     expect(first?.textContent).toBe("North to south");
     for (const tail of ["Über den", "Über den Preis", "Über den Preis entscheiden"]) {
-      expect(window.renderMarkdownStream(el, table + tail)).toBe(tail.length);
+      expect(window.renderMarkdownStream(el, table + tail)).toBe(0);
       expect(el.querySelector("td")).toBe(first);
       const full = document.createElement("div");
       window.injectMarkdown(full, table + tail, []);

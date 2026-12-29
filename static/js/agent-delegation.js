@@ -817,6 +817,7 @@
     ensure();
     if (!current || (!current.local && current.uid !== uid())) { hide(); return; }
     const view = current;
+    const visible = rowsFor(view);
     const activity = document.getElementById("agentAnswerActivity");
     const inlineHost = activity?.querySelector("summary") || activity;
     if (inlineHost && (!inline || inline.parentElement !== inlineHost)) {
@@ -933,13 +934,16 @@
         if (!models.has(key)) { button.remove(); inline._buttons.delete(key); }
       }
       inline._toggle.hidden = !view.agents.size && !(view.seed || []).length && !shownLog(view);
-      // In the page's language, also for a screen reader.
-      const n = App.format.number(rowsFor(view).length);
-      const activityLabel = document.documentElement.classList.contains("native-chat")
-        ? App.t("Details · {n}", { n }) : App.t("Activity · {n}", { n });
-      inline._toggle.setAttribute("aria-label", activityLabel);
-      if (inline._toggle.classList.contains("agent-activity-link")) setText(inline._toggle.firstElementChild, activityLabel);
-      else inline._toggle.title = activityLabel;
+      // Initializing a locale formatter for a hidden count blocks the
+      // first thought. The first call or work log changes the signature.
+      if (!inline._toggle.hidden) {
+        const n = App.format.number(visible.length);
+        const activityLabel = document.documentElement.classList.contains("native-chat")
+          ? App.t("Details · {n}", { n }) : App.t("Activity · {n}", { n });
+        inline._toggle.setAttribute("aria-label", activityLabel);
+        if (inline._toggle.classList.contains("agent-activity-link")) setText(inline._toggle.firstElementChild, activityLabel);
+        else inline._toggle.title = activityLabel;
+      }
       inline._toggle.setAttribute("aria-expanded", String(!view.closed));
     }
     // A running turn of a chat whose panel is open shows it before its first
@@ -959,7 +963,6 @@
     setTitle(usageEl, `Whole answer. ${tokenDescription(view.usage)}`);
     sidebar.querySelector(".agent-sidebar-stop").hidden = !view.running || view.local;
     setText(sidebar.querySelector(".agent-sidebar-status"), view.error || (view.settling ? "Finishing pending model calls…" : ""));
-    const visible = rowsFor(view);
     renderOverview(view, visible);
     for (const [id, row] of sidebar._rows) {
       if (!visible.some(agent => agent.id === id)) { row.root.remove(); sidebar._rows.delete(id); }

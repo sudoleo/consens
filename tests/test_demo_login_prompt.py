@@ -58,7 +58,7 @@ class DemoLoginPromptContractTests(unittest.TestCase):
             self.assertNotIn(gone, demo_module)
 
     def test_every_reviewer_note_stands_on_a_sentence_of_the_answer(self):
-        demo_module = (ROOT / "static" / "demo.js").read_text(encoding="utf-8")
+        demo_module = (ROOT / "static" / "js" / "demo-scenario.js").read_text(encoding="utf-8")
         answer = demo_module.split("  answer:\n`", 1)[1].split("`,", 1)[0]
         notes = demo_module.split("  notes: [", 1)[1].split("\n  ]\n", 1)[0]
         kinds = re.findall(r'kind: "([a-z]+)"', notes)

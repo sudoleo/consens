@@ -18,7 +18,9 @@ from xml.dom import minidom
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = (ROOT / "static" / "demo.js").read_text(encoding="utf-8")
+DEMO = (ROOT / "static" / "demo.js").read_text(encoding="utf-8") + (
+    ROOT / "static" / "js" / "demo-scenario.js"
+).read_text(encoding="utf-8")
 
 
 def _assets():

@@ -75,6 +75,20 @@
     return token(`--ease-${name}`) || FALLBACK[name] || FALLBACK.standard;
   }
 
+  // The first send changes the whole page from the start screen to a
+  // thread. Reading the curves halfway through it forces an extra layout.
+  function prepare() {
+    if (!window.document) return;
+    for (const [name, fallback] of Object.entries(FALLBACK)) {
+      if (typeof fallback === "number") ms(name);
+      else ease(name);
+    }
+  }
+  window.addEventListener("load", () => {
+    if (window.requestIdleCallback) window.requestIdleCallback(prepare, { timeout: 1500 });
+    else window.requestAnimationFrame(prepare);
+  }, { once: true });
+
   // Raw HTML (raw-display.css) ends every transition at once, so a layer
   // leaves without waiting for one.
   function reduced() {
