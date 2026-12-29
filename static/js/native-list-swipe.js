@@ -7,9 +7,8 @@
 // same finger closes the drawer (app-init.js), and nothing here runs.
 //
 // Exports App.nativeListSwipe { takes(target), close() }. app-init.js asks
-// takes(): a finger on the list never moves the drawer. A project's row has
-// nothing to pull out, but it looks like its chats: the same pull must not
-// send the whole page away.
+// takes(): a finger on the list never moves the drawer, also where nothing
+// can be pulled out.
 // =====================================================================
 (function () {
   "use strict";

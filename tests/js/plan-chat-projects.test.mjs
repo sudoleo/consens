@@ -15,7 +15,7 @@ const ago = days => new Date(NOW - days * 864e5).toISOString();
 const PROJECTS = [{ id: MOVE, name: "Move" }, { id: TAX, name: "Tax" }];
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, view = null, pages = [], status = {} } = {}) {
+async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, pages = [], status = {} } = {}) {
   const state = { requests: [], sent: {}, popups: [], lists: pages.slice(), devices: [{ id: MAC, name: "Mac", online: true }], tell: null };
   const { window, document } = loadScripts(["static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js",
     "static/js/connect-chats.js", "static/js/chat-select.js", "static/js/chat-about.js"], {
@@ -58,12 +58,10 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, view = null, p
   App.bookmarkUi.addListRows(chats.map((id, index) => ({ id, title: id, timestamp: ago(index) })));
   await App.chatProjects.adopt(PROJECTS, { placed });
   App.chatList.sync();
-  App.chatProjects.look(view);
   await settle();
   const layout = () => [...document.getElementById("bookmarksContainer").children]
     .filter(node => !node.hidden && !node.classList.contains("is-folded"))
-    .map(node => node.querySelector(".chat-project-name")?.textContent
-      ? `[${node.querySelector(".chat-project-name").textContent}]` : node.dataset.id?.slice(-1) || node.textContent);
+    .map(node => node.dataset.id?.slice(-1) || node.textContent);
   const places = () => Object.fromEntries([...document.querySelectorAll(".bookmark")].map(row => [row.dataset.id.slice(-1), row.querySelector(".chat-place").textContent]));
   return { window, document, App, state, layout, places };
 }
@@ -114,35 +112,32 @@ describe("a computer's chat in a project", () => {
     state.sent = { [on(TRIP)]: Date.now() };
     App.chatList.sync();
     expect(layout()).toEqual(["Today", "b", "a"]);
-    App.chatProjects.look(TAX);
-    expect(layout()).toEqual(["[Tax]", "b", "a"]);
     state.devices[0].online = false;
     App.chatList.sync();
     expect(document.querySelectorAll(".in-project.is-away")).toHaveLength(2);
   });
 
   it("leaves with its project, and comes back when the project could not be deleted", async () => {
-    const gone = await boot({ placed: { [LEASE]: TAX, [TRIP]: MOVE }, view: TAX, status: { [`/projects/${TAX}`]: 500 } });
+    const gone = await boot({ placed: { [LEASE]: TAX, [TRIP]: MOVE }, status: { [`/projects/${TAX}`]: 500 } });
     gone.App.undoNotice = null;
-    gone.document.querySelector(`[data-project-id="${TAX}"] .bookmark-menu-button`).click();
-    gone.document.querySelector('.bookmark-menu-item[data-action="delete"]').click();
+    gone.App.chatProjects.remove(TAX);
     expect(gone.App.chatProjects.placed()).toEqual({ [TRIP]: MOVE });
     await settle();
     await settle();
     expect(gone.App.chatProjects.placed()).toEqual({ [TRIP]: MOVE, [LEASE]: TAX });
   });
 
-  it("is looked for further down in its computer's list once the list looks into its project", async () => {
+  it("is looked for further down in its computer's list once the page of its project is open", async () => {
     const page = (chats, more) => ({ bookmarks: chats.map((chat, index) => ({ id: on(chat), title: chat, timestamp: ago(9 + index) })), has_more: more, next_cursor: more ? "x" : null });
     const { App, state, layout } = await boot({ placed: { [OLD]: TAX, ["d".repeat(32)]: TAX },
       pages: [page([LEASE], true), page([TRIP], true), page([OLD], true), page([], false)] });
     state.tell();
     await settle();
     expect(App.connect.chatPage).toHaveBeenCalledTimes(1);
-    App.chatProjects.look(TAX);
+    void App.chatProjects.bring(TAX);
     for (let turn = 0; turn < 8; turn += 1) await settle();
     expect(App.connect.chatPage).toHaveBeenCalledTimes(4);
-    expect(layout()).toEqual(["[Tax]", "c"]);
+    expect(App.chatProjects.chatsOf(TAX).map(chat => chat.id)).toEqual([on(OLD)]);
     // One no connected computer has is not looked for again.
     await App.connectChats.bring();
     expect(App.connect.chatPage).toHaveBeenCalledTimes(4);

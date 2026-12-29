@@ -8,8 +8,8 @@
 // allowance or a plan was used up, and a dot where it asks or failed. An answer nobody has read and what needs
 // the person also have a stronger name (shell.css).
 //
-// Chats without a project and chats inside the open project fit on one line
-// (`is-short`). Where no plan has ever answered, none shows a mark (`is-plain`).
+// A chat without a project fits on one line (is-short). Where no plan
+// has ever answered, none shows a mark (is-plain).
 //
 //   dress(row, place, { apart })  `place`: { name, hint, folder } or null (chat-list.js);
 //                      without it, the one the row had. `apart`: the tasks of a
@@ -149,5 +149,5 @@
     });
   }
 
-  App.chatAbout = Object.freeze({ dress, dressIcons });
+  App.chatAbout = Object.freeze({ dress, dressIcons, standing });
 })();

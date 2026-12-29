@@ -69,6 +69,37 @@ def test_a_project_is_made_renamed_and_listed_with_the_first_page_only():
     assert _call(database, "GET", "/projects").json()["projects"] == first.json()["projects"]
 
 
+def test_a_project_the_browser_named_by_its_id_is_made_once():
+    database = FakeChatDatabase()
+    body = {"id": "p_abcdefghij01", "name": "Plan the summer trip", "auto": True}
+
+    first = _call(database, "POST", "/projects", body)
+    again = _call(database, "POST", "/projects", {**body, "name": "Something else"})
+
+    assert first.json()["project"]["id"] == body["id"]
+    assert again.json()["project"] == first.json()["project"]
+    assert [entry["name"] for entry in _call(database, "GET", "/projects").json()["projects"]] == ["Plan the summer trip"]
+    assert _call(database, "POST", "/projects", {"id": "summer", "name": "Trip"}).status_code == 400
+
+
+def test_the_title_of_its_chat_names_a_project_once_and_never_over_a_name_the_person_gave():
+    database = FakeChatDatabase()
+    named, own, mine = (f"p_abcdefghij{index:02d}" for index in range(3))
+    for project_id in (named, own):
+        _call(database, "POST", "/projects", {"id": project_id, "name": "Can you plan", "auto": True})
+    _call(database, "POST", "/projects", {"id": mine, "name": "Italy"})
+    _call(database, "PATCH", f"/projects/{own}", {"name": "Our summer"})
+
+    def title(project_id, name):
+        return _call(database, "PATCH", f"/projects/{project_id}", {"name": name, "auto": True}).json()["project"]
+
+    assert title(named, "Summer trip")["name"] == "Summer trip"
+    assert title(named, "Another title")["name"] == "Summer trip"
+    assert title(own, "Summer trip")["name"] == "Our summer"
+    assert title(mine, "Summer trip")["name"] == "Italy"
+    assert not any(entry.get("auto") for entry in _call(database, "GET", "/projects").json()["projects"])
+
+
 def test_a_project_needs_a_name_and_the_list_has_a_cap():
     database = FakeChatDatabase()
     blank = _call(database, "POST", "/projects", {"name": " ​\n "})

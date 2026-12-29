@@ -147,9 +147,9 @@ describe("a project's instructions", () => {
     app.chatList.sync();
     expect(button().hidden).toBe(true);
     // A new chat started in the project has them too.
-    app.chatProjects.arm(CAR);
+    app.chatProjects.newChat(CAR);
     expect(button().hidden).toBe(false);
-    app.chatProjects.arm(TAX);
+    app.chatProjects.newChat(TAX);
     expect(button().hidden).toBe(true);
 
     const onPhone = await boot({ phone: true });

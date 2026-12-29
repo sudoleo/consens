@@ -1,39 +1,55 @@
 // The page of one project (/app/project#<id>), a folder on the user's computer
-// or one of their own (chat-projects.js): one line for each open chat, what
-// waits for the person first, and what is over folded into one line. What the
-// project chat handed out stands under the order it came of, which says how
-// much of it is done; what the person began stands apart from it.
+// or one of their own (chat-projects.js), and without an id the one on which a
+// project begins. From the top: what waits for the person, answered right
+// there; what is done and was not looked at yet; one line for all that is at
+// work, which opens to the tasks themselves; the chats of before.
 //
 // Behind it lies the project chat, which hands out tasks (docs/connect.md
-// "Koordinierender Chat"), or the new chat that becomes it: the field at the
-// foot is that chat's own composer (tasks.css), so its model, its draft and
-// its Stop are the ones of the chat. Sending shows the chat (query-send.js).
-// Rows from task-rows.js; watch.js puts the page in the chat's place. Loaded
-// with the page Tasks.
+// "Koordinierender Chat"), or the new chat that begins in the project: the
+// field at the foot is that chat's own composer (tasks.css), so its model, its
+// draft and its Stop are the ones of the chat. Sending shows the chat
+// (query-send.js), and Back leads from there to this page.
+// Loaded with the page Tasks; watch.js puts it in the chat's place.
+//
+// Exports: window.App.projectPage
+//   render()       draws the project of the address
+//   show()         the message of the field goes out: its chat takes the
+//                  page's place. False where that is not the project's
+//   leaves(id)     that project goes: all projects stand there instead.
+//                  Returns the way back for its Undo, null where another page is
+//   gone()         the page is out of sight, also the last of its way out
+//   laying(), before()  for whoever hears that a chat was opened behind it
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  // Of what is over: more than anybody reads at once.
+  // Of the chats of before, more than anybody reads at once.
   const SHOWN = 30;
-  // Of the person's own chats that are over, so many stand below an order without a click: what they began is told
-  // apart from what was handed out, and there is mostly nothing of it at work.
-  const NEAR = 3;
+  // Of what is done, so many stand there with their picture.
+  const BLOCKS = 3;
   // As many as a computer takes in one request (connect/api.mjs).
   const MOST_STOPPED = 200;
+  // The questions on the page are followed that much longer once it is left, so that the way back finds them drawn.
+  const READ_ON_MS = 60000;
   const projects = App.chatProjects;
   const node = id => document.getElementById(id);
+  const element = (tag, className) => Object.assign(document.createElement(tag), { className });
   const isOpen = () => node("projectPage")?.hidden === false;
   function say(at, words) {
     if (at.textContent !== words) at.textContent = words;
   }
+  // The person's or a model's own words.
+  function given(at) {
+    at.dataset.i18nSkip = "";
+    at.translate = false;
+    return at;
+  }
 
-  let id = "";
-  let unfolded = null;             // null until the person or the end of all work said so
-  const stood = new Set();         // orders that were on the page since it opened: one that gets done stays
-  const heads = new Map();         // order -> its line above its tasks
+  let id = null;                   // null until the page was open
+  let unfolded = false;            // what is at work stands there task by task
+  let more = false;                // all the chats of before
   let found = null;
-  let list = null;
-  let over = null;
+  let list = null, counter = null;
+  let drawn = "";                  // the project whose content stands on the page
   let tried = "";                  // for what a chat was laid behind the page last, so that one that does not come is asked for once
   let laying = false;
   // {id, chat, lead, before, intent}: what stands behind it because the page put it there; `before` is the chat the
@@ -42,8 +58,8 @@
   let seed = "";                   // the words in the field when it became this project's
   let frame = 0;
   let asked = "";
-  let beside = "";                 // for what the list of all chats was set last
   let stepped = null;
+  let resting = 0;
 
   function idOfPath() {
     try { return decodeURIComponent(window.location.hash.slice(1)); } catch (_) { return ""; }
@@ -70,85 +86,247 @@
   }
 
   const AT_WORK = ["running", "queued", "asking"];
+  const NEEDS = ["asking", "failed"];
   // `later`: it goes on by itself once its plan is free again.
-  const goesOn = state => AT_WORK.includes(state) || state === "later";
+  const WORKS = ["running", "queued", "later"];
+  const works = item => WORKS.includes(item.state);
+  const needs = item => NEEDS.includes(item.state);
 
-  const needs = task => ["asking", "failed"].includes(task.state);
-  const isOver = task => ["done", "rest"].includes(task.state);
-  // One that did not get done says so.
-  const day = task => (["failed", "stopped"].includes(task.how) ? App.taskRows.word(task) : App.inbox?.when(task.ended) || "");
-  function inTurn(tasks) {
-    const { you, running, queued } = App.taskRows.sorted(tasks);
-    return [...you.sort((one, other) => (one.state === "failed") - (other.state === "failed")), ...running, ...queued];
-  }
+  // ---- What there is ---------------------------------------------------------------
 
-  // `orders`: what the project chat has to do, each with its tasks. `own`: the open chats that the person began.
+  // The chats of the project by what they need from the person, each in one place only.
   function lists() {
-    const chats = projects.chatsOf(id).filter(chat => !App.connect.isTemporary(chat.id));
+    const chats = projects.chatsOf(id).filter(chat => !App.connect.isTemporary(chat.id)), here = new Set(chats.map(chat => chat.id));
     const main = projects.leadOf(id);
-    const all = new Map((main?.orders || []).map(order => [order.id, { ...order, tasks: [] }]));
-    const own = [];
-    for (const chat of chats) {
-      if (chat.id === main?.id) continue;
-      const { task } = chat, title = chat.title || chat.query || "", ended = App.chatList.toTime(chat.timestamp) || 0;
-      const now = task ? App.taskRows.given({ id: chat.id, title, task }) : App.connectTasks.get(chat.id);
-      const order = task && task.by === main?.id && all.get(task.serves.findLast(one => all.has(one)));
-      (order ? order.tasks : own).push(!now || isOver(now) ? { id: chat.id, state: "rest", how: now?.how, code: now?.code, title, plan: "", ended, own: !order, begun: task?.begun } : now);
-    }
-    const open = [...own, ...[...all.values()].flatMap(order => order.tasks)].filter(task => !isOver(task)), state = main && App.connectTasks.get(main.id)?.state || "";
-    // Before the computers have said what they work on, all of it seems to be over.
-    const heard = known() && App.connectTasks.heard();
-    const given = [...all.values()].filter(order => order.tasks.length).reverse();
-    const orders = given.filter((order, index) => stood.has(order.id) || order.tasks.some(task => !isOver(task)) || (heard && !open.length && !index));
-    if (heard) {
-      for (const order of orders) stood.add(order.id);
-      // Its project chat may be about to hand out more.
-      if (!open.length && !goesOn(state)) unfolded ??= true;
-    }
-    orders.sort((one, other) => other.tasks.some(needs) - one.tasks.some(needs));
-    const latest = (one, other) => other.ended - one.ended, ended = own.filter(isOver).sort(latest), near = orders.length ? NEAR : 0;
-    return { main, any: chats.length > 0, state, open, own: [...inTurn(own), ...ended.slice(0, near)], newest: given[0]?.id, asking: given.some(order => order.id === main?.order) ? main.order : given[0]?.id,
-      orders: orders.map(order => ({ ...order, tasks: [...inTurn(order.tasks), ...order.tasks.filter(isOver).sort((one, other) => (one.begun < other.begun ? -1 : 1))] })),
-      over: [...ended.slice(near), ...given.filter(order => !orders.includes(order)).flatMap(order => order.tasks)].sort(latest) };
+    const items = chats.map(chat => {
+      const own = projects.standing(chat.id), task = App.connectTasks.get(chat.id), title = chat.title || chat.query || "";
+      const state = [...WORKS, ...NEEDS, "done"].includes(own.state) ? own.state : "";
+      return { id: chat.id, title, state, own, task, part: here.has(App.connectTasks.partOf(chat)), pictures: chat.task?.pictures || [], time: App.chatList.toTime(chat.timestamp) || 0,
+        row: { ...(task || { id: chat.id, plan: "", since: own.since || 0, ended: 0, code: "" }), title, state } };
+    });
+    const parts = items.filter(item => item.part), lead = items.find(item => item.id === main?.id), others = items.filter(item => !item.part);
+    // While its tasks work, the project chat only waits for them, and says how it went once all of them are over.
+    const divided = parts.some(works);
+    if (lead?.state === "done" && (divided || parts.some(needs) || projects.halted(lead.id))) lead.state = "";
+    const asks = [...items.filter(item => item.state === "asking").sort((one, other) => (one.own.since || 0) - (other.own.since || 0)),
+      ...items.filter(item => item.state === "failed").sort((one, other) => (other.own.at || 0) - (one.own.at || 0))];
+    const { running, queued } = App.taskRows.sorted(items.filter(item => works(item) && !(item === lead && divided)).map(item => item.row));
+    const done = items.filter(item => item.state === "done" && (!item.part || projects.isNews(item.id)))
+      .sort((one, other) => (other.own.at || other.time) - (one.own.at || one.time));
+    if (lead?.state === "done") lead.pictures = parts.sort((one, other) => one.time - other.time).flatMap(item => item.pictures.map(picture => ({ ...picture, chat: item.id })));
+    const news = done.slice(0, BLOCKS), rest = done.slice(BLOCKS);
+    const stands = new Set([...asks, ...news].map(item => item.id)), working = [...running, ...queued];
+    return { main, asks, news, working,
+      tasks: [...working, ...rest.filter(item => item.part).map(item => ({ ...item.row, state: "rest", how: "done" }))],
+      busy: items.some(item => works(item) || item.state === "asking"),
+      earlier: others.filter(item => !stands.has(item.id) && !working.some(task => task.id === item.id))
+        .sort((one, other) => (other.state === "done") - (one.state === "done") || other.time - one.time) };
   }
 
-  // What was asked for, how far it is, and the way to where it was asked.
-  function headOf(order) {
-    let head = heads.get(order.id);
-    if (!head) {
-      const node = document.createElement("h2"), open = Object.assign(document.createElement("button"), { type: "button", className: "project-order-open" });
-      node.className = "project-order";
-      const [words, sign, state] = ["project-order-words", "tasks-sign", "project-order-state"].map(className => Object.assign(document.createElement("span"), { className }));
-      for (const part of [words, state]) part.dataset.i18nSkip = "";
-      words.translate = false;
-      sign.setAttribute("aria-hidden", "true");
-      open.append(words, sign, state);
-      open.addEventListener("click", () => openOrder(order.id));
-      node.append(open);
-      heads.set(order.id, head = { node, words, state });
+  // ---- What waits for the person -----------------------------------------------------
+
+  // The question itself, answered as in its chat (order-asks.js). One that no button answers, a failure and a question
+  // that is still on its way stand there in words and lead to the chat.
+  const cards = new Map();         // chat -> {node, plain, host, reader, key}
+  const answered = new Map();      // chat -> the question answered here, before its computer has said so
+  const keyOf = task => `${task.request} ${task.ask}`;
+
+  function makeCard(item) {
+    const card = element("section", "project-ask"), plain = Object.assign(element("button", "project-ask-plain"), { type: "button" });
+    const words = given(element("strong", "project-ask-words")), why = given(element("span", "project-ask-why"));
+    plain.append(words, why);
+    plain.addEventListener("click", () => go(item.id));
+    const host = Object.assign(element("div", "agent-hold"), { hidden: true });
+    card.append(plain, host);
+    card.dataset.flow = `ask ${item.id}`;
+    const made = { node: card, plain, words, why, host, reader: null, key: "" };
+    cards.set(item.id, made);
+    return made;
+  }
+  function follow(card, item) {
+    const { task } = item, key = task?.ask && item.state === "asking" && App.connect.chat(item.id) ? keyOf(task) : "";
+    if (card.key === key) return;
+    card.key = key;
+    card.reader?.close();
+    card.reader = key ? App.orderAsks.follow(task, { changed: () => schedule(), answered: hold => { answered.set(item.id, hold); schedule(); } }) : null;
+  }
+  function dressCard(card, item) {
+    const line = item.state === "asking" ? (item.task ? App.connectTasks.line(item.task) : item.own.asks) : item.task ? App.connectTasks.line(item.task) : App.t(item.own.spent ? "Today’s allowance is used up" : "The answer couldn’t be completed.");
+    const asks = item.state === "asking" && line && line !== App.t("Needs you");
+    say(card.words, asks ? line : item.title || App.t("New chat"));
+    say(card.why, asks ? "" : line || App.t("Needs you"));
+    card.why.hidden = !card.why.textContent;
+    follow(card, item);
+    if (card.reader) {
+      App.orderAsks.draw(card.host, card.reader, item.task, node("projectPageTitle"));
+      // A yes to a command says nothing of what it is for.
+      const at = card.host.firstElementChild;
+      if (at && !at._way) {
+        at._way = true;
+        const title = at.querySelector(".agent-hold-title"), way = given(Object.assign(element("button", ""), { type: "button" }));
+        way.addEventListener("click", () => go(item.id));
+        if (at.matches(".is-question")) {
+          way.className = "project-ask-way";
+          way.append(...title.childNodes);
+          title.append(way);
+        } else {
+          way.className = "order-ask-task";
+          way.textContent = item.title || App.t("New chat");
+          at.querySelector(".agent-hold-body").prepend(way);
+        }
+      }
+    } else if (!card.host.hidden) card.host.hidden = true;
+    card.plain.hidden = !card.host.hidden;
+  }
+  function rest() {
+    for (const card of cards.values()) {
+      card.reader?.close();
+      Object.assign(card, { reader: null, key: "" });
+      Object.assign(card.host, { hidden: true, _hold: null }).replaceChildren();
     }
-    // The project chat itself waits, with what it works on now.
-    const asks = order.id === found.asking && needs({ state: found.state });
-    head.node.toggleAttribute("data-asks", asks);
-    // The message a chat began with is what the chat is called after.
-    App.taskRows.swap(head.words, (order.first && found.main.title) || order.text || App.t("Project chat"));
-    App.taskRows.swap(head.state, asks ? App.taskRows.word({ state: found.state }) : App.taskRows.progress(order.tasks));
-    return head.node;
+  }
+  function dropCard(key, card) {
+    cards.delete(key);
+    card.reader?.close();
+    const held = card.node.contains(document.activeElement);
+    const gone = () => { shifting(() => card.node.remove()); };
+    if (held) node("projectPageTitle").focus({ preventScroll: true });
+    card.node.inert = true;
+    if (App.motion?.leave && card.node.isConnected) App.motion.leave(card.node, gone); else gone();
+  }
+  function drawAsks(asks) {
+    const wanted = asks.filter(item => !(item.state === "asking" && item.task?.ask && answered.get(item.id) === item.task.ask));
+    for (const key of answered.keys()) if (!asks.some(item => item.id === key && item.state === "asking")) answered.delete(key);
+    for (const [key, card] of [...cards]) if (!wanted.some(item => item.id === key)) dropCard(key, card);
+    inOrder(node("projectPageAsks"), wanted.map(item => {
+      const card = cards.get(item.id) || makeCard(item);
+      dressCard(card, item);
+      return card.node;
+    }));
   }
 
-  // An order that comes while the page is open brings its tasks one after the other; what was there on opening stands.
-  function draw() {
-    const { orders, own } = found, first = orders.length ? own.filter(needs) : [], rest = own.filter(task => !first.includes(task));
-    const groups = [["you", ""], ...orders.map(order => [order.id, headOf(order)]), orders.length ? ["own", App.t("Your own chats")] : ["open", ""]];
-    list.draw({ you: first, own: rest, open: rest, ...Object.fromEntries(orders.map(order => [order.id, order.tasks])) }, groups);
+  // Moved only where it does not stand yet: what is taken out of the page loses its focus.
+  function inOrder(host, nodes) {
+    const stay = () => [...host.children].filter(child => !App.motion?.isLeaving?.(child));
+    nodes.forEach((one, index) => { const at = stay()[index]; if (at !== one) host.insertBefore(one, at || null); });
   }
+
+  // ---- What is done ------------------------------------------------------------------
+
+  const blocks = new Map();        // chat -> its block
+  // The first sentence of the answer says what came of it, the next words stand quietly below. An answer that is a
+  // drawing or data has none.
+  function wordsOf(item) {
+    const line = App.connectTasks.line({ state: "done", gist: item.task?.gist || item.own.gist || "" });
+    const named = item.title || App.t("New chat");
+    if (!line || [App.t("Picture"), App.t("Code")].includes(line)) return [named, line];
+    const [first, ...rest] = App.agentActivity.sentences(line);
+    return [first.replace(/([^.…])\.$/, "$1"), rest.join(" ")];
+  }
+  function drawNews(news) {
+    const host = node("projectPageNews");
+    for (const [key, block] of blocks) if (!news.some(item => item.id === key)) { block.node.remove(); blocks.delete(key); }
+    inOrder(host, news.map(item => {
+      let block = blocks.get(item.id);
+      if (!block) {
+        const at = element("article", "project-news"), title = element("h2", "project-news-title"), open = given(Object.assign(element("button", "project-news-open"), { type: "button" }));
+        const words = element("span", ""), state = element("span", "visually-hidden"), line = given(element("p", "project-news-line"));
+        state.textContent = ` · ${App.t("Done")}`;
+        open.append(words, state);
+        open.addEventListener("click", () => go(item.id));
+        title.append(open);
+        at.append(title, line);
+        at.dataset.flow = `news ${item.id}`;
+        block = { node: at, words, line, picture: "" };
+        blocks.set(item.id, block);
+      }
+      const [title, line] = wordsOf(item), picture = item.pictures.at(-1);
+      say(block.words, title);
+      say(block.line, line);
+      block.line.hidden = !line;
+      const kept = block.node.querySelector(".project-news-picture");
+      const broken = kept?.querySelector(".is-failed") && App.connect.devices().find(device => device.id === App.connect.chat(picture?.chat || item.id)?.device)?.online;
+      if (block.picture !== (picture?.id || "") || broken) {
+        block.picture = picture?.id || "";
+        kept?.remove();
+        if (picture) {
+          const frame = element("div", "project-news-picture");
+          // The whole block opens the chat, in which the picture can be looked at.
+          frame.inert = true;
+          frame.append(App.agentWorkspace.pictureTile(picture.chat || item.id, { ...picture, title: picture.title || item.title }, () => null, []));
+          block.node.prepend(frame);
+        }
+      }
+      return block.node;
+    }));
+  }
+
+  // ---- What is at work, and the chats of before ------------------------------------------
+
+  function drawWork({ working, tasks }) {
+    node("projectPageWork").hidden = !working.length;
+    if (!working.length) unfolded = false;
+    else App.taskRows.tally(counter, working);
+    counter.setAttribute("aria-expanded", String(unfolded));
+    node("projectPageTasks").hidden = !unfolded;
+    list.draw({ open: unfolded ? tasks : [] });
+  }
+
+  const lines = new Map();         // chat -> its row
+  function drawEarlier(earlier) {
+    const shown = more ? earlier : earlier.slice(0, SHOWN), wanted = new Set(shown.map(item => item.id));
+    for (const [key, row] of lines) if (!wanted.has(key)) { row.remove(); lines.delete(key); }
+    inOrder(node("projectPageEarlier"), shown.map(item => {
+      let row = lines.get(item.id);
+      if (!row) {
+        row = element("li", "project-chat");
+        const open = Object.assign(element("button", "project-chat-open"), { type: "button" });
+        open.append(given(element("span", "project-chat-name")), given(element("span", "project-chat-day")));
+        open.addEventListener("click", () => go(item.id));
+        row.append(open);
+        lines.set(item.id, row);
+      }
+      const [name, day] = row.firstChild.children;
+      say(name, item.title || App.t("New chat"));
+      say(day, item.state === "done" ? App.t("Done") : App.projectsPage.dayOf(item.time));
+      return row;
+    }));
+    node("projectPageEarlier").hidden = !shown.length;
+    node("projectPageMore").hidden = shown.length === earlier.length;
+  }
+
+  // ---- Nothing jumps -----------------------------------------------------------------
+
+  // What comes makes room little by little: what stood there glides to its new place, and where the reader has scrolled,
+  // it stays where it is instead.
+  let deep = false;
+  function shifting(change) {
+    const inner = node("projectPageInner"), flow = () => [...inner.querySelectorAll("[data-flow]")];
+    if (deep || drawn !== id || inner.hidden) { change(); return; }
+    const top = one => one.getBoundingClientRect().top;
+    const before = new Map(flow().filter(one => one.getClientRects().length).map(one => [one, top(one)])), scrolled = window.scrollY > 40;
+    const held = scrolled ? [...before].find(([, at]) => at >= 0)?.[0] : null;
+    deep = true;
+    try { change(); } finally { deep = false; }
+    if (held?.isConnected) { const by = top(held) - before.get(held); if (Math.abs(by) >= 1) window.scrollBy(0, by); return; }
+    if (App.motion?.reduced?.() || document.hidden || !inner.animate) return;
+    const timing = { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") || "ease-out" };
+    const moves = flow().filter(one => one.getClientRects().length).map(one => [one, before.has(one) ? before.get(one) - top(one) : null]);
+    for (const [one, by] of moves) {
+      if (by === null) one.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      else if (Math.abs(by) >= 1) one.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }], timing);
+    }
+  }
+
+  // ---- The chat behind it ------------------------------------------------------------
 
   const registry = () => App.runRegistry;
   const shown = () => registry().visible()?.bookmark?.id || registry().getSelectedConversationIdentity()?.bookmarkId || "";
   const still = () => Boolean(laid) && laid.intent === registry().intent();
-  const lead = () => projects.canLead(id)?.id || "";
+  const lead = () => (id ? projects.canLead(id)?.id || "" : "new");
   const words = () => node("questionInput")?.value || "";
   const writing = () => Boolean(words().trim()) && words() !== seed;
+  const touch = () => window.matchMedia("(pointer: coarse)").matches;
 
   // Whether the field is that of this project. What was asked for can still load, or not come at all: the field would
   // then be that of the chat that was open before, and so would be the message. Nothing is changed under words that
@@ -161,15 +339,15 @@
   }
 
   // Whether the computers have said what they are, or there is none to ask.
-  const answered = () => !App.connect?.allowed?.().length || !["idle", "loading"].includes(App.connect.status());
+  const reached = () => !App.connect?.allowed?.().length || !["idle", "loading"].includes(App.connect.status());
 
   // Puts the project chat behind the page, or the new chat that becomes it. Nobody chose it: it changes no setting, any
-  // choice comes first, and a temporary chat, which would be over with it, stays.
+  // choice comes first, and a temporary chat, which would be over with it, stays. A new project somebody asked for.
   function lay(main) {
-    if (laying || ours(main) || registry().opening() || registry().awaited() || !answered()) return;
-    if (App.temporaryChat?.current?.() || (App.temporaryChat?.armed?.() && words().trim())) return;
+    if (laying || ours(main) || registry().opening() || registry().awaited()) return;
+    if (id && (!reached() || App.temporaryChat?.current?.() || (App.temporaryChat?.armed?.() && words().trim()))) return;
     // Its older chats may hold a project chat.
-    if (!main && !projects.about(id).folder && !projects.hasChats(id)) return;
+    if (id && !main && !projects.about(id).folder && !projects.hasChats(id)) return;
     const device = main ? App.connect.chat(main.id)?.device : "";
     const wanted = [id, main?.id || "", main ? App.connect.devices().some(one => one.id === device && one.online) : lead()].join(" ");
     if (tried === wanted) return;
@@ -184,91 +362,138 @@
         Promise.resolve(window.openBookmark?.(main.id, { quiet: true, unasked: true }))
           .then(there => { if (there === undefined && tried === wanted) tried = ""; }, () => {}).then(() => schedule());
       } else {
-        projects.startLead(id);
+        if (id) projects.startLead(id); else projects.startNew();
         laid = { id, chat: "", lead: lead(), before, intent: registry().intent() };
       }
     } finally { laying = false; }
-    // A new chat takes the focus: a finger did not ask for the keyboard, and whoever stands elsewhere stays there.
-    if (document.activeElement === field && focused !== field && (focused !== document.body || window.matchMedia("(pointer: coarse)").matches)) {
+    // A new project is there to be written. Everywhere else the new chat takes the focus only from nobody, and a
+    // finger never asked for the keyboard.
+    if (!id && !touch()) { requestAnimationFrame(() => { if (isOpen() && !id && laid) field?.focus({ preventScroll: true }); }); return; }
+    if (document.activeElement === field && focused !== field && (focused !== document.body || touch())) {
       field.blur();
       if (focused !== document.body) focused?.focus?.({ preventScroll: true });
     }
   }
+
+  // The field in the one line that a chat has it in, whether a chat is behind the page or a new one (composer.css).
+  function shape(own) {
+    if (document.body.classList.contains("is-project-field") === own) return;
+    document.body.classList.toggle("is-project-field", own);
+    App.resizeQuestionInput?.();
+  }
+
+  function field(main) {
+    const there = ours(main);
+    if (there && !document.body.classList.contains("is-project-laid")) seed = words();
+    // It came, so it may be asked for again when something takes it away.
+    if (there) tried = "";
+    document.body.classList.toggle("is-project-laid", there);
+    shape(there && Boolean(id));
+    // The words in it (agent-chat.js).
+    if (there) App.agentChat?.syncComposer?.();
+  }
+
+  // ---- The page ------------------------------------------------------------------------
 
   function render(steps = null) {
     frame = 0;
     stepped = new Set();
     if (!isOpen()) return;
     const now = idOfPath();
-    if (now !== id) { id = now; unfolded = null; stood.clear(); heads.clear(); }
-    const project = projects.about(id);
-    const missing = !project && known();
+    if (now !== id) { id = now; unfolded = more = false; found = null; clear(); }
+    const project = id ? projects.about(id) : null;
+    // Its message did not go out: back on the page the project begins once more.
+    if (id && !project && known() && window.history.state?.begins) {
+      window.history.replaceState({ ...window.history.state, begins: false }, "", window.location.pathname);
+      id = "";
+    }
+    const missing = Boolean(id) && !project && known();
+    node("projectPageStart").hidden = Boolean(id);
     node("projectPageEmpty").hidden = !missing;
     node("projectPageInner").hidden = !project;
+    node("projectPageMenu").hidden = !project;
+    if (document.body.classList.contains("is-project-new") === Boolean(id)) {
+      document.body.classList.toggle("is-project-new", !id);
+      App.agentChat?.renderShell?.();
+    }
     if (missing) say(node("projectPageEmpty"), away() ? App.t("This project appears once {computer} is reachable.", { computer: away().name }) : App.t("This project isn’t here anymore."));
-    if (!project) { leave(); return; }
+    if (id && !project) { asked = tried = ""; clear(); document.body.classList.remove("is-project-laid"); shape(false); return; }
+    if (!id) { lay(null); field(null); return; }
     // An older chat of the project may stand in no page of the list yet.
     if (asked !== id) { asked = id; Promise.resolve(projects.bring(id)).then(() => schedule()); }
-    // What the project chat gave to others has its signs in a column, a chat of the person's own its day.
-    list ||= App.taskRows.list(node("projectPageBody"), [], { state: task => (task.own && isOver(task) ? day(task) : App.taskRows.word(task)), signed: key => !["you", "own", "open"].includes(key) });
-    over ||= App.taskRows.list(node("projectPageOver"), [["over", ""]], { state: day });
+    if (!list) {
+      list = App.taskRows.list(node("projectPageTasks"), [["open", ""]], { state: App.taskRows.word, signed: () => true });
+      counter = App.taskRows.counter("projectPageTasks");
+      counter.addEventListener("click", () => { unfolded = !unfolded; shifting(() => drawWork(found)); });
+      node("projectPageWork").prepend(counter);
+    }
     if (steps) return;
     found = lists();
     say(node("projectPageTitle"), project.name);
-    draw();
-    const done = node("projectPageDone");
-    done.hidden = !found.over.length;
-    say(done.firstElementChild, App.t(found.over.length === 1 ? "1 done" : "{count} done", { count: found.over.length }));
-    done.setAttribute("aria-expanded", String(unfolded === true));
-    node("projectPageOver").hidden = !unfolded;
-    over.draw({ over: unfolded ? found.over.slice(0, SHOWN) : [] });
-    const chat = node("projectPageChat");
-    chat.hidden = !found.main;
-    // It is no row of the list, so what it waits for shows at the way to it.
-    chat.toggleAttribute("data-asks", needs(found));
-    // Not before its older chats came: they may be all there is.
-    const empty = !found.any && !found.main && (Boolean(project.folder) || projects.hasChats(id));
-    document.body.classList.toggle("is-project-folder", Boolean(project.folder));
-    if (beside !== `${id} ${empty}`) {
-      beside = `${id} ${empty}`;
-      // The list beside it shows all chats, or the same names would stand there twice. An empty project has its
-      // options in its row there.
-      projects.look(empty ? id : null);
-    }
+    shifting(() => {
+      drawAsks(found.asks);
+      drawNews(found.news);
+      drawWork(found);
+      drawEarlier(found.earlier);
+    });
+    drawn = id;
     lay(found.main);
-    field(found.main, empty);
+    field(found.main);
   }
 
-  function field(main, empty) {
-    const there = ours(main);
-    if (there && !document.body.classList.contains("is-project-laid")) seed = words();
-    // It came, so it may be asked for again when something takes it away.
-    if (there) tried = "";
-    document.body.classList.toggle("is-project-laid", there);
-    document.body.classList.toggle("is-project-empty", there && empty);
+  // Its rows are somebody's words: they go with the project, and with the account that signs out.
+  function clear() {
+    drawn = "";
+    for (const { node: card, reader } of cards.values()) { reader?.close(); card.remove(); }
+    for (const block of blocks.values()) block.node.remove();
+    for (const row of lines.values()) row.remove();
+    for (const map of [cards, answered, blocks, lines]) map.clear();
+    list?.draw({ open: [] });
   }
 
-  // From here into one of its chats: the list looks into the project, whose row leads back.
-  const into = () => projects.look(id);
-  // The chat behind the page takes its place. False where that is not the project's: no message goes there.
-  // `sent`: with the message that goes there.
-  function show(sent = false) {
-    if (!ours(found?.main)) return false;
-    // Which folder it is about is still to be said: the words wait in the field.
-    if (App.connectAccess?.next?.()?.asks) { App.connectAccess.open(); return false; }
+  // Into one of its chats, from which Back leads here.
+  function go(chat) {
+    const there = shown() === chat && !registry().opening();
     laid = null;
-    if (sent) carry();
-    into();
-    App.watch?.leave?.();
+    App.watch.onward(chat);
+    if (!there) window.openBookmark?.(chat);
+  }
+
+  // The chat behind the page takes its place. False where that is not the project's: no message goes there.
+  function show() {
+    if (!ours(found?.main)) return false;
+    const chat = shown();
+    carry();
+    if (!id && window.auth?.currentUser) {
+      // Called as its chat will be, also by a file or a passage without words.
+      const said = App.quote?.compose?.(words()) ?? words(), made = projects.begin((App.lineNotes?.brief(said) ?? said).trim() || App.attachments?.messageText?.());
+      window.history.replaceState({ ...window.history.state, begins: true }, "", `${window.location.pathname}#${encodeURIComponent(made)}`);
+    } else if (!id) App.composerInvite?.forProject();
+    laid = null;
+    App.watch.onward(chat);
     return true;
   }
   // The words go up from the field to where they stand in the chat, as the field goes to its place there (app-core.js
   // glideComposer).
   const COMES_WITHIN_MS = 1500;
+  // The words over the field of a new project go as those of the other start screen do.
+  function fadeStart() {
+    const start = node("projectPageStart"), at = start.getBoundingClientRect();
+    if (!start.animate || App.motion?.reduced?.()) return;
+    const left = start.cloneNode(true);
+    left.querySelectorAll("[id]").forEach(one => one.removeAttribute("id"));
+    Object.assign(left, { id: "", className: "project-start-left", inert: true });
+    left.setAttribute("aria-hidden", "true");
+    Object.assign(left.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px` });
+    document.body.append(left);
+    left.animate([{ opacity: 1 }, { opacity: 0 }], { duration: App.motion?.ms?.("state") ?? 180, easing: App.motion?.ease?.("in") || "ease-in", fill: "forwards" }).finished
+      .finally(() => left.remove());
+  }
   function carry() {
     const said = words().trim().slice(0, 40), from = node("questionInput")?.getBoundingClientRect().top, until = performance.now() + COMES_WITHIN_MS;
-    // The start screen lies between this page and a new chat: only the empty project's looks like it.
-    document.body.classList.toggle("is-project-sending", !document.body.classList.contains("is-project-empty"));
+    // The start screen lies between this page and a new chat.
+    document.body.classList.add("is-project-sending");
+    if (!id) fadeStart();
     const over = () => document.body.classList.remove("is-project-sending");
     const look = () => {
       const bubble = document.querySelector("#threadAsk:not([hidden]) > .thread-ask-bubble");
@@ -279,36 +504,24 @@
     };
     requestAnimationFrame(look);
   }
-  function openMain() {
-    if (!found?.main || (shown() === found.main.id && show())) return;
-    into();
-    window.openBookmark?.(found.main.id);
-  }
-  // The chat opens at its end, where the newest order stands. An earlier one is further up.
-  function openOrder(order) {
-    if (order === found.newest) { openMain(); return; }
-    const chat = found.main.id, bar = document.querySelector(".app-mobile-header")?.offsetHeight || 0;
-    const place = () => {
-      const turn = document.querySelector(`.thread-history-turn[data-turn-id="${CSS.escape(order)}"]`);
-      return turn ? Math.max(0, turn.getBoundingClientRect().top + window.scrollY - bar - 24) : null;
-    };
-    App.chatScroll?.returnTo?.(place, chat);
-    if (shown() !== chat || !show()) { into(); window.openBookmark?.(chat, { turnId: order }); return; }
-    const chosen = registry().intent();
-    Promise.resolve(App.followup?.reach?.(order)).catch(() => {}).then(() => {
-      if (chosen !== registry().intent()) return;
-      App.chatScroll?.returnTo?.(place, chat);
-      App.chatScroll?.opened?.();
-    });
-  }
 
-  // Its rows are somebody's words: they go with the project, and with the account that signs out.
-  function leave() {
-    asked = tried = beside = "";
-    list?.draw({}, []);
-    heads.clear();
-    over?.draw({ over: [] });
-    document.body.classList.remove("is-project-laid", "is-project-empty", "is-project-folder");
+  function gone() {
+    if (isOpen() || App.projectsPage?.moving()) return;
+    document.body.classList.remove("is-project-laid", "is-project-new");
+    shape(false);
+    clearTimeout(resting);
+    resting = setTimeout(() => { if (!isOpen()) rest(); }, READ_ON_MS);
+    App.connectAccess?.chip();
+    App.agentChat?.renderShell?.();
+    // The new chat was only for the page.
+    if (!still() || laid.chat || laid.id === null) return;
+    laid.id = null;
+    projects.disarm();
+  }
+  function leaves(which) {
+    if (!isOpen() || which !== id) return null;
+    App.watch.openProjects({ anew: false });
+    return ({ focus = false } = {}) => App.watch.openProject(which, { focus });
   }
 
   // The computer a folder lies on, while it cannot say anything of it.
@@ -324,25 +537,27 @@
     if (!frame && isOpen()) frame = requestAnimationFrame(() => render(stepped));
   }
 
-  node("projectPageChat")?.addEventListener("click", openMain);
-  node("projectPageInner")?.addEventListener("click", event => { if (event.target.closest(".tasks-open")) into(); });
-  node("projectPageDone")?.addEventListener("click", () => { unfolded = !unfolded; render(); });
+  node("projectPageBack")?.addEventListener("click", () => App.watch.openProjects({ anew: false }));
+  node("projectPageMore")?.addEventListener("click", () => { more = true; drawEarlier(found.earlier); });
+  // Its rows open their chat themselves (task-rows.js); from here that is one step further.
+  node("projectPageTasks")?.addEventListener("click", event => {
+    const row = event.target.closest(".tasks-open")?.closest("[data-task-id]");
+    if (!row) return;
+    event.stopPropagation();
+    go(row.dataset.taskId);
+  }, true);
   node("projectPageMenu")?.addEventListener("click", event => {
     const { folder } = projects.about(id) || {};
-    projects.menu(event.currentTarget, id, { keyboard: event.detail === 0,
+    App.projectMenu.open(event.currentTarget, id, { keyboard: event.detail === 0, chat: Boolean(found?.main),
       place: [folder ? App.connect.deviceName(folder.device) : "", folder?.place].filter(Boolean).join(" · "),
-      stop: found?.open.some(task => goesOn(task.state)) || goesOn(found?.state) ? stopAll : null });
+      stop: found?.busy ? stopAll : null });
   });
   window.addEventListener("consensio:projects", () => schedule());
-  window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) laid = null; schedule(); });
+  window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) { laid = null; clear(); } schedule(); });
   window.addEventListener("consensio:view-changed", event => {
-    if (event.detail?.page === "project") return;
-    tried = beside = "";
-    unfolded = null;
-    stood.clear();
-    document.body.classList.remove("is-project-laid");
-    // The new chat was only for the page.
-    if (still() && !laid.chat) projects.disarm();
+    tried = "";
+    if (event.detail?.page === "project") { render(); return; }
+    gone();
     // A step back in the browser still asks for the chat before (chat-address.js), and so does the way that closed it.
     if (!window.history.state?.watchPage) setTimeout(() => { if (!isOpen()) laid = null; });
   });
@@ -351,7 +566,7 @@
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
 
-  App.projectPage = Object.freeze({ render: () => render(), show: () => show(true), laying: () => laying,
+  App.projectPage = Object.freeze({ render: () => render(), show, leaves, gone, laying: () => laying,
     // The chat the person left for the page ("" for a new one), while another one stands there only for the page;
     // else null (chat-address.js).
     before: () => (still() ? laid.before : null) });

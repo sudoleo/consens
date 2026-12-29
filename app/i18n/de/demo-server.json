@@ -251,6 +251,7 @@
   "The project could not be renamed.": "Das Projekt konnte nicht umbenannt werden.",
   "The project could not be deleted.": "Das Projekt konnte nicht gelöscht werden.",
   "Invalid chat id.": "Ungültige Kennung des Chats.",
+  "Invalid project id.": "Ungültige Kennung des Projekts.",
   "Your projects hold 2,000 chats from your computers. Take some out first.": "In deinen Projekten liegen 2.000 Chats von deinen Computern. Nimm zuerst welche heraus.",
   "The chat could not be moved.": "Der Chat konnte nicht verschoben werden.",
   "Give the connection a name of up to 60 characters.": "Gib der Verbindung einen Namen mit höchstens 60 Zeichen.",

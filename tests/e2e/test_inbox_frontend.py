@@ -198,19 +198,19 @@ def test_computer_stays_reachable_when_its_only_chat_is_in_for_you(browser, phas
         context.close()
 
 
-def test_a_snoozed_account_chat_stays_hidden_across_project_toggles(browser, phase4_server):
+def test_a_snoozed_account_chat_stays_hidden_beside_its_project_and_rests_there(browser, phase4_server):
     reminder = saved("9" * 32, "Belege prüfen", timestamp=_iso(minutes=-1), project_id=TAX,
                      snooze_until=int(time.time() * 1000) + 3600000, snooze_version=1)
     context, page, _ = inbox(browser, phase4_server, more=[reminder])
     try:
         chat = row(page, reminder["title"])
         expect(chat).to_have_count(1)
-        for _ in range(2):
-            page.evaluate("id => App.chatProjects.look(id)", TAX)
-            expect(row(page, "Belege sortieren")).to_be_visible()
-            expect(chat).to_be_hidden()
-            page.evaluate("() => App.chatProjects.look(null)")
-            expect(chat).to_be_hidden()
+        page.evaluate("id => App.watch.openProject(id)", TAX)
+        # In its project it is one of the chats of before, and nothing that waits for anybody.
+        expect(page.locator("#projectPageEarlier .project-chat-name")).to_have_text(["Belege prüfen", "Belege sortieren"])
+        expect(page.locator("#projectPageAsks > *, #projectPageNews > *")).to_have_count(0)
+        expect(row(page, "Belege sortieren")).to_be_visible()
+        expect(chat).to_be_hidden()
         page.locator("#sidebarChats").click()
         expect(page.locator(".chats-reminder")).to_be_visible()
     finally:
@@ -220,8 +220,7 @@ def test_a_snoozed_account_chat_stays_hidden_across_project_toggles(browser, pha
 def test_a_new_run_in_a_project_runs_above_and_counts(browser, phase4_server):
     context, page, _ = inbox(browser, phase4_server)
     try:
-        page.evaluate("id => App.chatProjects.look(id)", TAX)
-        page.locator(".chat-project-new").click()
+        page.evaluate("id => App.chatProjects.newChat(id)", TAX)
         page.evaluate("""() => {
           const projectId = App.chatProjects.armed();
           window.__newChat = App.runRegistry.create({question: 'New receipts', bookmarkId: 'new-receipts',
@@ -230,7 +229,6 @@ def test_a_new_run_in_a_project_runs_above_and_counts(browser, phase4_server):
         }""")
         chat = page.locator('#bookmarksContainer .bookmark[data-id="new-receipts"]')
         expect(chat).to_be_visible()
-        page.locator(".chat-project-back").click()
         page.mouse.move(900, 500)
         expect(chat).to_have_attribute("data-inbox", "running")
         expect(chat.locator(".chat-place")).to_have_text("Steuer 2026")

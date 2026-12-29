@@ -3,7 +3,7 @@
 // App.projectInstructions: what the user writes for every chat of a project
 // (app/services/chat_projects.py; the server gives it to the Agent with each
 // message). One dialog with one field, a sheet on a phone, opened from
-//   - the project's menu (chat-projects.js),
+//   - the project's menu (project-menu.js),
 //   - the glyph at the top right of a chat the instructions apply to,
 //   - on a phone, whose bar has no room for that glyph, the chat's own menu
 //     (firebase.js).

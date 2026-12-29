@@ -121,13 +121,13 @@
   }
 
   // "Oct 19"; another year adds it ("Oct 19, 2025"); `year: true` always.
-  // `weekday: true` leads with the day ("Tue, Oct 21").
-  function date(value, { year = "auto", weekday = false, timeZone, now = Date.now() } = {}) {
+  // `weekday: true` leads with the day ("Tue, Oct 21"), `long: true` writes the month out.
+  function date(value, { year = "auto", weekday = false, long = false, timeZone, now = Date.now() } = {}) {
     const day = toDate(value);
     if (!day) return "";
     const withYear = year === true || (year === "auto" && day.getFullYear() !== new Date(now).getFullYear());
     const intl = formatter("date", {
-      month: "short", day: "numeric",
+      month: long ? "long" : "short", day: "numeric",
       ...(withYear ? { year: "numeric" } : {}),
       ...(weekday ? { weekday: "short" } : {}),
       ...(timeZone ? { timeZone } : {})

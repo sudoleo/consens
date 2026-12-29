@@ -289,7 +289,7 @@ describe('a conversation that goes on with a model of the other side', () => {
 
   it('takes "Continue" over as a message like any other, and nothing goes on by itself where it was', async () => {
     const { w, d } = await opened({}, { status: 'failed', consensus: 'Half', agent_failure: { code: 'limit_reached', resumable: true } });
-    Object.assign(w.App, { planLater: { leave: vi.fn(), shown: () => null }, connectOutbox: { ...w.App.connectOutbox, moved: vi.fn(), waiting: () => null, takes: () => false }, chatProjects: { ...w.App.chatProjects, standsIn: () => 'p_abcdefghijkl', guiding: () => null, armed: () => null } });
+    Object.assign(w.App, { planLater: { leave: vi.fn(), shown: () => null }, connectOutbox: { ...w.App.connectOutbox, moved: vi.fn(), waiting: () => null, takes: () => false }, chatProjects: { ...w.App.chatProjects, standsIn: () => 'p_abcdefghijkl', guiding: () => null, armed: () => null, fixes: () => false, made: async id => id } });
     pick(d, w, 'x');
     let going = null;
     w.App.chatHandoff.carry.mockImplementation(async context => { going = context; w.App.runRegistry.move(context.runId, { ...context.basis, key: '', chatId: 'c9', bookmarkId: 'b_new' }); return 'c9'; });
@@ -552,7 +552,7 @@ describe('a message on the own plan', () => {
       const pending = new Promise(resolve => { release = resolve; });
       const wait = vi.fn(() => pending);
       App.connectAccess = { ...App.connectAccess, forMessage: wait, known: () => null, next: () => null, ownCopy: () => false, holdsBack: () => false, chip: () => null };
-      App.chatProjects = { ...App.chatProjects, guiding: () => 'p_abcdefghijkl', armed: () => null, standsIn: () => null };
+      App.chatProjects = { ...App.chatProjects, guiding: () => 'p_abcdefghijkl', armed: () => null, standsIn: () => null, fixes: () => false, made: async id => id };
       App.connect.inFiles = () => true;
       App.planProject = { ask: wait };
       const popup = App.showPopup.mock.calls.length;
@@ -1054,7 +1054,7 @@ describe('a message on the own plan', () => {
   it('is not asked in a project chat, beside whose own tasks its answers are written', async () => {
     const id = `pc_${DEVICE}_${CHAT}`;
     const { w, send, streams } = await boot({ access: ['connect-key', 'connect-access'] });
-    w.App.chatProjects = { ...w.App.chatProjects, handsOut: chat => chat === id, guiding: () => null };
+    w.App.chatProjects = { ...w.App.chatProjects, handsOut: chat => chat === id, guiding: () => null, fixes: () => false };
     w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => ({ id: 'a00000000001', access: 'folder' }), changes() {}, ownCopy: () => null, offer: () => null };
     w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn: { id: 't1', status: 'completed', execution_mode: 'agent', question: 'Q', assistant_response: 'A' }, historyTurns: [] });
     await send('Do the rest, too');

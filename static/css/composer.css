@@ -435,9 +435,10 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
    The field takes the place between the two groups; a second line of text
    (`.is-multiline`, set by the autosizer in composer-autosize.js) returns to the
    start-screen layout. min-/max-height feed that autosizer: min-height must
-   not be 0 (`parseFloat(minHeight) || 52` would fall back to 52). */
+   not be 0 (`parseFloat(minHeight) || 52` would fall back to 52). A project's
+   page has this field whether a chat is behind it or a new one (project-page.js). */
 @media (min-width: 1100px) {
-  body:not(.is-hero, .direct-comparison-preview) .chat-input-container {
+  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container {
     align-items: center;
     padding: 6px;
     margin: 0;
@@ -457,14 +458,14 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
   }
   /* One line is a pill, as on a phone: its ends run concentric with (+) and
      Send (1px edge + 6px + 18px = 25px). A second line uses 20px corners. A docked bar under the box needs its corners. */
-  body:not(.is-hero, .direct-comparison-preview) .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container:not(.is-multiline) {
+  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container:not(.is-multiline) {
     border-radius: var(--composer-pill-radius);
   }
   /* In a chat the Agent picker yields width to the question, its reasoning
      level first (it stays in the chip's menu and the (+) menu). */
-  body.single-agent-active:not(.is-hero) .agent-model-picker { max-width: 180px; }
-  body:not(.is-hero, .direct-comparison-preview) .chat-input-container .model-picker-display-level { display: none; }
-  body.single-agent-active:not(.is-hero) .agent-effort-control .model-picker-display-text::before { content: ''; }
+  body.single-agent-active:not(.is-hero:not(:where(.is-project-field))) .agent-model-picker { max-width: 180px; }
+  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container .model-picker-display-level { display: none; }
+  body.single-agent-active:not(.is-hero:not(:where(.is-project-field))) .agent-effort-control .model-picker-display-text::before { content: ''; }
 }
 
 /* ---- Phones: the models stand beside (+) ---------------------------------
@@ -480,8 +481,6 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
     margin-left: 0;
   }
   .chat-input-container > .input-actions-container { order: 4; margin-left: auto; }
-  /* As on a wide screen: the folder's name gives way before the model's. */
-  .has-access-picker > .composer-models { flex-grow: 100; max-width: max-content; }
   .agent-model-picker { max-width: 100%; }
   .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display { padding-inline: 8px; }
   /* The chip already says in words who answers, and its words come first
@@ -502,12 +501,6 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
   .composer-models > .composer-mode-models:has(> .composer-tool-label:not([hidden])) { gap: 0; }
   .composer-reviewers-label { margin-left: 0; }
   .chat-input-container .composer-models .model-picker-display { gap: 4px; padding-inline: 4px; }
-  .composer-lead > .composer-access { gap: 4px; padding-inline: 4px; }
-}
-/* Beside a folder there is room for the words or for the marks. */
-@media (max-width: 340px) {
-  .composer-lead > .composer-access > .composer-access-mark,
-  .has-access-picker > .composer-models .model-picker-display-mark { display: none; }
 }
 /* The narrowest phones: the onboarding Demo button keeps its play mark and
    its accessible name but gives up the word, so the bottom row stays one. */
@@ -1038,7 +1031,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
    field looks like room to write. Once the question needs more, the autosizer
    still measures whole lines, up to the same cap. A low window keeps one. */
 @media (min-width: 1100px) {
-  body.is-hero:not(.direct-comparison-active) .chat-input-container > .input-field {
+  body.is-hero:not(.direct-comparison-active, .is-project-field) .chat-input-container > .input-field {
     min-height: calc(1lh + 12px + var(--space-2));
     @media (min-height: 700px) { min-height: calc(2lh + 12px + var(--space-2)); }
   }
@@ -1046,7 +1039,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 
 /* The first line grows with the type. Its left inset matches the examples. */
 @media (min-width: 1441px) {
-  body.is-hero:not(.direct-comparison-active) {
+  body.is-hero:not(.direct-comparison-active, .is-project-field) {
     & .chat-input-container {
       padding-inline: calc(14px + var(--hero-grow) * 0.054);
     }

@@ -51,12 +51,13 @@
   function wire() {
     document.getElementById("sidebarTasks")?.addEventListener("click", () => { closeDrawer(); App.watch.openTasks(); });
     document.getElementById("sidebarChats")?.addEventListener("click", () => { closeDrawer(); App.watch.openChats(); });
+    document.getElementById("sidebarProjects")?.addEventListener("click", () => { closeDrawer(); App.watch.openProjects(); });
     const chats = () => {
       const button = document.getElementById("sidebarChats");
       if (chatsOpen()) button?.setAttribute("aria-current", "page");
       else button?.removeAttribute("aria-current");
       const projects = document.getElementById("sidebarProjects");
-      if (document.body.classList.contains("is-project-view")) projects?.setAttribute("aria-current", "page");
+      if (document.body.matches(".is-projects-view, .is-project-view")) projects?.setAttribute("aria-current", "page");
       else projects?.removeAttribute("aria-current");
     };
     chats();
@@ -64,6 +65,7 @@
       entry();
       chats();
       if (chatsOpen()) App.chatsPage.render();
+      if (document.getElementById("projectsPage")?.hidden === false) App.projectsPage.render();
       // Drawn before the page fades in, not after it.
       if (document.getElementById("projectPage")?.hidden === false) App.projectPage.render();
       if (isOpen()) App.tasksPage.render();

@@ -201,6 +201,8 @@ def test_a_chat_rises_once_when_its_message_is_sent_and_nothing_moves_when_the_a
     try:
         sidebar(page)
         page.mouse.move(view[0] - 5, 300)
+        # The chats of the computer come after those of the account.
+        expect(row(page, title)).to_be_visible()
         assert groups(page)["Heute"][-1] == title
         page.wait_for_timeout(500)
         page.evaluate(WATCH)
@@ -221,7 +223,7 @@ def test_a_chat_rises_once_when_its_message_is_sent_and_nothing_moves_when_the_a
 
 def test_the_entry_shows_whether_something_works_or_only_waits(browser, phase4_server):
     context, page = tasks_app(browser, phase4_server, tasks=[task(1, "Mietvertrag prüfen")])
-    sign, entry = page.locator(".sidebar-tasks-sign"), page.locator("#sidebarTasks")
+    sign, entry = page.locator("#sidebarTasks .sidebar-tasks-sign"), page.locator("#sidebarTasks")
     try:
         expect(sign).to_have_class(re.compile("spinner"))
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", waiting=True))

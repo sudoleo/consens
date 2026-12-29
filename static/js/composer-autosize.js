@@ -108,7 +108,7 @@
   // and forth. Leave a character or two of room before folding it back.
   function inlineThread() {
     return window.matchMedia?.("(min-width: 1100px)").matches
-      && !document.body.matches(".is-hero, .direct-comparison-preview");
+      && !document.body.matches(".is-hero:not(.is-project-field), .direct-comparison-preview");
   }
 
   function fitsBetweenControls(input, container) {

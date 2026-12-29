@@ -91,6 +91,16 @@ describe("a guest's Send", () => {
     expect(JSON.parse(chose.window.localStorage.getItem(PENDING)).mode).toBe("consensus");
   });
 
+  it("remembers that the question was to begin a project, once", () => {
+    const { App, input, window } = boot(), wish = () => JSON.parse(window.localStorage.getItem(PENDING)).project;
+    input.value = "Plan three days in Lisbon";
+    App.composerInvite.forProject();
+    App.composerInvite.sendAsGuest();
+    expect(wish()).toBe(true);
+    App.composerInvite.sendAsGuest();
+    expect(wish()).toBeUndefined();
+  });
+
   it("only points to the field while it is empty", () => {
     const { App, input, document, calls } = boot();
     expect(App.composerInvite.sendAsGuest()).toBe(true);
@@ -109,6 +119,17 @@ describe("the send after sign-in", () => {
     input.value = text.trimStart();
     await tick(window);
     expect(calls.sends).toBe(0);
+  });
+
+  it("begins the project the question was meant for right before it goes out", async () => {
+    const text = "Plan three days in Lisbon";
+    const { App, input, window, calls } = boot({ guest: false, pending: { at: Date.now(), text, project: true } });
+    const begun = [];
+    App.chatProjects = { begin: words => begun.push([words, calls.sends]) };
+    input.value = text;
+    App.composerInvite.afterAccessUpdate(true);
+    await tick(window);
+    expect([begun, calls.sends]).toEqual([[[text, 0]], 1]);
   });
 
   it("sends the waiting question once the session can run it, and only once", async () => {

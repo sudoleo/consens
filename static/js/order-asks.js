@@ -4,7 +4,9 @@
 // same question on the same card as there (connect-hold.js): the answer goes to
 // that chat by the same way, and one that was given there takes the card away
 // here. One at a time, whoever asked first; the project chat's own question
-// comes before all of them. Loaded with the pages Tasks and Project.
+// comes before all of them. The page of the project shows all of them at once
+// (project-page.js) and gets them here: `follow` reads one, `draw` puts it on
+// the page. Loaded with the pages Tasks and Project.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -54,6 +56,20 @@
     reader = task = null;
   }
 
+  // The question a task waits with. `answered(ask)`: here, before its computer has said so.
+  function follow({ id, request, since, plan }, { changed, answered }) {
+    const { device, chat } = App.connect.chat(id);
+    const opened = App.connectReader.open({ helper: { id: chat, request, state: "running", since, code: "", wakes: 0 }, device, changed });
+    if (!opened) return null;
+    opened.own = { plan };
+    const { decided } = opened;
+    opened.decided = hold => { answered(hold); decided(hold); };
+    opened.load();
+    return opened;
+  }
+  // `focus`: where the keyboard goes on once a choice on the card was pressed.
+  const show = (at, from, { plan }, focus = null) => App.connectHold.draw(at, from, { provider: App.connect.PROVIDERS[plan]?.name || "Agent", focus });
+
   // It goes as the chat's own does, and only then comes the next one.
   function leave() {
     const card = host?.firstElementChild;
@@ -83,21 +99,15 @@
     // The chat asks something itself.
     if (!next || !own() || !own().hidden) { leave(); return; }
     if (!reader) {
-      const { id, request, since } = next, { device, chat } = App.connect.chat(id);
-      reader = App.connectReader.open({ helper: { id: chat, request, state: "running", since, code: "", wakes: 0 }, device, changed: schedule });
-      if (!reader) return;
-      task = next;
-      reader.own = { plan: next.plan };
-      const { decided } = reader;
-      reader.decided = hold => { met.set(next.id, hold); decided(hold); };
-      reader.load();
+      reader = follow(next, { changed: schedule, answered: hold => met.set(next.id, hold) });
+      if (reader) task = next;
       return;
     }
     task = next;
     if (!App.connectHold.open(reader)) { leave(); return; }
     shown = page();
     if (host && !host.firstElementChild) for (const run of host.getAnimations?.() || []) run.cancel();
-    App.connectHold.draw(host || make(), reader, { provider: App.connect.PROVIDERS[task.plan]?.name || "Agent" });
+    show(host || make(), reader, task);
     name();
     App.agentChat.fitHold(host);
   }
@@ -111,5 +121,5 @@
   window.addEventListener("resize", () => { if (host?.hidden === false) App.agentChat.fitHold(host); });
   if (own() && typeof MutationObserver === "function") new MutationObserver(() => schedule()).observe(own(), { attributes: true, attributeFilter: ["hidden"] });
   schedule();
-  App.orderAsks = Object.freeze({ task: () => task?.id || "" });
+  App.orderAsks = Object.freeze({ task: () => task?.id || "", follow, draw: show });
 })();

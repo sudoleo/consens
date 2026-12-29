@@ -115,6 +115,11 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     # From the foot of the page the field goes to the foot of the chat, not by way of the start screen.
     places = watched(page)
     assert min(places) > places[0] - 1.5
+    # One line until somebody wants to see them.
+    line = page.locator(".order-tasks .tasks-count").first
+    expect(line).to_have_text("Arbeitet an 2 Dingen")
+    expect(line).to_have_attribute("aria-expanded", "false")
+    line.click()
     # The pictures of one that is still at work, small below its line. The newest two, and how many more there are.
     comes(lambda: rows(page), [["works", "Versandkosten im Warenkorb", "", 2], ["works", "Neue Röstungen auf der Startseite", "", 0], ["needs", "Datenschutzseite prüfen", "Braucht dich", 0]])
     # What a task asks stands over the field of the project chat, with its name.
@@ -125,9 +130,7 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     assert inside(card)
     snap(page, f"aufgaben-1-frage-{tag}")
     if view == DESKTOP:
-        # Among all chats the order is one entry, which stands for its tasks, too; within the project they are all there.
-        assert len(listed(page)) == 5
-        page.locator(".chat-project-back").click()
+        # Among all chats the order is one entry, which stands for its tasks, too.
         comes(lambda: listed(page), [[WISH, "Braucht dich", "asking"], [LOOKED, "", ""]])
         snap(page, f"aufgaben-1-liste-{tag}")
     page.evaluate(WATCH, ".order-tasks .tasks-row")
@@ -172,18 +175,42 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     assert leaps(page) < 1.5
 
     if view == DESKTOP:
-        comes(lambda: listed(page), [[WISH, "2 von 3 fertig", "running"], [LOOKED, "", ""]])
+        comes(lambda: listed(page)[0][2], "running")
+        assert len(listed(page)) == 2
         page.locator("#bookmarkSearchTrigger").click()
         page.locator("#chatSearch").fill("Versandkosten")
         until(lambda: any(row[0] == "Versandkosten im Warenkorb" for row in listed(page)))
         page.locator("#chatSearch").fill("")
         page.keyboard.press("Escape")
 
-    # The last one ends: all of them are one line, with what was said on the way. Its answer shows a picture of the task.
+    # The last one ends: what was said on the way is behind the line as well. Its answer shows a picture of the task.
+    line.scroll_into_view_if_needed()
+    line.click()
+    expect(line).to_have_attribute("aria-expanded", "false")
+    # The page of the project shows what is done and was not looked at with its picture, at last one for the whole order.
+    to_project(page, "roesterei-shop")
+    news = page.locator("#projectPageNews > .project-news")
+    pictures = lambda: news.locator("img").evaluate_all("all => all.map(img => img.naturalWidth > 0)")
+    until(lambda: news.count() == 2 and pictures() == [True])
+    page.wait_for_timeout(500)
+    snap(page, f"projekt-fertig-1-{tag}")
     computer.let("answers")
+    expect(news).to_have_count(1)
+    expect(news.locator(".project-news-open")).to_contain_text("Warenkorb, Startseite und Datenschutzseite sind fertig")
+    until(lambda: pictures() == [True])
+    page.wait_for_timeout(500)
+    snap(page, f"projekt-fertig-2-{tag}")
+    page.locator("#projectPageBack").click()
+    tile = page.locator("#projectsPage .project-tile", has_text="roesterei-shop")
+    expect(tile).to_have_accessible_name("roesterei-shop Fertig")
+    page.wait_for_timeout(500)
+    snap(page, f"projekt-fertig-3-{tag}")
+    tile.click()
+    page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+    news.locator(".project-news-open").click()
     ended(page, "So sieht der Warenkorb jetzt aus")
-    fold = page.locator(".order-fold").first
-    expect(fold).to_have_text("3 Aufgaben fertig")
+    fold = line
+    expect(fold).to_have_text("3 Dinge fertig")
     expect(fold).to_have_attribute("aria-expanded", "false")
     until(lambda: page.locator(".thread-history-turn:visible").count() == 1)
     # Nor does a line above the last answer say that one of them is done.
@@ -204,7 +231,7 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
 
     # The same after a reload.
     page.reload(wait_until="domcontentloaded")
-    expect(page.locator(".order-fold").first).to_have_text("3 Aufgaben fertig", timeout=30_000)
+    expect(line).to_have_text("3 Dinge fertig", timeout=30_000)
     until(lambda: page.locator(".thread-history-turn:visible").count() == 1)
     assert page.failures == []
 
@@ -225,6 +252,9 @@ def test_leave_for_a_task_is_given_in_the_project_chat(browser, served):
     expect(card.locator(".agent-hold-title")).to_contain_text("diesen Befehl ausführen?")
     expect(card.locator("pre")).to_have_text("rm -rf fotos/alt")
     expect(card).to_contain_text("Auf keiner Seite werden sie noch gezeigt.")
+    line = page.locator(".order-tasks .tasks-count")
+    expect(line).to_have_text("2 Dinge brauchen dich")
+    line.click()
     comes(lambda: [row[:3] for row in rows(page)], [["needs", "Alte Fotos löschen", "Braucht dich"], ["needs", "Links im Fuß prüfen", "Braucht dich"]])
     page.wait_for_timeout(600)
     assert inside(card)
@@ -243,12 +273,25 @@ def test_leave_for_a_task_is_given_in_the_project_chat(browser, served):
 
     # A message to the project chat goes out meanwhile. Nobody asks for a copy: what is at work there is its own.
     to_project(page, "roesterei-shop")
+    # Both ask on the page of the project as well: the command says what it belongs to, the question speaks for itself.
+    asks = page.locator("#projectPageAsks .agent-hold-card")
+    expect(asks).to_have_count(2)
+    expect(asks.first.locator(".order-ask-task")).to_have_text("Alte Fotos löschen")
+    expect(asks.first.locator("pre")).to_have_text("rm -rf fotos/alt")
+    expect(asks.last.locator(".project-ask-way")).to_have_text("Der Link zu Facebook geht nicht mehr. Soll er weg?")
+    page.wait_for_timeout(500)
+    assert inside(asks.first) and inside(asks.last)
+    snap(page, f"freigabe-2-projekt-{tag}")
     ask(page, MORE)
     ended(page, "Mache ich.")
+    page.go_back()
 
-    card.get_by_role("button", name="Einmal erlauben").click()
-    expect(card.locator(".order-ask-task")).to_have_text("Links im Fuß prüfen")
+    # Allowed there it is allowed, and gone wherever it stood.
+    asks.first.get_by_role("button", name="Einmal erlauben").click()
+    expect(asks).to_have_count(1)
     expect(theirs).to_have_count(0)
+    page.go_forward()
+    expect(card.locator(".order-ask-task")).to_have_text("Links im Fuß prüfen")
     other.close()
     card.get_by_role("button", name="Ja, weg damit").click()
     expect(card).to_have_count(0)

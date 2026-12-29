@@ -1,0 +1,264 @@
+// The page Projects (/app/projects): a tile for each project of either kind
+// (chat-projects.js) and first the one that begins another. A tile says its
+// name and in one word how the project stands. What needs the person comes
+// first, then what is at work, then what was used last; that order is the one
+// of the moment the page was opened, so nothing changes its place under a
+// finger. Also the way from this page into a project and back as a phone goes
+// it, by a tap and by the finger. watch.js puts the pages in the chat's place.
+//
+// Exports: window.App.projectsPage
+//   render()           draws what is known now
+//   anew()             it is opened again: a new order, from the top
+//   dayOf(time)        Today, Yesterday, the weekday or the date
+//   slide(from, to, swap)   the change between the two pages; swap() makes it. False: it does not move here
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const projects = App.chatProjects;
+  const node = id => document.getElementById(id);
+  const isOpen = () => node("projectsPage")?.hidden === false;
+  const phone = window.matchMedia?.("(max-width: 640px)");
+  const WORDS = Object.freeze({ needs: "Needs you", works: "Working", done: "Done" });
+  const RANK = Object.freeze({ needs: 0, works: 1 });
+  const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
+
+  const tiles = new Map();         // id -> its <li>
+  let order = null;                // ids as they stood when the page was opened
+  let last = "";                   // the project the person went into
+  let frame = 0;
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  function dayOf(time) {
+    if (!time) return "";
+    const from = new Date().setHours(0, 0, 0, 0);
+    if (time >= from) return App.t("Today");
+    const back = new Date(from - DAY_MS / 2).setHours(0, 0, 0, 0);
+    if (time >= back) return App.t("Yesterday");
+    const week = new Date(from);
+    week.setDate(week.getDate() - 6);
+    return time >= week.getTime() ? App.format.weekday(time) : App.format.date(time, { long: true });
+  }
+
+  // Two of the same name are told apart by where they lie, or since when they are there.
+  function items() {
+    const list = projects.all().map(project => ({ ...project, state: projects.stateOf(project.id), used: projects.usedAt(project.id) }));
+    const alike = one => list.filter(other => other !== one && !other.folder && other.name.toLowerCase() === one.name.toLowerCase());
+    const since = one => App.format.date(one.since);
+    for (const one of list) {
+      if (one.folder || !one.since) continue;
+      const others = alike(one);
+      if (one.hint || !others.length) continue;
+      one.hint = App.t("Since {date}", { date: others.some(other => since(other) === since(one)) ? App.format.dateTime(one.since) : since(one) });
+    }
+    return list;
+  }
+  const inTurn = (one, other) => (RANK[one.state] ?? 2) - (RANK[other.state] ?? 2) || other.used - one.used;
+
+  function make(id) {
+    const item = document.createElement("li"), tile = Object.assign(document.createElement("button"), { type: "button", className: "project-tile" });
+    const [name, hint, word, sign] = ["name", "hint", "word", "sign"].map(part => Object.assign(document.createElement("span"), { className: `project-tile-${part}` }));
+    // The person's own words, and the app's in the page's language already.
+    for (const part of [name, hint, word]) part.dataset.i18nSkip = "";
+    name.translate = hint.translate = false;
+    sign.setAttribute("aria-hidden", "true");
+    tile.append(name, hint, word, sign);
+    tile.addEventListener("click", event => {
+      last = id;
+      App.watch.openProject(id, { focus: event.detail === 0 });
+    });
+    item.append(tile);
+    tiles.set(id, item);
+    return item;
+  }
+  function say(at, words) {
+    if (at.textContent !== words) at.textContent = words;
+  }
+  // The widest part of a name that stays on one line, in em: letters get a little smaller before it breaks
+  // (tasks.css), and no line begins with its hyphen.
+  const ruler = document.createElement("canvas").getContext?.("2d");
+  function widest(name) {
+    const drawn = node("projectsPageNew")?.lastElementChild;
+    if (!ruler || !drawn) return 0;
+    const { fontWeight, fontFamily } = getComputedStyle(drawn);
+    // At the size it is read in: larger letters of this typeface are narrower.
+    ruler.font = `${fontWeight} 18px ${fontFamily}`;
+    return Math.max(...(name.match(/[^\s-]*-*/g) || [""]).map(part => ruler.measureText(part).width)) / 18;
+  }
+  const titleOf = item => item.firstChild.firstChild;
+  // Only a part that finds no room in the smallest letters either (.9375rem) is parted itself.
+  function part() {
+    const some = tiles.size && titleOf(tiles.values().next().value);
+    if (!some?.clientWidth) return;
+    const least = .9375 * parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.02;
+    const room = (some.clientWidth - parseFloat(getComputedStyle(some).paddingRight)) / least;
+    for (const item of tiles.values()) titleOf(item).classList.toggle("has-long-word", Number(titleOf(item).style.getPropertyValue("--widest")) > room);
+  }
+  let watched = null;
+  function dress(item, { name, hint, state, used }) {
+    const [title, more, word, sign] = item.firstChild.children;
+    if (title.textContent !== name) {
+      title.textContent = name;
+      const wide = widest(name);
+      if (wide) title.style.setProperty("--widest", wide.toFixed(2));
+    }
+    say(more, hint || "");
+    more.hidden = !hint;
+    say(word, state ? App.t(WORDS[state]) : dayOf(used));
+    if (item.dataset.state === state) return;
+    item.dataset.state = state;
+    sign.classList.toggle("spinner", state === "works");
+    sign.innerHTML = state === "done" ? CHECK : "";
+  }
+
+  function render(unseen = false) {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (!isOpen() && unseen !== true) return;
+    const list = items(), here = new Map(list.map(item => [item.id, item]));
+    const known = order ? order.filter(id => here.has(id)) : [];
+    order = [...known, ...list.filter(item => !known.includes(item.id)).sort(inTurn).map(item => item.id)];
+    const body = node("projectsPageBody");
+    for (const [id, item] of tiles) if (!here.has(id)) { item.remove(); tiles.delete(id); }
+    order.forEach((id, index) => {
+      const item = tiles.get(id) || make(id);
+      dress(item, here.get(id));
+      // The first one begins another project.
+      if (body.children[index + 1] !== item) body.insertBefore(item, body.children[index + 1] || null);
+    });
+    part();
+    if (!watched && typeof ResizeObserver === "function") (watched = new ResizeObserver(part)).observe(body);
+  }
+  function schedule() {
+    if (!frame && isOpen()) frame = requestAnimationFrame(() => render());
+  }
+
+  // ---- One page further, and back ------------------------------------------------
+  // On a phone the project comes in from the right over all projects, and goes out there again. Its field belongs to it.
+
+  // How far the page below stays behind, and how much of it is left in sight.
+  const BEHIND = .28, DIM = .45;
+  const page = () => node("projectPage");
+  const field = () => document.querySelector(".input-section");
+  // {aside, parts, arrived}: the page that is only painted, and what moves.
+  let moving = null;
+
+  // `share`: 0 while the project stands there, 1 once it is gone.
+  function shift(share) {
+    const width = document.documentElement.clientWidth, over = { translate: `${share * width}px 0` };
+    return [[page(), over], [field(), over], [node("projectsPage"), { translate: `${(share - 1) * BEHIND * width}px 0`, opacity: DIM + (1 - DIM) * share }]].filter(([part]) => part);
+  }
+  function begin(aside, at) {
+    end();
+    aside.classList.add("is-aside");
+    aside.style.setProperty("--aside-top", `${-at}px`);
+    page().classList.add("is-over");
+    document.body.classList.add("is-paging");
+    moving = { aside, parts: [], arrived: false };
+  }
+  function run(from, to, timing, then) {
+    const mine = moving, start = shift(from), stop = shift(to);
+    mine.parts = start.map(([part, frames], index) => part.animate([frames, stop[index][1]], { ...timing, fill: "both" }));
+    mine.parts[0].finished.then(() => { if (moving === mine) then(); }, () => {});
+  }
+  function end() {
+    if (!moving) return;
+    const { parts, aside } = moving;
+    moving = null;
+    parts.forEach(part => part.cancel());
+    for (const [part] of shift(0)) { part.style.translate = ""; part.style.opacity = ""; }
+    aside.classList.remove("is-aside");
+    aside.style.removeProperty("--aside-top");
+    page().classList.remove("is-over");
+    document.body.classList.remove("is-paging");
+    App.projectPage?.gone();
+  }
+
+  function slide(from, to, swap) {
+    // The finger brought it there.
+    if (moving?.arrived && to.id === "projectsPage") { swap(); end(); return true; }
+    end();
+    if (!phone?.matches || App.motion?.reduced?.() || !from.animate) return false;
+    const back = to.id === "projectsPage";
+    begin(from, window.scrollY || 0);
+    swap();
+    run(back ? 0 : 1, back ? 1 : 0, { duration: App.motion.ms("layer"), easing: App.motion.ease("out") }, end);
+    return true;
+  }
+
+  // The finger takes the project along to the right, as it opens the list of chats on every other page (app-init.js).
+  const SLOP = 10, EDGE = 24;
+  let drag = null;
+  function takes(event) {
+    if (event.pointerType !== "touch" || !phone?.matches || moving || page()?.hidden !== false || !page().animate) return "";
+    if (document.querySelector("dialog[open], .sidebar.active") || App.popover?.anyOpen?.()) return "";
+    const { target } = event;
+    if (!(target instanceof Element) || !target.closest(".project-page, .input-section, body") || target.closest("[data-popover], .bookmark-menu")) return "";
+    if (event.clientX <= EDGE) return "edge";
+    if (target.closest("input, textarea, select, [contenteditable='true'], pre, table, [data-own-swipe]")) return "";
+    return document.getSelection?.()?.isCollapsed === false ? "" : "page";
+  }
+  function follow() {
+    if (!drag?.moving) return;
+    drag.frame = 0;
+    for (const [part, styles] of shift(drag.share)) Object.assign(part.style, styles);
+  }
+  document.addEventListener("pointerdown", event => {
+    if (!event.isPrimary) return;
+    if (drag?.moving) end();
+    drag = null;
+    const from = takes(event);
+    if (from) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, from, share: 0, frame: 0, pace: App.motion.finger() };
+  }, true);
+  document.addEventListener("pointermove", event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const across = event.clientX - drag.x, down = Math.abs(event.clientY - drag.y);
+    drag.pace.add(event.clientX, event.timeStamp);
+    if (!drag.moving) {
+      if (Math.abs(across) < SLOP && down < SLOP) return;
+      if (across < SLOP || down > across) { drag = null; return; }
+      if (drag.from === "page" && (across < 2 * SLOP || across < 2 * down)) return;
+      drag.moving = true;
+      drag.start = across;
+      if (App.motion?.reduced?.()) return;
+      render(true);
+      begin(node("projectsPage"), App.watch.stoodAt("projects"));
+    }
+    drag.share = Math.max(0, Math.min(1, (across - drag.start) / document.documentElement.clientWidth));
+    if (moving) drag.frame ||= requestAnimationFrame(follow);
+  }, { capture: true, passive: true });
+  function release(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { moving: moved, share, pace, frame: next } = drag;
+    drag = null;
+    cancelAnimationFrame(next);
+    if (!moved) return;
+    const stop = click => { click.preventDefault(); click.stopPropagation(); };
+    window.addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener("click", stop, true), 80);
+    const lifted = event.type === "pointerup", speed = lifted ? pace.speed(event.timeStamp) : 0;
+    const goes = lifted && (speed > .5 ? share > .05 : speed > -.5 && share > 1 / 3);
+    const leave = () => { if (moving) moving.arrived = true; App.watch.openProjects({ anew: false }); };
+    if (!moving) { if (goes) leave(); return; }
+    const width = document.documentElement.clientWidth, way = goes ? 1 - share : share;
+    if (way * width < 1) { if (goes) leave(); else end(); return; }
+    run(share, goes ? 1 : 0, App.motion.carry(way * width, width, goes ? speed : -speed, "layer"), goes ? leave : end);
+  }
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
+
+  App.projectsPage = Object.freeze({ render: () => render(), dayOf, slide, moving: () => Boolean(moving),
+    anew() { order = null; last = ""; } });
+
+  // Measured in the letters the page is drawn in.
+  document.fonts?.ready?.then(() => { for (const item of tiles.values()) fit(item.querySelector(".project-tile-name")); });
+  node("projectsPageNew")?.addEventListener("click", event => { last = "new"; App.watch.openProject("", { focus: event.detail === 0 }); });
+  window.addEventListener("consensio:projects", schedule);
+  window.addEventListener("consensio:view-changed", event => {
+    if (event.detail?.page !== "projects") return;
+    // Back where the person came from.
+    if (last && (!document.activeElement || document.activeElement === document.body || !document.activeElement.checkVisibility?.())) {
+      (last === "new" ? node("projectsPageNew") : tiles.get(last)?.firstChild)?.focus({ preventScroll: true });
+    }
+  });
+  render();
+})();

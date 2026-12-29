@@ -1098,7 +1098,7 @@ Limit bricht nichts anderes weg als sonst: Der Chat wartet wie jeder andere, und
 Eine [Mitteilung](#mitteilungen) schickt erst das letzte Wort des Projektchats, nicht jeder Chat für sich: solange noch ein Ergebnis aussteht, auch
 wegen einer Prüfung, keine, auch nicht für die erste Antwort, die nur verteilt, außer es könnte ihn nichts mehr wecken (`worthTelling`, `goesOn`). Hat ein Prüfer die Arbeit des Projektchats angehalten, beginnt er keinen Chat und schreibt keinem.
 
-**Alle anhalten.** `POST /chats/stop` beendet zuerst die Projektchats unter den genannten, dann, was sie begonnen haben, auch
+**Alles stoppen.** `POST /chats/stop` beendet zuerst die Projektchats unter den genannten, dann, was sie begonnen haben, auch
 Chats, die der Browser noch nicht kennt, nimmt bestellte Fortsetzungen zurück und lässt liegende Nachrichten ruhen, auch die an Chats außerhalb des Projekts. Eine Antwort dort
 endet mit, wenn nur eine Nachricht aus dem Projekt sie begann; was der Nutzer dort fragte oder dazuschrieb, läuft weiter. Danach beginnt nichts von selbst,
 auch nicht durch eine Nachricht, die gerade unterwegs war (`Letters.halt`), oder eine Prüfung oder Antwort anderswo, die erst danach endet (`owes`, `quiet`). Erst was der Nutzer danach in einem der Chats neu
@@ -1115,7 +1115,7 @@ bis der Server mit `beside {chat}` bestätigt (`started_by.placed`). Steht der P
 (`Coordination.model`). Der Wunsch bleibt am Chat (`started_by.wish`, leer ohne einen), damit eine spätere Verteilung auf mehrere Abos
 eine feste Wahl von einer freien unterscheiden kann. Heute gilt: der Wunsch, sonst das Modell des Projektchats.
 
-**Rückfragen** einer Aufgabe stehen auch im Projektchat und lassen sich dort beantworten: Der Eintrag in `GET /tasks` nennt die offene Frage (`ask`, ihre Kennung), die Seite holt sie aus dem Chat der Aufgabe und schickt
+**Rückfragen** einer Aufgabe stehen auch im Projektchat und auf der Seite des Projekts und lassen sich dort beantworten: Der Eintrag in `GET /tasks` nennt die offene Frage (`ask`, ihre Kennung), die Seite holt sie aus dem Chat der Aufgabe und schickt
 die Antwort dorthin, mit demselben Schutz (`shown`, `revision`, Unterschrift). Für den Projektchat selbst ändert das nichts: Er sieht die Frage nicht und kann sie nicht beantworten.
 
 Tests: `tests/connect/coordinate.test.mjs`, im Browser `tests/e2e/test_project_page_real.py`, `test_project_tasks_real.py`. Die Seite dazu:
@@ -5868,8 +5868,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Man sucht einen Chat nach seinem Thema, und welches Abo antwortet, sagt der Chat selbst. Chats, die in
   einem Ordner des Nutzers arbeiten, nennen ihn als ihr Projekt ([Ordner sind Projekte](#ordner-sind-projekte)).
   Der Browser merkt sich pro Konto die Reihenfolge nach dem Verschieben. Angeheftetes steht oben. Ob ein Chat läuft, wartet oder fertig ist, sagt
-  seine Zeile selbst; er bleibt dabei in seinem Ordner, Projekt oder Datum. Nur eine neue
-  Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Das „+“ am Projekt beginnt dort einen neuen Chat. Der Browser merkt
+  seine Zeile selbst; er bleibt dabei unter seinem Datum. Nur eine neue
+  Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Der Browser merkt
   sich je Konto die letzten 50 Einträge (Kennung, Titel, Zeit, Anbieter, angeheftet,
   Kennung und Name des Ordners), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie. Hat ein
@@ -6029,8 +6029,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 
 ### Projekte von consens
 
-Ein Projekt der Seitenleiste nimmt jeden Chat auf, egal welches Modell antwortet und auf welchem
-Rechner er liegt: über „In Projekt verschieben“, die Mehrfachauswahl und „Neuer Chat“ im Projekt.
+Ein eigenes Projekt nimmt jeden Chat auf, egal welches Modell antwortet und auf welchem
+Rechner er liegt: über „In Projekt verschieben“, die Mehrfachauswahl und das Feld auf der Seite des Projekts.
 
 **Zuordnung.** consens speichert nur `{Kennung des Chats: Projekt}` (32 Hex, ohne Rechner, höchstens
 `MAX_PLAN_CHATS` = 2.000 je Konto) im Feld `plan_chats` neben der Projektliste
@@ -6042,14 +6042,14 @@ Kennung nennt keinen Rechner: Nach dem Trennen und neuem Verbinden steht der Cha
 Projekt. Einer, den es nirgends mehr gibt, zeigt nichts an.
 
 **Rechner aus.** Die Zeilen eines Projekts kommen aus der Liste, die der Browser behält; er behält bis
-zu 100 Projekt-Chats über die neuesten 50 hinaus. Sieht die Liste in ein Projekt hinein und fehlt ihm ein Chat, blättert
+zu 100 Projekt-Chats über die neuesten 50 hinaus. Ist die Seite eines Projekts offen und fehlt ihm ein Chat, blättert
 `connect-chats.js` in den Listen der Rechner nach ihm, je Chat einmal.
 
 **Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, in das ihn der Nutzer oder sein
 [Projektchat](#koordinierender-chat) gelegt hat, sonst im [Projekt seines Ordners](#ordner-sind-projekte). Ein eigenes Projekt hat keinen
 eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
-dem der neueste Abo-Chat des Projekts arbeitet (`connect-access.js along`); der Knopf am Feld zeigt ihn
-und ändert ihn wie immer. Mehr Zugriff als dieser Chat bekommt er dadurch nie.
+dem der neueste Abo-Chat des Projekts arbeitet (`connect-access.js along`). Zu wählen gibt es dort nichts, deshalb fehlt der Knopf (`chatProjects.fixes()`).
+Mehr Zugriff als dieser Chat bekommt er dadurch nie.
 
 **Anweisungen.** Fähigkeit `guides`. Die Seite schreibt in jedes `POST /agent` `project_instructions`:
 den Text, `""` für keine, `null`, wenn sie ihn nicht laden konnte. Das Feld fehlt, solange sie die
@@ -6076,17 +6076,17 @@ Worten weiter, bis jemand die neuen gesehen hat.
 
 ### Ordner sind Projekte
 
-Ein Ordner auf einem verbundenen Rechner ist in der Seitenleiste ein Projekt, sobald ein Chat in ihm
-arbeitet: Sein Name und sein Icon stehen auf der Zeile jedes seiner Chats, und im Menü „Projekte“ steht er
+Ein Ordner auf einem verbundenen Rechner ist ein Projekt, sobald ein Chat in ihm
+arbeitet: Sein Name und sein Icon stehen auf der Zeile jedes seiner Chats, und auf der Seite „Projekte“ hat er seine Kachel
 zwischen den selbst angelegten. Für den Nutzer ist beides dasselbe. Auf dem Rechner ändert die Liste nie etwas, und bei consens steht von einem Ordner nichts.
 
 - **Was ein Ordner ist.** Rechner und Kennung des Ordners. Eigene [Kopien](#ein-chat-in-eigener-kopie)
   tragen dieselbe Kennung und zählen zum selben Projekt. Der eigene Ordner eines Chats (`access: own`)
   ist keiner.
-- **Gleiche Namen.** Nur dann steht hinter dem Namen ein leiser Zusatz: der Rechner, wenn ein anderer
+- **Gleiche Namen.** Nur dann steht beim Namen ein leiser Zusatz: der Rechner, wenn ein anderer
   Rechner oder ein eigenes Projekt so heißt, der übergeordnete Ordner bei zweien auf einem Rechner.
-- **Menü.** „Neuer Chat“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
-  Rechner gehören. Ausgeblendet fehlt der Ordner im Menü „Projekte“, bis dort ein neuer Chat beginnt; seine
+- **Menü** auf seiner Seite: wo er liegt, „Neuer Chat“, „Alles stoppen“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
+  Rechner gehören. Ausgeblendet fehlt der Ordner unter den Projekten, bis dort ein neuer Chat beginnt; seine
   Chats bleiben in der Liste und nennen ihn weiter.
 - **Verschieben.** Ein begonnener Chat behält seinen Ordner (`project_fixed`), deshalb bietet „In Projekt
   verschieben“ nur eigene Projekte an. Von dort zurück kommt er in das Projekt seines Ordners.

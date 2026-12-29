@@ -397,9 +397,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Ein erneuter Zug übernimmt die gerade sichtbare Position von Zeile und Haken.
   Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
-  das Menü. Auf der Kopfzeile eines Projekts bewirkt er nichts, ihr Menü kommt beim
-  langen Drücken.
-- **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
+  das Menü.
+- **Projekte und Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
 - **Geplant** bietet, solange nichts läuft, vier Beispiele als Textzeilen
   mit Pfeil. Darunter steht dasselbe schmale Feld wie

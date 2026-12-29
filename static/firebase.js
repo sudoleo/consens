@@ -3558,13 +3558,13 @@ function drawKeptBookmarks() {
   syncActiveBookmark();
 }
 // `items`: the first page. A kept row the server did not name again is gone,
-// unless it stands in an open project whose chats are still on their way.
+// unless it stands in the project whose page is open and whose chats are still on their way.
 function confirmKeptBookmarks(items) {
   const unconfirmed = keptBookmarks;
   keptBookmarks = null;
   const projects = window.App.chatProjects;
   const stays = meta => !unconfirmed.has(meta)
-    || Boolean(meta.project_id && projects?.isOpen?.(meta.project_id) && projects.known(meta.project_id) && !projects.hasChats(meta.project_id));
+    || Boolean(meta.project_id && projects?.onPage(meta.project_id) && projects.known(meta.project_id) && !projects.hasChats(meta.project_id));
   const gone = new Set(window.bookmarksData.filter(meta => !stays(meta)).map(meta => meta.id));
   const place = new Map(items.map((item, index) => [item.id, index]));
   window.bookmarksData = window.bookmarksData.filter(meta => !gone.has(meta.id))
@@ -4654,8 +4654,6 @@ document.addEventListener("click", event => {
   const container = document.getElementById("bookmarksContainer");
   if (!container?.contains(event.target)) return;
   const menuButton = event.target.closest(".bookmark-menu-button");
-  // A project's "…" is chat-projects.js's.
-  if (menuButton?.closest(".chat-project")) return;
   if (menuButton) {
     event.stopPropagation();
     if (openBookmarkMenu?.button === menuButton) closeBookmarkMenu();
@@ -4698,6 +4696,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     if (action === "snooze" && !window.App.chatSnooze?.canSet(meta, row.dataset.task)) continue;
     if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
+    if (action === "move" && !projects.choices().some(project => project.id !== meta.project_id)) continue;
     if (action === "download" && !meta) continue;
     if (action === "unproject" && !inProject) continue;
     if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)

@@ -275,10 +275,11 @@
       <!-- Scheduled, the row under Tasks: mobile-header.js brings #viewSwitch here. -->
       <div id="desktopSidebarViews"></div>
       <div id="mobileSidebarViews" class="mobile-sidebar-views"></div>
-      <!-- Once there is a project (chat-projects.js): the menu of them. -->
-      <button type="button" id="sidebarProjects" class="sidebar-tasks-open" aria-haspopup="menu" aria-expanded="false" hidden>
+      <!-- All projects, a page of their own (projects-page.js). -->
+      <button type="button" id="sidebarProjects" class="sidebar-tasks-open" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.6.8l.9 1.2H18.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg>
         <span>Projects</span>
+        <span class="sidebar-tasks-sign" aria-hidden="true"></span>
       </button>
 
       <div id="usageOptions" class="visually-hidden u-mt-0" aria-hidden="true">
@@ -1115,22 +1116,50 @@
     </div>
   </main>
 
-  <!-- One project (/app/project#<id>): its chats by how they stand. The field below them is the composer of its
-       project chat, which lies behind the page (project-page.js). -->
+  <!-- Projects (/app/projects): a tile for each, and first the one that begins another (projects-page.js). -->
+  <main id="projectsPage" class="watch-page projects-page" hidden>
+    <div class="watch-page-inner">
+      <h1 id="projectsPageTitle" tabindex="-1">Projects</h1>
+      <ul id="projectsPageBody" class="project-tiles">
+        <li>
+          <button type="button" id="projectsPageNew" class="project-tile is-new">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+            <span class="project-tile-name">New project</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+  </main>
+
+  <!-- One project (/app/project#<id>), or a new one without an id (project-page.js). The field at its foot is the
+       composer of the chat that lies behind the page. -->
   <main id="projectPage" class="watch-page tasks-page project-page" hidden>
     <div class="watch-page-inner">
+      <div class="project-top">
+        <button type="button" id="projectPageBack" class="project-back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          <span>Projects</span>
+        </button>
+        <!-- On a phone, for a new project: where it works (connect-access.js). -->
+        <div id="projectPagePlace" class="project-top-place"></div>
+        <button type="button" id="projectPageMenu" class="project-way" aria-label="Project options" title="Project options" aria-haspopup="menu" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg></button>
+      </div>
       <p id="projectPageEmpty" class="tasks-empty" role="status" data-i18n-skip hidden></p>
+      <div id="projectPageStart" hidden>
+        <h1 id="projectPageNewTitle" tabindex="-1">New project</h1>
+        <p class="project-start">Just write what you have in mind.</p>
+      </div>
       <div id="projectPageInner" hidden>
         <header class="project-head">
           <h1 id="projectPageTitle" tabindex="-1" translate="no" data-i18n-skip></h1>
-          <div class="project-ways">
-            <button type="button" id="projectPageChat" class="project-way" aria-label="Project chat" title="Project chat" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5c4.7 0 8.5 3.2 8.5 7.2s-3.8 7.2-8.5 7.2c-.9 0-1.8-.1-2.6-.4L5 20.2l.9-3.5c-1.5-1.3-2.4-3-2.4-5 0-4 3.8-7.2 8.5-7.2Z"/></svg></button>
-            <button type="button" id="projectPageMenu" class="project-way" aria-label="Project options" title="Project options" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg></button>
-          </div>
         </header>
-        <div id="projectPageBody"></div>
-        <button type="button" id="projectPageDone" class="project-done" aria-expanded="false" aria-controls="projectPageOver" hidden><span data-i18n-skip></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg></button>
-        <div id="projectPageOver" hidden></div>
+        <div id="projectPageAsks" class="project-asks"></div>
+        <div id="projectPageNews" class="project-newses"></div>
+        <div id="projectPageWork" class="project-work" data-flow="work" hidden>
+          <div id="projectPageTasks" hidden></div>
+        </div>
+        <ul id="projectPageEarlier" class="project-chats" data-flow="earlier" aria-label="Chats" hidden></ul>
+        <button type="button" id="projectPageMore" class="project-more" hidden>Show more</button>
       </div>
     </div>
   </main>
