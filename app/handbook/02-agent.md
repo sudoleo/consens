@@ -57,6 +57,12 @@ Send to reach the agent before its next step. For later, use the plus menu → [
 
 Waiting messages stand above the field and can be changed or removed until they are read. After [[Stop]] they pause. You can remove them, move them up or send them with [[Resume]], [[Resume all]] or a new message. If you stop the first file upload, the original message and its files return to the field.
 
+## React to what the agent says {#react-while-working}
+words: reaction, emoji, thumbs up, thumbs down, Daumen hoch, Daumen runter, Reaktion, reagieren, tapback, 👍, 👎, 🤔, Zustimmung, bestätigen, falscher Weg, unklar, ohne zu schreiben, Zwischenmeldung
+While the agent works, one tap tells it what you think of something it just said. On a computer, move the mouse over the text; on a phone, press it for a moment. 👍 [[Looks right]]: it goes on without replying. 👎 [[Wrong direction]]: it thinks again and says what it does instead. 🤔 [[Explain this]]: it explains the point briefly.
+
+The agent reads it before its next step, and the emoji stays at the text. Press the same one again to take it back, as long as the agent has not read it. After the answer has ended, write a message instead.
+
 ## Stop an answer {#stop}
 words: cancel, abort, halt, abbrechen, stoppen, anhalten, Stopp, Escape, beenden, hört nicht auf, hör auf, falsche Richtung, make it stop, Knopf zum Anhalten, Antwort abbrechen, redet zu viel, stop talking, stop generating
 The send button becomes [[Stop]] while an answer is written and the message field has no new text or attachments; on a keyboard Esc does the same while the message field is empty. What is already there stays in the chat, and the next message can build on it. What was used until then counts towards the allowance.
