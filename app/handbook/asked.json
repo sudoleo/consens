@@ -335,6 +335,14 @@
   "View its train of thought",
   "Is it stuck or still busy?"
  ],
+ "react-while-working": [
+  "Kann ich auf eine Zwischenmeldung mit Daumen hoch reagieren?",
+  "Wie zeige ich ihm mit einem Emoji, dass er falsch liegt?",
+  "Reaktion auf einen Text des Agenten wieder wegnehmen",
+  "Was bedeutet der nachdenkliche Smiley an seinem Text?",
+  "thumbs up on something the agent said",
+  "react with an emoji while it is working"
+ ],
  "write-while-working": [
   "Ich habe noch was vergessen, kann ich es nachschieben?",
   "Darf ich dazwischenreden, solange er schreibt?",
