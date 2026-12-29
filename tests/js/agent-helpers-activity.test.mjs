@@ -272,6 +272,36 @@ describe("chats of one project that write to each other", () => {
     expect(await open(empty)).toEqual(["Open “Release”"]);
   });
 
+  it("shows a queued message, its start and receipt separately, and opens the exact source answer", async () => {
+    const { host, activity, events, receive } = setup();
+    const window = host.ownerDocument.defaultView;
+    window.openBookmark = vi.fn();
+    const info = activity.letterLine({ ...chat, info: true }, "Status");
+    expect(info._label.textContent).toBe("Information from “<b>Release</b>”");
+    const report = activity.letterLine({ ...chat, state: "done", turn_id: "t-42" }, "Answer");
+    host.append(report);
+    window.injectMarkdown = (node, text) => { node.textContent = text; };
+    await open(report);
+    report.querySelector("button").click();
+    expect(window.openBookmark).toHaveBeenCalledWith(chat.id, { turnId: "t-42" });
+    const queued_at = "2026-03-01T10:00:00Z", started_at = "2026-03-01T10:55:00Z", delivered_at = "2026-03-01T10:55:03Z";
+    const show = delivery => {
+      receive({ version: 1, kind: "tool", id: "m:chats-1/tool", name: "message_chat", status: "succeeded", chat, text: "Question", delivery });
+      activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: {} });
+      return host.querySelector(".agent-activity-content .agent-vm-fold");
+    };
+    expect(show({ queued_at }).textContent).toContain("Queued for delivery");
+    expect(show({ queued_at, started_at }).textContent).toContain("Answer started");
+    const final = show({ queued_at, started_at, delivered_at });
+    expect(final.textContent).toContain("Delivered");
+    expect((await open(final))[0]).toMatch(/Queued at .*Answer started at .*In line for 55m.*Delivered at/);
+    expect(activity.savedDuration({ created_at: queued_at, agent_wait_seconds: 55 * 60, completed_at: delivered_at })).toBe(3000);
+    const note = show({ queued_at, handed_at: queued_at, delivered_at, info: true });
+    const details = (await open(note))[0];
+    expect(details).toMatch(/Information only.*In line for 55m 3s.*Delivered at/);
+    expect(details).not.toContain("Answer started");
+  });
+
   it("what this chat wrote is one line of the history with the words behind it", () => {
     const { host, events, receive, show, activity } = setup();
     receive({ version: 1, kind: "tool", id: "m1:chats-1/tool", name: "list_chats", status: "succeeded" });

@@ -165,9 +165,9 @@ def load_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
-def outdated(version: object) -> bool:
+def outdated(version: object, *, before: str = MINIMUM_VERSION) -> bool:
     match = _VERSION.fullmatch(version) if isinstance(version, str) else None
-    minimum = _VERSION.fullmatch(MINIMUM_VERSION)
+    minimum = _VERSION.fullmatch(before)
     return match is None or tuple(map(int, match.groups())) < tuple(map(int, minimum.groups()))
 
 

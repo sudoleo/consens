@@ -57,6 +57,8 @@ def _watch_routes(page, state):
         state["calls"].append((request.method, action or "patch", watch_id))
         if action == "pause":
             target.update(status="paused", next_run_at=None)
+        elif action == "resume":
+            target.update(status="active", next_run_at=LATER)
         elif action == "stop":
             target.update(status="done", ended="user", next_run_at=None)
         elif action == "seen":
@@ -254,7 +256,8 @@ def test_the_watch_page_opened_directly_loads_once(browser, phase4_server):
         context.close()
 
 
-def test_the_newest_answer_has_the_pill_and_it_starts_a_watch_in_this_chat(browser, phase4_server):
+@pytest.mark.parametrize("scheduled", [False, True], ids=["create", "toggle"])
+def test_the_newest_answer_has_the_pill_and_it_starts_a_watch_in_this_chat(browser, phase4_server, scheduled):
     context, page = _real_firebase_page(browser, phase4_server)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -279,6 +282,8 @@ def test_the_newest_answer_has_the_pill_and_it_starts_a_watch_in_this_chat(brows
                     "position": len(turns) + 1, "mode": "Agent", "execution_mode": "agent", "consensus": text,
                     "differences": "", "differences_data": None, "model_answers": {}, "sources": [],
                     "agent_settings": {"model_id": CATALOG["default_model_id"], "label": "DeepSeek V4.1 Flash"}}
+            if scheduled:
+                turn["agent_settings"]["watch_run"] = {"watch_id": "d" * 32}
             turns.append(turn)
             meta = {"id": body["bookmark_id"], "title": questions[0], "query": body["question"],
                     "mode": "Agent", "has_consensus": True}
@@ -287,6 +292,9 @@ def test_the_newest_answer_has_the_pill_and_it_starts_a_watch_in_this_chat(brows
                                                            "turn": turn, "bookmark_meta": meta}) + "\n\n"
             route.fulfill(content_type="text/event-stream", body=stream)
 
+        if scheduled:
+            state["watches"].append(_watch("d" * 32, questions[0], chat_id=chat_id))
+            page.set_viewport_size({"width": 390, "height": 844})
         page.route("**/agent", answer)
         page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
         page.wait_for_function("() => document.getElementById('runModeControl').hidden === false")
@@ -294,6 +302,19 @@ def test_the_newest_answer_has_the_pill_and_it_starts_a_watch_in_this_chat(brows
         page.locator("#questionInput").fill(questions[0])
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        if scheduled:
+            toggle = page.locator("#threadAsk .thread-schedule-toggle")
+            expect(toggle).to_have_text("Pause schedule")
+            if folder := os.environ.get("AGENT_SCREENSHOTS"):
+                page.screenshot(path=str(Path(folder) / "report-schedule.png"))
+            toggle.click()
+            expect(toggle).to_have_text("Resume schedule")
+            toggle.click()
+            expect(toggle).to_have_text("Pause schedule")
+            assert [call for call in state["calls"] if call[1] in ("pause", "resume")] == [
+                ("POST", "pause", "d" * 32), ("POST", "resume", "d" * 32)]
+            assert not errors, errors
+            return
         expect(page.locator("#agentAnswer #agentAnswerWatchButton")).to_be_visible()
         page.locator("#questionInput").fill(questions[1])
         page.wait_for_function("() => !document.body.classList.contains('composer-gliding')")

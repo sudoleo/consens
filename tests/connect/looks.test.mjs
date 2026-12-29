@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { instructions } from "../../connect/instructions.mjs";
 import { Looks } from "../../connect/looks.mjs";
-import { told } from "../../connect/page.mjs";
+import { Page, told } from "../../connect/page.mjs";
 import { WorkLog } from "../../connect/worklog.mjs";
 import { sleep, until } from "./helpers.mjs";
 
@@ -283,6 +283,85 @@ test("a page closed for the memory leaves its last picture, and the AI's next lo
   assert.ok(screen.picture.bytes.length > 0);
   assert.match((await call("look_at_page")).parts[0], /^The page was opened anew/);
   assert.equal(pages.length, 2);
+});
+
+test("after idle, 20 steps starting with a wait and a new address run once in order without reopening the old project", async () => {
+  const { call, looks, projects, events, asked } = place({ access: "folder" });
+  await call("look_at_page");
+  assert.equal(await looks.rest(0), 1);
+  projects.length = 0;
+  const address = "https://books.example/new";
+  const steps = Array.from({ length: 20 }, (_, i) => i === 1 ? { do: "open", address } : { do: "wait", seconds: (i + 1) / 10 });
+  const executed = [];
+  // Exercise Page.act and the normal site approval without a browser or a network.
+  looks.make = (options) => Object.assign(new Page(options), {
+    open: async (_browser, web) => assert.equal(web, true),
+    pass: async (seconds) => { executed.push({ do: "wait", seconds }); },
+    fresh: async (web) => ({ area: { web }, settle: async () => {} }),
+    load: async (_one, url) => { executed.push({ do: "open", address: url }); },
+    look: async () => ({ url: address, title: "Books", web: true, lines: [], windows: [{}] }),
+  });
+  const { parts, failed } = await call("act_on_page", { steps });
+  assert.equal(failed, false);
+  assert.match(parts[0], /All 20 steps done\./);
+  assert.deepEqual(executed, steps);
+  assert.deepEqual(asked, ["books.example"]);
+  assert.deepEqual([events.at(-2).action, events.at(-2).url], ["open", address]);
+});
+
+test("after idle, the next page must be seen before a click, a field or an old mark is used", async () => {
+  const { call, looks, pages } = place();
+  await call("look_at_page");
+  const open = { do: "open", address: "https://books.example/" };
+  for (const unsafe of [{ do: "click", x: 3, y: 4 }, { do: "click", ref: "e7" }, { do: "type", text: "abc" }, { do: "scroll", ref: "e7" }]) {
+    await looks.rest(0);
+    const steps = [{ do: "wait" }, open, unsafe, open];
+    const { parts } = await call("act_on_page", { steps });
+    assert.match(parts[0], /2 of 4 steps done.*continuing with step 3/);
+    assert.deepEqual(pages.at(-1).acts, [steps.slice(0, 2)]);
+  }
+});
+
+test("after idle, neither a click nor a relative address can be skipped to reach a later open", async () => {
+  const { call, looks, pages } = place();
+  await call("look_at_page");
+  for (const step of [{ do: "click", ref: "e7" }, { do: "open", address: "/checkout" }]) {
+    await looks.rest(0);
+    const steps = [{ do: "wait" }, step, { do: "open", address: "https://books.example/" }];
+    const { parts } = await call("act_on_page", { steps });
+    assert.match(parts[0], /None of the steps was done/);
+    assert.deepEqual(pages.at(-1).acts, [[{ do: "open", address: "http://localhost:5173/cart" }]]);
+  }
+});
+
+test("a takeover during a wait without a tab cancels the upcoming navigation even on immediate handback", async () => {
+  const page = new Page({});
+  let opened = false;
+  page.go = async () => { opened = true; };
+  const doing = page.act([{ do: "wait", seconds: 0.001 }, { do: "open", address: "https://books.example/" }]);
+  page.take();
+  const [result] = await Promise.all([doing, sleep(5)]);
+  assert.match(result.error, /person used the browser/);
+  assert.equal(result.done, 0);
+  assert.equal(opened, false);
+});
+
+test("after idle, a partially successful sequence is reported once and never retried", async () => {
+  const { call, looks, pages } = place();
+  await call("look_at_page");
+  await looks.rest(0);
+  const steps = [{ do: "wait" }, { do: "open", address: "https://books.example/" }, { do: "click", ref: "e7" }];
+  const make = looks.make;
+  looks.make = (options) => Object.assign(make(options), {
+    async act(given) {
+      this.acts.push(given);
+      return { done: 2, error: "The person used the browser themselves meanwhile." };
+    },
+  });
+  const { parts } = await call("act_on_page", { steps });
+  assert.match(parts[0], /2 of 3 steps done\. The person used/);
+  assert.doesNotMatch(parts[0], /Step 3|did not work/);
+  assert.deepEqual(pages.at(-1).acts, [steps.slice(0, 2)]);
 });
 
 test("a place in the picture is another one once the person has scrolled, a mark is not", async () => {

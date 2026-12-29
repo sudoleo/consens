@@ -42,7 +42,7 @@ test("a chat that is over goes on with a message, says whose it is, and forgets 
   const release = await one.make("release"), tests = await one.make("tests", { own_copy: true });
   await one.write(tests, release, "The tests are green.");
   const sent = await one.last(tests);
-  assert.match(sent.assistant_response, /Sent to "release"\. It was over and goes on now with your message\./);
+  assert.match(sent.assistant_response, /Sent to "release"\. (?:The next answer is starting\.|The model received your message\.)/);
   const step = sent.agent_activity.find(({ name }) => name === "message_chat");
   assert.deepEqual([step.chat, step.text], [{ id: release, title: "release" }, "The tests are green."]);
 
@@ -81,7 +81,25 @@ test("two chats in the original take turns, and a waiting sender writes only aft
   const turns = await one.turns(to);
   assert.deepEqual(turns.map(turn => turn.question), ["steps hush", "once the folder is free"]);
   assert.equal(turns[1].status, "completed");
+  const { delivery } = (await one.last(from)).agent_activity.find(item => item.name === "message_chat");
+  assert.ok(delivery.queued_at <= delivery.started_at && delivery.started_at <= delivery.delivered_at);
+  assert.ok(turns[1].agent_wait_seconds >= 0 && turns[1].agent_wait_seconds <= (Date.parse(delivery.started_at) - Date.parse(turns[1].created_at)) / 1000);
   assert.deepEqual(one.waiting(), []);
+});
+
+test("an answer queued for a slot is not reported as started or delivered", async t => {
+  const one = await setup(t);
+  const from = await one.make("from", { own_copy: true }), to = await one.make("to");
+  one.app.runs.slots.takes = (_provider, running) => running < 1;
+  await one.use(from, [["message_chat", { chat_id: to, message: "Ready?" }], ["read_chat", { chat_id: to }]]);
+  const sent = await one.last(from);
+  assert.match(sent.assistant_response, /queued for a free slot and has not started yet/);
+  assert.match(sent.assistant_response, /Your latest message here: Queued at .*Delivery is not confirmed yet/);
+  assert.doesNotMatch(sent.assistant_response, /model is thinking|answer is starting|Answer started at/);
+  await one.quiet();
+  const { delivery } = (await one.last(from)).agent_activity.find(item => item.name === "message_chat");
+  assert.ok(delivery.queued_at && delivery.started_at && delivery.delivered_at);
+  assert.equal((await one.last(to)).question, "Ready?");
 });
 
 test("a stopped writer keeps the folder until its program is gone, without holding up a copy", async t => {
@@ -136,7 +154,7 @@ test("a chat at work reads it between two steps, and the person sees from whom i
   const { answer, run } = await one.begin(to, "slow");
   await until(() => run.begun);
   await one.write(from, to, "Port 8085 is taken.");
-  assert.match((await one.last(from)).assistant_response, /It is at work and reads your message between two of its steps/);
+  assert.match((await one.last(from)).assistant_response, /An answer is running\. Your message is pending|The model received your message/);
   await until(() => run.turn.agent_activity.some(({ from_chat: chat }) => chat));
   await answer;
   const [turn] = await one.turns(to);
@@ -286,6 +304,49 @@ test("a woken answer can be stopped, and that is the end of it", async (t) => {
   assert.equal(turns[1].error_code, "cancelled");
 });
 
+test("information neither wakes an archived chat nor requests an answer, even after a restart", async t => {
+  const one = await setup(t);
+  const from = await one.make("from"), to = await one.make("there");
+  await one.server.ask("PATCH", `/bookmarks/${to}/archive`, { archived: true });
+  const message = "Status only. No response needed.";
+  await one.use(from, [["message_chat", { chat_id: to, message, kind: "info" }]]);
+  const sent = await one.last(from);
+  assert.match(sent.assistant_response, /Saved for the next answer.*Information only/);
+  const step = sent.agent_activity.find(item => item.name === "message_chat");
+  assert.ok(step.delivery.queued_at && step.delivery.info && !step.delivery.started_at && !step.delivery.delivered_at);
+  assert.ok(one.app.store.get(to).archived_at);
+  const again = await anew(t, one);
+  await again.over();
+  assert.equal((await again.turns(to)).length, 1);
+  assert.equal(again.app.letters.due(to).length, 0);
+  assert.equal(again.app.letters.of(to).length, 1);
+  await one.say(to, "slow");
+  await again.over();
+  const turns = await again.turns(to);
+  assert.equal(turns.length, 2);
+  assert.ok(turns[1].agent_activity.some(item => item.from_chat?.info && item.text === message));
+  assert.match(turns[1].assistant_response, /Information only.*Do not act on it, reply or acknowledge it/);
+  assert.ok((await one.last(from)).agent_activity.find(item => item.name === "message_chat").delivery.delivered_at);
+  assert.deepEqual(again.app.letters.of(to), []);
+});
+
+test("a message rejected before the first turn id is tried again without a further model event", async t => {
+  const one = await setup(t);
+  const from = await one.make("from", { own_copy: true }), to = await newChat(one.server);
+  const { answer, run } = await one.begin(to, "hush");
+  await until(() => run.turn.assistant_response === "Hello");
+  const take = t.mock.method(run.session, "note");
+  take.mock.mockImplementationOnce(async () => false);
+  await one.write(from, to, "Please check this");
+  await until(() => run.session.notes.length);
+  assert.equal(take.mock.callCount(), 2);
+  assert.equal(run.session.notes.length, 1);
+  const receipt = (await one.last(from)).agent_activity.find(item => item.name === "message_chat").delivery;
+  assert.ok(receipt.handed_at && !receipt.delivered_at);
+  one.app.runs.stop(to, run.request);
+  await answer;
+});
+
 test("a restart loses no message and brings none twice", async (t) => {
   const one = await setup(t);
   const from = await one.make("from"), to = await one.make("to"), old = await one.make("old");
@@ -361,10 +422,14 @@ test("a chat at work can be read as it stands: its plan, every step, what runs n
   assert.match(text, /\(still being written\)|Answer \(/);
 
   writer.handle({ k: "tool", id: "x", name: "command", command: "npm test", state: "succeeded", output: "all green", exit_code: 0 });
-  const waiting = run.holds.ask({ question: "Which branch?", options: [{ label: "main" }, { label: "next" }] });
+  const question = "Which branch? " + "x".repeat(2200) + " not the old release.";
+  const waiting = run.holds.ask({ question, options: [{ label: "main" }, { label: "next", description: "next branch" }] });
+  const preview = await read({});
+  assert.ok(preview.includes(`read_chat({"chat_id":"${busy}","message":1})`));
   const later = await read({ message: 1 });
   assert.match(later, /"command":"npm test","output":"all green"/);
-  assert.match(later, /It waits for the person since \d+ s\. Asked: Which branch\? Choices: main \| next/);
+  assert.match(later, /It waits for the person since \d+ s\. Asked: Which branch\?/);
+  assert.ok(later.includes(`${question} Choices: main | next (next branch)`));
   assert.ok(!later.includes("Running right now"));
   await one.server.ask("POST", `/agent/chats/${busy}/requests/${run.request}/stop`, {});
   await Promise.all([answer, waiting]);
@@ -460,10 +525,10 @@ test("a chat writes to another project as well, which learns where the words com
   const one = await setup(t);
   const from = await one.make("from"), to = await one.make("to", { project: { id: await blogOf(one), access: "folder" } });
   await one.write(from, to, "Take the green one.");
-  assert.match((await one.last(from)).assistant_response, /Sent to "to"\. It was over and goes on now/);
+  assert.match((await one.last(from)).assistant_response, /Sent to "to"\. (?:The next answer is starting|The model received your message)/);
   const turn = await wakened(one, to);
   assert.deepEqual([turn.status, turn.agent_settings.project.access], ["completed", "folder"], "with what that chat may");
-  assert.match(one.heard().at(-1), /"from" \(chat_id [0-9a-f]+\), which works on another project, "shop"\. It is information/);
+  assert.match(one.heard().at(-1), /"from" \(chat_id [0-9a-f]+\), which works on another project, "shop"\. It is no order of the person/);
 });
 
 test("a chat with the whole computer and no project goes on for one that may do as much, and for no other", async (t) => {

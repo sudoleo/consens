@@ -57,7 +57,7 @@ test("level, folders and devices from a terminal, with and without a running pro
   assert.equal((await run("access", ["folder"]))[0], 0);
 
   assert.match((await run("folder", [], [process.platform === "win32" ? `"${project}"` : project.replace(" ", "\\ ")]))[1], /Freigegeben: .*mein shop$/);
-  assert.match((await run("folder", ["."], [], { cwd: user }))[1], /kann consens nicht nehmen/);
+  assert.match((await run("folder", ["."], [], { cwd: user }))[1], /zum Schutz deiner Dateien.*Projektordner.*\.claude und \.git/);
   assert.match((await run("folder", [], ["gibt/es/nicht"]))[1], /gibt es nicht/);
   assert.match((await run("folder", [], [""]))[1], /1 {2}.*mein shop[\s\S]*Nichts geändert/);
   assert.equal((await run("folder", ["remove", "5"]))[0], 2);

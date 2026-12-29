@@ -29,7 +29,7 @@ async function settle(window) {
 
 function boot() {
   const harness = loadScripts(
-    ["static/js/i18n.js", "static/js/app-text.js", "static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js"],
+    ["static/js/i18n.js", "static/js/app-text.js", "static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js", "static/js/watch-card.js"],
     {
       body: '<main><div id="agentAnswer"><div id="agentAnswerBody">Die Antwort.</div></div></main>',
       before(window) {

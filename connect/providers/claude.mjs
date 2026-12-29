@@ -209,7 +209,7 @@ function outputOf(words, result) {
 
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
-  constructor({ workspace, working, emit, finish, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
+  constructor({ workspace, working, emit, finish, review = false, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
     this.workspace = workspace;
     this.working = working;
     Object.assign(this, { servers, tasks, unknown });
@@ -220,9 +220,13 @@ export class ClaudeTurn {
     this.replyDue = false;
     this.imageReads = new Map();
     this.answer = new Answer(emit);
+    // Reviews run without partial messages. The last text block alone can be just the sources.
+    this.report = review ? { text: "" } : null;
     this.behind = new Behind({
-      ask, limit, wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some(Boolean)),
-      overdue: () => !this.stopping && !this.hurried && [...this.waiting.values()].some((note) => note && Date.now() - note.at >= OVERDUE),
+      ask, limit,
+      // Reports and other automatic notes need a receipt too, but only the person's words take priority.
+      wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some((note) => note?.personal)),
+      overdue: () => !this.stopping && !this.hurried && [...this.waiting.values()].some((note) => note?.personal && Date.now() - note.at >= OVERDUE),
       changed: (id, change) => {
         if (change.behind) this.replyDue = false;
         if (this.answer.tools.has(id)) this.answer.tool(id, change);
@@ -253,7 +257,7 @@ export class ClaudeTurn {
     this.update = null;
   }
 
-  /** Claude Code repeats every message once it has read it; `note` is what the user sent in between. */
+  /** Claude Code repeats each message once read, including the initial prompt (no note) and automatic reports. */
   expect(uuid, note = null) {
     this.waiting.set(uuid, note);
   }
@@ -377,7 +381,13 @@ export class ClaudeTurn {
     this.retries.over();
     // A plan that Claude Code itself called used up is that, whatever words the end comes in.
     if (event.error && this.error !== "limit_reached") this.error = claudeFault(event);
+    if (this.report && this.report.id !== event.message?.id) this.report = { id: event.message?.id, text: "" };
     for (const block of event.message?.content || []) {
+      if (this.report) {
+        // A draft before a search, a tool result or a thinking block cannot stand in for the final verdict.
+        if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "web_search_tool_result") this.report.text = "";
+        else if (block.type === "text" && typeof block.text === "string") this.report.text = clip(this.report.text + block.text, TEXT_LIMIT);
+      }
       if (block.type !== "tool_use") continue;
       this.behind.called(block.id, block.name, block.input, event.message.id);
       this.tasks.called(block.id, block.name, block.input);
@@ -471,7 +481,11 @@ export class ClaudeTurn {
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
     this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0 });
     this.answer.settle("succeeded");
-    this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
+    const result = clip(event.result, TEXT_LIMIT);
+    // Use the full message only when it agrees with the end Claude Code returned.
+    const report = this.report?.text.trimEnd();
+    const text = report && report.endsWith(result.trim()) ? report : this.answer.text || result;
+    this.finish({ k: "done", text, model: this.model, session: this.session });
   }
 
   fail(code) {
@@ -525,6 +539,8 @@ export class ClaudeSession {
   constructor({ command, workspace, reads = [], pictures = "", tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
     this.record = review ? "" : session;
+    // Side questions stream their answer. Titles and suggestions run without search.
+    this.review = review && !side && search;
     if (access === "read" && (commands || tools)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
@@ -662,7 +678,7 @@ export class ClaudeSession {
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const response = turn?.hold && request.subtype === "can_use_tool"
-      ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, there: turn.there, hold: turn.hold, withdrawn }).catch(() => null) : null;
+      ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, there: turn.there, hold: turn.hold, withdrawn, emit: turn.emit }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: response || { behavior: "deny", message: "Not available here." } } });
   }
@@ -703,7 +719,7 @@ export class ClaudeSession {
         this.turn = null;
         resolve(context ? { ...event, context } : event);
       };
-      const turn = new ClaudeTurn({ workspace: this.workspace, working, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
+      const turn = new ClaudeTurn({ workspace: this.workspace, working, emit, finish, review: this.review, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
       Object.assign(turn, { hold, there, hints, waits, inspected, shows });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
@@ -768,9 +784,9 @@ export class ClaudeSession {
   hurry(id) {
     const { turn } = this;
     if (!turn || turn.stopping) return false;
-    const [uuid] = [...turn.waiting].find(([, note]) => note?.id === id) || [];
+    const [uuid, pending] = [...turn.waiting].find(([, note]) => note?.id === id) || [];
     if (!uuid) return true;
-    if (!this.sendsNow) return false;
+    if (!pending?.personal || !this.sendsNow) return false;
     turn.hurried = this.lines.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt", send_now: true, message_uuid: uuid } });
     return turn.hurried;
   }

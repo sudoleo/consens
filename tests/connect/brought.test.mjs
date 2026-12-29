@@ -106,8 +106,8 @@ test("where both changed the same place the project keeps what it has, until the
   fs.writeFileSync(path.join(one.project, "a.txt"), lines({ 2: "theirs" }));
   await one.quiet();
   assert.deepEqual([one.read("a.txt"), one.read("b.txt")], [lines({ 2: "theirs" }), "b\n"]);
-  assert.match(one.reports().at(-1), /\(1 file\)\..*other changes at the same places since: a\.txt\. Ask that chat with `message_chat`/);
-  await one.use([["message_chat", { chat_id: one.named("Mine").id, message: save({ "a.txt": lines({ 2: "theirs and mine" }) }) }]]);
+  assert.match(one.reports().at(-1), /\(1 file\)\..*other changes at the same places since: a\.txt\. Ask that chat with `message_chat` \(kind=request\)/);
+  await one.use([["message_chat", { kind: "request", chat_id: one.named("Mine").id, message: save({ "a.txt": lines({ 2: "theirs and mine" }) }) }]]);
   await one.quiet();
   assert.equal(one.read("a.txt"), lines({ 2: "theirs and mine" }));
   assert.match(one.reports().at(-1), /has brought its changes into the project folder \(1 file\)/);
@@ -118,7 +118,7 @@ test("where both changed the same place the project keeps what it has, until the
   const now = lines({ 5: "theirs", 2: "theirs and mine" });
   fs.writeFileSync(path.join(one.project, "a.txt"), now);
   await one.quiet();
-  await one.use([["message_chat", { chat_id: one.named("Other").id, message: save({ "a.txt": lines({ 5: "only mine", 2: "theirs and mine" }) }) }]]);
+  await one.use([["message_chat", { kind: "request", chat_id: one.named("Other").id, message: save({ "a.txt": lines({ 5: "only mine", 2: "theirs and mine" }) }) }]]);
   await one.quiet();
   assert.equal(one.read("a.txt"), now);
   assert.match(one.reports().at(-1), /because the person has to decide it in that chat: a\.txt/);

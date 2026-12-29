@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { bookmarkMeta, hashOf } from "./frames.mjs";
+import { gistOf } from "./tasks.mjs";
 import { takenBack, withheld } from "./instructions.mjs";
 import { CATALOG } from "./providers/catalog.mjs";
 import { withoutWork } from "./resume.mjs";
@@ -96,10 +97,10 @@ const latest = (by) => (a, b) => {
   return left === right ? 0 : left < right ? 1 : -1;
 };
 
-function fitting(chats, bytes) {
+function fitting(chats, bytes, store) {
   let room = bytes;
   const end = chats.findIndex((chat, index) => {
-    room -= Buffer.byteLength(JSON.stringify(bookmarkMeta(chat)));
+    room -= Buffer.byteLength(JSON.stringify(bookmarkMeta(store.preview(chat))));
     return index > 0 && room < 0;
   });
   return end < 0 ? chats : chats.slice(0, end);
@@ -122,6 +123,7 @@ export class ChatStore {
     this.log = log;
     this.dir = privateDir(path.join(dir, "chats"));
     this.chats = new Map();
+    this.uncheckedPreviews = new WeakSet();
     /** The chats of helpers by the chat they help: asked before every answer, however many chats there are. */
     this.families = new Map();
     this.late = new Map();
@@ -177,6 +179,9 @@ export class ChatStore {
         const mark = saved[index];
         return mark === "pending" || mark === "withheld" || (typeof mark === "string" && /^[+~-][a-f0-9]{24}$/.test(mark)) ? mark : null;
       });
+      if (!chat.running && (!chat.closed || chat.closed.state === "done") && (chat.coordinates || chat.started_by) && own(chat)) {
+        this.uncheckedPreviews.add(chat);
+      }
       this.hold(chat);
     }
   }
@@ -187,7 +192,31 @@ export class ChatStore {
 
   get(id) {
     if (this.unread.has(id)) this.read(id);
-    return this.chats.get(id) || null;
+    const chat = this.chats.get(id);
+    return chat ? this.preview(chat) : null;
+  }
+
+  // A review can leave a corrected turn on disk while the list still quotes the draft.
+  // Check only the last answer of a requested project chat, once per loaded header.
+  // Reading must neither rewrite the files nor cost the chat its existing preview on error.
+  preview(chat) {
+    if (!this.uncheckedPreviews.has(chat)) return chat;
+    const at = chat.turn_count;
+    if (!Array.isArray(chat.turns) || chat.turns.length !== at || !chat.turns[at - 1]) return chat;
+    let turn;
+    try {
+      const file = this.turnFile(chat.id, at);
+      turn = this.waiting(file) || readJson(file);
+    } catch { return chat; }
+    if (!turn || turn.chat_id !== chat.id || turn.position !== at || turn.id !== chat.turns[at - 1]) return chat;
+    this.uncheckedPreviews.delete(chat);
+    if (turn.status !== "completed" || withheld(turn) || typeof turn.assistant_response !== "string"
+        || (turn.agent_settings?.several && !turn.agent_settings.picked)) return chat;
+    const hash = turn.agent_review?.answer_hash;
+    if (hash && hash !== hashOf(turn.assistant_response)) return chat;
+    const gist = gistOf(turn.assistant_response);
+    if (gist) chat.gist = gist;
+    return chat;
   }
 
   /** For whatever looks at many chats: a damaged one must not hide the others, so it is null here. A disk that does not answer still throws. */
@@ -435,7 +464,7 @@ export class ChatStore {
       const [at, id] = decode(cursor);
       rows = listed.filter((chat) => order({ [by]: at, id }, chat) < 0);
     }
-    const page = fitting(rows.slice(0, limit), LIST_BYTES);
+    const page = fitting(rows.slice(0, limit), LIST_BYTES, this);
     const more = rows.length > page.length;
     // A disk that does not answer for one of them: it is not gone, only missing here.
     const unread = [...this.unread].filter((id) => !this.damaged.has(id));
@@ -443,7 +472,7 @@ export class ChatStore {
       ...(unread.length ? { unread } : {}),
       page, has_more: more, next_cursor: more ? encode([page.at(-1)[by], page.at(-1).id]) : null,
       // Those that do not fit any more still stand in the list itself.
-      pinned: cursor ? [] : fitting(listed.filter((chat) => chat.pinned_at).sort((a, b) => (a.pinned_at < b.pinned_at ? 1 : -1)), LIST_BYTES),
+      pinned: cursor ? [] : fitting(listed.filter((chat) => chat.pinned_at).sort((a, b) => (a.pinned_at < b.pinned_at ? 1 : -1)), LIST_BYTES, this),
     };
   }
 

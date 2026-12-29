@@ -62,7 +62,7 @@ On a phone, arrows in an opened mark lead to the next passage.
 words: not reviewed, partly checked, review stopped, nicht geprüft, teilweise geprüft, Prüfung fehlgeschlagen, abgebrochen, hängt, still reviewing, marks missing, no review from, Prüfung nicht fertig, prüft ewig, only two of three, Prüfer fehlt, reviewer missing, wurde nicht kontrolliert, check failed, one reviewer did not respond, noch nicht geprüft
 The answer stands either way; only its check is incomplete. The notes name the reason for each reviewer, for example that a reviewer was busy at its provider, ran out of time, or returned nothing readable. The marks of the others stay valid.
 
-- [[Not reviewed because the reviewers did not finish]]: ask the agent to check again, or send the question again.
+- [[Not reviewed because the reviewers did not finish]]: in a chat on your own plan, use the retry button below the answer to repeat just the failed check. In other chats, you can ask the agent to check the saved answer.
 - [[Not reviewed: the reviewers were off for this message.]] / [[Not reviewed: the reviewers check only work in the workspace.]]: that is the setting [[Reviewers]].
 - After stopping an answer, its check ends too; notes from before stay visible.
 

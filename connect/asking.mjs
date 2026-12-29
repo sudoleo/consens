@@ -3,7 +3,7 @@
  * question, what is put before them (holds.mjs), and what is refused. Whatever
  * is not named here is refused, also what a newer provider program may think of.
  *
- * `hold(request, withdrawn)` resolves to `{action, text, picked}`. `there()`
+ * `hold(request, withdrawn)` resolves to `{action, text?, picked?, reason?}`. `there()`
  * says whether the chat may still work in its folder and that is still the same
  * one. It is asked last, right before every yes.
  */
@@ -13,15 +13,28 @@ import path from "node:path";
 import { keptBack, lies, plainName, realFolder, wayUp } from "./places.mjs";
 import { GIT_FILES, STEERING_FILES } from "./policy.mjs";
 import { readsOnly, script } from "./quiet.mjs";
+import { say } from "./text.mjs";
 import { takeResult } from "./workspace.mjs";
 
 const NOT_HERE = "This is not available here. Go on without it.";
 const NO_ANSWER = "The person did not answer. Do what is possible without it and say what is left.";
 
+// Only a fixed reason travels to the page. A rejection must not inject
+// a new user message into a provider that accepts only a yes or a no.
+function blocked(emit, reason) {
+  emit?.({ k: "blocked", reason });
+  return say("block." + reason, "en");
+}
+
+function commandBlock(commands) {
+  return !commands ? "off" : commands === "contained" ? "sandbox" : "command";
+}
+
 /** What the model reads after anything but a yes. */
-function refusal({ action, text }) {
+function refusal({ action, text, reason }, emit) {
+  if (reason) return blocked(emit, reason);
   if (text) return `Not allowed. The person says: ${text}`;
-  return action === "deny" ? "The person did not allow this. Do not try to get around it." : NO_ANSWER;
+  return action === "deny" ? "The person did not allow this. Respect their decision and continue with permitted steps only." : NO_ANSWER;
 }
 
 /** One question after the other: a page shows one card at a time. Returns the answer in words, "" for none. */
@@ -46,7 +59,7 @@ function pageHost(address) {
 }
 
 /** Claude Code's `can_use_tool`. */
-export async function claudePermission({ tool_name: tool, input = {} }, { access, commands, folder = "", there, hold, withdrawn }) {
+export async function claudePermission({ tool_name: tool, input = {} }, { access, commands, folder = "", there, hold, withdrawn, emit }) {
   const no = (message) => ({ behavior: "deny", message });
   const yes = (updatedInput = input) => (there() ? { behavior: "allow", updatedInput } : no(NOT_HERE));
   if (tool === "AskUserQuestion") {
@@ -59,16 +72,19 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
     }
     return Object.keys(answers).length ? yes({ ...input, answers }) : no(NO_ANSWER);
   }
-  if (access === "read") return no(NOT_HERE);
+  if (access === "read") return no(blocked(emit, "read"));
   if (access === "all") return yes();
-  if (WRITING.has(tool) && access === "folder") return mayWrite(folder, input.file_path) ? yes() : no(NOT_HERE);
+  if (WRITING.has(tool) && access === "folder") {
+    const reason = writeBlock(folder, [input.file_path]);
+    return reason ? no(blocked(emit, reason)) : yes();
+  }
   let request = null;
   if (tool === "Bash" && typeof input.command === "string" && (commands === "asks" || (access === "folder" && commands))) request = { command: input.command, why: input.description, folder: "" };
   if (tool === "SandboxNetworkAccess" && access === "folder" && typeof input.host === "string") request = { host: input.host };
   if (tool === "WebFetch" && access === "folder") request = pageHost(input.url);
-  if (!request) return no(NOT_HERE);
+  if (!request) return no(tool === "Bash" ? blocked(emit, commandBlock(commands)) : NOT_HERE);
   const said = await hold(request, withdrawn);
-  return said.action === "continue" ? yes() : no(refusal(said));
+  return said.action === "continue" ? yes() : no(refusal(said, emit));
 }
 
 /**
@@ -76,23 +92,34 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
  * offered options, or null where none fits. It never takes one that would hold
  * for more than this step. `own`: a tool of this program, which checks for itself.
  */
-export async function geminiPermission({ kind, input, cwd, title, files, own, options }, { folder, access, commands, there, hold, withdrawn, tell }) {
+export async function geminiPermission({ kind, input, cwd, title, files, own, options }, { folder, access, commands, there, hold, withdrawn, tell, emit }) {
   const option = (wanted) => (Array.isArray(options) ? options : []).find((one) => one?.kind === wanted && typeof one.optionId === "string")?.optionId;
   const answer = (yes) => {
     const allowed = yes && there() && option("allow_once"), optionId = allowed || option("reject_once");
     return optionId ? { yes: Boolean(allowed), optionId } : null;
   };
-  if (access === "read") return answer(false);
+  if (access === "read") {
+    blocked(emit, "read");
+    return answer(false);
+  }
   if (access === "all" || own) return answer(true);
   // Where a file is moved to does not have to stand in the question.
-  if (["edit", "delete"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
+  if (["edit", "delete"].includes(kind)) {
+    const reason = writeBlock(folder, files);
+    if (reason) blocked(emit, reason);
+    return answer(!reason);
+  }
   let request = null;
   // Shown is what will run, so without the words of the command there is nothing to say yes to.
   if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), ...placeOf(realFolder(folder) || folder, cwd) };
   if (kind === "fetch") request = pageHost(input.Url || input.url);
-  if (!request) return answer(false);
+  if (!request) {
+    if (kind === "execute") blocked(emit, commandBlock(commands));
+    return answer(false);
+  }
   const said = await hold(request, withdrawn);
-  if (said.action !== "continue" && said.text) tell(refusal(said));
+  if (said.reason) blocked(emit, said.reason);
+  else if (said.action !== "continue" && said.text) tell(refusal(said));
   return answer(said.action === "continue");
 }
 
@@ -158,9 +185,10 @@ export const READ_FILE = {
 
 function readFile(folder, { path: name, offset = 0 }) {
   const file = typeof name === "string" && path.normalize(name);
-  const valid = file && !keptBack(file) && !file.includes(":") && Number.isSafeInteger(offset) && offset >= 0;
-  const bytes = valid && takeResult(folder, file);
   const result = (text, success) => ({ contentItems: [{ type: "inputText", text }], success });
+  if (file && keptBack(file)) return result("consens protects this path because it may contain credentials or settings. Review an allowed project file instead.", false);
+  const valid = file && !file.includes(":") && Number.isSafeInteger(offset) && offset >= 0;
+  const bytes = valid && takeResult(folder, file);
   if (!Buffer.isBuffer(bytes) || bytes.includes(0)) return result("Cannot read this text file.", false);
   const content = bytes.toString("utf8");
   let end = offset + 32_000;
@@ -215,6 +243,20 @@ export function mayWrite(given, file) {
   }
 }
 
+/** An edit can move a file. Both names must pass the same check. */
+function writeBlock(folder, files) {
+  if (!files.length) return "file";
+  for (const file of files) {
+    if (mayWrite(folder, file)) continue;
+    if (typeof folder !== "string" || typeof file !== "string" || !path.isAbsolute(file)) return "file";
+    const parts = path.relative(folder, file).split(path.sep).map(plainName);
+    if (parts.some((part, i) => part === ".claude" && parts[i + 1] === "worktrees")) return "worktree";
+    if (parts.some(part => LOCKED.has(part)) || parts.at(-1) === "head") return "guarded";
+    return "file";
+  }
+  return "";
+}
+
 /** Relative in the folder, the whole path outside: the page gets only the first. */
 function placeOf(folder, cwd) {
   const inside = path.relative(folder, cwd);
@@ -227,7 +269,7 @@ function placeOf(folder, cwd) {
  * before; the question itself names none. `tell` says something to the model
  * where a no has no room for words.
  */
-export async function codexRequest(method, params, { folder, reads = [], access, commands, patches, there, hold, withdrawn, tell }) {
+export async function codexRequest(method, params, { folder, reads = [], access, commands, patches, there, hold, withdrawn, tell, emit }) {
   if (method === "item/tool/call") {
     if (params.tool === READ_FILE.name && access === "read" && there()) return readFile(folder, params.arguments || {});
     if (params.tool !== ASK_USER.name) return null;
@@ -236,18 +278,27 @@ export async function codexRequest(method, params, { folder, reads = [], access,
     return { contentItems: [{ type: "inputText", text: answer ? `The person's answer: ${answer}` : NO_ANSWER }], success: Boolean(answer) };
   }
   const answer = (yes) => ({ decision: yes && there() ? "accept" : "decline" });
-  if (access === "read") return answer(false);
+  if (access === "read") {
+    blocked(emit, "read");
+    return answer(false);
+  }
   if (method === "item/fileChange/requestApproval") {
     if (commands === "free") return answer(true);
     const files = (patches.get(params.itemId) || []).flatMap(({ path: file, kind }) => [file, ...(kind?.move_path ? [kind.move_path] : [])]);
-    return answer(commands === "asks" && files.length > 0 && !params.grantRoot && files.every((file) => mayWrite(folder, file)));
+    const reason = commands === "asks" && !params.grantRoot ? writeBlock(folder, files) : "file";
+    if (reason) blocked(emit, reason);
+    return answer(!reason);
   }
   if (method !== "item/commandExecution/requestApproval") return null;
   if (commands === "free") return answer(true);
   const { command, cwd, reason, networkApprovalContext: network, additionalPermissions: more } = params;
-  if (commands !== "asks" || typeof command !== "string" || !command || typeof cwd !== "string" || network || more) return answer(false);
+  if (commands !== "asks" || typeof command !== "string" || !command || typeof cwd !== "string" || network || more) {
+    blocked(emit, commandBlock(commands));
+    return answer(false);
+  }
   if (readsOnly(command, { folder, also: reads, cwd })) return answer(true);
   const said = await hold({ command: script(command) || command, why: reason || "", ...placeOf(folder, cwd) }, withdrawn);
-  if (said.action !== "continue" && said.text) tell(refusal(said));
+  if (said.reason) blocked(emit, said.reason);
+  else if (said.action !== "continue" && said.text) tell(refusal(said));
   return answer(said.action === "continue");
 }

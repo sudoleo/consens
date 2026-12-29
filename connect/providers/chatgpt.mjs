@@ -581,7 +581,7 @@ export class ChatGPTSession {
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
-      folder: this.workspace, reads: this.reads, access: this.access, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
+      folder: this.workspace, reads: this.reads, access: this.access, commands: this.commands, patches: this.patches, emit: turn.emit, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });

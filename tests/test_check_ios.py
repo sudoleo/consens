@@ -2,7 +2,11 @@
 
 The steps themselves need a Mac with Xcode and run in the CI's ios job.
 """
+from contextlib import nullcontext
+import os
 import re
+import subprocess
+import sys
 
 import pytest
 
@@ -45,13 +49,44 @@ def test_quiet_xcodebuild_includes_failed_test_names():
     ]
 
 
-def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch):
+@pytest.fixture(autouse=True)
+def isolated_simulator_lock(monkeypatch, tmp_path):
+    monkeypatch.setattr(check_ios, "SIMULATOR_LOCK", tmp_path / "cache/check-ios.lock")
+    if os.name == "nt":
+        monkeypatch.setattr(check_ios, "simulator_queue", nullcontext)
+
+
+@pytest.fixture
+def mac(monkeypatch):
     monkeypatch.setattr(check_ios.sys, "platform", "darwin")
     monkeypatch.setattr(check_ios.shutil, "which", lambda name: name)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="macOS uses flock")
+def test_a_surviving_child_keeps_the_simulator_until_it_exits(mac, monkeypatch, capsys):
+    monkeypatch.setattr(check_ios, "QUEUE_MINUTES", 0)
+    steps = []
+    monkeypatch.setattr(check_ios, "run", lambda *args, lock_fd: steps.append(os.fstat(lock_fd)) or True)
+    with check_ios.simulator_queue() as fd:
+        child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                                 pass_fds=(fd,), stdin=subprocess.PIPE)
+    try:
+        assert check_ios.main(["--part", "ui"]) == 2
+        assert not steps
+        said = capsys.readouterr().out
+        assert f"Queued behind PID {os.getpid()}" in said and "Gave up" in said
+        assert child.poll() is None
+    finally:
+        child.communicate(timeout=10)
+    assert check_ios.main(["--part", "app"]) == 0
+    assert steps
+
+
+def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch, mac):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     commands = []
 
-    def run(label, command, strict, bundle):
+    def run(label, command, strict, bundle, *, lock_fd):
         commands.append(command)
         return command[0] != "xcrun" or boot_ok
 
@@ -71,13 +106,11 @@ def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch
     assert [cmd[:2] for cmd in commands[2:]] == [["xcodebuild", "build-for-testing"], ["xcodebuild", "test-without-building"]]
 
 
-def test_the_parts_of_the_ci_run_every_test_once(monkeypatch):
+def test_the_parts_of_the_ci_run_every_test_once(monkeypatch, mac):
     """What no part takes would never run in the CI, and nobody would notice."""
-    monkeypatch.setattr(check_ios.sys, "platform", "darwin")
-    monkeypatch.setattr(check_ios.shutil, "which", lambda name: name)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     commands = []
-    monkeypatch.setattr(check_ios, "run", lambda label, command, strict, bundle: commands.append(command) or True)
+    monkeypatch.setattr(check_ios, "run", lambda label, command, *args, **kwargs: commands.append(command) or True)
     workflow = (check_ios.ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
     parts = re.search(r"part: \[(.+)\]", workflow)[1].split(", ")
     assert parts == ["app", "ui"]
@@ -122,12 +155,11 @@ def test_a_failed_test_brings_its_message_from_the_result_bundle():
     assert check_ios.failure_messages({}) == []
 
 
-def test_the_app_test_writes_its_result_bundle(monkeypatch):
-    monkeypatch.setattr(check_ios.sys, "platform", "darwin")
-    monkeypatch.setattr(check_ios.shutil, "which", lambda name: name)
+def test_the_app_test_writes_its_result_bundle(monkeypatch, mac):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     calls = []
-    monkeypatch.setattr(check_ios, "run", lambda label, command, strict, bundle: calls.append((command, bundle)) or True)
+    monkeypatch.setattr(check_ios, "run", lambda label, command, strict, bundle, **kwargs:
+                        calls.append((command, bundle)) or True)
     assert check_ios.main([]) == 0
     command, bundle = calls[-1]
     assert bundle == check_ios.RESULT_BUNDLE
@@ -151,7 +183,8 @@ WRONG = "FirstInputTests.testTouch(): XCTAssertTrue failed"
 def test_only_a_test_that_never_started_runs_again(monkeypatch, tmp_path, outcomes, runs, green):
     commands = []
 
-    def xcodebuild(command, **_):
+    def xcodebuild(command, **kwargs):
+        assert kwargs["pass_fds"] == (42,)
         commands.append(command)
         done = green and len(commands) == len(outcomes)
         return check_ios.subprocess.CompletedProcess(command, 0 if done else 65, "", "")
@@ -160,7 +193,7 @@ def test_only_a_test_that_never_started_runs_again(monkeypatch, tmp_path, outcom
     monkeypatch.setattr(check_ios.subprocess, "run", xcodebuild)
     monkeypatch.setattr(check_ios, "failed_tests", lambda bundle: outcomes[len(commands) - 1])
     command = ["xcodebuild", "test-without-building", "-only-testing:ConsensUITests", "-resultBundlePath", "x"]
-    assert check_ios.run("tests", command, True, tmp_path / "Tests.xcresult") is green
+    assert check_ios.run("tests", command, True, tmp_path / "Tests.xcresult", lock_fd=42) is green
     assert len(commands) == runs
     if runs == 2:
         assert commands[1] == ["xcodebuild", "test-without-building", "-resultBundlePath", "x",

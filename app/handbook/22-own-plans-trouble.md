@@ -43,7 +43,7 @@ The message says when it is free again, if the provider names a time. Until then
 ## Program or Claude Code out of date {#plan-update}
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
-- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Many updates install by themselves.
+- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish. Reloading the page only refreshes the display.
 - Claude Code: open a terminal on that computer and run `claude update`.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}
@@ -62,7 +62,7 @@ needs: own_plans
 - [[This message is too large for {provider}]]: shorten it or leave files out ({{ plan_file_mb }} MB per file).
 
 ## Nothing was run, or access is denied {#plan-access-problems}
-words: access denied, not allowed, kein Zugriff, nothing was run, permission changed, folder gone, Ordner weg, darf nicht, sandbox, clocks don't match, choose access again, restricted, darf auf den Ordner nicht zugreifen, permission denied, sagt kein Zugriff, Ordner nicht gefunden, macOS fragt nach Zugriff, node möchte zugreifen, Uhrzeit falsch
+words: access denied, not allowed, kein Zugriff, nothing was run, permission changed, folder gone, Ordner weg, darf nicht, sandbox, clocks don't match, choose access again, restricted, darf auf den Ordner nicht zugreifen, permission denied, sagt kein Zugriff, Ordner nicht gefunden, macOS fragt nach Zugriff, node möchte zugreifen, Uhrzeit falsch, .claude/worktrees, protected folder, gesperrter Ordner, Bild nicht geladen, image not loaded, blocked command, Befehl gesperrt
 needs: own_plans
 - [[This device isn’t allowed yet]]: allow it once on the computer, then send again.
 - [[This chat’s access has changed]]: what is allowed was changed on the computer; choose the access again at the folder button.
@@ -71,6 +71,9 @@ needs: own_plans
 - [[The clocks don’t match]]: set date and time to automatic on both devices.
 - consens could not make sure that the AI stays within the access of the chat: then nothing runs. Choose another access or ask a consens model.
 - “macOS wants access to a folder for node”: that is the consens program. Allow it only when one expected this folder.
+- consens protects folders such as .claude and .git, including worktrees inside them. Choose an approved project folder or a separate worktree outside protected folders.
+- For a blocked image, attach a safe image in the chat or ask for a new preview in an allowed folder. Protected folders may contain credentials or settings.
+- For a blocked command, check which rule the message names. Ask for a permitted step, such as a file review with read access or a shorter command that fits in the approval card.
 
 ## Setting it up fails {#plan-setup-trouble}
 words: pairing failed, line not valid, code expired, wrong account in window, installation failed, Einrichtung klappt nicht, five computers, Code ungültig, PowerShell error, can't install, Verbindung klappt nicht, Zeile funktioniert nicht, command does not work, Fehler beim Einrichten, installer fails, Fenster zeigt falsches Konto, hängt beim Verbinden, connection line expired, pairing

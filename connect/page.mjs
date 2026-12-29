@@ -998,6 +998,13 @@ export class Page {
     };
     const what = step?.do;
     if (what === "open") return this.go(step.address);
+    // Waiting for an explicit navigation needs no tab. Keep it inside act so
+    // a takeover, even with an immediate handback, still stops the navigation.
+    if (!now && what === "wait") {
+      await this.pass(step.seconds || 1);
+      input.completed = !input.taken;
+      return;
+    }
     if (!now) throw told("No page is open.");
     if (now.dialog && !["accept", "dismiss"].includes(what)) throw told(`A dialog is open (${now.dialog.type}: ${JSON.stringify(now.dialog.message)}). \`accept\` or \`dismiss\` answers it.`);
     if (what === "click" || what === "hover") {
@@ -1083,6 +1090,7 @@ export class Page {
   /** So long, `MOST_WAIT` at most, or until a dialog opens. */
   async pass(seconds) {
     const time = Math.min(MOST_WAIT, Math.max(0, Number(seconds) || 0)) * 1000;
+    if (time && !this.now) return sleep(time);
     if (time && !this.now.dialog) await this.now.until(sleep(time));
   }
 

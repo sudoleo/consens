@@ -1565,6 +1565,43 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-progress > :is(.agent-progress-update, .agent-progress-step, .agent-notify-offer):first-child,
 .agent-progress > .agent-notify-offer:first-child + .agent-progress-step { margin-top: var(--space-2); }
 .agent-progress > .agent-progress-steps { margin: 0 0 var(--space-2); }
+/* The user's reaction to what the agent said (reactions.js), at the upper right
+   corner of the words and outside their flow: no line moves for it. */
+[data-reaction] { position: relative; width: fit-content; max-width: 100%; }
+[data-reaction]::after {
+  content: attr(data-reaction); position: absolute; right: -20px; top: -7px; font-size: 15px; line-height: 1;
+  animation: agent-reaction-in var(--dur-state) var(--ease-out);
+}
+@keyframes agent-reaction-in { from { opacity: 0; transform: scale(.6); } }
+.agent-reactions {
+  display: flex; gap: 2px; position: fixed; z-index: 1600; padding: 3px; border: 1px solid var(--line-soft); border-radius: var(--radius-pill);
+  background: var(--well); box-shadow: var(--lift); animation: agent-reactions-in var(--dur-press) var(--ease-out);
+}
+.agent-reactions button {
+  display: grid; place-items: center; width: 32px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-pill);
+  background: transparent; font-size: 15px; line-height: 1; cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard);
+}
+.agent-reactions button[aria-pressed="true"] { background: var(--hover); }
+.agent-reactions button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.agent-reactions button:active { transform: scale(.92); }
+@media (hover: hover) and (pointer: fine) { .agent-reactions button:hover { background: var(--hover); } }
+@keyframes agent-reactions-in { from { opacity: 0; transform: translateY(3px); } }
+.agent-reactions.is-touch { padding: 4px; }
+.agent-reactions.is-touch button { width: 48px; height: 44px; font-size: 22px; }
+.agent-reactions-copy { position: relative; margin-left: 5px; color: var(--ink-2); }
+.agent-reactions-copy::before { content: ""; position: absolute; left: -4px; top: 11px; bottom: 11px; width: 1px; background: var(--line); }
+.agent-reactions-copy svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.agent-reactions-open[data-reaction]::after { visibility: hidden; }
+/* The words a finger holds, lit without moving them. */
+.agent-progress > .agent-progress-update.agent-reactions-held { border-radius: var(--radius-xs); background: var(--hover); box-shadow: 0 0 0 8px var(--hover); }
+@media (max-width: 640px) { [data-reaction]::after { right: -15px; top: -12px; } }
+@media (pointer: coarse) {
+  /* The long press opens the reactions; Copy stands beside them. */
+  #agentAnswerActivity .agent-progress > .agent-progress-update { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+/* Apart from each other: only so can the build move the bar's rule to its group. */
+@media (prefers-reduced-motion: reduce) { [data-reaction]::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .agent-reactions { animation: none; } }
 /* The told work as the finished answer takes over (closeTale): its last lines
    go under the answer's edge as that glides up. */
 .agent-tale-gone { position: absolute; top: 100%; left: 0; right: 0; overflow: clip; pointer-events: none; }
@@ -2172,6 +2209,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* A Watch's scheduled run in the chat (thread-history.js): one quiet line
    above its task, which the Watch sent, not the user, with its time. */
 .thread-watch-run { margin: 0 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.thread-watch-run.has-schedule-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: var(--space-3); }
 /* What another chat sent (agent-activity.js letterLine): a line at the answer's edge, in the look of a line of the
    work, and behind it the words. The bubble is the user's own. */
 :is(.thread-ask, .thread-history-question).is-letter { align-items: stretch; }

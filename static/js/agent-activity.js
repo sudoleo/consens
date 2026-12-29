@@ -219,18 +219,18 @@
     return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
   }
   // Opens another chat of the same computer. Its title is somebody's words.
-  function chatLink(words, { id }) {
+  function chatLink(words, { id, turn_id: turnId }) {
     const link = document.createElement('button');
     Object.assign(link, { type: 'button', className: 'chat-letter-link', textContent: words });
     link.dataset.i18nSkip = '';
-    link.addEventListener('click', () => window.openBookmark?.(id));
+    link.addEventListener('click', () => turnId ? window.openBookmark?.(id, { turnId }) : window.openBookmark?.(id));
     return link;
   }
   // Whose words a message has that nobody typed: another chat's, or how an answer there ended. With `clock`, when.
-  function cameFrom({ title, state, code, task }, clock = '') {
+  function cameFrom({ title, state, code, task, info }, clock = '') {
     const words = App.t(state === 'done' ? '“{title}” is done' : state === 'stopped' ? '“{title}” was stopped'
       : state === 'failed' ? (['limit_reached', 'quota'].includes(code) ? '“{title}” reached its limit' : '“{title}” failed')
-        : task ? 'Task from “{title}”' : 'From the chat “{title}”', { title: title ? shortTitle(title) : App.t('(untitled)') });
+        : task ? 'Task from “{title}”' : info ? 'Information from “{title}”' : 'From the chat “{title}”', { title: title ? shortTitle(title) : App.t('(untitled)') });
     return clock ? `${words} · ${clock}` : words;
   }
   // Nobody typed it, so it has no bubble: one line, and behind it all of it and the way to that chat.
@@ -2384,7 +2384,10 @@
     fold._item = item;
     fold._label.dataset.i18nSkip = '';
     if (item.name === 'message_chat') {
-      fold._label.textContent = App.t(stepLabel(item));
+      const receipt = item.delivery;
+      const state = receipt?.delivered_at ? App.t('Delivered') : receipt?.handed_at ? App.t('Waiting for confirmation')
+        : receipt?.started_at ? App.t('Answer started') : receipt ? App.t('Queued for delivery') : '';
+      fold._label.textContent = [App.t(stepLabel(item)), state].filter(Boolean).join(' · ');
       if (fold.open) App.connectRounds.sent(fold._list, item);
       return;
     }
@@ -2698,6 +2701,7 @@
         const words = view.previewNodes.get(id) || view.kept.get(id) || document.createElement('div');
         words.className = 'agent-progress-update consensus-answer-body';
         writeWords(words, said, message.noted_at);
+        App.reactions?.paint(words, said, view.marks);
         view.kept.set(id, words);
         nodes.push(words);
         continue;
@@ -3049,9 +3053,12 @@
   }
   function renderActivity(host, { events = [], usage = null, running = false, responding = false,
     status = "succeeded", truncated = false, finishReason = "", review = null, answerText = '', settings = null, elapsedMs = null,
-    highlights = [], steering = null, reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
+    highlights = [], steering = null, reactions = null, reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
     reviewLive = false, runId = '', streamBody = null } = {}) {
     if (!host) return;
+    // A reaction stands at the words it is about, never as a message of its own.
+    const reacted = App.reactions?.split(events, reactions);
+    if (reacted) ({ events } = reacted);
     const fresh = !host._agentActivity;
     if (fresh) {
       const details = document.createElement("details");
@@ -3134,6 +3141,7 @@
       });
     }
     const view = host._agentActivity;
+    view.marks = reacted?.marks;
     clearTimeout(view.workTimer);
     view.wakeAfter = null;
     const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length || item.from_chat));
@@ -3504,6 +3512,7 @@
             if (!p.className) p.className = 'agent-progress-update consensus-answer-body';
             const take = handoff && !p._text && events[item.at] === handoff && wasAnswer(events, handoff);
             writeWords(p, item.text, item.noted_at, take && streamBody);
+            App.reactions?.paint(p, item.text, view.marks);
           }
           if (item.kind === 'pictures') updatePictures(p, item);
           if (item.kind === 'steps') updateSteps(p, item.items, textOnly, review);
@@ -3654,7 +3663,7 @@
         updateTool(node, item, textOnly, review);
       } else {
         const text = item.kind === 'progress' ? item.text : compact(item);
-        if (isNote(item)) writeWords(node, text, item.noted_at);
+        if (isNote(item)) { writeWords(node, text, item.noted_at); App.reactions?.paint(node, text, view.marks); }
         else if (node._text !== text || node.textContent !== window.App.t(text)) { node._text = text; node.textContent = text; }
         const name = item.kind === 'progress' ? 'Progress update' : item.summary_source === "excerpt" || item.format === "text" ? "Reasoning highlights" : "Reasoning summary";
         if (node._label !== name) { node._label = name; node.setAttribute("aria-label", name); }

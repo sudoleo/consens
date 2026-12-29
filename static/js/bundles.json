@@ -396,6 +396,10 @@
           "file": "static/js/start-progress.js",
           "note": "App.startProgress: the bar and time left while the workspace starts. Before agent-activity.js and workspace-view.js, which build it."
         },
+        {
+          "file": "static/js/reactions.js",
+          "note": "App.reactions: 👍 👎 🤔 on what the agent says while it works. agent-activity.js draws the marks, agent-chat.js sends them, both at runtime. The bar to tap is the group reaction-bar."
+        },
         "static/js/agent-activity.js",
         {
           "file": "static/js/agent-live.js",
@@ -407,7 +411,7 @@
         "static/js/agent-memory.js",
         {
           "file": "static/js/agent-watch.js",
-          "note": "App.agentWatch: the Watch card under an Agent answer. Uses App.watchFields, App.watchComposer.schedulePicker and App.confirm; agent-chat.js renders it, the Watch pill (watch.js) reads a chat's Watches from it at runtime."
+          "note": "App.agentWatch: shared Watch state and report actions. Loads the editor only for an answer with a proposal."
         },
         {
           "file": "static/js/connect.js",
@@ -647,6 +651,12 @@
       "note": "The sweeps on checked sentences and corrections start in CSS. agent-review.js quietly loads their shared pause clock when a sweep first appears.",
       "provides": { "textBands": { "until": { "now": null, "watch": null } } },
       "files": ["static/js/text-bands.js"]
+    },
+    {
+      "name": "reaction-bar",
+      "note": "The bar with 👍 👎 🤔. reactions.js quietly loads it with the first words of a running agent that can be reacted to.",
+      "provides": { "reactionBar": { "until": { "painted": null } } },
+      "files": ["static/js/reaction-bar.js"]
     },
     {
       "name": "answer-reader",
@@ -1105,8 +1115,7 @@
       "name": "watches",
       "note": "The Watches page and the sheet that starts a Watch. watch.js keeps the route, the switch and the pill.",
       "opens": [
-        "#viewSwitchWatches",
-        ".agent-watch-change"
+        "#viewSwitchWatches"
       ],
       "paths": [
         "/app/watches"
@@ -1124,12 +1133,19 @@
         },
         "planSchedules": {
           "until": {
-            "forget": null
-          }
+            "forget": null,
+            "forRun": null,
+            "subscribe": null
+          },
+          "waits": [
+            "loadOwn"
+          ]
         },
         "planTasks": {
           "waits": [
-            "card"
+            "card",
+            "pause",
+            "resume"
           ]
         },
         "watchDashboard": {
@@ -1150,6 +1166,10 @@
         {
           "file": "static/js/watch-composer.js",
           "note": "App.watchComposer: the one field that starts a Watch (a sentence, how often, done when) and the schedule picker. After watch-fields.js; watch-sheet.js and watch-dashboard.js create it, App.watchUi and App.popover only at runtime."
+        },
+        {
+          "file": "static/js/watch-card.js",
+          "note": "The schedule editor under an answer, installed in App.agentWatch after watch-composer.js."
         },
         {
           "file": "static/js/watch-sheet.js",

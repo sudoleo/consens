@@ -365,23 +365,37 @@ Dialog, auf das Ende einer Bewegung. Dieselbe Nachricht zweimal innerhalb von
 
 ### Warteschlange für Browser- und Rules-Läufe
 
-Emulatorport (`firebase.json`) und App-Testports (8031/8033 und folgende) sind fest; mehrere
-Sessions auf demselben Rechner haben sich früher gegenseitig die Läufe
-abgebrochen („Port 8085 is not open“). `browser` und `rules` reihen sich deshalb
-vor dem Emulatorstart in eine rechnerweite Warteschlange ein: ein benannter
-Mutex je Emulatorport, den das System auch nach Absturz oder Abbruch des
-haltenden Prozesses freigibt. Unter macOS liegt er im Namensraum `Global\`,
-weil .NET ihn dort sonst nur innerhalb einer Unix-Sitzung (etwa eines
-Terminal-Tabs) teilt. Wartende Läufe melden etwa einmal pro Minute,
-hinter wem sie stehen (`[dev] Queued behind: browser tests/e2e/… in <Checkout>
-(PID …, since …)`), und starten dann von selbst; nach 120 Minuten geben sie mit
-Fehler auf. Zusätzlich wartet der Lauf, solange der Emulatorport von einem
-Prozess außerhalb der Warteschlange belegt ist (direktes `emulators:exec`,
-verwaister Emulator), und nennt dessen Namen und PID (Windows:
-`Get-NetTCPConnection`, macOS: `lsof`). Fremde Prozesse werden nie
-beendet. Die Wartezeit zählt zur Laufzeit: Agents starten Browser-Läufe im
-Hintergrund und warten auf das Ende, statt sie zu wiederholen. `backend` und
-`frontend` brauchen keine festen Ports und laufen ohne Warteschlange.
+Die App-Testports (8031/8033 und folgende) und mehrere Ports der Firebase-CLI
+sind fest. `browser` und `rules` teilen sich deshalb eine Warteschlange.
+Jeder Lauf hält seine Sperren vom Start bis zum Ende von `emulators:exec`.
+Der benannte Mutex je Firestore-Port (`Global\` unter macOS) koordiniert
+auch andere Checkouts im selben Temp-Verzeichnis. Zusätzlich halten die
+Prozesse pro Benutzer eine exklusive Dateisperre in
+`~/Library/Caches/consens` (Mac) oder
+`%LOCALAPPDATA%\consens` (Windows). Sie greift auch zwischen Worktrees mit
+unterschiedlichen Temp-Verzeichnissen oder Firestore-Ports.
+
+Vor dem Start prüft der Lauf per lokaler TCP-Bindung Firestore (8085), Logging
+(4500) und Hub (4400). Angaben in `firebase.json` gehen den CLI-Standardwerten
+vor. Sind Ports bereits belegt, wartet der Lauf auch auf Prozesse außerhalb der
+Warteschlange und nennt, wenn ermittelbar, Name und PID (`Get-NetTCPConnection`
+oder `lsof`). Fremde Prozesse bleiben unangetastet. Meldet Firebase beim
+Start trotzdem einen inzwischen belegten Firestore-, Hub- oder Logging-Port, reiht sich der Lauf
+bis zu zweimal erneut ein. Sobald das Testskript begonnen hat, gibt es keine
+automatische Wiederholung.
+
+`check ios`, der iOS-Teil von `check changed` und direkte Aufrufe von
+`scripts/check_ios.py` haben eine eigene Warteschlange pro Mac-Benutzer.
+Sie reserviert den Simulator vor dem ersten Prüfschritt, damit auch die
+Build-Dateien und das Ergebnisbündel im selben Checkout geschützt sind.
+Die Prüfprozesse einschließlich `xcodebuild` erben die Sperre.
+
+Beide Warteschlangen melden beim Warten etwa einmal pro Minute den Grund.
+Sie starten automatisch, sobald die Ressource frei ist, und geben nach
+120 Minuten mit Fehler auf. Die Sperrdateien bleiben liegen. Das Betriebssystem
+gibt die Sperre beim Schließen des letzten Dateideskriptors auch nach einem
+Absturz frei. Laufende Prüfungen im Hintergrund abwarten. `backend` und
+`frontend` brauchen diese Warteschlangen nicht.
 
 ### Pflege
 
@@ -1139,9 +1153,18 @@ venv\Scripts\python.exe scripts\ci_status.py --wait   # Lauf des eigenen HEAD ab
 venv\Scripts\python.exe scripts\ci_status.py          # alle Läufe auf main der letzten 26 h
 ```
 
-Das Skript liest die öffentliche GitHub-API ohne Login (60 Anfragen pro Stunde) und
-nennt je rotem Job die fehlgeschlagenen Tests; Exit-Code 0 grün, 1 rot, 2 unklar
-(kein Lauf, API nicht erreichbar oder ein Job ohne Rechner).
+Das Skript liest die öffentliche GitHub-API (anonym 60 Anfragen pro Stunde und
+IP) und nennt je rotem Job die fehlgeschlagenen Tests. Am anonymen Limit
+wiederholt es die betroffene Anfrage und liest die weiteren Seiten, Jobs und
+Annotationen über `gh api` mit der vorhandenen Anmeldung bei github.com.
+Es startet keine Anmeldung. Bleibt die Abfrage unvollständig, zeigt es die
+bereits bekannten Ergebnisse, bei `--wait` auch den letzten abgefragten Stand,
+und die Wartefrist, falls GitHub sie mitgeteilt hat. Exitcode 1 bedeutet
+mindestens einen bestätigten Fehler, auch bei unvollständigem Bericht.
+Exitcode 2 steht für einen unklaren Stand ohne bestätigten Fehler (etwa kein
+Lauf, fehlende API-Antworten oder ein Job ohne Rechner). Nur ein vollständig
+grüner Bericht liefert 0.
+
 Die geplante Aufgabe `consens-ci-watch` (CI-Wächter, lokal, 03:50 Uhr oder beim
 nächsten Start der Desktop-App) liest die letzten 30 Stunden und repariert, was
 rot ist, vor allem die nächtliche Browser-Suite. Ohne `--wait` nennt das Skript auch

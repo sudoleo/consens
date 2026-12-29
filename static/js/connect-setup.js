@@ -1119,6 +1119,12 @@
 
   const settings = { busy: "", renaming: "", error: "", open: "" };
 
+  function versionLabel(device) {
+    const current = t("Version {version}", { version: device.version });
+    if (!device.online || !device.availableVersion) return current;
+    return current + "\n" + t("Update to {version} available. Connect updates automatically when no answers or projects are running.", { version: device.availableVersion });
+  }
+
   function renderSettings() {
     const host = document.getElementById("ownPlansSettings");
     if (!host || !connect.allowed().length) return;
@@ -1127,7 +1133,14 @@
       const current = devices.find(device => device.id === menuOpen.device);
       const info = menuOpen.menu.querySelector(".connect-menu-version");
       if (!current) closeMenu();
-      else if (info && current.version) info.textContent = t("Version {version}", { version: current.version });
+      else if (info && current.version) {
+        const label = versionLabel(current);
+        if (info.textContent !== label) {
+          info.textContent = label;
+          // Learning of an update can grow the menu in both directions.
+          positionMenu(menuOpen.menu, host.querySelector(`[data-focus="more-${CSS.escape(current.id)}"]`));
+        }
+      }
     }
     host.dataset.connected = String(devices.length > 0);
     const plans = connect.allowed();
@@ -1341,6 +1354,14 @@
     if (focus) trigger?.focus({ preventScroll: true });
   }
 
+  function positionMenu(menu, trigger) {
+    if (!trigger || menu.hasAttribute("data-sheet")) return;
+    const from = trigger.getBoundingClientRect();
+    const below = from.bottom + 4 + menu.offsetHeight <= window.innerHeight - 8;
+    Object.assign(menu.style, { left: `${Math.max(8, from.right - menu.offsetWidth)}px`,
+      top: `${below ? from.bottom + 4 : Math.max(8, from.top - 4 - menu.offsetHeight)}px` });
+  }
+
   function showMenu(trigger, device) {
     const again = menuOpen?.device === device.id;
     closeMenu();
@@ -1361,7 +1382,7 @@
     menu.append(item("pencil", "Rename", () => { settings.renaming = device.id; renderSettings(); }), remove);
     if (device.version) {
       // A menu holds only its items: the version is what a screen reader hears with its name.
-      const version = data("p", "connect-menu-version", t("Version {version}", { version: device.version }));
+      const version = data("p", "connect-menu-version", versionLabel(device));
       version.id = "connectMenuVersion";
       version.setAttribute("aria-hidden", "true");
       menu.setAttribute("aria-describedby", version.id);
@@ -1375,12 +1396,7 @@
     // On <body> it would sit under the dialog's top layer.
     (trigger.closest("dialog") || document.body).append(menu);
     trigger.setAttribute("aria-expanded", "true");
-    if (!menu.hasAttribute("data-sheet")) {
-      const from = trigger.getBoundingClientRect();
-      const below = from.bottom + 4 + menu.offsetHeight <= window.innerHeight - 8;
-      Object.assign(menu.style, { left: `${Math.max(8, from.right - menu.offsetWidth)}px`,
-        top: `${below ? from.bottom + 4 : Math.max(8, from.top - 4 - menu.offsetHeight)}px` });
-    }
+    positionMenu(menu, trigger);
     menu.focus({ preventScroll: true });
     // The program may have restarted while these settings stayed open.
     connect.load({ force: true });

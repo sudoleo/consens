@@ -5,7 +5,10 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
+import { Writer } from "../../connect/frames.mjs";
 import { ignoring } from "../../connect/ignored.mjs";
+import { withoutWork } from "../../connect/resume.mjs";
+import { Runs } from "../../connect/runs.mjs";
 import { Copies, guarded } from "../../connect/project.mjs";
 import { Repository } from "../../connect/repository.mjs";
 import { tempDir } from "./helpers.mjs";
@@ -40,6 +43,88 @@ function whole(folder) {
     return [name, stat.mode, stat.mtimeMs, stat.isFile() && stat.mode & 0o400 ? fs.readFileSync(file).toString("base64").slice(0, 100_000) : ""];
   });
 }
+
+test("a reused copy warns before tests about changes in the original, without exposing names or touching either version", async t => {
+  const { project, copies, put, read } = place(t);
+  const { folder, id, made } = await copies.make(project, "work");
+  const twin = { folder, id, at: made };
+  const runs = Object.assign(Object.create(Runs.prototype), {
+    projects: { copies, news: () => "" }, store: { get: () => ({ twin }) }, known: { value: { language: "de" } },
+    early: new Map(), undo: { news: () => "" }, helpers: { standingWish: () => "" }, may: () => true, log() {}, hindered() {},
+  });
+  const check = async () => {
+    const turn = { question: "Test", position: 1, agent_settings: {}, agent_activity: [] };
+    const writer = new Writer({ turn, record() {} });
+    const run = { chat: "one", provider: "chatgpt", place: { path: project }, writer, turn, named: [], halted: new Promise(() => {}) };
+    assert.equal(await runs.parted(run), "");
+    assert.ok(withoutWork(turn), "an app warning alone does not count as work on a resumed answer");
+    const notes = () => turn.agent_activity.filter(item => item.kind === "progress");
+    const before = notes().map(item => item.text);
+    let received;
+    const session = { ask(question, emit) {
+      received = question;
+      assert.deepEqual(notes().map(item => item.text), before);
+      emit({ k: "blocked", reason: "worktree" });
+      return { k: "done" };
+    } };
+    runs.opened = () => ({ entry: { session }, missed: { recent: [], files: [], count: 0 } });
+    await runs.ask(run, folder);
+    assert.match(notes().at(-1).text, /consens schützt .*worktrees.*außerhalb/);
+    assert.ok(notes().every(item => !item.from_user));
+    assert.equal(turn.question, "Test");
+    return [received.slice(turn.question.length), before];
+  };
+  put(folder, { "a.txt": "my pending work" });
+  put(project, { "dist/cache.txt": "generated", "other.log": "ignored", ".claude/worktrees/dev/x": "private" });
+  assert.deepEqual(await check(), ["", []]);
+  const old = read("src/b.js");
+  put(project, { "src/b.js": old.replace("b 1", "x 1") });
+  const before = [whole(project), whole(folder)];
+  const [note, warnings] = await check();
+  assert.match(note, /original project has changes.*Before testing.*only to the copy.*Do not refresh/);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Projekt hat sich geändert.*Tests.*Kopie/);
+  assert.ok(!JSON.stringify([note, warnings]).includes("b.js") && !note.includes(project));
+  assert.deepEqual([whole(project), whole(folder)], before);
+  assert.deepEqual(names((await copies.changes(id)).files), ["a.txt"]);
+  put(project, { "src/b.js": old });
+  assert.deepEqual(await check(), ["", []], "a new timestamp alone is irrelevant");
+  put(project, { "test/new.js": "added" });
+  assert.match((await check())[0], /has changes/);
+  put(folder, { "test/new.js": "added" });
+  assert.deepEqual(await check(), ["", []], "both already have it");
+  fs.unlinkSync(path.join(project, "src/b.js"));
+  assert.match((await check())[0], /has changes/);
+  if (process.platform !== "win32") {
+    fs.symlinkSync(path.join(folder, "src/b.js"), path.join(project, "src/b.js"));
+    assert.match((await check())[0], /could not be fully compared/, "no following a link in place of a file");
+  }
+  twin.at = "replaced";
+  assert.match((await check())[0], /could not be fully compared/);
+  twin.at = made;
+  runs.may = () => false;
+  const [unclear, messages] = await check();
+  assert.match(unclear, /could not be fully compared/);
+  assert.match(messages[0], /nicht vollständig/);
+  assert.equal(read("a.txt", folder), "my pending work");
+});
+
+test("project checks respect the latest shared layer and stop on lost access", async t => {
+  const { project, copies, put } = place(t);
+  const { id, folder } = await copies.make(project, "work");
+  const status = (may = all) => copies.projectChange(copies.get(id), may);
+  assert.equal(await status(), "");
+  put(project, { "a.txt": "in both" });
+  put(folder, { "a.txt": "in both" });
+  copies.layer(id, "take", new Map([["a.txt", await copies.version(folder, "a.txt")]]));
+  copies.among(id, "take", new Set(["a.txt"]));
+  put(folder, { "a.txt": "new private edit" });
+  assert.equal(await status(), "");
+  put(project, { "a.txt": "someone else" });
+  assert.equal(await status(), "changed");
+  let looks = 0;
+  await assert.rejects(status(() => ++looks === 1), { code: "folder_gone" });
+});
 
 test("what a copy changed is listed, told line by line, and gone from the list once the project has it", async (t) => {
   const { project, copies, put, read } = place(t);

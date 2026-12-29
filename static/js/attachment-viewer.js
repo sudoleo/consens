@@ -104,13 +104,13 @@
   // height }, a drawing made in the page): it is placed before its bytes
   // are decoded, so the card never shows at its waiting size first.
   function fitPicture(img, drawing, known) {
-    const size = known && known.width > 0 && known.height > 0 ? { width: known.width, height: known.height } : null;
+    const size = known && known.width > 0 && known.height > 0 ? { width: known.width, height: known.height, stored: Boolean(known.fileId || known.stored) } : null;
     viewerPicture = { img: img, drawing: Boolean(drawing), known: size };
     img.classList.toggle("is-drawing", Boolean(drawing));
     const place = function () {
       if (!viewerPicture || viewerPicture.img !== img || !img.isConnected) return;
-      // In a gallery a smaller copy may stand in for it until it is here.
-      const own = Boolean(viewerGallery && size);
+      // A smaller copy may stand in for a stored picture until it is here.
+      const own = Boolean(size && (viewerGallery || size.stored));
       const width = (own ? 0 : img.naturalWidth) || size?.width || 0, height = (own ? 0 : img.naturalHeight) || size?.height || 0;
       if (!(width > 0 && height > 0)) { zoomable(img); return; }
       // The room is the stage's, whatever the card hugged before.
@@ -400,8 +400,10 @@
     return String(file.mime || att.mime).indexOf("image/") === 0 ? readDataUrl(file.blob) : "";
   }
 
+  const isPicture = att => att.picture === "svg" || String(att.mime || "").indexOf("image/") === 0;
+
   function storedFile(att) {
-    if (!viewerGallery) return window.App.agentWorkspace.openFile(att.fileId);
+    if (!viewerGallery && !isPicture(att)) return window.App.agentWorkspace.openFile(att.fileId);
     let entry = galleryFiles.get(att.fileId);
     if (!entry) {
       entry = { image: "" };
@@ -471,8 +473,8 @@
     img.src = image;
   }
 
-  // In the slideshow nothing waits for bytes that the chat has already: the
-  // picture stands at once, its source and its actions with it, and gets sharp.
+  // Nothing waits for bytes that the chat has already: a picture, alone or in
+  // the slideshow, stands at once with its source and its actions, and gets sharp.
   function showGalleryPicture(att) {
     const token = viewerToken;
     let img = slides.take(att.fileId) || galleryPicture(att);
@@ -502,13 +504,20 @@
         img?.remove();
         viewerBody.prepend(viewerNotice(window.App.attachments.kindLabel(file.mime || att.mime),
           "This file type cannot be previewed here. Download it to open it."));
-      } else if (img) sharpen(img, file.image);
+      } else if (img) {
+        sharpen(img, file.image).then(function () {
+          // Without a known size the smaller copy was fitted by its own.
+          if (token === viewerToken && !viewerGallery && !(att.width > 0)) fitPicture(img, att.picture === "svg", att);
+        });
+      }
       else { img = galleryPicture(att); put(); }
       preloadNeighbours();
     }).catch(function (failure) {
       if (token !== viewerToken) return;
       loading?.remove();
-      // The copy from the chat is better than a notice.
+      // The copy from the chat is better than a notice. Without it and without
+      // neighbours the reason stands alone: there is nothing to save.
+      if (!img && !viewerGallery) viewerBody.querySelector(".attachment-viewer-actions")?.remove();
       if (!img) viewerBody.prepend(viewerNotice(window.App.attachments.kindLabel(att.mime),
         window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." })));
       preloadNeighbours();
@@ -529,7 +538,7 @@
   }
 
   function showStoredAttachment(att) {
-    if (viewerGallery) { showGalleryPicture(att); return; }
+    if (viewerGallery || isPicture(att)) { showGalleryPicture(att); return; }
     const token = viewerToken;
     const loading = document.createElement("p");
     loading.className = "attachment-viewer-loading";
@@ -537,20 +546,10 @@
     viewerBody.appendChild(loading);
     storedFile(att).then(async function (file) {
       const mime = file.mime || att.mime;
-      const image = await storedPicture(att, file);
       if (token !== viewerToken) return;
       viewerFile = file;
       viewerBody.innerHTML = "";
-      if (image) {
-        const img = document.createElement("img");
-        img.className = "attachment-viewer-image";
-        img.alt = att.name;
-        img.src = image;
-        viewerBody.appendChild(img);
-        fitPicture(img, att.picture === "svg");
-        const source = sourceLink(att);
-        if (source) viewerBody.appendChild(source);
-      } else if (mime.indexOf("text/") === 0 && file.blob.size <= TEXT_PREVIEW_BYTES) {
+      if (mime.indexOf("text/") === 0 && file.blob.size <= TEXT_PREVIEW_BYTES) {
         const text = await readBlob(file.blob, "readAsText");
         if (token !== viewerToken) return;
         viewerBody.appendChild(textPreview(text, att.name));
@@ -566,7 +565,7 @@
         viewerBody.appendChild(viewerNotice(window.App.attachments.kindLabel(mime),
           "This file type cannot be previewed here. Download it to open it."));
       }
-      viewerBody.appendChild(storedFileActions(att, file.blob, Boolean(image)));
+      viewerBody.appendChild(storedFileActions(att, file.blob, false));
     }).catch(function (failure) {
       if (token !== viewerToken) return;
       viewerBody.innerHTML = "";

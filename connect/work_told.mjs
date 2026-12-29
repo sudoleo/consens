@@ -22,19 +22,26 @@ const passed = (from, now) => {
 export const planOf = (turn) => turn?.agent_activity?.findLast(({ name, items }) => name === "update_plan" && items)?.items || [];
 
 /** What the person is asked right now. */
-function asked(hold) {
+function asked(hold, full) {
   if (!hold) return "";
   const { access, request, choices = [] } = hold;
-  if (access?.kind === "command") return `may it run this command: ${line(access.command, 1000)}${access.why ? ` (${line(access.why)})` : ""}`;
+  const detail = text => full ? withoutSecrets(text) : line(text, 1000);
+  if (access?.kind === "command") return `may it run this command: ${detail(access.command)}${access.why ? ` (${line(access.why)})` : ""}`;
   if (access?.kind === "network") return `may it reach ${line(access.host)}`;
   if (access?.kind === "cloud") return `may it give this to the cloud computer: ${line(access.title)}`;
-  return request ? `${line(request, 1000)}${choices.length ? ` Choices: ${choices.map((one) => line(one)).join(" | ")}` : ""}` : "a reviewer stopped the work, may it go on";
+  const options = choices.map((choice, index) => {
+    const description = full && hold.options?.[index]?.description;
+    return description ? `${line(choice)} (${withoutSecrets(description)})` : line(choice);
+  });
+  return request ? `${detail(request)}${options.length ? ` Choices: ${options.join(" | ")}` : ""}` : "a reviewer stopped the work, may it go on";
 }
 
 /** `run` where it is still at work, `most` characters for the steps, `reviewed` says how a review of a helper's work stands. "" where there is nothing to tell. */
-export function workTold(turn, { run = null, folder = "", most, reviewed = () => "", now = Date.now() }) {
+export function workTold(turn, { run = null, folder = "", most, full = false, reviewed = () => "", now = Date.now() }) {
   const activity = turn.agent_activity || [];
   const parts = [];
+  if (run?.queued) return "In line. Work has not started.";
+  if (run?.holds?.open) parts.push(`It waits for the person since ${passed(Date.parse(run.holds.hold.at), now)}. Asked: ${asked(run.holds.hold, full)}`);
   const plan = planOf(turn);
   if (plan.length) parts.push(`Its plan:\n${plan.map(({ content, status }) => `${MARKS[status] || "[ ]"} ${line(content)}`).join("\n")}`);
   const helpers = helpersOf(turn);
@@ -42,7 +49,6 @@ export function workTold(turn, { run = null, folder = "", most, reviewed = () =>
   const steps = WorkLog.of(turn, folder, { said: true }).summary(most);
   if (steps.length) parts.push(`${run ? "What it did and said so far" : "What it did and said"}, in its order:\n${steps.map((step) => JSON.stringify(step)).join("\n")}`);
   if (!run) return parts.join("\n\n");
-  if (run.holds?.open) parts.push(`It waits for the person since ${passed(Date.parse(run.holds.hold.at), now)}. Asked: ${asked(run.holds.hold)}`);
   const open = activity.filter(({ kind, status, helpers: of, behind }) => kind === "tool" && status === "running" && !of && behind === undefined);
   for (const item of open) {
     const tail = run.writer?.tails?.get(item.id);

@@ -104,7 +104,8 @@ test("Claude breaks off a long command for a note, and the same answer goes on w
   const answer = session.ask("long command", emit);
   await until(() => emit.events.some((event) => event.k === "tool"));
   await session.note("n1", "one");
-  await session.note("n2", "two");
+  assert.equal(session.hurry("n1"), false, "an automatic note cannot interrupt a command");
+  await session.note("n2", "two", { personal: true });
   assert.equal(session.hurry("n2"), true);
   assert.deepEqual(await answer, { k: "done", text: "instead", model: "claude-opus-5-6", session: "s-1" });
   const [, over] = emit.events.filter((event) => event.k === "tool");
@@ -118,7 +119,7 @@ test("Claude breaks off a long command for a note, and the same answer goes on w
   const other = collect();
   const waiting = old.ask("long command", other);
   await until(() => other.events.some((event) => event.k === "tool"));
-  await old.note("n1", "one");
+  await old.note("n1", "one", { personal: true });
   assert.equal(old.hurry("n1"), false);
   old.stop();
   old.close();

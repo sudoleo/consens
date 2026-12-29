@@ -799,7 +799,7 @@
       // Its Watch's finding counts as seen once its chat is open (agent-watch.js);
       // a scheduled run's message says the Watch sent it (thread-history.js).
       if (!own) App.agentWatch?.opened?.(basis.chatId);
-      App.followup?.markWatchRun?.(byId('threadAsk'), basis.currentTurn);
+      App.followup?.markWatchRun?.(byId('threadAsk'), basis.currentTurn, basis.chatId);
       // Not in a temporary chat: a share keeps a copy for 30 days.
       App.answerShare?.button?.(mainAnswerBody(), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
@@ -1415,7 +1415,7 @@
       return Boolean(pristine.ask && pristine.answer && panel && ask && !panel.hidden && !ask.hidden
         && panel.dataset.turnKey && panel.dataset.turnKey === App.followup?.turnKey?.(turn));
     },
-    take(turn) {
+    take(turn, chatId) {
       const panel = byId("agentAnswer"), ask = byId("threadAsk");
       const contract = new Set([pristine.ask, pristine.answer].flatMap(root => [root, ...root.querySelectorAll("[id]")]).map(el => el.id));
       // Its model icons stay with it (agent-delegation.js) and open its answers.
@@ -1474,7 +1474,7 @@
       });
       // A Watch's quiet run folds with its neighbours, as a rebuilt history's
       // does; its message keeps its line and time, the saved turn's.
-      App.followup.markWatchRun?.(ask, turn);
+      App.followup.markWatchRun?.(ask, turn, chatId);
       if (App.followup.quietWatchRun?.(turn)) node.classList.add("is-watch-quiet");
       node.append(ask, panel);
       return node;
@@ -1563,6 +1563,7 @@
       settings: state.completedTurn?.agent_settings || context.metadata.agentSettings,
       highlights: running ? App.agentDelegation?.liveHighlights?.(context.metadata.chatId, context.metadata.agentTurnId) : [],
       steering: running ? steeringOf(context) : { keys: context.metadata.noteKeys },
+      reactions: context.metadata.reactions,
       reconnecting: context.metadata.reconnecting === true && context.metadata.offline === true,
       computer: own ? App.connect.deviceName(planRun(context)) : "",
       reviewEnded: !running && !following,
@@ -1629,7 +1630,7 @@
     // A Watch the Agent prepared: its card under the completed answer that points to it.
     // The user's own message carries no "Scheduled Watch run" line. One that
     // was sent for them says so from the start: its run may wait for their word.
-    App.followup?.markWatchRun?.(byId('threadAsk'), state.completedTurn || context.metadata.watchRun || null);
+    App.followup?.markWatchRun?.(byId('threadAsk'), state.completedTurn || context.metadata.watchRun || null, context.metadata.chatId);
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.
@@ -2973,6 +2974,51 @@
     if (!item) return false;
     hurry(context, item);
     return true;
+  }
+  // A reaction to what the agent said on the way (reactions.js). It never
+  // waits in the queue: after the response it would go out as a question.
+  const canReact = (context = registry.visible()) => Boolean(selectedMode() === "agent" && context?.metadata?.chatId && context.metadata.runActive
+    && registry.isExecuting(context.runId) && readsMessages(context) && !openHold(context));
+  async function react(words, emoji) {
+    const context = registry.visible();
+    const text = App.reactions.compose(emoji, words);
+    if (!text || !canReact(context)) return;
+    const quote = App.reactions.quoteOf(words);
+    const { metadata } = context;
+    const sent = metadata.reactionNotes ||= {};
+    if (sent[quote]?.busy) return;
+    const own = metadata.reactions ||= {};
+    const before = App.reactions.split(metadata.agentActivity || [], own).marks.get(quote) || "";
+    const next = before === emoji ? "" : emoji;
+    const draw = mark => {
+      own[quote] = mark;
+      if (registry.isVisible(context.runId)) registry.update(context.runId, () => {});
+    };
+    const note = sent[quote];
+    const entry = sent[quote] = { busy: true, id: note?.id || "" };
+    draw(next);
+    try {
+      const token = await window.auth.currentUser.getIdToken();
+      const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+      // The one before goes first. Read already, it can only be followed by another.
+      if (before) {
+        const back = entry.id ? await chatFetch(`${notesUrl(context)}/${encodeURIComponent(entry.id)}`, { method: "DELETE", headers }) : null;
+        if (back?.ok) entry.id = "";
+        else if (!next) {
+          draw(before);
+          App.showPopup?.("The agent has already read your reaction.");
+          return;
+        }
+      }
+      if (!next) return;
+      const id = newNote();
+      const response = await chatFetch(notesUrl(context), { method: "POST", headers, body: JSON.stringify({ text, note_id: id }) });
+      if (!response.ok) throw new Error("not taken");
+      entry.id = id;
+    } catch (_) {
+      draw(before);
+      if (registry.isAuthCurrent(context)) App.showPopup?.("Your reaction didn’t arrive. Try again.");
+    } finally { entry.busy = false; }
   }
   // Only unread messages can be withdrawn or changed. For a message
   // accepted by the run only the run can say (withdraw_agent_note).
@@ -6312,7 +6358,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun, messageMenu, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
+    looksAgent, begun, messageMenu, canReact, react, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,

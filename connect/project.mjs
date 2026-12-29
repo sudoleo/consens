@@ -21,6 +21,7 @@ import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
 import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
+import { keptBack } from "./places.mjs";
 import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
 import { createWorkspace, folded, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
 
@@ -643,6 +644,59 @@ export class Copies {
   /** The files of the copy as they are now, without the folders that were left out when it was made. */
   look(copy, repositories = []) {
     return look(copy.folder, { repositories, aside: new Set(copy.aside), marks: marksOf(copy) });
+  }
+
+  /**
+   * Only a warning, never a reason to update either folder or to grant access.
+   * Start on the project side so a file untouched in the copy counts too.
+   * A difference confined to the copy is the work to be tested.
+   */
+  async projectChange(copy, may) {
+    const check = () => {
+      if (!may() || !this.here(copy) || !this.ours(copy)) throw problem("folder_gone");
+    };
+    check();
+    const marks = marksOf(copy);
+    const files = await look(copy.project, { aside: new Set(copy.aside), marks, check });
+    const ignored = ignoring((name) => {
+      const file = this.base(copy, name);
+      return file?.bytes ? textOf(file.bytes) || "" : "";
+    });
+    // A copy's marks describe its own inodes. Cache only verified matches in
+    // the original, bounded to one copy and never across a change of layer.
+    const known = this.matches?.id === copy.id ? this.matches.files : new Map();
+    this.matches = { id: copy.id, files: known };
+    let count = 0, uncertain = false;
+    for (const name of new Set([...Object.keys(marks), ...files.keys()])) {
+      if (count++ % LOOK_EVERY === 0) {
+        await setImmediate();
+        check();
+      }
+      const entry = files.get(name);
+      if (keptBack(name) || (!Object.hasOwn(marks, name) && ignored(name))) continue;
+      if (entry?.shut) { uncertain = true; continue; }
+      const cacheable = entry?.plain && !layerOf(copy, name);
+      if (cacheable && known.get(name) === entry.mark) continue;
+      const base = this.base(copy, name);
+      if (base === "other") continue;
+      if (entry && !entry.plain) {
+        if (base) uncertain = true;
+        continue;
+      }
+      const there = entry ? readPlain(copy.project, native(name), MAX_TEXT) : null;
+      if (entry && (!there?.mark || there.mark !== entry.mark)) { uncertain = true; continue; }
+      if (same(base, there)) {
+        if (cacheable) known.set(name, entry.mark);
+        continue;
+      }
+      const mine = readPlain(copy.folder, native(name), MAX_TEXT);
+      if (same(mine, there)) continue;
+      if ((mine !== null && !mine.mark) || (mine?.large && there?.large)) { uncertain = true; continue; }
+      check();
+      return "changed";
+    }
+    check();
+    return uncertain ? "unchecked" : "";
   }
 
   /** What both had in common last: like `version`, or "other" for what was no file to read even then. */
