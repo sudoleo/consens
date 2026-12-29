@@ -187,11 +187,11 @@ posix("it is asked once a day to update itself, unless the person or another pro
 });
 
 /** Gemini's real driver with the program of the test, and `states`, what the page got to see. */
-function signing(t, behaviour, { limit } = {}) {
+function signing(t, behaviour, { limit, openPage } = {}) {
   const fake = program(t, "agy", behaviour), states = [], log = [];
   const paths = locate({ CONSENS_HOME: tempDir(t) }), note = (...entry) => log.push(entry);
   const driver = new RealGemini({ paths, log: note, find: async () => ({ command: fake.command }) });
-  driver.signIn = new GeminiSignIn({ env: { ...process.env, DISPLAY: ":0", GEMINI_API_KEY: "secret" }, limit, log: note });
+  driver.signIn = new GeminiSignIn({ env: { ...process.env, DISPLAY: ":0", GEMINI_API_KEY: "secret" }, limit, openPage, log: note });
   const providers = new Providers({ drivers: { gemini: driver }, paths, onChange: () => states.push([providers.states.gemini.state, providers.states.gemini.detail]) });
   providers.allowed = ["gemini"];
   t.after(() => providers.stop());
@@ -208,6 +208,58 @@ posix("a click opens Google's own sign-in, and nothing of what it prints is kept
   assert.deepEqual(args, ["login"]);
   assert.ok(!("GEMINI_API_KEY" in env));
   assert.ok(!JSON.stringify([here.log, here.providers.states, here.states]).includes("accounts.google.com"));
+});
+
+const verification = "https://accounts.google.com/v3/signin/continue?plt=private&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn";
+
+posix("verification stays on the computer and a second sign-in can finish it", async (t) => {
+  const pages = [];
+  const here = signing(t, { signedOut: true, verification }, { openPage: url => pages.push(url) });
+  await here.providers.look("gemini");
+  await here.press();
+  assert.deepEqual(here.states.at(-1), ["signed_out", "verification_required"]);
+  assert.deepEqual(pages, [verification]);
+  await here.providers.look("gemini");
+  assert.equal(here.providers.states.gemini.detail, "verification_required");
+  await here.press();
+  assert.deepEqual(here.states.at(-1), ["signed_out", "verification_pending"]);
+  assert.equal(pages.length, 1, "no loop through verification while Google catches up");
+  await here.driver.signIn.serve(here.providers, true);
+  assert.deepEqual(pages, [verification, verification]);
+  assert.equal(here.started().length, 2, "reopening the tab does not sign in again");
+  assert.ok(!JSON.stringify([here.log, here.providers.states, here.states, here.driver.signIn]).includes("plt=private"));
+  here.set({ signedOut: true });
+  await here.press();
+  assert.equal(here.providers.states.gemini.state, "ready");
+  assert.equal(await here.driver.signIn.verify(), "verification_expired");
+});
+
+posix("a closed or expired verification page never signs in or signs out on its own", async (t) => {
+  const here = signing(t, { signedOut: true, verification }, { openPage: () => { throw new Error(verification); } });
+  await here.providers.look("gemini");
+  await here.press();
+  assert.deepEqual(here.states.at(-1), ["signed_out", "verification_closed"]);
+  assert.ok(!JSON.stringify(here.log).includes("private"));
+  here.driver.signIn.forgetPage();
+  assert.equal((await here.driver.look()).detail, "verification_expired");
+  await here.driver.signIn.serve(here.providers, true);
+  assert.deepEqual(here.states.at(-1), ["signed_out", "verification_expired"]);
+  await here.press();
+  here.providers.restrict([]);
+  assert.equal(await here.driver.signIn.verify(), "verification_expired");
+  assert.deepEqual(here.started().map(({ args }) => args[0]), ["login", "login"]);
+});
+
+test("only Google's verification step with its expected return page may open", async () => {
+  for (const address of [verification.replace("accounts.google.com", "example.org"), verification.replace("developers.google.com", "example.org"),
+    verification.replace("https:", "http:"), verification.replace("plt=", "other="), verification + "&continue=https://example.org",
+    verification.replace("continue?", "other?"), verification + "#fragment"]) {
+    const pages = [];
+    const signIn = new GeminiSignIn({ env: { DISPLAY: ":0" }, openPage: url => pages.push(url),
+      run: async () => ({ code: 1, said: `Error: Account verification is required. (${address})` }) });
+    assert.equal(await signIn.login("agy", { signal: new AbortController().signal }), "provider_error");
+    assert.deepEqual(pages, []);
+  }
 });
 
 posix("a sign-in that did not work says so until the next one, and one nobody finishes ends", async (t) => {
@@ -282,12 +334,15 @@ posix("the browser it opened stays open when the sign-in is ended", async (t) =>
 test("only an approved browser puts it there or opens the sign-in, and the page sees how it goes", async (t) => {
   const { app, server, browser } = await granted(t);
   const served = [];
-  app.providers.drivers.gemini = { installer: { serve: async () => served.push("install"), end() {} }, signIn: { serve: () => served.push("login"), stop() {} } };
+  app.providers.drivers.gemini = { installer: { serve: async () => served.push("install"), end() {} }, signIn: { serve: (_, verify) => served.push(verify ? "verify" : "login"), stop() {} } };
   for (const address of ["/providers/gemini/install", "/providers/gemini/login"]) {
     const refused = await server.ask("POST", address, {});
     assert.deepEqual([refused.status, refused.json.code], [403, "proof_required"]);
     assert.equal((await server.ask("POST", address, await browser.sign(`POST ${address}`, {}))).status, 202);
   }
-  assert.deepEqual(served, ["install", "login"]);
+  const address = "/providers/gemini/login";
+  assert.equal((await server.ask("POST", address, { verify: true })).status, 403);
+  assert.equal((await server.ask("POST", address, await browser.sign(`POST ${address}`, { verify: true }))).status, 202);
+  assert.deepEqual(served, ["install", "login", "verify"]);
   delete app.providers.drivers.gemini;
 });

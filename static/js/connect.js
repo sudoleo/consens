@@ -442,6 +442,9 @@
     if (program && provider.detail === "update_required") {
       return { kind: "outdated", words: t("{program} on {computer} is out of date.", { program, computer: device.name }) };
     }
+    if (plan === "gemini" && provider.detail?.startsWith("verification_")) {
+      return { kind: "signed_out", words: t("Verify your Google account on {computer} to use Gemini.", { computer: device.name }) };
+    }
     if (provider.detail === "not_eligible") return { kind: "not_eligible", words: t("This {provider} plan can’t be used here.", { provider: name }) };
     // Nobody could tell whether the next answer comes from the same account.
     if (program && provider.detail === "account_unnamed") {

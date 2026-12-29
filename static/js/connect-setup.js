@@ -1,4 +1,4 @@
-// App.connectSetup: how the user's own Claude or ChatGPT plan comes into
+// App.connectSetup: how the user's own plans come into
 // consens (docs/connect.md). Three things to look at, one knowledge
 // (connect.js):
 //
@@ -8,8 +8,8 @@
 //             at the composer;
 //   Settings › Connections: the computers with their plans.
 //
-// The page never handles a sign-in. For ChatGPT it asks the computer to open
-// OpenAI's own page there; for Claude it only links to Anthropic's guide.
+// Sign-in and verification links stay on the connected computer. The page
+// only asks that computer to open them.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -163,6 +163,11 @@
     const device = computer();
     if (device) {
       if (flow.welcome) return "welcome";
+      if (device.online && flow.plan === "gemini") {
+        const provider = programState("gemini");
+        if (verifying(provider)) return "verify";
+        if (programWay(device, "gemini", provider)?.[0] === "login" && !["account_unnamed", "not_eligible"].includes(provider.detail)) return "google";
+      }
       if (device.online) return "connected";
       return Date.now() - flow.arrived < ARRIVAL_MS ? "joining" : "away";
     }
@@ -496,6 +501,14 @@
         body(headline(t("{computer} isn’t reachable", { computer: computer().name })), lead("Wake it up, then it goes on here by itself."),
           end(waiting(say().waiting), connect.guide() && foot(link("connect-link", "More about this", connect.guide("device_offline")))))],
     },
+    google: {
+      key: () => [flow.device, system(), programState("gemini").state, programState("gemini").detail, flow.error],
+      draw: drawGoogle,
+    },
+    verify: {
+      key: () => [flow.device, computer().name, planState("gemini").detail, flow.error],
+      draw: drawVerification,
+    },
     connected: {
       key: () => [flow.device, undecided(), flow.asked, flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = programState(plan); return [plan, state, detail, tariff]; })],
       draw: drawConnected,
@@ -538,6 +551,7 @@
   function programRow(plan, { state, detail, unheard }) {
     const { program, setup, signIn } = PROVIDERS[plan];
     if (unheard) return ["The consens app there is out of date", null];
+    if (plan === "gemini" && verifying({ state, detail })) return ["Google needs verification", null];
     if (detail === "not_eligible") return ["Not with this account", null];
     if (state === "absent") return [t("{program} is missing", { program }), setup];
     if (detail === "update_required") return [t("{program} is out of date", { program }), setup];
@@ -552,8 +566,50 @@
     if (state === "absent") return device.installs >= installs ? ["install", "Install"] : null;
     if (!(device.installs >= signsIn)) return null;
     if (state === "signing_in") return ["login", "Open again"];
+    if (plan === "gemini" && verifying({ state, detail })) return ["continue", "Continue"];
     if (detail === "not_eligible") return ["login", "Other account"];
     return state === "signed_out" ? ["login", detail === "account_unnamed" ? "Sign in again" : "Sign in"] : null;
+  }
+
+  function verifying({ state, detail }) {
+    return state === "signed_out" && detail?.startsWith("verification_");
+  }
+
+  function drawGoogle() {
+    const { state, detail } = programState("gemini");
+    const signing = state === "signing_in";
+    const failed = !signing && ["provider_error", "cancelled"].includes(detail);
+    const label = signing ? "Open again" : "Sign in";
+    const action = big(label, () => start(flow.device, "gemini", "login"), { focus: "login-gemini" });
+    action.setAttribute("aria-label", ["Gemini", t(label)].join(": "));
+    const help = node("details", "connect-signin-help");
+    if (failed) help.append(node("summary", "connect-link", "Sign in with a command"), terminalSignIn("gemini"));
+    return [scene.stage({ platform: system(), plans: ["gemini"], low: true }),
+      body(headline(signing ? say().signing : "Connect Gemini"),
+        lead(failed ? "Sign in to Google again. If Google asks you to verify your account, finish that step first."
+          : "Google calls the app Antigravity. Choose the Google account you use for Gemini, then return here."),
+        failed && help, flow.error && foot(node("span", "is-error", flow.error)), end(action))];
+  }
+
+  function drawVerification() {
+    const { detail } = planState("gemini");
+    const device = flow.device;
+    const again = () => start(device, "gemini", "login");
+    const reopen = () => start(device, "gemini", "verify");
+    const pending = detail === "verification_pending";
+    const closed = detail === "verification_closed";
+    const expired = detail === "verification_expired";
+    const title = pending ? "Google still needs confirmation" : expired ? "Verification link expired" : "Verify your Google account";
+    const how = expired ? "Sign in again to get a new verification link from Google."
+      : pending ? "Already verified? Give Google a moment, then sign in again with the same account. If you haven’t finished, open verification below."
+      : closed ? t("Open Google’s verification page on {computer}. After verification, come back here and sign in again.", { computer: computer().name })
+      : t("Follow Google’s instructions in the browser on {computer}. If you see a QR code, scan it with your phone.", { computer: computer().name });
+    return [scene.stage({ platform: system(), plans: ["gemini"], low: true }),
+      body(headline(title), lead(how),
+        !expired && !pending && !closed && lead("Then come back here and sign in again with the same Google account."),
+        flow.error && foot(node("span", "is-error", flow.error)),
+        end(closed ? big("Open verification", reopen) : big("Sign in again", again),
+          !expired && foot(closed ? quiet("Sign in again", again, "login-gemini") : quiet("Open verification", reopen, "verify-gemini"))))];
   }
 
   const MISSED = { provider_busy: "{maker} isn’t reachable right now.", disk_full: "There’s no space left on this computer." };
@@ -563,12 +619,19 @@
   // that only from a browser that was allowed there.
   async function start(device, plan, what) {
     flow.error = "";
-    if (await App.connectAccess?.ready(device) === false) return;
+    if (what === "continue") {
+      flow.plan = plan;
+      draw();
+      return;
+    }
+    if (await App.connectAccess?.ready(device) === false || device !== flow.device) return;
+    if (plan === "gemini") flow.plan = plan;
     const before = flow.doing;
-    flow.doing = { ...before, [plan]: { device, what, at: Date.now() } };
+    const verify = what === "verify";
+    if (!verify) flow.doing = { ...before, [plan]: { device, what, at: Date.now() } };
     draw();
     try {
-      await connect.ask(device, "POST", `/providers/${plan}/${what}`, {}, { sign: true });
+      await connect.ask(device, "POST", `/providers/${plan}/${verify ? "login" : what}`, verify ? { verify: true } : {}, { sign: true });
       await connect.load({ force: true });
     } catch (error) {
       if (error?.name === "AbortError") return;
@@ -640,7 +703,6 @@
         rows.append(programRowIn(plan, now, way));
         if (now.state === "signing_in") write(rows.lastChild.querySelector("small"), words.signing);
         if (now.state === "absent" && now.detail && !note) { note = MISSED[now.detail] ? t(MISSED[now.detail], { maker }) : FAILED; guide = setup; }
-        if (now.state === "signed_out" && ["provider_error", "cancelled"].includes(now.detail)) next ||= terminalSignIn(plan);
         if (plan === "claude" && now.state === "signed_out" && flow.doing.claude?.done) next = terminalSignIn(plan);
         if (what === "install" || now.state === "installing") coming.push(plan);
       }

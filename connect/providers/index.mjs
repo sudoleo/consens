@@ -247,8 +247,8 @@ export class RealChatGPT {
 }
 
 export class RealGemini {
-  constructor({ paths, log = () => {}, find = findGemini }) {
-    Object.assign(this, { paths, log, find, program: null, installer: new GeminiInstaller({ dir: paths.gemini, log }), keeper: new GeminiKeeper({ log }), signIn: new GeminiSignIn({ log }) });
+  constructor({ paths, openPage, log = () => {}, find = findGemini }) {
+    Object.assign(this, { paths, log, find, program: null, installer: new GeminiInstaller({ dir: paths.gemini, log }), keeper: new GeminiKeeper({ log }), signIn: new GeminiSignIn({ log, openPage }) });
   }
 
   async look() {
@@ -258,8 +258,13 @@ export class RealGemini {
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
     const status = { ...EMPTY, ...await geminiStatus(this.program.command) };
     if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
-    if (status.state === "ready") this.unsigned = "";
-    if (status.state !== "ready") return { ...status, detail: (status.detail === "signed_out" && this.unsigned) || status.detail };
+    if (status.state !== "ready") {
+      if (status.detail !== "signed_out" || !this.unsigned) return status;
+      const expired = this.unsigned.startsWith("verification_") && !this.signIn.canVerify;
+      return { ...status, detail: expired ? "verification_expired" : this.unsigned };
+    }
+    this.unsigned = "";
+    this.signIn.forgetPage();
     try {
       return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
     } catch (error) {
