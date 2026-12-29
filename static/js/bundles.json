@@ -904,7 +904,7 @@
         "orderTasks": { "waits": ["under"], "until": { "reveal": null, "arrange": null } },
         "tasksPage": { "waits": ["render"] },
         "projectsPage": { "waits": ["render"], "until": { "anew": null, "moving": false, "slide": false } },
-        "projectPage": { "waits": ["render"], "until": { "show": false, "leaves": null, "laying": false, "before": null } }
+        "projectPage": { "waits": ["render"], "until": { "target": null, "show": false, "leaves": null, "laying": false, "before": null } }
       },
       "files": [
         {

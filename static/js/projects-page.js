@@ -42,13 +42,20 @@
   // Two of the same name are told apart by where they lie, or since when they are there.
   function items() {
     const list = projects.all().map(project => ({ ...project, state: projects.stateOf(project.id), used: projects.usedAt(project.id) }));
-    const alike = one => list.filter(other => other !== one && !other.folder && other.name.toLowerCase() === one.name.toLowerCase());
-    const since = one => App.format.date(one.since);
+    const groups = new Map();
     for (const one of list) {
-      if (one.folder || !one.since) continue;
-      const others = alike(one);
-      if (one.hint || !others.length) continue;
-      one.hint = App.t("Since {date}", { date: others.some(other => since(other) === since(one)) ? App.format.dateTime(one.since) : since(one) });
+      if (one.folder) continue;
+      const name = one.name.toLowerCase();
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(one);
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const dates = group.map(one => App.format.date(one.since)), counts = new Map();
+      for (const date of dates) counts.set(date, (counts.get(date) || 0) + 1);
+      group.forEach((one, i) => {
+        if (!one.hint && one.since) one.hint = App.t("Since {date}", { date: counts.get(dates[i]) > 1 ? App.format.dateTime(one.since) : dates[i] });
+      });
     }
     return list;
   }
@@ -76,13 +83,17 @@
   // The widest part of a name that stays on one line, in em: letters get a little smaller before it breaks
   // (tasks.css), and no line begins with its hyphen.
   const ruler = document.createElement("canvas").getContext?.("2d");
-  function widest(name) {
+  function lettering() {
     const drawn = node("projectsPageNew")?.lastElementChild;
-    if (!ruler || !drawn) return 0;
+    if (!ruler || !drawn) return;
     const { fontWeight, fontFamily } = getComputedStyle(drawn);
     // At the size it is read in: larger letters of this typeface are narrower.
     ruler.font = `${fontWeight} 18px ${fontFamily}`;
-    return Math.max(...(name.match(/[^\s-]*-*/g) || [""]).map(part => ruler.measureText(part).width)) / 18;
+  }
+  function measure(title) {
+    if (!ruler) return;
+    const wide = Math.max(...(title.textContent.match(/[^\s-]*-*/g) || [""]).map(part => ruler.measureText(part).width)) / 18;
+    if (wide) title.style.setProperty("--widest", wide.toFixed(2));
   }
   const titleOf = item => item.firstChild.firstChild;
   // Only a part that finds no room in the smallest letters either (.9375rem) is parted itself.
@@ -98,11 +109,10 @@
     const [title, more, word, sign] = item.firstChild.children;
     if (title.textContent !== name) {
       title.textContent = name;
-      const wide = widest(name);
-      if (wide) title.style.setProperty("--widest", wide.toFixed(2));
+      measure(title);
     }
     say(more, hint || "");
-    more.hidden = !hint;
+    if (more.hidden !== !hint) more.hidden = !hint;
     say(word, state ? App.t(WORDS[state]) : dayOf(used));
     if (item.dataset.state === state) return;
     item.dataset.state = state;
@@ -116,9 +126,11 @@
     if (!isOpen() && unseen !== true) return;
     const list = items(), here = new Map(list.map(item => [item.id, item]));
     const known = order ? order.filter(id => here.has(id)) : [];
-    order = [...known, ...list.filter(item => !known.includes(item.id)).sort(inTurn).map(item => item.id)];
+    const placed = new Set(known);
+    order = [...known, ...list.filter(item => !placed.has(item.id)).sort(inTurn).map(item => item.id)];
     const body = node("projectsPageBody");
     for (const [id, item] of tiles) if (!here.has(id)) { item.remove(); tiles.delete(id); }
+    lettering();
     order.forEach((id, index) => {
       const item = tiles.get(id) || make(id);
       dress(item, here.get(id));
@@ -144,16 +156,16 @@
 
   // `share`: 0 while the project stands there, 1 once it is gone.
   function shift(share) {
-    const width = document.documentElement.clientWidth, over = { translate: `${share * width}px 0` };
+    const width = moving.width, over = { translate: `${share * width}px 0` };
     return [[page(), over], [field(), over], [node("projectsPage"), { translate: `${(share - 1) * BEHIND * width}px 0`, opacity: DIM + (1 - DIM) * share }]].filter(([part]) => part);
   }
-  function begin(aside, at) {
+  function begin(aside, at, width = document.documentElement.clientWidth) {
     end();
     aside.classList.add("is-aside");
     aside.style.setProperty("--aside-top", `${-at}px`);
     page().classList.add("is-over");
     document.body.classList.add("is-paging");
-    moving = { aside, parts: [], arrived: false };
+    moving = { aside, width, parts: [], arrived: false };
   }
   function run(from, to, timing, then) {
     const mine = moving, start = shift(from), stop = shift(to);
@@ -163,9 +175,9 @@
   function end() {
     if (!moving) return;
     const { parts, aside } = moving;
-    moving = null;
     parts.forEach(part => part.cancel());
     for (const [part] of shift(0)) { part.style.translate = ""; part.style.opacity = ""; }
+    moving = null;
     aside.classList.remove("is-aside");
     aside.style.removeProperty("--aside-top");
     page().classList.remove("is-over");
@@ -219,11 +231,12 @@
       if (drag.from === "page" && (across < 2 * SLOP || across < 2 * down)) return;
       drag.moving = true;
       drag.start = across;
+      drag.width = document.documentElement.clientWidth;
       if (App.motion?.reduced?.()) return;
       render(true);
-      begin(node("projectsPage"), App.watch.stoodAt("projects"));
+      begin(node("projectsPage"), App.watch.stoodAt("projects"), drag.width);
     }
-    drag.share = Math.max(0, Math.min(1, (across - drag.start) / document.documentElement.clientWidth));
+    drag.share = Math.max(0, Math.min(1, (across - drag.start) / drag.width));
     if (moving) drag.frame ||= requestAnimationFrame(follow);
   }, { capture: true, passive: true });
   function release(event) {
@@ -239,7 +252,7 @@
     const goes = lifted && (speed > .5 ? share > .05 : speed > -.5 && share > 1 / 3);
     const leave = () => { if (moving) moving.arrived = true; App.watch.openProjects({ anew: false }); };
     if (!moving) { if (goes) leave(); return; }
-    const width = document.documentElement.clientWidth, way = goes ? 1 - share : share;
+    const width = moving.width, way = goes ? 1 - share : share;
     if (way * width < 1) { if (goes) leave(); else end(); return; }
     run(share, goes ? 1 : 0, App.motion.carry(way * width, width, goes ? speed : -speed, "layer"), goes ? leave : end);
   }
@@ -250,7 +263,12 @@
     anew() { order = null; last = ""; } });
 
   // Measured in the letters the page is drawn in.
-  document.fonts?.ready?.then(() => { for (const item of tiles.values()) fit(item.querySelector(".project-tile-name")); });
+  document.fonts?.ready?.then(() => {
+    if (!tiles.size) return;
+    lettering();
+    for (const item of tiles.values()) measure(titleOf(item));
+    part();
+  });
   node("projectsPageNew")?.addEventListener("click", event => { last = "new"; App.watch.openProject("", { focus: event.detail === 0 }); });
   window.addEventListener("consensio:projects", schedule);
   window.addEventListener("consensio:view-changed", event => {

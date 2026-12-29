@@ -148,7 +148,7 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 }
 .project-tile-name, .project-tile-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .project-tile-name.has-long-word { hyphens: auto; hyphenate-limit-chars: 8 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
-/* As large as its widest word allows (projects-page.js widest). */
+/* As large as its widest word allows (projects-page.js measure). */
 .project-tile-name {
   padding-right: var(--sign-room); font-size: 1.125rem; font-weight: 600; line-height: 1.28;
   font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
@@ -359,8 +359,9 @@ body:is(.is-project-view, .is-project-laid) .container {
   display: flow-root !important; position: relative; z-index: 5; visibility: hidden; container-type: normal; height: 0; min-height: 0 !important; padding: 0; overflow: clip;
 }
 body.is-project-laid .input-section { visibility: visible; }
-@media (prefers-reduced-motion: no-preference) {
-  body.is-project-laid:not(.is-paging) .input-section { animation: project-field var(--dur-state) var(--ease-out) backwards; }
+/* On phones the field slides with the page. A fade after the slide would hide it a second time. */
+@media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
+  body.is-project-laid .input-section { animation: project-field var(--dur-state) var(--ease-out) backwards; }
 }
 @keyframes project-field { from { opacity: 0; } }
 body:is(.is-project-view, .is-project-laid) .input-section > :is(.composer-starters, .start-plans),

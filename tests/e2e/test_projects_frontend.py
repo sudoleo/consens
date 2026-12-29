@@ -441,11 +441,18 @@ def test_a_project_in_the_app_keeps_the_bar_and_has_its_field_above_it(browser, 
         overview(page)
         state(page, "history")
         snap(page, "app-projekte")
+        page.evaluate("""() => {
+            window.fieldFades = 0;
+            document.addEventListener('animationstart', e => {
+                if (e.animationName === 'project-field') window.fieldFades++;
+            });
+        }""")
         into(page, "roesterei-shop")
         field = page.locator(".input-section .chat-input-container")
         expect(field).to_be_visible()
         state(page, "history")
         page.wait_for_timeout(500)
+        assert page.evaluate("window.fieldFades") == 0
         snap(page, "app-projektseite")
         box = field.bounding_box()
         # The bar is 83 px high, with the strip for the home indicator.

@@ -46,6 +46,26 @@ async function phone({ mounted = true, capable = true, header = true, state = "c
 }
 
 describe("the iPhone chat editor", () => {
+  it("keeps project typing in WebKit until the chat takes the draft", async () => {
+    const p = await phone();
+    const body = p.document.body.classList;
+    body.add("is-watch-view", "is-project-view");
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().surface).toBe("web");
+    const count = p.publish.mock.calls.length;
+    for (const letter of "trip") {
+      p.input.value += letter;
+      p.input.dispatchEvent(new p.window.Event("input"));
+      await p.frame();
+    }
+    expect(p.publish).toHaveBeenCalledTimes(count);
+    body.remove("is-watch-view", "is-project-view");
+    p.chat.sync();
+    await p.frame();
+    expect(p.last()).toMatchObject({ surface: "start", text: "trip", submit: "send" });
+  });
+
   it("enables the first submission even when scripts arrived before DOMContentLoaded", async () => {
     const p = await phone({ state: "loading" });
     const click = vi.fn();

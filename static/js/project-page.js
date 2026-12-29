@@ -58,7 +58,6 @@
   let seed = "";                   // the words in the field when it became this project's
   let frame = 0;
   let asked = "";
-  let stepped = null;
   let resting = 0;
 
   function idOfPath() {
@@ -207,8 +206,12 @@
 
   // Moved only where it does not stand yet: what is taken out of the page loses its focus.
   function inOrder(host, nodes) {
-    const stay = () => [...host.children].filter(child => !App.motion?.isLeaving?.(child));
-    nodes.forEach((one, index) => { const at = stay()[index]; if (at !== one) host.insertBefore(one, at || null); });
+    let at = host.firstElementChild;
+    for (const one of nodes) {
+      while (at && App.motion?.isLeaving?.(at)) at = at.nextElementSibling;
+      if (at === one) at = at.nextElementSibling;
+      else host.insertBefore(one, at);
+    }
   }
 
   // ---- What is done ------------------------------------------------------------------
@@ -395,9 +398,9 @@
 
   // ---- The page ------------------------------------------------------------------------
 
-  function render(steps = null) {
+  function render() {
+    if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    stepped = new Set();
     if (!isOpen()) return;
     const now = idOfPath();
     if (now !== id) { id = now; unfolded = more = false; found = null; clear(); }
@@ -427,7 +430,6 @@
       counter.addEventListener("click", () => { unfolded = !unfolded; shifting(() => drawWork(found)); });
       node("projectPageWork").prepend(counter);
     }
-    if (steps) return;
     found = lists();
     say(node("projectPageTitle"), project.name);
     shifting(() => {
@@ -459,9 +461,13 @@
     if (!there) window.openBookmark?.(chat);
   }
 
-  // The chat behind the page takes its place. False where that is not the project's: no message goes there.
+  // The empty string is the page where the first message creates a project.
+  function target() {
+    return isOpen() && id === idOfPath() && document.body.classList.contains("is-project-laid") && ours(found?.main) ? id : null;
+  }
+  // The chat behind the page takes its place only if it belongs to this project.
   function show() {
-    if (!ours(found?.main)) return false;
+    if (target() === null) return false;
     const chat = shown();
     carry();
     if (!id && window.auth?.currentUser) {
@@ -532,9 +538,8 @@
     || (projects.heard() && (!id.includes("/") || !App.connect?.allowed?.().length || (App.connect.status() === "ready" && (Boolean(away()) || App.connectTasks.connected())))));
 
   function schedule(change = {}) {
-    if (change.steps) change.steps.forEach(one => stepped?.add(one));
-    else stepped = null;
-    if (!frame && isOpen()) frame = requestAnimationFrame(() => render(stepped));
+    // Project rows show status, never the live step text or elapsed time.
+    if (!change.steps && !change.tick && !frame && isOpen()) frame = requestAnimationFrame(render);
   }
 
   node("projectPageBack")?.addEventListener("click", () => App.watch.openProjects({ anew: false }));
@@ -566,7 +571,7 @@
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
 
-  App.projectPage = Object.freeze({ render: () => render(), show, leaves, gone, laying: () => laying,
+  App.projectPage = Object.freeze({ render: () => render(), target, show, leaves, gone, laying: () => laying,
     // The chat the person left for the page ("" for a new one), while another one stands there only for the page;
     // else null (chat-address.js).
     before: () => (still() ? laid.before : null) });

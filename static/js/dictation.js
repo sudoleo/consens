@@ -332,8 +332,12 @@
     return track?.readyState === "live" && track.enabled && !track.muted;
   }
 
+  // A project borrows the chat field. Its address can change without a new chat intent.
+  const project = () => document.body.classList.contains("is-project-view") ? App.projectPage?.target?.() ?? false : null;
+
   function current(session) {
     if (active !== session) return false;
+    if (session.project === false || (session.project !== null && session.project !== project())) { interrupted(session); return false; }
     if (session.uid === window.auth?.currentUser?.uid && session.uid === account?.uid
       && session.chatIntent === App.runRegistry?.intent() && !App.runRegistry?.opening()
       && input.value === session.draft && !input.disabled && !document.hidden) {
@@ -350,13 +354,13 @@
   }
 
   function obscured() {
-    return document.body.matches(".is-watch-view, .workspace-view-open:not(.workspace-view-docked), .file-viewer-covers, .side-chat-covers, .answer-reader-modal")
+    return document.body.matches(".is-watch-view:not(.is-project-view.is-project-laid), .workspace-view-open:not(.workspace-view-docked), .file-viewer-covers, .side-chat-covers, .answer-reader-modal")
       || !!document.querySelector("dialog[open]:not(#launchDictationDialog, .is-docked), .sidebar.active, [data-sheet]:not([data-sheet=ghost])");
   }
 
   function tick(session) {
     if (!current(session)) return;
-    if ((session.automatic || session.handsFree) && obscured()) return reset();
+    if ((session.automatic || session.handsFree) && obscured()) return interrupted(session);
     const elapsed = Math.floor((performance.now() - session.started) / 1000);
     const left = Math.max(0, 90 - elapsed);
     const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
@@ -487,9 +491,10 @@
       send.click();
       return;
     }
+    if (submit) App.toast({ message: t("Message not sent. Your text is in the input field."), tone: "error" });
     App.composer?.expand?.();
     if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
-    App.haptic?.("success");
+    if (!submit) App.haptic?.("success");
   }
 
   function offerRetry(session) {
@@ -539,7 +544,7 @@
       const token = await credentials;
       if (controller.signal.aborted || !current(session)) return;
       if (!token) return offerRetry(session);
-      if (!account?.allowed || App.aiConsent.needed() || obscured()) return reset();
+      if (!account?.allowed || App.aiConsent.needed() || obscured()) return reset(failed);
       if (session.intent === "speech" && (!autoEnabled(account) || !emptyMessage())) return reset();
       const response = await fetch("/api/my/dictation", {
         method: "POST",
@@ -614,7 +619,7 @@
   async function start(automatic = false) {
     if (active || mic.hidden || input.disabled || account?.uid !== window.auth?.currentUser?.uid) return;
     const session = {
-      automatic, chatIntent: App.runRegistry?.intent(),
+      automatic, project: project(), chatIntent: App.runRegistry?.intent(),
       uid: account.uid, draft: input.value, start: input.selectionStart, end: input.selectionEnd,
       phase: "waiting", chunks: [],
     };

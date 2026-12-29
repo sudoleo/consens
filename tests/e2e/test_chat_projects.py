@@ -194,3 +194,59 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     assert deleted.value.ok, deleted.value.text()
     assert _projects(j) == []
     assert j.control('state')['collections']['bookmarks'][first['bookmark']]['data'].get('project_id') is None
+
+
+def test_dictation_starts_and_continues_the_same_project_chat(journey):
+    from test_dictation import TONE, wait_for_sound
+
+    j, page = journey, journey.page
+    page.add_init_script(TONE)
+
+    def status(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), 'dictation': True, 'audio_consent': True, 'ai_consent': True})
+
+    page.route('**/user_status', status)
+    uploads = []
+
+    def transcribe(route):
+        uploads.append(route.request.post_data_json['pcm16'])
+        if len(uploads) == 3:
+            route.fulfill(status=503, json={})
+        else:
+            route.fulfill(json={'text': question})
+
+    page.route('**/api/my/dictation', transcribe)
+    j.open()
+    _agent(page)
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.evaluate('App.watch.openProject("")')
+    for index, question in enumerate(['Plan the trip', 'Include train times', 'Find hotels']):
+        page.evaluate('window.captureNode = null')
+        expect(page.locator('#dictate')).to_be_visible()
+        page.locator('#dictate').click()
+        wait_for_sound(page)
+        if index == 2:
+            page.locator('#dictationStop').click()
+            expect(page.locator('#dictationStop')).to_have_accessible_name('Try again')
+            expect(page.locator('#projectPage')).to_be_visible()
+        with page.expect_request('**/agent', timeout=10000) as request:
+            page.locator('#dictationStop').click()
+        if index == 2:
+            assert len(uploads) == 4 and uploads[2] == uploads[3]
+        assert request.value.post_data_json['dictated'] is True
+        expect(page.locator('#threadAsk')).to_contain_text(question)
+        page.wait_for_function('q => App.runRegistry.list().some(r => r.question === q && r.status === "succeeded")', arg=question)
+        j.producer_finished()
+        data = j.settled(bookmark=True)['collections']
+        [project] = _projects(j)
+        bookmarks = data['bookmarks'].values()
+        assert len(bookmarks) == (2 if index == 2 else 1)
+        assert all(saved['data']['project_id'] == project['id'] for saved in bookmarks)
+        chats = [[turn['data']['question'] for turn in chat['children']['turns'].values()]
+                 for chat in data['chats'].values()]
+        assert sorted(map(len, chats)) == [[1], [2], [1, 2]][index]
+        assert any(question in turns for turns in chats)
+        if index == 1:
+            page.evaluate('id => App.watch.openProject(id)', project['id'])
+            expect(page.locator('#projectPageTitle')).to_have_text(project['name'])

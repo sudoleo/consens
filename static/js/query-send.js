@@ -697,7 +697,10 @@
     // (app-core.js glideComposer).
     window.App.anchorGlide?.();
     // The field below a project's list is that of the chat behind it (project-page.js): the message shows the chat.
-    if (!unasked && heldMessage() && document.body.classList.contains("is-project-view") && window.App.projectPage?.show() === false) return;
+    if (!unasked && heldMessage() && document.body.classList.contains("is-project-view") && !window.App.projectPage?.show()) {
+      window.App.toast({ message: window.App.t("Message not sent. Your text is in the input field."), tone: "error" });
+      return;
+    }
     const visible = registry.visible();
     if (visible && registry.isExecuting(visible.runId)) {
       // Words in the field: Send hands them to the running response or its

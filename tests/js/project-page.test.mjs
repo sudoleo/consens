@@ -106,6 +106,16 @@ describe("the page of a project", () => {
   beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ["Date"] }); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("rejects a send when the address has changed before the field follows", () => {
+    const { window, calls } = boot({ chats: [row(1, 1)] });
+    const page = window.App.projectPage;
+    expect(page.target()).toBe(FOLDER);
+    window.history.replaceState({}, "", "/app/project#another");
+    expect(page.target()).toBeNull();
+    expect(page.show()).toBe(false);
+    expect(calls.onward).not.toHaveBeenCalled();
+  });
+
   it("says first what waits for the person, then what is done, one line for all that is at work, and the chats of before", () => {
     const { document } = boot({ chats: [1, 2, 3, 4, 5, 6, 7].map((number) => row(number, number === 6 ? 80 : 1)),
       tasks: [task(1, "running"), task(2, "queued"), task(3, "failed", { gist: "The limit is reached." }), task(4, "done", { gist: "The mail is friendlier. It names the roaster." }), task(5, "asking", { asks: "Which one?" }), task(7, "done")] });

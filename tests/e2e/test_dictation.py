@@ -326,6 +326,9 @@ def test_what_ends_a_desktop_recording(browser, phase4_server, action):
         wait_for_sound(page)
         if action == "search":
             page.locator("#bookmarkSearchTrigger").click()
+            # fill() would focus the field before the opening animation frame,
+            # whose pending focus could then take the second Escape as well.
+            expect(page.locator("#chatSearch")).to_be_focused()
             page.locator("#chatSearch").fill("Weekend")
             page.keyboard.press("Escape")
             expect(page.locator("#chatSearch")).to_have_value("")
@@ -832,5 +835,24 @@ def test_dictation_touch_targets_stay_clear_of_send_and_model_picker(browser, ph
         assert_tappable(page, "#dictationDraft")
         assert_tappable(page, "#dictationStop")
         page.locator("#dictationCancel").tap()
+    finally:
+        context.close()
+
+
+def test_iphone_project_field_sends_as_soon_as_audio_is_ready(dictation_phone, phase4_server):
+    context, page, uploads, _ = launch_page(dictation_phone, phase4_server, native_voice=True)
+    try:
+        sent = record_messages(page)
+        page.route("**/projects", lambda r: _json(r, {"status": "success"}))
+        page.evaluate('App.watch.openProject("")')
+        page.locator("#dictate").tap()
+        page.wait_for_function("""() => window.captureNode &&
+            captureNode.audibleSamples >= captureNode.context.sampleRate / 4""", timeout=6000)
+        with page.expect_request("**/projects") as project, page.expect_request("**/agent") as ask:
+            page.locator("#dictationStop").tap()
+        assert ask.value.post_data_json["project_id"] == project.value.post_data_json["id"]
+        assert ask.value.post_data_json["dictated"] is True
+        expect(page.locator("#threadAsk")).to_contain_text("My words")
+        assert len(uploads) == 1 and sent == ["My words"]
     finally:
         context.close()

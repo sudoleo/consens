@@ -400,6 +400,10 @@
       return;
     }
     reconcile();
+    // The project editor stays in WebKit. Its next native surface picks up
+    // the latest revision. Voice controls and account changes must cross now.
+    if (last?.surface === "web" && last.channel === channel && !last.voice && !App.dictation?.voice?.()
+        && document.body.matches(".is-watch-view.is-project-view")) return;
     const state = snapshot();
     // UIKit already has the text it just sent. Send a snapshot for a new
     // action (first letter, Stop, etc.) or a web revision, never per token.

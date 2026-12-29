@@ -11666,6 +11666,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Nichts springt: Kommt oben etwas dazu, gleitet das Übrige an seinen Platz, und wer gescrollt hat, behält seine Stelle (`shifting()`, `data-flow`).
   **Ohne Projekt in der Adresse** ist es „New project“ (`body.is-project-new`, `#projectPageStart`): Überschrift, ein Satz und das Feld eines neuen Chats, am Mac direkt darunter und mit Fokus, am Handy am Fuß. Der Ordner wird
   dort gewählt wie in jedem neuen Chat. Absenden beginnt das Projekt (`chatProjects.begin`) und tauscht nur die Adresse des Eintrags: Zurück führt in das Projekt.
+  Beim Öffnen zeichnet allein der Listener von `project-page.js` auf `consensio:view-changed` die Seite. Beim direkten Wechsel
+  zwischen zwei Projekten bleibt die Ansicht dieselbe und `watch.js` ruft `render()` auf. Reine Schritt- und Uhrmeldungen
+  ändern die Statuszeilen nicht. Die Übersicht gruppiert gleiche Namen vor der Datumsanzeige und liest die Schrift einmal pro Durchlauf.
+  Auf dem iPhone gleitet das Feld mit der Seite hinein, ohne danach erneut einzublenden. Solange WebKit das Feld zeigt,
+  führt `native-chat.js` dessen Textrevision lokal nach. Erst beim Wechsel zurück zur nativen Ansicht braucht UIKit den
+  aktuellen Entwurf. Kontowechsel und native Diktatsteuerung bleiben unmittelbar sichtbar.
   **Das Feld am Fuß ist das des Chats dahinter.** `lay()` öffnet dort den Projektchat, sonst einen neuen Chat, der es mit der ersten
   Nachricht wird (`startLead(id)`), nie über Worte, die auf der Seite geschrieben werden, und erst, wenn die Rechner
   geantwortet haben und bei einem eigenen Projekt seine älteren Chats da sind. Eine Wahl des Ordners gibt es in einem Projekt nicht (`chatProjects.fixes()`): Er ist der des Projekts. Es ist immer das einzeilige Feld eines Chats
@@ -11673,6 +11679,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `ours()` stimmt: Die Registry zeigt wirklich diesen Chat. Sonst wäre es das Feld des Chats, der vorher offen war, und die Nachricht
   ginge dorthin; `App.projectPage.show()`, das `query-send.js` vor dem Senden ruft, gibt dann `false`, und nichts geht hinaus. Kommt der
   Chat nicht (sein Rechner ist weg und er war hier nie offen), fragt die Seite erst wieder, wenn sich daran etwas ändert.
+  `App.projectPage.target()` prüft zusätzlich die Adresse und das freigegebene Feld. Es liefert die Projekt-ID,
+  für ein neues Projekt den leeren String und bei fehlendem Ziel `null`. `dictation.js` bindet eine Aufnahme an dieses Ziel
+  und die Chatwahl. Nur mit diesem Feld darf das Diktat trotz `is-watch-view` transkribieren und über den Sendeknopf
+  abschicken. Ist der Versand gesperrt, bleibt das Transkript mit Hinweis im Feld.
   Ansehen ändert nichts: Modell (`App.agentChat.suggest`) und Ordner (`App.connectAccess.inside`) gelten nur für diesen einen Chat und
   werden nirgends gemerkt. Ein temporärer Chat bleibt offen (die Seite hat dann kein Feld), und `App.projectPage.before()` nennt den
   Chat, von dem man kam; Zurück im Browser und „Chat“ führen dorthin (`chat-address.js` `leftForPage()`), nicht zum Projektchat.

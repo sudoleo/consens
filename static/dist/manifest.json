@@ -1,5 +1,5 @@
 {
-  "sources": "15141e7da4fc",
+  "sources": "caadb3836f27",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -808,7 +808,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.ea3d4379c2aa.js",
+      "src": "/static/dist/auth.ed8ffcc0f8ec.js",
       "module": false,
       "defer": true
     },
@@ -826,7 +826,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.6d99fec81030.js",
+      "src": "/static/dist/app.684fe421b106.js",
       "module": false,
       "defer": true
     }
@@ -920,7 +920,7 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.ceeb9b179d09.js",
+      "src": "/static/dist/later-tasks.367e1c6ded91.js",
       "style": "/static/dist/later-tasks.2636d06db6b7.css"
     },
     {
@@ -1079,7 +1079,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.61fce10dff8a.css",
+    "app": "/static/dist/app.e9e95c1323d7.css",
     "home": "/static/dist/home.8e56c90e5de8.css",
     "landing": "/static/dist/landing.7c097afabf8d.css",
     "public": "/static/dist/public.ce7c1f5cc526.css"
@@ -1087,7 +1087,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4d4fd5e9865f",
+      "hash": "e7ce6222fe0f",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1214,12 +1214,12 @@
     }
   },
   "previous_assets": [
+    "app.61fce10dff8a.css",
     "app.89778f5ee93f.css",
-    "app.83e086d8be05.css",
+    "app.6d99fec81030.js",
     "app.87ed97675dad.js",
-    "app.558a9f62328c.js",
+    "auth.ea3d4379c2aa.js",
     "auth.3eb435323153.js",
-    "auth.dbea69944091.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
     "firebase.dcd165f476ef.js",
@@ -1340,8 +1340,8 @@
     "later-sidebar-drafts.147e4ef48ad6.js",
     "later-tasks.b0a33fa103b5.css",
     "later-tasks.3dc141946c74.css",
+    "later-tasks.ceeb9b179d09.js",
     "later-tasks.59c5999e97b2.js",
-    "later-tasks.fe4e7320a4dc.js",
     "later-usage.00d3889841de.css",
     "later-usage.9321774eeb45.css",
     "later-usage.e4f2cb5c0f44.js",

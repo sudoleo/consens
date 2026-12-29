@@ -443,9 +443,10 @@
       }
       window.App.watchDashboard?.commitPending?.();
       // Safari has moved the page under the finger already.
+      const sameProjectPage = page === "project" && openPage() === page;
       setView(page, { animate: event.hasUAVisualTransition !== true });
       // From one project to another it is the same page.
-      if (page === "project") window.App.projectPage?.render();
+      if (sameProjectPage) window.App.projectPage?.render();
     });
     // New chat leaves Watches at once: its handler (app-init.js) puts the
     // focus into the composer, which the fade would still keep hidden.
@@ -566,8 +567,9 @@
     return Promise.resolve(window.App.later ? window.App.later.load("tasks") : true).then(there => {
       if (!there || chosen !== window.App.runRegistry?.intent?.()) return;
       enterPath("project", id && `#${encodeURIComponent(id)}`);
+      const sameProjectPage = openPage() === "project";
       setView("project");
-      window.App.projectPage?.render();
+      if (sameProjectPage) window.App.projectPage?.render();
       if (focus) document.getElementById(id ? "projectPageTitle" : "projectPageNewTitle")?.focus({ preventScroll: true });
     });
   }
