@@ -185,7 +185,7 @@ def test_a_vendored_library_is_pinned_under_its_version_folder():
     assert static_cache_control(f"/static/vendor/pdfjs/{pins['pdfjs-dist']}/build/pdf.min.mjs") == IMMUTABLE_CACHE_CONTROL
     # Not under a version: nothing says its bytes stay.
     for path in ("/static/vendor/mermaid/latest/dist/mermaid.esm.min.mjs", "/static/vendor/loose.js",
-                 "/static/vendor/mermaid/12.3.0/"):
+                 "/static/vendor/mermaid/12.4.1/"):
         assert static_cache_control(path) == "no-cache", path
     missing = client.get(f"/static/vendor/mermaid/{pins['mermaid']}/dist/gone.mjs")
     assert missing.status_code == 404 and "immutable" not in missing.headers.get("cache-control", "")

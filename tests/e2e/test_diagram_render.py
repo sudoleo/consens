@@ -260,16 +260,39 @@ def test_a_written_diagram_is_counted_by_kind_and_outcome_without_its_words(brow
         # What the stream asks for each finished block of a running answer.
         page.evaluate('''() => {
             for (const source of ["flowchart TD\\n  A[Secret plan] --> B", "stateDiagram-v2\\n  [*] --> Idle",
-                                  "xychart-beta\\n  x-axis [Prüfer, Rest]\\n  bar [1, 2]", "Totally private words\\n  A --> B"]) {
+                                  "xychart-beta\\n  x-axis [Prüfer, Rest]\\n  bar [1, 2]",
+                                  "flowchart TD\\n  A[Rent (cold)] --> B", "Totally private words\\n  A --> B"]) {
               window.ConsensusDiagram.settled(source);
             }
         }''')
-        page.wait_for_function('() => window.events.length === 4', timeout=20000)
+        page.wait_for_function('() => window.events.length === 5', timeout=20000)
         events = page.evaluate('() => window.events')
         assert all(name == 'app_diagram' and set(data) == {'kind', 'outcome'} for name, data in events)
         assert sorted((data['kind'], data['outcome']) for _name, data in events) == [
-            ('flowchart', 'drawn'), ('other', 'syntax'), ('state', 'drawn'), ('xychart', 'syntax')]
+            ('flowchart', 'drawn'), ('flowchart', 'mended'), ('other', 'syntax'), ('state', 'drawn'), ('xychart', 'drawn')]
         assert not errors
+    finally:
+        context.close()
+
+
+def test_a_label_says_in_the_picture_what_the_model_wrote(browser):
+    # Mermaid drops a flowchart's ">", an axis's spaces and what a mind map
+    # says before a bracket, and refuses "(cold)" and "Mär" without quotes.
+    sources = ['flowchart LR\n  A{Price >= 500?} -->|a > b| B[x < 5]',
+               'flowchart LR\n  A[Rent (cold)] -- yes (now) --> B["He says #quot;no#quot;"]',
+               'xychart-beta\n  x-axis [New York, Mär]\n  bar [1, 2]',
+               'mindmap\n  root((Trip))\n    Costs (yearly)']
+    context, page, errors, _requested, refused = _page(browser, ''.join(_block(html.escape(source)) for source in sources))
+    try:
+        expect(page.locator('.md-diagram.is-drawn')).to_have_count(4, timeout=20000)
+        for index, words in enumerate([['Price', '>=', '500?', 'a > b', 'x < 5'], ['Rent (cold)', 'yes (now)', 'He says “no”'],
+                                       ['New York', 'Mär'], ['Costs (yearly)']]):
+            shown = page.evaluate('''svg => {
+                const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+                return [...root.querySelectorAll("text")].map(text => text.textContent.replace(/\\s+/g, " ").trim()).join(" | ");
+            }''', _drawing(page, index=index))
+            assert all(word in shown for word in words), shown
+        assert not refused and not errors
     finally:
         context.close()
 

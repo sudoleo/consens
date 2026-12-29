@@ -7,14 +7,14 @@
 // are loaded one after the other.
 // Mermaid comes from static/vendor, imported when an answer first holds a
 // diagram: its core and one kind of diagram are about 230 KB compressed.
-// Export: window.ConsensusDiagramDrawing.{draw, drawSvg, warm}.
+// Export: window.ConsensusDiagramDrawing.{draw, drawSvg, warm, readings}.
 // =====================================================================
 
 (function initConsensusDiagramDrawing() {
   "use strict";
 
-  const { SVG, themeName, isSvg, parseSvg, measure, kindOf } = window.ConsensusDiagram.parts;
-  const ENTRY = "/static/vendor/mermaid/12.3.0/dist/mermaid.esm.min.mjs";
+  const { SVG, themeName, isSvg, parseSvg, measure, kindOf, sourceKind } = window.ConsensusDiagram.parts;
+  const ENTRY = "/static/vendor/mermaid/12.4.1/dist/mermaid.esm.min.mjs";
   const MAX_SVG_CHARS = 300000;
   // diagram.css shows a drawing no smaller than --diagram-min-scale of its
   // size (labels of 14 px at 10.5 px or more). A flowchart or timeline that
@@ -568,6 +568,164 @@
     return "";
   }
 
+  // ---- The words of a label ----------------------------------------------------
+  // Mermaid changes some words without a word about it: in a flowchart every
+  // ">" of a label is gone ("Price >= 500" read "Price = 500") and "#quot;"
+  // shows as "&quot;", a chart's axis swallows the spaces of "New York", and
+  // a mind map drops what stands before a bracket. Such words are handed
+  // over in quotes, always. Others it refuses unless they are quoted
+  // ("Rent (cold)", "Mär" on an axis), and models write them without: a
+  // source it refused is tried once more with every label quoted.
+  const ENTITIES = { quot: '"', amp: "&", lt: "<", gt: ">", apos: "'" };
+  const ENTITY = /#(\d{1,6}|quot|amp|lt|gt|apos);/g;
+  const TAG = /<\/?[a-z][^<>]*>/gi;
+  const unquoted = text => (/^"[^]*"$/.test(text) && text.length > 1 ? text.slice(1, -1) : text);
+  // A straight quote would end the label: inside one it becomes a curly one.
+  function curly(text) {
+    let open = false;
+    return text.replace(/"/g, () => ((open = !open) ? "“" : "”"));
+  }
+  const quoted = text => `"${curly(unquoted(text.trim()))}"`;
+  // What a flowchart's label would lose: a ">" that closes no tag, an entity.
+  const loses = text => text.replace(TAG, "").includes(">") || text.search(ENTITY) !== -1;
+  function label(text) {
+    const words = unquoted(text.trim());
+    let out = "", from = 0;
+    const plain = part => part.replace(/>/g, "&gt;")
+      .replace(ENTITY, (whole, name) => {
+        const point = Number(name);
+        const sign = ENTITIES[name] || (point >= 32 && point <= 0x10FFFF ? String.fromCodePoint(point) : whole);
+        return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[sign] || sign;
+      });
+    for (const tag of words.matchAll(TAG)) {
+      out += plain(words.slice(from, tag.index)) + tag[0].replace(/"/g, "'");
+      from = tag.index + tag[0].length;
+    }
+    return `"${curly(out + plain(words.slice(from)))}"`;
+  }
+
+  // Longer first: "[(" is a cylinder unless its ")]" is missing.
+  const SHAPES = [["(((", ")))"], ["([", "])"], ["[[", "]]"], ["[(", ")]"], ["((", "))"], ["{{", "}}"],
+    ["[/", "/]"], ["[/", "\\]"], ["[\\", "\\]"], ["[\\", "/]"], ["[", "]"], ["(", ")"], ["{", "}"]];
+  // What may follow a shape: another statement, a class, a link or nothing.
+  const AFTER_SHAPE = /\s*(?:$|[;&]|:::|%%|[<xo]?(?:--|==|-\.|~~~))/y;
+  function shapeAt(line, at) {
+    for (const [open, close] of SHAPES) {
+      if (!line.startsWith(open, at)) continue;
+      const from = at + open.length;
+      for (let end = line.indexOf(close, from); end !== -1; end = line.indexOf(close, end + 1)) {
+        AFTER_SHAPE.lastIndex = end + close.length;
+        const words = line.slice(from, end).trim();
+        if (words && AFTER_SHAPE.test(line) && (words[0] !== '"' || /^".*"$/.test(words))) return { open, close, words, to: end + close.length };
+      }
+    }
+    return null;
+  }
+  // The words on a link: -->|words|, -- words --> and -. words .->.
+  const LINK_WORDS = [/([-=.]{2,}[>xo]?\s*\|)([^|]+)(\|)/y, /((?:--|==)\s+)(\S.*?)(\s+(?:-{2,}|={2,})[>xo]?)/y, /(-\.\s+)(\S.*?)(\s+\.-+[>xo]?)/y];
+  function linkAt(line, at) {
+    if (!"-=.".includes(line[at]) || (at && "-=.".includes(line[at - 1]))) return null;
+    for (const pattern of LINK_WORDS) {
+      pattern.lastIndex = at;
+      const found = pattern.exec(line);
+      if (found) return { open: found[1], words: found[2], close: found[3], to: pattern.lastIndex };
+    }
+    return null;
+  }
+  const NAME_END = /[\p{L}\p{N}_]/u;
+  function flowLine(line, all) {
+    if (/^\s*(?:style|classDef|class|click|linkStyle|direction|accTitle|accDescr)\b/.test(line)) return line;
+    // A group named by its title alone: in quotes, or with more in it than a name may hold.
+    const group = /^(\s*subgraph\s+)("[^"]*"\s*|[^"[\]]*[^\s\p{L}\p{N}_"[\]-][^"[\]]*)$/u.exec(line);
+    if (group) return all || loses(group[2]) ? group[1] + label(group[2]) : line;
+    let out = "";
+    for (let at = 0; at < line.length;) {
+      const found = "[({".includes(line[at]) && at && NAME_END.test(line[at - 1]) ? shapeAt(line, at) : linkAt(line, at);
+      if (found) out += all || loses(found.words) ? found.open + label(found.words) + found.close : line.slice(at, found.to);
+      else out += line[at];
+      at = found ? found.to : at + 1;
+    }
+    return out;
+  }
+  // [a, b, c] with each word quoted; a comma inside quotes belongs to its word.
+  const listed = text => (text.match(/(?:"[^"]*"|[^",])+/g) || []).filter(word => word.trim()).map(quoted).join(", ");
+  function chartLine(line) {
+    const title = /^(\s*title\s+)(\S.*)$/.exec(line);
+    if (title) return title[1] + quoted(title[2]);
+    const axis = /^(\s*[xy]-axis\b\s*)(.*?)\s*(\[.*\]|-?[\d.]+\s*-->\s*-?[\d.]+)?\s*$/.exec(line);
+    if (!axis) return line;
+    const scale = !axis[3] ? "" : axis[3].startsWith("[") ? `[${listed(axis[3].slice(1, -1))}]` : axis[3];
+    return axis[1] + [axis[2] && quoted(axis[2]), scale].filter(Boolean).join(" ");
+  }
+  // Without a range of its own an axis starts at the smallest value, and the
+  // smallest bar has no height: bars of 1 and 2 read as nothing and all.
+  // Bars stand on zero. A range the model gave is its own, lines may float.
+  function barsFromZero(lines) {
+    const values = [];
+    let bars = false, axis = -1;
+    lines.forEach((line, index) => {
+      const series = /^\s*(bar|line)\b[^[]*\[([^\]]*)\]/.exec(line);
+      if (series) {
+        bars = bars || series[1] === "bar";
+        values.push(...series[2].split(",").map(Number));
+      } else if (/^\s*y-axis\b/.test(line)) axis = index;
+    });
+    if (!bars || !values.every(Number.isFinite) || (axis !== -1 && lines[axis].includes("-->"))) return;
+    const least = Math.min(0, ...values), most = Math.max(0, ...values);
+    if (least === most) return;
+    if (axis === -1) lines.push(`  y-axis ${least} --> ${most}`);
+    else lines[axis] += ` ${least} --> ${most}`;
+  }
+  function mindLine(line) {
+    const words = /^(\s*)([^\s"()[\]{}:][^()[\]{}]*\s\(.*)$/.exec(line);
+    if (words) return `${words[1]}[${quoted(words[2])}]`;
+    const node = /^\s*[\p{L}\p{N}_]*(?=[[({])/u.exec(line);
+    const shape = node && shapeAt(line, node[0].length);
+    return shape && /[()[\]{}]/.test(shape.words) ? node[0] + shape.open + quoted(shape.words) + shape.close : line;
+  }
+  function quadrantLine(line, all) {
+    if (!all) return line;
+    const axis = /^(\s*[xy]-axis\s+)(\S.*?)(?:\s*-->\s*(\S.*))?$/.exec(line);
+    if (axis) return axis[1] + quoted(axis[2]) + (axis[3] ? ` --> ${quoted(axis[3])}` : "");
+    const field = /^(\s*quadrant-[1-4]\s+)(\S.*)$/.exec(line);
+    if (field) return field[1] + quoted(field[2]);
+    const point = /^(\s*)(\S.*?)\s*:\s*(\[[^\]]*\].*)$/.exec(line);
+    return point ? `${point[1]}${quoted(point[2])}: ${point[3]}` : line;
+  }
+  function pieLine(line, all) {
+    const slice = all && /^(\s*)([^\s:].*?)\s*:\s*(\d+(?:\.\d+)?)\s*%?\s*$/.exec(line);
+    return slice ? `${slice[1]}${quoted(slice[2])} : ${slice[3]}` : line;
+  }
+  // A semicolon ends a statement, also in the middle of a message.
+  function sequenceLine(line, all) {
+    const said = all && /^([^:]*(?:-|\)|note\s)[^:]*:)(.*)$/i.exec(line);
+    return said ? said[1] + said[2].replace(/(#\w+;)|;/g, (_, entity) => entity || "#59;") : line;
+  }
+  const LINES = { flowchart: flowLine, xychart: chartLine, mindmap: mindLine, quadrant: quadrantLine, pie: pieLine, sequence: sequenceLine };
+  function worded(source, all) {
+    const line = LINES[sourceKind(source)];
+    // The data in "@{ … }" decides whether a drawing would fetch a picture
+    // (diagram-render.js loadsImage); a quote more could move its end.
+    if (!line || source.includes("@{")) return source;
+    const lines = source.split("\n");
+    let index = 0;
+    if (lines[0].trim() === "---") index = lines.findIndex((text, at) => at > 0 && text.trim() === "---") + 1 || lines.length;
+    // The line that names the kind stays, and so does what stands on it.
+    while (index < lines.length && (!lines[index].trim() || lines[index].trim().startsWith("%%"))) index += 1;
+    for (index += 1; index < lines.length; index += 1) {
+      // No label is this long, and the search for its end grows with the square.
+      if (lines[index].length <= 1000 && !lines[index].trim().startsWith("%%")) lines[index] = line(lines[index], all);
+    }
+    if (line === chartLine) barsFromZero(lines);
+    return lines.join("\n");
+  }
+  // What to try, in order: the words made safe, every label quoted, and the
+  // source as the model wrote it.
+  function readings(source) {
+    const text = String(source || "");
+    return [...new Set([worded(text, false), worded(text, true), text])];
+  }
+
   // One drawing at a time: Mermaid's settings are global, and a theme or
   // width change between two drawings sets them anew. The colors are the
   // theme's when it was asked for: by the drawing's turn in the queue the
@@ -586,12 +744,21 @@
         const result = await mermaid.render(`consens-diagram-${serial}`, text);
         return Object.assign(picture(result.svg, fontRule), { kind: kindOf(result.diagramType) });
       };
-      const drawn = await once(source);
-      const other = ["flowchart", "timeline"].includes(drawn.kind) && scaleIn(drawn, width) < TURN_BELOW ? turned(source) : "";
+      const texts = readings(source);
+      let drawn = null, read = "", failure = null;
+      for (const text of texts) {
+        read = text;
+        drawn = await once(text).catch(error => { failure = error; return null; });
+        if (drawn) break;
+      }
+      if (!drawn) throw failure;
+      // Counted apart: how often a model's diagram needed the quotes.
+      drawn.mended = read !== texts[0] && read !== source;
+      const other = ["flowchart", "timeline"].includes(drawn.kind) && scaleIn(drawn, width) < TURN_BELOW ? turned(read) : "";
       if (other) {
         const standing = await once(other).catch(() => null);
         // The viewer (figureOf) shows whichever of the two fits its window.
-        if (standing && scaleIn(standing, width) > scaleIn(drawn, width) + 0.1) return Object.assign(standing, { other: drawn });
+        if (standing && scaleIn(standing, width) > scaleIn(drawn, width) + 0.1) return Object.assign(standing, { other: drawn, mended: drawn.mended });
       }
       return drawn;
     });
@@ -605,5 +772,5 @@
     load().then(mermaid => first && mermaid.parse(String(partial), { suppressErrors: true })).catch(() => {});
   }
 
-  window.ConsensusDiagramDrawing = { draw, drawSvg, warm };
+  window.ConsensusDiagramDrawing = { draw, drawSvg, warm, readings };
 })();

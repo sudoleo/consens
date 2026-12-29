@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[2]
-KATEX = ROOT / 'static/vendor/katex/0.19.0/dist'
+KATEX = ROOT / 'static/vendor/katex/0.19.1/dist'
 
 
 def _page(browser, body):

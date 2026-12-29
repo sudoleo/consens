@@ -103,7 +103,8 @@ Laufen unverändert weiter, damit die Kurven seit Mai 2026 durchgehen:
   Öffnen eines gespeicherten Chats. `kind` ist Mermaids Name der Diagrammart
   (`flowchart`, `sequence`, `pie`, `xychart` …, sonst `other`) oder `svg`
   für ein SVG-Bild (seit 2026-11-20), nie ein Wort des Modells. `outcome`:
-  `drawn` (gezeichnet), `syntax` (Mermaid oder der Browser konnte den Block
+  `drawn` (gezeichnet), `mended` (erst gezeichnet, als alle Beschriftungen in
+  Anführungszeichen standen), `syntax` (Mermaid oder der Browser konnte den Block
   nicht lesen, er bleibt Code), `refused` (Bild-Form, leer, zu lang oder ein
   SVG mit Entitäten) oder `load` (Mermaid kam nicht an). Nutzung: Anzahl ins Verhältnis zu
   `answer` mit `mode=agent` setzen; Fehlerquote: `syntax` an allen. Eine

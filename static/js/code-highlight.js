@@ -14,7 +14,7 @@
 (function initConsensusCode() {
   "use strict";
 
-  const ENTRY = "/static/vendor/highlightjs/11.12.0/es/highlight.min.js";
+  const ENTRY = "/static/vendor/highlightjs/11.13.0/es/highlight.min.js";
   // Longer blocks stay plain: highlighting runs in the frame that shows them.
   const MAX_CODE_CHARS = 60000;
 

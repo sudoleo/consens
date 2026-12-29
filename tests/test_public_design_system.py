@@ -235,7 +235,7 @@ def test_share_page_loads_the_common_math_renderer():
     template = read("templates/share.html")
     assert '{% include "partials/katex.html" %}' in template
     partial = read("templates/partials/katex.html")
-    assert "asset_url('/static/vendor/katex/0.19.0/dist/katex.min.js')" in partial
+    assert "asset_url('/static/vendor/katex/0.19.1/dist/katex.min.js')" in partial
     assert "asset_url('/static/js/math-render.js')" in partial
     # Die Klassenliste des Shells waechst (share-shell, topic-detail-shell);
     # gepruefft wird, dass der Renderer am Shell haengt, nicht ihre Reihenfolge.

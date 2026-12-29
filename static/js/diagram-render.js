@@ -219,7 +219,7 @@
       entry.state = "drawn";
       entry.picture = result;
       entry.kind = result.kind;
-      entry.outcome = "drawn";
+      entry.outcome = result.mended ? "mended" : "drawn";
       if (!picture) rememberSize(source, wide, result);
     }, error => {
       entry.state = "failed";
@@ -612,7 +612,7 @@
   }
 
   window.ConsensusDiagram = { key, isSvg, request, settled, warm, render, paint,
-    parts: { SVG, themeName, isSvg, parseSvg, measure, kindOf } };
+    parts: { SVG, themeName, isSvg, parseSvg, measure, kindOf, sourceKind } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
