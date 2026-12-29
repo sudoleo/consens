@@ -3,6 +3,7 @@ it says when, and that it never goes on claiming what is over
 (services/live_board.py)."""
 import json
 import re
+import threading
 from types import SimpleNamespace
 
 import httpx
@@ -60,10 +61,18 @@ class Lockscreen:
 @pytest.fixture
 def lock(client, db, apple, monkeypatch):  # noqa: F811
     lock = Lockscreen(client)
+    # A worker still asleep on another test's board would wake up on follow()
+    # and deliver the update before the simulated clock's next tick.
+    with live_board._wake:
+        for name, value in {"_boards": {}, "_started": {}, "_endings": [], "_closing": False, "_start_thread": lambda: None}.items():
+            monkeypatch.setattr(live_board, name, value)
+        live_board._wake.notify_all()
+    for worker in threading.enumerate():
+        if worker.name == "live-board":
+            worker.join(timeout=5)
+            assert not worker.is_alive()
     monkeypatch.setattr(apns, "_post", lock.post)
     monkeypatch.setattr(live_activity, "_runs", {})
-    for name, value in {"_boards": {}, "_started": {}, "_endings": [], "_closing": False, "_start_thread": lambda: None}.items():
-        monkeypatch.setattr(live_board, name, value)
     monkeypatch.setattr(live_board, "time", SimpleNamespace(
         monotonic=lambda: lock.now, time=lambda: 1_700_000_000 + lock.now, sleep=lambda seconds: None))
     live_board._named.clear()
@@ -658,7 +667,6 @@ def test_what_the_routes_take(lock):
 
 
 def test_the_thread_tells_and_ends_when_nothing_is_left(lock, monkeypatch):
-    import threading
     import time
     monkeypatch.undo()
     sent = []

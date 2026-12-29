@@ -17,7 +17,10 @@ STREAM = """() => {
     events.set(event.id, event); emit('activity', event); };
   window.__run = {
     think: step => activity(step, 'thinks', 'status', { status: 'working', thinking: true }),
-    say: (step, text) => activity(step, 'note', 'progress', { text }),
+    say: (step, text, noted_at) => activity(step, 'note', 'progress', { text, noted_at }),
+    letter: step => activity(step, 'note-abc', 'progress', { text: 'Ready.', from_agent: true,
+        from_chat: { id: 'pc_x_1', title: 'Fehleranalyse' } }),
+    reason: (step, text) => activity(step, 'thinking', 'progress', { text, summary_source: 'provider_summary' }),
     // Words on their way to be the answer, until a step follows them.
     write: text => emit('delta', { text }),
     aside: (step, text) => { activity(step, 'retract', 'status', { status: 'working', clear_response: true }); activity(step, 'note', 'progress', { text }); },

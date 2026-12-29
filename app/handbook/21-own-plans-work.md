@@ -15,6 +15,8 @@ With [[Your folders]] and [[Full auto]] off, the AI asks before a command or add
 
 The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow in this chat]] for this command or [[Don’t ask again in this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
 
+Only the latest completed answer can offer [[Allow and continue]] for access to the whole computer. Sending a follow-up closes that offer. Choose [[Not now]] to keep the current access.
+
 [[Full auto]] in the folder button switches the questions off for that chat: commands then run without asking and can reach files outside the folder. If the computer allows the whole computer, it is on in new folder chats until one switches it off; the last choice counts for new chats. It needs a device that is allowed on the computer.
 
 ## See, undo and bring back file changes {#plan-undo}

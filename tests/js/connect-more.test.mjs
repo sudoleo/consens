@@ -72,6 +72,28 @@ describe("App.connectMore", () => {
     expect(state.done).toEqual([["ask", "access", "all"]]);
   });
 
+  it("does not apply an earlier request to a later answer in the same chat", async () => {
+    const { state, show, click, told } = boot({ most: "folder" });
+    show();
+    await click("Allow and continue");
+    show(null);
+    show(turn({ id: "t2" }));
+    state.most = "all";
+    await told();
+    expect(state.done).toEqual([["ask", "access", "all"]]);
+  });
+
+  it("ignores an approval that returns after the original answer left the page", async () => {
+    let resolve;
+    const { state, show, click } = boot({ ready: new Promise(done => { resolve = done; }) });
+    show();
+    await click("Allow and continue");
+    show(null);
+    resolve(true);
+    await settle();
+    expect(state.done).toEqual([]);
+  });
+
   it("goes with Not now, with the access, and stands under the newest finished answer alone", async () => {
     const { state, d, show, card, click, told } = boot();
     show(turn(), d.getElementById("old"));

@@ -4963,6 +4963,9 @@ zusieht (nicht im gespeicherten Turn):
   dem Abschluss der Nachricht weiter. Der Entwurf selbst beendet keinen
   Absatz. Mehrere echte Notizen zum selben Schritt bleiben durch einen
   Absatz getrennt, auch wenn die gespeicherte Aktivitätsliste voll ist.
+  `Writer.aside`
+  setzt beim ersten Senden einer Notiz `noted_at` (ISO 8601 in UTC). Weitere Teile
+  derselben Notiz behalten den Wert, auch für die Zeit im gespeicherten Chat.
 
 **Die laufende Ausgabe eines Befehls** (`connect/printed.mjs`): Läuft ein Befehl länger, stehen in
 seinem aufgeklappten Schritt die letzten Zeilen, die er ausgegeben hat: dieselbe Aktivität noch

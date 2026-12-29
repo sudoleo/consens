@@ -52,7 +52,7 @@ Ask for it: “draw …”, “make a picture of …”, or attach a photo and s
 
 ## Pictures from the web in an answer {#web-pictures}
 words: photos, image search, Bildersuche, zeig mir ein Bild, Fotos zeigen, show picture, pictures of, Abbildungen, zeig mir wie das aussieht, show me what it looks like, echte Fotos, Bild von, real photos, wie sieht das aus, Bild lädt nicht
-Ask to be shown something and the agent looks for pictures on the web and puts them into the answer, with their source. If a picture does not load, check the connection and reload; after {{ file_days }} days it is gone. Not in chats with Google data. Tap a picture for a large view; several can be paged through.
+Ask to be shown something and the agent looks for pictures on the web and puts them into the answer, with their source. If a picture does not load, check the connection and reload; after {{ file_days }} days it is gone. Not in chats with Google data. Tap a picture to enlarge it. In a gallery, the whole picture fits on screen whether you open it directly or page through. Double-click or double-tap to zoom in or out.
 
 ## Draw on or point at a picture {#mark-picture}
 words: annotate, arrow, Pfeil, markieren im Bild, beschriften, label, zeigen, circle, einzeichnen, markup, im Foto zeigen was ich meine, point at something in a photo, Pfeil ins Bild, einkreisen, draw on the photo, Stelle im Bild zeigen, Screenshot markieren

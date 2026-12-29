@@ -1644,6 +1644,7 @@
    "Allowed in this browser.",
    "Blocked in this browser’s site settings.",
    "Couldn’t save your notification preference. Try again.",
+   "Get alerts for questions and failures. Finished answers appear in the Live Activity.",
    "Notifications are not available.",
    "Notifications are temporarily unavailable. Please retry.",
    "Notifications couldn’t be switched on. Try again.",
@@ -3090,6 +3091,7 @@
    "Could not read the source",
    "Failed · code {code}",
    "Going to the home screen",
+   "Notifications enabled",
    "Notify me when it’s done",
    "Plan not updated",
    "Plan · {done} of {total} done",
@@ -3107,6 +3109,7 @@
    "Settings already in place",
    "Taking a screenshot",
    "Took a screenshot",
+   "Turn on notifications",
    "Updated the plan",
    "Updating the plan…",
    "Went to the home screen",
@@ -5747,6 +5750,9 @@
    "watch-problems",
    "compare",
    "chat-full"
+  ],
+  "static/js/tooltip.js": [
+   "how-the-agent-works"
   ],
   "static/js/topic-page.js": "a public page of the website",
   "static/js/usage-limit.js": [

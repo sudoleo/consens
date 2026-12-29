@@ -1236,7 +1236,7 @@ Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
 Unter anderem vertreten diese Dateien im Start nachgeladene Module:
 `answer-reader-gate.js` (`App.readerGate`: Knopf „Compare answers“ unter jeder
 gespeicherten Frage; vertritt `App.answerReader`, bis `model-answer-reader.js` da
-ist), `late-parts.js` (vertritt `App.passageCheck`, `App.agentGithub` und `App.agentWorkLog`, die
+ist), `late-parts.js` (vertritt `App.passageCheck`, `App.agentSettings`, `App.agentGithub` und `App.agentWorkLog`, die
 fast nie etwas zu zeigen haben), `changed-files-gate.js` (Dateiliste unter einer Antwort) und `diagram-render.js` (Platz und Größe einer
 Zeichnung; `diagram-draw.js` zeichnet). Das Markier-Menü und die Buchstabenwolken
 laufen von selbst, sobald die Seite ruht (`rest`).
@@ -2165,7 +2165,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Fenster breiter als 640px, schließt das Blatt (`reason: "resize"`).
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
-    focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
+    focusAction}`. Der Hinweis steht auch auf einer Projektseite über dem angedockten Eingabefeld
+    und folgt ihm bei einem Ansichtswechsel (`consensio:view-changed`). Eine Zeile über dem Composer (`--toast-lift`: Composer,
     auf dem angedockten Start am Handy über den Beispielfragen, sonst das Feld selbst, bei offener Tastatur
     über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
@@ -4149,7 +4150,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   des Laufs (`agent_watch.REPORTED`). Niemand wartet auf
   eine Karte: `hold_timeout` 0, `ask_user` hört sofort „keine Antwort“, ein
   Prüfer-Halt endet als `hold_timeout` und wird gemeldet.
-- **Agent-Einstellungen (`app/services/agent_settings.py`, `agent-settings.js`,
+- **Agent-Einstellungen (`app/services/agent_settings.py`, `agent-settings.js` bei einem Vorschlag über die Gruppe `agent-settings`,
   seit 2026-10-17)**: Auf „stell X um“ schreibt der Agent keine Einstellung, er
   bereitet sie vor. Zwei Werkzeuge, registriert auf jedem Account-Mode-Chat-Turn,
   auch mit Google-Daten (nur aufgezählte Werte; Prompt-Block
@@ -4964,7 +4965,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
   Sichern (`App.saveFile`) und Weiteres; Präsentieren und Vollbild nicht.
 - **`image-zoom.js`** (`App.imageZoom`, seit 2026-11-02) — Zoomen in ein Bild
-  der Vorschau, ohne Knopfleiste: zwei Finger bzw. Trackpad (Strg+Rad, Safaris
+  der Vorschau, ohne Knopfleiste. Bei einer Galerie passt `fitPicture` das gesamte Bild
+  direkt beim Öffnen, beim Blättern und beim Wechsel der Fenstergröße ein. Nur
+  Einzelbilder können je nach Form vergrößert starten. Zwei Finger bzw. Trackpad (Strg+Rad, Safaris
   `gesture*`-Events) um den Punkt darunter, Doppeltipp/-klick schaltet
   eingepasst ↔ 2,5×, vergrößert Ziehen oder Zwei-Finger-Scroll, Tasten
   `+`/`-`/`0`; 1× bis 4× (bzw. bis zu den eigenen Pixeln, höchstens 8×),
@@ -10952,6 +10955,16 @@ Lese-Ereignis `…/note-<id>`, auch wenn die Antwort auf den POST ausblieb; nach
 `readsMessages`, geht sie nach dem Lauf als nächste Nachricht raus).
 Im Plus-Menü bietet `canQueue()` bei einer sendbaren Nachricht ohne offene Rückfrage „Nach dieser Antwort senden“ an.
 `steer({ afterAnswer: true })` hält sie mit `tried` aus den laufenden Notizen heraus, auch nach einer Bearbeitung und beim Wiederherstellen. Erst `flushQueue` verschickt sie samt Anhängen. Bei der Auswahl im iPhone-Menü wird der laufende Chat erneut geprüft.
+Die eingeklappte Zeile einer Nachricht aus einem anderen Chat (`.is-letter`) hat den
+Abstand der Schritte. Nur eigene Nachrichten reservieren Platz für den Versandstatus.
+Bei einem Chatwechsel merkt sich `rememberDestination` beim Senden das gewählte
+Modell, die Übertragungsart und die Anhänge. Nach Erfolg gibt `sendOffscreen`
+eine einzelne, sicher ungelesene Nachricht an `connectOutbox.put` im Ursprungschat
+(`separate`, dieselbe `followUpId` wie im offenen Chat). Der Postausgang fügt
+sie keiner anderen Nachricht hinzu. Nur die geprüften Anhänge verlassen nach
+erfolgreicher Übergabe den Entwurf. Ist der Platz belegt, pausiert die Nachricht.
+Für mehrere Bildnachrichten, unklare Zustellung oder fehlende Angaben nach einem
+Neuladen gelten weiter die Regeln für pausierte Nachrichten und Entwürfe.
 Der Browser vergibt vor dem POST eine `note_id` (12 Hex-Zeichen), damit auch
 eine vor der HTTP-Bestätigung eintreffende Aktivität die Nachricht eindeutig
 zuordnet. Ohne ID vergibt der Server sie. `AgentSessionStore.add_user_note`
@@ -14663,7 +14676,9 @@ Tipp auf die Worte ist ein Tipp ins Feld. Gesendet wird dabei nie.
 
 **Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
 (feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
-Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
+Fokus auf der Seite oder in der Seitenleiste liegt. Beim Einfügen am Ende des Entwurfs
+entfallen mehrere abschließende Zeilenumbrüche. Ein einzelner Umbruch, reine Leerräume,
+Absätze im Text und Einfügen mitten im Entwurf bleiben unverändert. Nach dem Laden (`app-init.js`)
 und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort, außer im
 schmalen Fenster (`App.composer.isNarrow()`, bis 1099 px), wo das Feld bis zum
 Schreiben eine kleine Zeile bleibt. Meldet WebKit den Wechsel erst nach
@@ -15643,7 +15658,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   vor `signOut`, höchstens 3 s).
 - `connect-more.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`): die Karte, mit der
   die KI nach dem ganzen Computer fragt ([Vertrag](connect.md), „Mehr Zugriff“). Nur unter der neuesten fertigen Antwort
-  und nur, solange der Chat weniger darf. Tests: `tests/js/connect-more.test.mjs`, `tests/connect/access_tool.test.mjs`.
+  und nur, solange der Chat weniger darf. `liveTurn.take` entfernt die Karte beim Wechsel in den Verlauf.
+  Eine ausstehende Bestätigung gilt nur für die anfragende Antwort. Tests: `tests/js/connect-more.test.mjs`, `tests/connect/access_tool.test.mjs`.
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
   (`open(device)` → erlaubt oder nicht) zeigt bei einer Terminal-Anfrage (`command`)
   den zum Zielrechner passenden lokalen Aufruf von `consens-connect asks`. Den kopierbaren
@@ -16986,6 +17002,9 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   `failed`, außer nach einem Stop). Nichts bei temporären Chats, bei Watch-Läufen (die mailen
   selbst) und bei einem Ende unter 10 s. Abo-Chats: `news` über die Leitung
   ([Vertrag](connect.md#mitteilungen)).
+- **iPhone.** `push._wants` filtert `done` für APNs vor dem Versand und vor einem
+  weiteren Versuch aus. Die Live-Aktivität zeigt den Abschluss weiterhin an. Web Push,
+  Rückfragen, Fehler und Hinweise zu geplanten Aufgaben behalten ihre eigenen Regeln.
 - **Nur bei Rückfragen im Chat.** `PUT /api/my/push/devices` akzeptiert für Web
   und APNs optional `questions_only: true` (Geräteeinstellung, Standard `false`).
   Beim Umschalten melden `push.js` und `native-push.js` auch eine frische
@@ -21643,6 +21662,14 @@ einer eigenen Adresse, solange ihr Hintergrundprozess läuft.
   `tests/js/agent-app-card.test.mjs`.
 
 ## Agent-Laufoberfläche: Rendering, Aktivität, Composer (2026-09-30)
+
+**Uhrzeit am Computer.** Beim Überfahren zeigt `App.tooltip.answerTime` die lokale
+Uhrzeit über `data-answer-time` außerhalb des kopierbaren Texts. Für Antworten
+verwenden `agent-chat.js` und `thread-history.js` den Zeitpunkt der feststehenden
+Antwort (`agent_answer_fixed_at`, sonst `completed_at` oder `failed_at`). Für
+Zwischenmeldungen übernimmt `agent-activity.js` das optionale `noted_at` der
+ersten Ausgabe aus `DelegationLoop._retract` oder `Writer.aside`. Ergänzungen
+derselben Meldung behalten den Zeitpunkt. Fehlt er, bleibt die Uhrzeit aus.
 
 **Shell/Run-Trennung.** `agent-chat.js` teilt das Rendern: `renderShell()`
 (Modus, Picker, Google-Einstieg, gespeicherte Projektion) läuft nur, wenn sich

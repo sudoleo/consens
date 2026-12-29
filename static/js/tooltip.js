@@ -38,7 +38,8 @@
   const REST_MS = 500;
   const NO_HOVER = window.matchMedia ? window.matchMedia("(hover: none)") : { matches: false };
   const CHAIN_MS = 800;   // moving on to the next mark within this: no wait
-  const MARK = "[data-tooltip], [title], [data-tooltip-title], [data-tooltip-overflow]";
+  const MARK = "[data-tooltip], [title], [data-tooltip-title], [data-tooltip-overflow], [data-answer-time]";
+  const desktop = window.matchMedia?.("(hover: hover) and (pointer: fine)");
   const POPUP = "[data-popover], [role='menu'], [role='listbox'], [role='dialog'], dialog";
   // aria-expanded alone also marks an open disclosure (the sidebar, a
   // list), whose control keeps its line.
@@ -69,7 +70,18 @@
     return tip;
   }
 
+  // Keep the time out of Markdown, selections, search hits and copied answers.
+  function answerTime(body, at) {
+    if (!body) return;
+    if (at && body.dataset.answerTime === at) return;
+    if (at) body.dataset.answerTime = at;
+    else if (body.hasAttribute("data-answer-time")) body.removeAttribute("data-answer-time");
+  }
+
   function textOf(element) {
+    if (element.hasAttribute("data-answer-time")) {
+      return desktop?.matches ? App.format.time(element.dataset.answerTime) : "";
+    }
     if (element.hasAttribute("data-tooltip-overflow")) {
       const cutOff = element.scrollWidth > element.clientWidth + 1;
       return cutOff ? (element.textContent || "").replace(/\s+/g, " ").trim() : "";
@@ -137,6 +149,19 @@
     const sides = below + size.height > window.innerHeight - 8 ? [above] : [below, above];
     if (chip && box.top - gap - size.height >= 8) sides.reverse();
     const positions = sides.map(top => ({ left, top }));
+    if (element.hasAttribute("data-answer-time")) {
+      // The first line can already be above the viewport in a long answer.
+      // Prefer the margin beside it, keeping clear of the sidebar and panels.
+      const top = Math.max(56, box.top + 2);
+      const x = box.right + 12;
+      const end = window.innerWidth - size.width - 8;
+      const start = document.getElementById("appSidebar")?.getBoundingClientRect().right || 0;
+      const y = Math.max(8, box.top - size.height - 2);
+      positions.length = 0;
+      if (x <= end) positions.push({ left: x, top });
+      if (box.left - size.width - 12 >= start) positions.push({ left: box.left - size.width - 12, top });
+      positions.push({ left: Math.min(end, box.right - size.width), top: y });
+    }
     if (chip?.matches("#attachmentBar > :last-child") && size.height <= box.height + gap * 2) {
       const right = Math.min(chip.parentElement.getBoundingClientRect().right, window.innerWidth - 8);
       const top = box.top + (box.height - size.height) / 2;
@@ -175,7 +200,7 @@
 
   function aim(element) {
     target = element;
-    renamed?.observe(element, { attributes: true, attributeFilter: ["title", "data-tooltip"] });
+    renamed?.observe(element, { attributes: true, attributeFilter: ["title", "data-tooltip", "data-answer-time"] });
   }
 
   // A finished step removes its controls under a stationary pointer. There
@@ -191,6 +216,7 @@
     const node = ensure();
     const parent = host(element);
     if (node.parentElement !== parent) parent.append(node);
+    node.classList.toggle("is-answer-time", element.hasAttribute("data-answer-time"));
     node.textContent = text;
     if (!place(element)) return;
     node.removeAttribute("aria-hidden");
@@ -276,5 +302,5 @@
     window.addEventListener("blur", hide);
   }
 
-  App.tooltip = { init, show, hide };
+  App.tooltip = { init, show, hide, answerTime };
 })();

@@ -90,7 +90,7 @@
   // What the live line of run `runId` shows after `elapsedMs`: "ask" (the
   // offer), "set" (it was taken during this run) or null.
   function offer(runId, elapsedMs) {
-    // The live line specifically offers a notification at the end.
+    // The offer includes more than questions, even on the iPhone.
     if (!runId || questionsOnly()) return null;
     if (confirmed.has(runId)) return enabled() ? "set" : null;
     if (!(elapsedMs >= OFFER_AFTER_MS) || declined.has(runId)) return null;
@@ -443,6 +443,10 @@
     input.addEventListener("change", switched);
     const heading = row.querySelector("strong");
     if (heading) heading.textContent = App.t("Notifications");
+    const description = row.querySelector("small");
+    if (description && App.native?.can?.("push")) {
+      description.textContent = App.t("Get alerts for questions and failures. Finished answers appear in the Live Activity.");
+    }
     // Share the switch's presentation without pulling the Settings styles into the startup bundle.
     filterRow = document.createElement("div");
     filterRow.className = row.className;

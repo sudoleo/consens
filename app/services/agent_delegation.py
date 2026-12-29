@@ -3975,7 +3975,10 @@ class DelegationLoop(AgentLoop):
                 # The step can append words after the call began. Only a
                 # change merits another event with the same id.
                 value.published_note = text
-                yield self.activity({"step_id": value.step_id, "id": "note", "kind": "progress", "text": text})
+                if not getattr(value, "noted_at", None):
+                    value.noted_at = datetime.now(timezone.utc).isoformat()
+                yield self.activity({"step_id": value.step_id, "id": "note", "kind": "progress",
+                                     "text": text, "noted_at": value.noted_at})
 
     def _move_preamble(self, value, tool=None):
         """A file's contents can take a long time to stream as arguments.
