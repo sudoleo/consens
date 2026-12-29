@@ -2307,6 +2307,7 @@ document.getElementById('sendWatchTestMailBtn').addEventListener('click', async 
 let agentDays = null;
 let serverAttention = null;
 let seoOverview = null;
+let dbReads = null;
 // A part that failed to load says so here instead of looking like "nothing".
 const overviewErrors = new Map();
 function overviewFailed(key, text, page) {
@@ -2377,6 +2378,18 @@ function renderAgentDays() {
         + (limited ? ` · ${limited} at the daily limit` : '');
 }
 
+// Counted by the server process since it started (app/core/read_meter.py).
+function renderDbReads() {
+    const list = document.getElementById('overviewReads');
+    if (!list || !dbReads) return;
+    const number = value => (Number(value) || 0).toLocaleString('en-GB');
+    const since = new Date(Math.max(new Date(dbReads.since).getTime(), Date.now() - 24 * 3600 * 1000));
+    document.getElementById('overviewReadsNote').textContent = `${number(dbReads.total)} since `
+        + since.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    list.replaceChildren(...(dbReads.rows || []).slice(0, 15).map(row =>
+        attentionItem(`${number(row.reads)} · ${row.source} · ${row.collection}`, '', 'quiet')));
+}
+
 function renderOverview() {
     const list = document.getElementById('overviewAttention');
     if (!list) return;
@@ -2412,6 +2425,7 @@ function renderOverview() {
         document.getElementById('overviewSearchNote').textContent = report?.error ? 'Last run failed.' : 'No report yet.';
     }
     renderAgentDays();
+    renderDbReads();
 }
 
 async function loadOverview() {
@@ -2420,10 +2434,12 @@ async function loadOverview() {
     try {
         const data = await shareAdminRequest('GET', '/api/admin/overview');
         agentDays = data.agent_days || [];
+        dbReads = data.db_reads || null;
         serverAttention = Array.isArray(data.attention) ? data.attention : [];
         overviewErrors.delete('overview');
     } catch (err) {
         document.getElementById('overviewAgentNote').textContent = err.message;
+        if (!dbReads) document.getElementById('overviewReadsNote').textContent = 'These numbers did not load.';
         if (serverAttention === null) serverAttention = [];
         overviewErrors.set('overview', ['What needs you did not load', '']);
     }

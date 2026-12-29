@@ -21,7 +21,8 @@ from weakref import WeakKeyDictionary, ref as weakref
 
 from app.services import persistence_guard
 
-CACHE_SECONDS = 30
+# A save counts at once in the process that made it, the only one but during a deploy.
+CACHE_SECONDS = 300
 # Amounts are whole micro-euros: 1 EUR = 1,000,000.
 MICRO_EUR = 1_000_000
 # Written with every save: a document without it holds tokens.

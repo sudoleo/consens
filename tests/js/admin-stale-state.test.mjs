@@ -43,6 +43,7 @@ const OVERVIEW = [
     '<span class="admin-tab-count" data-count="pages"></span><span class="admin-tab-count" data-count="watches"></span>',
     '<p id="overviewDate"></p><ul id="overviewAttention"></ul><div id="overviewAgentBars"></div>',
     '<strong id="overviewAgentToday"></strong><p id="overviewAgentNote"></p>',
+    '<p id="overviewReadsNote"></p><ul id="overviewReads"></ul>',
 ].join("");
 const OVERVIEW_STUBS = [
     "var modelsLoadError = null; var elevatedAccounts = null; var agentWatchList = null;",
@@ -139,6 +140,16 @@ describe("Needs you", () => {
         await window.loadOverview();
         expect(items(window)).toEqual(["What needs you did not load"]);
         expect(window.document.getElementById("overviewAgentNote").textContent).toBe("The overview could not be loaded.");
+        expect(window.document.getElementById("overviewReadsNote").textContent).toBe("These numbers did not load.");
+    });
+
+    it("names who reads from the database, the largest first as the server says", async () => {
+        const window = bootOverview("return { agent_days: [], attention: [], db_reads: { since: new Date().toISOString(), total: 1240, hours: [],"
+            + "rows: [{ source: 'GET /bookmarks', collection: 'bookmarks', reads: 1200 }, { source: 'topic-scheduler', collection: 'topics', reads: 40 }] } };");
+        await window.loadOverview();
+        expect(window.document.getElementById("overviewReadsNote").textContent).toMatch(/^1,240 since /);
+        expect([...window.document.querySelectorAll("#overviewReads li")].map(item => item.textContent))
+            .toEqual(["1,200 · GET /bookmarks · bookmarks", "40 · topic-scheduler · topics"]);
     });
 });
 

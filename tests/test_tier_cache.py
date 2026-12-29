@@ -1,7 +1,7 @@
 """Tests fuer den TTL-Cache der Firestore-Tier-Lookups (app/core/security.py).
 
 is_user_pro/is_user_admin teilen sich einen gecachten Fetch des
-users/{uid}-Dokuments: ein Firestore-Read statt zwei pro Aufrufstelle, 60s TTL,
+users/{uid}-Dokuments: ein Firestore-Read statt zwei pro Aufrufstelle, kurze TTL,
 Fehler werden nicht gecacht.
 """
 
@@ -116,3 +116,21 @@ def test_mock_auth_hook_bypasses_firestore(fresh_cache, monkeypatch):
         assert security.is_user_pro(security.E2E_MOCK_UID) is False
         assert security.is_user_admin(security.E2E_MOCK_UID) is False
     db.collection.assert_not_called()
+
+
+def test_flags_read_before_a_change_do_not_stay_after_it(fresh_cache):
+    """Die Stufe wechselt, waehrend ein anderer Request noch die alte liest."""
+    db = make_firestore_mock({"tier": "pro"})
+    ref = db.collection.return_value.document.return_value
+    old = ref.get.return_value
+
+    def changed_meanwhile():
+        security.invalidate_tier_cache("uid-race")
+        return old
+
+    ref.get.side_effect = changed_meanwhile
+    with patch.object(security, "db_firestore", db):
+        assert security.is_user_pro("uid-race") is True
+        ref.get.side_effect = None
+        ref.get.return_value = MagicMock(exists=True, **{"to_dict.return_value": {"tier": "free"}})
+        assert security.is_user_pro("uid-race") is False

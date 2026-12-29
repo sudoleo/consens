@@ -10,7 +10,7 @@ the texts, and each chat that is named or read is looked at again as it stands
 now. The path is the UID's. Nothing here writes to a chat.
 
 What one search reads: the packs and the loose texts of the account (at most
-every ten minutes, chat_text_search.CACHE_SECONDS), what was used since the
+once an hour, chat_text_search.CACHE_SECONDS), what was used since the
 last one, and one document per chat it names.
 """
 from __future__ import annotations

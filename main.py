@@ -34,6 +34,7 @@ from app.core.observability import (
 )
 from app.core.error_context import server_error_report
 configure_logging()
+from app.core import read_meter
 from app.core.security import CustomSecurityMiddleware, _is_production, db_firestore
 from app.core.background_tasks import (
     UNHEALTHY_STATES,
@@ -320,6 +321,7 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(agent_background.drain)
         # No iPhone goes on showing what this process alone knew.
         await asyncio.to_thread(live_board.drained, 5)
+        read_meter.report()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
