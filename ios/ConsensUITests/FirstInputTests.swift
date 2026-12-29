@@ -97,7 +97,7 @@ import XCTest
             let app = XCUIApplication()
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
             app.launch()
-            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
+            waitForPage(in: app)
             tapCenter(of: app.textViews["chat.question"], in: app)
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Self.answer))
             let toggle = app.buttons["chat.helpers.toggle"]
@@ -156,7 +156,7 @@ import XCTest
             let app = XCUIApplication()
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
             app.launch()
-            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
+            waitForPage(in: app)
             app.swipeUp(velocity: .fast)
             let row = app.buttons["Row"]
             XCTAssertTrue(row.waitForExistence(timeout: Self.answer))
@@ -224,7 +224,7 @@ import XCTest
             app.launch()
             // WebKit can expose the text while the launch cover is still
             // changing the inset. Resolve the touch on the word after handoff.
-            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
+            waitForPage(in: app)
             let word = app.staticTexts["A weekend in Vienna with friends."].firstMatch
             XCTAssertTrue(word.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
             let point = word.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -358,7 +358,7 @@ import XCTest
         /// The host's reply and a nonempty frame are both required.
         @MainActor private func tapWebField(in app: XCUIApplication) -> XCUIElement {
             let field = app.textViews["Question"]
-            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
+            waitForPage(in: app)
             XCTAssertTrue(field.waitForExistence(timeout: Self.answer))
             tapCenter(of: field, in: app)
             return field
