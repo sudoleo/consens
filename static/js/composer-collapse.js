@@ -334,7 +334,10 @@
       return;
     }
     const box = movingBox();
-    if (!box || document.hidden || (window.App.motion?.reduced?.() ?? reducedMotion.matches)) {
+    // An open list of helpers is anchored to the field. Its rows must
+    // stay under the finger when a message opens or folds the input.
+    const helpersOpen = phoneQuery.matches && document.querySelector('#helperBar:not([hidden]) [aria-expanded="true"]');
+    if (!box || helpersOpen || document.hidden || (window.App.motion?.reduced?.() ?? reducedMotion.matches)) {
       cancelReveal();
       applyState();
       syncFieldHeight();

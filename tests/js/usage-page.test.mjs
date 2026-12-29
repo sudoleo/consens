@@ -263,3 +263,51 @@ it('does not claim no usage when every record was unreadable', async () => {
   expect(d.querySelector('.usage-big').textContent).toBe('–');
   expect(d.querySelector('.usage-sum-small').textContent).toBe('');
 });
+
+it.each([
+  [[{ requests: 1, tokens: null }], 'Tokens unavailable'],
+  [[{ requests: 2, tokens: [10, 5], incomplete: true }], '15 measured tokens · usage incomplete'],
+  [[{ requests: 1, tokens: null }, { requests: 1, tokens: [10] }], '10 measured tokens · usage incomplete'],
+])('distinguishes missing measurements from zero for %j', async (days, expected) => {
+  const { w, d, connect, settle } = page();
+  w.auth.currentUser = { uid: 'two' };
+  connect.request = async () => ({ consens: days.map((row, i) => ({ day: '2026-12-2' + (6 - i), ...row })) });
+  w.dispatchEvent(new w.Event('consensio:auth-state'));
+  await settle();
+  expect(d.querySelector('.usage-own-line').textContent).toContain(expected);
+});
+
+it('refreshes the usage query across UTC midnight even within the five-minute cache', async () => {
+  const { w, connect, settle } = page();
+  vi.setSystemTime(new Date('2026-12-26T23:59:30Z'));
+  connect.request = vi.fn(async () => ({ consens: [] }));
+  w.auth.currentUser = { uid: 'two' };
+  w.dispatchEvent(new w.Event('consensio:auth-state'));
+  await settle(60001);
+  expect(connect.request).toHaveBeenCalledTimes(2);
+});
+
+it('labels the UTC day separately from the rolling 24 hours on the computer', async () => {
+  const { w, d, connect, settle, reply } = page();
+  w.auth.currentUser = { uid: 'two' };
+  connect.request = async () => ({ consens: [
+    { day: '2026-12-25', requests: 9, tokens: [90] },
+    { day: '2026-12-26', requests: 1, tokens: [10] },
+  ] });
+  w.dispatchEvent(new w.Event('consensio:auth-state'));
+  await reply(1, totals());
+  d.querySelector('button[data-value="1"]').click();
+  await settle();
+  expect(d.querySelector('.usage-own-line').textContent).toBe('Today so far (UTC) · 1 request · 10 tokens');
+});
+
+it('keeps the retry delay if the usage server fails just after midnight', async () => {
+  const { w, connect, settle } = page();
+  vi.setSystemTime(new Date('2026-12-27T00:00:30Z'));
+  connect.request = vi.fn(async () => { throw new Error('offline'); });
+  w.auth.currentUser = { uid: 'two' };
+  w.dispatchEvent(new w.Event('consensio:auth-state'));
+  await settle();
+  connect.changed();
+  expect(connect.request).toHaveBeenCalledTimes(1);
+});

@@ -83,6 +83,7 @@
       } catch (error) {
         if (request !== mine) return;
         console.warn("Chat text search unavailable:", error);
+        if (found.term !== term) found = { term: "", hits: new Map() };
         state = "failed";
       }
       request = null;

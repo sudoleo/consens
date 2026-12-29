@@ -764,6 +764,19 @@ function cellWords(node, markdown) {
     } else if (child.nodeType === Node.ELEMENT_NODE) {
       const tag = child.tagName;
       if (tag === "BR") { words += markdown ? "<br>" : "\n"; continue; }
+      if (tag === "CODE" && !child.childElementCount && child.textContent) {
+        const code = child.textContent;
+        // HTML parsing never yields NUL. Guard literal spaces from the
+        // per-line trim in tableCells until the surrounding prose is clean.
+        if (!markdown) { words += "\0" + code + "\0"; continue; }
+        // A literal run needs a longer delimiter, separated at either edge.
+        let length = 1;
+        for (const run of code.matchAll(/`+/g)) length = Math.max(length, run[0].length + 1);
+        const delimiter = "`".repeat(length);
+        const pad = /^`|`$/.test(code) || (code.startsWith(" ") && code.endsWith(" ") && code.trim()) ? " " : "";
+        words += delimiter + pad + code.replace(/\|/g, "\\|") + pad + delimiter;
+        continue;
+      }
       const inner = cellWords(child, markdown);
       const href = tag === "A" ? child.getAttribute("href") : "";
       if (!markdown || !inner.trim()) words += inner;
@@ -789,11 +802,12 @@ function tableCells(table) {
       let column = 0;
       for (const cell of Array.from(row.cells)) {
         while (grid[at][column] !== undefined) column += 1;
-        const words = cellWords(cell, markdown).split("\n").map(line => line.trim()).join("\n").trim();
+        const words = cellWords(cell, markdown).split("\n").map(line => line.trim()).join("\n").trim().replace(/\0/g, "");
         const across = Math.max(1, cell.colSpan || 1);
-        // rowspan="0" (to the end of its section) is taken to the table's end.
-        const down = Math.min(cell.rowSpan === 0 ? rows.length : Math.max(1, cell.rowSpan || 1), rows.length - at);
+        // A span, including rowspan="0", cannot cross a row group.
+        const down = cell.rowSpan || rows.length;
         for (let row = 0; row < down; row += 1) {
+          if (rows[at + row]?.parentNode !== rows[at].parentNode) break;
           for (let step = 0; step < across; step += 1) grid[at + row][column + step] = row || step ? "" : words;
         }
         column += across;
@@ -1442,12 +1456,21 @@ const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-*:?\s*)*\|?\s*$/;
 // blank line or a new block has ended one before it: in a list, what follows
 // a table is part of the same block.
 function pendingTableStart(text) {
+  if (!text.includes("|")) return -1;
   let start = -1;
   let position = 0;
+  let mathEnd = 0;
   while (position < text.length) {
     const newline = text.indexOf("\n", position);
     const line = text.slice(position, newline === -1 ? text.length : newline);
-    if (TABLE_ROW.test(line)) {
+    if (position >= mathEnd && window.ConsensusMath?.openingAt) {
+      const at = line.search(/\$\$|\\(?:\[|\(|begin\{)/);
+      if (at !== -1 && !TABLE_ROW.test(line)) {
+        const formula = window.ConsensusMath.openingAt(text, position + at);
+        if (formula) mathEnd = formula.end || text.length;
+      }
+    }
+    if (position >= mathEnd && TABLE_ROW.test(line)) {
       if (start === -1) start = position;
     } else if (newline !== -1 && (!line.trim() || NEW_TEXT_BLOCK.test(line))) {
       start = -1;
@@ -1772,6 +1795,8 @@ function renderMarkdownStream(el, md, { decorate, plainWords = !decorate } = {})
     const kept = state.tail.slice(final.length);
     morphNodes(el, state.tail.slice(0, final.length), final);
     state.tail = kept;
+    // The following paragraph can have exactly the same text as this one.
+    state.tailText = null;
     parsed += block.length;
     state.committed = end;
     state.committedText = shown.slice(0, end);

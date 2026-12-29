@@ -45,6 +45,52 @@ describe("the switches", () => {
     expect($(ctx, "memoryPausedNote").hidden).toBe(true);
   });
 
+  it("keeps the newer pause when a previous read arrives late", async () => {
+    const ctx = await bootPanel({ items: profileItems() });
+    const memory = ctx.window.App.userMemory;
+    const release = ctx.server.holdNext("memory");
+    const older = memory.load(true);
+    await settle();
+    ctx.server.profile.enabled = false;
+    ctx.server.revision += 1;
+    await memory.load(true);
+    release();
+    await older;
+    expect($(ctx, "memoryEnabledSwitch").checked).toBe(false);
+    expect(memory.snapshot().revision).toBe(ctx.server.revision);
+  });
+
+  it("does not announce a pause superseded before the save response arrives", async () => {
+    const ctx = await bootPanel({ items: profileItems() });
+    const release = ctx.server.holdNext("memory");
+    $(ctx, "memoryEnabledSwitch").click();
+    await settle();
+    expect(ctx.server.profile.enabled).toBe(false);
+    ctx.server.profile.enabled = true;
+    ctx.server.revision += 1;
+    await ctx.window.App.userMemory.reload();
+    release();
+    await settle();
+    expect($(ctx, "memoryEnabledSwitch").checked).toBe(true);
+    expect($(ctx, "memoryStatus").textContent).not.toContain("Memory paused");
+  });
+
+  it("keeps the retry button when the read after a switch conflict fails", async () => {
+    const ctx = await bootPanel({ items: profileItems() });
+    ctx.server.revision += 1;
+    const release = ctx.server.holdNext("memory");
+    $(ctx, "memoryEnabledSwitch").click();
+    await settle();
+    ctx.server.failNext.memory = { status: 503, body: { error: "Unavailable" } };
+    release();
+    await settle();
+    const retry = $(ctx, "memoryStatus").querySelector("[data-memory-retry]");
+    expect(retry).toBeTruthy();
+    retry.click();
+    await settle();
+    expect(ctx.window.App.userMemory.snapshot().revision).toBe(ctx.server.revision);
+  });
+
   it("offers another read when the memory could not be loaded", async () => {
     const ctx = await bootPanel({ items: profileItems() }, { open: false });
     ctx.server.failNext.memory = { status: 503, body: { error: "Memory is unavailable right now.", code: "unavailable" } };
@@ -198,6 +244,25 @@ describe("editing in place", () => {
     expect(textsOf(ctx, "role")[0]).toBe("Saved by a run in another tab");
   });
 
+  it.each([false, true])("protects a background correction when the editor has a draft: %s", async changed => {
+    const ctx = await bootPanel({ items: profileItems() });
+    const field = open(ctx, "m01");
+    if (changed) type(field, "Nurse in Hamburg");
+    ctx.server.items.find(entry => entry.id === "m01").text = "Nurse in Berlin";
+    ctx.server.itemsRevision += 1;
+    await ctx.window.App.userMemory.reload();
+    key(field, "Enter");
+    await settle();
+    expect(ctx.server.last("items")).toBeUndefined();
+    if (changed) {
+      expect(rowOf(ctx, "m01").querySelector(".memory-edit-note").textContent).toContain("Memory changed");
+      expect(field.value).toBe("Nurse in Hamburg");
+      key(field, "Enter");
+      await settle();
+    }
+    expect(rowOf(ctx, "m01").querySelector(".memory-text").textContent).toBe(changed ? "Nurse in Hamburg" : "Nurse in Berlin");
+  });
+
   it("reloads the list on a conflict and keeps the edit open with its text", async () => {
     const ctx = await bootPanel({ items: profileItems() });
     const field = open(ctx, "m01");
@@ -212,6 +277,22 @@ describe("editing in place", () => {
     key(rowOf(ctx, "m01").querySelector("textarea"), "Enter");
     await settle();
     expect(ctx.server.last("items").body.expected_revision).toBe(9);
+    expect(rowOf(ctx, "m01").querySelector(".memory-text").textContent).toBe("Nurse in Hamburg");
+  });
+
+  it("reports a failed conflict read beside the draft instead of claiming the list was reloaded", async () => {
+    const ctx = await bootPanel({ items: profileItems() });
+    const field = open(ctx, "m01");
+    type(field, "Nurse in Hamburg");
+    ctx.server.itemsRevision += 1;
+    ctx.server.failNext.memory = { status: 503, body: { error: "Unavailable" } };
+    key(field, "Enter");
+    await settle();
+    expect(rowOf(ctx, "m01").querySelector(".memory-edit-note").textContent).toBe("Something went wrong on our side. Try again in a moment.");
+    expect(field.value).toBe("Nurse in Hamburg");
+    await ctx.window.App.userMemory.reload();
+    key(field, "Enter");
+    await settle();
     expect(rowOf(ctx, "m01").querySelector(".memory-text").textContent).toBe("Nurse in Hamburg");
   });
 

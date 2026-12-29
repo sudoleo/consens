@@ -10,7 +10,8 @@
   const SEARCH_PAGES = 20;
   const rows = new Map();
   let frame = 0;
-  let searching = 0;
+  let uid = window.auth?.currentUser?.uid || "";
+  let searching = null;
   let incomplete = false;
   // A page that failed waits for a click.
   let failed = false;
@@ -120,23 +121,26 @@
 
   async function search(again = false) {
     const term = field().value;
+    // Clearing the field and typing the same words starts a different search.
+    const mine = searching = term.trim() ? {} : null;
     texts.look(term, { retry: again });
     incomplete = false;
     schedule();
-    if (!term.trim()) return;
-    searching += 1;
+    if (!mine) return;
     try {
       const loaded = await window.loadAllBookmarkMetadata?.();
-      if (field().value === term && loaded === false) incomplete = true;
-      for (let turn = 0; turn < SEARCH_PAGES && field().value === term && App.connectChats?.hasMore?.(); turn += 1) {
+      if (searching === mine && loaded === false) incomplete = true;
+      for (let turn = 0; turn < SEARCH_PAGES && searching === mine && App.connectChats?.hasMore?.(); turn += 1) {
         if (await App.connectChats.loadMore() === false) break;
       }
-      if (field().value === term && App.connectChats?.hasMore?.()) incomplete = true;
+      if (searching === mine && App.connectChats?.hasMore?.()) incomplete = true;
     } catch (_) {
-      if (field().value === term) incomplete = true;
+      if (searching === mine) incomplete = true;
     } finally {
-      searching -= 1;
-      schedule();
+      if (searching === mine) {
+        searching = null;
+        schedule();
+      }
     }
   }
 
@@ -171,7 +175,14 @@
     }, { rootMargin: "0px 0px 320px 0px" }).observe(more());
   }
   window.addEventListener("consensio:auth-state", () => {
-    if (!window.auth?.currentUser) { field().value = ""; texts.reset(); }
+    const now = window.auth?.currentUser?.uid || "";
+    if (!now || uid !== now) {
+      field().value = "";
+      searching = null;
+      incomplete = false;
+      texts.reset();
+    }
+    uid = now;
     schedule();
   });
   App.inbox.subscribe(schedule);

@@ -35,7 +35,7 @@ function page({ drops = [], uid = "u1", known = true, reaches = true, capable = 
     },
   });
   return {
-    ...calls, said, state,
+    ...calls, said, state, input: window.document.getElementById("questionInput"),
     arrive: () => !window.dispatchEvent(new window.CustomEvent("consens-native:enter", { cancelable: true, detail: { view: "shared" } })),
     async account(next) {
       Object.assign(auth, { known: true, uid: next });
@@ -88,6 +88,27 @@ describe("what other apps shared", () => {
     p.state.reaches = true;
     await settle(600);
     expect(p.ask).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a share when the field becomes disabled during the native read", async () => {
+    const p = page({ drops: [{ id: "a", text: "Hello" }] });
+    p.arrive();
+    p.input.disabled = true;
+    await settle();
+    expect(p.said).toEqual(["take"]);
+    p.input.disabled = false;
+    await vi.waitFor(() => expect(p.said).toContain("done a"), { timeout: 2000 });
+    expect(p.ask.mock.calls).toEqual([["Hello"]]);
+  });
+
+  it("checks again if another share arrives while an empty reply is on its way", async () => {
+    const p = page();
+    p.arrive();
+    p.state.drops.push({ id: "b", text: "Second" });
+    p.arrive();
+    await settle();
+    expect(p.ask.mock.calls).toEqual([["Second"]]);
+    expect(p.said).toEqual(["take", "take", "done b", "take"]);
   });
 
   it("takes a share once, however often the app says that it waits", async () => {

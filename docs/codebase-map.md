@@ -189,6 +189,10 @@ confirmations untouched.
 and drops a read still on its way, so the next account never sees the
 previous one's login and repositories. Details in `docs/agent-mode.md`
 ("GitHub aus der VM") and `docs/github-app-setup.md`.
+`agent-github.js` und `agent-google.js` prüfen beim Verbindungsaufbau und beim
+Trennen nach asynchronen Schritten die ursprüngliche Anmeldung. Bei 401 oder
+403 beim Laden der Kalender aktualisiert die Oberfläche die Google-Verbindungen,
+damit widerrufene Freigaben direkt erneut erteilt werden können.
 
 The account's workspace live (27.10.2026; since its security audit two VMs per
 account, the workbench and the browser): `routers/agent_workspace.py` exposes
@@ -1806,6 +1810,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nie) und Dateien mit `App.attachments.add(files, "opened")` dazu, sobald der
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
   Solange die App auf das Konto wartet, gilt nur der letzte Einstieg.
+  Ein Tipp auf den noch sichtbaren Chat hat Vorrang vor einem laufenden
+  Wechsel in einen anderen Chat.
   Bei abgelaufener Sitzung merkt sich `App.chatAddress.afterSignIn` wie
   bei einem Web-Push nur die Chat-ID in diesem Tab. Nach der Anmeldung
   haben eine schon eingegebene Frage und ein bereits gewählter Chat Vorrang.
@@ -1815,7 +1821,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   holt, was andere Apps mit consens geteilt haben, sobald ein Konto angemeldet
   ist: `App.native.sharedItems("take")`, Übergabe an
   `App.nativeEntry.newChat({question, files})` (Entwurf bleibt davor stehen,
-  gesendet wird nie), dann `"done"`. Abmelden und Kontowechsel leeren mit
+  gesendet wird nie), dann `"done"`. Nach dem Lesen prüft die Seite erneut,
+  ob das Feld bereit ist. Bei einer leeren Antwort zählt auch ein inzwischen
+  eingegangener Hinweis auf Geteiltes. Abmelden und Kontowechsel leeren mit
   `"clear"`. Anstoß ist `consens-native:enter` mit `{view: "shared"}`
   (`App.nativeShared.arrived`). Tests in `tests/js/native-shared.test.mjs`,
   `ShareInboxTests.swift`, `ShareHandoverTests.swift`,
@@ -1930,7 +1938,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   oder Enter entgegen, während `app` lädt. Der Text bleibt im Feld. Die abbrechbare
   Meldung wartet höchstens 15 Sekunden. Erst wenn `updateQuestionInputAccess`
   das Senden freigibt, übernimmt `query-send.js` mit seinen normalen Prüfungen.
-  Konto und Generation, Chatwahl, Modus und Text müssen gleich geblieben sein.
+  Konto und Generation, Chatwahl, Entwurf, Modus und Text müssen gleich bleiben.
+  Auch der Hinweis auf eine ungesendete Frage gilt nur für denselben Entwurf
+  mit demselben Zitat und denselben Anhängen.
   Eine bearbeitete Nachricht oder eine Änderung der Anhänge hebt den Auftrag auf.
   Bereits das Öffnen des Anhangmenüs beendet den frühen Sendeauftrag, damit der
   Entwurf erhalten bleibt, solange die Datei- oder Drive-Auswahl offen ist.
@@ -1939,6 +1949,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der nicht vom Laden kommt (`agentChat.sendBlocker()`), endet das Warten sofort.
   Fehlt `app` nach `DOMContentLoaded`, bleibt Senden gesperrt, und eine Meldung
   bietet „Reload“ an, auch wenn das Konto erst danach antwortet.
+  Beim ausdrücklichen Wechsel in einen neuen Chat setzt `run-registry.js`
+  den Doppelklickschutz zurück, damit eine abgelehnte Frage sofort mit
+  identischem Text gesendet werden kann.
   Auch nach dem Laden von `query-send.js` kann der Auftrag auf die Modellliste
   warten (`App.sendLoading()`, `App.earlySend.hold()` und `.waiting()`).
   Das gilt auch im geöffneten Chat und mit fertig gelesenen Anhängen. Beim Verlassen der Seite oder nach Ablauf der Frist bleibt der Text
@@ -3912,7 +3925,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `grid-template-rows` 0fr↔1fr auf bzw. zu, `prefers-reduced-motion` blendet
   nur oder springt), Skripte in `bundles.json` vor `memory-edit.js`:
   - `user-memory.js` (`App.userMemory`): Schalter, Gruppen, Zeilen, Suche,
-    Export, Reste des alten Profils. **Gruppen** in fester Reihenfolge, jede
+    Export, Reste des alten Profils. Profil und Liste haben unabhängige Revisionen.
+    Eine verspätete Antwort setzt keine neueren Schalter zurück. Hat sich ein
+    Eintrag während der Bearbeitung geändert, bleibt der Entwurf bei einem
+    Konflikt erhalten und muss erneut bestätigt werden. **Gruppen** in fester Reihenfolge, jede
     `<section class="memory-group" data-group>` mit `<h4>` und `<ul
     aria-labelledby>`, neueste zuerst; Erinnerungen ohne Gruppe zuletzt
     unter „Not sorted yet“ (`data-group="unsorted"`, nur wenn es welche
@@ -4520,6 +4536,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gedrosselten Streaming-Render über `window.ConsensusMath`. Fehlt `marked`
   oder `DOMPurify` nach einem Asset-Ladefehler, rendert es sicher als Plaintext
   und meldet den degradierten Zustand, statt eine Promise-Rejection auszulösen.
+  Beim Tabellenkopieren bleiben Leerzeichen in Inline-Code erhalten, Markdown
+  schützt Backticks und senkrechte Striche. Zeilenspannen enden spätestens mit
+  der Zeilengruppe. Im Stream starten Tabellenzeilen innerhalb mehrzeiliger
+  Formeln keine Tabelle. Gleiche aufeinanderfolgende Absätze bleiben getrennt.
   `injectMarkdown(el, md, evidenceSources?)` akzeptiert optional turnbezogene
   Quellen; ohne dritten Parameter gilt weiter `window.currentEvidenceSources`.
   **Die leise Zeile unter einem Block** (`.md-block-tools`, Optik in
@@ -5003,6 +5023,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
   Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
+  Ein abgebrochener Lesevorgang zählt als Lesefehler. Überschreitet ein Bild
+  nach der Kompression das Dateilimit, nennt die App Datei und Grenze und
+  lässt den übrigen Stapel weiterlaufen.
   Der Vorschauknopf trägt den vollständigen Namen im zugänglichen Label.
   Die Vorschau zeigt Textdateien bis 2 MB als
   `.attachment-viewer-text` in den Farben der App (`textPreview`; im Frame
@@ -6185,6 +6208,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   angemeldete, aber unbestätigte Sessions (`showEmailVerificationGate` /
   `hideEmailVerificationGate`). Kennt Firebase bewusst nicht: `firebase.js`
   reicht Resend/Recheck/Sign-out als Callbacks herein (siehe §4, Auth).
+  Rückmeldungen und Wartezeiten gelten nur für die angezeigte Adresse.
+  Bei einem Netzwerkfehler ist der erneute Versand sofort wieder möglich.
 - **`consensus-insights.js`** — strukturierte Auswertung: **Inline-Marker im
   Antworttext**, Claim-Badges, Difference-Karten, Credibility-Frame-Farben,
   Jump-to-answer, Resolve-Runde (Button an Widerspruchs-Karten → `POST
@@ -11677,6 +11702,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   kräftigeren Titel. Icons sind im Ruhezustand grau und
   farbig bei offenen, arbeitenden, wartenden und berührten Chats.
   Chats ohne Projekt zeigen Stand und Abo neben dem Titel (`.bookmark.is-short`). Mit Projekt steht dessen Name darunter.
+  `chat-list.js` reserviert die zweite Zeile schon beim Start aus dem lokalen
+  Speicher nur für Projektchats, auch bevor `chat-about.js` geladen ist.
   Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
   **Ein Projektchat steht für seine Aufgaben,** wo er selbst eine Zeile hat (angeheftet, in der Suche, in „All chats“). Was er verteilt hat, lässt „All chats“ weg (`connectTasks.partOf(meta)`, `App.inbox.chats`). Seine Zeile sagt, wie alles zusammen steht (`connectTasks.whole`): „Needs you“, wenn eine Aufgabe fragt oder abbrach und noch niemand in ihrem Chat war, sonst der Ring und statt der Uhr „2 of 4 done“, bis alles vorbei ist. Ist eine Aufgabe offen, ist die Zeile ihres Projekts
   markiert (`.is-around`). Eigene Zeilen haben Aufgaben nur in der Suche (`dress(…, {apart})`) und angeheftet. „Tasks“ und die Projektseite nennen sie immer.
@@ -13741,7 +13768,12 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Erfolgsansicht („Check your inbox“, „Open the link and you’re in.“): die
   Adresse, für bekannte Anbieter „Open Gmail/Outlook/…“, „Send the link again“
   (30/60-s-Cooldown, derselbe Aufruf) und „Use a different address“ (zurück in
-  den Modus, der gesendet hat). Die Adresse liegt bis zum nächsten Login unter
+  den Modus, der gesendet hat). Rückmeldungen von Registrierung, Anmeldelink
+  und Passwortzurücksetzung gelten nur für das aktuelle Formular und die
+  angefragte Adresse. Ein Adress- oder Moduswechsel verwirft ausstehende
+  Rückmeldungen. Nach einem Netzwerkfehler ist der erneute Linkversand sofort
+  wieder möglich. Bei erfolgreichem Versand und Drosselung bleibt die Wartezeit
+  erhalten. Die Adresse liegt bis zum nächsten Login unter
   `consensio.authEmail`. `/app?setup=1` (Continue-URL der Passwort-Mail, nur
   noch Ausweichweg und „Forgot password?“) öffnet den Login vorausgefüllt mit
   Hinweis und entfernt den Parameter. „Forgot password?“ antwortet immer
@@ -14124,6 +14156,10 @@ bei jedem Tastendruck schreiben), der
 eigene OpenRouter-Key (fremdes Geheimnis), das Analytics-Opt-out, gesehene
 Hinweise und alles im sessionStorage.
 
+Für Anfragen ohne `keepalive` gilt die Zeitgrenze auch bei vorgeladenen
+Antworten und beim Lesen des Inhalts. Ein erfolgreiches Speichern gilt
+auch dann, wenn der Antwortinhalt unlesbar bleibt.
+
 **Browser**: `static/js/user-settings.js` (`App.userSettings`, Head-Bundle) ist
 der einzige Besitzer: `get(name)`, `set(name, wert | null, {derived, source})`,
 `accepts(name, wert)`, `onChange(names, handler)` über
@@ -14417,7 +14453,11 @@ mit Unicode-`casefold` und liefert die Fundstelle im Originaltext (etwa
 weitere Teile dieser Chats, die noch bessere Fundstellen enthalten können.
 
 **Browser.** `static/js/chat-search.js` (`App.chatSearch`) fragt ab drei Zeichen
-250 ms nach dem letzten Buchstaben. Ein Chat, den nur sein Text findet, zeigt
+250 ms nach dem letzten Buchstaben. Treffer gelten nur für den aktuellen Suchtext.
+`app-init.js` filtert nach jedem gemeinsamen Ladevorgang einmal mit der letzten
+Eingabe und meldet erst nach Abschluss aller Abfragen eine leere Suche.
+`chats-page.js` trennt auch wiederholte Suchen nach demselben Text und leert
+die Suche beim Kontowechsel oder Abmelden. Ein Chat, den nur sein Text findet, zeigt
 die Stelle unter seinem Namen (`.has-hit`, `.bookmark-hit`). Ein Klick darauf
 öffnet ihn dort (`open` über `App.chatScroll.returnTo`, ein Drittel unter dem
 oberen Rand) und tönt die Wörter bis zur nächsten Aktion
@@ -15421,6 +15461,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
+  Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
+  Beim erneuten ChatGPT-Login beendet der alte Fehler den Versuch nicht sofort.
+  Ein neuer Fehler oder das Ende der Wartezeit gibt die Anmeldung wieder frei.
   Google kann nach der Browser-Anmeldung noch eine Bestätigung verlangen. `GeminiSignIn` öffnet die geprüfte
   Google-Adresse lokal. Bei `signed_out` lässt `connect_state.providers_of` nur für Gemini auch
   `verification_required`, `verification_pending`, `verification_closed`, `verification_expired` und `account_unnamed` durch.
@@ -15495,7 +15538,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den zum Zielrechner passenden lokalen Aufruf von `consens-connect asks`. Den kopierbaren
   Befehl erzeugt die Seite selbst. Sie zeigt den mitgeschickten Gerätenamen und den
   Vergleichscode zusammen und erklärt, wie Enter andere Geräte überspringt.
-  Die Freigabe erfolgt am Rechner. Mit den Verbindungseinstellungen lädt `connect-approve.js`
+  Die Freigabe erfolgt am Rechner. Bei `allowed` liest die Seite die Rechte
+  erneut und aktualisiert nur die noch offene Anfrage.
+  Mit den Verbindungseinstellungen lädt `connect-approve.js`
   die Zeilen für Ordner, erlaubte Geräte sowie Skills und Werkzeuge (`toolRow`) und deren Schalter.
   Schon vor dem Öffnen liest `connect-tools.js` die verfügbaren Werkzeuge (`App.connectTools.read`),
   liefert deren Beschreibung (`description`) und die Skills für `/` im Eingabefeld (`skills`,
@@ -16500,6 +16545,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - **Seite Nutzung** (`/app/usage`, `#usagePage`, `body.is-usage-view`; [Vertrag](connect.md#nutzung)): Gruppe
   `usage` mit `usage-sums.js` (`App.usageSums`: Zeiträume, API-Wert, Summen, Kurve; ohne DOM) und `usage-page.js`
   (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`.
+  Der Cache von `consens_days` gilt je Konto und UTC-Tag. Ohne Tokenmessung
+  liefert ein Tag `tokens: null`, bei fehlenden oder ausstehenden Messungen
+  `incomplete: true`. Die Seite summiert ausschließlich gemessene Tokens und
+  kennzeichnet unvollständige Summen. Bei „24 Stunden“ beziehen sich die
+  consens-Modelle auf den laufenden UTC-Tag.
   Für Gemini zeigt `drawQuotaOnly` den pro Konto gemessenen Anteil am Wochenlimit und ggf. am
   Fünf-Stunden-Limit aus `App.limits.plans()`. Diese Werte haben eigene Zeitfenster und zählen
   nicht zu den lokalen Verläufen, den Token- oder API-Summen.
@@ -16630,6 +16680,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   bleibt stehen. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
   Animation darüber, und nur im selben Lauf. Auf oder zu: `sessionStorage` `consensio.helperBar`.
   „Detailed progress“ ergänzt, was einer gerade tut. Mit Rückfrage oder Tastatur ist die Liste niedriger.
+  Bei offener Helferliste wechselt das Eingabefeld auf dem Handy ohne
+  Höhenanimation zwischen einer und mehreren Zeilen.
   Die Liste bleibt ohne automatische Ansagen. Die eigene Live-Region
   `#helperQuestionStatus` meldet den Wechsel zu `waiting` pro Helfer und
   Auftrag im sichtbaren Lauf, auch bei geschlossener Liste. Beim bereits
@@ -16893,6 +16945,8 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   Namen sagen `name_bookmark` und `rename_bookmark`, `live_board.named`); Connect sagt dasselbe über die
   Leitung (`live`, `connect/standing.mjs`). `live_board` hält je Konto den gemeinsamen Stand, beginnt die eine
   Anzeige für alles über Apple, wenn sonst niemand sie zeigt, ändert und beendet sie, alles in einem Thread.
+  `native-live.js` bindet Wiederholungen und das Ende nach einer Ablehnung
+  an den aktuellen Startversuch, das Konto und die Geräteanmeldung.
   Für Apps ohne `live-runs` führt `live_activity.py` je Lauf eine eigene. Läufe und Adressen der Anzeigen nur
   im Speicher; in Firestore steht am Gerät allein, wo eine beginnen kann (`start_token`). Vor dem Prozessende
   beendet `live_board.drained` alle.

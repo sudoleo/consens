@@ -58,6 +58,7 @@
   "Remove attachment": "Anhang entfernen",
   "paused · No attachment support": "pausiert · Anhänge nicht unterstützt",
   ". The limit is": ". Das Limit liegt bei",
+  "“{name}” couldn’t be reduced enough to upload. The limit is {limit} MB per file.": "„{name}“ ließ sich für den Upload nicht genug verkleinern. Pro Datei sind höchstens {limit} MB möglich.",
   "MB per file.": "MB pro Datei.",
   "Only PNG, JPG, and WebP images can be pasted here.": "Hier lassen sich nur PNG-, JPG- und WebP-Bilder einfügen.",
   "No space for another attachment": "Kein Platz für einen weiteren Anhang",

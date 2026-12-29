@@ -144,6 +144,7 @@
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
   let timer = 0;
+  let setupRun = 0;
 
   const computer = () => connect.devices().find(device => device.id === flow.device) || null;
   const planState = plan => computer()?.providers[plan] || { state: "absent", detail: "", plan: "" };
@@ -237,6 +238,7 @@
   function draw() {
     if (!ui) return;
     adoptComputer();
+    checkLogin();
     if (ui.dialog.open) greet();
     const name = viewNow();
     const view = VIEWS[name];
@@ -507,7 +509,10 @@
       draw: drawVerification,
     },
     connected: {
-      key: () => [flow.device, undecided(), flow.asked, flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = programState(plan); return [plan, state, detail, tariff]; })],
+      key: () => [flow.device, system(), computer().installs, undecided(), Boolean(flow.asked.chatgpt), flow.error, connect.allowed().map(plan => {
+        const { state, detail, plan: tariff, account, unheard } = programState(plan);
+        return [plan, state, detail, tariff, account, unheard];
+      })],
       draw: drawConnected,
     },
     // OpenAI asks for one message after the first sign-in: whose plan this is
@@ -621,7 +626,8 @@
       draw();
       return;
     }
-    if (await App.connectAccess?.ready(device) === false || device !== flow.device) return;
+    const run = setupRun;
+    if (await App.connectAccess?.ready(device) === false || run !== setupRun || !ui.dialog.open || device !== flow.device) return;
     if (plan === "gemini") flow.plan = plan;
     const before = flow.doing;
     const verify = what === "verify";
@@ -632,6 +638,7 @@
       await connect.load({ force: true });
     } catch (error) {
       if (error?.name === "AbortError") return;
+      if (run !== setupRun || device !== flow.device) return;
       flow.doing = { ...flow.doing, [plan]: before[plan] };
       flow.error = App.connectAccess?.unproven(device, error?.code) || refusal(error);
     }
@@ -708,7 +715,7 @@
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "OpenAI hasn’t enabled this account for consens", quiet("Other account", () => login(plan, flow.device), "login")));
       else {
         signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: ready.length > 0, focus: "login" });
-        if (state === "error" && !note) note = "That didn’t work. Try again.";
+        if ((state === "error" || detail === "provider_error") && !note) note = "That didn’t work. Try again.";
       }
     }
     const said = note ? foot(node("span", "is-error", note), guide && link("connect-link", "Show how", guide))
@@ -728,15 +735,34 @@
     App.modalDialog.close(ui.dialog);
   }
 
+  // The list can still show the previous failure just after a retry.
+  function checkLogin() {
+    const attempt = flow.asked.chatgpt;
+    if (!attempt) return;
+    if (attempt.device !== flow.device) { delete flow.asked.chatgpt; return; }
+    const { state, detail } = planState("chatgpt");
+    if (state === "signing_in" || state === "installing") {
+      attempt.seen = true;
+      attempt.at = Date.now();
+    } else if (!usable("chatgpt")) {
+      // After a successful login the computer briefly reports signed_out
+      // without a reason while it reads the new account.
+      const failed = (detail || state === "error") && (attempt.seen || detail !== attempt.detail);
+      if (failed || Date.now() - attempt.at >= PLACING_MS) delete flow.asked.chatgpt;
+    }
+  }
+
   async function login(plan, device) {
     flow.error = "";
-    flow.asked[plan] = true;
+    const attempt = { device, detail: planState(plan).detail, at: Date.now() };
+    flow.asked[plan] = attempt;
     draw();
     try {
       await connect.request("POST", `/agent/connect/devices/${encodeURIComponent(device)}/providers/${plan}/login`);
     } catch (error) {
       if (error?.name === "AbortError") return;
-      flow.asked[plan] = false;
+      if (flow.asked[plan] !== attempt) return;
+      delete flow.asked[plan];
       flow.error = refusal(error);
     }
     draw();
@@ -971,6 +997,7 @@
   }
 
   function closed() {
+    setupRun++;
     decided(false);
     callOff();
     const first = flow.started && connect.firstReady(order(), flow.device);
@@ -983,6 +1010,7 @@
   }
 
   function appear(opener = null) {
+    setupRun++;
     adoptComputer();
     greet();
     draw();
@@ -1450,7 +1478,7 @@
     }
     renderSettings();
     if (ui?.dialog.open) draw();
-    else { welcome(); waitHere(); }
+    else { checkLogin(); welcome(); waitHere(); }
     openFromAddress();
   });
 

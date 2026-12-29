@@ -313,3 +313,45 @@ describe('Action cards',()=>{
     expect(d.getElementById('agentGoogleActions').hidden).toBe(true);
   });
 });
+
+it('drops the Google email if the account changes during the final connection refresh',async()=>{
+  const {window:w,document:d,state}=boot();
+  state.connections=[];
+  w.App.native={can:()=>true};
+  w.App.mcpSignIn={needsApp:()=>true,inApp:async()=>({state:'app.s',code:'good'})};
+  const answered=w.fetch;
+  w.App.agentGoogle.open();
+  await vi.waitFor(()=>expect(buttons(d,'Connect Gmail')).toHaveLength(1));
+  let release;
+  w.fetch=vi.fn(async(url,options)=>{
+    if(url.endsWith('/connect'))return {ok:true,json:async()=>({url:'https://accounts.google.com/auth'})};
+    if(url.endsWith('/finish'))return {ok:true,json:async()=>({connection:{email:'old@example.org'}})};
+    if(url.endsWith('/connections'))return new Promise(resolve=>{release=()=>resolve(answered(url,options));});
+    return answered(url,options);
+  });
+  buttons(d,'Connect Gmail')[0].click();
+  await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+  w.auth.currentUser={uid:'other',getIdToken:async()=> 'new'};
+  w.dispatchEvent(new w.Event('consensio:auth-state'));
+  release();
+  await flush();
+  expect(w.App.showPopup).not.toHaveBeenCalled();
+});
+
+it('offers reconnection after Google revokes access during the calendar lookup',async()=>{
+  const {window:w,document:d,state,connection}=boot();
+  w.App.agentGoogle.open();
+  await vi.waitFor(()=>expect(d.getElementById('googleCalendarEnabled')).not.toBeNull());
+  state.connections=state.connections.map(item=>({...item,status:'reauthorize'}));
+  w.fetch.mockResolvedValueOnce({ok:false,status:401,json:async()=>({detail:'Reconnect the account.'})});
+  d.getElementById('googleCalendarEnabled').click();
+  await flush();
+  expect(w.App.agentGoogle.blocker().label).toBe('Reconnect');
+  const popup={location:{},close:vi.fn()};
+  w.open=()=>popup;
+  buttons(d,'Reconnect')[0].click();
+  await flush();
+  const [url,options]=w.fetch.mock.calls.at(-1);
+  expect(url).toBe('/agent/google/connect');
+  expect(JSON.parse(options.body).connection_id).toBe(connection);
+});

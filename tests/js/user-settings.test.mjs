@@ -696,6 +696,29 @@ describe("sync with the account", () => {
     expect(settings.get("run_mode")).toBe("compare");
   });
 
+  it("retries when the request started before sign-in never answers", async () => {
+    const server = fakeServer({ settings: { run_mode: "compare" }, revision: 1 });
+    const { window, settings, start } = open({ server });
+    window.App.earlyRequests = { take: vi.fn().mockReturnValueOnce(new Promise(() => {})) };
+    start();
+    await vi.advanceTimersByTimeAsync(17000);
+    expect(settings.get("run_mode")).toBe("compare");
+  });
+
+  it("times out a stalled response body and resumes syncing", async () => {
+    const server = fakeServer({ settings: { run_mode: "compare" }, revision: 1 });
+    const { window, settings, start } = open({ server });
+    window.fetch = vi.fn(server.fetch).mockImplementationOnce(async (_, { signal }) => ({
+      ok: true,
+      json: () => new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+    }));
+    start();
+    await vi.advanceTimersByTimeAsync(17000);
+    expect(settings.get("run_mode")).toBe("compare");
+  });
+
   it("loads once even when the browser comes back online meanwhile", async () => {
     const server = fakeServer({ revision: 1 });
     const { window, start } = open({ server });

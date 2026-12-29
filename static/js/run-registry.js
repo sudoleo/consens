@@ -506,6 +506,9 @@
     if (!unasked) {
       decide();
       settleOpening("");
+      // A refused message carried into a new chat is a separate send,
+      // even when the person clicks again within the double-click interval.
+      if (!keepConversationBasis) lastStart = { at: 0, message: "" };
     }
     visibleRunId = null;
     visibleSavedView = null;

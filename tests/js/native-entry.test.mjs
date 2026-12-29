@@ -4,7 +4,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 const fixture = JSON.parse(readFileSync("ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/entrance.json", "utf8"));
 
-function page({ start = true, known = true, state = "complete", reaches = true, shown = "", opening = null } = {}) {
+function page({ start = true, known = true, state = "complete", reaches = true, shown = "", opening = null, seeking = false } = {}) {
   let view = "chat";
   let isStart = start;
   const auth = { known, uid: "u1" };
@@ -22,7 +22,7 @@ function page({ start = true, known = true, state = "complete", reaches = true, 
         composerInvite: { ask: calls.ask },
         attachments: { add: calls.add },
         authState: auth, chatAddress: { afterSignIn: calls.later },
-        runRegistry: { visible: () => shown ? { bookmark: { id: shown } } : null, opening: () => opening },
+        runRegistry: { visible: () => shown ? { bookmark: { id: shown } } : null, opening: () => opening, seeking: () => seeking },
       };
       window.openBookmark = calls.open;
       window.document.getElementById("newRunButton").addEventListener("click", calls.started);
@@ -115,6 +115,14 @@ describe("a way into the iPhone app from outside", () => {
     q.enter(fixture.ask);
     await q.signIn();
     expect(q.open).not.toHaveBeenCalled();
+  });
+
+  it("honors a tap on the visible chat while a different choice is pending", () => {
+    for (const pending of [{ opening: "other" }, { seeking: true }]) {
+      const p = page({ shown: fixture.chat.chat, ...pending });
+      p.enter(fixture.chat);
+      expect(p.open.mock.calls).toEqual([[fixture.chat.chat]]);
+    }
   });
 
   it("opens a notification's chat once the account is known, unless it is on screen", async () => {

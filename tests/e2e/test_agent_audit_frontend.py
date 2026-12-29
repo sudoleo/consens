@@ -115,6 +115,9 @@ def stand_first_at(events):
 def open_audit_page(browser, server, width, dark, events, *, hang_live=False, before_send=None, question=QUESTION,
                     lang="en", stand_first=False, native=False):
     def setup(page):
+        # A late change from desktop to phone can close the mode menu
+        # while Playwright is waiting for its buttons to settle.
+        page.set_viewport_size({"width": width, "height": 900})
         if native:
             page.add_init_script("""window.consensNative = {version: 1, capabilities: []};
                 window.webkit = {messageHandlers: {consens: {postMessage: async () => ({ok:true})}}};""")
@@ -123,7 +126,6 @@ def open_audit_page(browser, server, width, dark, events, *, hang_live=False, be
     context, page = _real_firebase_page(browser, server, has_touch=width < 700, before_goto=setup)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.set_viewport_size({"width": width, "height": 900})
     page.route("**/user_status", lambda r: _json(r, {"tier": "pro", "is_pro": True, "agent_access": True, "limit": 500}))
     page.route("**/usage", lambda r: _json(r, {"tier": "pro", "is_pro": True, "remaining": 0, "total_limit": 500}))
     page.route("**/api/my/memory", lambda r: _json(r, {"memory": {"content": "", "revision": 0}}))
@@ -146,6 +148,7 @@ def open_audit_page(browser, server, width, dark, events, *, hang_live=False, be
                       body="".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events))
     page.route("**/agent", respond)
     page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+    page.wait_for_function("() => App.agentAccess?.uid === 'account-a' && App.agentAccess.allowed && App.userSettings.status().loaded")
     _choose_mode(page, "agent")
     page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); "
                   "document.body.classList.toggle('dark-mode', dark); }", dark)

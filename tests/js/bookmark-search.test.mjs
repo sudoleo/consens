@@ -175,3 +175,41 @@ describe("bookmark search", () => {
     window.close();
   });
 });
+
+it("checks each text hit for deletion once across a long list", async () => {
+  const { window, document } = await bootApp({ body: BODY });
+  const container = document.getElementById("bookmarksContainer");
+  const results = Array.from({ length: 60 }, (_, i) => {
+    const row = container.querySelector(".bookmark").cloneNode(true);
+    row.dataset.id = "hit-" + i;
+    container.append(row);
+    return { bookmark_id: row.dataset.id, match: "espresso" };
+  });
+  window.auth = { currentUser: { getIdToken: async () => "token" } };
+  window.fetch = async () => ({ ok: true, json: async () => ({ results }) });
+  window.App.chatSearch.look("espresso");
+  await vi.waitFor(() => expect(window.App.chatSearch.asking()).toBe(false));
+  const canWrite = vi.fn(id => id !== "hit-0");
+  window.App.bookmarkUi = { canWrite };
+  window.filterBookmarks("espresso");
+  expect(visibleIds(document)).toHaveLength(59);
+  expect(canWrite).toHaveBeenCalledTimes(results.length);
+  await settle(window);
+  window.close();
+});
+
+it("filters once when several keystrokes share a metadata load", async () => {
+  const { window, document } = await bootApp({ body: BODY });
+  const input = document.getElementById("chatSearch");
+  const load = Promise.withResolvers();
+  window.loadAllBookmarkMetadata = () => load.promise;
+  const filter = vi.spyOn(window, "filterBookmarks");
+  for (const word of ["a", "al", "alp", "alph", "alpha"]) type(window, input, word);
+  expect(visibleIds(document)).toEqual(["a", "c"]);
+  filter.mockClear();
+  load.resolve(true);
+  await settle(window);
+  expect(input.hasAttribute("aria-busy")).toBe(false);
+  expect(filter).toHaveBeenCalledTimes(1);
+  window.close();
+});

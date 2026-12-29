@@ -29,7 +29,7 @@
 
   // ---- State -----------------------------------------------------------
   let connections = {status: 'idle', configured: null, accounts: [], error: ''};
-  let connectionsPromise = null, connectionsGen = 0;
+  let connectionsPromise = null, connectionsGen = 0, accountGeneration = 0;
   // writes: the installation lets Consens send mail and change calendars.
   // drive: public configuration for Google's file picker, or null.
   let writes = false, drive = null;
@@ -53,6 +53,10 @@
     return holder.firstChild;
   }
   function uid() { return window.auth?.currentUser?.uid || ''; }
+  function accountCheck() {
+    const owner = uid(), generation = accountGeneration;
+    return () => owner === uid() && generation === accountGeneration;
+  }
   async function request(path, options = {}) {
     const user = window.auth?.currentUser;
     if (!user) throw new Error('Log in to use Google data.');
@@ -77,7 +81,8 @@
       if (el.getAttribute('aria-busy') === 'true') return;
       el.setAttribute('aria-busy', 'true'); el.disabled = true;
       // Synchronous until the action's first await, so popups stay user-initiated.
-      try { await action(event); } catch (error) { App.showPopup?.(failed(error)); }
+      const current = accountCheck();
+      try { await action(event); } catch (error) { if (current()) App.showPopup?.(failed(error)); }
       finally { el.removeAttribute('aria-busy'); el.disabled = false; el._sync?.(); }
     });
     return el;
@@ -213,30 +218,34 @@
   }
   // Must run synchronously inside the click that asked for it (popup blocker).
   function connect(capabilities, connectionId, after) {
-    if (App.native) return connectInApp(capabilities, connectionId, after);
+    const current = accountCheck();
+    if (App.native) return connectInApp(capabilities, connectionId, after, current);
     const popup = window.open('about:blank', 'consens-google', 'popup,width=540,height=720');
     if (!popup) throw new Error('Allow the connection window to open, then try again.');
     return (async () => {
       try {
         const result = await post('/agent/google/connect', {capabilities, connection_id: connectionId || null});
-        pending = {state: result.state, uid: uid(), popup, after};
+        if (!current()) { popup.close(); return; }
+        pending = {state: result.state, active: current, popup, after};
         popup.location.href = result.url;
       } catch (error) { popup.close(); throw error; }
     })();
   }
-  async function connectInApp(capabilities, connectionId, after) {
+  async function connectInApp(capabilities, connectionId, after, current) {
     App.mcpSignIn.needsApp();
-    const owner = uid();
     const {url} = await post('/agent/google/connect', {capabilities, connection_id: connectionId || null, app: true});
-    if (owner !== uid()) return;
+    if (!current()) return;
     const answer = await App.mcpSignIn.inApp(url);
-    if (owner === uid()) await finish(answer, after);
+    if (current()) await finish(answer, after);
   }
   async function finish({state, code, error}, after, done) {
     if (error || !code) throw new Error('Google authorization was not completed. No permissions were added.');
+    const current = accountCheck();
     const finished = await post('/agent/google/finish', {state, code});
     done?.();
+    if (!current()) return;
     await loadConnections(true);
+    if (!current()) return;
     const email = finished?.connection?.email;
     if (email) App.showPopup?.(`Connected ${email}. Choose Gmail or calendars for your message.`);
     await after?.();
@@ -245,10 +254,10 @@
     if (!pending || event.origin !== location.origin || event.source !== pending.popup
       || event.data?.type !== 'consens-google-oauth' || event.data.state !== pending.state) return;
     const current = pending; pending = null;
-    if (current.uid !== uid()) { current.popup.close(); return; }
+    if (!current.active()) { current.popup.close(); return; }
     try {
       await finish(event.data, current.after, () => current.popup.close());
-    } catch (error) { App.showPopup?.(failed(error)); }
+    } catch (error) { if (current.active()) App.showPopup?.(failed(error)); }
   });
   async function loadCalendars(pageToken = '') {
     const owner = uid(), connection = chosen, seq = ++calendarGen;
@@ -263,11 +272,15 @@
     } catch (error) {
       if (seq !== calendarGen) return;
       calendars.status = 'error'; calendars.error = failed(error);
+      // A revoked grant changes the connection, so retrying the list alone cannot help.
+      if (error.status === 401 || error.status === 403) await loadConnections(true);
     }
     renderCalendarList();
   }
   async function disconnect(item) {
+    const current = accountCheck();
     const result = await api(`/agent/google/connections/${item.id}`, {method: 'DELETE'});
+    if (!current()) return;
     disconnecting = false;
     if (chosen === item.id) clearSelection();
     App.showPopup?.(result.notice);
@@ -1171,7 +1184,7 @@
   });
 
   window.addEventListener('consensio:auth-state', () => {
-    connectionsGen++; actionGeneration++; calendarGen++;
+    accountGeneration++; connectionsGen++; actionGeneration++; calendarGen++;
     connections = {status: 'idle', configured: null, accounts: [], error: ''}; connectionsPromise = null;
     writes = false; drive = null; consentHints.clear();
     clearSelection(); chats.clear(); googleDataHints.clear(); silentRetries.clear();

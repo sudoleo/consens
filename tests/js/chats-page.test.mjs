@@ -91,3 +91,32 @@ it("distinguishes an unreachable computer from a completed search with no hits",
   expect(window.App.connect.findIn).toHaveBeenCalledTimes(1);
   expect(retry.hidden).toBe(true);
 });
+
+it("only waits for the current search even when the same words are typed again", async () => {
+  const { window, type, status, retry } = boot();
+  const old = Promise.withResolvers();
+  window.loadAllBookmarkMetadata = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue(true);
+  type("Ro");
+  type("");
+  type("Ro");
+  await vi.waitFor(() => expect(status.textContent).toBe("No chats match “Ro”"));
+  old.resolve(false);
+  await new Promise(resolve => window.requestAnimationFrame(resolve));
+  expect(retry.hidden).toBe(true);
+  window.close();
+});
+
+it("clears the previous account's search on a direct account switch", () => {
+  const { window, input, type } = boot();
+  const sign = uid => {
+    window.auth.currentUser.uid = uid;
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid } }));
+  };
+  sign("one");
+  type("Rome");
+  sign("one");
+  expect(input.value).toBe("Rome");
+  sign("two");
+  expect(input.value).toBe("");
+  window.close();
+});

@@ -10,7 +10,7 @@ const agent = (more = {}) => ({ runId: "r1", status: "running", startedAt: 1000,
   config: { executionMode: "agent", agentSettings: { model_id: "sonnet" } }, ...more });
 
 function boot({ active = true, capable = true, hidden = false, answers = [], allowed = true, together = false } = {}) {
-  const state = { runs: [], hidden, active, waits: [], open: 0 };
+  const state = { runs: [], hidden, active, auth: { generation: 1 }, waits: [], open: 0 };
   const calls = { live: [], requests: [] };
   const { window } = loadScripts(["static/js/tab-status.js", "static/js/native-live.js"], {
     before(w) {
@@ -19,6 +19,7 @@ function boot({ active = true, capable = true, hidden = false, answers = [], all
       w.setTimeout = (work, ms) => { state.waits.push(ms); state.open += 1; return later(() => { state.open -= 1; work(); }, 0); };
       w.App = {
         t: text => text,
+        authState: state.auth,
         native: {
           can: name => capable && (name === "live-activity" || (together && name === "live-runs")),
           liveRuns: async (...args) => {
@@ -38,7 +39,7 @@ function boot({ active = true, capable = true, hidden = false, answers = [], all
           request: async (...args) => {
             calls.requests.push(args);
             const answer = answers.shift();
-            const status = typeof answer === "function" ? answer() : answer;
+            const status = typeof answer === "function" ? await answer() : answer;
             if (status) throw Object.assign(new Error(""), { status });
           },
         },
@@ -153,6 +154,33 @@ describe("one display for all running answers", () => {
     // Nothing ran here in between: the person may have swiped the last one away.
     await app.emit(agent({ runId: "r3", startedAt: 3000 }));
     expect(app.live.at(-1)).toEqual(["start", "c1", 3000]);
+  });
+
+  it("does not end the next display when the previous registration is refused late", async () => {
+    let refuse;
+    const pending = new Promise(resolve => { refuse = () => resolve(409); });
+    const app = boot({ together: true, answers: [409, 409, () => pending] });
+    await app.emit(agent());
+    expect(app.requests).toHaveLength(3);
+    await app.emit();
+    await app.emit(other());
+    refuse();
+    await settle();
+    expect(app.live.at(-1)).toEqual(["start", "c2", 2000]);
+  });
+
+  it("stops retrying when notifications have been switched off", async () => {
+    const app = boot({ together: true, answers: [() => { app.state.active = false; return 409; }] });
+    await app.emit(agent());
+    expect(app.live).toEqual([START]);
+    expect(app.requests).toHaveLength(1);
+  });
+
+  it("does not retry for another account on the same phone", async () => {
+    const app = boot({ together: true, answers: [() => { app.state.auth.generation++; return 409; }] });
+    await app.emit(agent());
+    expect(app.live).toEqual([START]);
+    expect(app.requests).toHaveLength(1);
   });
 
   it("also stands for a run with the person's own plan", async () => {

@@ -228,6 +228,26 @@ describe("sending while only the models load", () => {
     expect(real).not.toHaveBeenCalled();
   });
 
+  it.each(["attachment", "quote", "project", "run"])("retires the retry offer after a change of %s", change => {
+    const { w, real, loaded } = full();
+    w.pendingAttachments = [{ name: "same.pdf", data: "YQ==" }];
+    w.App.composerDrafts = { current: () => "project:a" };
+    w.sendQuestion();
+    w.dispatchEvent(new w.Event("pagehide"));
+    const offer = w.App.toast.mock.lastCall[0], line = w.App.toast.mock.results.at(-1).value;
+    loaded();
+    if (change === "attachment") {
+      w.pendingAttachments = [{ name: "same.pdf", data: "Yg==" }];
+      w.dispatchEvent(new w.Event("consensio:attachments-change"));
+      expect(line.cancel).toHaveBeenCalled();
+    }
+    if (change === "quote") w.App.quote = { snapshot: () => "added later" };
+    if (change === "project") w.App.composerDrafts.current = () => "project:b";
+    if (change === "run") w.isRunActive = () => true;
+    offer.action.onAction();
+    expect(real).not.toHaveBeenCalled();
+  });
+
   it("leaves Send alone once nothing loads", () => {
     const { w, real, loaded } = full();
     loaded();

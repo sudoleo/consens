@@ -44,7 +44,7 @@
 
   // Replacing the entry invalidates any pending answer, even after a return to the same account.
   const told = new Map();
-  let server = { at: 0, prices: null, consens: null };
+  let server = { next: 0, prices: null, consens: null };
   let owner = "";
   let timer = 0;
   const store = App.deviceStore?.area("usage", { most: 12, days: 120 });
@@ -54,7 +54,7 @@
     clearTimeout(timer);
     choice.computer = "";
     told.clear();
-    server = { at: 0, prices: null, consens: null };
+    server = { next: 0, prices: null, consens: null };
     owner = signedIn()?.uid || "";
   }
 
@@ -67,18 +67,21 @@
   }
 
   async function askServer() {
-    if (server.asking || Date.now() - server.at < SERVER_MS) return;
+    const now = Date.now();
+    if (server.asking || now < server.next) return;
+    const day = 24 * sums.HOUR;
+    const midnight = (Math.floor(now / day) + 1) * day;
     const mine = server;
     server.asking = true;
     try {
       const data = await App.connect.request("GET", "/api/my/usage");
       if (mine !== server) return;
-      server = { at: Date.now(), prices: data.prices, consens: data.consens };
+      server = { next: Math.min(now + SERVER_MS, midnight), prices: data.prices, consens: data.consens };
       store?.put("prices", { list: data.prices });
       schedule();
     } catch (_) {
       // The page has everything about the plans without it. The next look tries again.
-      if (mine === server) server = { ...server, asking: false, at: Date.now() - SERVER_MS + EVERY.failed };
+      if (mine === server) server = { ...server, asking: false, next: Date.now() + EVERY.failed };
     }
   }
 
@@ -907,7 +910,12 @@
     // Without a plan there is nothing to choose a time for.
     const own = signedIn() ? sums.consens(server.consens, about ? choice.range : 30) : null;
     made.ownPart.hidden = !own?.requests;
-    say(made.own, own?.requests ? [about ? "" : t("In the last 30 days"), requests(own.requests), t("{count} tokens", { count: tokens(own.tokens) })].filter(Boolean).join(" · ") : "");
+    const measured = own?.tokens == null ? t("Tokens unavailable")
+      : own.incomplete ? t("{total} measured tokens · usage incomplete", { total: tokens(own.tokens) })
+      : t("{count} tokens", { count: tokens(own.tokens) });
+    // The computer can show rolling hours. The account only has UTC days.
+    const period = !about ? t("In the last 30 days") : choice.range === 1 ? t("Today so far") + " (UTC)" : "";
+    say(made.own, own?.requests ? [period, requests(own.requests), measured].filter(Boolean).join(" · ") : "");
     made.note.hidden = !details;
     if (details) {
       say(made.note, [server.prices ? t("API value is an estimate: what the same use would cost at the providers’ list prices (as of {date}). You pay only for your plans.", { date: App.format.date(sums.dateOf(server.prices.as_of), { year: true }) }) : "",

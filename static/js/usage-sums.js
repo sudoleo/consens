@@ -132,8 +132,14 @@
   function consens(days, range, now = Date.now()) {
     if (!Array.isArray(days)) return null;
     const first = new Date(now - (range - 1) * 24 * HOUR).toISOString().slice(0, 10);
-    return days.filter(day => day.day >= first).reduce((sum, day) => ({ requests: sum.requests + whole(day.requests),
-      tokens: sum.tokens + (day.tokens || []).reduce((all, value) => all + whole(value), 0) }), { requests: 0, tokens: 0 });
+    const sum = { requests: 0, tokens: null };
+    for (const day of days) {
+      if (day.day < first) continue;
+      sum.requests += whole(day.requests);
+      if (day.incomplete || !Array.isArray(day.tokens)) sum.incomplete = true;
+      if (Array.isArray(day.tokens)) sum.tokens = day.tokens.reduce((all, value) => all + whole(value), sum.tokens ?? 0);
+    }
+    return sum;
   }
 
   // --- The curve --------------------------------------------------------------

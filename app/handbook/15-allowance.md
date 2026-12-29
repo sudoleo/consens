@@ -45,7 +45,7 @@ consens.io is in early access and free: Plus and Pro cannot be bought yet. They 
 words: statistics, usage history, Nutzung, Verbrauch ansehen, tokens over time, API value, Statistik, Auswertung, chart, Diagramm, costs, how much used, wie viel habe ich verbraucht letzte Woche, usage over time, Verbrauchsübersicht, how many tokens, Tokens ansehen, Nutzungsstatistik, Wochenübersicht
 [[Usage]]: click the ring at the bottom of the sidebar → [[View usage]], or [[Settings]] → [[Account]] → [[Limits]] → [[View usage]].
 
-For models of consens it shows requests and tokens of the last 30 days in agent chats. With a connected plan one can choose 24 hours, 7, 30 or 90 days and also sees what the Claude and ChatGPT plans used, inside and outside consens, as tokens or [[API value]]: an estimate of what the same use would cost at list prices, not a bill.
+For models of consens it shows requests and tokens of the last 30 days in agent chats. With 24 hours selected, these models show today since midnight UTC. Only measured tokens count. Missing or partial measurements are marked. With a connected plan one can choose 24 hours, 7, 30 or 90 days and also sees what the Claude and ChatGPT plans used, inside and outside consens, as tokens or [[API value]]: an estimate of what the same use would cost at list prices, not a bill.
 
 That comes from logs on the computer and must first be switched on on this page for each plan and computer; only sums leave it, and switching it off deletes them.
 

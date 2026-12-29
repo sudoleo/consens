@@ -1486,6 +1486,23 @@ let lastRegisteredEmail = "";
 // address" goes back to it.
 let lastLinkMode = "register";
 let resendTimer = 0;
+// Returning to the same tab and address can already mean a different request.
+let mailRevision = 0;
+let formRevision = 0;
+let showingResetNotice = false;
+
+function resetMailRequests() {
+  mailRevision++;
+  if (confirmRegisterBtn.disabled) setRegisterPending(false);
+  if (sendLinkBtn.disabled) setButtonPending(sendLinkBtn, false);
+  forgotBtn.disabled = false;
+}
+
+function leaveAuthForm() {
+  formRevision++;
+  window.clearInterval(resendTimer);
+  resetMailRequests();
+}
 
 // --- Small state helpers -----------------------------------------------
 
@@ -1524,12 +1541,19 @@ function clearFieldErrors() {
 function clearAuthMessages() {
   clearFieldErrors();
   googleErr.textContent = "";
+  showingResetNotice = false;
   loginNoticeEl.textContent = "";
 }
 
 formEl.addEventListener("input", event => {
-  if (event.target !== emailEl && event.target !== passEl) return;
-  if (emailEl.hasAttribute("aria-invalid") || passEl.hasAttribute("aria-invalid")) clearFieldErrors();
+  if (formEl.hidden) return;
+  if (event.target === emailEl) {
+    resetMailRequests();
+    if (showingResetNotice) loginNoticeEl.textContent = "";
+    clearFieldErrors();
+  } else if (event.target === passEl && (passEl.hasAttribute("aria-invalid") || emailEl.hasAttribute("aria-invalid"))) {
+    clearFieldErrors();
+  }
 });
 
 function showFieldError(target, field, message) {
@@ -1550,7 +1574,7 @@ function hidePassword() {
 function setMode(mode) {
   const current = mode === "register" || mode === "link" ? mode : "login";
   const isRegister = current === "register";
-  window.clearInterval(resendTimer);
+  leaveAuthForm();
   formEl.dataset.mode = current;
   formEl.hidden = false;
   tabsEl.hidden = false;
@@ -1685,7 +1709,7 @@ async function requestSignInLink(email) {
     };
   } catch (error) {
     console.error("Sign-in link request failed:", error);
-    return { ok: false, message: "We couldn’t send the link. Check your connection and try again." };
+    return { ok: false, networkError: true, message: "We couldn’t send the link. Check your connection and try again." };
   }
 }
 
@@ -1705,7 +1729,9 @@ async function handleRegister() {
   setRegisterPending(true);
   // Never try caller-chosen credentials here: that would reveal whether the
   // backend had just created the account.
+  const revision = mailRevision;
   const result = await requestSignInLink(email);
+  if (revision !== mailRevision) return;
   setRegisterPending(false);
   if (result.ok) {
     rememberEmail(email);
@@ -1732,7 +1758,9 @@ async function handleSendLink() {
   }
   trackAppEvent("auth_link_requested");
   setButtonPending(sendLinkBtn, true, "Sending link…");
+  const revision = mailRevision;
   const result = await requestSignInLink(email);
+  if (revision !== mailRevision) return;
   setButtonPending(sendLinkBtn, false);
   if (result.ok) {
     rememberEmail(email);
@@ -1752,6 +1780,7 @@ function startResendCooldown(seconds) {
     registrationResendBtn.textContent = left > 0 ? `Send again in ${left} s` : "Send the link again";
   };
   render();
+  if (left <= 0) return;
   resendTimer = window.setInterval(() => {
     left -= 1;
     render();
@@ -1791,9 +1820,11 @@ registrationResendBtn.addEventListener("click", async () => {
   if (!lastRegisteredEmail || registrationResendBtn.disabled) return;
   registrationResendBtn.disabled = true;
   registrationStatusEl.textContent = "Sending…";
+  const revision = mailRevision;
   const result = await requestSignInLink(lastRegisteredEmail);
+  if (revision !== mailRevision) return;
   registrationStatusEl.textContent = result.ok ? "Sent again. It can take a minute to arrive." : result.message;
-  startResendCooldown(result.ok ? 60 : 20);
+  startResendCooldown(result.ok ? 60 : result.networkError ? 0 : 20);
   trackAppEvent("auth_register_resend", { status: result.ok ? "success" : "error" });
 });
 
@@ -1819,8 +1850,11 @@ function handleForgotPassword() {
     showFieldError(loginErr, emailEl, "Enter your email address above, then tap “Forgot password?” again.");
     return;
   }
+  const revision = mailRevision;
   const showSent = () => {
+    if (revision !== mailRevision) return;
     rememberEmail(email);
+    showingResetNotice = true;
     loginNoticeEl.textContent =
       `If an account exists for ${email}, a link to set a new password is on its way. Check your spam folder too.`;
     trackAppEvent("auth_password_reset_result", { status: "success" });
@@ -1828,12 +1862,14 @@ function handleForgotPassword() {
   forgotBtn.disabled = true;
   sendPasswordResetEmail(auth, email, passwordSetupSettings())
     .catch(error => {
+      if (revision !== mailRevision) return;
       // The way back into the app is a convenience; the e-mail is not.
       if (/continue-uri|unauthorized-domain/.test(error?.code || "")) return sendPasswordResetEmail(auth, email);
       throw error;
     })
     .then(showSent)
     .catch(error => {
+      if (revision !== mailRevision) return;
       // "No such account" gets the same answer as a sent link.
       if (error?.code === "auth/user-not-found") {
         showSent();
@@ -1842,7 +1878,7 @@ function handleForgotPassword() {
       loginErr.textContent = mapPasswordResetError(error);
       trackAppEvent("auth_password_reset_result", { status: "error" });
     })
-    .finally(() => { forgotBtn.disabled = false; });
+    .finally(() => { if (revision === mailRevision) forgotBtn.disabled = false; });
 }
 
 forgotBtn.addEventListener("click", handleForgotPassword);
@@ -1866,6 +1902,7 @@ async function handleEmailLogin() {
     showFieldError(loginErr, passEl, "Please enter your password.");
     return;
   }
+  const revision = formRevision;
   trackAppEvent("auth_email_login_started");
   setButtonPending(loginBtn, true, "Logging in…");
   try {
@@ -1887,7 +1924,9 @@ async function handleEmailLogin() {
     trackAppEvent("login", { method: "email" });
     continueSignedIn();
   } catch (error) {
+    if (revision !== formRevision) return;
     setButtonPending(loginBtn, false);
+    if (emailEl.value.trim() !== email || passEl.value !== password) return;
     // Compared before it is shown: the German page translates the text a
     // moment later, so the text on screen would never match.
     const message = mapFirebaseLoginError(error);
@@ -2033,6 +2072,7 @@ function bindAuthDialog(modal) {
   window.App.modalDialog?.bind(modal, {
     keepOpen: authDialogHasTyping,
     onClose: () => {
+      leaveAuthForm();
       // Closed by hand, not by a sign-in: a guest's question stays in the
       // field and no longer goes out by itself. With the mail on its way the
       // sign-in goes on in the mailbox.
@@ -2075,6 +2115,7 @@ function closeAuthModal() {
   if (window.App.modalDialog) window.App.modalDialog.close(modal);
   else {
     modal.removeAttribute("open");
+    leaveAuthForm();
     authContextLead = "";
     linkFailureLead = "";
     hidePassword();

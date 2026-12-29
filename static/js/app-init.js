@@ -1522,7 +1522,7 @@
         // A search without a match says so in one quiet line; an empty list
         // of a new account stays empty on purpose. A chat found by its words
         // (chat-search.js) shows them under its name.
-        let searchesInFlight = 0;
+        const metadataLoads = new Set();
         window.filterBookmarks = function (query, { pending = false } = {}) {
           const shown = String(query || "").trim();
           const q = shown.toLowerCase();
@@ -1543,9 +1543,10 @@
             return Boolean(name?.toLowerCase().includes(q));
           };
           const texts = window.App.chatSearch;
+          const hits = q ? texts?.hits() : null;
           container?.querySelectorAll(".bookmark").forEach(el => {
             const named = !q || matchesQuery(el);
-            const hit = named ? null : texts?.hitOf(el);
+            const hit = named ? null : hits?.get(el.dataset.id);
             texts?.show(el, hit);
             const match = named || Boolean(hit);
             const display = match ? "" : "none";
@@ -1558,7 +1559,7 @@
           const failed = q && texts?.failed();
           if (searchFailure) searchFailure.hidden = !failed;
           let empty = byId("bookmarksSearchEmpty");
-          if (q && !failed && !matches && container && !pending && !searchesInFlight && !texts?.asking()
+          if (q && !failed && !matches && container && !pending && !metadataLoads.size && !texts?.asking()
               && !container.querySelector("#bookmarksLoadMore[data-retry], .bookmarks-load-error, .bookmarks-skeleton")) {
             if (!empty) {
               empty = document.createElement("p");
@@ -1624,17 +1625,23 @@
           }
           const loading = window.loadAllBookmarkMetadata?.();
           if (!loading) {
-            window.filterBookmarks(this.value, { pending: searchesInFlight > 0 });
+            window.filterBookmarks(this.value, { pending: metadataLoads.size > 0 });
             return;
           }
-          if (++searchesInFlight === 1) this.setAttribute("aria-busy", "true");
+          // Keystrokes during the same load share its final filter pass.
+          if (metadataLoads.has(loading)) {
+            window.filterBookmarks(this.value, { pending: true });
+            return;
+          }
+          metadataLoads.add(loading);
+          if (metadataLoads.size === 1) this.setAttribute("aria-busy", "true");
           window.filterBookmarks(this.value, { pending: true });
           try {
             await loading;
           } finally {
-            searchesInFlight -= 1;
-            if (!searchesInFlight) this.removeAttribute("aria-busy");
-            window.filterBookmarks(this.value, { pending: searchesInFlight > 0 });
+            metadataLoads.delete(loading);
+            if (!metadataLoads.size) this.removeAttribute("aria-busy");
+            window.filterBookmarks(this.value, { pending: metadataLoads.size > 0 });
           }
         });
 

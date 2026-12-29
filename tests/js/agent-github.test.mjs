@@ -299,3 +299,46 @@ describe("GitHub in Settings", () => {
     expect([...host.querySelectorAll(".agent-github-link")].slice(1).every(link => link.hidden)).toBe(true);
   });
 });
+
+it("drops a delayed GitHub disconnect after another account has loaded", async () => {
+  const { window, document, github } = setup();
+  let finish;
+  window.fetch = vi.fn(async (_, options) => {
+    if (options.method === "DELETE") return new Promise(resolve => { finish = resolve; });
+    return reply({ configured: true, connected: true, login: window.auth.currentUser.uid });
+  });
+  await github.loadConnection();
+  document.querySelectorAll(".agent-github-link")[1].click();
+  await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+  window.auth.currentUser = { uid: "u2", getIdToken: async () => "token2" };
+  window.dispatchEvent(new window.Event("consensio:auth-state"));
+  await github.loadConnection();
+  finish(reply({ connected: false }));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(document.querySelector(".agent-github-status").textContent).toBe("Connected as u2.");
+  expect(window.App.showPopup).not.toHaveBeenCalled();
+});
+
+it("never displays the previous account's repositories from a late GitHub authorization", async () => {
+  const { window, document, github } = setup();
+  const popup = { location: {}, close: vi.fn() };
+  window.open = () => popup;
+  let finish;
+  window.fetch = vi.fn(async url => {
+    if (url.endsWith("/connect")) return reply({ state: "started", install_url: "install" });
+    if (url.endsWith("/finish")) return new Promise(resolve => { finish = resolve; });
+    return reply({ configured: true, connected: false });
+  });
+  await github.loadConnection();
+  document.querySelector(".agent-github-link").click();
+  await vi.waitFor(() => expect(popup.location.href).toBe("install"));
+  window.dispatchEvent(new window.MessageEvent("message", { origin: window.location.origin, source: popup,
+    data: { type: "consens-github-oauth", state: "started", code: "ok" } }));
+  await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+  window.auth.currentUser = { uid: "u2", getIdToken: async () => "token2" };
+  window.dispatchEvent(new window.Event("consensio:auth-state"));
+  finish(reply({ connected: true, login: "old", repositories: ["old/project"] }));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(document.querySelector(".agent-github-repos").textContent).toBe("");
+  expect(window.App.showPopup).not.toHaveBeenCalled();
+});

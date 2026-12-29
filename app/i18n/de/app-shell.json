@@ -388,6 +388,7 @@
   "Please respond briefly and precisely, focusing only on the essentials.": "Please respond briefly and precisely, focusing only on the essentials.",
   "Please respond briefly and precisely, focusing only on the essentials. No follow-up questions.": "Please respond briefly and precisely, focusing only on the essentials. No follow-up questions.",
   "Please answer thoroughly and precisely, explaining your reasoning and covering the relevant details. Do not oversimplify.": "Please answer thoroughly and precisely, explaining your reasoning and covering the relevant details. Do not oversimplify.",
+  "Settings request timed out.": "Die Anfrage für die Einstellungen hat zu lange gedauert.",
   "The account’s settings could not be read.": "Die Kontoeinstellungen konnten nicht gelesen werden.",
   "Unknown account setting: {name}": "Unbekannte Kontoeinstellung: {name}",
   "Log in to keep your memory and settings on your account.": "Melde dich an, um Gedächtnis und Einstellungen in deinem Konto zu behalten.",

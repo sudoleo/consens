@@ -2143,7 +2143,8 @@
    "{n} files are empty.",
    "{n} files could not be read. Please try again.",
    "· saved chat",
-   "“{name}” could not be read. Please try again."
+   "“{name}” could not be read. Please try again.",
+   "“{name}” couldn’t be reduced enough to upload. The limit is {limit} MB per file."
   ],
   "file-storage": [
    "? The agent can no longer use it in this chat.",

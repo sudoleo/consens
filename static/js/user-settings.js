@@ -701,8 +701,16 @@
     // A request that hangs must not hold back every later one. A keepalive
     // request outlives the page and is left alone.
     const controller = !keepalive && typeof AbortController === "function" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
-    let response;
+    // A request from earlyRequests does not use this signal. Bound the wait
+    // independently, including the body after the headers arrived.
+    let timer;
+    const timeout = keepalive ? null : new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        controller?.abort();
+        reject(transient("Settings request timed out."));
+      }, REQUEST_TIMEOUT_MS);
+    });
+    const bounded = promise => timeout ? Promise.race([promise, timeout]) : promise;
     try {
       const ask = () => fetch(ENDPOINT, {
         method,
@@ -712,20 +720,21 @@
         keepalive: keepalive === true,
         signal: controller ? controller.signal : undefined,
       });
-      response = await ((method === "GET" ? window.App.earlyRequests?.take(ENDPOINT, candidate.uid, ask) : null) ?? ask());
+      const early = method === "GET" ? window.App.earlyRequests?.take(ENDPOINT, candidate.uid, ask) : null;
+      const response = await bounded(early ?? ask());
+      if (!response.ok) {
+        // A token that expired, a rate limit and a server fault pass; anything
+        // else (a malformed request, an account being deleted) will not on retry.
+        const status = response.status;
+        throw Object.assign(new Error(`Settings request failed (${status})`), {
+          permanent: status !== 401 && status !== 408 && status !== 429 && status < 500,
+        });
+      }
+      // A saved change counts as saved even when its answer cannot be read.
+      return await bounded(response.json()).catch(() => null);
     } finally {
       clearTimeout(timer);
     }
-    if (!response.ok) {
-      // A token that expired, a rate limit and a server fault pass; anything
-      // else (a malformed request, an account being deleted) will not on retry.
-      const status = response.status;
-      throw Object.assign(new Error(`Settings request failed (${status})`), {
-        permanent: status !== 401 && status !== 408 && status !== 429 && status < 500,
-      });
-    }
-    // A saved change counts as saved even when its answer cannot be read.
-    return response.json().catch(() => null);
   }
 
   // The account's state as GET and PATCH report it, or null.

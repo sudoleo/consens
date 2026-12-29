@@ -19,6 +19,10 @@
   let accountGeneration = 0;
 
   function uid() { return window.auth?.currentUser?.uid || ''; }
+  function accountCheck() {
+    const owner = uid(), generation = accountGeneration;
+    return () => owner === uid() && generation === accountGeneration;
+  }
   function node(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -88,43 +92,44 @@
   }
   async function loadConnection() {
     if (!settingsView() || !uid()) return;
-    const generation = accountGeneration;
+    const current = accountCheck();
     try {
-      const info = await request('/agent/github/connection');
-      if (generation !== accountGeneration) return;
+      const info = await request('/agent/github/connection', {}, current);
+      if (!current()) return;
       showConnection(info); settingsLoaded = true;
     } catch (error) {
       const view = settingsView();
-      if (view && generation === accountGeneration) view.status.textContent = failed(error);
+      if (view && current()) view.status.textContent = failed(error);
     }
   }
   // Must open the window inside the click (popup blockers).
   function connect() {
-    if (App.native) { connectInApp().catch(error => App.showPopup?.(failed(error))); return; }
+    const current = accountCheck();
+    if (App.native) { connectInApp(current).catch(error => { if (current()) App.showPopup?.(failed(error)); }); return; }
     const popup = window.open('about:blank', 'consens-github', 'popup,width=1020,height=780');
     if (!popup) { App.showPopup?.('Allow the connection window to open, then try again.'); return; }
     (async () => {
       try {
-        const result = await post('/agent/github/connect');
-        pending = { state: result.state, uid: uid(), popup, authorize: result.authorize_url, authorizing: false };
+        const result = await post('/agent/github/connect', {}, current);
+        if (!current()) { popup.close(); return; }
+        pending = { state: result.state, active: current, popup, authorize: result.authorize_url, authorizing: false };
         popup.location.href = result.install_url;
-      } catch (error) { popup.close(); App.showPopup?.(failed(error)); }
+      } catch (error) { popup.close(); if (current()) App.showPopup?.(failed(error)); }
     })();
   }
   // The app's sheet only ends when GitHub sends somebody back, and its
   // installation page does not where the GitHub app is installed already: so
   // the authorization comes first, that page only where nothing is installed.
-  async function connectInApp() {
+  async function connectInApp(current) {
     App.mcpSignIn.needsApp();
-    const owner = uid();
     for (const page of ['authorize_url', 'install_url']) {
-      const started = await post('/agent/github/connect', { app: true });
-      if (owner !== uid()) return;
+      const started = await post('/agent/github/connect', { app: true }, current);
+      if (!current()) return;
       const answer = await App.mcpSignIn.inApp(started[page]);
-      if (owner !== uid()) return;
+      if (!current()) return;
       if (!answer.code) throw new Error('GitHub authorization was not completed. Nothing was connected.');
-      const info = await post('/agent/github/finish', { state: answer.state, code: answer.code });
-      if (owner !== uid()) return;
+      const info = await post('/agent/github/finish', { state: answer.state, code: answer.code }, current);
+      if (!current()) return;
       if (info.connected || page === 'install_url') { connected(info); return; }
       showConnection(info);
     }
@@ -147,20 +152,22 @@
       return;
     }
     const current = pending; pending = null;
-    if (current.uid !== uid()) { current.popup.close(); return; }
+    if (!current.active()) { current.popup.close(); return; }
     try {
       if (!event.data.code) throw new Error('GitHub authorization was not completed. Nothing was connected.');
-      const info = await post('/agent/github/finish', { state: current.state, code: event.data.code });
+      const info = await post('/agent/github/finish', { state: current.state, code: event.data.code }, current.active);
       current.popup.close();
-      connected(info);
-    } catch (error) { current.popup.close(); App.showPopup?.(failed(error)); }
+      if (current.active()) connected(info);
+    } catch (error) { current.popup.close(); if (current.active()) App.showPopup?.(failed(error)); }
   });
   async function disconnect() {
+    const current = accountCheck();
     try {
-      const info = await request('/agent/github/connection', { method: 'DELETE' });
+      const info = await request('/agent/github/connection', { method: 'DELETE' }, current);
+      if (!current()) return;
       showConnection(info);
       App.showPopup?.(info.notice || 'GitHub disconnected.');
-    } catch (error) { App.showPopup?.(failed(error)); }
+    } catch (error) { if (current()) App.showPopup?.(failed(error)); }
   }
   // Loaded once the section is on screen (Settings is a dialog).
   function watchSettings() {

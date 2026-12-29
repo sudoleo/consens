@@ -152,11 +152,15 @@
       const data = await connect.ask(mine.device, "POST", "/access/devices", { spki: key.spki, name: mine.name }, { sign: true });
       if (call !== mine) return;
       Object.assign(mine, { status: "waiting", code: String(data?.code || "").slice(0, 12), terminal: Boolean(data?.command), id: key.id });
-      if (data?.state === "allowed") { await access.refresh(mine.device, { force: true }); look(); return; }
+      if (data?.state === "allowed") {
+        await access.refresh(mine.device, { force: true });
+        if (call === mine) look();
+        return;
+      }
       draw();
       later();
     } catch (error) {
-      if (error?.name === "AbortError") return;
+      if (call !== mine || error?.name === "AbortError") return;
       fail(mine, error?.code === "busy" ? t("Other devices are waiting there already. Confirm or decline them first.")
         : error?.code === "declined" ? t("This was declined on {computer}. You can ask again in an hour.", { computer: computer() })
           : error?.code === "proof_expired" ? t("Set the time on this device and on {computer} to automatic, then try again.", { computer: computer() })

@@ -329,6 +329,17 @@ describe("the order of the picked files", () => {
     expect(said).toEqual(["2 of 7 files added. Missing: photo.txt (file 3), b.txt, c.txt and 2 more. You can attach up to 2 files per question."]);
   });
 
+  it("releases an aborted read without blocking Send or losing the other file", async () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    await pick(ctx, "1.txt", "2.txt");
+    ctx.readers[0].onabort?.();
+    await finish(ctx, ctx.readers[1]);
+    expect(ctx.window.App.attachments.isImporting()).toBe(false);
+    expect(names(ctx)).toEqual(["2.txt"]);
+    expect(said.at(-1)).toContain("“1.txt” could not be read");
+  });
+
   it("names a file that cannot be read together with the one over the limit", async () => {
     const ctx = boot();
     const said = noticed(ctx);

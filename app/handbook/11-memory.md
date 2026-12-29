@@ -21,6 +21,8 @@ words: remember this, forget, vergiss, merk dir, löschen, korrigieren, wrong me
 - Select text in a chat → [[Remember]], or [[Correct memory]] to fix an outdated one (on a computer behind “…”).
 - [[Settings]] → [[Memory]] → [[Add]] in one of the groups (while nothing is saved yet: [[Write a memory yourself]]); [[Search memories]] finds one, tap an entry to edit, “···” to move or delete it. [[Delete all]] empties everything and cannot be undone.
 
+If the same memory changes while you edit it, your draft stays open. After a conflict message, cancel to see the saved version or save again to replace it with your draft.
+
 Each has up to {{ memory_chars }} characters. Passwords, keys and account numbers are never saved, and sensitive details such as health only when the person explicitly asks.
 
 ## Undo a change of the memory {#memory-undo}

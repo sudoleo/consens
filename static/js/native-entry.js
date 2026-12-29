@@ -42,8 +42,9 @@
         return;
       }
       const runs = App.runRegistry;
-      const there = runs?.opening?.() === chat || runs?.visible?.()?.bookmark?.id === chat;
-      if (!there) window.openBookmark?.(chat);
+      // The previous chat can still be visible while another choice loads.
+      const target = runs?.opening?.() || runs?.visible?.()?.bookmark?.id;
+      if (target !== chat || runs?.seeking?.()) window.openBookmark?.(chat);
     });
   }
 

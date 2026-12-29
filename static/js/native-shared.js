@@ -12,11 +12,13 @@
   // is gone. Only while something waits.
   const AGAIN_MS = 500;
   let waiting = false, taking = false, asked = false, timer = 0;
-  let account = "";
+  let account = "", arrivals = 0;
 
   const uid = () => (App.authState?.known && App.authState.uid) || "";
   const ready = () => Boolean(uid()) && window.userCanAskQuestions?.() !== false && !App.reloadingAfterSignIn
     && !document.getElementById("questionInput").disabled;
+
+  const canPlace = () => !document.hidden && ready() && App.nativeNavigation?.reach("chat");
 
   function later() {
     clearTimeout(timer);
@@ -32,14 +34,20 @@
       App.openAuthModal?.("login", null, "shared", { lead: "Log in to add what you shared." });
       return;
     }
-    if (document.hidden || !ready() || !App.nativeNavigation?.reach("chat")) return later();
+    if (!canPlace()) return later();
     taking = true;
     const owner = uid();
     try {
-      for (;;) {
+      while (uid() === owner) {
+        const before = arrivals;
         const { id, text, files } = await App.native.sharedItems("take");
-        if (!id) break;
         if (uid() !== owner) return;
+        // An empty snapshot can predate an arrival during the read.
+        if (!id && before !== arrivals) continue;
+        if (!id) break;
+        // Reading photos can outlast the field's availability. A disabled
+        // field ignores ask(), and done would delete the only copy here.
+        if (!canPlace()) return later();
         App.nativeEntry.newChat({ question: text || "", files: files || [] });
         await App.native.sharedItems("done", id);
       }
@@ -67,6 +75,7 @@
 
   App.nativeShared = Object.freeze({
     arrived() {
+      arrivals += 1;
       waiting = true;
       asked = false;
       account = uid();

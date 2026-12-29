@@ -183,3 +183,16 @@ it("does not split an emoji at the request limit", async () => {
   await later(300);
   expect(calls[0][1]).toBe("a".repeat(199) + "📎");
 });
+
+it("drops shorter-term hits when the longer search fails", async () => {
+  const answer = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [HIT] }) })
+    .mockRejectedValueOnce(new Error("offline"));
+  const { search } = boot(answer);
+  search.look("trastevere");
+  await vi.waitFor(() => expect(search.asking()).toBe(false));
+  search.look("trastevere station");
+  expect(search.hits().size).toBe(1);
+  await vi.waitFor(() => expect(search.failed()).toBe(true));
+  expect(search.hits().size).toBe(0);
+});

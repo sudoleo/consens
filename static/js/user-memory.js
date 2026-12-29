@@ -82,6 +82,7 @@
     // run, a 409), and that must not undo the typing.
     editingKey: null,
     editText: null,
+    editBase: null,
     // Edit was just started: the field takes the focus once. A list drawn
     // anew while the reader types elsewhere must not pull it away.
     focusEdit: false,
@@ -311,12 +312,9 @@
     try {
       const result = await api("GET");
       applyLimits(result.limits);
-      state.saved = result.memory || emptyProfile();
-      state.revision = revisionOf(result);
-      state.draftRevision = null;
+      if (receiveProfile(result)) state.draftRevision = null;
       state.uid = user.uid;
       state.loaded = true;
-      writeSwitches(state.saved);
       state.loadFailed = false;
       receiveItems(result, { force: true });
       if (!options?.quiet || els().status?.querySelector("[data-memory-retry]")) setStatus("", "");
@@ -339,11 +337,12 @@
     try {
       const result = await api("PUT", requestBody(profile, options?.revision ?? state.revision));
       applyLimits(result.limits);
-      state.saved = result.memory || emptyProfile();
-      state.revision = revisionOf(result);
+      if (!receiveProfile(result)) {
+        setStatus("Memory changed elsewhere. The latest version is loaded; please try again.", "error");
+        return false;
+      }
       state.draftRevision = null;
       state.loaded = true;
-      writeSwitches(state.saved);
       if (successMessage) setStatus(successMessage, "ok");
       App.trackAppEvent?.("app_memory_saved");
       return true;
@@ -352,8 +351,9 @@
         // Another tab, Remember/Correct or an Undo wrote meanwhile: read the
         // newer state; nothing typed is lost (an open edit keeps its text).
         state.saving = false;
-        await load(true, { quiet: true });
-        setStatus("Memory changed elsewhere. The latest version is loaded; please try again.", "error");
+        if (await load(true, { quiet: true })) {
+          setStatus("Memory changed elsewhere. The latest version is loaded; please try again.", "error");
+        }
       } else {
         setStatus(App.userError(error, { fallback: "Memory couldn’t be saved. Try again." }), "error");
       }
@@ -534,15 +534,16 @@
     return recovered;
   }
 
-  // A newer profile document (an import that took the note, an Undo):
-  // switches, leftover fields and the note follow, an open field edit stays.
+  // Profile and list revisions advance independently. A late GET or PUT
+  // must not roll back switches already refreshed by another response.
   function receiveProfile(result) {
-    if (!result?.memory || typeof result.memory !== "object") return;
+    if (!result?.memory || typeof result.memory !== "object") return false;
     const revision = revisionOf(result);
-    if (revision !== null && state.revision !== null && revision < state.revision) return;
+    if (revision !== null && state.revision !== null && revision < state.revision) return false;
     state.saved = result.memory;
     if (revision !== null) state.revision = revision;
     writeSwitches(state.saved);
+    return true;
   }
 
   function entryFor(key) {
@@ -1009,6 +1010,10 @@
 
   // --- Writing ---------------------------------------------------------------
 
+  function itemConflict() {
+    setItemsStatus("Memory changed in the meantime. The list was reloaded; please try again.", "error");
+  }
+
   async function changeItems(changes, successMessage) {
     if (!currentUser() || state.itemsBusy) return false;
     state.itemsBusy = true;
@@ -1029,7 +1034,13 @@
       state.itemsBusy = false;
       if (error.status === 409 && error.code === "revision_conflict") {
         const recovered = await reloadItems();
-        if (!recovered) setItemsStatus("Memory changed in the meantime. The list was reloaded; please try again.", "error");
+        // A failed read or a recovered draft already has its own message.
+        if (recovered === false) {
+          if (changes.some(change => "text" in change && "item:" + change.id === state.editingKey)) {
+            state.editBase = entryFor(state.editingKey)?.text;
+          }
+          itemConflict();
+        }
       } else if (error.code === "memory_full") {
         setItemsStatus(`Memory is full: ${state.limits.items} memories. Delete one to make room.`, "error");
       } else {
@@ -1111,6 +1122,7 @@
     closeMenu();
     if (state.addGroup) closeAdd();
     state.editingKey = key;
+    state.editBase = entryFor(key)?.text;
     state.editText = null;
     state.focusEdit = true;
     renderItems();
@@ -1131,9 +1143,16 @@
     const entry = entryFor(edited.key) || edited;
     const text = String(value || "").trim();
     if (!text) return false;
-    if (text === entry.text) {
+    if (text === entry.text || (entry.kind === "item" && text === state.editBase)) {
       cancelEdit({ focus: true });
       return true;
+    }
+    // A background read advances the list revision without replacing the
+    // editor. The server can no longer detect a conflict with its old text.
+    if (entry.kind === "item" && entry.text !== state.editBase) {
+      state.editBase = entry.text;
+      itemConflict();
+      return false;
     }
     // Busy, the field stops taking keys; refused, the edit stays and has
     // the focus (changeItems).
@@ -1732,6 +1751,7 @@
       state.uid = null;
       state.items = [];
       state.itemsRevision = null;
+      state.editBase = null;
       state.editingKey = null;
       state.editText = null;
       state.addGroup = null;

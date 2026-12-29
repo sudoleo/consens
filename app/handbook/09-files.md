@@ -12,6 +12,7 @@ An Excel file: save it as CSV or PDF first. Audio and video cannot be attached.
 ## A file is not accepted {#file-rejected}
 words: too large, not supported, upload failed, zu groß, nicht unterstützt, Hochladen geht nicht, error file, could not be read, partly readable, empty, leer, scan, zip, passwortgeschützt, limit exceeded, Datei geht nicht, nimmt meine Datei nicht, file too big, zu große Datei, won't accept my PDF, Format geht nicht, HEIC, Video hochladen, kann das PDF nicht lesen, unreadable
 - Too large ({{ file_mb }} MB per file): split it, or save the needed pages.
+- If the page cannot shrink a photo enough, save a smaller copy of at most {{ file_mb }} MB and attach it again.
 - Type not supported: save it as PDF, .docx, CSV or a picture.
 - [[This file couldn’t be uploaded. Try again.]]: connection; try again.
 - Only partly readable: usually a scan or a very long PDF. Take photos of the pages or paste the text.

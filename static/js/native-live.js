@@ -33,13 +33,21 @@
   // --- One for all ---------------------------------------------------------------
   // Asked for once until nothing runs here any more: one the person swiped
   // away stays away.
-  let asked = false;
+  let asked = false, generation = 0;
   const here = () => (App.runRegistry?.list?.() || []).find(running);
 
   async function showAll() {
     asked = true;
+    // A late refusal must never dismiss the next display or retry for
+    // the device registration of another account.
+    const mine = ++generation;
+    const device = App.push.deviceId();
+    const account = App.authState?.generation;
+    const current = () => mine === generation && account === App.authState?.generation
+      && App.push.active() && App.push.deviceId() === device;
     for (const wait of AGAIN_AFTER_MS) {
       await pause(wait);
+      if (!current()) return;
       const run = here();
       if (!run) break;
       let display;
@@ -47,12 +55,13 @@
       // stood, and the server may have begun another one meanwhile.
       try { display = await App.native.liveRuns("start", run.bookmark.id, run.startedAt || Date.now()); }
       catch (_) { return; /* switched off in iOS, or not possible just now */ }
-      try { return await say({ device: App.push.deviceId(), key: display.key }, display); }
+      if (!current()) return;
+      try { return await say({ device, key: display.key }, display); }
       // Without an answer it may be one the server follows. The app asks it when it is opened.
       catch (error) { if (![404, 409].includes(error.status)) return; }
     }
     // The server knows of nothing that runs.
-    await App.native.liveRuns("end").catch(() => {});
+    if (current()) await App.native.liveRuns("end").catch(() => {});
   }
   function observeAll() {
     if (!here()) asked = false;

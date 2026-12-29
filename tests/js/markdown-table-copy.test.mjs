@@ -45,6 +45,29 @@ const PRICES = `Prices:
 After the table.`;
 
 describe("Copying a table", () => {
+  it("keeps spaces and literal backticks in copied code cells", async () => {
+    const view = render("| Name | Code |\n|---|---|\n| Run | ``a  ` b`` |");
+    expect(await copied(view, "csv")).toBe("Name,Code\nRun,a  ` b");
+    const again = render(await copied(view, "markdown"));
+    expect(again.output.querySelector("code").textContent).toBe("a  ` b");
+  });
+
+  it.each(["`text`", "  x  ", "x `` y"])("round-trips literal code %j at cell boundaries", async code => {
+    const view = render("| Name | Code |\n|---|---|\n| Run | ``` " + code + " ``` |");
+    expect(view.output.querySelector("code").textContent).toBe(code);
+    expect(await copied(view, "csv")).toBe("Name,Code\nRun," + code);
+    const again = render(await copied(view, "markdown"));
+    expect(again.output.querySelector("code").textContent).toBe(code);
+  });
+
+  it.each([0, 5])("ends rowspan=%i at the end of its row group", async span => {
+    const view = render('<table><thead><tr><th>Region</th><th>Sales</th></tr></thead>'
+      + '<tbody><tr><td rowspan="' + span + '">North</td><td>12</td></tr><tr><td>7</td></tr></tbody>'
+      + '<tfoot><tr><td>Total</td><td>19</td></tr></tfoot></table>');
+    expect(await copied(view, "csv")).toBe("Region,Sales\nNorth,12\n,7\nTotal,19");
+    expect(await copied(view, "markdown")).toContain("| Total | 19 |");
+  });
+
   it("keeps the table without its export controls in the iPhone app", () => {
     const { window, document } = boot();
     window.App.native = {};

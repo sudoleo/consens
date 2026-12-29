@@ -27,7 +27,7 @@
   function message() {
     const registry = App.runRegistry, chat = registry.getSelectedConversationIdentity();
     return JSON.stringify([account(), chat?.chatId || chat?.bookmarkId || "", registry.visible()?.runId || "",
-      registry.opening() || "", field().value]);
+      registry.opening() || "", App.composerDrafts?.current?.(), field().value]);
   }
 
   function unchanged(taken) {
@@ -36,9 +36,8 @@
 
   // Not sent, and nothing sends it later by itself. The line goes with the
   // words it is about.
-  function sayUnsent(text = "Not sent yet") {
+  function sayUnsent(mine, text = "Not sent yet") {
     unsent?.end();
-    const mine = unchanged(message());
     if (!mine() || App.reloadingAfterSignIn || !field().value.trim() && !window.pendingAttachments?.length) return;
     const controller = new AbortController(), options = { signal: controller.signal };
     let line = null;
@@ -62,6 +61,7 @@
     field().addEventListener("input", check, options);
     window.addEventListener("consensio:run-registry-change", check, options);
     window.addEventListener("consensio:auth-state", check, options);
+    window.addEventListener("consensio:attachments-change", check, options);
   }
 
   // One press, kept until the composer can send. `allowed` is what the
@@ -76,12 +76,13 @@
     const quoted = quote(), files = [...(window.pendingAttachments || [])];
     const controller = new AbortController(), options = { signal: controller.signal };
     const kept = () => mine() && allowed() && App.runRegistry.intent() === intent;
-    const same = () => kept() && preference === App.runMode.preference() && quote() === quoted
+    const sameDraft = () => kept() && quote() === quoted
       && (window.pendingAttachments || []).length === files.length
       && files.every((file, index) => window.pendingAttachments[index] === file)
       && !App.attachments?.isImporting?.() && !App.dictation?.busy?.()
       // Send would be Stop by now.
       && !window.isRunActive?.();
+    const same = () => sameDraft() && preference === App.runMode.preference();
     let line = null, timeout = 0;
     const cancel = () => {
       if (waiting !== held) return;
@@ -94,7 +95,7 @@
     const interrupt = text => {
       if (waiting !== held) return;
       cancel();
-      sayUnsent(text);
+      sayUnsent(sameDraft, text);
     };
     // What the reader changed speaks for itself; anything else is said.
     const drop = () => (kept() ? interrupt() : cancel());

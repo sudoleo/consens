@@ -39,6 +39,20 @@ function boot() {
 }
 
 describe("marks of an answer that is still arriving", () => {
+  it.each([["$$", "$$"], ["\\[", "\\]"]])("keeps absolute values inside %s out of table placeholders", (left, right) => {
+    const { show, window } = boot();
+    const start = "Betrag:\n" + left + "\n|x| = 3";
+    const el = show(start);
+    expect(el.querySelector(".stream-table-pending")).toBeNull();
+    expect(el.textContent.trim()).toBe("Betrag:");
+    window.renderMarkdownStream(el, start + "\n" + right + "\nWeiter.");
+    expect(el.querySelector(".katex")).not.toBeNull();
+    expect(el.textContent).toContain("Weiter.");
+    window.renderMarkdownStream(el, start + "\n" + right + "\nWeiter.\n| x | y |\n|---|---|");
+    expect(el.querySelector(".katex")).not.toBeNull();
+    expect(el.querySelector(".stream-table-pending")).not.toBeNull();
+  });
+
   it.each([
     ["a display formula", "Es gilt\n\n$$\nR = K \\cdot \\frac{q^n}{q^n - 1}\n$$\n\nDanach.", /\\|\$|frac/],
     ["a bracketed formula", "Es gilt\n\\[ \\int_0^1 x^2 \\, dx \\]\nund weiter", /\\|int_/],

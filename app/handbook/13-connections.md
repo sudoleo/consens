@@ -21,7 +21,7 @@ In a chat with Google data the agent does not use the web, the workspace, pictur
 ## Google connection problems or ending it {#google-problems}
 words: reconnect, needs reconnection, disconnect Google, trennen, Google Zugriff entfernen, neu verbinden, Verbindung abgelaufen, remove access, authorization not completed, Google Verbindung weg, Google will nicht, Mails werden nicht mehr gelesen, Gmail stopped working, Zugriff von Google entziehen, revoke Google
 needs: google
-- [[Reconnect]]: consens no longer has access to the Google account. Connect again.
+- [[Reconnect]]: consens no longer has access to the Google account. If this happens while loading calendars, choose [[Reconnect]] for that account and grant access again.
 - [[Google authorization was not completed. No permissions were added.]]: Google was cancelled or refused the access. Connect again. If only a box there was not ticked, the account is connected without that part; connect once more and tick it.
 - To end it: (+) → [[Gmail & Calendar]] → [[Account options]] → [[Disconnect]]. It can also be removed in the Google account itself.
 

@@ -63,6 +63,15 @@ function syncResendButton() {
   }
 }
 
+function resetGate() {
+  setStatus("");
+  lastRecheckAt = 0;
+  cooldownUntil = 0;
+  if (cooldownTimer) clearInterval(cooldownTimer);
+  cooldownTimer = null;
+  handlers = null;
+}
+
 function startCooldown() {
   cooldownUntil = Date.now() + RESEND_COOLDOWN_MS;
   if (cooldownTimer) clearInterval(cooldownTimer);
@@ -72,12 +81,19 @@ function startCooldown() {
 
 async function handleResend() {
   if (!handlers?.onResend || Date.now() < cooldownUntil) return;
+  const gate = handlers;
   setStatus("Sending…");
   startCooldown();
   try {
-    await handlers.onResend();
+    await gate.onResend();
+    if (gate !== handlers) return;
     setStatus("Link sent. It can take a minute — check spam and promotions too.", "success");
   } catch (error) {
+    if (gate !== handlers) return;
+    if (error?.code === "auth/network-request-failed") {
+      cooldownUntil = 0;
+      syncResendButton();
+    }
     // Firebase drosselt haeufiges Neusenden selbst; das ist kein Fehler des
     // Nutzers, also sagen wir, was zu tun ist, statt einen Code zu zeigen.
     const tooMany = String(error?.code || "").includes("too-many-requests");
@@ -95,19 +111,21 @@ async function handleResend() {
 // Fehlermeldung auf, obwohl der Nutzer gar nichts getan hat.
 async function recheck(silent) {
   if (!handlers?.onRecheck) return false;
+  const gate = handlers;
   const now = Date.now();
   if (silent && now - lastRecheckAt < RECHECK_THROTTLE_MS) return false;
   lastRecheckAt = now;
   if (!silent) setStatus("Checking…");
   let verified = false;
   try {
-    verified = await handlers.onRecheck();
+    verified = await gate.onRecheck();
   } catch (_) {
-    if (!silent) {
+    if (gate === handlers && !silent) {
       setStatus("Could not check right now. Please try again in a moment.", "error");
     }
     return false;
   }
+  if (gate !== handlers) return false;
   if (verified) {
     setStatus("Confirmed. Loading your app…", "success");
     return true;
@@ -135,7 +153,9 @@ function wire() {
 }
 
 function showEmailVerificationGate(options) {
-  handlers = options || {};
+  // Firebase may refresh the callbacks for the same address during a request.
+  if (handlers && handlers.email !== options?.email) resetGate();
+  handlers = Object.assign(handlers || {}, options);
   wire();
   const banner = el("verifyBanner");
   if (!banner) return;
@@ -150,8 +170,7 @@ function hideEmailVerificationGate() {
   const banner = el("verifyBanner");
   if (banner) banner.hidden = true;
   document.body.classList.remove("is-unverified");
-  setStatus("");
-  handlers = null;
+  resetGate();
 }
 
 window.App = window.App || {};

@@ -38,13 +38,15 @@ words: sign in, login, einloggen, anmelden, Google login, email link, magic link
 - email address and password;
 - [[Use an email link]], then [[Email me a link]]: a link by email, no password needed. (Not offered when consens.io was opened from the phone's home screen.)
 
+If the connection fails while resending an email link, [[Send the link again]] is available as soon as you are back online.
+
 An account without a password can set one through [[Forgot password?]]. The three ways lead to the same account as long as the email address is the same.
 
 ## Confirm the email address {#confirm-email}
 words: verification, verify, confirmation mail, no email arrived, spam, resend, bestätigen, Bestätigungsmail, keine Mail bekommen, kommt nicht an, E-Mail kommt nicht, Bestätigungslink, unverified, Mail kommt nicht, warte auf Mail, registered but no mail, nichts bekommen, Bestätigung fehlt, didn't get the email, never received, Code kommt nicht, Aktivierung, activate account, spam folder
 If the app says the email address is not confirmed yet, a confirmation link was sent to it. Until it is clicked, a question stays in the field and is not sent.
 
-Nothing there after a minute: look in spam and promotions, then [[Resend the link]]. The button can be used again after a short countdown. After clicking the link, [[I’ve confirmed it]] continues. [[Use a different address]] starts over with another address.
+Nothing there after a minute: look in spam and promotions, then [[Resend the link]]. The button can be used again after a short countdown. If the connection failed, you can retry as soon as you are back online. After clicking the link, [[I’ve confirmed it]] continues. [[Use a different address]] starts over with another address.
 
 [[Too many attempts for now. The last link is still valid — try that one.]] means what it says: the newest mail already received still works.
 

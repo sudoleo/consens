@@ -35,6 +35,18 @@ function spec(question, extra = {}) {
   };
 }
 
+it("accepts a refused message in a new chat even within the double-click interval", () => {
+  const { window, registry } = bootRegistry();
+  window.Date.now = () => 1000;
+  expect(registry.claimStartAction("Same message")).toBe(true);
+  expect(registry.claimStartAction("Same message")).toBe(false);
+  registry.clearVisible({ unasked: true });
+  expect(registry.claimStartAction("Same message")).toBe(false);
+  registry.clearVisible();
+  expect(registry.claimStartAction("Same message")).toBe(true);
+  expect(registry.claimStartAction("Same message")).toBe(false);
+});
+
 describe("App.runRegistry", () => {
   it("no longer shows a chat by its own run once the chat went on elsewhere", () => {
     const { registry } = bootRegistry();

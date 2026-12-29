@@ -168,7 +168,7 @@ describe("client-side image compression", () => {
     const harness = boot();
     const attachments = await pick(
       harness,
-      fakeFile(harness.window, "photo.png", "image/png", 4 * 1024 * 1024),
+      fakeFile(harness.window, "photo.png", "image/png", 15 * 1024 * 1024),
       [3000, 2000]
     );
 
@@ -247,6 +247,17 @@ describe("client-side image compression", () => {
     expect(attachments[0].mime).toBe("image/png");
     expect(harness.alerts).toEqual([]);
   });
+
+  it.each([{ decodes: false }, { withBitmap: false }, { withCanvas: false }])(
+    "frees the slot when the original exceeds the upload limit and compression fails (%o)", async options => {
+      const harness = boot(options);
+      const file = size => fakeFile(harness.window, "photo.png", "image/png", size);
+      const limit = 5 * 1024 * 1024;
+      expect(await pick(harness, file(limit + 1), [4000, 3000])).toEqual([]);
+      expect(harness.alerts.at(-1)).toContain("photo.png");
+      expect(harness.alerts.at(-1)).toContain("5 MB per file");
+      expect(await pick(harness, file(limit), [4000, 3000])).toHaveLength(1);
+    });
 
   it("refuses an image far above the input limit", async () => {
     const harness = boot();

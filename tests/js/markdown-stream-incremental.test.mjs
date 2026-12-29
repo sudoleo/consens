@@ -28,6 +28,16 @@ function stream(window, document, text, step) {
 }
 
 describe("incremental streamed Markdown", () => {
+  it("keeps a repeated paragraph when the previous tail becomes final", () => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    window.renderMarkdownStream(el, "Hallo");
+    const first = el.firstChild;
+    window.renderMarkdownStream(el, "Hallo\n\nHallo");
+    expect(el.firstChild).toBe(first);
+    expect([...el.querySelectorAll("p")].map(p => p.textContent)).toEqual(["Hallo", "Hallo"]);
+  });
+
   it.each([1, 7, 30, 400])("ends identical to a full render when chunks are %i chars", step => {
     const { window, document } = boot();
     const { el } = stream(window, document, ANSWER, step);

@@ -300,7 +300,7 @@
       return new Promise(function (resolve, reject) {
         const reader = new FileReader();
         reader.onload = function () { resolve(String(reader.result || "")); };
-        reader.onerror = function () { reject(new Error("Preview is not available in this browser.")); };
+        reader.onabort = reader.onerror = function () { reject(new Error("Preview is not available in this browser.")); };
         reader.readAsDataURL(blob);
       });
     }
@@ -1082,11 +1082,11 @@
       if (slots.length && !placeholder && own === tray) renderAttachmentChips();
       slots.forEach(read);
 
-      function unread(slot, index, name) {
+      function failed(slot, index, name, reason = "read") {
         // Removed while it was read: no longer part of the selection.
         if (!finishImport(own, slot)) { batch.total--; return; }
         if (!current(owner)) return;
-        batch.missing.push({ index, name, reason: "read" });
+        batch.missing.push({ index, name, reason });
         sayMissing(own, batch);
       }
 
@@ -1102,9 +1102,15 @@
             }
           }
           payload = shrunk ? shrunk.blob : file;
+          // The server checks the incoming bytes before its own image processing.
+          if (payload.size > ATTACH_MAX_BYTES) {
+            failed(slot, index, name, translated("“{name}” couldn’t be reduced enough to upload. The limit is {limit} MB per file.",
+              { name, limit: ATTACH_MAX_BYTES / (1024 * 1024) }));
+            return;
+          }
           data = (await readDataUrl(payload)).split(",", 2)[1] || "";
         } catch {
-          unread(slot, index, name);
+          failed(slot, index, name);
           return;
         }
         if (!current(owner)) {
@@ -1112,7 +1118,7 @@
           return;
         }
         if (!data) {
-          unread(slot, index, name);
+          failed(slot, index, name);
           return;
         }
         const attachment = {
