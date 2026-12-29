@@ -5,8 +5,8 @@
 //
 // * One kind of row: picture, name, one line of what the last run said, and
 //   when. The schedule, the runs before and every setting are in its panel.
-// * What is new comes first and carries the one dot of the page: rose needs
-//   the reader, green found something, amber did not finish. A new Watch
+// * What is new comes first and carries the one dot of the page: ink needs
+//   the reader or did not finish, green found something. A new Watch
 //   or a task made here opens its chat, which counts as seen; one of a
 //   provider's app, and one that did not run, opens its panel.
 // * Then today, what is ahead, and what is paused. Ended ones are behind a

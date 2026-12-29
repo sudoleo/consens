@@ -2493,7 +2493,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   auf Grund und `--raise` (`--agree #217863`, `--partial #896512`,
   `--dispute #ad4b57`; dunkel `--dispute #f07f76`, ein Rot statt des
   Korall, das neben Bernstein braun wirkte), die `-bg`-Töne sitzen auf
-  demselben Farbton. `shell.css` überschreibt `--raise` nicht (die bläuliche
+  demselben Farbton. Die Ampel bewertet nur, was eine Antwort sagt. Was auf
+  den Menschen wartet oder nicht fertig wurde, trägt einen Punkt in `--ink`,
+  was fertig ist, einen in `--agree`. `shell.css` überschreibt `--raise` nicht (die bläuliche
   App-Fläche `#303338` von früher ist weg, `--app-surface*` sind nur
   Aliasse auf `--raise`/`--raise-hover`/`--raise-selected`). Die
   Mail-Palette (`app/services/mailer.py`) zieht die Töne mit.
@@ -16082,8 +16084,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   den Zustand `later`. `row` ist die Zeile „Nach einem Limit weiter“ in Einstellungen ›
   Verbindungen (`connect-approve.js` `rows`), `always` schaltet das um. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
 - `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
-  unter „Neuer Chat“. Er nennt zuerst offene Rückfragen, dann laufende und
-  eingereihte Aufgaben. Bei einer Rückfrage hat der Punkt Vorrang vor dem Spinner.
+  unter „Neuer Chat“. Sichtbar ist nur sein Zeichen: der Punkt bei einer Rückfrage, sonst der Spinner,
+  solange etwas läuft. Wie viele es sind, steht im Namen für Screenreader.
   Am Handy setzt `mobile-header.js` ihn und darunter „Projects“ an den Anfang von `.sidebar-content`: Beide scrollen mit dem Verlauf.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
