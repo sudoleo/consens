@@ -169,5 +169,11 @@
   }
   wideQuery?.addEventListener?.("change", settle);
 
-  App.planBar = Object.freeze({ follow, settle });
+  function visibleRows() {
+    if (!stands || !parts || parts.host.hidden || parts.host.inert || !parts.away.hidden) return null;
+    const { bar, words, count, plan } = parts;
+    return { key: now.key, open: bar.open, toggle: bar.line, words, count, rows: plan.list.children };
+  }
+
+  App.planBar = Object.freeze({ follow, settle, visibleRows });
 })();

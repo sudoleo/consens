@@ -47,6 +47,32 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public private(set) var latestInset: Int?
     public private(set) var trayHeight: Int?
     public private(set) var helpers: Helpers?
+    public private(set) var plan: Plan?
+
+    public struct Plan: Decodable, Equatable, Sendable {
+        public struct Step: Decodable, Equatable, Sendable {
+            public enum Status: String, Decodable, Sendable {
+                case pending
+                case active = "in_progress"
+                case completed
+            }
+            public let text, label: String
+            public let status: Status
+        }
+
+        public let key, summary, count, label: String
+        public let rows: [Step]
+        public let open: Bool
+        public let height, gap: Int
+
+        var valid: Bool {
+            !key.isEmpty && key.utf8.count <= 256
+                && (38...400).contains(height) && (0...1200).contains(gap)
+                && (open ? (1...20).contains(rows.count) : rows.isEmpty)
+                && [summary, count, label].allSatisfy { $0.utf8.count <= 2048 }
+                && rows.allSatisfy { $0.text.utf8.count <= 2048 && $0.label.utf8.count <= 2048 }
+        }
+    }
 
     public struct Helpers: Decodable, Equatable, Sendable {
         public struct Row: Decodable, Equatable, Sendable, Identifiable {
@@ -87,6 +113,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
         result.latestInset = nil
         result.trayHeight = nil
         result.helpers = nil
+        result.plan = nil
         result.text = ""
         result.caret = nil
         return result
@@ -103,6 +130,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
         !channel.isEmpty && channel.utf8.count <= 100 && revision >= 0 && focus >= 0
             && (0...text.utf16.count).contains(caret ?? 0) && (0...1200).contains(latestInset ?? 0)
             && (0...1200).contains(trayHeight ?? 0)
+            && (plan == nil || (surface == .thread && plan?.valid == true))
             && (helpers == nil || (surface == .thread && helpers?.valid == true))
             && (1...1_048_576).contains(pasteLimit ?? 1)
             && (voice == nil || surface == .web)

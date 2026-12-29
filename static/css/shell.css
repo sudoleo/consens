@@ -2523,9 +2523,10 @@ body.chat-opening:not(.is-hero) .thread-opening {
 
 /* During the handoff from a scrolled page, WKWebView briefly reapplies
    its old offset if the scroll range disappears. Keep one pixel beyond
-   the thread's normal 100dvh minus 10px until the messages arrive. */
+   the thread's normal 100dvh minus 10px until the messages arrive. The
+   previous run's inline minimum can still cover many screens at this point. */
 html.native-chat body.chat-opening:not(.is-hero) .container {
-  min-height: calc(100dvh - 9px);
+  min-height: calc(100dvh - 9px) !important;
 }
 
 body.chat-opening:not(.is-hero) .container > :not(.thread-opening, .input-section, .chat-scroll-reserve) {

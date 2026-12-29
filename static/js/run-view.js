@@ -149,16 +149,15 @@
     if (projecting) return;
     projecting = true;
     try {
-      window.App.chatScroll?.project(context);
+      window.App.chatScroll?.project(context, { rendering: true });
       renderProjection(context, meta);
     } finally {
       projecting = false;
-      window.App.chatScroll?.changed();
+      window.App.chatScroll?.changed({ rendered: true });
     }
   }
 
   function renderProjection(context, meta) {
-    window.App.agentChat?.render?.();
     const saved = context ? "" : savedViewKey(meta?.savedView);
     const drawnBefore = Boolean(saved) && saved === projectedSavedView;
     projectedSavedView = saved;
@@ -168,6 +167,8 @@
       window.App.agentChat.project(context);
       return;
     }
+    // The agent projector already renders its own controls.
+    window.App.agentChat?.render?.();
     if (!context) {
       projectedRunId = null;
       modelProjections.clear();
@@ -339,6 +340,13 @@
   // place (firebase.js serves those).
   function openRunRow(row) {
     if (!registry.get(row.dataset.runId)) return;
+    // A long live answer can also take a frame to rebuild. Use the same
+    // opening as a saved row only when it selects this exact run.
+    if (window.openBookmark && document.documentElement.classList.contains("native-chat")
+        && row.closest(".sidebar.active") && registry.findByBookmarkId(row.dataset.id)?.runId === row.dataset.runId) {
+      window.openBookmark(row.dataset.id);
+      return;
+    }
     window.App.watch?.leave?.();
     registry.show(row.dataset.runId);
     window.App.chatScroll?.opened?.();

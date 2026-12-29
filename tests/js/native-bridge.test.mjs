@@ -90,6 +90,19 @@ describe("native bridge", () => {
     await expect(inApp(replies.refused).window.App.native.setChatControls(request.payload)).rejects.toMatchObject({ code: "too-large" });
   });
 
+  it("only sends chat destinations and stops and requires explicit acceptance", async () => {
+    const { window, postMessage } = inApp(replies.completed);
+    const messages = fixture("chat-scroll");
+    for (const { payload: { channel, action, top } } of messages) {
+      await expect(window.App.native.scrollChat(channel, action, top)).resolves.toBe(true);
+    }
+    const requests = postMessage.mock.calls.map(([message]) => message).filter(message => message.type !== "ready");
+    expect(requests).toEqual(messages);
+    await expect(inApp().window.App.native.scrollChat("editor-a", "send", 5400)).resolves.toBe(false);
+    postMessage.mockImplementationOnce(() => { throw new Error("unavailable"); });
+    await expect(window.App.native.scrollChat("editor-a", "follow", 5500)).rejects.toThrow("unavailable");
+  });
+
   it("never hands the app half an emoji, which would refuse the whole field", async () => {
     const { request } = fixture("chat-controls");
     const { window, postMessage } = inApp(replies.completed);

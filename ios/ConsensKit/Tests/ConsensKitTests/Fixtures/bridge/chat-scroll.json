@@ -1,0 +1,5 @@
+[
+  {"v": 1, "type": "chat-scroll", "payload": {"channel": "editor-a", "action": "send", "top": 5400}},
+  {"v": 1, "type": "chat-scroll", "payload": {"channel": "editor-a", "action": "follow", "top": 5424}},
+  {"v": 1, "type": "chat-scroll", "payload": {"channel": "editor-a", "action": "stop"}}
+]

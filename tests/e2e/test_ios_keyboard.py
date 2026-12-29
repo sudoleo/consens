@@ -29,6 +29,95 @@ def open_thread(page):
     }""")
 
 
+def test_native_plan_keeps_its_steps_and_reopening_releases_the_old_space(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        open_thread(page)
+        page.evaluate("""() => {
+            const key = App.runRegistry.visible().runId;
+            const items = Array.from({length: 20}, (_, i) => ({
+                content: 'Route ' + i, status: i === 0 ? 'completed' : i === 1 ? 'in_progress' : 'pending'
+            }));
+            App.planBar.follow({key, running: true, events: [
+                {version: 1, kind: 'tool', id: 'p:1/tool', name: 'update_plan', status: 'succeeded', items}
+            ]});
+            window.togglePlan = index => {
+                const {channel, revision, plan} = snapshots.at(-1);
+                return App.nativeChat.receive({action: 'plan', channel, revision, key: plan.key, index});
+            };
+        }""")
+        page.wait_for_function("() => snapshots.at(-1)?.plan?.open === false && document.documentElement.matches('.native-plan')")
+        assert page.evaluate("() => getComputedStyle(planBar).visibility") == "hidden"
+        assert page.evaluate("() => togglePlan(0)")
+        assert not page.evaluate("() => togglePlan(0)")
+        page.wait_for_function("() => snapshots.at(-1).plan?.open")
+        plan = page.evaluate("() => snapshots.at(-1).plan")
+        assert plan["summary"] == "Route 1" and plan["count"] == "1 / 20"
+        assert plan["height"] > 200 and len(plan["rows"]) == 20
+        assert plan["rows"][1]["status"] == "in_progress" and "Route 1" in plan["rows"][1]["label"]
+
+        # WebKit reserves the field's measured height on the next resize frame.
+        def reserve_ready():
+            page.wait_for_function("""() =>
+                parseFloat(document.querySelector('.container').style.getPropertyValue('--thread-composer-height'))
+                === Math.ceil(document.querySelector('.input-section').getBoundingClientRect().height)""")
+
+        reserve_ready()
+        page.evaluate("""async () => {
+            scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'});
+            await new Promise(requestAnimationFrame);
+            App.chatScroll.changed();
+        }""")
+        before = page.evaluate("scrollY")
+        assert page.evaluate("() => togglePlan(1)")
+        page.wait_for_function("() => snapshots.at(-1).plan?.open === false")
+        reserve_ready()
+        page.evaluate("""y => {
+            App.chatScroll.returnTo(() => y);
+            App.chatScroll.opened();
+        }""", before)
+        page.wait_for_function("() => document.querySelector('.chat-scroll-reserve').offsetHeight < 2")
+        assert page.evaluate("scrollY") < before - 150, page.evaluate("""() => [
+            document.scrollingElement.scrollHeight, innerHeight, scrollY, document.querySelector('.container').style.cssText,
+            snapshots.at(-1).plan, document.querySelector('.input-section').getBoundingClientRect().height]""")
+        assert abs(page.evaluate("document.scrollingElement.scrollHeight - innerHeight - scrollY")) <= 1
+        page.evaluate("() => App.planBar.follow(null)")
+        page.wait_for_function("() => !snapshots.at(-1).plan && !document.documentElement.matches('.native-plan')")
+
+
+def test_native_draft_carries_the_last_line_once_and_keeps_a_reader_in_place(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        open_thread(page)
+        opened, closed, reading = page.evaluate("""() => {
+            const line = document.querySelector('#agentAnswerBody p:last-of-type');
+            const change = height => {
+                const before = line.getBoundingClientRect().bottom;
+                const {channel, revision} = snapshots.at(-1);
+                App.nativeChat.receive({channel, revision, action: 'height', height, draftMotion: true});
+                const moves = document.querySelector('.container').getAnimations({subtree: true})
+                    .filter(a => a.effect.getKeyframes().some(k => k.translate));
+                const frames = [];
+                for (const ms of [0, 40, 100, 160, 240, 320]) {
+                    for (const move of moves) {
+                        move.pause();
+                        move.currentTime = ms;
+                    }
+                    frames.push([line.getBoundingClientRect().bottom - before, scrollY]);
+                }
+                for (const move of moves) move.finish();
+                return frames;
+            };
+            const opened = change(350), closed = change(50);
+            scrollTo({top: 400, behavior: 'instant'});
+            return [opened, closed, change(350)];
+        }""")
+        for frames, sign in ((opened, -1), (closed, 1)):
+            assert abs(frames[0][0]) <= 1, frames
+            assert abs(frames[-1][0] * sign - 300) <= 1, frames
+            assert all(sign * (b[0] - a[0]) > 0 for a, b in zip(frames, frames[1:])), frames
+            assert len({y for _, y in frames}) == 1, frames
+        assert all(abs(offset) <= 1 and y == 400 for offset, y in reading), reading
+
+
 def test_native_keyboard_carries_text_without_scrolling_every_frame(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         open_thread(page)

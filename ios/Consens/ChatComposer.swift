@@ -32,6 +32,7 @@ struct ChatComposer: UIViewRepresentable {
         private let take = UIButton(type: .system)
         private let latest = UIButton(type: .system)
         private let helpers = HelperTray()
+        private let plan = PlanTray()
         private let reviewers: ReviewersRow
         private let handle = DraftHandle()
         private let mic = UIButton(type: .system)
@@ -120,7 +121,8 @@ struct ChatComposer: UIViewRepresentable {
             let content = glass.contentView
             addSubview(glass)
             addSubview(latest)
-            helpers.attach(to: glass, chat: chat)
+            helpers.attach(to: glass, chat: chat, identifier: "chat.helpers")
+            plan.attach(to: glass, chat: chat, identifier: "chat.plan")
             addSubview(reviewers)
             addSubview(handle)
             handle.translatesAutoresizingMaskIntoConstraints = false
@@ -285,6 +287,7 @@ struct ChatComposer: UIViewRepresentable {
             !isHidden
                 && (glass.frame.contains(point) || (latest.isEnabled && latest.frame.contains(point))
                     || (!helpers.isHidden && helpers.frame.contains(point))
+                    || (!plan.isHidden && plan.frame.contains(point))
                     || (reviewers.isEnabled && reviewers.frame.contains(point))
                     || (!handle.isHidden && grip.contains(point)))
         }
@@ -337,7 +340,7 @@ struct ChatComposer: UIViewRepresentable {
             // After a partial pull UIKit can leave less than two frames for
             // the rest of the trip. The keyboard still covers the first one.
             let finish =
-                !helpers.isHidden && previousCover > 64 && cover <= 1
+                (!helpers.isHidden || !plan.isHidden) && previousCover > 64 && cover <= 1
                 && UIView.inheritedAnimationDuration < 0.08 && !UIAccessibility.isReduceMotionEnabled
             previousCover = cover
             if finish {
@@ -350,6 +353,9 @@ struct ChatComposer: UIViewRepresentable {
                     drop.fromValue = -travel
                     drop.toValue = 0
                     drop.duration = 0.18
+                    if let screen = window?.windowScene?.screen {
+                        drop.preferredFrameRateRange = .chat(upTo: screen.maximumFramesPerSecond)
+                    }
                     drop.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                     layer.add(drop, forKey: Self.landing)
                 }
@@ -435,7 +441,7 @@ struct ChatComposer: UIViewRepresentable {
             return min(Self.maximumOpenHeight, glass.frame.maxY - top)
         }
 
-        private func resize() {
+        private func resize(draftMotion: Bool = false) {
             let room = availableHeight
             self.room = room
             let font = input.font
@@ -466,7 +472,7 @@ struct ChatComposer: UIViewRepresentable {
             guard dragStart == nil else { return }
             let target = opened ? stops.open : stops.compact
             applyHeight(target, progress: opened ? 1 : 0)
-            chat.measured(target)
+            chat.measured(target, draftMotion: draftMotion)
         }
 
         private func describeHandle() {
@@ -559,15 +565,16 @@ struct ChatComposer: UIViewRepresentable {
             dragStart = nil
             opened = open
             let push = stops.push(speed, from: fieldHeight.constant, open: open)
+            let animate = !UIAccessibility.isReduceMotionEnabled && UIView.areAnimationsEnabled && window != nil
             let changes = {
-                self.resize()
+                self.resize(draftMotion: animate)
                 self.layoutIfNeeded()
                 if self.input.isScrollEnabled, self.input.isFirstResponder, let range = self.input.selectedTextRange {
                     let caret = self.input.caretRect(for: range.end)
                     self.input.scrollRectToVisible(caret.insetBy(dx: 0, dy: -6), animated: false)
                 }
             }
-            if UIAccessibility.isReduceMotionEnabled || !UIView.areAnimationsEnabled || window == nil {
+            if !animate {
                 UIView.performWithoutAnimation(changes)
             } else {
                 // A layer mask takes the final bounds immediately. Let
@@ -795,8 +802,11 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func updateTray(_ controls: ChatControls?, fades: Bool) {
-            let toggle = !helpers.isHidden && controls?.helpers != nil && helpers.open != controls?.helpers?.open
+            let toggle =
+                !helpers.isHidden && controls?.helpers != nil && helpers.open != controls?.helpers?.open
+                || (!plan.isHidden && controls?.plan != nil && plan.open != controls?.plan?.open)
             helpers.show(controls?.helpers)
+            plan.show(controls?.plan)
             let tray = CGFloat(controls?.trayHeight ?? controls?.latestInset ?? 0)
             if tray != trayHeight || latestInset != controls?.latestInset {
                 trayHeight = tray
@@ -817,6 +827,7 @@ struct ChatComposer: UIViewRepresentable {
 
         private func placeLatest() {
             helpers.handle = handleInset
+            plan.handle = handleInset
             if let latestInset { latestBottom.constant = -10 - handleInset - CGFloat(latestInset) }
         }
 

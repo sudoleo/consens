@@ -124,7 +124,7 @@
   }
   // More of it for this turn: the place of something that went (letGo).
   let given = 0, pictureLines = 0;
-  let floor = "", peak = 0, tallest = 0;
+  let floor = "", floorPeak = 0, peak = 0, tallest = 0;
   // Only a peak holding space under the reader can shrink on scroll.
   // Normal streaming growth is observed on the column and the reserve.
   let holdingSpace = false;
@@ -142,13 +142,17 @@
   function releaseSoon() {
     if (!releaseFrame) releaseFrame = window.requestAnimationFrame(() => {
       releaseFrame = 0;
-      changed();
+      // The first step on a tap already measures the floor. If a
+      // gesture cancelled the step, the queued measurement still runs.
+      if (!onTap || !frame) changed();
     });
   }
   function updateReserve(hold = false, measuring = false) {
     const column = container();
     if (!column) return;
-    const previousPeak = peak;
+    // A folded plan or reasoning line holds the page still for the reader.
+    // Reopening, even the same run, needs the real end throughout restoration.
+    if (jump === "open") peak = given = pictureLines = 0;
     if (!reserve) {
       reserve = document.createElement("div");
       reserve.className = "chat-scroll-reserve";
@@ -198,14 +202,15 @@
       next = `max(${screen}, ${peak}px)`;
     }
     if (next !== floor) {
-      // When a streamed table replaces its provisional text, releasing
-      // the old peak can resize both observed boxes during delivery.
-      // Only a release can wait. A growing floor prevents scroll clamping.
-      if (measuring && peak < previousPeak) {
+      // A new run can have reset peak while the old minimum still holds
+      // both observed boxes. Defer a release past this resize delivery.
+      // A growing floor must be in place before scroll clamping.
+      if (measuring && peak < floorPeak) {
         releaseSoon();
         return target;
       }
       floor = next;
+      floorPeak = next ? peak : 0;
       column.style.minHeight = next;
     }
     // A taller floor never changes the question's top. Use the same
@@ -215,9 +220,8 @@
   function contentEnd() {
     return reserve?.isConnected ? reserve.getBoundingClientRect().bottom + window.scrollY : null;
   }
-  // In the iPhone app the system scrolls to the latest message. WebKit draws
-  // a page's own frames at 60 a second at most and leaves them out while the
-  // page is busy; the system's ride keeps the display's pace either way.
+  // WebKit can deliver fewer page updates than the display supports,
+  // especially while building the next answer. UIKit scrolls independently.
   // Nothing on the page can cancel it: a write only shifts what is left of
   // it, and a new ride takes its place. A ride to where the page already is
   // does not count as one, hence the pixel aside.
@@ -239,7 +243,7 @@
       glide = { rides: 0, y, still: 0 };
       // Many screens would rush past and wake every skipped turn on the way.
       if (Math.abs(target - y) > window.innerHeight) {
-        write(target - Math.sign(target - y) * window.innerHeight);
+        write(target - Math.sign(target - y) * (jump === "latest" ? window.innerHeight : RUN_UP));
         glide.y = window.scrollY;
         return true;
       }
@@ -346,6 +350,7 @@
     syncButton();
   }
   function write(top) {
+    stopNative();
     // Each frame is immediate; a native smooth scroll must not outlive our cancellation.
     // A ride of ours that is still under way ends with one over the last pixel.
     const now = window.performance.now(), under = now - abandoned < GLIDE_MAX_MS;
@@ -369,7 +374,34 @@
   function checking() {
     return Boolean(document.querySelector('#agentAnswer .agent-review-status[data-state="running"]'));
   }
+  // The phone consumes one destination per change of height. A newer
+  // destination supersedes even a reply that is still crossing the bridge.
+  let nativeTarget = null, usePage = false;
+  function stopNative() {
+    if (!nativeTarget) return;
+    const { channel } = nativeTarget;
+    nativeTarget = null;
+    App.native.scrollChat(channel, "stop").catch(() => {});
+  }
+  function driveNative(top, action) {
+    if (usePage || motion.matches || !nativeChat() || !App.native?.can?.("chat-scroll")
+        || window.performance.now() - abandoned < GLIDE_MAX_MS) return false;
+    const channel = App.nativeChat?.scrollChannel?.();
+    if (!channel) return false;
+    if (nativeTarget?.channel === channel && nativeTarget.top === top) return true;
+    const request = nativeTarget = { channel, top };
+    function fallback() {
+      if (request !== nativeTarget) return;
+      nativeTarget = null;
+      usePage = true;
+      follow();
+    }
+    App.native.scrollChat(channel, action, top).then(accepted => { if (!accepted) fallback(); }, fallback);
+    return true;
+  }
   function detach() {
+    stopNative();
+    usePage = false;
     if (!attached) return;
     attached = null;
     trail = null;
@@ -407,7 +439,7 @@
     // A picture or settings dialog only borrows the screen. Its close event
     // resumes the same live answer unless the reader already left the end.
     if (!valid()) { detach(); syncButton(); return; }
-    if (covered()) return;
+    if (covered()) { stopNative(); return; }
     if (readingElsewhere()) { detach(); syncButton(); return; }
     if (!working() && !attachTimer) {
       // Late content still asks follow() for a frame. While nothing
@@ -418,7 +450,9 @@
       }, ATTACH_TAIL_MS);
     }
     const end = maxTop(), y = window.scrollY;
-    if (end - y <= .5) { trail = null; return; }
+    if (end - y <= .5) { stopNative(); trail = null; return; }
+    if (driveNative(end, "follow")) { trail = null; return; }
+    stopNative();
     const next = motion.matches ? end : catchUp(y, end, now);
     const scale = Math.max(1, window.devicePixelRatio || 1);
     const top = end - next <= .5 ? end : Math.round(next * scale) / scale;
@@ -627,6 +661,12 @@
       const elapsed = now - started - previousProgress * travel;
       started += elapsed - frameStep(elapsed);
     }
+    // A native send takes the same route as the lines that follow.
+    // Attach now so even a change during the ride reaches the phone.
+    if (jump === "end" && goal > window.scrollY + 1 && driveNative(goal, "send")) {
+      finish();
+      return;
+    }
     // Send has a deadline, streaming does not. Let its destination
     // follow new lines at the same pace as after landing, even when
     // a whole paragraph arrives in the very last frame.
@@ -642,7 +682,8 @@
       if (Math.abs(target - y) > .5) write(target);
       finish(); return;
     }
-    if (jump === "latest" && native) {
+    if (native && (jump === "latest" || ((jump === "head" || jump === "message")
+        && App.native?.can?.("chat-scroll")))) {
       onTap = false;
       if (glideStep(target, y, now)) frame = window.requestAnimationFrame(step);
       else { glide = null; finish(); }
@@ -666,8 +707,26 @@
   // The floor alone, for a caller between its own reads and writes
   // (composer-keyboard.js): nothing here reads the layout after the write,
   // as syncButton in changed() would.
-  function fitFloor() { updateReserve(); }
+  function fitFloor(draftDelta = 0) {
+    // The part of the floor that belonged to a taller editor is not a
+    // folded reasoning line. Keeping it would leave space below the answer.
+    if (draftDelta < 0) peak = Math.max(0, peak + draftDelta);
+    updateReserve();
+    // WebKit can deliver the clamp's scroll event after another line grew
+    // the page. It still belongs to the field, not a drag up by the reader.
+    if (draftDelta < 0 && attached) {
+      attachY = Math.min(attachY, maxTop());
+      follow();
+    }
+  }
   function changed(entries) {
+    // run-view still has to hand the draft back to the editor. Its first
+    // layout would measure the old field, then Send would measure again.
+    // Openings, an existing floor and the first word still settle now.
+    if (entries?.rendered && observer && working() && !joins?.run && !settleTimer && !holdingSpace) {
+      if (jump === "end" && onTap && frame) return;
+      if (!peak && !jump && !attached && !awaitingReply) { releaseSoon(); return; }
+    }
     const questionTop = updateReserve(false, Array.isArray(entries));
     if (!valid()) { pause(); return; }
     // A scroll while waiting for the reply pauses the activity. Its first
@@ -711,9 +770,8 @@
       observer.observe(column, { box: "border-box" });
       if (reserve) observer.observe(reserve);
     }
-    updateReserve();
   }
-  function project(next) {
+  function project(next, { rendering = false } = {}) {
     if (!next && !App.runRegistry?.visible()) {
       const basis = App.runRegistry?.getSelectedConversationIdentity?.();
       if (basis?.bookmarkId) next = {
@@ -741,7 +799,12 @@
       return;
     }
     ensure();
-    syncButton();
+    // Between project and changed, run-view replaces the old turn.
+    // Measuring here would force layout of the very nodes it is removing.
+    if (!rendering) {
+      updateReserve();
+      syncButton();
+    }
   }
   // One cancellable jump. Layout changes adjust the destination in flight.
   function start(kind) {
@@ -944,6 +1007,10 @@
   window.addEventListener("scroll", () => {
     const down = window.scrollY > lastY;
     lastY = window.scrollY;
+    if (nativeTarget && attached && down) {
+      attachY = window.scrollY;
+      if (attachY >= nativeTarget.top - .5) nativeTarget = null;
+    }
     // A collapsing tool or keyboard can clamp the page to a new end.
     if (attached && window.scrollY < attachY - ATTACH_SLACK) {
       if (window.scrollY < maxTop() - ATTACH_SLACK) { detach(); draggedUp = true; }
@@ -1011,5 +1078,5 @@
   // Whether the reader is at the end, or on the way there.
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
   App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor,
-    writing: () => { if (jump && !following()) pause(); } };
+    stopNative, writing: () => { if (jump && !following()) pause(); } };
 })(window, document);

@@ -1834,6 +1834,20 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Text eingeben, die Tastatur schließen und erneut tippen. Mehrmals
       wiederholen, auch mit Doppeltipp zum Markieren. Die App bleibt offen,
       der Entwurf erhalten und die Eingabe reagiert bei jedem Versuch.
+- [ ] Aus dem Verlauf bei langsamem Zugriff einen anderen Chat öffnen.
+      Der Verlauf schließt beim Tippen und der Zielchat zeigt beim Laden
+      seine Frage. Direkt einen zweiten Chat wählen. Nur dessen Antwort
+      erscheint, auch wenn die erste später fertig wird.
+- [ ] Eine lange Antwort mit detailliertem Fortschritt und Plan starten.
+      Während Schritte eintreffen nach oben scrollen und eine Zeile markieren.
+      Die Ansicht bleibt beim Leser. Unten folgt sie der nächsten Zeile.
+      Einen mehrzeiligen Entwurf mit offenem und geschlossenem Plan aufziehen
+      und wieder einklappen. Zeile und Griff bleiben zusammen. Den Chat aus
+      dem Verlauf erneut öffnen. Unter der Antwort bleibt kein alter Freiraum.
+- [ ] Am ProMotion-iPhone im normalen Energiemodus Senden, Mitlesen und
+      Aufziehen des Felds mit Instruments prüfen. Bildrate und ausgelassene
+      Bilder getrennt erfassen. Bei 120 Hz bleiben 8,33 ms pro Bild.
+      Mit „Bewegung reduzieren“ dieselben Aktionen ohne eigene Fahrt prüfen.
 - [ ] Die Antwort auf `/app` verzögern. Über der Abdeckung schreiben,
       bis der Text umbricht. Nach dem Laden bleiben Entwurf und Tastatur
       erhalten. Plus, Mikrofon und Senden sitzen in einer Fläche auf
@@ -2706,9 +2720,10 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 
 ## Chat-Scrollen (beide Modi)
 
-- [ ] Ein gespeichertes oder lokal vorhandenes Bookmark öffnen: einmaliger sanfter
-  Sprung ans Ende des geladenen Gesprächs. Hochscrollen oder ein Bookmark-/Kontowechsel
-  unterbricht ihn; Reduced Motion springt sofort. Ein Hintergrundlauf scrollt nicht mit.
+- [ ] Einen gespeicherten oder lokal vorhandenen Chat öffnen. Er steht sofort
+  an der gemerkten Lesestelle oder an der jüngsten Frage. Bei einer laufenden
+  Antwort folgt er ohne andere Lesestelle dem Ende. Hochscrollen, Chat- und
+  Kontowechsel beenden das Mitlaufen. Ein Hintergrundlauf scrollt nicht mit.
 - [ ] Bookmark löschen: sofort weich ausgeblendet, ohne auf DELETE zu warten.
   Eine verzögerte Liste darf es nicht zurückbringen; bei einem Löschfehler kommt
   der Eintrag mit verständlicher Meldung zurück und kann erneut gelöscht werden.

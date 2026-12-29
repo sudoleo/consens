@@ -41,6 +41,8 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case chatHelpers = "chat-helpers"
     /// The shell requests the current system menu on demand from the page.
     case chatMenus = "chat-menus"
+    case chatPlan = "chat-plan"
+    case chatScroll = "chat-scroll"
     /// What the user may write next, in grey in the empty field, and the
     /// arrow that takes it. Not a request: `chat-controls` carries the words.
     case chatSuggestion = "chat-suggestion"
@@ -116,6 +118,24 @@ public struct BridgeManifest: Codable, Equatable, Sendable {
     }
 }
 
+/// Only the page knows when a growing answer should carry the reader.
+/// Coordinates are document pixels at the non-zooming app viewport.
+public struct ChatScrollRequest: Decodable, Equatable, Sendable {
+    public enum Action: String, Decodable, Sendable {
+        case send, follow, stop
+    }
+
+    public let channel: String
+    public let action: Action
+    public let top: Int?
+
+    var valid: Bool {
+        guard (1...100).contains(channel.utf8.count) else { return false }
+        if action == .stop { return top == nil }
+        return (0...Int(Int32.max)).contains(top ?? -1)
+    }
+}
+
 /// What the page asked for, checked.
 public enum BridgeCommand: Equatable, Sendable {
     case saveFile(SharedFile)
@@ -129,6 +149,7 @@ public enum BridgeCommand: Equatable, Sendable {
     case haptic(HapticKind)
     case navigation(AppNavigation)
     case chatControls(ChatControls)
+    case chatScroll(ChatScrollRequest)
     case launchDictation(LaunchDictationRequest)
     /// Text and a link for iOS's share sheet.
     case share(SharedContent)
@@ -359,6 +380,11 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return .success(.chatControls(controls))
+        case Capability.chatScroll.rawValue:
+            guard let request = try? decoder.decode(Body<ChatScrollRequest>.self, from: json).payload,
+                request.valid
+            else { return .failure(.invalid) }
+            return .success(.chatScroll(request))
         case Capability.launchDictation.rawValue:
             guard let request = try? decoder.decode(Body<LaunchDictationRequest>.self, from: json).payload,
                 (1...128).contains(request.account.count),

@@ -255,7 +255,17 @@ sucht sie im Fenster):
   unverändert. UIKit koordiniert dort ausstehende Gesten. Brückenantworten
   und Tastaturmeldungen laufen erst nach dem synchronen Callback.
   `CADisableMinimumFrameDurationOnPhone` erlaubt Core Animation auf ProMotion
-  höhere Bildraten. Die tatsächliche Rate bestimmen iOS und WebKit.
+  höhere Bildraten. `ChatScroll.swift` fordert mit `CADisplayLink` höchstens
+  120 Hz und bei langsameren Displays deren maximale Rate an. Die tatsächliche
+  Rate bestimmen iOS und WebKit. Nach dem Senden und beim Mitlesen übergibt
+  die Seite das geänderte Ziel einmal. Die Scrollansicht bewegt sich auch
+  während WebKit ankommende Schritte zeichnet. `ChatTravel` nutzt die nächste
+  Bildzeit und erhält die Geschwindigkeit bei weiterwachsendem Ziel. Die
+  Bewegung ruht an der tatsächlichen Inhaltsgrenze und endet bei eigener
+  Geste, einem Ansichtswechsel oder am Ziel. Während der Chat nach einem
+  Wisch ausrollt, darf nur ein bewusstes Senden die Bewegung übernehmen.
+  Die Seite bleibt für die
+  Leseposition zuständig und übernimmt bei abgelehnter Anfrage.
 - **Die Seite bewegt sich nur auf und ab.** Zur Seite gibt sie nie nach
   (`alwaysBounceHorizontal = false`, die Seite ist nie breiter als der
   Bildschirm): ein schräger Wisch zieht sie nicht von den Rändern weg. Auf
@@ -548,6 +558,17 @@ von `App.popover` oder `App.modalDialog` ist.
   die Flächen fest, bei Kontrast mit klarer Kante.
 
 ## Native Chat-Bedienung
+
+- Ein Tipp auf einen anderen Chat im Verlauf öffnet die Ansicht mit seiner
+  Frage schon während des lokalen Lesezugriffs. Eine spätere Auswahl hat
+  Vorrang. Beim Wiederöffnen zählt der aktuelle Inhalt für das Seitenende,
+  auch wenn beim letzten Lesen ein eingeklappter Schritt Platz freigehalten hat.
+- `PlanTray` und `HelperTray` sitzen mit `FieldTray` direkt am Eingabefeld.
+  Die offene Liste, der aktive Schritt und der Griff bewegen sich beim
+  Aufziehen zusammen. Die Web-Leisten behalten ihre Höhe für den Verlauf
+  und bleiben ohne Bestätigung der App bedienbar. Beim Einrasten kennzeichnet
+  `draftMotion` die einmalige Höhenmeldung. `composer-keyboard.js` trägt
+  die letzte Zeile mit der Bewegung des Felds und erhält andere Lesestellen.
 
 - `ChatSession` hält Entwurf und Auswahl im Speicher. `ChatComposer`
   verbindet ein `UITextView` mit Plus, Mikrofon und Senden auf derselben
@@ -895,6 +916,8 @@ App-Version**.
 | `chat-header` | keine eigene Anfrage | keine | Bei `project: true` bietet die Kopfzeile „Updates“ an. Vor der Aktion `project` prüft die Seite den aktuellen Chat und dessen Projekt erneut. `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
 | `chat-helpers` | keine eigene Anfrage | keine | `chat-controls.helpers` liefert die sichtbaren Zeilen mit Status, Höhe und Abstand zum Feld. `HelperTray` ist direkt am Feld verankert. Erst nach Bestätigung wird die Web-Leiste unsichtbar und behält ihren Platz. `helper` schickt die aktuelle ID und den Zeilenindex zurück, −1 für die Zusammenfassung. |
 | `chat-menus` | keine Anfrage | keine | `App.nativeChat.menusAhead` liefert alle Menüs vorab, `App.nativeChat.menu` eines beim Öffnen: je einen Einmalschlüssel und die Menühierarchie. |
+| `chat-plan` | keine eigene Anfrage | keine | `chat-controls.plan` liefert die Zusammenfassung, Maße und bei geöffneter Liste bis zu 20 Schritte. `plan` meldet Laufkennung und bisherigen Zustand über `key` und `index` zurück. |
+| `chat-scroll` | `{channel, action, top?}` | `{completed}` | `send` und `follow` nennen ein Ziel im sichtbaren Chat. `stop` beendet die Bewegung. Nur eine ausdrückliche Bestätigung übergibt die Fahrt an UIKit. |
 | `chat-suggestion` | keine eigene Anfrage | keine | `chat-controls.suggestion` trägt, was als Nächstes geschrieben werden könnte (`composer-next.js`). Die App zeigt es im leeren Feld in Grau; ihr Pfeil sendet die Aktion `suggestion` an `App.nativeChat.receive`, und die Seite setzt es als Entwurf ein. |
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
