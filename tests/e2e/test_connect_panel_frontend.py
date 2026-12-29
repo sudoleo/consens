@@ -430,23 +430,23 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         expect(page.locator(".sidebar .bookmark:visible")).to_have_count(9)
         page.evaluate("() => { document.getElementById('chatSearch').value = ''; filterBookmarks(''); }")
 
-        chats, folder = page.locator(".sidebar .bookmark:visible"), page.locator(".sidebar .connect-folder")
-        look = lambda name: page.evaluate("name => App.chatProjects.look([...document.querySelectorAll('.bookmark')].map(row => App.connectFolders.ofRow(row)).find(one => one?.name === name).key)", name)
-        look("website")
-        expect(folder.locator(".chat-project-name")).to_have_text("website")
-        expect(folder.locator(".folder-art img")).to_be_visible()
-        expect(chats).to_have_count(9)
-        look("notizen")
-        expect(chats).to_have_count(1)
+        # A folder is a project, with its chats on its page.
+        chats = page.locator("#projectPageEarlier .project-chat")
+        for name, count in (("website", 9), ("notizen", 1)):
+            page.evaluate("() => App.watch.openProjects()")
+            page.locator("#projectsPage .project-tile", has_text=name).click()
+            expect(page.locator("#projectPageTitle")).to_have_text(name)
+            expect(chats).to_have_count(count)
         if phone:
-            assert_tappable(page, ".sidebar .chat-project-new")
-        page.get_by_role("button", name="Neuer Chat in notizen").click()
+            assert_tappable(page, "#projectPageBack, #projectPageMenu")
+        begin_in = lambda name: page.evaluate("""name => { const folder = App.chatProjects.all().find(one => one.name === name).folder;
+          document.getElementById('newRunButton').click(); App.connectFolders.start(folder); }""", name)
+        begin_in("notizen")
         expect(page.locator("#composerAccess")).to_contain_text("notizen")
         expect(page.locator("body")).to_have_class(re.compile("is-hero"))
         assert page.evaluate("() => App.agentChat.pick().device_id") == MAC
         if not phone:
-            look("website")
-            page.get_by_role("button", name="Neuer Chat in website").click()
+            begin_in("website")
             expect(page.locator(".composer-lead #composerAccess img")).to_be_visible()
             expect(page.locator("#composerAccess")).to_contain_text("website")
             shot(page, f"ordner-{suffix(view)}")

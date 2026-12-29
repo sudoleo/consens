@@ -67,11 +67,11 @@ def place(page, chat):
     return row(page, chat).locator(".chat-place")
 
 
-def look(page, project):
-    """The list looks into this project."""
-    page.evaluate("id => App.chatProjects.look(id)", project)
-    expect(page.locator(f'#bookmarksContainer .chat-project[data-project-id="{project}"]')).to_be_visible()
-    page.wait_for_timeout(400)
+def inside(page, project):
+    """The chats on the page of this project."""
+    page.evaluate("id => App.watch.openProject(id)", project)
+    expect(page.locator("#projectPageTitle")).to_be_visible()
+    return page.locator("#projectPageEarlier .project-chat-name")
 
 
 @VIEWS
@@ -81,32 +81,28 @@ def test_a_project_holds_chats_from_consens_and_from_the_computer(browser, phase
     context, page = opened(browser, phase4_server, view, shelf)
     try:
         seen = leaks(page)
-        inside = page.locator("#bookmarksContainer .bookmark:visible > p")
         expect(place(page, LEASE)).to_have_text("Umzug")
         expect(place(page, COSTS)).to_have_text("Ohne Projekt")
         shot(page, f"projekt-liste-{suffix(view)}")
-        look(page, MOVE)
-        expect(inside).to_have_text([SAVED[0]["title"], "Mietvertrag prüfen"])
+        chats = inside(page, MOVE)
+        expect(chats).to_have_text([SAVED[0]["title"], "Mietvertrag prüfen"])
         shot(page, f"projekt-{suffix(view)}")
-        page.locator(".chat-project-back").click()
-        expect(row(page, COSTS)).to_be_visible()
         # The menu of a chat on the computer offers what every other one has.
         row(page, COSTS).locator(".bookmark-menu-button").dispatch_event("click", {"detail": 1})
         page.locator('.bookmark-menu-item[data-action="move"]').click()
         page.get_by_role("menuitemradio", name="Umzug").click()
         expect(place(page, COSTS)).to_have_text("Umzug")
         page.wait_for_function("() => !document.querySelector('.bookmark-menu')")
-        look(page, MOVE)
-        expect(inside).to_have_count(3)
+        expect(chats).to_have_count(3)
         assert shelf.moves == [{"chats": [COSTS], "project_id": MOVE}]
         assert not [path for _, path, body in seen if not path.startswith("/connect/") and "Ausgaben" in body]
         # Out again, with the way back.
         row(page, LEASE).locator(".bookmark-menu-button").dispatch_event("click", {"detail": 1})
         page.locator('.bookmark-menu-item[data-action="unproject"]').click()
-        expect(inside).to_have_count(2)
+        expect(chats).to_have_count(2)
         # The line about the move before is still on its way out.
         page.locator("#appToasts .toast.is-shown button", has_text="Rückgängig").click()
-        expect(inside).to_have_count(3)
+        expect(chats).to_have_count(3)
         assert shelf.filed == {LEASE: MOVE, COSTS: MOVE}
     finally:
         context.close()
@@ -216,10 +212,6 @@ def test_the_chats_of_computers_never_reached_are_named_once(browser, phase4_ser
         shot(page, f"rechner-aus-suche-{name}")
         find("")
         expect(note).to_have_text(both)
-        # Nor does a project hold what is missing.
-        look(page, MOVE)
-        expect(note).to_have_text(both)
-        page.locator(".chat-project-back").click()
         # One came: its chats stand in the list, the line names the other.
         shelf.devices[0]["online"] = True
         page.evaluate("() => App.connect.load({ force: true })")

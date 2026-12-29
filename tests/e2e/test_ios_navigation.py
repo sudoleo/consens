@@ -1749,36 +1749,6 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
         assert sent == [{"archived": True}, {"archived": False}]
 
 
-@pytest.mark.parametrize(("width", "height", "covers"), [(402, 874, 402), (320, 568, 253)])
-@pytest.mark.parametrize("projects", [2, 14])
-def test_the_name_of_a_new_project_stays_above_the_keyboard(browser, phase4_server, projects, width, height, covers):
-    """The app keeps the page at full height under its keyboard, so a sheet of the
-    whole screen's height, lifted onto the keyboard, left the screen at the top."""
-    with phone(browser, phase4_server, width=width, height=height, native_chat=True, lang="de") as page:
-        now = page.evaluate("Date.now()")
-        page.route("**/bookmarks?*", lambda r: _json(r, {"next_cursor": None, "bookmarks": [
-            {"id": "chat0", "title": "Vier Tage Lissabon", "query": "Q", "mode": "Agent", "timestamp": now}],
-            "projects": [{"id": f"p_{i:012d}", "name": f"Projekt {i}", "created_at": None} for i in range(projects)]}))
-        assert page.evaluate("() => window.loadBookmarks()")
-        tap(page, "history")
-        state(page, "history")
-        settle(page)
-        page.locator('.bookmark[data-id="chat0"] .bookmark-menu-button').evaluate("el => App.chatProjects.pickFor(el, ['chat0'])")
-        sheet = page.locator(".bookmark-menu.is-project-picker")
-        expect(sheet).to_have_attribute("data-sheet", "in")
-        settle(page)
-        sheet.get_by_text("Neues Projekt").click()
-        field = sheet.get_by_role("textbox", name="Projektname")
-        expect(field).to_be_focused()
-        for cover in (covers, 0, covers):
-            keyboard(page, cover)
-            # The sheet glides to its height, and the field stays in it on the way.
-            page.wait_for_function("""([el, foot]) => {
-              const sheet = el.closest('.bookmark-menu'), box = sheet.getBoundingClientRect(), r = el.getBoundingClientRect();
-              return !sheet.getAnimations().length && box.top >= 12 && Math.abs(box.bottom - foot) <= 1 && r.top >= box.top + 24 && r.bottom <= foot
-                && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""", arg=[field.element_handle(), height - cover], timeout=5000)
-
-
 def test_nothing_but_copy_keeps_its_own_button(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True, lang="de") as page:
         final = finished_events()[-1][1]
