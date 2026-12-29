@@ -10,7 +10,7 @@
 //   render()           draws what is known now
 //   anew()             it is opened again: a new order, from the top
 //   dayOf(time)        Today, Yesterday, the weekday or the date
-//   slide(from, to, swap)   the change between the two pages; swap() makes it
+//   slide(from, to, swap)   the change between the two pages; swap() makes it. False: it does not move here
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -150,13 +150,14 @@
 
   function slide(from, to, swap) {
     // The finger brought it there.
-    if (moving?.arrived && to.id === "projectsPage") { swap(); end(); return; }
+    if (moving?.arrived && to.id === "projectsPage") { swap(); end(); return true; }
     end();
-    if (!phone?.matches || App.motion?.reduced?.() || !from.animate) { swap(); return; }
+    if (!phone?.matches || App.motion?.reduced?.() || !from.animate) return false;
     const back = to.id === "projectsPage";
     begin(from, window.scrollY || 0);
     swap();
     run(back ? 0 : 1, back ? 1 : 0, { duration: App.motion.ms("layer"), easing: App.motion.ease("out") }, end);
+    return true;
   }
 
   // The finger takes the project along to the right, as it opens the list of chats on every other page (app-init.js).

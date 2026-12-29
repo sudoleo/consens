@@ -25,7 +25,7 @@ function boot(base, { uid = "u1", storage = {}, expected = "", hurry = 1 } = {})
     window.auth = { currentUser: { uid } };
     window.App = { authState: { known: true, get uid() { return state.uid; } }, runRegistry: { list: () => state.runs },
       chatAddress: { expected: () => expected }, bookmarkUi: { latest: state.latest, remember: state.remember },
-      chatProjects: { ordered: () => state.projects, usedAt: id => (id === "p1" ? 7 : 0), placed: () => state.placed } };
+      chatProjects: { ordered: () => state.projects, usedAt: id => (id === "p1" ? 7 : 0), placed: () => state.placed, unsaved: () => false } };
   } });
   contexts.push(app);
   const run = context => { state.runs = [context]; app.window.dispatchEvent(new app.window.CustomEvent("consensio:run-registry-change", { detail: { context } })); };

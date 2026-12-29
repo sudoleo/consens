@@ -1,0 +1,97 @@
+/**
+ * The page Projects (static/js/projects-page.js): the tile that begins one,
+ * then a tile for each project, in the order of the moment the page was opened.
+ */
+import { readFileSync } from "node:fs";
+
+import { describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const NOW = new Date(2026, 11, 29, 15, 0).getTime();   // a Tuesday
+const HOUR = 3600000, DAY = 24 * HOUR;
+const index = readFileSync("templates/index.html", "utf8");
+const cut = (id) => index.slice(index.indexOf(`<main id="${id}"`), index.indexOf("</main>", index.indexOf(`<main id="${id}"`)) + 7);
+
+function boot(list, { phone = false, reduced = false } = {}) {
+  const calls = { open: vi.fn(), back: vi.fn(), gone: vi.fn() };
+  const state = { list, phone };
+  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/projects-page.js"], {
+    body: `${cut("projectsPage")}${cut("projectPage")}<div class="input-section"></div>`,
+    before(win) {
+      win.Date.now = () => NOW;
+      win.requestAnimationFrame = (run) => win.setTimeout(run, 0);
+      win.matchMedia = () => ({ matches: state.phone, addEventListener() {} });
+      win.App = {
+        chatProjects: { all: () => state.list, stateOf: (id) => state.list.find((one) => one.id === id).state || "", usedAt: (id) => state.list.find((one) => one.id === id).used || 0 },
+        motion: { reduced: () => reduced, ms: () => 10, ease: () => "linear", finger: () => ({ add() {}, speed: () => 0 }) },
+        watch: { openProject: calls.open, openProjects: calls.back, stoodAt: () => 0 }, projectPage: { gone: calls.gone },
+      };
+    },
+  });
+  document.getElementById("projectsPage").hidden = false;
+  window.App.projectsPage.anew();
+  window.App.projectsPage.render();
+  return { window, document, state, calls, page: window.App.projectsPage,
+    changed: async () => { window.dispatchEvent(new window.CustomEvent("consensio:projects")); await new Promise((resolve) => setTimeout(resolve, 5)); } };
+}
+const project = (name, more = {}) => ({ id: `p_${name}`, name, used: NOW - HOUR, ...more });
+const tiles = (document) => [...document.querySelectorAll("#projectsPageBody .project-tile")].map((tile) =>
+  [...tile.querySelectorAll("span:not([hidden]):not([aria-hidden])")].map((part) => part.textContent.trim()).filter(Boolean).join(" | "));
+
+describe("the page Projects", () => {
+  it("begins with the tile for a new one, and is only that without a project", () => {
+    const { document, calls } = boot([]);
+    expect(tiles(document)).toEqual(["New project"]);
+    document.getElementById("projectsPageNew").click();
+    expect(calls.open).toHaveBeenCalledWith("", expect.anything());
+  });
+
+  it("says a name and one word on each, what needs the person first, then what is at work, then what was used last", () => {
+    const { document } = boot([project("Garden", { used: NOW - 9 * DAY }), project("Lisbon"), project("Shop", { state: "works", used: NOW - 3 * DAY }), project("Taxes", { state: "needs", used: NOW - 5 * DAY }),
+      project("Talk", { state: "done", used: NOW - 2 * HOUR }), project("Flat", { used: NOW - DAY }), project("Bike", { used: NOW - 3 * DAY })]);
+    expect(tiles(document)).toEqual(["New project", "Taxes | Needs you", "Shop | Working", "Lisbon | Today", "Talk | Done", "Flat | Yesterday", "Bike | Saturday", "Garden | December 20"]);
+    // The whole tile is the button, and its name says how the project stands.
+    expect([...document.querySelectorAll("#projectsPageBody > li")].every((item) => item.children.length === 1 && item.firstElementChild.matches("button"))).toBe(true);
+    expect(document.querySelectorAll(".project-tile-sign:not([aria-hidden='true'])")).toHaveLength(0);
+  });
+
+  it("moves nothing while it is looked at, and sorts anew when it is opened again", async () => {
+    const { document, state, changed, page } = boot([project("Lisbon"), project("Shop", { used: NOW - DAY })]);
+    const [, , shop] = document.querySelectorAll(".project-tile");
+    state.list = [project("Lisbon"), project("Shop", { used: NOW, state: "needs" }), project("Taxes")];
+    await changed();
+    expect(tiles(document)).toEqual(["New project", "Lisbon | Today", "Shop | Needs you", "Taxes | Today"]);
+    expect(document.querySelectorAll(".project-tile")[2]).toBe(shop);
+    state.list = state.list.slice(1);
+    await changed();
+    expect(tiles(document)).toEqual(["New project", "Shop | Needs you", "Taxes | Today"]);
+    page.anew();
+    page.render();
+    expect(tiles(document)[1]).toBe("Shop | Needs you");
+  });
+
+  it("tells two of the same name apart with a second line, and only those", () => {
+    const { document } = boot([project("Shop", { hint: "~/dev", folder: {} }), project("Notes", { id: "p_1", since: NOW - 40 * DAY }), project("notes", { id: "p_2", since: NOW - 3 * DAY }),
+      project("Trip", { id: "p_3", since: NOW - 3 * DAY }), project("Trip", { id: "p_4", since: NOW - 3 * DAY - HOUR }), project("Lisbon", { since: NOW })]);
+    expect(tiles(document).slice(1)).toEqual(["Shop | ~/dev | Today", "Notes | Since Nov 19 | Today", "notes | Since Dec 26 | Today", "Trip | Since Dec 26, 15:00 | Today", "Trip | Since Dec 26, 14:00 | Today", "Lisbon | Today"]);
+  });
+
+  it("opens a project, and gives the focus back to its tile", () => {
+    const { window, document, calls } = boot([project("Lisbon"), project("Shop")]);
+    const tile = document.querySelectorAll(".project-tile")[2];
+    tile.click();
+    expect(calls.open).toHaveBeenCalledWith("p_Shop", expect.anything());
+    window.dispatchEvent(new window.CustomEvent("consensio:view-changed", { detail: { page: "projects" } }));
+    expect(document.activeElement).toBe(tile);
+  });
+
+  it("leaves the change of the pages to whoever asked where nothing moves", () => {
+    const swap = vi.fn();
+    for (const how of [{}, { phone: true, reduced: true }]) {
+      const { document, page } = boot([project("Shop")], how);
+      expect(page.slide(document.getElementById("projectsPage"), document.getElementById("projectPage"), swap)).toBe(false);
+    }
+    expect(swap).not.toHaveBeenCalled();
+  });
+});

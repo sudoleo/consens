@@ -4708,19 +4708,6 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .bookmark-menu-item[aria-checked="false"] .bookmark-menu-check { visibility: hidden; }
 .bookmark-menu-item .bookmark-menu-check { color: var(--ink); }
 .bookmark-menu-divider { height: 1px; margin: 5px 10px; background: var(--line); }
-.bookmark-menu-field {
-  display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; align-items: center;
-  min-height: 40px; padding: 0 10px;
-}
-.bookmark-menu-field > svg {
-  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6;
-  stroke-linecap: round; stroke-linejoin: round; color: var(--ink-2);
-}
-.bookmark-menu .bookmark-menu-field input,
-.bookmark-menu .bookmark-menu-field input:focus {
-  width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink);
-  font: inherit; font-size: var(--font-size-ui); line-height: 1.35; outline: none; box-shadow: 0 1px 0 var(--ink-3);
-}
 
 /* Several chats at once (chat-select.js). The circle stands where the row's
    "…" was, on the name's line above the plan's mark, and the name keeps its

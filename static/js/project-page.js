@@ -210,7 +210,7 @@
     const named = item.title || App.t("New chat");
     if (!line || [App.t("Picture"), App.t("Code")].includes(line)) return [named, line];
     const [first, ...rest] = App.agentActivity.sentences(line);
-    return [first.replace(/(?<![.…])\.$/, ""), rest.join(" ")];
+    return [first.replace(/([^.…])\.$/, "$1"), rest.join(" ")];
   }
   function drawNews(news) {
     const host = node("projectPageNews");
@@ -502,7 +502,7 @@
   }, true);
   node("projectPageMenu")?.addEventListener("click", event => {
     const { folder } = projects.about(id) || {};
-    projects.menu(event.currentTarget, id, { keyboard: event.detail === 0, chat: Boolean(found?.main),
+    App.projectMenu.open(event.currentTarget, id, { keyboard: event.detail === 0, chat: Boolean(found?.main),
       place: [folder ? App.connect.deviceName(folder.device) : "", folder?.place].filter(Boolean).join(" · "),
       stop: found?.busy ? stopAll : null });
   });

@@ -204,7 +204,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 .project-ask-plain[hidden] { display: none; }
 .project-ask-plain::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .project-ask-plain:focus-visible { outline: none; }
-.project-ask:has(> .project-ask-plain:focus-visible) { outline: var(--focus-ring); outline-offset: 2px; }
+.project-ask-plain:focus-visible::after { outline: var(--focus-ring); outline-offset: 2px; }
 .project-ask-words, #projectPageAsks .agent-hold-title { display: block; font-size: 1.0625rem; font-weight: 600; line-height: 1.47; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: wrap; }
 .project-ask-why { display: block; margin-top: 2px; color: var(--ink-3); font-size: .875rem; line-height: 1.43; overflow-wrap: anywhere; }
 .project-ask-why[hidden] { display: none; }
@@ -213,8 +213,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 #projectPageAsks .agent-hold { margin: 0; }
 #projectPageAsks .agent-hold-card { grid-template-columns: minmax(0, 1fr); max-height: none; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
 #projectPageAsks .agent-hold-glyph { display: none; }
-#projectPageAsks .agent-hold-actions { position: static; margin: 15px 0 0; padding: 0; background: none; }
-#projectPageAsks .agent-hold-actions:has(> .agent-ask-choice) { gap: 9px; }
+#projectPageAsks .agent-hold-actions { position: static; gap: 9px; margin: 15px 0 0; padding: 0; background: none; }
 #projectPageAsks .agent-ask-choice {
   flex: 0 1 auto; justify-content: center; min-width: 140px; min-height: 46px; padding: 8px 20px; border-radius: 23px; background: var(--ground); box-shadow: none; font-size: 1rem; font-weight: 500; text-align: center;
 }
@@ -232,7 +231,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 .project-news-open { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; font-size: 1.0625rem; font-weight: 600; line-height: 1.41; letter-spacing: -.01em; overflow-wrap: anywhere; text-align: left; }
 .project-news-open::after { content: ""; position: absolute; inset: 0; }
 .project-news-open:focus-visible { outline: none; }
-.project-news:has(.project-news-open:focus-visible) { outline: var(--focus-ring); outline-offset: 6px; border-radius: 20px; }
+.project-news-open:focus-visible::after { outline: var(--focus-ring); outline-offset: 6px; border-radius: 20px; }
 .project-news-line { margin: 1px 0 0; overflow: hidden; color: var(--ink-3); font-size: .875rem; line-height: 1.43; text-overflow: ellipsis; white-space: nowrap; }
 .project-news-line[hidden] { display: none; }
 
@@ -255,7 +254,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 @media (hover: hover) and (pointer: fine) { :is(.tasks-count, .project-more):hover { color: var(--ink); } }
 /* Here a finger stops a task, too. */
 .project-work .tasks-stop:not([hidden]) { display: grid; opacity: 1; background: transparent; color: var(--ink-3); }
-.project-work .tasks-row:has(> .tasks-stop:not([hidden])) .tasks-open { padding-right: 52px; }
+.project-work .tasks-row:is([data-state="running"], [data-state="queued"]) .tasks-open { padding-right: 52px; }
 
 /* The chats of before. */
 .project-chats { margin: 0; padding: 0; list-style: none; }

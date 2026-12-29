@@ -43,17 +43,16 @@ function boot({ items = [], live = [], device = {}, pending = false, keep = null
   const under = (turn) => window.App.orderTasks.under(body, turn);
   // As it is read below the answer, and what stands below that.
   const read = () => {
-    const node = document.querySelector(".order-tasks");
-    const fold = node?.querySelector(".order-fold");
-    if (fold && !fold.hidden) return [`${fold.getAttribute("aria-expanded") === "true" ? "v" : ">"} ${fold.textContent}`, ...(node.querySelector(".order-rows").hidden ? [] : [...node.querySelectorAll(".tasks-name")].map((name) => name.textContent))];
-    return node && [node.querySelector(".order-state").textContent, ...[...node.querySelectorAll(".tasks-row")].map((row) => `${row.querySelector(".tasks-name").textContent}: ${row.querySelector(".tasks-time").textContent}`)];
+    const node = document.querySelector(".order-tasks"), line = node?.querySelector(".tasks-count"), open = line?.getAttribute("aria-expanded") === "true";
+    return node && [`${open ? "v" : ">"} ${line.querySelector(".tasks-count-words").textContent}`,
+      ...(open ? [...node.querySelectorAll(".tasks-row")].map((row) => `${row.querySelector(".tasks-name").textContent}: ${row.querySelector(".tasks-time").textContent}`) : [])];
   };
   const hidden = () => [...document.querySelectorAll(".thread-history-turn[data-order-folded]")].map((node) => node.dataset.turnId);
   // Of which answer the line above it is hidden, while the answer stands.
   const silent = () => [...document.querySelectorAll(".thread-watch-run[data-order-folded]")].map((node) => node.closest("[data-turn-id], #threadAsk")).map((node) => node.dataset.turnId || node.id);
   // What stands closer to what follows, now that nothing is in between.
   const close = () => [...document.querySelectorAll("[data-order-close]")].map((node) => node.dataset.turnId || node.id || node.parentElement.dataset.turnId);
-  return { window, document, body, state, calls, under, read, hidden, silent, close, fold: () => document.querySelector(".order-fold").click() };
+  return { window, document, body, state, calls, under, read, hidden, silent, close, fold: () => document.querySelector(".tasks-count").click(), sign: () => document.querySelector(".tasks-count-sign").dataset.look };
 }
 const task = (number, serves, state, more = {}) => ({ id: chat(number), title: `Chat ${number}`, task: { by: MAIN, serves, begun: `2026-12-28T10:0${number}:00Z`, state, code: "", ...more } });
 const now = (number, state, more = {}) => ({ id: chat(number), title: `Chat ${number}`, state, plan: "", since: 1, ended: 0, ...more });
@@ -62,30 +61,30 @@ const turn = (more = {}) => ({ id: "t1", plan_chat: MAIN, status: "completed", .
 afterEach(() => new Promise((resolve) => setTimeout(resolve)));
 
 describe("the tasks of an order", () => {
-  it("stand under the answer in the order they were begun, each with its word, and above them how far it is", () => {
-    const { under, read, document, calls } = boot({ items: [task(3, ["t1"], "running"), task(1, ["t1"], "done"), task(2, ["t0", "t1"], "running"), task(4, ["t0"], "done"), { id: chat(5), title: "One's own" }],
+  it("are one line under the answer, which opens to them in the order they were begun, each with its word", () => {
+    const { under, read, fold, sign, document, calls } = boot({ items: [task(3, ["t1"], "running"), task(1, ["t1"], "done"), task(2, ["t0", "t1"], "running"), task(4, ["t0"], "done"), { id: chat(5), title: "One's own" }],
       live: [now(2, "asking"), now(3, "running")] });
     under(turn());
-    expect(read()).toEqual(["1 of 3 done", "Chat 1: Done", "Chat 2: Needs you", "Chat 3: Working"]);
+    // What needs the person is a card over the field (order-asks.js), and no work.
+    expect([read(), sign(), document.querySelector(".order-rows").hidden]).toEqual([["> Working on 1 thing"], "works", true]);
     expect([...document.querySelector(".answer").children].map((node) => node.id || node.className)).toEqual(["body", "order-tasks", "actions"]);
+    fold();
+    expect([read(), document.querySelector(".order-rows").hidden]).toEqual([["v Working on 1 thing", "Chat 1: Done", "Chat 2: Needs you", "Chat 3: Working"], false]);
     document.querySelectorAll(".order-tasks .tasks-open")[1].click();
     expect(calls.open).toHaveBeenCalledWith(chat(2));
   });
 
-  it("say of a single one nothing above it", () => {
-    const one = boot({ items: [task(1, ["t1"], "running")], live: [now(1, "running")] });
-    one.under(turn());
-    expect(one.read()).toEqual(["", "Chat 1: Working"]);
-    expect(one.document.querySelector(".order-state").hidden).toBe(true);
-    // Nor does it fold: the line would say no more than its row.
-    one.state.live = [now(1, "done")];
-    one.under(turn());
-    expect(one.read()).toEqual(["", "Chat 1: Done"]);
+  it.each([[["running", "running", "done"], "Working on 2 things", "works"], [["running", "queued"], "Working on 2 things", "works"], [["queued"], "1 thing waiting", "waits"], [["later", "queued", "asking"], "2 things waiting", "waits"],
+    [["asking", "done"], "1 thing needs you", "needs"], [["done"], "1 thing done", "done"], [["done", "done"], "2 things done", "done"], [["done", "failed"], "1 of 2 done", "fails"], [["failed"], "Failed", "fails"], [["stopped"], "Stopped", "stopped"]])("%s say in one line: %s", (states, words, look) => {
+    const { under, read, sign } = boot({ items: states.map((how, index) => task(index + 1, ["t1"], how)), live: states.map((how, index) => now(index + 1, how)) });
+    under(turn());
+    expect([read(), sign()]).toEqual([[`> ${words}`], look]);
   });
 
   it("have a sign before the name, and a word where there is something to do or to know", () => {
-    const { under, document, state } = boot({ items: ["running", "done", "failed", "stopped"].map((how, index) => task(index + 1, ["t1"], how)), live: [now(1, "running")] });
+    const { under, document, state, fold } = boot({ items: ["running", "done", "failed", "stopped"].map((how, index) => task(index + 1, ["t1"], how)), live: [now(1, "running")] });
     under(turn());
+    fold();
     const signs = () => [...document.querySelectorAll(".tasks-row")].map((row) => [row.dataset.look, row.querySelector(".tasks-sign").children.length, row.querySelector(".tasks-time").classList.contains("is-silent")]);
     expect(signs()).toEqual([["works", 1, true], ["done", 1, true], ["fails", 1, false], ["stopped", 1, false]]);
     expect([document.querySelector(".tasks-section").classList.contains("is-signed"), document.querySelectorAll(".tasks-sign > .spinner").length, document.querySelectorAll(".tasks-sign svg").length]).toEqual([true, 1, 1]);
@@ -94,31 +93,32 @@ describe("the tasks of an order", () => {
     expect([signs()[0], document.querySelector(".tasks-time").textContent]).toEqual([["needs", 1, false], "Needs you"]);
   });
 
-  it("fold into one line once all are done, and unfold on a click", () => {
-    const { under, read, state, fold, document } = boot({ items: [task(1, ["t1"], "running"), task(2, ["t1"], "done")], live: [now(1, "running")] });
+  it("stay open or folded as somebody wanted it, whatever becomes of them", () => {
+    const { under, read, state, fold } = boot({ items: [task(1, ["t1"], "running"), task(2, ["t1"], "done")], live: [now(1, "running")] });
     under(turn());
-    expect(read()).toEqual(["1 of 2 done", "Chat 1: Working", "Chat 2: Done"]);
+    fold();
+    expect(read()).toEqual(["v Working on 1 thing", "Chat 1: Working", "Chat 2: Done"]);
     state.live = [now(1, "done")];
     under(turn());
-    expect([read(), document.querySelector(".order-state").hidden]).toEqual([["> 2 tasks done"], true]);
-    fold();
-    expect(read()).toEqual(["v 2 tasks done", "Chat 1", "Chat 2"]);
-    // It stays as somebody wanted it, also when the page writes the answer anew.
+    expect(read()).toEqual(["v 2 things done", "Chat 1: Done", "Chat 2: Done"]);
+    // Also when the page writes the answer anew.
     under(null);
     under(turn());
-    expect(read()).toEqual(["v 2 tasks done", "Chat 1", "Chat 2"]);
+    expect(read()).toEqual(["v 2 things done", "Chat 1: Done", "Chat 2: Done"]);
     fold();
-    expect(read()).toEqual(["> 2 tasks done"]);
+    expect(read()).toEqual(["> 2 things done"]);
     // One goes on after all.
     state.live = [now(1, "running")];
     under(turn());
-    expect(read()).toEqual(["1 of 2 done", "Chat 1: Working", "Chat 2: Done"]);
+    expect(read()).toEqual(["> Working on 1 thing"]);
   });
 
-  it("stand open while one did not get done", () => {
-    const { under, read } = boot({ items: [task(1, ["t1"], "failed"), task(2, ["t1"], "done")] });
+  it("load their pictures only for somebody who looks at them", () => {
+    const { under, fold, calls } = boot({ items: [task(1, ["t1"], "done", { pictures: [{ id: "f_1", width: 4, height: 3, title: "" }] })] });
     under(turn());
-    expect(read()).toEqual(["1 of 2 done", "Chat 1: Failed", "Chat 2: Done"]);
+    expect(calls.tile).not.toHaveBeenCalled();
+    fold();
+    expect(calls.tile).toHaveBeenCalledTimes(1);
   });
 
   it("fold with them the answers to their results but the last, and nothing the person asked", () => {
@@ -168,10 +168,10 @@ describe("the tasks of an order", () => {
     at = -50;
     page.live = [now(1, "done")];
     under(turn());
-    expect([hidden(), read()]).toEqual([[], ["v 2 tasks done", "Chat 1", "Chat 2"]]);
+    expect([hidden(), read()]).toEqual([[], ["> 2 things done"]]);
     at = 20;
     window.dispatchEvent(new window.Event("scroll"));
-    await vi.waitFor(() => expect([hidden(), read()]).toEqual([["l0"], ["> 2 tasks done"]]));
+    await vi.waitFor(() => expect(hidden()).toEqual(["l0"]));
   });
 
   it("show an answer that was folded away to whoever looks for it", () => {
@@ -180,16 +180,17 @@ describe("the tasks of an order", () => {
     window.App.orderTasks.reveal(document.querySelector('[data-turn-id="t1"]'));
     expect(hidden()).toEqual(["l0"]);
     window.App.orderTasks.reveal(document.querySelector('[data-turn-id="l0"]'));
-    expect([hidden(), read()[0]]).toEqual([[], "v 2 tasks done"]);
+    expect([hidden(), read()[0]]).toEqual([[], "v 2 things done"]);
     fold();
     window.App.orderTasks.reveal(document.querySelector("#threadAsk > .thread-watch-run"));
-    expect([hidden(), read()[0]]).toEqual([[], "v 2 tasks done"]);
+    expect([hidden(), read()[0]]).toEqual([[], "v 2 things done"]);
   });
 
   it("show the newest two of a task's pictures below its line, and page through all of them", () => {
     const pictures = [1, 2, 3, 4].map((number) => ({ id: `f_${number}`, width: 400, height: 300, title: number === 4 ? "The cart" : "" }));
-    const { under, document, window, calls } = boot({ items: [task(1, ["t1"], "running", { pictures: pictures.slice(0, 1) }), task(2, ["t1"], "running")], live: [now(1, "running"), now(2, "running")] });
+    const { under, document, window, calls, fold } = boot({ items: [task(1, ["t1"], "running", { pictures: pictures.slice(0, 1) }), task(2, ["t1"], "running")], live: [now(1, "running"), now(2, "running")] });
     under(turn());
+    fold();
     const tiles = () => [...document.querySelectorAll(".task-pictures > *")].map((tile) => `${tile._picture.fileId}${tile.hasAttribute("data-row-more") ? ` ${tile.style.getPropertyValue("--row-more")}` : ""}`);
     expect([tiles(), document.querySelectorAll(".task-pictures").length]).toEqual([["f_1"], 1]);
     const first = document.querySelector(".task-pictures > *");
@@ -209,39 +210,43 @@ describe("the tasks of an order", () => {
   });
 
   it("stay where a chat was put away, and go with one that was deleted", async () => {
-    const { under, read, window } = boot({ items: [task(1, ["t1"], "failed"), task(2, ["t1"], "done")] });
+    const { under, read, window, fold } = boot({ items: [task(1, ["t1"], "failed"), task(2, ["t1"], "done")] });
     under(turn());
+    fold();
     window.bookmarksData.length = 0;
     under(turn());
-    expect(read()).toEqual(["1 of 2 done", "Chat 1: Failed", "Chat 2: Done"]);
+    expect(read()).toEqual(["v 1 of 2 done", "Chat 1: Failed", "Chat 2: Done"]);
     window.dispatchEvent(new window.CustomEvent("consensio:chat-forgotten", { detail: { id: chat(1) } }));
-    await vi.waitFor(() => expect(read()).toEqual(["", "Chat 2: Done"]));
+    await vi.waitFor(() => expect(read()).toEqual(["v 1 thing done", "Chat 2: Done"]));
   });
 
   it("are known from the answer where the list of chats does not reach that far back", () => {
-    const { under, read } = boot({ items: [task(2, ["t1"], "running")], live: [now(2, "running")] });
+    const { under, read, fold } = boot({ items: [task(2, ["t1"], "running")], live: [now(2, "running")] });
     under(turn({ tasks: [{ ...task(1, ["t1"], "failed", { code: "limit_reached" }) }, { ...task(2, ["t1"], "done"), title: "Before it was renamed" }, task(3, ["t1"], "stopped")] }));
-    expect(read()).toEqual(["0 of 3 done", "Chat 1: Limit reached", "Chat 2: Working", "Chat 3: Stopped"]);
+    fold();
+    expect(read()).toEqual(["v Working on 1 thing", "Chat 1: Limit reached", "Chat 2: Working", "Chat 3: Stopped"]);
   });
 
   it("go on where they stand, and one that a later answer began comes in at the end", async () => {
-    const { under, read, state, window, document, calls } = boot({ items: [task(1, ["t1"], "running")], live: [now(1, "running")] });
+    const { under, read, state, window, document, calls, fold } = boot({ items: [task(1, ["t1"], "running")], live: [now(1, "running")] });
     under(turn());
+    fold();
     const row = document.querySelector(".tasks-row");
     state.live = [now(1, "done"), now(2, "running")];
     window.bookmarksData.unshift(task(2, ["t1"], "running"));
     state.changed({ steps: [chat(1)] });
-    expect(read()).toEqual(["", "Chat 1: Working"]);
+    expect(read()).toEqual(["v Working on 1 thing", "Chat 1: Working"]);
     state.changed({});
-    await vi.waitFor(() => expect(read()).toEqual(["1 of 2 done", "Chat 1: Done", "Chat 2: Working"]));
+    await vi.waitFor(() => expect(read()).toEqual(["v Working on 1 thing", "Chat 1: Done", "Chat 2: Working"]));
     expect(document.querySelector(".tasks-row")).toBe(row);
     expect(calls.keep).toHaveBeenCalled();
   });
 
   it("move nothing that is being read further down", () => {
     const restore = vi.fn();
-    const { under, state, window, document } = boot({ items: [task(1, ["t1"], "running")], live: [now(1, "running")], keep: restore });
+    const { under, state, window, document, fold } = boot({ items: [task(1, ["t1"], "running")], live: [now(1, "running")], keep: restore });
     under(turn());
+    fold();
     restore.mockClear();
     const moves = document.querySelector(".order-tasks").animate = vi.fn();
     window.bookmarksData.unshift(task(2, ["t1"], "running"));
@@ -257,7 +262,7 @@ describe("the tasks of an order", () => {
     expect(read()).toBeNull();
     state.pending = false;
     under(turn());
-    expect(read()).toEqual(["", "Chat 1: Done"]);
+    expect(read()).toEqual(["> 1 thing done"]);
     under(turn({ id: "t2" }));
     expect(read()).toBeNull();
     under(turn());
@@ -266,18 +271,20 @@ describe("the tasks of an order", () => {
   });
 
   it("claim nothing of a computer that is away", () => {
-    const { under, read } = boot({ items: [task(1, ["t1"], "running"), task(2, ["t1"], "done")], device: { online: false } });
+    const { under, read, fold } = boot({ items: [task(1, ["t1"], "running"), task(2, ["t1"], "done")], device: { online: false } });
     under(turn());
-    expect(read()).toEqual(["1 of 2 done", "Chat 1: ", "Chat 2: Done"]);
+    expect(read()).toEqual(["> 1 of 2 done"]);
+    fold();
+    expect(read()).toEqual(["v 1 of 2 done", "Chat 1: ", "Chat 2: Done"]);
   });
 
   it("are at work until the computer has said what it does", () => {
     const { under, read, state } = boot({ items: [task(1, ["t1"], "running")] });
     state.heard = false;
     under(turn());
-    expect(read()).toEqual(["", "Chat 1: Working"]);
+    expect(read()).toEqual(["> Working on 1 thing"]);
     state.heard = true;
     under(turn());
-    expect(read()).toEqual(["", "Chat 1: "]);
+    expect(read()).toEqual(["> 0 of 1 done"]);
   });
 });

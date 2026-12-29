@@ -889,7 +889,7 @@
       "provides": {
         "orderTasks": { "waits": ["under"], "until": { "reveal": null, "arrange": null } },
         "tasksPage": { "waits": ["render"] },
-        "projectsPage": { "waits": ["render"], "until": { "anew": null, "moving": false } },
+        "projectsPage": { "waits": ["render"], "until": { "anew": null, "moving": false, "slide": false } },
         "projectPage": { "waits": ["render"], "until": { "show": false, "leaves": null, "laying": false, "before": null } }
       },
       "files": [
@@ -912,6 +912,10 @@
         {
           "file": "static/js/projects-page.js",
           "note": "App.projectsPage: a tile for each project on /app/projects, and the way from there into one and back."
+        },
+        {
+          "file": "static/js/project-menu.js",
+          "note": "App.projectMenu: the options of a project on its page, for the file after it. Uses App.chatProjects.menus."
         },
         {
           "file": "static/js/project-page.js",

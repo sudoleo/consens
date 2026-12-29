@@ -1686,9 +1686,9 @@ describe("Changing between Chat and Watches", () => {
       vi.advanceTimersByTime(120);
       frame();
       vi.advanceTimersByTime(240);
-      const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+      const back = vi.spyOn(window.history, "go").mockImplementation(() => {});
       tab(document, "chat");
-      expect(back).toHaveBeenCalledTimes(1);
+      expect(back.mock.calls).toEqual([[-1]]);
       window.history.replaceState(null, "", "/app");
       window.dispatchEvent(new window.PopStateEvent("popstate"));
       expect(phases(document)).toEqual(["is-view-out", "is-switch-out"]);

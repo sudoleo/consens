@@ -522,8 +522,7 @@
     if (isOpen || isPassing(name) || isPassing(openPage()) || !animate || reducedMotion() || (!open && nativeTabs())) {
       // Between all projects and one of them a phone goes one page further or back.
       const between = !isOpen && [name, openPage()].every(page => page.startsWith("project"));
-      if (between && animate) window.App.projectsPage.slide(pageEl(openPage()), pageEl(name), swap);
-      else swap();
+      if (!(between && animate && window.App.projectsPage.slide(pageEl(openPage()), pageEl(name), swap))) swap();
       return;
     }
     const enter = () => {

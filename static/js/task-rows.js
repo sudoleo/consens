@@ -304,7 +304,7 @@
       : waiting ? ["waits", some(waiting, "1 thing waiting", "{count} things waiting")]
         : asking ? ["needs", some(asking, "1 thing needs you", "{count} things need you")]
           : done === tasks.length ? ["done", some(done, "1 thing done", "{count} things done")]
-            : [of("failed") ? "fails" : "", App.t("{done} of {total} done", { done, total: tasks.length })];
+            : [of("failed") ? "fails" : of("stopped") === tasks.length ? "stopped" : "", (tasks.length === 1 && word(tasks[0])) || App.t("{done} of {total} done", { done, total: tasks.length })];
     setSign(button.firstChild, look);
     swap(button.querySelector(".tasks-count-words"), line);
   }

@@ -1,10 +1,11 @@
 /**
- * Projects in the chat list (static/js/chat-projects.js with chat-list.js).
+ * Projects beside the chat list (static/js/chat-projects.js with chat-list.js)
+ * and the menu of one (project-menu.js).
  *
- * Every chat stands in one list by date and says its project; the list can
- * look into one project and then has only its chats; a chat naming a project
- * the account does not have is an ordinary chat; a search goes through all of
- * them; a move is optimistic and goes back when the server refuses it.
+ * Every chat stands in one list by date and says its project; a chat naming a
+ * project the account does not have is an ordinary chat; a move is optimistic
+ * and goes back when the server refuses it; a project begins with the first
+ * message of its first chat and leaves nothing behind without one.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -16,9 +17,9 @@ const NOW = new Date(2026, 10, 19, 15, 0).getTime();
 const DAY = 864e5;
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
-async function boot(bookmarks, { projects = [], view = null } = {}) {
-  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/chat-about.js"], {
-    body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden></button><input id="chatSearch" value=""><div id="bookmarksContainer">${bookmarks
+async function boot(bookmarks, { projects = [] } = {}) {
+  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/project-menu.js", "static/js/chat-about.js"], {
+    body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden><span class="sidebar-tasks-sign"></span></button><div class="project-head"><h1 id="projectPageTitle" tabindex="-1">Thesis</h1></div><button id="projectPageMenu"></button><input id="chatSearch" value=""><div id="bookmarksContainer">${bookmarks
       .map((meta) => `<div class="bookmark" data-id="${meta.id}"><p>${meta.id}</p><button class="bookmark-menu-button"></button></div>`)
       .join("")}<button id="bookmarksLoadMore"></button></div>`,
     before(win) {
@@ -33,20 +34,14 @@ async function boot(bookmarks, { projects = [], view = null } = {}) {
   window.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ bookmarks: [] }) }));
   await chatProjects.adopt(projects);
   window.App.chatList.sync();
-  chatProjects.look(view);
   return { window, document, chatProjects };
 }
 
-// What a reader sees, top to bottom: rows by id, project rows by name,
-// headings and buttons by their words.
+// What a reader sees, top to bottom: rows by id, headings and buttons by their words.
 function layout(document) {
   return Array.from(document.getElementById("bookmarksContainer").children)
     .filter((node) => !node.hidden && node.style.display !== "none" && !node.classList.contains("is-folded"))
-    .map((node) => {
-      if (node.classList.contains("chat-project")) return `[${node.querySelector(".chat-project-name").textContent}]`;
-      if (node.classList.contains("chat-project-empty")) return "+chat";
-      return node.dataset.id || node.id || node.textContent;
-    });
+    .map((node) => node.dataset.id || node.id || node.textContent);
 }
 
 const PROJECTS = [
@@ -56,31 +51,100 @@ const PROJECTS = [
 
 const placeOf = (document, id) => document.querySelector(`[data-id="${id}"] .chat-place`).textContent;
 
-describe("projects in the chat list", () => {
-  it("keeps the new project field in its menu through word selection", async () => {
-    const { document, chatProjects } = await boot([{ id: "a", timestamp: ago(0) }]);
-    const button = document.querySelector(".bookmark-menu-button");
-    chatProjects.pickFor(button, ["a"]);
-    const field = document.querySelector(".bookmark-menu-field input");
-    field.value = "仕事";
-    expectWordSelection(field);
-    expect(pressKey(field, "Escape")).toBe(true);
-    expect(field.isConnected).toBe(false);
-    expect(document.activeElement).toBe(button);
+const signedIn = (window, answer = async () => ({ ok: true, json: async () => ({ status: "success" }) })) => {
+  window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
+  window.App.showPopup = vi.fn();
+  window.fetch = vi.fn(answer);
+};
+const asked = window => window.fetch.mock.calls.map(([path, { method, body }]) => [method, path, ...(body ? [JSON.parse(body)] : [])]);
+
+describe("the menu of a project", () => {
+  const menuOf = (document, window, id, options) => {
+    const button = document.getElementById("projectPageMenu");
+    window.App.projectMenu.open(button, id, options);
+    return [...document.querySelectorAll(".bookmark-menu-item")];
+  };
+
+  it("holds everything that can be done with one, and what it cannot is not there", async () => {
+    const { window, document } = await boot([], { projects: PROJECTS });
+    const stop = vi.fn();
+    const all = menuOf(document, window, "p_aaaaaaaaaaaa", { chat: true, stop, place: "Mac · Projekte" });
+    expect(all.map(item => item.dataset.action)).toEqual(["new", "rename", "instructions", "stop", "delete"]);
+    expect([document.querySelector(".bookmark-menu").getAttribute("aria-label"), document.querySelector(".bookmark-menu-note").textContent]).toEqual(["Project options: Thesis", "Mac · Projekte"]);
+    all[3].click();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(menuOf(document, window, "p_aaaaaaaaaaaa").map(item => item.dataset.action)).toEqual(["rename", "instructions", "delete"]);
+    // The same button closes it.
+    expect(menuOf(document, window, "p_aaaaaaaaaaaa")).toEqual([]);
   });
 
-  it("keeps a project rename through word selection and cancels on the next Escape", async () => {
-    const { document } = await boot([], { projects: [PROJECTS[0]], view: PROJECTS[0].id });
-    document.querySelector(".chat-project .bookmark-menu-button").click();
-    document.querySelector('.bookmark-menu-item[data-action="rename"]').click();
+  it("keeps a rename through word selection and cancels on the next Escape", async () => {
+    const { window, document } = await boot([], { projects: [PROJECTS[0]] });
+    menuOf(document, window, PROJECTS[0].id).find(item => item.dataset.action === "rename").click();
     const field = document.querySelector(".bookmark-rename-input");
+    expect(document.activeElement).toBe(field);
     field.value = "仕事";
     expectWordSelection(field);
     expect(pressKey(field, "Escape")).toBe(true);
     expect(field.isConnected).toBe(false);
-    expect(document.querySelector(".chat-project-name").textContent).toBe("Thesis");
+    expect(window.App.chatProjects.nameOf(PROJECTS[0].id)).toBe("Thesis");
   });
 
+  it("gives it another name at once, and the one before when the server refuses", async () => {
+    const { window, document, chatProjects } = await boot([], { projects: [{ ...PROJECTS[0], auto: true }] });
+    let answer;
+    signedIn(window, () => new Promise(resolve => { answer = resolve; }));
+    menuOf(document, window, PROJECTS[0].id).find(item => item.dataset.action === "rename").click();
+    const field = document.querySelector(".bookmark-rename-input");
+    field.value = "  My   thesis ";
+    pressKey(field, "Enter");
+    expect(chatProjects.nameOf(PROJECTS[0].id)).toBe("My thesis");
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    expect(asked(window)).toEqual([["PATCH", "/projects/p_aaaaaaaaaaaa", { name: "My thesis" }]]);
+    answer({ ok: false, status: 500, json: async () => ({}) });
+    await vi.waitFor(() => expect(chatProjects.nameOf(PROJECTS[0].id)).toBe("Thesis"));
+    expect(window.App.showPopup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a project that begins with a message", () => {
+  const title = "Write a birthday song for Lena with three verses";
+
+  it("is there with its first message, is made at the server once, and is called what its chat is called", async () => {
+    const { window, chatProjects } = await boot([], { projects: [] });
+    signedIn(window, async (path, { method, body }) => ({ ok: true, json: async () => ({ project: { id: path.split("/")[2] || JSON.parse(body).id, name: JSON.parse(body || "{}").name || "x", auto: method === "POST" || JSON.parse(body).auto === true } }) }));
+    chatProjects.startNew();
+    expect([chatProjects.all(), chatProjects.fixes()]).toEqual([[], false]);
+    const id = chatProjects.begin(title);
+    expect([chatProjects.armed(), chatProjects.about(id).name.length > 0, title.startsWith(chatProjects.about(id).name.replace(/…$/, ""))]).toEqual([id, true, true]);
+    // Nothing went out so far: the message has not either.
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(await Promise.all([chatProjects.made(id), chatProjects.made(id)])).toEqual([id, id]);
+    expect(asked(window)).toHaveLength(1);
+    expect(asked(window)[0].slice(0, 2)).toEqual(["POST", "/projects"]);
+    expect(asked(window)[0][2]).toMatchObject({ id, auto: true });
+  });
+
+  it("is gone without a trace when its message is not sent", async () => {
+    const { window, document, chatProjects } = await boot([], { projects: [] });
+    signedIn(window);
+    chatProjects.startNew();
+    const id = chatProjects.begin(title);
+    document.getElementById("newRunButton").click();
+    expect([chatProjects.about(id), chatProjects.all(), chatProjects.armed()]).toEqual([null, [], null]);
+    expect(window.fetch).not.toHaveBeenCalled();
+  });
+
+  it("lets the message go out as a chat of its own where the project cannot be made", async () => {
+    const { window, chatProjects } = await boot([], { projects: [] });
+    signedIn(window, async () => ({ ok: false, status: 409, json: async () => ({ error: "You can keep up to 100 projects." }) }));
+    chatProjects.startNew();
+    const id = chatProjects.begin(title);
+    expect(await chatProjects.made(id)).toBeNull();
+    expect(chatProjects.about(id)).toBeNull();
+    expect(window.App.showPopup).toHaveBeenCalledTimes(1);
+    expect(await chatProjects.made("p_gone00000000")).toBeNull();
+  });
 });
 
 describe("projects in the chat list", () => {
@@ -113,53 +177,26 @@ describe("projects in the chat list", () => {
     expect(document.getElementById("sidebarProjects").hidden).toBe(true);
   });
 
-  it("opens the page of a project from the menu, looks into it for that page, and leads back at all chats", async () => {
+  it("offers the projects a chat can move to, and nothing where there is none", async () => {
     const { window, document, chatProjects } = await boot(CHATS, { projects: PROJECTS });
-    window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
-    window.App.watch = { openProject: vi.fn() };
-    document.getElementById("sidebarProjects").click();
+    signedIn(window);
+    const button = document.querySelector(".bookmark-menu-button");
+    chatProjects.pickFor(button, ["a"]);
     const items = [...document.querySelectorAll('.bookmark-menu [role="menuitemradio"]')];
-    // The last used first.
     expect(items.map(item => item.textContent)).toEqual(["Move", "Thesis"]);
+    expect(document.querySelector(".bookmark-menu input, .bookmark-menu [data-action='new']")).toBeNull();
     items[1].click();
-    // What the list shows beside the page is the page's to say (project-page.js).
-    expect([window.App.watch.openProject.mock.calls, chatProjects.viewed()]).toEqual([[["p_aaaaaaaaaaaa", { focus: true }]], null]);
-    chatProjects.look("p_aaaaaaaaaaaa");
-    expect(layout(document)).toEqual(["[Thesis]", "t2", "t1"]);
-    expect([chatProjects.viewed(), chatProjects.isOpen("p_aaaaaaaaaaaa")]).toEqual(["p_aaaaaaaaaaaa", true]);
-    // Its older chats come with it.
-    await vi.waitFor(() => expect(window.fetch.mock.calls[0]?.[0]).toBe("/projects/p_aaaaaaaaaaaa/bookmarks"));
-    expect(document.getElementById("bookmarksContainer").classList.contains("is-short")).toBe(true);
-    // A search goes through every chat.
-    document.getElementById("chatSearch").value = "m";
-    window.App.chatList.sync();
-    expect(layout(document)).toContain("m1");
-    expect(layout(document)).not.toContain("[Thesis]");
-    document.getElementById("chatSearch").value = "";
-    window.App.chatList.sync();
-    const name = document.querySelector(".chat-project-toggle");
-    expect(name.getAttribute("aria-label")).toBe("Thesis. Project page");
-    name.click();
-    expect([window.App.watch.openProject.mock.calls.length, chatProjects.viewed()]).toEqual([2, "p_aaaaaaaaaaaa"]);
-    document.querySelector(".chat-project-back").click();
-    expect(chatProjects.viewed()).toBeNull();
-    expect(layout(document)).toContain("m1");
+    expect(placeOf(document, "a")).toBe("Thesis");
+    const none = await boot([{ id: "a", timestamp: ago(0) }]);
+    expect(none.chatProjects.choices()).toEqual([]);
   });
 
-  it("begins the new chat in the project it looks into", async () => {
-    const { document, chatProjects } = await boot(CHATS, { projects: PROJECTS, view: "p_aaaaaaaaaaaa" });
+  it("begins a new chat in a project, and an ordinary one from the sidebar", async () => {
+    const { document, chatProjects } = await boot(CHATS, { projects: PROJECTS });
+    chatProjects.newChat("p_aaaaaaaaaaaa");
+    expect([chatProjects.armed(), chatProjects.fixes()]).toEqual(["p_aaaaaaaaaaaa", true]);
     document.getElementById("newRunButton").click();
-    expect(chatProjects.armed()).toBe("p_aaaaaaaaaaaa");
-    chatProjects.look(null);
-    document.getElementById("newRunButton").click();
-    expect(chatProjects.armed()).toBeNull();
-  });
-
-  it("offers a new chat where the project has none", async () => {
-    const { document, chatProjects } = await boot([{ id: "a", timestamp: ago(0) }], { projects: PROJECTS, view: "p_aaaaaaaaaaaa" });
-    expect(layout(document)).toEqual(["[Thesis]", "+chat"]);
-    document.querySelector(".chat-project-empty").click();
-    expect(chatProjects.armed()).toBe("p_aaaaaaaaaaaa");
+    expect([chatProjects.armed(), chatProjects.fixes()]).toEqual([null, false]);
   });
 
   it("moves a chat at once and puts it back when the server refuses", async () => {
@@ -202,13 +239,13 @@ describe("projects in the chat list", () => {
 
   it("sends a deletion still offering its Undo when asked to settle (logout)", async () => {
     const data = [{ id: "t1", timestamp: ago(1), project_id: "p_aaaaaaaaaaaa" }];
-    const { window, document, chatProjects } = await boot(data, { projects: [PROJECTS[0]], view: "p_aaaaaaaaaaaa" });
+    const { window, document, chatProjects } = await boot(data, { projects: [PROJECTS[0]] });
     window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
     window.App.undoNotice = { show: options => ({ settle: () => options.onExpire(), focusAction() {} }) };
     window.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ status: "success" }) }));
 
-    document.querySelector('[data-project-id="p_aaaaaaaaaaaa"] .bookmark-menu-button').click();
-    document.querySelector('.bookmark-menu-item[data-action="delete"]').click();
+    chatProjects.remove("p_aaaaaaaaaaaa");
+    expect(chatProjects.all()).toEqual([]);
     expect(window.fetch).not.toHaveBeenCalled();
 
     await chatProjects.settle();

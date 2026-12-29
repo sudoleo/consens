@@ -66,6 +66,8 @@
 //                        Chat"), or null; the computer on which one could begin, or null
 //   newChat(id), startLead(id), leads()   a new chat there, one that becomes the project chat with its first
 //                        message, and whether the next message is that one
+//   rename(id, name), remove(id, {keyboard}), takeOut(id, {keyboard})   the last two with Undo; a folder is only hidden
+//   menus                what a menu of projects is made of (project-menu.js)
 //   placed(), usedAt(id) all of it, for the next start (kept-chats.js)
 //   settle()             sends every deletion still offering its Undo;
 //                        resolves once each was sent (performLogout)
@@ -83,11 +85,6 @@
     move: FOLDER,
     remove: FOLDER + "M9.5 13h5",
     check: "M5 12.5l4.5 4.5L19 7.5",
-    newChat: "M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M17.4 3.6a1.8 1.8 0 0 1 2.6 2.6L11.6 14.6 8 16l1.4-3.6Z",
-    rename: "M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4",
-    delete: "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12",
-    out: "M4 4.5l15.5 15.5M9.9 6.2a9.6 9.6 0 0 1 2.1-.2c5 0 8 4.2 8.8 6a14 14 0 0 1-2.4 3.2M6.6 8a13.6 13.6 0 0 0-3.4 4c.8 1.8 3.8 6 8.8 6a9.4 9.4 0 0 0 4-.9M10 10.4a2.6 2.6 0 0 0 3.6 3.7",
-    stop: "M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z",
   });
   const drawn = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
   function pressable(name) {
@@ -287,10 +284,17 @@
   }
   // The chat began a moment ago: it stands in its project from its first row on.
   async function join(id, projectId) {
-    if (!bare(id) || !known(projectId) || !(await made(projectId))) return;
+    if (!bare(id) || !known(projectId)) return;
     const entry = metaOf(id) || { id };
     put(entry, projectId);
     sync();
+    // One that only begins: a list that comes in between does not know the chat there yet.
+    if (unsaved.has(projectId)) {
+      const there = Boolean(await made(projectId));
+      put(metaOf(id) || entry, there ? projectId : null);
+      sync();
+      if (!there) return;
+    }
     const failed = await file([id], projectId).then(outcome => outcome.failed.size > 0, error => !error.stale && !lost(projectId, error));
     if (!failed) return;
     put(metaOf(id) || entry, null);
@@ -364,16 +368,6 @@
 
   const folderGlyph = () => `<svg class="chat-project-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="${FOLDER}"/></svg>`;
 
-  // Words the page's translation must leave alone: a name is the person's own,
-  // a project called "Settings" stays so.
-  function wordNode(name) {
-    const node = document.createElement("span");
-    node.className = name;
-    node.translate = false;
-    node.setAttribute("data-i18n-skip", "");
-    return node;
-  }
-  const calledOf = project => (project.hint ? `${project.name} · ${project.hint}` : project.name);
   const dressFolders = () => App.chatAbout?.dressIcons();
 
   // ---- Chats of a project --------------------------------------------------
@@ -709,48 +703,6 @@
     showPicker({ menu, button, ids, keyboard, close: options => closeMenu(options), onMove });
   }
 
-  // The options of the project on its page. `place`: where its folder lies. `chat`: a new chat is something else there
-  // than the field. `stop` halts everything in it.
-  function showMenu(button, id, { keyboard = false, place: lies = "", chat = false, stop = null } = {}) {
-    if (openMenu?.button === button) { closeMenu(); return; }
-    const folder = folders.get(id);
-    if (!known(id) && !folder) return;
-    const menu = openAt(button, button, App.t("Project options: {name}", { name: folder ? calledOf(folder) : nameOf(id) }));
-    // What a folder is called and what lies in it is the computer's.
-    const entries = [...(chat ? [["new", ICONS.newChat, "New chat"]] : []), ...(folder ? [] : [["rename", ICONS.rename, "Rename"], ["instructions", App.projectInstructions?.icon, "Instructions"]]),
-      ...(stop ? [["stop", ICONS.stop, "Stop all"]] : []), folder ? ["out", ICONS.out, "Hide project"] : ["delete", ICONS.delete, "Delete project"]];
-    if (lies) {
-      const words = wordNode("bookmark-menu-note");
-      words.textContent = lies;
-      menu.append(words);
-    }
-    for (const [action, icon, label] of entries) {
-      const item = menuItem(icon, label);
-      item.dataset.action = action;
-      if (action === "delete") item.classList.add("is-destructive");
-      menu.append(item);
-    }
-    place(menu, button);
-    button.classList.add("has-menu");
-    menu.addEventListener("click", event => {
-      const item = event.target.closest(".bookmark-menu-item");
-      if (!item) return;
-      event.stopPropagation();
-      const fromKeys = keyboard || event.detail === 0;
-      closeMenu();
-      if (item.dataset.action === "new") newChatIn(id);
-      else if (item.dataset.action === "stop") stop();
-      else if (item.dataset.action === "out") takeOut(id, { keyboard: fromKeys });
-      else if (item.dataset.action === "instructions") App.projectInstructions?.open(id, { opener: button });
-      else if (item.dataset.action === "rename") startRename(id);
-      else if (item.dataset.action === "delete") remove(id, { keyboard: fromKeys });
-    });
-    menu.tabIndex = -1;
-    const items = [...menu.querySelectorAll(".bookmark-menu-item")];
-    if (keyboard) items[0]?.focus({ preventScroll: true });
-    else menu.focus({ preventScroll: true });
-  }
-
   document.addEventListener("pointerdown", event => {
     if (openMenu && !openMenu.menu.contains(event.target) && !openMenu.button.contains(event.target)) closeMenu();
   }, true);
@@ -759,71 +711,26 @@
     if (openMenu && event.target instanceof Element && event.target.contains(openMenu.node)) closeMenu();
   }, { passive: true, capture: true });
 
-  // ---- Naming ------------------------------------------
+  // ---- Naming ----------------------------------------------------------------
 
-  function nameField(value) {
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "bookmark-rename-input";
-    input.value = value;
-    input.maxLength = NAME_CHARS;
-    input.placeholder = "Project name";
-    input.setAttribute("aria-label", "Project name");
-    input.setAttribute("enterkeyhint", "done");
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    return input;
-  }
-
-  // Enter or leaving it ends the field (save), Escape keeps what was there.
-  function onFinish(input, finish) {
-    let finished = false;
-    const end = save => {
-      if (finished) return;
-      finished = true;
-      finish(save, input.value.replace(/\s+/g, " ").trim());
-    };
-    input.addEventListener("keydown", event => {
-      event.stopPropagation();
-      if (App.isComposingKey(event)) return;
-      if (event.key === "Enter") { event.preventDefault(); end(true); }
-      else if (event.key === "Escape") { event.preventDefault(); end(false); }
-    });
-    input.addEventListener("blur", () => end(true));
-  }
-
-  // Where its name stands on its page.
-  function startRename(id) {
-    const title = document.getElementById("projectPageTitle"), node = title?.parentElement;
+  async function rename(id, name) {
     const project = find(id);
-    if (!node || !project || node.classList.contains("is-renaming")) return;
-    const input = nameField(project.name);
-    const named = () => { syncHero(); sync(); };
-    node.classList.add("is-renaming");
-    title.after(input);
-    input.focus({ preventScroll: true });
-    input.select();
-    onFinish(input, async (save, name) => {
-      input.remove();
-      node.classList.remove("is-renaming");
-      if (document.activeElement === document.body || !document.activeElement) title.focus({ preventScroll: true });
-      if (!save || !name || name === project.name) return;
-      const { name: previous, auto } = project;
-      project.name = name;
-      delete project.auto;
-      named();
-      try {
-        await made(id);
-        const data = await call("PATCH", `/projects/${encodeURIComponent(id)}`, { name });
-        if (data.project?.name) project.name = data.project.name;
-      } catch (error) {
-        if (error.stale) return;
-        if (lost(id, error)) return;
-        Object.assign(project, { name: previous, ...(auto ? { auto } : {}) });
-        popup("This project couldn’t be renamed. Try again.");
-      }
-      named();
-    });
+    if (!project || !name || name === project.name) return;
+    const { name: previous, auto } = project, named = () => { syncHero(); sync(); };
+    project.name = name;
+    delete project.auto;
+    named();
+    try {
+      await made(id);
+      const data = await call("PATCH", `/projects/${encodeURIComponent(id)}`, { name });
+      if (data.project?.name) project.name = data.project.name;
+    } catch (error) {
+      if (error.stale) return;
+      if (lost(id, error)) return;
+      Object.assign(project, { name: previous, ...(auto ? { auto } : {}) });
+      popup("This project couldn’t be renamed. Try again.");
+    }
+    named();
   }
 
   // ---- Deleting, with Undo -----------------------------------------------------------
@@ -857,7 +764,7 @@
   function takeOut(id, { keyboard = false } = {}) {
     const project = folders.get(id);
     if (!project) return;
-    if (armedLead === id) disarm();
+    if ([armedLead, armedFolder].includes(id)) disarm();
     const there = App.projectPage?.leaves(id);
     App.connectFolders.takeOut(id, members.get(id) || []);
     sync();
@@ -1042,7 +949,8 @@
   App.chatProjects = Object.freeze({
     adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, all, known, nameOf, stateOf, standing, isNews: id => Boolean(rowOf(id)) && newsOf(rowOf(id)) !== "", bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
-    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, about, chatsOf, leadOf, canLead, newChat: newChatIn, menu: showMenu, startLead, leads, disarm, startNew, begin, made, unsaved: id => unsaved.has(id),
+    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
+    menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.
     fixes: () => Boolean(armedId || armedLead || armedFolder), settle: settleDeletes, reset, icons: ICONS,
   });
