@@ -153,6 +153,10 @@ describe("the page of a project", () => {
     const { document, state, draw, calls } = boot({ chats: [lead(1), given(2, 1, "running"), given(3, 1, "done", { pictures: [picture] })], tasks: [task(1, "running"), task(2, "running"), task(3, "done", { gist: "The cart shows the costs." })] });
     // The project chat only waits for them.
     expect(read(document)).toEqual(["* The cart shows the costs", "~ Working on 1 thing", "Chat 1: day 0"]);
+    // What it said meanwhile is not the end of it.
+    state.tasks = [task(1, "done"), ...state.tasks.slice(1)];
+    draw();
+    expect(read(document)).toEqual(["* The cart shows the costs", "~ Working on 1 thing", "Chat 1: day 0"]);
     expect([...document.querySelectorAll(".project-news-picture > *")].map((tile) => tile.id)).toEqual(["3 f_1"]);
     // Looked at, but the pictures lead nowhere by themselves: the whole block opens the chat.
     expect(document.querySelector(".project-news-picture").inert).toBe(true);

@@ -103,11 +103,12 @@
     });
     const parts = items.filter(item => item.part), lead = items.find(item => item.id === main?.id), others = items.filter(item => !item.part);
     // While its tasks work, the project chat only waits for them, and says how it went once all of them are over.
-    const divided = parts.some(works), under = divided || parts.some(needs);
+    const divided = parts.some(works);
+    if (lead?.state === "done" && (divided || parts.some(needs))) lead.state = "";
     const asks = [...items.filter(item => item.state === "asking").sort((one, other) => (one.own.since || 0) - (other.own.since || 0)),
       ...items.filter(item => item.state === "failed").sort((one, other) => (other.own.at || 0) - (one.own.at || 0))];
     const { running, queued } = App.taskRows.sorted(items.filter(item => works(item) && !(item === lead && divided)).map(item => item.row));
-    const done = items.filter(item => item.state === "done" && (item.part ? projects.isNews(item.id) : !(item === lead && under)))
+    const done = items.filter(item => item.state === "done" && (!item.part || projects.isNews(item.id)))
       .sort((one, other) => (other.own.at || other.time) - (one.own.at || one.time));
     if (lead?.state === "done") lead.pictures = parts.sort((one, other) => one.time - other.time).flatMap(item => item.pictures.map(picture => ({ ...picture, chat: item.id })));
     const news = done.slice(0, BLOCKS), rest = done.slice(BLOCKS);
