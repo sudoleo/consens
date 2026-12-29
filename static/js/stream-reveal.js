@@ -21,7 +21,7 @@
 // so it has its own lead and the short end of the light.
 // The reader is already looking at a fixed answer. Replacements must
 // be readable in full on their very first frame, even in a long paragraph.
-// Exports: App.streamReveal { active, stream, settle, pending, rewrite }.
+// Exports: App.streamReveal { active, stream, settle, pending, rewrite, prepare, lit }.
 // =====================================================================
 (() => {
   const App = window.App = window.App || {};
@@ -36,7 +36,7 @@
   // The first word, with nothing in view yet, waits only firstIdle: it opens
   // its line, so its rest cannot wrap it. Not a mark ("**", "`", "|"), which
   // its rest could still turn into something else.
-  const FIRST_WORD = /^[\p{L}\p{N}]/u;
+  const FIRST_WORD = /^\s*[\p{L}\p{N}]/u;
   // Further behind than this (a reload picks up a running answer): no pace.
   const JUMP_CHARS = 1200;
   // A paint that took longer (a long table or list still growing) spaces
@@ -83,7 +83,7 @@
   const relit = new Set();
   const colorIndex = new Map();
   const highlights = new Map();
-  const painted = new Set();
+  const painted = new Map();
   // The elements whose own text is lit now. A ::highlight() rule that names
   // no element makes the browser work out one more style for each element of
   // the page, whether it is highlighted or not: these rules together made
@@ -129,6 +129,10 @@
   // Markdown that opens a line ("###", "-", "1.", ">") stands only with the
   // word after it: alone it drew an empty heading or bullet for a frame.
   const LINE_MARK = /^(?:#{1,6}|[-*+>]|\d{1,9}[.)])$/;
+  // These scripts routinely run for a paragraph without a space. Keep the
+  // unfinished word in reserve, just as for text separated by spaces.
+  const CONTINUOUS = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+  let words, graphemes;
 
   // `cut` moved back before a line mark it would end on.
   function beforeMark(text, cut) {
@@ -147,10 +151,26 @@
   function wordEnd(text, at, idle) {
     let end = at;
     for (;;) {
+      const next = text.slice(end).search(/\s/);
+      const limit = next < 0 ? text.length : end + next;
+      if (Intl.Segmenter && CONTINUOUS.test(text.slice(Math.max(0, end - 2), limit))) {
+        words ??= new Intl.Segmenter(undefined, { granularity: "word" });
+        const segments = words.segment(text);
+        let part = segments.containing(Math.max(0, end - 1));
+        // The cursor can be on a comma or a Markdown delimiter. Carry
+        // it to the next word, never to the far end of the paragraph.
+        while (part && !part.isWordLike && part.index < limit) {
+          part = segments.containing(part.index + part.segment.length);
+        }
+        if (part?.isWordLike && part.index < limit) {
+          const cut = part.index + part.segment.length;
+          if (cut < text.length || idle) return cut;
+          return beforeMark(text, part.index);
+        }
+      }
       if (end >= text.length) {
         return beforeMark(text, idle || /\s$/.test(text) ? text.length : lastBreak(text, text.length));
       }
-      const next = text.slice(end).search(/\s/);
       if (next === -1) return beforeMark(text, idle ? text.length : lastBreak(text, end));
       const start = lastBreak(text, end + next) || 0;
       const word = text.slice(start ? start + 1 : 0, end + next);
@@ -158,6 +178,12 @@
       if (!(lineStart && LINE_MARK.test(word))) return end + next;
       end = end + next + 1;
     }
+  }
+
+  function firstWordEnd(text, idle) {
+    const words = text.trimStart();
+    const end = wordEnd(words, 0, idle);
+    return end && text.length - words.length + end;
   }
 
   // --- The look: highlight ranges over the newest letters -----------------
@@ -217,6 +243,25 @@
     return highlight;
   }
 
+  // Range offsets count UTF-16 units. A combining mark or the second
+  // half of an emoji must light up with the rest of the same glyph.
+  function glyphEnds(text, from) {
+    const tail = text.slice(from);
+    if (!Intl.Segmenter || !/[\p{M}\u200d\u{10000}-\u{10ffff}]/u.test(tail)) return null;
+    graphemes ??= new Intl.Segmenter();
+    return Array.from(graphemes.segment(tail), part => from + part.index + part.segment.length);
+  }
+
+  // A held table can bring hundreds of cells into view together. Only
+  // its last words are in the trail. Keep the boundary between glyphs.
+  function trailStart(text, kept) {
+    const at = text.length - LIGHT_TRAIL_CHARS;
+    if (at <= kept) return kept;
+    if (!Intl.Segmenter) return /[\udc00-\udfff]/.test(text[at]) ? at - 1 : at;
+    graphemes ??= new Intl.Segmenter();
+    return Math.max(kept, graphemes.segment(text).containing(at).index);
+  }
+
   // Only letters beyond the shared prefix take part in the fade.
   function measure(state, now, age) {
     // Markdown only morphs its open tail. Keep the offsets of committed
@@ -248,7 +293,10 @@
       if (stream && !growing) state.fixed = { stream, last: node, count: nodes.length, length: text.length };
     }
     const kept = offset + sharedLength(state.text.slice(offset), text.slice(offset));
-    state.spans = state.spans.filter(span => span.from < kept).map(span => ({ ...span, to: Math.min(span.to, kept) }));
+    if (kept < state.text.length) {
+      state.spans = state.spans.filter(span => span.from < kept);
+      for (const span of state.spans) span.to = Math.min(span.to, kept);
+    }
     if (age && text.length > kept) {
       const length = text.length - kept;
       // Nothing in view yet: the first word, whose pace has no history.
@@ -261,7 +309,9 @@
       // readable as soon as the layout makes room for it.
       const headStart = length > LIGHT_TRAIL_CHARS ? start - now + length * letter + ms * LIGHT_APPEAR
         : first ? pace.firstLead + ms * .12 : 0;
-      state.spans.push({ from: kept, to: text.length, start: start - headStart, letter, ms });
+      const from = trailStart(text, kept);
+      state.spans.push({ from, to: text.length, start: start - headStart + (from - kept) * letter,
+        letter, ms, ends: glyphEnds(text, from) });
       state.nextLetterAt = start + length * letter;
     }
     state.text = text;
@@ -294,20 +344,26 @@
       const start = Math.max(0, from - state.starts[index]);
       const end = Math.min(node.length, to - state.starts[index]);
       if (end <= start) continue;
-      // Each frame draws its ranges anew. The browser would keep every live
-      // Range up to date with each word written after it, until it is collected.
-      const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
       const highlight = highlightFor(state.light ? "" : colorOf(parent), step, state.light || "stream");
-      highlight.add(range);
-      painted.add(highlight);
+      // Several frames can share a shade, especially on fast displays.
+      // Keep identical StaticRanges in place. Live Ranges would have to
+      // track every Markdown write, even after leaving the highlight.
+      let spans = painted.get(highlight);
+      if (!spans) painted.set(highlight, spans = { ranges: [], used: 0 });
+      const indexInShade = spans.used++;
+      const old = spans.ranges[indexInShade];
+      if (old?.startContainer !== node || old.startOffset !== start || old.endOffset !== end) {
+        if (old) highlight.delete(old);
+        const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
+        spans.ranges[indexInShade] = range;
+        highlight.add(range);
+      }
       lit.add(parent);
     }
   }
 
   function draw(now) {
     if (!canDraw) return;
-    for (const highlight of painted) highlight.clear();
-    painted.clear();
     const blocks = new Set();
     const lit = new Set();
     const colors = new Map();
@@ -335,20 +391,24 @@
           if (age < 0) return 0;
           return age >= span.ms ? -1 : 1 + Math.min(STEPS - 1, Math.floor((age / span.ms) ** (1 / STEP_CURVE) * STEPS));
         };
-        for (let index = span.from; index < span.to; index += 1) {
+        for (let index = span.from, glyph = 0; index < span.to; index = to) {
           const next = stepAt(index);
           if (next !== step || index !== to) {
             flush();
             step = next;
             from = index;
           }
-          to = index + 1;
+          to = span.ends ? Math.min(span.to, span.ends[glyph++]) : index + 1;
         }
       }
       flush();
     }
-    // After the last color was read, so that no read waits for new styles. A
-    // Markdown render takes the attribute off again: asked anew in each frame.
+    for (const [highlight, spans] of painted) {
+      while (spans.ranges.length > spans.used) highlight.delete(spans.ranges.pop());
+      if (!spans.used) painted.delete(highlight);
+      spans.used = 0;
+    }
+    // After the last color was read, so that no read waits for new styles.
     for (const element of litElements) if (!lit.has(element)) { element.removeAttribute(LIT); litElements.delete(element); }
     for (const element of lit) if (!element.hasAttribute(LIT)) element.setAttribute(LIT, "");
     for (const element of lit) litElements.add(element);
@@ -372,16 +432,21 @@
     return !state.body.isConnected || state.body._markdownWrites !== state.writes;
   }
 
-  // The Markdown someone else's full render left in the answer, if that is
-  // still what it shows (markdown-stream.js noteMarkdownWrite).
+  // The Markdown that already stands, including an unpaced stream when
+  // the reader turns animation on in the middle of a reply.
   function written(body) {
+    const stream = body._markdownStream;
+    if (stream?.md && stream.nodeCount === body.childNodes.length) return stream.md;
     const plain = body._plainMarkdown;
     return plain && plain.writes === body._markdownWrites ? plain.md : "";
   }
 
   function show(state, cut, now, age) {
+    // Keep the pace in characters, independent of how often the screen
+    // refreshes. Rounding the clock up to every word boundary effectively
+    // gave a fast display another half word per frame.
+    if (!state.cut || cut === state.target.length) state.shown = Math.max(state.shown, cut);
     state.cut = cut;
-    state.shown = Math.max(state.shown, cut);
     state.paint(state.target.slice(0, cut));
     measure(state, now, age);
   }
@@ -396,22 +461,32 @@
   }
 
   function advance(state, now) {
-    const elapsed = state.last ? Math.min(50, now - state.last) : 16;
+    const gap = Math.max(0, now - state.last);
+    // A missed refresh should not double the next word bundle. A real
+    // change of refresh rate takes effect from the following frame.
+    const elapsed = gap > 34 || (state.frameMs && gap > 1.5 * state.frameMs) ? state.frameMs || 16 : gap;
+    if (gap >= 4 && gap <= 34) state.frameMs = gap;
     state.last = now;
+    if (state.cut === state.target.length && !state.finish) return;
     const backlog = state.target.length - state.shown;
     if (backlog > 0) {
       const lag = state.finish ? pace.lagMin
         : Math.min(pace.lagMax, Math.max(pace.lagMin, (0.8 * state.gap) / 1000));
       const wanted = Math.min(MAX_CPS, Math.max(MIN_CPS, backlog / lag));
-      state.speed += (wanted - state.speed) * (1 - Math.exp(-elapsed / pace.ease));
-      state.shown = Math.min(state.target.length, state.shown + (state.speed * elapsed) / 1000);
+      const change = (wanted - state.speed) * (1 - Math.exp(-elapsed / pace.ease));
+      state.speed += change;
+      state.shown = Math.min(state.target.length, state.shown + (wanted * elapsed - change * pace.ease) / 1000);
     }
     if (now < state.paintAfter) return;
     const idleMs = state.cut || !FIRST_WORD.test(state.target) ? pace.idle : pace.firstIdle;
     // A fixed answer paced to its end ends there, even on what looks like a
     // line mark ("42."): no word follows it that the mark could wait for.
+    const idle = now - state.grewAt > idleMs;
     const cut = state.finish && state.shown >= state.target.length ? state.target.length
-      : wordEnd(state.target, Math.floor(state.shown), Boolean(state.finish) || now - state.grewAt > idleMs);
+      : wordEnd(state.target, Math.floor(state.shown), Boolean(state.finish) || idle);
+    // A heading or list mark on its own cannot advance until the next
+    // delivery. Let stream() wake it instead of polling at display rate.
+    state.waiting = idle && state.shown >= state.target.length && cut < state.target.length;
     if (cut > state.cut) {
       const started = performance.now();
       show(state, cut, now, true);
@@ -464,7 +539,7 @@
     }
     draw(now);
     for (const state of tracked) {
-      const pacing = !state.settled && (state.cut < state.target.length || Boolean(state.finish));
+      const pacing = !state.settled && ((state.cut < state.target.length && !state.waiting) || Boolean(state.finish));
       if (pacing || state.spans.length) continue;
       if (state.settled) drop(state);
       else tracked.delete(state);
@@ -476,6 +551,27 @@
   function schedule() {
     if (!frame) frame = requestAnimationFrame(tick);
   }
+
+  // A preference change can arrive while a fixed answer still owes its
+  // last words and actions, with no more deltas to wake the renderer.
+  function finishQuietly() {
+    if (!canDraw || active()) return;
+    const live = new Set(tracked);
+    for (const body of document.querySelectorAll(`.${REVEALING}`)) {
+      if (body._streamReveal) live.add(body._streamReveal);
+    }
+    relit.clear();
+    for (const state of live) {
+      const render = state.body.isConnected && state.finish;
+      state.finish = null;
+      drop(state);
+      if (render) render();
+      else if (!foreign(state) && !state.settled && state.cut < state.target.length) state.paint(state.target);
+    }
+    draw(performance.now());
+  }
+  reducedMotion?.addEventListener?.("change", finishQuietly);
+  App.userSettings?.onChange?.(["stream_animation", "raw_display"], finishQuietly);
 
   // `text` is everything that has arrived; `paint(prefix)` renders a prefix
   // of it (renderMarkdownStream). Called again whenever more arrived.
@@ -489,16 +585,16 @@
     const shown = own ? state.target.slice(0, state.cut) : written(body);
     // A heading or an emphasized first word often straddles two deltas.
     // As soon as the word is complete it can use the current frame.
-    const lead = !shown && text.length <= JUMP_CHARS ? wordEnd(text, 0, false) : 0;
+    const lead = (!shown || !body.firstChild) && text.length <= JUMP_CHARS ? firstWordEnd(text, false) : 0;
     if (!own || state.settled || !text.startsWith(shown)) {
       // A new answer, or one that went on or took words back: the words it
       // shares with what stands stay, the rest comes in.
       let keep = sharedLength(shown, text);
-      if (keep < text.length && !/\s/.test(text[keep])) keep = lastBreak(text, keep);
+      if (keep < shown.length && keep < text.length && !/\s/.test(text[keep])) keep = lastBreak(text, keep);
       keep = beforeMark(text, keep);
       if (state) drop(state);
       state = body._streamReveal = {
-        body, target: text, paint, cut: 0, shown: 0, speed: 0, last: 0, grewAt: now, gap: 0,
+        body, target: text, paint, cut: 0, shown: 0, speed: 0, last: now, frameMs: 0, grewAt: now, gap: 0,
         paintAfter: 0, nextLetterAt: 0, text: "", nodes: [], starts: [], spans: [],
         writes: body._markdownWrites, settled: false, finish: null,
       };
@@ -506,13 +602,14 @@
       if (!lead) show(state, keep, now, false);
     }
     if (text !== state.target) {
+      state.waiting = false;
       const gap = Math.min(GAP_CAP_MS, now - state.grewAt);
       state.gap = state.gap ? state.gap * 0.7 + gap * 0.3 : gap;
       state.target = text;
       state.grewAt = now;
     }
     state.paint = paint;
-    if (lead) {
+    if (lead > state.cut) {
       show(state, lead, now, true);
       tracked.add(state);
       draw(now);
@@ -533,12 +630,22 @@
     const state = body._streamReveal;
     const goesOn = Boolean(state) && !state.settled && !foreign(state)
       && !outside.has(body.lastElementChild) && text.startsWith(state.target.slice(0, state.cut));
-    const ending = goesOn && state.cut > 0 && text.length - state.cut <= LIGHT_TRAIL_CHARS
+    const ending = goesOn && text.length - state.cut <= LIGHT_TRAIL_CHARS
       && (text.length <= LIGHT_TRAIL_CHARS || !text.slice(state.cut).trimEnd().includes("\n"));
     if (goesOn && !ending && state.cut < text.length && text.length - state.cut <= JUMP_CHARS) {
       state.target = text;
       state.finish = render;
       tracked.add(state);
+      // The final event can catch up with the very first partial word.
+      // The activity is leaving now, so give it a visible word in return.
+      if (!body.firstChild) {
+        const lead = firstWordEnd(text, true);
+        if (lead > state.cut) {
+          const now = performance.now();
+          show(state, lead, now, true);
+          draw(now);
+        }
+      }
       schedule();
       return;
     }
@@ -714,5 +821,5 @@
     return result;
   }
 
-  App.streamReveal = { active, stream, settle, pending, rewrite, prepare };
+  App.streamReveal = { active, stream, settle, pending, rewrite, prepare, lit: element => litElements.has(element) };
 })();

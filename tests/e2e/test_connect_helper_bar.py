@@ -406,7 +406,7 @@ def test_in_the_app_the_bar_stands_over_the_native_field(browser, phase4_server,
     try:
         page.wait_for_function("() => document.documentElement.classList.contains('native-chat') && snapshots.at(-1)?.surface === 'start'")
         pick(page, OPUS)
-        page.wait_for_function("() => snapshots.at(-1).reviewers")
+        page.wait_for_function("() => snapshots.at(-1).menus && document.querySelector('#composerModelPicker.own-plan')")
         assert command(page, "edit", text=QUESTION)
         page.wait_for_function("() => snapshots.at(-1).submit === 'send'")
         assert command(page, "send", text=QUESTION)

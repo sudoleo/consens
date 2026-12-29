@@ -1560,7 +1560,10 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
    below the lines, so words that turn from its beginning into something said
    on the way stay where they are. */
 .agent-progress > .agent-progress-update { margin: var(--space-5) 0 var(--space-3); }
-.agent-progress > .agent-progress-update:first-child { margin-top: var(--space-2); }
+/* The first words replace a leading status on the same line. Its
+   notification offer floats beside it and shares its baseline. */
+.agent-progress > :is(.agent-progress-update, .agent-progress-step, .agent-notify-offer):first-child,
+.agent-progress > .agent-notify-offer:first-child + .agent-progress-step { margin-top: var(--space-2); }
 .agent-progress > .agent-progress-steps { margin: 0 0 var(--space-2); }
 /* The told work as the finished answer takes over (closeTale): its last lines
    go under the answer's edge as that glides up. */

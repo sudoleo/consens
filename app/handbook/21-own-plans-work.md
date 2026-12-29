@@ -71,11 +71,11 @@ words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigene
 needs: own_plans
 To check a saved answer, choose [[Have consens check this]] or another plan below it. The check uses the reviewer model selected when you click. If the confirmation expires, click again. The answer stays in the chat.
 
-To check each new answer automatically, choose a reviewer beside the model. You can use the other plan, the same plan or consens.
+To check each new answer automatically, open [[Reviewers]] in the (+) menu or in the model’s menu and choose one; it then stands beside the model. You can use the other plan, the same plan or consens.
 
 [[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback{% if has.gemini_plan %} (not Gemini){% endif %}.
 
-In the iPhone app the line above the message field on the start screen opens the reviewers; in a chat they are in the menu of the model’s name. [[Model and depth]] there sets which model checks and how thoroughly.
+In the iPhone app the reviewers are in the menu of the model’s name; once one is chosen, the line above the message field on the start screen opens them too. [[Model and depth]] there sets which model checks and how thoroughly.
 
 A plan that checks uses its own limit; consens uses the daily allowance, reads the chat but not the files, and checks once the chat is open.
 

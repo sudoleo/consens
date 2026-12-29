@@ -50,7 +50,12 @@ def test_without_a_reviewer_the_message_still_sends_unchecked(browser, phase4_se
         expect(page.locator(MENU).locator('.model-picker-requirement')).not_to_have_class(re.compile(r'is-invalid'))
         expect(page.locator('#sendButton')).to_be_enabled()
         page.keyboard.press('Escape')
-        expect(page.locator('#composerModelLabel')).to_have_text('No cross-check')
+        # Nobody checks, so the field names nobody; (+) leads back.
+        expect(page.locator('#composerModelPicker')).to_be_hidden()
+        expect(page.locator('#composerReviewers')).to_be_hidden()
+        page.locator('#attachTrigger').click()
+        expect(page.locator('#agentComparisonMenuOption')).to_have_text(re.compile(r'Reviewers\s*Off'))
+        page.keyboard.press('Escape')
         expect(page.locator('#agentComposerNotice')).not_to_be_visible()
         # The message goes: its chat is asked for (and refused here).
         with page.expect_request('**/chats'):
@@ -111,6 +116,27 @@ def test_reviewers_switch_in_their_menu_is_the_account_setting(browser, phase4_s
         assert page.evaluate("() => App.activeConsensusPresetId()") == preset
         page.wait_for_function(saved)
         assert account['settings'].get('reviewers') == 'always'
+
+        # Closed while off, the control goes and the focus stays in the field's
+        # row. The (+) menu brings the reviewers back.
+        chip = page.locator('#composerModelPicker')
+        entry = page.locator('#agentComparisonMenuOption')
+        page.keyboard.press('Space')
+        expect(words).to_have_text('Reviewers off')
+        page.keyboard.press('Escape')
+        expect(chip).to_be_hidden()
+        expect(page.locator('.agent-model-picker .model-picker-display')).to_be_focused()
+        _snapshot(page, f"reviewers-none{'-dark' if dark else ''}")
+        page.locator('#attachTrigger').click()
+        expect(entry).to_have_text(re.compile(r'Reviewers\s*Off'))
+        entry.click()
+        expect(control).to_have_attribute('aria-checked', 'false')
+        control.click()
+        expect(chip).to_be_visible()
+        page.keyboard.press('Escape')
+        page.locator('#attachTrigger').click()
+        expect(page.locator('#attachMenu')).to_be_visible()
+        expect(entry).to_be_hidden()
         assert not account['rejected']
     finally:
         context.close()
@@ -1127,7 +1153,7 @@ def test_cloud_chat_restores_its_own_reviewers_for_followups(browser, phase4_ser
         page.keyboard.press("Escape")
         second = send("Second message")
         page.evaluate("run => App.runRegistry.show(run)", first)
-        expect(page.locator("#composerReviewers")).to_have_class(re.compile("reviewers-off"))
+        expect(page.locator("#composerReviewers")).to_be_hidden()
         send("First follow-up")
         page.evaluate("run => App.runRegistry.show(run)", second)
         send("Second follow-up")

@@ -379,10 +379,10 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         assert abs(now["height"] - box["height"]) < (2 if view[0] > 700 else 60) and abs(now["y"] - box["y"]) < (2 if view[0] > 700 else 60)
         menu.get_by_role("button", name="Zu Claude wechseln").click()
         expect(menu).to_have_count(0)
-        # The field names the mark, the model and its level, beside them the way to a reviewer.
+        # The field names the mark, the model and its level, and no reviewer until one is chosen.
         # A phone's start page has the field without a model: the line under the greeting names the plan.
         if view[0] > 700:
-            expect(page.locator(BESIDE)).to_have_text("Prüfer wählen")
+            expect(page.locator(BESIDE)).to_have_count(0)
         else:
             expect(page.locator("#composerModelPicker")).to_contain_text("Claude-Abo")
         chip = page.locator(".agent-model-picker .model-picker-display")
@@ -637,7 +637,7 @@ def test_a_narrow_field_keeps_mark_and_model(browser, phase4_server):
             page.wait_for_timeout(500)
             shot(page, f"eingabefeld-eng-{width}")
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), width
-            expect(page.locator("#composerReviewers")).to_have_accessible_name("Prüfer wählen")
+            expect(page.locator("#composerReviewers")).to_be_hidden()
             assert page.evaluate("""() => { const box = sel => document.querySelector(sel).getBoundingClientRect();
               const name = document.querySelector('.agent-model-picker .model-picker-display-text');
               return box('.model-picker-display').right <= box('#sendButton').left + 1 && name.scrollWidth <= name.clientWidth + 1; }"""), width
@@ -2311,7 +2311,9 @@ def test_in_the_app_a_notice_leaves_the_limits_their_row(browser, phase4_server,
     context, page = _in_the_app(browser, phase4_server, computer, view)
     try:
         pick(page, OPUS)
-        page.wait_for_function("() => snapshots.at(-1).reviewers")
+        # The app has its line above the field while somebody checks.
+        page.evaluate("() => App.userSettings.set('plan_checker', 'same')")
+        page.wait_for_function("() => /Claude|Opus/.test(snapshots.at(-1).reviewers)")
         computer.devices[0]["online"] = False
         page.evaluate("() => App.connect.load({ force: true })")
         page.wait_for_function("() => App.connect.composer().away")
@@ -2335,7 +2337,7 @@ def test_in_the_app_both_plans_read_alike_and_name_the_computer_once(browser, ph
     context, page = _in_the_app(browser, phase4_server, computer)
     try:
         pick(page, OPUS)
-        page.wait_for_function("() => snapshots.at(-1).reviewers")
+        page.wait_for_function("() => snapshots.at(-1).menus && document.querySelector('#composerModelPicker.own-plan')")
         rows = native_menu(page, "model")[1]
         plans = [row for row in menu_items(rows) if row.get("detail") == "Läuft auf MacBook Pro"]
         assert [row["title"] for row in plans] == ["Nutzt dein Claude-Abo", "Nutzt dein ChatGPT-Abo"]

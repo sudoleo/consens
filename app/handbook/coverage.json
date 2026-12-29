@@ -1073,7 +1073,6 @@
    "Independent reviewers follow the agent’s work and pause it when in doubt. Choose them here.",
    "Log in to choose the reasoning.",
    "No cross-check",
-   "No reviewer chosen: nobody checks the agent’s work. Choose them here.",
    "Not every reviewer could check this request.",
    "Reviewing the answer…",
    "Select at most {limit} reviewers before sending.",
@@ -5050,6 +5049,16 @@
    "choose-reviewers",
    "reviewers-off",
    "compare"
+  ],
+  "static/js/agent-review-panels.js": [
+   "review-unfinished",
+   "review-details",
+   "marks",
+   "corrections",
+   "sources",
+   "agreement",
+   "compare-failed",
+   "notes-to-agent"
   ],
   "static/js/agent-review.js": [
    "review-unfinished",

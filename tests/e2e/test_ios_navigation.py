@@ -189,7 +189,7 @@ def test_native_menus_keep_the_start_clear_and_choose_only_current_actions(brows
         before = rows[0]
         assert before["checked"]
         assert command(page, "choice", key=key, index=before["run"])
-        page.wait_for_function("() => snapshots.at(-1).reviewers === 'Reviewers off'", timeout=4000)
+        page.wait_for_function("() => snapshots.at(-1).reviewers === ''", timeout=4000)
         assert page.evaluate("snapshots.at(-1).providers") == ""
         key, rows = native_menu(page, "model")
         assert not titled(rows, "Reviewers")["children"][0]["checked"]
@@ -615,14 +615,17 @@ def test_full_reviewer_list_fits_the_smallest_phone_even_in_dark_mode(browser, p
         assert label.evaluate("el => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))")
         assert picker.bounding_box()["x"] + picker.bounding_box()["width"] <= 320
         sheet.locator("[data-focus-key=reviewers-switch]").tap()
-        page.keyboard.press("Escape")
-        state(page, "chat")
         expect(label).to_have_text("Prüfer aus")
         # Grayscale alone leaves black marks black on the dark surface.
         assert marks.evaluate_all("""marks => marks.every(m => {
             const style = getComputedStyle(m);
             return m.naturalWidth && style.filter.includes('invert(1)') && Number(style.opacity) >= .5;
         })""")
+        # Its sheet closed, the greeting stands alone and promises no second opinion.
+        page.keyboard.press("Escape")
+        state(page, "chat")
+        expect(picker).to_be_hidden()
+        expect(page.locator(".hero-invite")).to_be_visible()
 
 
 def test_reviewers_keep_the_same_rows_under_the_finger(browser, phase4_server):

@@ -153,8 +153,8 @@ aus Haiku und DeepSeek Flash ersetzt die App einmalig Flash durch Luna.
 Eine eigene Auswahl bleibt erhalten. Agent
 bietet keine zusätzliche Presetliste und keinen Synthese-/Consensus-Modell-Picker
 an. Manuelle Familien-/Modellwahl bleibt möglich. Null bis sechs Modelle sind
-erlaubt (Compare braucht weiter zwei). Ohne Modell steht im Composer „No
-cross-check“, und die Nachricht läuft wie mit der Einstellung „Prüfer aus“:
+erlaubt (Compare braucht weiter zwei). Ohne Modell nennt der Composer keine
+Prüfer, und die Nachricht läuft wie mit der Einstellung „Prüfer aus“:
 Der Browser sendet `comparison_models: {}` mit `reviewers: "off"`, der Server
 setzt bei leerer Auswahl selbst `reviewers = "off"` (gespeichert in
 `agent_settings.reviewers`) und bietet `compare_models` nicht an, weil niemand

@@ -650,6 +650,10 @@
       "note": "The reader for model answers, differences and sources. Opened by a click; a comparison on screen loads it by itself (answer-reader-gate.js).",
       "standIn": {"file": "static/js/answer-reader-gate.js", "names": ["answerReader"]},
       "files": [
+        {
+          "file": "static/js/agent-review-panels.js",
+          "note": "The reader alone builds the Notes, Sources and comparison panels. Installs them in App.agentReview before model-answer-reader.js can open a context from an earlier render."
+        },
         "static/js/model-answer-reader.js"
       ]
     },

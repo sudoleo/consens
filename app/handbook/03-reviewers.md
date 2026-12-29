@@ -31,9 +31,9 @@ words: findings, feedback loop, Hinweise weitergeben, Notizen, does the agent se
 
 ## Choose reviewers {#choose-reviewers}
 words: which models check, Prüfer auswählen, Prüfer ändern, how many reviewers, wie viele Prüfer, add reviewer, remove reviewer, Anzahl, andere Prüfer nehmen, wer soll prüfen, mehr Prüfer, fewer reviewers, prüfende Modelle, change who checks, AIs cross-check, Prüfer austauschen, einen Prüfer rauswerfen
-At the message field: the small icons beside the model (“{{ compare_most }} AIs cross-check” or fewer), or type /reviewers in a running chat. Pick a preset or [[Custom]] and choose single models, up to {{ compare_most }}; with none, nobody checks. It counts from the next message, and the same models answer in [[Compare]].
+At the message field: the small icons beside the model (“{{ compare_most }} AIs cross-check” or fewer). They are there only while somebody checks. Without a reviewer, open [[Reviewers]] in the (+) menu or in the model’s menu, or type /reviewers. Pick a preset or [[Custom]] and choose single models, up to {{ compare_most }}; with none, nobody checks. It counts from the next message, and the same models answer in [[Compare]].
 
-In the iPhone app: tap the line above the message field on the start screen that says who checks, or open [[Reviewers]] in the menu of the model’s name at the top or in the (+) menu.
+In the iPhone app: tap the line above the message field on the start screen that says who checks (without a reviewer it is not there), or open [[Reviewers]] in the menu of the model’s name at the top or in the (+) menu.
 
 A reviewer from another company than the answering model is the better choice, because models of one company often share the same mistakes.
 
@@ -44,7 +44,7 @@ words: disable, turn off, ausschalten, deaktivieren, keine Prüfung, ohne Prüfe
 - [[Only in the workspace]]: checking starts once the agent works in its workspace; other answers are not reviewed and use less of the allowance.
 - [[Off]]: nobody checks the work or pauses it.
 
-The same switch is in the list of reviewers at the message field. Without reviewers the line at the answer says [[Not reviewed]].
+The same switch is in the list of reviewers at the message field. Switched off, the message field no longer mentions reviewers; [[Reviewers]] in the (+) menu brings them back. Without reviewers the line at the answer says [[Not reviewed]].
 
 ## Instructions for the reviewers {#reviewer-instructions}
 words: custom instructions, Anweisung an die Prüfer, eigene Regeln, worauf achten, what to look for, primary source, always check, den Prüfern sagen, tell the reviewers, Prüfer sollen darauf achten, strenger prüfen, stricter, Vorgaben für Prüfer

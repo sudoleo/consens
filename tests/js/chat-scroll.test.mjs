@@ -197,12 +197,12 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("lets a late paragraph follow at streaming speed across the end of Send", () => {
-    const app = boot({ executing: true });
-    app.document.documentElement.classList.add("native-chat");
+  it.each(["desktop", "phone", "native"])("lets a late paragraph follow at streaming speed across the end of Send on %s", device => {
+    const app = boot({ executing: true, desktop: device === "desktop" });
+    if (device === "native") app.document.documentElement.classList.add("native-chat");
     app.scroll(1800);
     app.window.App.chatScroll.sent();
-    app.tick(11);
+    app.tick(device === "native" ? 11 : device === "desktop" ? 13 : 15);
     const positions = [app.window.scrollY];
     app.grow(300);
     for (let i = 0; i < 40; i++) {
@@ -214,6 +214,54 @@ describe("conversation scroll", () => {
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
     expect(positions.at(-1)).toBe(2700);
     app.dom.window.close();
+  });
+
+  it.each(["web", "native"])("follows growing text at the same pace at 30, 60 and 120 Hz on %s", device => {
+    const positions = [30, 60, 120].map(hz => {
+      const app = boot({ executing: true, desktop: true });
+      if (device === "native") app.document.documentElement.classList.add("native-chat");
+      const frame = 1000 / hz;
+      app.window.App.chatScroll.sent();
+      app.tick(hz, frame);
+      expect(app.window.scrollY).toBe(2400);
+      app.grow(240);
+      const samples = [];
+      let before = app.window.scrollY;
+      for (let i = 1; i <= hz / 2; i++) {
+        app.tick(1, frame);
+        const step = app.window.scrollY - before;
+        if (i === 1 && hz >= 60) expect(step).toBeLessThan(14);
+        expect(step).toBeGreaterThanOrEqual(0);
+        expect(app.window.scrollY).toBeLessThanOrEqual(2640);
+        if (i % (hz / 10) === 0) samples.push(app.window.scrollY);
+        before = app.window.scrollY;
+      }
+      expect(before).toBe(2640);
+      app.dom.window.close();
+      return samples;
+    });
+    expect(positions[1]).toEqual(positions[0]);
+    expect(positions[2]).toEqual(positions[0]);
+  });
+
+  it("resumes a web reply without adding a stalled frame to the next step", () => {
+    const steps = pause => {
+      const app = boot({ desktop: true, executing: true });
+      app.window.App.chatScroll.sent();
+      app.tick();
+      app.grow(500);
+      app.tick(3);
+      const before = app.window.scrollY;
+      app.stall(pause);
+      app.tick(1);
+      const step = app.window.scrollY - before;
+      app.dom.window.close();
+      return step;
+    };
+    const regular = steps(0);
+    // Two skipped refreshes on a 60 Hz screen make a gap of exactly
+    // 50 ms. The frame after it must not travel for all three.
+    for (const gap of [33.3, 49.9, 50, 196]) expect(steps(gap - 16), String(gap)).toBe(regular);
   });
 
   it.each(["tap", "drag", "cancel"])("keeps the first words still under a finger until release (%s)", kind => {
@@ -1374,6 +1422,20 @@ describe("conversation scroll", () => {
     expect([app.window.scrollY, attached()]).toEqual([end(), true]);
     return { app, end, attached, button };
   };
+
+  it("keeps an activity opened without a pointer or a key under the reader", () => {
+    const { app, attached } = followed();
+    const activity = app.document.createElement("details");
+    activity.innerHTML = "<summary>Steps</summary>";
+    app.document.querySelector(".container").prepend(activity);
+    const before = app.window.scrollY;
+    activity.querySelector("summary").click();
+    app.grow(380);
+    app.tick();
+    expect(attached()).toBe(false);
+    expect(app.window.scrollY).toBe(before);
+    app.dom.window.close();
+  });
 
   it.each([true, false])("preserves the reader's follow choice through a modal (following = %s)", following => {
     const { app, end, attached } = followed();

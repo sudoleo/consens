@@ -173,6 +173,13 @@ describe("the composer's first frame (B1, B2, B13)", () => {
     expect(compare.getElementById("composerModelLabel").hidden).toBe(true);
   });
 
+  it("draws no reviewers while they are off", () => {
+    const { document } = paint({ storage: { id_token: token("u1"), "consensio.reviewers.v1": "off" } });
+    expect(document.getElementById("composerModelPicker").hidden).toBe(true);
+    expect(document.body.classList.contains("without-reviewers")).toBe(true);
+    expect(document.getElementById("agentModelControls").hidden).toBe(false);
+  });
+
   it("names the default model without a remembered look, and never another account's words", () => {
     const other = JSON.stringify({ uid: "someone-else", agentModel: "Claude Opus 5.5", agentEffort: "High" });
     const { window, document } = paint({ storage: { id_token: token("u1"), "consensio.firstFrame.v1": other } });

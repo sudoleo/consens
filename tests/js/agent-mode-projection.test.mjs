@@ -278,6 +278,40 @@ describe("agent mode panel projection", () => {
     dom.window.close();
   });
 
+  // Nobody checks, nobody is named: the field is then the chat model's alone,
+  // and the way to a reviewer is in the (+) menu.
+  it.each([["the setting is off", 1, "off"], ["none is chosen", 0, "always"]])(
+    "leaves the reviewers out of the field while %s", (_, count, setting) => {
+      const { window, document, dom } = loadScripts(["static/js/app-text.js", "static/js/user-settings.js",
+        "static/js/run-mode.js", "static/js/agent-mode.js"], {
+        body: (count ? BODY : BODY.replace("checked", "")) + `<button id="composerReviewers" hidden><span id="composerReviewerIcons"></span><span id="composerReviewersLabel"></span></button>`,
+        before(window) {
+          window.App = { modelPrefs: [{ key: "OpenAI", label: "OpenAI", provider: "openai", checkId: "openaiCheck",
+            selectId: "openaiModelSelect", textId: "openaiModelText", responseId: "openaiResponse" }],
+            getModelOptionLabel: option => option?.textContent || "", initCustomModelPicker: vi.fn(), trackAppEvent: vi.fn() };
+          window.localStorage.setItem("runMode", "agent");
+          window.localStorage.setItem("consensio.settingsReset", "2026-10-12");
+          window.localStorage.setItem("consensio.reviewers.v1", setting);
+        }
+      });
+      window.App.agentChat = { isSelected: () => true, looksAgent: () => true,
+        modeState: () => ({ family: "agent", canUse: true, pending: false }) };
+      const entry = document.getElementById("agentComparisonMenuOption");
+      entry.innerHTML = '<span class="attach-menu-value"></span>';
+      for (const start of [true, false]) {
+        document.body.classList.toggle("is-hero", start);
+        window.App.renderComposerMode();
+        expect(document.getElementById("composerModelPicker").hidden).toBe(true);
+        expect(document.getElementById("composerModelLabel").hidden).toBe(true);
+        expect(document.getElementById("composerReviewers").hidden).toBe(true);
+        expect(entry.hidden).toBe(false);
+        expect(entry.classList.contains("is-beside")).toBe(false);
+        expect(entry.textContent).toBe("Off");
+        expect(document.body.classList.contains("without-reviewers")).toBe(true);
+      }
+      dom.window.close();
+    });
+
   it("switches the reviewers setting from the menu and brings back what was on", () => {
     const load = (reviewers) => loadScripts(["static/js/app-text.js", "static/js/user-settings.js",
       "static/js/run-mode.js", "static/js/agent-mode.js"], {
@@ -306,13 +340,20 @@ describe("agent mode panel projection", () => {
     expect(caption.textContent).toBe("1 AI checks the workspace");
 
     // Off is the setting's own "off": the field, Settings and the menus
-    // follow at once, and the choice is the account's to keep.
+    // follow at once, and the choice is the account's to keep. Switched off
+    // in the control's own menu, it stays until that closes.
+    const control = document.getElementById("composerReviewers");
+    expect(control.hidden).toBe(false);
+    control.setAttribute("aria-expanded", "true");
     window.App.switchReviewers(false);
     expect(window.App.userSettings.get("reviewers")).toBe("off");
+    expect(control.hidden).toBe(false);
     expect(caption.textContent).toBe("Reviewers off");
-    expect(document.getElementById("composerReviewers").classList.contains("reviewers-off")).toBe(true);
-    expect(document.getElementById("composerReviewers").title)
-      .toBe("Reviewers are off: nobody checks the agent’s work. Switch them on here.");
+    expect(control.classList.contains("reviewers-off")).toBe(true);
+    expect(control.title).toBe("Reviewers are off: nobody checks the agent’s work. Switch them on here.");
+    control.setAttribute("aria-expanded", "false");
+    window.App.renderComposerMode();
+    expect(control.hidden).toBe(true);
     expect(select.value).toBe("off");
     // Nobody reads the notes or the user's instructions then: their rows go.
     const rows = ["findingsToAgentSetting", "reviewerInstructionsSetting"].map(id => document.getElementById(id));
@@ -323,6 +364,7 @@ describe("agent mode panel projection", () => {
     // On again is what was on, "Only in the workspace" included; the
     // preset was never part of it.
     window.App.switchReviewers(true);
+    expect(control.hidden).toBe(false);
     expect(window.App.userSettings.get("reviewers")).toBe("workspace");
     expect(caption.textContent).toBe("1 AI checks the workspace");
     expect(rows.map(row => row.hidden)).toEqual([false, false]);

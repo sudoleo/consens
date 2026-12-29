@@ -797,7 +797,9 @@
         const short = window.App.words.reviewingShort(count, setting);
         label.parentElement.classList.toggle("reviewers-off", setting === "off");
         label.dataset.short = window.App.t?.(short) ?? short;
-        label.hidden = false;
+        label.hidden = !window.App.words.hasReviewers(count, setting);
+        label.parentElement.hidden = label.hidden;
+        document.body.classList.toggle("without-reviewers", label.hidden);
         label.parentElement.setAttribute("aria-label", words);
       }
     }

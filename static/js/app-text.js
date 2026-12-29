@@ -249,6 +249,8 @@
     // none keep their words: "Off" or "0 AIs" alone beside (+) said nothing.
     reviewingShort: (count, setting) => setting === "off" ? "Reviewers off"
       : count < 1 ? "No cross-check" : count === 1 ? "1 AI" : `${count} AIs`,
+    // Whether anybody checks: only then the field speaks of reviewers at all.
+    hasReviewers: (count, setting) => setting !== "off" && count > 0,
     // The account's reviewers setting: "always" unless it chose another.
     reviewerSetting: () => {
       const value = App.userSettings?.get?.("reviewers");

@@ -597,8 +597,8 @@
     if ((state.companion || pending?.companion) && select.dataset.catalog !== "failed") {
       const count = window.App.getSelectedModelCount?.() || 0;
       const linked = state.linkedAriaLabel || pending?.options?.ariaLabel || select.getAttribute("aria-label");
-      // The reviewers have their own control under the field (agent-mode.js
-      // renderComposerMode), so the chip names the chat model that does the
+      // The reviewers have their own control beside it (agent-mode.js
+      // renderReviewers), so the chip names the chat model that does the
       // work; while its list loads, the name the first frame painted
       // (app-bootstrap.js).
       displayLabel = select.dataset.catalog === "ready" ? selectedLabel : window.App.firstFrame?.agentModel?.() || selectedLabel;
@@ -723,8 +723,8 @@
   }
 
   // The reviewers' switch, the account setting reviewers (agent-mode.js
-  // App.switchReviewers), not a state of this menu: off is what the field
-  // says with "Reviewers off", and the chosen preset stays for on again. It
+  // App.switchReviewers), not a state of this menu: off takes them out of
+  // the field, and the chosen preset stays for on again. It
   // stands at the end of the line that names them in their own levels (the
   // presets' way back, Custom's section); linked pickers are Agent's.
   function createReviewersSwitch() {
@@ -1711,7 +1711,7 @@
       .filter(pref => byId(pref.checkId)?.checked)
       .map(pref => pref.label || pref.key);
     const models = count === 1 ? "1 model" : `${count} models`;
-    // Off, it says so as the field does; the models stay chosen for on again.
+    // Off, it says so; the models stay chosen for on again.
     const off = window.App.words?.reviewerSetting?.() === "off";
     renderLevelRow(state, {
       name: `${window.App.t(models)} · ${window.App.t(preset ? preset.label : "Custom")}`,
@@ -1903,7 +1903,7 @@
     const count = window.App.getSelectedModelCount?.() || 0;
     result.reviewers = {
       title: t(state.presets ? "Models" : state.companionLabel), symbol: "checkmark.shield",
-      detail: state.presets ? `${t(count === 1 ? "1 model" : count + " models")} · ${name}` : on ? name : t("Off"),
+      detail: state.presets ? `${t(count === 1 ? "1 model" : count + " models")} · ${name}` : on && count ? name : t("Off"),
       disabled: target.disabled, children,
     };
     return result;
@@ -2363,7 +2363,10 @@
     // Opening the sheet can dismiss the keyboard. An empty editor may now
     // rest again, while collapse() keeps the draft or an attachment open.
     if (state.anchor?.closest(".hero-greeting")) window.App.composer?.collapse();
+    const anchored = Boolean(state.anchor);
     state.anchor = null;
+    // Switched off in its own menu, the reviewers' control goes with it.
+    if (anchored) window.App.renderComposerMode?.();
     if (expandedModelPicker === select) {
       expandedModelPicker = null;
       composerPickerResize?.disconnect();
@@ -2656,7 +2659,7 @@
           // Back to the control the menu came out of.
           const anchor = getModelPickerState(select).anchor;
           collapseExpandedModelPicker(select);
-          (anchor?.isConnected ? anchor : displayButton || host).focus();
+          (anchor?.isConnected && !anchor.hidden ? anchor : displayButton || host).focus();
         } else if (navigateModelGroup(select, event)) {
           event.preventDefault();
         } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
