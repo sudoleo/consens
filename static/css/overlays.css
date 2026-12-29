@@ -903,25 +903,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   margin-inline: -20px;
 }
 
-/* "Move to project": the name field is a row like the others, its line
-   the field's; its list scrolls with the sheet, not in a box of its own. */
-[data-popover][data-sheet] .bookmark-menu-field {
-  grid-template-columns: 28px minmax(0, 1fr);
-  column-gap: 14px;
-  min-height: 52px;
-  padding: 0 20px;
-}
-
-[data-popover][data-sheet] .bookmark-menu-field > svg {
-  width: 22px;
-  height: 22px;
-}
-
-[data-popover][data-sheet] .bookmark-menu-field input {
-  min-height: 44px;
-  font-size: 17px !important;
-}
-
+/* "Move to project": its list scrolls with the sheet, not in a box of its own. */
 [data-popover][data-sheet] .bookmark-menu-list {
   max-height: none;
   overflow: visible;

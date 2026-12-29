@@ -73,7 +73,7 @@
     const divider = () => el("div", "bookmark-menu-divider"), list = [el("p", "place-title", "Chat works in")];
     if (chat && granted >= 1 && own.folders.some(folder => folder.id !== has?.id)) list.push(el("p", "place-hint", "Another folder starts a new chat."));
     if (granted >= 1) for (const folder of own.folders) {
-      const made = row(`folder:${folder.id}`, folder.name, { raw: true, note: folder.gone ? "No longer there" : folder.place, disabled: folder.gone,
+      const made = row(`folder:${folder.id}`, folder.name, { raw: true, note: folder.gone ? "No longer there" : access.placeOf(own.folders, folder), disabled: folder.gone,
         chosen: now.access === "folder" && now.id === folder.id, run: () => pick("folder", folder) });
       App.connectFolders?.decorate?.(made.mark, device, folder.id);
       list.push(made.node);

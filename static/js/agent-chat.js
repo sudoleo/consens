@@ -602,8 +602,11 @@
   function guest() {
     return !window.auth?.currentUser && App.isGuest?.() === true;
   }
+  // A new chat of a project is one of the Agent: Compare knows no projects.
+  const beginsInProject = () => !chatFamily() && (canUse() || guest())
+    && (App.chatProjects?.fixes?.() === true || document.body.classList.contains("is-project-new"));
   function modeState() {
-    return { family: chatFamily() || (suggestedHere() ? "agent" : null), canUse: canUse(), pending: accessPending(), guest: guest() };
+    return { family: chatFamily() || (suggestedHere() || beginsInProject() ? "agent" : null), canUse: canUse(), pending: accessPending(), guest: guest() };
   }
   // Agent's look before its access is known: a session
   // app-bootstrap.js expects in Agent (html.agent-shell-expected) keeps
@@ -2223,7 +2226,7 @@
       : passage ? App.t('Ask about passage {number}', { number: passage })
       : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
       ? App.chatProjects?.handsOut?.(basis.bookmarkId) ? 'What should get done?' : 'Ask a follow-up'
-      : App.chatProjects?.leads?.() ? 'What should get done?' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
+      : document.body.classList.contains('is-project-new') ? 'What is it about?' : App.chatProjects?.fixes() ? 'What should get done?' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
         : App.askPlaceholder?.() ?? input.placeholder;
   }
   function runningPlaceholder(hold) {
@@ -3087,8 +3090,9 @@
     if (App.composerDrafts?.giveBack(context, { ...unpacked(queue), after })) {
       App.showPopup?.("Your waiting message is back in the field: the response ended before it could take it.");
     } else if (context.config.temporary) App.showPopup?.(message);
-    else App.toast?.({ message, action: { label: context.bookmark.released ? "New chat" : "Open chat", onAction: () => openChatOf(context) } });
+    else App.toast?.({ message, action: { label: !context.bookmark.released ? "Open chat" : beganIn(context) === null ? "New chat" : "Open project", onAction: () => openChatOf(context) } });
   }
+  const beganIn = context => App.composerDrafts?.projectOf?.(context) ?? null;
   // A request or a saved note only says that it was dictated, not which words.
   const spokenOf = ({ dictated, question, text = question }) => (dictated === true ? { spoken: App.quote?.authored?.(text) || [text] } : {});
   // A message that never arrived, found after a reload: its words are its
@@ -3105,7 +3109,8 @@
   }
   function openChatOf(context) {
     // A first message that was not sent has only its run, or not even that.
-    if (context.bookmark.released) byId("newRunButton")?.click();
+    if (context.bookmark.released && beganIn(context) !== null) App.chatProjects?.toDraft?.(beganIn(context));
+    else if (context.bookmark.released) byId("newRunButton")?.click();
     else if (context.metadata.unsent && !context.basis?.bookmarkId) {
       App.chatScroll?.closeMenu?.();
       App.watch?.leave?.();
@@ -5846,6 +5851,12 @@
     context.metadata.asks = askBody({ bookmarkId: context.bookmark.id, settings, reviewerMode, comparisonModels: context.config.comparisonModels, projectId: own ? null : context.config.projectId, replaces });
     try {
       const token = await App.withRequestDeadline(() => window.auth.currentUser.getIdToken(), { signal });
+      if (!registry.isAuthCurrent(context) || signal.aborted) return;
+      // A project that begins with this message stands there before its chat does.
+      if (context.config.projectId && !(await App.chatProjects.made(context.config.projectId))) {
+        registry.update(context.runId, run => { run.config = { ...run.config, projectId: null }; });
+        delete context.metadata.asks.project_id;
+      }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       const headers = { Authorization: `Bearer ${token}` };
       let chatId = recovery?.metadata.chatId || retry?.chatId || basis?.chatId;

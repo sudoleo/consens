@@ -890,18 +890,21 @@
     },
     {
       "name": "tasks",
-      "note": "The pages Tasks and Project. tasks-button.js has the way into the one, chat-projects.js into the other, watch.js the routes.",
+      "note": "The pages Tasks, Projects and Project. tasks-button.js has the ways in, watch.js the routes.",
       "opens": [
-        "#sidebarTasks"
+        "#sidebarTasks",
+        "#sidebarProjects"
       ],
       "paths": [
         "/app/tasks",
+        "/app/projects",
         "/app/project"
       ],
       "provides": {
         "orderTasks": { "waits": ["under"], "until": { "reveal": null, "arrange": null } },
         "tasksPage": { "waits": ["render"] },
-        "projectPage": { "waits": ["render"], "until": { "show": false, "laying": false, "before": null } }
+        "projectsPage": { "waits": ["render"], "until": { "anew": null, "moving": false, "slide": false } },
+        "projectPage": { "waits": ["render"], "until": { "show": false, "leaves": null, "laying": false, "before": null } }
       },
       "files": [
         {
@@ -910,7 +913,7 @@
         },
         {
           "file": "static/js/order-tasks.js",
-          "note": "App.orderTasks: the tasks that came of a message in a project chat, under its answer (connect-access.js calls it), and which those are (project-page.js)."
+          "note": "App.orderTasks: one line for the tasks that came of a message in a project chat, under its answer (connect-access.js calls it)."
         },
         {
           "file": "static/js/order-asks.js",
@@ -921,8 +924,16 @@
           "note": "App.tasksPage: draws App.connectTasks as one list on /app/tasks and follows its changes."
         },
         {
+          "file": "static/js/projects-page.js",
+          "note": "App.projectsPage: a tile for each project on /app/projects, and the way from there into one and back."
+        },
+        {
+          "file": "static/js/project-menu.js",
+          "note": "App.projectMenu: the options of a project on its page, for the file after it. Uses App.chatProjects.menus."
+        },
+        {
           "file": "static/js/project-page.js",
-          "note": "App.projectPage: one line for each open chat of a project on /app/project#<id>, above the composer of its project chat (App.chatProjects.startLead), which it lays behind the page."
+          "note": "App.projectPage: what waits, what is done, what is at work and the chats of a project on /app/project#<id>, above the composer of its project chat (App.chatProjects.startLead), which it lays behind the page; without an id a project begins there."
         }
       ]
     },
@@ -1127,6 +1138,10 @@
         {
           "file": "static/js/plan-tasks.js",
           "note": "App.planTasks: tasks the user's own plan does at set times on their computer: who and where in the sheet (watch-composer.js), the card an AI prepared (agent-watch.js), run, pause, change and delete for watch-dashboard.js. After plan-schedules.js, which it subscribes to at load; the others at runtime."
+        },
+        {
+          "file": "static/js/watch-telegram.js",
+          "note": "App.watchUi, Telegram: the pairing of the account with the bot. After watch.js, before watch-dashboard.js, whose panel Notifications shows it."
         },
         {
           "file": "static/js/watch-dashboard.js",

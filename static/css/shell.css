@@ -975,16 +975,16 @@ body.dark-mode .chat-input-container:focus-within {
   }
 }
 /* A little more depth under the one field on the start screen. */
-body.is-hero .chat-input-container {
+body.is-hero:not(:where(.is-project-field)) .chat-input-container {
   --start-field-radius: 26px;
   border-radius: var(--start-field-radius);
   background: var(--field-start);
   box-shadow: var(--field-lift-start);
 }
-body.is-hero .chat-input-container:focus-within {
+body.is-hero:not(:where(.is-project-field)) .chat-input-container:focus-within {
   box-shadow: var(--field-lift-start-active);
 }
-body.dark-mode.is-hero .chat-input-container:focus-within {
+body.dark-mode.is-hero:not(:where(.is-project-field)) .chat-input-container:focus-within {
   background-color: color-mix(in srgb, var(--field-start) 98%, white);
 }
 /* Only a temporary chat gets an edge. temporary-chat.js fits an SVG
@@ -4440,13 +4440,13 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     .sidebar .bookmark:hover { background: var(--drawer-tint); }
   }
   .sidebar .bookmark:is(.is-active, .is-around) { background: var(--drawer-tint-strong); }
-  .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
+  .sidebar .bookmark .bookmark-menu-button {
     right: 2px !important; min-width: 40px; height: 40px; max-height: none;
     border-radius: var(--radius-xs); opacity: 1; color: var(--ink-3);
   }
-  .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button[aria-expanded="true"] { background: transparent; color: var(--ink); }
+  .sidebar .bookmark .bookmark-menu-button[aria-expanded="true"] { background: transparent; color: var(--ink); }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button:hover { background: transparent; color: var(--ink); }
+    .sidebar .bookmark .bookmark-menu-button:hover { background: transparent; color: var(--ink); }
   }
   .sidebar .bookmark.has-menu { background: var(--drawer-tint); }
   /* Group words start where the titles start. */
@@ -4564,11 +4564,10 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     mask-image: linear-gradient(black calc(100% - 24px), transparent);
   }
 
-  .sidebar :is(.chat-project, .chat-project-empty) { font-size: var(--font-size-sm); }
   .sidebar .bookmark:is(.is-active, .is-around) { background: var(--sidebar-active); }
   body.is-watch-view .sidebar .bookmark:is(.is-active, .is-around) { background: transparent; color: var(--sidebar-label); }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar :is(.bookmark, .chat-project):hover:not(.is-active, .is-around),
+    .sidebar .bookmark:hover:not(.is-active, .is-around),
     body.is-watch-view .sidebar .bookmark:is(.is-active, .is-around):hover { background: var(--hover); color: var(--ink); }
   }
   .chat-list-heading {
@@ -4701,68 +4700,14 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
   .sidebar .bookmark:hover { color: var(--ink); --mark-tone: none; --mark-depth: 1; }
 }
 
-/* ---- One project (chat-projects.js) --------------------------------------------
-   Its name above its chats, with the way back to all of them. */
-.chat-project {
-  position: relative; display: flex; align-items: center; gap: 8px;
-  box-sizing: border-box; width: 100%; min-height: 40px; margin: 0 0 6px; padding: 0 64px 0 var(--row-pad); border-radius: var(--radius-xs);
-  color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: var(--row-line); cursor: pointer;
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-}
-.chat-project-back {
-  position: relative; z-index: 1; flex: none; display: grid; box-sizing: border-box; width: 28px; height: 28px; margin: 0 -6px 0 -9px; padding: 6px;
-  border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-3); cursor: pointer;
-}
-.chat-project-back:focus-visible { outline: var(--focus-ring); }
-.chat-project-back svg, .chat-project-glyph {
+/* The icon of a project takes the place of its folder, in whatever shape it has. */
+.chat-project-glyph {
   width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
-.chat-project > .folder-art { flex: none; width: 16px; height: 16px; }
-.chat-project.is-away { color: var(--ink-3); }
-.chat-project.is-away > .folder-art img { opacity: .5; }
-.chat-project-toggle {
-  display: flex; align-items: baseline; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit;
-  font: inherit; line-height: inherit; text-align: left; cursor: pointer;
-}
-/* The whole row is the target; its tools lie above it. */
-.chat-project-toggle::after { content: ""; position: absolute; inset: 0; }
-.chat-project-toggle:focus-visible { outline: none; }
-.chat-project:has(> .chat-project-toggle:focus-visible) { outline: var(--focus-ring); outline-offset: -2px; }
-.chat-project-name, .chat-project-hint { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* What tells two of the same name apart gives way last. */
-.chat-project-hint { max-width: 60%; color: var(--ink-3); font-weight: var(--font-weight-regular); }
-.chat-project.is-renaming { cursor: text; }
-.chat-project.is-renaming > :is(.chat-project-toggle, .chat-project-new, .bookmark-menu-button) { display: none; }
-.chat-project-new {
-  position: absolute; top: 50%; right: 34px; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0; padding: 0;
-  border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-3); cursor: pointer;
-}
-.chat-project-new svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.chat-project-new:focus-visible { outline: var(--focus-ring); }
-.sidebar .chat-project > .bookmark-menu-button { opacity: 1; color: var(--ink-3); }
-@media (hover: hover) and (pointer: fine) {
-  .chat-project:hover { background: var(--hover); }
-  .chat-project-back:hover, .chat-project-new:hover, .sidebar .chat-project > .bookmark-menu-button:hover { color: var(--ink); }
-}
-.chat-project-empty {
-  display: block; box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 0 var(--row-pad); border: 0; border-radius: var(--radius-xs);
-  background: transparent; color: var(--ink-3); font: inherit; font-size: var(--font-size-sm); text-align: left; cursor: pointer;
-}
-.chat-project-empty:focus-visible { outline: var(--focus-ring); outline-offset: -2px; color: var(--ink); }
-@media (hover: hover) and (pointer: fine) { .chat-project-empty:hover { background: var(--hover); color: var(--ink); } }
-@media (max-width: 1099px) {
-  .sidebar :is(.chat-project, .chat-project-empty) { min-height: 44px; border-radius: var(--radius-sm); }
-  .chat-project { padding-right: 92px; }
-  .chat-project-new { right: 44px; width: 44px; height: 44px; margin-top: -22px; }
-  .chat-project-back { width: 44px; height: 44px; margin: 0 -14px 0 -17px; padding: 14px; }
-}
-
-/* The icon of a project takes the place of its folder, in whatever shape it has. */
 .folder-art { position: relative; }
 .folder-art img { width: 100%; height: 100%; object-fit: contain; border-radius: 22%; }
 .folder-art.with-icon > svg { display: none; }
 .sidebar-tasks-open[hidden] { display: none; }
-#sidebarProjects[aria-expanded="true"] { background: var(--hover); }
 
 /* "Move to project": the chat menu's material, filled with the projects. */
 .bookmark-menu.is-project-picker { min-width: 208px; max-width: min(280px, calc(100vw - 16px)); }
@@ -4772,19 +4717,6 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .bookmark-menu-item[aria-checked="false"] .bookmark-menu-check { visibility: hidden; }
 .bookmark-menu-item .bookmark-menu-check { color: var(--ink); }
 .bookmark-menu-divider { height: 1px; margin: 5px 10px; background: var(--line); }
-.bookmark-menu-field {
-  display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; align-items: center;
-  min-height: 40px; padding: 0 10px;
-}
-.bookmark-menu-field > svg {
-  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6;
-  stroke-linecap: round; stroke-linejoin: round; color: var(--ink-2);
-}
-.bookmark-menu .bookmark-menu-field input,
-.bookmark-menu .bookmark-menu-field input:focus {
-  width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink);
-  font: inherit; font-size: var(--font-size-ui); line-height: 1.35; outline: none; box-shadow: 0 1px 0 var(--ink-3);
-}
 
 /* Several chats at once (chat-select.js). The circle stands where the row's
    "…" was, on the name's line above the plan's mark, and the name keeps its
@@ -4929,7 +4861,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   }
   /* Browser, simulator and chat details can all be present. The two
      text lines share the space between the actual touch targets. */
-  .app-mobile-header:is(.has-chat-tools, .has-place) {
+  .app-mobile-header:is(.has-chat-tools, .has-place, .has-choice) {
     display: grid;
     --tool-offset: 0px;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -4948,6 +4880,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     }
     & > .app-mobile-title { top: 0; bottom: 0; }
     & > .composer-access { bottom: -3px; }
+    &.has-choice:not(.has-title) > .composer-access { top: 0; bottom: 0; }
     & > .composer-access::before { inset-inline: 0; }
     /* The panel also opens both tools. Keep their direct shortcuts
        whenever there is room for the name or no panel to open. */
@@ -5073,10 +5006,9 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   .sidebar .bookmark { --row-line: 22px; font-size: var(--font-size-base); }
   .sidebar :not(.is-short) > .bookmark { min-height: 58px; }
   .chat-about { font-size: var(--font-size-ui); line-height: 18px; height: 18px; --about-icon: 13px; }
-  .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
+  .sidebar .bookmark .bookmark-menu-button {
     right: 0 !important; width: 44px; min-width: 44px; height: 44px; border-radius: var(--radius-sm);
   }
-  .sidebar :is(.chat-project, .chat-project-empty) { min-height: 48px; font-size: var(--font-size-base); }
 
   /* Keep a touch target even if automatic pagination is unavailable. */
   .sidebar #bookmarksLoadMore {

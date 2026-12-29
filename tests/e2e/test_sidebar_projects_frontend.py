@@ -1,6 +1,5 @@
-"""The one list of all chats, each with its project and the plan that answers,
-and the look into one project (docs/codebase-map.md "Chatliste: Projekte").
-Edges are measured."""
+"""The one list of all chats, each with its project and the plan that answers
+(docs/codebase-map.md "Chatliste: Projekte"). Edges are measured."""
 import base64
 import json
 import os
@@ -15,7 +14,7 @@ from playwright.sync_api import expect
 from test_connect_access import Station
 from test_connect_frontend import MAC, _iso, _json, chat_row, device, open_app, phase4_server  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
-from test_ios_navigation import host, keyboard, state, tap
+from test_ios_navigation import host, state, tap
 from test_kept_start_frontend import _token
 from test_touch_layers import lift, swipe
 
@@ -136,38 +135,6 @@ def chat(page, title):
     return page.locator("#bookmarksContainer > .bookmark", has_text=title)
 
 
-def projects(page):
-    """The menu of the projects, open."""
-    page.locator("#sidebarProjects").evaluate("button => button.click()")
-    menu = page.locator(".bookmark-menu.is-project-picker:not(.is-leaving)")
-    expect(menu).to_be_visible()
-    return menu.locator('[role="menuitemradio"]')
-
-
-def look_into(page, name):
-    """The page of the project, and the list as it is once one of its chats was opened there."""
-    projects(page).filter(has_text=name).click()
-    expect(page.locator("#projectPageTitle")).to_have_text(name)
-    expect(page.locator("#bookmarksContainer > .chat-project")).to_have_count(0)
-    page.evaluate("() => App.chatProjects.look(decodeURIComponent(location.hash.slice(1)))")
-    # On a phone the page of the project takes the place of the list.
-    if page.evaluate("() => typeof bar !== 'undefined'"):
-        # The page belongs to History as well: its tab leads to the list.
-        state(page, "history")
-        tap(page, "history")
-        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().x === 0")
-    elif page.viewport_size["width"] < 700:
-        page.locator("#toggleSidebarButton").click()
-    head = page.locator("#bookmarksContainer > .chat-project")
-    expect(head.locator(".chat-project-name")).to_have_text(name)
-    page.wait_for_timeout(500)
-    return head
-
-
-def seen(page):
-    return page.locator("#bookmarksContainer > .bookmark:visible > p").all_text_contents()
-
-
 # Of every chat: its box, where its two lines begin and what stands at their ends.
 MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmark')].filter(row => row.getClientRects().length).map(row => {
   const box = node => { const at = node.getBoundingClientRect(); return node.getClientRects().length ? { left: at.left, right: at.right, top: at.top, width: at.width, height: at.height } : null; };
@@ -187,7 +154,6 @@ def test_every_chat_says_its_project_and_its_plan_on_the_same_edges(browser, pha
     try:
         snap(page, f"liste-{name}")
         rows = page.evaluate(MEASURE)
-        assert page.locator("#bookmarksContainer > .chat-project").count() == 0
         said = {row["words"]: row["place"] for row in rows}
         assert [said[title] for title in (HERE, AT_WORK, "Vier Tage Lissabon", "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", "Portugal im Mai", "Ohne Projekt"]
         for part in ("left", "right", "height"):
@@ -228,54 +194,11 @@ def test_the_pointer_brings_the_tools_and_moves_nothing(browser, phase4_server, 
         context.close()
 
 
-@pytest.mark.parametrize("name", ["schmal-hell", "schmal-dunkel", "handy-hell"])
-def test_the_list_looks_into_a_project_and_back(browser, phase4_server, name):
-    context, page = scene(browser, phase4_server, name, Scene("viele"))
-    try:
-        everything = seen(page)
-        items = projects(page)
-        assert len(items.all_text_contents()) == 12
-        assert items.all_text_contents()[:4] == ["consens", "roesterei-shop", "Portugal im Mai", "fotos"]
-        page.wait_for_timeout(300)
-        snap(page, f"projekte-menue-{name}")
-        page.keyboard.press("Escape")
-        expect(page.locator(".bookmark-menu.is-project-picker")).to_have_count(0)
-        head = look_into(page, "Portugal im Mai")
-        assert seen(page) == ["Vier Tage Lissabon", "Nachtzug oder Flug"]
-        expect(page.locator("#bookmarksContainer > .chat-list-heading:visible")).to_have_count(0)
-        snap(page, f"ins-projekt-{name}")
-        head.locator(".chat-project-back").click()
-        expect(head).to_have_count(0)
-        assert seen(page) == everything
-        head = look_into(page, "consens")
-        assert len(seen(page)) == 8 and HERE in seen(page)
-        snap(page, f"in-den-ordner-{name}")
-    finally:
-        context.close()
-
-
-def test_a_new_chat_begins_where_the_list_looks(browser, phase4_server):
-    context, page = scene(browser, phase4_server)
-    try:
-        look_into(page, "Portugal im Mai")
-        page.locator("#newRunButton").click()
-        expect(page.locator("body")).to_have_class(re.compile("project-armed"))
-        assert page.evaluate("() => App.chatProjects.armed()") == TRIP
-        # With the keys: the arrow of the head goes back, and its focus to the way in.
-        page.locator(".chat-project-back").focus()
-        page.keyboard.press("Enter")
-        expect(page.locator("#sidebarProjects")).to_be_focused()
-        page.locator("#newRunButton").click()
-        assert page.evaluate("() => App.chatProjects.armed()") is None
-    finally:
-        context.close()
-
-
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-dunkel"])
 def test_without_a_project_every_chat_is_one_line(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name, Scene("leer"))
     try:
-        # The entry stays: it is the way to the first one.
+        # The entry stays: it leads to where the first one begins.
         expect(page.locator("#sidebarProjects")).to_be_visible()
         rows = page.evaluate(MEASURE)
         assert {row["box"]["height"] for row in rows} == {46 if name.startswith("handy") else 36}
@@ -295,76 +218,6 @@ def test_without_a_plan_nothing_stands_beside_the_name(browser, phase4_server):
         expect(chat(page, "Wärmepumpe im Altbau")).to_be_visible()
         expect(page.locator("#bookmarksContainer .chat-plan:visible")).to_have_count(0)
         snap(page, "ohne-abo-schmal-hell")
-    finally:
-        context.close()
-
-
-def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
-    computer = Scene()
-    context, page = scene(browser, phase4_server, computer=computer)
-    try:
-        head = look_into(page, "roesterei-shop")
-        head.locator(".bookmark-menu-button").click()
-        items = page.locator(".bookmark-menu .bookmark-menu-item")
-        expect(items).to_have_text(["Neuer Chat", "Projekt ausblenden"])
-        snap(page, "menue-ordner")
-        items.last.click()
-        expect(head).to_have_count(0)
-        expect(chat(page, AT_WORK).locator(".chat-place")).to_have_text("roesterei-shop")
-        notice = page.locator("#appToasts .is-shown")
-        expect(notice).to_contain_text("roesterei-shop ist ausgeblendet")
-        notice.get_by_role("button", name="Rückgängig").click()
-        # Its page is there again, too.
-        expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
-        page.locator("#projectPageMenu").click()
-        items.last.click()
-        page.mouse.move(900, 400)
-        # AT_WORK can already be visible from storage. Only a fresh row
-        # proves that the initial load has ended and again() can run.
-        computer.chats.insert(0, computer.chat(None, "Neue Liste vom Mac", seconds=-1))
-        page.reload()
-        expect(chat(page, "Neue Liste vom Mac")).to_be_visible()
-        expect(chat(page, AT_WORK)).to_be_visible()
-        assert "roesterei-shop" not in projects(page).all_text_contents()
-        page.keyboard.press("Escape")
-        computer.chats.insert(0, computer.chat(SHOP, "Neuer Rabattcode", seconds=2))
-        page.evaluate("id => App.connectChats.again(id)", MAC)
-        expect(chat(page, "Neuer Rabattcode")).to_be_visible()
-        assert "roesterei-shop" in projects(page).all_text_contents()
-        page.keyboard.press("Escape")
-        assert not [line for line in computer.signed if "icon" not in line], "nothing happens on the computer"
-        # The menu of an own project keeps what is the person's to change.
-        look_into(page, "Portugal im Mai").locator(".bookmark-menu-button").click()
-        expect(items).to_have_text(["Neuer Chat", "Anweisungen", "Umbenennen", "Projekt löschen"])
-        snap(page, "menue-eigenes")
-    finally:
-        context.close()
-
-
-def test_equal_names_say_what_tells_them_apart(browser, phase4_server):
-    twin, far = folder("9", "consens"), folder("8", "wetterstation")
-    computer = Scene()
-    computer.folders += [{"id": twin["id"], "name": "consens", "place": "Archiv"}]
-    computer.chats.append(computer.chat(twin, "Alte Fassung", seconds=-60))
-    computer.devices.append({**device(VM, "Werkstatt-PC"), "access": 1})
-    reach = computer.reach
-
-    def both(route):
-        if f"/connect/d/{VM}/" not in route.request.url:
-            return reach(route)
-        if route.request.url.split("?")[0].endswith("/bookmarks"):
-            return _json(route, {"status": "success", "bookmarks": [chat_row(0x99, "Windmesser", provider="claude", project=far, timestamp=_iso(seconds=-70))], "pinned": [], "has_more": False, "next_cursor": None})
-        return _json(route, {"error": "x", "code": "not_found"}, 404)
-    computer.reach = both
-    context, page = scene(browser, phase4_server, "schmal-hell", computer)
-    try:
-        expect(chat(page, "Windmesser")).to_be_visible()
-        said = projects(page).all_text_contents()
-        snap(page, "gleiche-namen-schmal-hell")
-        for name in ("consens · Projekte", "consens · Archiv", "wetterstation · MacBook Pro", "wetterstation · Werkstatt-PC", "roesterei-shop"):
-            assert name in said, said
-        page.keyboard.press("Escape")
-        expect(chat(page, "Alte Fassung").locator(".chat-place")).to_have_text("consens · Archiv")
     finally:
         context.close()
 
@@ -409,7 +262,6 @@ def test_a_computer_that_is_off_leaves_its_chats_in_place(browser, phase4_server
         assert [(row["words"], row["place"]) for row in page.evaluate(MEASURE)] == before
         expect(chat(page, "Vier Tage Lissabon")).not_to_have_class(re.compile("is-away"))
         snap(page, "rechner-aus-schmal-hell")
-        expect(look_into(page, "consens")).to_have_class(re.compile("is-away"))
     finally:
         context.close()
 
@@ -459,38 +311,7 @@ def test_the_app_shows_the_list_as_its_history(browser, phase4_server, kind, vie
         context.close()
 
 
-def test_the_page_of_a_project_in_the_app_keeps_the_bar_and_has_its_field_above_it(browser, phase4_server):
-    context, page = scene(browser, phase4_server, app=(390, 844, "dark"))
-    try:
-        projects(page).filter(has_text="roesterei-shop").click()
-        expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
-        field = page.locator(".input-section .chat-input-container")
-        expect(field).to_be_visible()
-        state(page, "history")
-        page.wait_for_timeout(500)
-        snap(page, "app-projektseite")
-        box = field.bounding_box()
-        # The bar is 83 px high, with the strip for the home indicator.
-        assert 844 - 140 < box["y"] + box["height"] <= 844 - 83
-        # On the keyboard it stands at its edge, and the button that closes the keyboard has its corner to itself.
-        ways, done = page.locator("#projectPageMenu"), page.locator("#nativeKeyboardDone")
-        page.locator("#questionInput").focus()
-        keyboard(page, 336)
-        expect(done).to_be_visible()
-        expect(ways).to_be_hidden()
-        page.wait_for_function("el => { const { bottom } = el.getBoundingClientRect(); return bottom <= innerHeight - 336 && bottom > innerHeight - 380; }", arg=field.element_handle())
-        page.evaluate("() => document.getElementById('questionInput').blur()")
-        keyboard(page, 0)
-        expect(done).to_be_hidden()
-        expect(ways).to_be_visible()
-        tap(page, "chat")
-        expect(page.locator("#projectPage")).to_be_hidden()
-        assert not page.evaluate("() => document.body.classList.contains('project-armed') || App.chatProjects.leads()")
-    finally:
-        context.close()
-
-
-def test_a_pull_on_a_project_leaves_the_history_of_the_app_in_place(browser, phase4_server):
+def test_a_pull_on_a_chat_leaves_the_history_of_the_app_in_place(browser, phase4_server):
     context, page = scene(browser, phase4_server, app=(390, 844, "light"))
     try:
         cdp = page.context.new_cdp_session(page)
@@ -501,16 +322,11 @@ def test_a_pull_on_a_project_leaves_the_history_of_the_app_in_place(browser, pha
             swipe(cdp, page, (320, box["y"] + 22), (150, box["y"] + 25))
             lift(cdp)
 
-        head = look_into(page, "roesterei-shop")
-        pull(head)
-        expect(head).to_be_visible()
-        assert page.locator("#appSidebar").bounding_box()["x"] == 0
-        state(page, "history")
-        expect(page.locator(".bookmark-swipe")).to_have_count(0)
-        pull(chat(page, "Versandkosten je Land"))
+        pull(chat(page, "Seitenleiste aufräumen"))
         buttons = page.locator(".bookmark-swipe").get_by_role("button")
         expect(buttons).to_have_count(3)
         assert buttons.evaluate_all("buttons => buttons.map(b => b.dataset.action)") == ["pin", "delete", "settle"]
+        assert page.locator("#appSidebar").bounding_box()["x"] == 0
         snap(page, "app-wischen")
     finally:
         context.close()

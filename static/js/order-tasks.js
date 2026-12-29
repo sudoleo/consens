@@ -1,15 +1,14 @@
 // App.orderTasks: under an answer of a project chat (docs/connect.md
-// "Koordinierender Chat") the tasks that came of the message it answers, a
-// row for each as on the page of the project, with the pictures it has shown,
-// and how many are done. What a later answer began for the same order stands
-// here, too: the computer names the orders a task serves. Rows from
-// task-rows.js; called by connect-access.js. Loaded with the pages Tasks and
-// Project.
+// "Koordinierender Chat") one line for the tasks that came of the message it
+// answers: how many are at work, and at the end how many are done. It opens to
+// a row for each, with the pictures it has shown. What a later answer began for
+// the same order stands here, too: the computer names the orders a task serves.
+// Rows and line from task-rows.js; called by connect-access.js. Loaded with the
+// pages Tasks and Project.
 //
-// Once all of several are done they fold into one line, and with them what the
-// project chat said on the way: of the answers to their results only the last
-// one stays, without the line of the result it answers. The line shows all of
-// it again.
+// Once all of them are done, what the project chat said on the way folds into
+// the line as well: of the answers to their results only the last one stays,
+// without the line of the result it answers.
 //
 //   under(body, turn)      `turn`: the saved answer, null while it is written
 //   served(chat, order)    the tasks of one order as this page knows them, in
@@ -40,7 +39,6 @@
   const node = (tag, className) => Object.assign(document.createElement(tag), { className });
   const still = () => App.motion?.reduced?.() || document.hidden;
   const timed = (name, curve) => ({ duration: App.motion?.ms?.(name) ?? 320, easing: App.motion?.ease?.(curve) || "ease-out" });
-  const MARK = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg>';
 
   // What a task has shown, small under its line: the newest two, "+N" on the last for the others. A click opens
   // that one and pages through all of them. The pictures are files of the task's chat.
@@ -74,19 +72,15 @@
 
   let serial = 0;
   function make(turn) {
-    const box = node("div", "order-tasks"), state = node("p", "order-state"), rows = node("div", "order-rows");
+    const box = node("div", "order-tasks"), rows = Object.assign(node("div", "order-rows"), { hidden: true });
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", App.t("Tasks"));
-    const fold = Object.assign(node("button", "order-fold"), { type: "button", hidden: true });
-    const words = node("span", "order-fold-words");
-    fold.append(words);
-    fold.insertAdjacentHTML("beforeend", MARK);
     rows.id = `order-rows-${++serial}`;
-    fold.setAttribute("aria-controls", rows.id);
-    for (const one of [state, words]) one.dataset.i18nSkip = "";
-    box.append(state, fold, rows);
-    const host = { node: box, state, fold, words, rows, body: null, turn, folds: false, folded: null, list: App.taskRows.list(rows, [["open", ""]], { state: App.taskRows.word, signed: () => true, below: pictures }) };
-    fold.addEventListener("click", () => {
+    const count = App.taskRows.counter(rows.id);
+    box.append(count, rows);
+    // `open`: its rows are there. `folded`: the answers on the way are not.
+    const host = { node: box, count, rows, body: null, turn, open: false, folded: null, drawn: false, list: App.taskRows.list(rows, [["open", ""]], { state: App.taskRows.word, signed: () => true, below: pictures }) };
+    count.addEventListener("click", () => {
       if (opened.has(turn.id)) opened.delete(turn.id); else opened.add(turn.id);
       draw(host, { asked: true });
     });
@@ -135,75 +129,67 @@
 
   // Folds or unfolds the rows and the answers on the way.
   function arrange(host, tasks, { asked = false, first = false } = {}) {
-    const folds = tasks.length > 1 && tasks.every(task => task.how === "done");
-    const folded = folds && !opened.has(host.turn.id);
+    const open = opened.has(host.turn.id), folds = tasks.every(task => task.how === "done"), folded = folds && !open;
     const between = folds ? answers(host, tasks) : [], marked = partsOf(host.turn.id);
     const gone = folded ? between.filter(one => !one.hasAttribute("data-order-folded")) : [];
     const back = marked.filter(one => one.hasAttribute("data-order-folded") && (!folded || !between.includes(one)));
-    const rows = host.folded !== folded;
-    if (folds !== host.folds) {
-      host.folds = folds;
-      host.fold.hidden = !folds;
-      host.state.hidden = folds || !host.state.textContent;
-      if (folds && !first && !still()) host.fold.animate?.([{ opacity: 0 }, { opacity: 1 }], timed("state", "standard"));
-    }
-    const words = App.t("{count} tasks done", { count: tasks.length });
-    if (folds && host.words.textContent !== words) host.words.textContent = words;
     // The last answer comes right after the line, as a row would, where nothing else was said in between.
     const turn = host.node.closest(".thread-history-turn"), line = between.find(one => one.matches(".thread-watch-run"));
     let next = turn?.nextElementSibling;
     while (next && between.includes(next)) next = next.nextElementSibling;
     const close = Boolean(folded && line && (next || document.getElementById("threadAsk")).contains(line));
-    if (!rows && !gone.length && !back.length) { if (host.folded === folded) turn?.toggleAttribute("data-order-close", close); return; }
-    // With its tasks out of the way the answer that gave them is over, and so is what can be done with it (tasks.css).
-    const its = rows ? [host.rows, ...[...host.node.parentElement?.children || []].filter(one => one.matches(".agent-watch-pill-row"))] : [];
-    const parts = [...its, ...gone, ...back];
-    if (!first && !asked && [...(rows ? [host.node] : []), ...gone].some(read)) { waits = true; host.fold.setAttribute("aria-expanded", "true"); return; }
-    host.folded = folded;
-    host.fold.setAttribute("aria-expanded", String(!folded));
+    if (host.open === open && host.folded === folded && !gone.length && !back.length) { turn?.toggleAttribute("data-order-close", close); return; }
+    // Once its tasks are over so is the answer that gave them, and what can be done with it (tasks.css).
+    const pills = host.folded !== folded ? [...host.node.parentElement?.children || []].filter(one => one.matches(".agent-watch-pill-row")) : [];
+    const rows = host.open !== open ? [host.rows] : [], over = [...pills, ...gone];
+    if (!first && !asked && over.some(read)) { waits = true; return; }
+    Object.assign(host, { open, folded });
+    host.count.setAttribute("aria-expanded", String(open));
     for (const one of between) one.dataset.order = host.turn.id;
+    const goes = [...(open ? [] : rows), ...(folded ? pills : []), ...gone], comes = [...(open ? rows : []), ...(folded ? [] : pills), ...back];
     const apply = (list, hide) => () => {
       // Somebody can have thought otherwise while it moved.
-      if (host.folded !== folded) return;
+      if (host.open !== open || host.folded !== folded) return;
+      host.node.toggleAttribute("data-folded", folded);
       for (const one of list) {
-        if (one === host.rows) { one.hidden = hide; host.node.toggleAttribute("data-folded", hide); }
-        else if (!its.includes(one)) one.toggleAttribute("data-order-folded", hide);
+        if (one === host.rows) one.hidden = hide;
+        else if (!pills.includes(one)) one.toggleAttribute("data-order-folded", hide);
         if (one.matches(".thread-watch-run")) one.parentElement.toggleAttribute("data-order-close", hide);
       }
       turn?.toggleAttribute("data-order-close", close);
     };
-    const at = parts.map(one => one.getBoundingClientRect()), above = !asked && at.every(({ bottom }) => bottom <= 0);
-    if (first || above) {
-      const last = parts.at(-1), keep = first ? null : App.chatScroll?.preserveAbove?.(last, last.nextElementSibling);
-      apply([...(folded ? its : []), ...gone], true)();
-      apply([...(folded ? [] : its), ...back], false)();
+    const parts = [...goes, ...comes], above = !asked && parts.length > 0 && parts.every(one => one.getBoundingClientRect().bottom <= 0);
+    if (first || above || !parts.length) {
+      const last = parts.at(-1), keep = above ? App.chatScroll?.preserveAbove?.(last, last.nextElementSibling) : null;
+      apply(goes, true)();
+      apply(comes, false)();
       keep?.();
       return;
     }
-    const goes = [...(folded ? its : []), ...gone], comes = [...(folded ? [] : its), ...back];
-    const room = parts => [...(turn && close !== turn.hasAttribute("data-order-close") ? [[turn, "var(--space-2)"]] : []), ...parts.filter(one => one.matches(".thread-watch-run")).map(one => [one.parentElement, "0px"])];
+    const room = list => [...(turn && close !== turn.hasAttribute("data-order-close") ? [[turn, "var(--space-2)"]] : []), ...list.filter(one => one.matches(".thread-watch-run")).map(one => [one.parentElement, "0px"])];
     if (goes.length) slide(goes, true, apply(goes, true), room(goes));
     if (comes.length) slide(comes, false, apply(comes, false), room(comes));
   }
 
   function draw(host, { asked = false } = {}) {
-    const { node: box, state, body, turn } = host, tasks = served(turn.plan_chat, turn.id, turn.tasks);
+    const { node: box, body, turn } = host, tasks = served(turn.plan_chat, turn.id, turn.tasks);
     // Its last words still come into view, and would push it down.
     const stands = box.isConnected;
     if (!stands && (!tasks.length || App.streamReveal?.pending?.(body))) return;
-    const stood = stands && !host.folded ? box.getBoundingClientRect().height : 0;
+    const stood = stands && host.open ? box.getBoundingClientRect().height : 0;
     // Above what is being read, the page moves with it. In view, it opens: what stands below glides.
     const keep = stands ? App.chatScroll?.preserveAbove?.(box, box.nextElementSibling) : null;
-    const words = App.taskRows.progress(tasks), folds = tasks.length > 1 && tasks.every(task => task.how === "done");
-    if (stands && !folds) App.taskRows.swap(state, words); else if (state.textContent !== words) state.textContent = words;
-    if (!host.folds) state.hidden = !words;
-    host.list.draw({ open: tasks }, undefined, { enter: written.has(body) });
+    App.taskRows.tally(host.count, tasks);
+    // Pictures are only loaded for somebody who looks at them.
+    host.drawn ||= opened.has(turn.id);
+    if (host.drawn) host.list.draw({ open: tasks });
     if (!stands) {
       const above = [body._simulator, body._browser, body._projects, body._documents, body._pages, body._pictures].find(one => one?.parentNode === body.parentNode) || body;
       above.after(box);
+      if (written.has(body) && !still()) box.animate?.([{ opacity: 0 }, { opacity: 1 }], timed("layer", "out"));
     }
     if (keep) keep();
-    else if (!still() && stands && !host.folded) {
+    else if (!still() && stood) {
       const height = box.getBoundingClientRect().height;
       if (Math.abs(height - stood) >= 1) box.animate?.([{ height: `${stood}px`, overflow: "clip" }, { height: `${height}px`, overflow: "clip" }], timed("layer", "out"));
     }

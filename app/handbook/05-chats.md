@@ -5,7 +5,7 @@ Finding, naming, tidying up and deleting chats, temporary chats, asking on the s
 words: search, history, old chat, Suche, Verlauf, alte Chats, wiederfinden, verschwunden, chat missing, where are my chats, weg, find text, durchsuchen, altes Gespräch finden, wo ist mein Chat, can't find a conversation, letzten Monat gefragt, asked last month, Chat ist weg, chat disappeared, Unterhaltung suchen, frühere Frage, search old questions, look up
 Chats stand in the sidebar on every device with the account; on a phone, open it at the top left. The search there looks at names and, from {{ search_chars }} letters on, inside the chats; ⌘K or Ctrl+K searches from anywhere.
 
-If a chat is missing: it may be settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account. If only one project is shown, click its name to see all chats. Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
+If a chat is missing: it may be settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account.{% if has.own_plans %} What a project chat has handed out stands on the page of its project.{% endif %} Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
 
 One can also ask the agent: it looks through all chats of the account, however old, by what was said in them and by time, and can read one. Left out are temporary chats, chats with Google data and those on the own computer. In a chat on the own plan, the AI finds the chats on that computer and those at consens (not in a temporary chat).
 
@@ -63,7 +63,7 @@ While the page is in the background, the title of the browser tab says how the a
 
 ## Drafts {#drafts}
 words: unsent, Entwurf, draft lost, nicht gesendet, Text weg, unfinished message, angefangene Nachricht, Text verschwunden, getippt und weg, lost what I typed, angefangen zu schreiben, halbfertige Frage, noch nicht abgeschickt
-What is typed and not sent stays with its chat in this browser tab, also after a reload; the sidebar lists it under drafts. Closing the tab loses it, and drafts do not travel to other devices.
+What is typed and not sent stays with its chat in this browser tab, also after a reload; the sidebar lists it under drafts. The new chat of each project and a new project keep their own words too. Closing the tab loses it, and drafts do not travel to other devices.
 
 ## Notifications when an answer is done {#notifications}
 words: push, notify, sound, Benachrichtigung, Mitteilung, Meldung, Bescheid sagen, browser notification, keine Mitteilungen, blocked, notifications not working, only when needed, Bescheid wenn fertig, Bescheid wenn die Antwort da ist, tell me when done, Ton, Handy vibriert, sag Bescheid wenn du fertig bist, ping me when done, let me know when ready, push wenn fertig, Meldung am Handy, Bescheid geben, Benachrichtigungen ausschalten, turn off notifications, zu viele Meldungen, alert when ready

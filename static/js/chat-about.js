@@ -8,10 +8,10 @@
 // allowance or a plan was used up, and a dot where it asks or failed. An answer nobody has read and what needs
 // the person also have a stronger name (shell.css).
 //
-// Where the project says nothing, in an account without one or while the list
-// looks into one, the rows have a single line (chat-list.js `is-short`), and the dot
-// stands for its word, which would leave the name no room (shell.css). Where
-// no plan has ever answered, none shows a mark (`is-plain`).
+// Where the project says nothing, in an account without one, the rows have a
+// single line (chat-list.js `is-short`), and the dot stands for its word, which
+// would leave the name no room (shell.css). Where no plan has ever answered,
+// none shows a mark (`is-plain`).
 //
 //   dress(row, place, { apart })  `place`: { name, hint, folder } or null (chat-list.js);
 //                      without it, the one the row had. `apart`: the tasks of a
@@ -150,5 +150,5 @@
     });
   }
 
-  App.chatAbout = Object.freeze({ dress, dressIcons });
+  App.chatAbout = Object.freeze({ dress, dressIcons, standing });
 })();

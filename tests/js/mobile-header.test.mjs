@@ -78,6 +78,7 @@ describe('mobile action placement', () => {
     const frame=() => new Promise(resolve => window.requestAnimationFrame(() => window.setTimeout(resolve)));
     await frame();
     expect(header.classList.contains('has-chat-tools')).toBe(false);
+    expect(header.classList.contains('has-title')).toBe(true);
     header.querySelector('.temporary-chat-button').hidden=false;
     await frame();
     expect(header.classList.contains('has-chat-tools')).toBe(true);

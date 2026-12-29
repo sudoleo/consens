@@ -65,7 +65,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
     [...(german ? GERMAN_SCRIPTS : []), "static/js/user-settings.js", "static/js/app-core.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
       "static/js/notices.js", "static/js/watch-state.js", "static/js/answer-share.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
       "static/js/watch-composer.js", "static/js/watch-sheet.js", "static/js/watch.js", "static/js/agent-watch.js",
-      "static/js/plan-schedules.js", "static/js/watch-dashboard.js"],
+      "static/js/plan-schedules.js", "static/js/watch-telegram.js", "static/js/watch-dashboard.js"],
     {
       body: SHELL,
       before(window) {
@@ -1686,9 +1686,9 @@ describe("Changing between Chat and Watches", () => {
       vi.advanceTimersByTime(120);
       frame();
       vi.advanceTimersByTime(240);
-      const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+      const back = vi.spyOn(window.history, "go").mockImplementation(() => {});
       tab(document, "chat");
-      expect(back).toHaveBeenCalledTimes(1);
+      expect(back.mock.calls).toEqual([[-1]]);
       window.history.replaceState(null, "", "/app");
       window.dispatchEvent(new window.PopStateEvent("popstate"));
       expect(phases(document)).toEqual(["is-view-out", "is-switch-out"]);

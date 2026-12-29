@@ -2,7 +2,9 @@
 
 One document per account, ``users/{uid}/chat_state/projects``, holds the
 list (``{id, name, created_at, instructions}``, in the order they were
-made; ``instructions``: whether it has some). A chat joins
+made; ``instructions``: whether it has some). One that began with a message
+has ``auto`` until the title of its chat has become its name: a name the
+person gave is never written over (rename). A chat joins
 a project through ``project_id`` on its bookmark (routers/bookmarks.py);
 every later save of the chat is a merge and keeps it, like a pin. The
 account's deletion sweeps ``chat_state`` (ChatStore.delete_all_chats), so
@@ -115,7 +117,7 @@ def _entries(data) -> list[dict]:
             continue
         seen.add(entry["id"])
         projects.append({"id": entry["id"], "name": name, "created_at": str(entry.get("created_at") or ""),
-                         "instructions": entry.get("instructions") is True})
+                         "instructions": entry.get("instructions") is True, **({"auto": True} if entry.get("auto") is True else {})})
     return projects[:MAX_PROJECTS]
 
 
@@ -188,14 +190,19 @@ def _change_all(db, uid: str, change):
     return result
 
 
-def create(db, uid: str, name: str) -> dict:
+def create(db, uid: str, name: str, *, project_id: str | None = None, auto: bool = False) -> dict:
+    """``project_id``: the browser chose it, so that the project stands on the page before this is over, and a request
+    that is sent again after a lost answer makes no second one. ``auto``: the name is only the beginning of a message."""
     name = clean_name(name)
     if not name:
         raise ValueError("A project needs a name.")
-    project = {"id": "p_" + "".join(secrets.choice(_ID_ALPHABET) for _ in range(12)),
-               "name": name, "created_at": _now(), "instructions": False}
+    project = {"id": project_id or "p_" + "".join(secrets.choice(_ID_ALPHABET) for _ in range(12)),
+               "name": name, "created_at": _now(), "instructions": False, **({"auto": True} if auto else {})}
 
     def change(projects, _):
+        for entry in projects:
+            if entry["id"] == project["id"]:
+                return dict(entry)
         if len(projects) >= MAX_PROJECTS:
             raise ProjectLimitReached("Project limit reached.")
         projects.append(project)
@@ -204,14 +211,17 @@ def create(db, uid: str, name: str) -> dict:
     return _change(db, uid, change)
 
 
-def rename(db, uid: str, project_id: str, name: str) -> dict:
+def rename(db, uid: str, project_id: str, name: str, *, auto: bool = False) -> dict:
+    """``auto``: the title of its chat, which counts only as long as nobody has named the project."""
     name = clean_name(name)
     if not name:
         raise ValueError("A project needs a name.")
 
     def change(projects, _):
         entry = _entry(projects, project_id)
-        entry["name"] = name
+        if not auto or entry.get("auto"):
+            entry["name"] = name
+            entry.pop("auto", None)
         return dict(entry)
 
     return _change(db, uid, change)

@@ -66,7 +66,7 @@ a {
     --focus-ring: none;
     outline: none;
   }
-  html[data-by-pointer] :is(.bookmark, .chat-project) { --focus-ring: none; }
+  html[data-by-pointer] .bookmark { --focus-ring: none; }
 }
 
 /* The skip link (index.html): out of sight until the keyboard reaches it as

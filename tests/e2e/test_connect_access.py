@@ -243,8 +243,8 @@ def test_where_a_chat_works_has_its_own_button(browser, phase4_server, view):
     phone = view[0] < 700
     try:
         button = page.locator("#composerAccess")
-        # Before the first message a choice: at the field, on a phone under the greeting.
-        expect(page.locator(".hero-greeting > #composerAccess" if phone else ".composer-lead > #composerAccess")).to_be_visible()
+        # Before the first message a choice: at the field, on a phone in the head, for there the field belongs to the words.
+        expect(page.locator(".app-mobile-header > #composerAccess" if phone else ".composer-lead > #composerAccess")).to_be_visible()
         menu = access_menu(page)
         rows = menu.locator(".place-row")
         # A phone cannot show the window for a new folder, so it offers none.

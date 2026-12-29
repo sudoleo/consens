@@ -3,6 +3,8 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
+  // composer-drafts.js
+  const PROJECT = "project:";
 
   // Only link to real rows. Looking into a different project leaves a
   // chat reachable, unlike deletion, search filtering or a temporary chat.
@@ -20,6 +22,11 @@
     const searching = document.getElementById("chatSearch")?.value.trim();
     const start = document.getElementById("newRunButton");
     if (start && keys.has("new")) entries.set("new", App.t("New chat"));
+    // The new chat of a project has no row either.
+    for (const key of keys) {
+      const name = !key.startsWith(PROJECT) ? "" : key === PROJECT ? App.t("New project") : App.chatProjects?.about?.(key.slice(PROJECT.length))?.name;
+      if (name) entries.set(key, name);
+    }
     const label = App.t("Draft");
     for (const row of rows || container.querySelectorAll(":scope > .bookmark")) {
       const id = row.dataset.id;
@@ -51,6 +58,7 @@
       list.addEventListener("click", event => {
         const key = event.target.closest("button")?.dataset.draftKey;
         if (!key || !list.isConnected || !App.composerDrafts.marked().has(key)) return;
+        if (key.startsWith(PROJECT)) { list.open = false; App.chatProjects?.toDraft?.(key.slice(PROJECT.length), { focus: event.detail === 0 }); return; }
         const row = [...container.children].find(node => node.dataset.id === key && node.matches(".bookmark") && draftRow(node, isShown));
         const target = key === "new" ? start : row && controlOf(row);
         if (!target) return;

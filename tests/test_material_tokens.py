@@ -503,8 +503,7 @@ def test_sidebar_rows_are_one_component():
 
 
 def test_sidebar_head_stands_on_one_grid():
-    """The search field replaces New chat without moving the panel toggle.
-    Chat titles and project names use the same type as the head."""
+    """The search field replaces New chat without moving the panel toggle."""
     raw = read("shell.css")
     desktop = raw.split("Desktop head on one grid", 1)[1].split("44px to the finger", 1)[0]
     desktop = strip_comments(desktop.split("@media (min-width: 1100px) {", 1)[1])
@@ -518,8 +517,6 @@ def test_sidebar_head_stands_on_one_grid():
     assert "--ground: inherit" in rule_body(desktop, ".sidebar")
     assert "--sidebar-bg: var(--ground)" in rule_body(desktop, ".sidebar")
     assert "background" not in rule_body(desktop, ".sidebar-new-run")
-    titles = rule_body(desktop, ".sidebar :is(.chat-project, .chat-project-empty)")
-    assert "font-size: var(--font-size-sm)" in titles
     assert "font-weight: var(--font-weight-regular)" in rule_body(desktop, ".chat-list-heading")
     glyphs = ".sidebar-new-run svg, .sidebar-model-entry > svg"
     assert "width: 20px; height: 20px" in rule_body(desktop, glyphs)

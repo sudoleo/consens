@@ -199,10 +199,10 @@
     count.className = "chat-select-count";
     count.setAttribute("role", "status");
     count.setAttribute("data-i18n-skip", "");
-    const move = button("move", "Move to project", App.chatProjects.icons.move);
-    move.setAttribute("aria-haspopup", "menu");
+    const move = App.chatProjects.choices().length ? [button("move", "Move to project", App.chatProjects.icons.move)] : [];
+    move[0]?.setAttribute("aria-haspopup", "menu");
     bar.append(button("close", "Cancel selection", ICONS.close), count,
-      button("settle", "Settle", ICONS.settle), move, button("delete", "Delete", ICONS.delete));
+      button("settle", "Settle", ICONS.settle), ...move, button("delete", "Delete", ICONS.delete));
     bar.addEventListener("click", event => {
       const chosen = event.target.closest(".chat-select-action");
       if (chosen) act(chosen, { keyboard: event.detail === 0 });

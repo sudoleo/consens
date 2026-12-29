@@ -26,6 +26,7 @@ STARTED = "Ich habe vier Chats gestartet. Die Versandkosten entstehen in einer e
 SUMMARY = "Die Versandkosten stehen jetzt im Warenkorb, ab 50 € ist der Versand frei. Die Änderung liegt in einer eigenen Kopie und wartet darauf, dass du sie übernimmst."
 DONE = "Damit sind alle vier Aufgaben fertig. Die Versandkosten liegen noch in einer eigenen Kopie: Übernimm sie dort, wenn sie dir so gefallen."
 
+SHIPPING = "* Die Versandkosten stehen im Warenkorb | Ab 50 € ist der Versand frei."
 ROAST = "Schreib einen Text über unsere neue Röstung."
 READ = "Lies den Text zur neuen Röstung gegen."
 
@@ -88,19 +89,37 @@ def drawer(page):
         page.wait_for_timeout(150)
 
 
+def to_projects(page):
+    """By the sidebar, or one step back where the page of a project is open."""
+    if page.locator("#projectPageBack").is_visible():
+        page.locator("#projectPageBack").click()
+    else:
+        drawer(page)
+        page.locator("#sidebarProjects").click()
+    expect(page.locator("#projectsPage")).to_be_visible()
+    page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+    return page.locator("#projectsPage .project-tile")
+
+
 def to_project(page, name):
-    """By the menu of the sidebar."""
-    drawer(page)
-    page.locator("#sidebarProjects").click()
-    menu(page).locator('[role="menuitemradio"]', has_text=name).click()
+    to_projects(page).filter(has_text=name).click()
     expect(page.locator("#projectPageTitle")).to_have_text(name)
     expect(page.locator("#projectPage")).to_be_visible()
 
 
-def lines(page):
-    """Name and word of each open chat, as they stand below one another, and last the newest of the person's own."""
-    return page.locator("#projectPageBody .tasks-row").evaluate_all(
-        r"rows => rows.map(row => `${row.querySelector('.tasks-name').textContent}: ${row.querySelector('.tasks-time').textContent}`.replace(/\d\d:\d\d$/, 'Uhrzeit'))")
+# The page of a project from top to bottom: what is asked, what is done, the line of what is at work with its tasks,
+# and the chats of before.
+READ = """() => { const words = (at, part) => { const one = at.querySelector(part); return one && one.checkVisibility() ? one.textContent.trim() : ''; };
+  const all = selector => [...document.querySelectorAll('#projectPage ' + selector)].filter(one => one.checkVisibility() && !one.classList.contains('is-leaving'));
+  return [...all('.project-ask').map(one => '? ' + (words(one, '.project-ask-words') || words(one, '.agent-hold-title'))),
+    ...all('.project-news').map(one => '* ' + [words(one, '.project-news-open > span'), words(one, '.project-news-line')].filter(Boolean).join(' | ')),
+    ...all('.tasks-count').map(one => '~ ' + words(one, '.tasks-count-words')),
+    ...all('#projectPageTasks .tasks-row').map(one => '  ' + words(one, '.tasks-name') + ': ' + one.querySelector('.tasks-time').textContent),
+    ...all('.project-chat').map(one => words(one, '.project-chat-name') + ': ' + words(one, '.project-chat-day'))]; }"""
+
+
+def reads(page):
+    return page.evaluate(READ)
 
 
 def comes(read, wanted, seconds=20):
@@ -111,24 +130,10 @@ def comes(read, wanted, seconds=20):
     assert now == wanted
 
 
-def stands(page, wanted):
-    """The list reads like this, and nothing of the chat behind the page moves it or makes it taller."""
-    comes(lambda: lines(page), wanted)
-    top, height, room = page.evaluate("() => [document.getElementById('projectPageTitle').getBoundingClientRect().top, document.documentElement.scrollHeight, innerHeight]")
-    assert 0 < top < room / 3
-    assert height <= max(room, 60 * len(wanted) + 400), height
-
-
-def seen(page, count):
-    """Folded into one line until it is asked for."""
-    done = page.locator("#projectPageDone")
-    expect(done).to_have_text(f"{count} fertig", timeout=20_000)
-
-
 def under(page):
-    """The tasks below the answer that gave them: how far they are, then each with its word."""
-    return page.locator(".order-tasks").first.evaluate("""node => [node.querySelector('.order-state').textContent,
-      ...[...node.querySelectorAll('.tasks-row')].map(row => `${row.querySelector('.tasks-name').textContent}: ${row.querySelector('.tasks-time').textContent}`)]""")
+    """The line below the answer that gave the tasks and, once it is open, each task with its word."""
+    return page.locator(".order-tasks").first.evaluate("""node => [node.querySelector('.tasks-count-words').textContent,
+      ...[...node.querySelectorAll('.order-rows:not([hidden]) .tasks-row')].map(row => `${row.querySelector('.tasks-name').textContent}: ${row.querySelector('.tasks-time').textContent}`)]""")
 
 
 def places(page):
@@ -137,20 +142,9 @@ def places(page):
       .map(one => { const { top, left } = one.getBoundingClientRect(); return [Math.round(top + scrollY), Math.round(left)]; })""")
 
 
-def head(page):
-    """The lines above the tasks: each order with how far it is, and the heading of the person's own chats."""
-    return page.locator("#projectPageBody .tasks-section:not([hidden]) :is(.project-order, .tasks-heading)").evaluate_all(
-        "nodes => nodes.map(node => [...node.querySelectorAll('.project-order-words, .project-order-state')].map(one => one.textContent).join(' | ') || node.textContent)")
-
-
 def letters(page):
     """The lines of what came back from the tasks, also of those too far up to be drawn."""
     return [line.strip() for line in page.locator(".chat-letter:visible > summary").all_text_contents()]
-
-
-def shown_beside(page):
-    """Of the list beside the page (or the drawer): whether it looks into the project."""
-    return page.evaluate("() => Boolean(window.App.chatProjects.viewed())")
 
 
 def kept(page):
@@ -167,140 +161,150 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     before, address = kept(page), page.evaluate("() => location.hash")
     assert address.startswith("#chat=")
     to_project(page, "roesterei-shop")
-    seen(page, 1)
-    # Nothing else is open, so what is over is there to be read.
-    expect(page.locator("#projectPageOver .tasks-name")).to_have_text([LOOKED])
-    assert lines(page) == []
-    assert not shown_beside(page)
-    # Without a project chat yet there is no way to one.
-    expect(page.locator("#projectPageChat")).to_be_hidden()
+    comes(lambda: reads(page), [f"{LOOKED}: Heute"])
     expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
+    expect(page.locator("#composerAccess")).to_have_count(0)
     snap(page, f"projekt-1-anfang-{tag}")
-    # Looking at it has changed nothing: a step back leads to the chat before, and new chats begin as they did.
+    # Looking at it has changed nothing: the way back leads to the chat before, and new chats begin as they did.
     assert kept(page) == before
     page.go_back()
-    expect(page.locator("#projectPage")).to_be_hidden()
+    expect(page.locator("#projectsPage")).to_be_visible()
+    page.go_back()
+    expect(page.locator("#projectsPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Warenkorb und den Produktseiten")
     assert page.url.endswith(address)
     # The page at its own address, with the computers still to be heard.
     page.go_forward()
+    page.go_forward()
     page.reload(wait_until="domcontentloaded")
-    seen(page, 1)
+    comes(lambda: reads(page), [f"{LOOKED}: Heute"])
     expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?", timeout=30_000)
 
-    # The field below the list is that of a new chat of the project, and the first message makes it the project chat.
+    # The field of the page is that of a new chat of the project, and the first message makes it the project chat.
     ask(page, WISH)
     expect(page.locator("#projectPage")).to_be_hidden()
     ended(page, "Ich habe vier Chats gestartet")
-    assert shown_beside(page)
-    # What came of the message stands under the answer to it, and goes on there.
-    at_work = ["1 von 4 fertig", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Arbeitet", "Datenschutzseite prüfen: Braucht dich", "Produktfotos verkleinern: Wartet"]
-    comes(lambda: under(page), at_work)
+    # What came of the message is one line under the answer to it, which opens to the tasks.
+    comes(lambda: under(page), ["Arbeitet an 2 Dingen"])
     ended(page, "Die Versandkosten stehen jetzt im Warenkorb")
+    page.locator(".order-tasks .tasks-count").click()
+    at_work = ["Arbeitet an 2 Dingen", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Arbeitet", "Datenschutzseite prüfen: Braucht dich", "Produktfotos verkleinern: Wartet"]
+    comes(lambda: under(page), at_work)
     # A result is one line. In a bubble stands what the person wrote.
     until(lambda: len(letters(page)) == 1)
     assert letters(page)[0].startswith("„Versandkosten im Warenkorb“ ist fertig · ")
     assert page.locator(".thread-ask-bubble:visible").all_inner_texts() == [WISH]
-    snap(page, f"projekt-2-verteilt-{tag}")
-
-    to_project(page, "roesterei-shop")
-    stands(page, ["Datenschutzseite prüfen: Braucht dich", "Newsletter-Anmeldung reparieren: Arbeitet", "Produktfotos verkleinern: Wartet", "Versandkosten im Warenkorb: Fertig", f"{LOOKED}: Uhrzeit"])
-    assert [line.replace(WISH[:100], "…") for line in head(page)] == [f"…{WISH[100:120]} | 1 von 4 fertig", "Eigene Chats"]
-    expect(page.locator("#projectPageDone")).to_be_hidden()
-    assert not shown_beside(page)
-    # What came of the first task has woken the project chat by itself: the chat behind the page.
-    expect(page.locator("#agentAnswerBody")).to_contain_text("Die Versandkosten stehen jetzt im Warenkorb", timeout=20_000)
-    snap(page, f"projekt-3-uebersicht-{tag}")
-    # The order leads to the chat where it was given: there the same goes on, and changing words move nothing.
-    page.locator(".project-order-open").click()
-    expect(page.locator("#projectPage")).to_be_hidden()
-    comes(lambda: under(page), at_work)
     page.wait_for_timeout(600)
+    snap(page, f"projekt-2-verteilt-{tag}")
     stood = places(page)
 
-    # The question is answered in its own chat.
-    page.locator(".order-tasks .tasks-open").nth(2).click()
-    # Nobody typed the task either.
-    until(lambda: "".join(letters(page)[:1]).startswith("Aufgabe aus „Mach den Shop bereit"))
-    assert page.locator(".thread-ask-bubble:visible").count() == 0
-    page.get_by_role("button", name="Nein, entfernen").click()
-    ended(page, "auf dem neuesten Stand")
-    assert shown_beside(page)
+    # Its tile says that it needs the person, and the page asks and shows what came of the first task.
+    page.go_back()
+    expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
+    asked, cost = "? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", SHIPPING
+    comes(lambda: reads(page)[:3], [asked, cost, "~ Arbeitet an 2 Dingen"])
+    snap(page, f"projekt-3-uebersicht-{tag}")
+    page.locator("#projectPageWork .tasks-count").click()
+    comes(lambda: reads(page)[3:5], ["  Newsletter-Anmeldung reparieren: Arbeitet", "  Produktfotos verkleinern: Wartet"])
+    page.wait_for_timeout(400)
+    snap(page, f"projekt-3-aufgeklappt-{tag}")
+    tile = to_projects(page).nth(1)
+    expect(tile).to_have_accessible_name("roesterei-shop Braucht dich")
+    snap(page, f"projekt-3-kachel-{tag}")
+    tile.click()
+
+    # The question is answered right there, and what comes of it stands there as well.
+    card = page.locator("#projectPageAsks .agent-hold-card")
+    expect(card).to_be_visible()
+    card.get_by_role("button", name="Nein, entfernen").click()
+    expect(page.locator("#projectPageAsks > *")).to_have_count(0)
+    comes(lambda: reads(page)[:3], ["* Die Datenschutzseite ist auf dem neuesten Stand", cost, "~ Arbeitet an 2 Dingen"])
     computer.let("step")
-    to_project(page, "roesterei-shop")
-    all_done = ["Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Fertig", "Datenschutzseite prüfen: Fertig", "Produktfotos verkleinern: Fertig"]
-    stands(page, [*all_done, f"{LOOKED}: Uhrzeit"])
-    comes(lambda: [line.split(" | ")[-1] for line in head(page)], ["Alle 4 fertig", "Eigene Chats"])
+    # All of them are over: the project chat says how it went, once.
+    done = "* Damit sind alle vier Aufgaben fertig | Die Versandkosten liegen noch in einer eigenen Kopie: Übernimm sie dort, wenn sie dir so gefallen."
+    comes(lambda: reads(page), [done, f"{LOOKED}: Heute"])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"projekt-4-fertig-{tag}")
 
-    page.locator("#projectPageChat").click()
+    page.locator(".project-news-open").click()
     expect(page.locator("#projectPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Damit sind alle vier Aufgaben fertig")
-    # All of it in one line above the last answer, until somebody wants to see it.
-    fold = page.locator(".order-fold")
-    expect(fold).to_have_text("4 Aufgaben fertig")
-    until(lambda: not letters(page))
-    snap(page, f"projekt-5-zusammengeklappt-{tag}")
-    fold.click()
-    comes(lambda: under(page), ["Alle 4 fertig", *all_done])
+    # The line is still open from before.
+    all_done = ["4 Dinge fertig", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Fertig", "Datenschutzseite prüfen: Fertig", "Produktfotos verkleinern: Fertig"]
+    comes(lambda: under(page), all_done)
     page.wait_for_timeout(500)
     assert len(letters(page)) == 4 and all("ist fertig" in line for line in letters(page))
     assert places(page)[:-1] == stood[:-1]
     snap(page, f"projekt-5-projektchat-{tag}")
+    page.locator(".order-tasks .tasks-count").click()
+    comes(lambda: under(page), all_done[:1])
+    until(lambda: not letters(page))
+    page.wait_for_timeout(500)
+    snap(page, f"projekt-5-zusammengeklappt-{tag}")
+    # Looked at, it is one of the chats of before.
+    page.go_back()
+    comes(lambda: [line[-7:] for line in reads(page)], [": Heute", ": Heute"])
     assert page.failures == []
     page.context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
-def test_a_project_of_ones_own_starts_from_nothing_and_stops_as_a_whole(browser, served, view):
+def test_a_new_project_in_a_folder_is_that_folder_and_stops_as_a_whole(browser, served, view):
     base, computer = served
     page, tag = begin(browser, base, view, None), suffix(view)
-    drawer(page)
-    page.locator("#sidebarProjects").click()
-    menu(page).locator(".bookmark-menu-item").last.click()
-    menu(page).locator("input").fill("Rösterei")
-    page.keyboard.press("Enter")
-    # Nothing is in it yet: its name and the field.
-    expect(page.locator("#heroProjectName")).to_have_text("Rösterei")
-    expect(page.locator("#heroProjectName")).to_be_visible()
-    expect(page.locator("#questionInput")).to_be_visible()
-    expect(page.locator("#projectPage")).to_be_hidden()
-    # The folder of the last chat is not that of this project: which one it is has to be said.
+    to_projects(page).first.click()
+    expect(page.locator("#projectPageNewTitle")).to_be_visible()
+    # Where it works is chosen where every new chat has it, and not taken from the last one.
     folder = page.locator("#composerAccess")
     expect(folder).to_have_text("Ordner wählen")
-    snap(page, f"eigenes-1-leer-{tag}")
+    snap(page, f"neues-1-leer-{tag}")
+    folder.click()
+    page.locator("#connectPlaceMenu").get_by_text("roesterei-shop", exact=True).click()
+    expect(folder).to_have_text("roesterei-shop")
     page.locator("#questionInput").fill(WISH)
     page.locator("#sendButton").click()
-    choice = page.locator("#connectPlaceMenu")
-    choice.get_by_text("roesterei-shop", exact=True).click()
-    expect(folder).to_have_text("roesterei-shop")
-    # The words waited for it.
-    expect(page.locator("#questionInput")).to_have_value(WISH)
-    page.locator("#sendButton").click()
     ended(page, "Ich habe vier Chats gestartet")
-    to_project(page, "Rösterei")
-    # consens hears from the computer where the new chats belong.
-    stands(page, ["Datenschutzseite prüfen: Braucht dich", "Newsletter-Anmeldung reparieren: Arbeitet", "Produktfotos verkleinern: Wartet", "Versandkosten im Warenkorb: Fertig"])
+    page.go_back()
+    expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
+    comes(lambda: [line for line in reads(page) if line[0] in "?~"], ["? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Arbeitet an 2 Dingen"])
     page.locator("#projectPageMenu").click()
-    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Anweisungen", "Umbenennen", "Alle anhalten", "Projekt löschen"])
-    snap(page, f"eigenes-2-menue-{tag}")
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Alles stoppen", "Projekt ausblenden"])
+    snap(page, f"neues-2-menue-{tag}")
     menu(page).locator('[data-action="stop"]').click()
-    # The order stays with what became of it.
-    stands(page, ["Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Gestoppt", "Datenschutzseite prüfen: Gestoppt", "Produktfotos verkleinern: Gestoppt"])
+    # What was done before that stands there. What the project chat said when it handed them out is no result.
+    comes(lambda: [line for line in reads(page) if line[0] in "?~*"], [SHIPPING])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
-    snap(page, f"eigenes-3-angehalten-{tag}")
-
-    # The address leads back to it.
+    snap(page, f"neues-3-gestoppt-{tag}")
+    # Nor does the project itself count as done, also after a reload.
     page.reload(wait_until="domcontentloaded")
-    expect(page.locator("#projectPageTitle")).to_have_text("Rösterei", timeout=30_000)
-    expect(page.locator("#projectPageChat")).to_be_visible(timeout=30_000)
+    expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop", timeout=30_000)
+    comes(lambda: [line for line in reads(page) if line[0] in "?~*"], [SHIPPING])
+    expect(to_projects(page).nth(1)).to_have_accessible_name("roesterei-shop Heute")
+    assert page.failures == []
+    page.context.close()
+
+
+def test_a_new_project_without_a_folder_is_ones_own_and_is_called_by_its_chat(browser, served):
+    base, computer = served
+    page = begin(browser, base, PHONE, None)
+    to_projects(page).first.click()
+    page.locator("#questionInput").fill(LOOKED)
+    page.locator("#sendButton").click()
+    ended(page, "Warenkorb und den Produktseiten")
+    page.go_back()
+    expect(page.locator("#projectPageTitle")).to_have_text(LOOKED)
+    comes(lambda: reads(page), [f"{LOOKED}: Heute"])
+    # Its address leads back to it, and there it gets the name the person wants.
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#projectPageTitle")).to_have_text(LOOKED, timeout=30_000)
     expect(page.locator("#questionInput")).to_be_visible(timeout=30_000)
     page.locator("#projectPageMenu").click()
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Umbenennen", "Anweisungen", "Projekt löschen"])
     menu(page).locator('[data-action="rename"]').click()
     page.locator(".project-head > input").fill("Rösterei am Markt")
     page.keyboard.press("Enter")
     expect(page.locator("#projectPageTitle")).to_have_text("Rösterei am Markt")
+    expect(to_projects(page).nth(1).locator(".project-tile-name")).to_have_text("Rösterei am Markt")
     assert page.failures == []
     page.context.close()
 
@@ -315,7 +319,9 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
     ask(page, ROAST)
     ended(page, "jemand liest ihn noch gegen")
-    both = ["1 von 2 fertig", "Text zur neuen Röstung: Fertig", "Text gegenlesen: Arbeitet"]
+    comes(lambda: under(page), ["Arbeitet an einer Sache"])
+    page.locator(".order-tasks .tasks-count").click()
+    both = ["Arbeitet an einer Sache", "Text zur neuen Röstung: Fertig", "Text gegenlesen: Arbeitet"]
     comes(lambda: under(page), both)
     assert page.locator(".order-tasks").count() == 1
     # All of the result is behind its line, as it was written, with the way to its chat.
@@ -327,18 +333,14 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     # The same after a reload, and on a device that has never seen the chat.
     page.reload(wait_until="domcontentloaded")
     until(lambda: page.locator(".order-tasks").count() == 1, 30)
-    comes(lambda: under(page), both)
+    comes(lambda: under(page), both[:1])
     computer.let("step")
-    comes(lambda: under(page), ["Alle 2 fertig", "Text zur neuen Röstung: Fertig", "Text gegenlesen: Fertig"])
+    comes(lambda: under(page), ["2 Dinge fertig"])
     ended(page, "Der Text ist fertig")
     # A second order has its own tasks, and the first keeps its.
     ask(page, WISH)
     ended(page, "Ich habe vier Chats gestartet")
     until(lambda: page.locator(".order-tasks").count() == 2)
-    assert under(page)[0] == "Alle 2 fertig"
-    to_project(page, "roesterei-shop")
-    until(lambda: len(lines(page)) == 5)
-    assert head(page)[0].startswith(f"{WISH} | ") and head(page)[1:] == ["Eigene Chats"]
-    seen(page, 2)
+    assert under(page) == ["2 Dinge fertig"]
     assert page.failures == []
     page.context.close()

@@ -710,29 +710,20 @@ def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_with
         expect(entry).to_be_visible()
         assert entry.bounding_box()['height'] >= 44
         entry.tap()
-        sheet = page.locator('.bookmark-menu.is-project-picker')
-        sheet.get_by_role('menuitemradio', name='Pelikan Test').tap()
-        # Its page comes to the front. Nothing is in it yet, so the list behind it has its row with its options.
-        expect(page.locator('#projectPageTitle')).to_have_text('Pelikan Test')
+        # All projects stand in the place of the chat, and the list goes out of the way.
+        tile = page.locator('#projectsPage .project-tile', has_text='Pelikan Test')
+        expect(tile).to_be_visible()
         page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().right <= 0")
-        page.locator('#toggleSidebarButton').tap()
-        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
-        head = page.locator('.chat-project')
-        expect(head).to_be_visible()
-        for tool in ('.chat-project-new', '.bookmark-menu-button'):
-            box = head.locator(tool).bounding_box()
-            assert min(box['width'], box['height']) >= 40
-        page.wait_for_timeout(300)
         reader_screenshot(page, 'native-projects')
-        # A finger that rests on its name finds what the button has.
-        toggle = page.locator('.chat-project-toggle')
-        toggle.dispatch_event('pointerdown', {'pointerType': 'touch', 'isPrimary': True, 'pointerId': 4})
-        expect(page.locator('.bookmark-menu [data-action="rename"]')).to_be_visible()
-        toggle.dispatch_event('pointercancel', {'pointerType': 'touch', 'pointerId': 4})
-        page.keyboard.press('Escape')
-        entry.tap()
-        sheet.get_by_role('menuitem', name='New project').tap()
-        expect(sheet.locator('.bookmark-menu-field input')).to_be_focused()
+        tile.tap()
+        expect(page.locator('#projectPageTitle')).to_have_text('Pelikan Test')
+        page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+        for tool in ('#projectPageBack', '#projectPageMenu'):
+            box = page.locator(tool).bounding_box()
+            assert min(box['width'], box['height']) >= 44
+        page.locator('#projectPageMenu').tap()
+        page.locator('.bookmark-menu [data-action="rename"]').tap()
+        expect(page.locator('.project-head > input')).to_be_focused()
     finally:
         context.close()
 
