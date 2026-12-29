@@ -1558,10 +1558,13 @@ nichts passt, samt allen Titeln. Die Frage wird weder gespeichert noch protokoll
 
 ## Viele Aufgaben gleichzeitig
 
-**Wie viele laufen, entscheidet der Rechner** (`connect/slots.mjs`), nicht die Seite:
-eine je 4 GB Arbeitsspeicher, mindestens 2, höchstens 8, auf Akku die Hälfte. Ab der
-dritten muss dafür gerade Speicher frei sein: 0,6 GB je Antwort, und 2 GB bleiben für
-die Programme des Nutzers. Kämpft der Rechner, gilt stattdessen
+**Antworten, geplante Läufe und Helfer teilen sich den freien Arbeitsspeicher** (`connect/slots.mjs`).
+Ohne [Rechner schonen](#rechner-schonen) gibt es dafür keine feste Zahl paralleler Plätze.
+Das gilt auch auf Akku. Ab dem dritten Lauf prüft Connect, ob weitere 0,6 GiB frei sind,
+und hält 2 GiB für andere Programme zurück. Starts seit der letzten Messung zählen mit.
+Nebenfragen und Prüfungen laufen unabhängig davon mit je einem eigenen Kontingent
+von einem Platz je 4 GiB eingebautem Speicher, mindestens zwei und höchstens acht.
+Kämpft der Rechner, gilt stattdessen
 [„Wenn der Rechner kämpft“](#wenn-der-rechner-kämpft). Meldet ein Anbieter `provider_busy`, halbiert
 Connect für bis zu zwei Minuten die Zahl der gleichzeitig zulässigen Antworten
 dieses Anbieters. Die Grenze liegt bei mindestens einer Antwort und steigt
@@ -5298,8 +5301,8 @@ werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine E
   einander nicht schreiben. Der Wunsch gilt für den ganzen Chat, bis der Nutzer etwas anderes
   sagt: Er steht als `helping` in `chat.json` und als Tatsache hinter jeder weiteren Nachricht an das
   Modell, übersteht also Zusammenfassen, Neustart, Abzweigen und Anbieterwechsel.
-- **16 ist die feste Grenze.** `slots.mjs` lässt höchstens acht zugleich laufen, 16 sind also zwei
-  Runden. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
+- **Pro Antwort sind bis zu 16 Helfer möglich.** Sie können bei ausreichend freiem Speicher
+  gleichzeitig arbeiten. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
   jedem Schritt neu an die Seite, die auch in älteren Fassungen 16 davon liest.
 - **`message_helper` an einen Helfer, der fertig ist,** startet seine nächste Runde und kommt sofort
   zurück. Ausstehende Berichte kommen in Reihenfolge bis zur Textgrenze mit,

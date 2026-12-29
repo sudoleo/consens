@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { MOST_HELPERS, MOST_WANTED, shares } from "../../connect/helpers.mjs";
+import { Slots } from "../../connect/slots.mjs";
 import { MESSAGE_CHARS, MOST_MESSAGES } from "../../connect/together.mjs";
 import { WorkLog, shownEntry } from "../../connect/worklog.mjs";
 import { callTool } from "./fake_driver.mjs";
@@ -513,8 +514,28 @@ test("who is over the usual number stands behind what the person asks elsewhere"
   await end();
 });
 
+test("eight busy helpers leave room for an independent answer without waiting for any to finish", async (t) => {
+  const { app, server, begin } = await agent(t);
+  const gb = 1024 ** 3;
+  const { runs } = app;
+  runs.slots = new Slots({ total: 32 * gb, free: async () => 16 * gb });
+  await runs.slots.look();
+  const { call, end } = await begin();
+  const helpers = call("delegate", { ...tasksOf(...Array(8).fill("hush")), up_to: 8 });
+  await until(() => runs.busy.length === 8 && runs.busy.every((run) => run.parent && run.session));
+  const other = await newChat(server);
+  const answer = server.request("POST", "/agent", question(other, "hush", { model_id: GPT }));
+  await until(() => runs.running.get(other)?.session);
+  assert.equal(runs.busy.length, 9);
+  assert.ok(!answer.text().includes('"status":"queued"'));
+  for (const run of runs.busy) run.session.hurried = true;
+  assert.equal(last(await answer.finish()).type, "final");
+  assert.equal((await helpers).match(/: done/g).length, 8);
+  await end();
+});
+
 test("sixteen at once: all of them are done, and the texts share the room", async (t) => {
-  const { app, begin } = await agent(t, { pace: 1, slots: 8 });
+  const { app, begin } = await agent(t, { pace: 1 });
   const { call, end } = await begin();
   const all = await call("delegate", { ...tasksOf(...Array(MOST_WANTED).fill("slow")), up_to: MOST_WANTED });
   assert.equal(all.match(/: done/g).length, MOST_WANTED);

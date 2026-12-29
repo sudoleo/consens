@@ -83,7 +83,7 @@ test("it is asked while the chat's answer is at work, on a computer that takes o
   const asked = server.request("POST", "/agent", question(chat, "hush and long"));
   await until(() => asked.text().includes("Hello"));
   const waiting = [];
-  for (let i = 0; i < app.runs.slots.most; i += 1) waiting.push(server.request("POST", "/agent", question(await newChat(server), "hush")));
+  for (let i = 0; i < 2; i += 1) waiting.push(server.request("POST", "/agent", question(await newChat(server), "hush")));
   await until(() => waiting.at(-1).text().includes("queued"));
   // What is written is saved every two seconds.
   app.runs.keep(app.runs.running.get(chat));

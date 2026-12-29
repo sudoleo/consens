@@ -50,9 +50,9 @@ test("it is off until somebody turns it on, is kept, and counts what waited for 
 
 test("two at a time, whoever is alone never waits, and the reason is the true one", async () => {
   let free = 20 * GB;
-  const slots = new Slots({ total: 32 * GB, free: async () => free, mains: async () => true });
+  const slots = new Slots({ free: async () => free });
   await slots.look();
-  assert.deepEqual([slots.left(2), slots.reason(2)], [6, ""]);
+  assert.deepEqual([slots.left(2), slots.reason(2)], [30, ""]);
   slots.easy = true;
   assert.deepEqual([slots.left(0), slots.left(1), slots.left(2), slots.left(3)], [2, 1, 0, -1].map((left) => Math.max(0, left)));
   assert.equal(slots.left(0, 4), 2, "beside those that wait for their helpers");
@@ -61,16 +61,16 @@ test("two at a time, whoever is alone never waits, and the reason is the true on
   free = 1 * GB;
   await slots.look();
   assert.equal(slots.reason(2), "memory", "it would wait without the switch as well");
-  const small = new Slots({ total: 8 * GB, free: async () => 6 * GB, mains: async () => true });
+  const small = new Slots({ total: 8 * GB, free: async () => 6 * GB });
   await small.look();
   small.easy = true;
-  assert.equal(small.reason(2), "", "this computer never takes more");
+  assert.equal(small.reason(2), "easy", "even a smaller computer has room when the person switches it off");
 });
 
 test("a third question waits, says why, and begins with a place, a word of the person's or the switch off", async (t) => {
   const { app, server, easy } = await well(t);
   // The one of the tests lets everything in.
-  app.runs.slots = new Slots({ total: TOTAL, free: async () => 0.5 * TOTAL, mains: async () => true });
+  app.runs.slots = new Slots({ free: async () => 0.5 * TOTAL });
   assert.deepEqual((await easy(true)).json, { easy: { on: true, times: 0, ms: 0 } });
   assert.deepEqual((await server.ask("GET", "/load")).json.easy, { on: true, times: 0, ms: 0 });
   assert.deepEqual((await server.ask("GET", "/access")).json.easy, { on: true });

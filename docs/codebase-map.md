@@ -15907,7 +15907,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 
 - `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
   `store.mjs` (Chats als Dateien), `runs.mjs` (ein Lauf je Chat und die Schlange),
-  `slots.mjs` (wie viele zugleich), `tasks.mjs` (Stand aller Aufgaben), `live.mjs` und
+  `slots.mjs` (parallele Antworten, Helfer und geplante Läufe nach freiem Speicher,
+  ohne feste Platzgrenze oder Akkuabschlag, mit optionalem Schonmodus und getrennten
+  Kontingenten für Nebenfragen und Prüfungen), `tasks.mjs` (Stand aller Aufgaben), `live.mjs` und
   `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),

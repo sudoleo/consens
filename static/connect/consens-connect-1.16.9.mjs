@@ -9307,7 +9307,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.16.8";
+var VERSION = "1.16.9";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -22982,7 +22982,7 @@ var Projects = class {
 // connect/slots.mjs
 import os18 from "node:os";
 var GB2 = 1024 ** 3;
-var MOST8 = 8;
+var MOST_AUXILIARY = 8;
 var FIRST = 2;
 var EACH = 0.6 * GB2;
 var KEEP2 = 2 * GB2;
@@ -22991,10 +22991,10 @@ var EASE = 2 * 6e4;
 var SETTLES2 = 2e4;
 var EASY = { level: 0, calm: true };
 var Slots = class {
-  constructor({ total = os18.totalmem(), free = freeMemory, mains = pluggedIn, now: now2 = Date.now, ease = EASE } = {}) {
-    Object.assign(this, { free, mains, now: now2, ease });
-    this.most = Math.min(MOST8, Math.max(FIRST, Math.floor(total / (4 * GB2))));
-    this.known = { at: 0, free: 0, mains: false };
+  constructor({ total = os18.totalmem(), free = freeMemory, now: now2 = Date.now, ease = EASE } = {}) {
+    Object.assign(this, { free, now: now2, ease });
+    this.auxiliary = Math.min(MOST_AUXILIARY, Math.max(FIRST, Math.floor(total / (4 * GB2))));
+    this.known = { at: 0, free: 0 };
     this.fresh = 0;
     this.eased = {};
     this.strain = EASY;
@@ -23006,8 +23006,8 @@ var Slots = class {
   }
   /** Looks at the computer. Never fails: what cannot be read counts as little. */
   look() {
-    this.looking ||= Promise.all([this.free().catch(() => 0), this.mains().catch(() => false)]).then(([free, mains]) => {
-      this.known = { at: this.now(), free, mains };
+    this.looking ||= this.free().catch(() => 0).then((free) => {
+      this.known = { at: this.now(), free };
       this.fresh = 0;
     }).finally(() => {
       this.looking = null;
@@ -23034,10 +23034,7 @@ var Slots = class {
     return this.strain.level === 1 && this.strain.calm && this.now() - this.last >= SETTLES2;
   }
   get allowed() {
-    return this.easy ? Math.min(FIRST, this.usually) : this.usually;
-  }
-  get usually() {
-    return this.known.mains ? this.most : Math.max(FIRST, Math.floor(this.most / 2));
+    return this.easy ? FIRST : Infinity;
   }
   get room() {
     return Math.floor((this.known.free - KEEP2) / EACH) - this.fresh;
@@ -23252,7 +23249,7 @@ import os19 from "node:os";
 import path44 from "node:path";
 import { randomBytes as randomBytes22 } from "node:crypto";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-var MOST9 = 40;
+var MOST8 = 40;
 var MAX_READ = 80 * 1024 * 1024;
 var LONGEST7 = 3e3;
 var CAPTION = 300;
@@ -23401,7 +23398,7 @@ var Shown = class {
   show(target, title) {
     const caption = title.replace(/\s+/g, " ").trim().slice(0, CAPTION).toWellFormed();
     if (/^(?:https?:)?\/\//i.test(target)) return { why: "This is a web address. Save the picture as a file first." };
-    if (this.count >= MOST9) return { why: `An answer shows at most ${MOST9} pictures.` };
+    if (this.count >= MOST8) return { why: `An answer shows at most ${MOST8} pictures.` };
     const placed3 = new Set(this.placed);
     this.placed.clear();
     const file = this.find(target, caption);
@@ -23518,7 +23515,7 @@ var Shown = class {
       this.placed.add(before.id);
       return before;
     }
-    if (this.count >= MOST9) return void 0;
+    if (this.count >= MOST8) return void 0;
     const file = make();
     if (!file) return void 0;
     this.known.set(key, file);
@@ -23997,7 +23994,7 @@ var Runs = class {
   }
   /** No review more. They take no place from an answer, so they have a limit of their own. */
   get full() {
-    return Boolean(this.shut) || [...this.running.values()].filter((run2) => run2.review).length >= this.slots.most;
+    return Boolean(this.shut) || [...this.running.values()].filter((run2) => run2.review).length >= this.slots.auxiliary;
   }
   get idle() {
     return this.running.size === 0;
@@ -24329,7 +24326,7 @@ var Runs = class {
       }
       const { active, busy } = this;
       if (run2.side) {
-        if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.most) continue;
+        if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.auxiliary) continue;
       } else if (!this.slots.takes(run2.provider, busy.filter((one) => one.provider === run2.provider).length)) continue;
       const full2 = !run2.side && !this.slots.left(busy.length, active.length - busy.length);
       run2.ahead = full2 && !this.asked(run2) && this.attended(run2);
@@ -24397,7 +24394,7 @@ var Runs = class {
     this.next();
     return true;
   }
-  /** Room can appear without anything here ending: the person closes a program, or plugs the computer in. */
+  /** Room can appear without anything here ending: the person closes a program or the provider recovers. */
   lookAgain() {
     if (this.looking || ![...this.running.values()].some((run2) => run2.queued)) return;
     this.looking = setTimeout(async () => {
@@ -27287,7 +27284,7 @@ import fs46 from "node:fs";
 import path49 from "node:path";
 var MOST_CHATS = 12;
 var MOST_TURNS2 = 60;
-var MOST10 = 40;
+var MOST9 = 40;
 var FILE_BYTES2 = 1024 * 1024;
 var KEPT6 = 2e3;
 var inside4 = (within4, name) => within4 ? name.startsWith(`${within4}/`) ? name.slice(within4.length + 1) : "" : name;
@@ -27373,7 +27370,7 @@ var Objections = class {
           open4.push({ ...mark2, file: inside4(within4, file), ...now2 ? { line: now2 } : {}, ...code2 ? { code: code2 } : {}, ...before ? { before: true } : {}, ...from ? { chat: from, turn, ...from === chat ? {} : { title: plainText(title, 120) } } : {} });
         }
       }
-      return { answers: here.length, checked: here.filter(({ checked }) => checked).length, open: open4.slice(0, MOST10), total: open4.length };
+      return { answers: here.length, checked: here.filter(({ checked }) => checked).length, open: open4.slice(0, MOST9), total: open4.length };
     });
   }
 };
@@ -35012,7 +35009,7 @@ var Handbook = class {
 // connect/consens_chats.mjs
 var ONE_REQUEST5 = 4e4;
 var LONGEST13 = 45e3;
-var MOST11 = 100;
+var MOST10 = 100;
 var WORDS8 = 1e3;
 var ID2 = /^(?:[0-9a-f]{32}|saved_[A-Za-z0-9_]{1,100})$/;
 var text3 = (value) => typeof value === "string" ? value : "";
@@ -35038,7 +35035,7 @@ var ConsensChats = class {
   }
   /** The best `most` for these words and days: `{chats, total, missing}`, or `{code}`. */
   async find(run2, { words: words7, since, until, most }, gone2) {
-    return this.ask(run2, { words: words7.slice(0, WORDS8).toWellFormed(), since, until, most: Math.min(most, MOST11) }, gone2, (said5) => {
+    return this.ask(run2, { words: words7.slice(0, WORDS8).toWellFormed(), since, until, most: Math.min(most, MOST10) }, gone2, (said5) => {
       if (said5?.status !== "found" || !Array.isArray(said5.chats)) throw new Error("shape");
       return {
         total: number2(said5.total),
@@ -35906,7 +35903,7 @@ function reach(all, pids, port) {
 // connect/running.mjs
 var GB3 = 1024 ** 3;
 var MOST_PER_CHAT = 3;
-var MOST12 = 6;
+var MOST11 = 6;
 var KEPT9 = 3;
 var LOG_CHARS4 = 64 * 1024;
 var TITLE_CHARS2 = 60;
@@ -35956,7 +35953,7 @@ var Running2 = class extends EventEmitter {
     Object.assign(this, { file, tmp, busy, note: log2, platform, execute, home, env, total, mains, clock });
     this.times = { tick: TICK2, soon: SOON3, grace: GRACE2, unseen: UNSEEN3, unseenOnBattery: UNSEEN_ON_BATTERY, ...times };
     this.largest = Math.min(LARGEST2, total * SHARE);
-    this.most = total < 12 * GB3 ? Math.ceil(MOST12 / 2) : MOST12;
+    this.most = total < 12 * GB3 ? Math.ceil(MOST11 / 2) : MOST11;
     this.entries = /* @__PURE__ */ new Map();
     this.leaving = /* @__PURE__ */ new Set();
   }
@@ -36915,7 +36912,7 @@ var Relief = class {
 
 // connect/search.mjs
 var LEAST5 = 3;
-var MOST13 = 200;
+var MOST12 = 200;
 var RESULTS = 100;
 var BEFORE2 = 32;
 var AFTER2 = 90;
@@ -37028,7 +37025,7 @@ var Search = class {
   }
   /** The chats in which one message has every word, the last used first, each with its best place. `next_cursor` where there is more to look through. */
   async find(query, cursor = "") {
-    const phrase = fold4(String(query || "").replace(/\s+/g, " ").trim().slice(0, MOST13).trim());
+    const phrase = fold4(String(query || "").replace(/\s+/g, " ").trim().slice(0, MOST12).trim());
     if (phrase.length < LEAST5) return { results: [], next_cursor: null };
     const words7 = phrase.split(" ");
     const [updated = "", last = ""] = cursor ? decode(cursor) : [];
@@ -37056,7 +37053,7 @@ var Search = class {
 
 // connect/show_tool.mjs
 var NAME13 = "show_pictures";
-var MOST14 = 8;
+var MOST13 = 8;
 var TITLE_CHARS3 = 200;
 var refused16 = (reason) => ({ parts: [reason], failed: true });
 var ShowTool = class {
@@ -37077,7 +37074,7 @@ var ShowTool = class {
           pictures: {
             type: "array",
             minItems: 1,
-            maxItems: MOST14,
+            maxItems: MOST13,
             description: "Shown beside each other, in this order.",
             items: {
               type: "object",
@@ -37098,7 +37095,7 @@ var ShowTool = class {
     if (!run2?.writer.pictures || run2.over || run2.stopping || gone2.aborted) return refused16("No answer is running in this chat.");
     this.runs.underWay(run2);
     run2.came = true;
-    if (!Array.isArray(pictures) || !pictures.length || pictures.length > MOST14 || pictures.some((one) => typeof one?.path !== "string" || !one.path.trim())) return refused16(`pictures has to have 1 to ${MOST14} entries, each with a path.`);
+    if (!Array.isArray(pictures) || !pictures.length || pictures.length > MOST13 || pictures.some((one) => typeof one?.path !== "string" || !one.path.trim())) return refused16(`pictures has to have 1 to ${MOST13} entries, each with a path.`);
     const said5 = pictures.map(({ path: path72, title }) => ({ path: path72, ...run2.writer.pictures.show(path72.trim(), typeof title === "string" ? title.slice(0, TITLE_CHARS3) : "") }));
     const there2 = said5.flatMap(({ picture }) => picture || []);
     if (there2.length) run2.writer.shows(there2);
