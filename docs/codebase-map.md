@@ -14961,6 +14961,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zu zeigen gibt. Der Pfeil am Knopf (`chooser`, nur wenn `wayOf` mindestens zwei Wege findet) öffnet
   `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe): Die Zeilen kommen aus
   `App.planChecker.byHand`, gestartet wird in `plan-review.js` (`start`), die Kontowahl bleibt unberührt.
+  Der Knopf liest beim Klick das aktuell gewählte Modell des angezeigten Anbieters.
+  `wishes` schickt für die Überarbeitung `findings_to_agent`, für die reine Weitergabe
+  `tell_agent`. In Connect prüft `api.mjs reviewOptions` beide Wünsche derselben Anfrage
+  mit einer gemeinsamen Freigabe. Die Bestätigung gilt nur für diese Anfrage.
   Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
   (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Grund oder
   Urteil (den Lauf zeigt der Knopf, `progress` in `plan-review.js`) und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet

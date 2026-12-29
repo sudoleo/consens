@@ -433,6 +433,7 @@
   "The check was interrupted.": "Die Prüfung wurde unterbrochen.",
   "No other AI can check this answer right now.": "Gerade kann keine andere KI diese Antwort prüfen.",
   "The check didn’t work.": "Die Prüfung hat nicht geklappt.",
+  "The confirmation for this check expired. Try again.": "Die Bestätigung für diese Prüfung ist abgelaufen. Versuch es noch einmal.",
   "Your account has no email address.": "Zu deinem Konto gibt es keine E-Mail-Adresse.",
   "The day’s allowance was used up.": "Das Tageskontingent war aufgebraucht.",
   "Your question goes to {provider} through your computer. If you pick a model from consens later, your yes holds there too.": "Deine Frage geht über deinen Computer an {provider}. Wählst du später ein Modell von consens, gilt dein Ja auch dafür.",

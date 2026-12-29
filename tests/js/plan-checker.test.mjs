@@ -23,7 +23,7 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
   answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {}, access = { claude: true, chatgpt: true }, writer = 'plan:chatgpt:gpt-big' } = {}) {
   const calls = [], state = { answer, checks, check };
   const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
-  ctx = loadScripts(['static/js/connect.js', 'static/js/plan-checker.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
+  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/plan-checker.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
     body: `${['anthropic', 'openai', 'gemini', 'glm'].map(id => `<input type="checkbox" id="on-${id}" ${lineup.includes(id) ? 'checked' : ''}><select id="of-${id}"><option value="m-${id}"></option></select>`).join('')}
       <p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
     before(w) {
@@ -134,6 +134,20 @@ it('asks of a plan only what its program can, and says of two that they turn onl
   }
 });
 
+it('asks for one kind of feedback on a saved Claude answer after choosing ChatGPT in another chat', async () => {
+  const { w, turn, draw, calls, button, settings } = await boot({ choice: 'off', seen: false, writer: 'plan:claude:claude-big' });
+  delete turn.agent_settings.check;
+  draw();
+  settings.set('plan_checker', 'other');
+  settings.set('plan_checker_chatgpt', 'gpt-small');
+  w.App.planReview.sync({ ...turn, plan_chat: `pc_${DEVICE}_${'9'.repeat(32)}` });
+  draw();
+  button().click();
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]).toEqual(['POST', REVIEW, expect.objectContaining({ model_id: 'plan:chatgpt:gpt-small', findings_to_agent: true })]);
+  expect(calls[0][2]).not.toHaveProperty('tell_agent');
+});
+
 it('names who really reads: never a model of the maker that answered', async () => {
   const { w } = await boot();
   const who = (preset = null) => w.App.planChecker.consensFamilies(preset);
@@ -182,6 +196,7 @@ describe('consens as the chosen reviewer', () => {
     expect(starts()).toHaveLength(1);
     expect(starts()[0][2]).toMatchObject({ automatic: true, written_by: 'chatgpt' });
     expect(calls[0]).toEqual(['PATCH', REVIEW, expect.objectContaining({ findings_to_agent: true })]);
+    expect(calls[0][2]).not.toHaveProperty('tell_agent');
   });
 
   it('follows the window that was first and pays for no second check', async () => {

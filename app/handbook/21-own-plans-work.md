@@ -69,7 +69,9 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-In these chats nobody checks by itself until one chooses it. Below an answer: [[Have consens check this]] or another plan. Or choose a reviewer beside the model, then every new answer is checked: the other plan (best, because it is a different AI), the same plan, or consens.
+To check a saved answer, choose [[Have consens check this]] or another plan below it. The check uses the reviewer model selected when you click. If the confirmation expires, click again. The answer stays in the chat.
+
+To check each new answer automatically, choose a reviewer beside the model. You can use the other plan, the same plan or consens.
 
 [[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback{% if has.gemini_plan %} (not Gemini){% endif %}.
 

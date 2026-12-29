@@ -619,6 +619,13 @@ it('quotes the words with the name of whoever said them', async () => {
   expect(w.App.reviewMessage.quoted(d.getElementById('body'), 'x')).toBe('x');
 });
 
+it('keeps the check available and explains an expired confirmation', async () => {
+  const { button, words } = await boot({ answer: () => [403, { code: 'proof_expired' }] });
+  button().click();
+  await vi.waitFor(() => expect(words()).toContain('The confirmation for this check expired.'));
+  expect(button()).not.toBeNull();
+});
+
 it('tells the AI of the chat nothing where the notes stay with the user', async () => {
   for (const options of [{}, { plans: { chatgpt: true } }]) {
     const { button, state, calls } = await boot({ ...options, pass: false });
@@ -626,6 +633,7 @@ it('tells the AI of the chat nothing where the notes stay with the user', async 
     button().click();
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0][2]).not.toHaveProperty('tell_agent');
+    expect(calls[0][2]).not.toHaveProperty('findings_to_agent');
     ctx.dom.window.close();
   }
 });

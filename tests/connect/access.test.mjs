@@ -587,9 +587,11 @@ test("the notes of a check reach the AI of a chat with the user's files only fro
     const { turn } = (await browser.send(server, "POST /agent", question(chat, "hi", { project }))).frames.at(-1).data;
     return { chat, address: `/agent/chats/${chat}/turns/${turn.id}/review` };
   };
-  const byConsens = async (begins, ends) => {
+  const byConsens = async (begins, ends, extra = {}) => {
     const { chat, address } = await answered();
-    const { json: { review } } = await begins(`PATCH ${address}`, { request_id: "c1", findings_to_agent: true, automatic: false });
+    const begun = await begins(`PATCH ${address}`, { request_id: "c1", findings_to_agent: true, automatic: false, ...extra });
+    assert.equal(begun.status, 200, begun.json?.code);
+    const { review } = begun.json;
     const { json } = await ends(`PATCH ${address}`, { request_id: "c1", stopped: true, review: { status: "succeeded", answer_hash: review.answer_hash, audit: { reviewers: [], claims, unplaced: [] } } });
     assert.equal(json.review.audit.claims[0].dissent[0].note, "NOTED", "it is shown either way");
     return told(chat);
@@ -599,12 +601,15 @@ test("the notes of a check reach the AI of a chat with the user's files only fro
   assert.match(await byConsens(signed, signed), /NOTED/);
   for (const [begins, ends] of [[plain, plain], [signed, plain], [plain, signed]]) assert.equal(await byConsens(begins, ends), "go on");
 
-  for (const [send, mended] of [[signed, true], [plain, false]]) {
+  for (const [send, mended, extra] of [[signed, true], [plain, false], [signed, true, { tell_agent: true }], [plain, false, { tell_agent: true }]]) {
     const { chat, address } = await answered();
-    const { review } = (await send(`POST ${address}`, { model_id: "plan:chatgpt:gpt-test", client_request_id: "c2", findings_to_agent: true })).frames.at(-1).data;
+    const response = await send(`POST ${address}`, { model_id: "plan:chatgpt:gpt-test", client_request_id: "c2", findings_to_agent: true, ...extra });
+    assert.equal(response.status, 200, response.json?.code);
+    const { review } = response.frames.at(-1).data;
     assert.deepEqual([review.status, Boolean(review.audit.feedback)], ["succeeded", mended]);
     assert.equal(await told(chat) !== "go on", mended);
   }
+  assert.match(await byConsens(signed, signed, { tell_agent: true }), /NOTED/);
 });
 
 test("a check without a signature in a chat of its own leaves that chat where it is", async (t) => {

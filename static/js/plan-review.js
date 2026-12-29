@@ -227,6 +227,8 @@
       case "signed_out": case "not_eligible": case "update_required":
         return (device && App.connect.blocked(device, checkerOf(check))?.words) || t("{provider} is signed out on {computer}.", vars);
       case "device_offline": return t("{computer} isn’t reachable.", vars);
+      case "device_unknown": case "proof_required": return t("Allow this device on {computer} first.", vars);
+      case "proof_expired": return t("The confirmation for this check expired. Try again.");
       case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
       case "disk_full": return `${t(App.connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
@@ -257,11 +259,15 @@
     return mark;
   }
 
-  function button(label, way, check) {
-    const press = node("button", "connect-btn is-small is-light plan-check-press", label);
+  function button(plan, check) {
+    const press = node("button", "connect-btn is-small is-light plan-check-press", askFor(plan));
     press.type = "button";
-    press.prepend(markOf(way.own?.plan));
+    press.prepend(markOf(plan));
     press.addEventListener("click", event => {
+      // The label can stay the same while the chosen model changes. Never
+      // send to a different provider than the one the person clicked.
+      const way = ways(check);
+      if ((way.own?.plan || "") !== (plan || "") || !(way.own || way.consens || way.nobody)) { each(place); return; }
       if (way.nobody) {
         check.problem = { code: "nobody", at: "" };
         redraw(check);
@@ -324,7 +330,7 @@
   // Its own words keep the width: what stands after it holds still.
   function progress(check) {
     const plan = checkedByPlan(check) ? checkerOf(check) : "";
-    const line = node("span", "plan-check-ask is-running"), room = choice(button(askFor(plan), { own: plan && { plan } }, check), check), now = node("span", "plan-check-now");
+    const line = node("span", "plan-check-ask is-running"), room = choice(button(plan, check), check), now = node("span", "plan-check-now");
     room.className = "plan-check-room";
     room.inert = true;
     room.setAttribute("aria-hidden", "true");
@@ -341,7 +347,7 @@
     if (running(check)) return { cells: [progress(check)], hint: false };
     if (["succeeded", "partial"].includes(check.review?.status)) return { cells: [], hint: false };
     const { own, consens, nobody: none } = ways(check);
-    const press = own ? button(askFor(own.plan), { own }, check) : consens || none ? button(askFor(), { nobody: none }, check) : null;
+    const press = own || consens || none ? button(own?.plan, check) : null;
     const words = check.problem ? "" : wordsFor(check);
     const line = words ? node("span", "plan-check-words", words) : null;
     // Not under every older answer: there the first click says it and sends
@@ -569,13 +575,13 @@
   // What goes along with a check, beyond the answer: only whoever chose a
   // reviewer read there that the plan that answered refines (model-picker.js).
   function wishes(check, automatic = false) {
+    if (App.userSettings?.get?.("findings_to_agent") === false) return {};
     const device = App.connect.devices().find(item => item.id === check.device);
-    return (automatic || App.planChecker?.source?.()) && device?.check && App.userSettings?.get?.("findings_to_agent") !== false && !App.connect.PROVIDERS?.[check.writer]?.lacks?.refining ? { findings_to_agent: true } : {};
+    // A refinement already includes the notes in the next message (corrections.mjs).
+    // Some computers ask for a separate confirmation for each flag.
+    return (automatic || App.planChecker?.source?.()) && device?.check && !App.connect.PROVIDERS?.[check.writer]?.lacks?.refining
+      ? { findings_to_agent: true } : { tell_agent: true };
   }
-
-  // Whether the AI of the chat hears with the next message what the reviewer
-  // said. Not where the notes are to stay with the user.
-  const tells = () => (App.userSettings?.get?.("findings_to_agent") !== false ? { tell_agent: true } : {});
 
   function open(check, own, automatic = false) {
     const refines = Boolean(wishes(check, automatic).findings_to_agent);
@@ -664,7 +670,7 @@
     return App.withRequestDeadline(async signal => {
       const token = await user.getIdToken();
       const response = await App.connectKey.sent({ uid: user.uid, ...lineOf(check, "POST"), sign: signs(check),
-        body: { model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...tells(), ...ownWords() } },
+        body: { model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() } },
       body => fetch(addressOf(check), { method: "POST", signal, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body }));
       if (response.ok && /event-stream/.test(response.headers.get("Content-Type") || "")) {
         response.body?.cancel().catch(() => {});
@@ -700,7 +706,7 @@
     if (!somebody(asked, check.writer)) throw Object.assign(new Error("Nobody to ask"), { refused: true, code: "nobody" });
     let kept;
     try {
-      kept = await mark(check, id, { ...wishes(check, automatic), ...tells(), automatic });
+      kept = await mark(check, id, { ...wishes(check, automatic), automatic });
     } catch (error) {
       // Nothing went to consens. Whether the computer wrote it down is open.
       if (!refused(error) || error.status >= 500) mark(check, id, { code: "not_started" }).catch(() => {});
@@ -893,6 +899,7 @@
   });
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));
+  App.userSettings?.onChange?.("plan_checker", () => each(place));
 
   App.planReview = { read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();
