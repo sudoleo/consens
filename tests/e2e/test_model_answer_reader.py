@@ -152,6 +152,47 @@ def test_wide_reader_centering_and_source_cards(browser, phase4_server, width, t
         context.close()
 
 
+def test_reader_question_and_finding_return_to_their_folded_height(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        seed_insights(page, question="How should we compare the two reported totals? " * 12)
+        page.locator("#consensusDifferencesTab").click()
+        for selector in ("#answerReaderQuestion", "#answerReaderInspector .diff-card"):
+            item = page.locator(selector).first
+            expect(item).to_be_visible()
+            samples = item.evaluate("""async el => {
+              const height = () => el.getBoundingClientRect().height;
+              const movement = () => el.getAnimations().find(a => !a.transitionProperty && !a.animationName);
+              const widths = [];
+              for (const shrink of [0, 60]) {
+                el.querySelector('summary').click();
+                await movement().finished;
+                const width = el.getBoundingClientRect().width;
+                if (shrink) el.style.maxWidth = (width - shrink) + 'px';
+                const open = height();
+                const changed = width - el.getBoundingClientRect().width;
+                el.querySelector('summary').click();
+                const out = movement();
+                out.pause();
+                out.currentTime = out.effect.getTiming().duration * .5;
+                const midway = height();
+                out.currentTime = out.effect.getTiming().duration * .999;
+                const last = height();
+                out.finish();
+                await new Promise(requestAnimationFrame);
+                widths.push({changed, open, midway, last, closed: height()});
+              }
+              return widths;
+            }""")
+            assert samples[1]["changed"] > 40
+            for sizes in samples:
+                assert sizes["closed"] < sizes["midway"] < sizes["open"]
+                assert sizes["last"] == pytest.approx(sizes["closed"], abs=.2)
+    finally:
+        context.close()
+
+
 def test_single_difference_and_missing_favicon(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server)
     try:

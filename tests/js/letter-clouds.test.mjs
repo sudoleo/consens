@@ -282,16 +282,27 @@ describe("letter clouds", () => {
   }
   const glyphs = app => app.document.querySelector(".letter-clouds-glyphs");
 
+  it("does not paint the entire grid before a letter can be seen", () => {
+    const app = boot({ dpr: 2 });
+    const grid = glyphs(app);
+    expect(grid.__ctx.draws).toBe(0);
+    app.frame(app.window.performance.now() + 9000);
+    const cells = Math.ceil(grid.width / 14) * Math.ceil(grid.height / 26);
+    expect(grid.__ctx.draws).toBeGreaterThan(0);
+    expect(grid.__ctx.draws).toBeLessThan(cells);
+  });
+
   it("keeps the glyphs that are already there when the window changes size", () => {
-    const app = boot();
+    // Still clouds do not change random letters between the two frames.
+    const app = boot({ reduce: true });
+    app.frame();
     const before = new Map(glyphs(app).__ctx.cells);
+    glyphs(app).__ctx.cells.clear();
     resizeTo(app, 700, 500);
     app.tick();
+    app.frame();
     const after = glyphs(app).__ctx.cells;
-    const kept = [...before].filter(([cell]) => {
-      const [x, y] = cell.split(",").map(Number);
-      return x < glyphs(app).width && y < glyphs(app).height;
-    });
+    const kept = [...before].filter(([cell]) => after.has(cell));
     expect(kept.length).toBeGreaterThan(100);
     for (const [cell, glyph] of kept) expect(after.get(cell)).toBe(glyph);
   });

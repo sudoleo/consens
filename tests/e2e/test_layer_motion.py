@@ -44,6 +44,31 @@ def check_exit(surface, action, content):
     expect(surface).to_be_hidden()
 
 
+def test_theme_keeps_the_drawer_in_motion_and_allows_an_immediate_return(phone):
+    settled(phone.locator("#appSidebar"))
+    sample = phone.evaluate("""async () => {
+      const drawer = document.getElementById('appSidebar');
+      const right = () => drawer.getBoundingClientRect().right;
+      const slide = () => drawer.getAnimations().find(a => a.transitionProperty === 'transform');
+      document.getElementById('toggleSidebarButton').click();
+      const opening = slide();
+      opening.pause();
+      opening.currentTime = opening.effect.getTiming().duration / 4;
+      const from = right();
+      const theme = App.motion.switchTheme(() => document.body.classList.toggle('dark-mode'));
+      await theme?.ready;
+      const during = right();
+      document.getElementById('sidebarToggleInner').click();
+      const closing = slide();
+      return {from, during, back: right(), width: drawer.offsetWidth,
+        reversing: !!closing && closing !== opening};
+    }""")
+    assert 0 < sample["from"] < sample["width"]
+    assert abs(sample["from"] - sample["during"]) < 1
+    assert abs(sample["during"] - sample["back"]) < 1
+    assert sample["reversing"]
+
+
 def test_keyboard_ring_follows_navigation_after_touch_and_mouse(phone):
     field = phone.locator("#questionInput")
     field.tap()
@@ -124,13 +149,22 @@ def test_phone_dialog_stack_faq_and_fast_reopen(phone):
     question.click()
     answer = phone.locator("#" + question.get_attribute("aria-controls"))
     settled(answer)
-    assert answer.evaluate("""el => {
+    reversal = answer.evaluate("""el => {
       const button = el.previousElementSibling.querySelector('button');
+      const next = el.closest('.faq-item').nextElementSibling;
+      const sample = () => [el.getBoundingClientRect().height, parseFloat(getComputedStyle(el).paddingBottom),
+                            next.getBoundingClientRect().top];
       button.click();
-      const folding = el.getAnimations().length > 0 && el.inert;
+      const fold = el.getAnimations()[0];
+      fold.pause();
+      fold.currentTime = fold.effect.getTiming().duration * .8;
+      const before = sample();
+      const folding = el.inert;
       button.click();
-      return folding && !el.inert;
+      return {folding, open: !el.inert, before, after: sample()};
     }""")
+    assert reversal["folding"] and reversal["open"]
+    assert reversal["after"] == pytest.approx(reversal["before"], abs=.1)
     settled(answer)
     expect(answer).to_be_visible()
     check_exit(surface, "document.getElementById('closeHelpModal').click();", "consens.io")

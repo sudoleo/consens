@@ -81,7 +81,7 @@ body.is-hero:not(.direct-comparison-active) {
      glideComposer), and a column narrowing on its own would wrap the first
      question again while it is read. Over every layout's own transition of
      the column (agent-chat.css, workspace-view.css, file-viewer.css). */
-  body.composer-gliding .container { transition: none !important; }
+  body.composer-measuring .container { transition: none !important; }
 
   /* The Chat | Watches switch follows the column too: components-watch.css,
      next to its own rule. */
@@ -94,31 +94,25 @@ body.is-hero:not(.direct-comparison-active) {
    -------------------------------------------------------------------------- */
 .app-nav-float {
   position: fixed;
-  /* 16px: Button-Mitte (16 + 34/2 = 33px) liegt auf der Mitte der
-     Sidebar-Kopfzeile (.sidebar-head). */
   top: 16px;
-  /* Offene Sidebar (Desktop): Toggle sitzt in ihrer rechten oberen Ecke
-     (Sidebar-Breite − 34px Button − 12px Rand). Eingeklappt: links oben. */
-  left: calc(var(--sidebar-width) - 46px);
+  left: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
   z-index: var(--z-header);
-  transition: left var(--dur-layer) var(--ease-standard), transform var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard),
-    visibility 0s var(--ease-linear) 0s;
 }
 
-body.is-sidebar-collapsed .app-nav-float {
-  left: 12px;
-}
+@media (min-width: 1100px) {
+  .app-nav-float {
+    transition: translate var(--dur-layer) var(--ease-standard), transform var(--dur-state) var(--ease-standard),
+      opacity var(--dur-state) var(--ease-standard), visibility 0s var(--ease-linear) 0s;
+  }
 
-/* Overlay-Sidebar (≤1099px): Toggle bleibt immer links oben; die offene
-   Overlay-Sidebar schiebt ihre Brand-Zeile stattdessen nach rechts.
-   Darüber schiebt die Sidebar den Inhalt (Push statt Overlay). */
-@media (max-width: 1099px) {
-  .app-nav-float,
-  body.is-sidebar-collapsed .app-nav-float {
-    left: 12px;
+  /* Match the inner glyph at handover: 1px border, 12px inset, 3px head
+     padding and 34px button, starting at x=12. The 40px row centres at y=32.
+     Reading mode owns transform independently. */
+  body.is-sidebar-open .app-nav-float {
+    translate: calc(var(--sidebar-width) - 62px) -1px;
   }
 }
 
@@ -486,6 +480,11 @@ body.is-watch-view .temporary-chat-button,
    What is typed there stays selectable (Safari hands `none` down to fields). */
 .sidebar { -webkit-user-select: none; user-select: none; }
 .sidebar :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+
+/* Only the drawer and its dim need the release timing (app-init.js).
+   Inheriting it down the list would restyle every chat twice per swipe. */
+@property --history-open { syntax: "*"; inherits: false; }
+@property --history-close { syntax: "*"; inherits: false; }
 
 .sidebar {
   position: fixed;
@@ -1466,7 +1465,9 @@ body.is-watch-view .temporary-chat-button,
     background: var(--sidebar-bg);
     /* The border and the scrim separate the two surfaces. Moving the
        drawer only transforms a layer, without repainting a blurred edge. */
-    transition: transform var(--dur-sheet-out) var(--ease-out);
+    --history-close: inherit;
+    --history-open: inherit;
+    transition: transform var(--history-close, var(--dur-sheet-out) var(--ease-out));
     transform: translateX(-100%);
   }
 
@@ -1478,6 +1479,7 @@ body.is-watch-view .temporary-chat-button,
 
   .sidebar.active {
     transform: translateX(0);
+    transition: transform var(--history-open, var(--dur-sheet-out) var(--ease-out));
   }
 
   .sidebar-pinned {
