@@ -1856,7 +1856,9 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
    that line's coming nor its going moves anything. As the last one it shares
    that room with the lines' own to the answer under them. */
 .agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 40px auto; }
-.agent-progress > .agent-user-message:nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: calc(40px - var(--space-5)); }
+.agent-progress > .agent-user-message:where(:not(.is-letter)):nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: calc(40px - var(--space-5)); }
+/* Messages from other chats have no pending delivery status below them. */
+.agent-progress > .agent-user-message.is-letter { margin-block: 0 var(--space-2); }
 .agent-progress > .agent-user-message:has(+ .agent-user-message) { margin-bottom: 0; }
 .agent-progress > .agent-user-message + .agent-user-message { margin-top: var(--space-2); }
 .agent-user-message { position: relative; }

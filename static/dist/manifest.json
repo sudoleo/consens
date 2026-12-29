@@ -1,5 +1,5 @@
 {
-  "sources": "b0b3aadd5116",
+  "sources": "438c85395805",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -816,7 +816,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.ad5a58039f95.js",
+      "src": "/static/dist/auth.8fc546ae9474.js",
       "module": false,
       "defer": true
     },
@@ -834,7 +834,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f6808f7a18e4.js",
+      "src": "/static/dist/app.4f69e4cdcbff.js",
       "module": false,
       "defer": true
     }
@@ -879,13 +879,18 @@
     },
     {
       "name": "picture-viewer",
-      "src": "/static/dist/later-picture-viewer.504fd9ebf970.js",
+      "src": "/static/dist/later-picture-viewer.ddc3e7a447f8.js",
       "style": "/static/dist/later-picture-viewer.45eb5f1533a4.css"
     },
     {
       "name": "feedback",
       "src": "/static/dist/later-feedback.01ada2c186d1.js",
       "style": "/static/dist/later-feedback.181f60f30ac0.css"
+    },
+    {
+      "name": "agent-settings",
+      "src": "/static/dist/later-agent-settings.f56ef9b8b494.js",
+      "style": "/static/dist/later-agent-settings.c897fbc99a57.css"
     },
     {
       "name": "passage-check",
@@ -1096,7 +1101,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.549eae8efeb1.css",
+    "app": "/static/dist/app.7569389f2765.css",
     "home": "/static/dist/home.29ff0847a513.css",
     "landing": "/static/dist/landing.88c339879fb4.css",
     "public": "/static/dist/public.b7db111f462a.css"
@@ -1104,7 +1109,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "3b98dfe98d5a",
+      "hash": "086a063ef3d6",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1231,12 +1236,12 @@
     }
   },
   "previous_assets": [
+    "app.549eae8efeb1.css",
     "app.aa05a29bc2f6.css",
-    "app.28dda704e73e.css",
+    "app.f6808f7a18e4.js",
     "app.7be8a837d7e2.js",
-    "app.5a92283f97c2.js",
+    "auth.ad5a58039f95.js",
     "auth.5cefa1bf76cc.js",
-    "auth.7ac95349efe0.js",
     "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
     "firebase.c8b95e62f851.js",
@@ -1325,8 +1330,8 @@
     "later-passage-check.de03020f91d7.js",
     "later-picture-viewer.0c38876a6a79.css",
     "later-picture-viewer.e0f0758c17ce.css",
+    "later-picture-viewer.504fd9ebf970.js",
     "later-picture-viewer.d1e1bcc442c0.js",
-    "later-picture-viewer.6b0f99a5fece.js",
     "later-plan-check-menu.2cf5457a48fa.css",
     "later-plan-check-menu.6fc5838e074d.js",
     "later-plan-check-menu.1cf5c9b7a121.js",

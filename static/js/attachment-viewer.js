@@ -98,14 +98,14 @@
     const scale = Math.min(roomWidth / width, roomHeight / height, PICTURE_GROWS);
     return { scale: scale, width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
   }
-  // ``whole``: it starts fitted whatever its shape (a page of the slideshow,
-  // which an enlarged picture would hold up).
+  // A gallery always starts fitted. Starting enlarged would hide the ends
+  // of a panorama and take the arrow keys away from the slideshow.
   // ``known``: the picture's own size where the caller has it ({ width,
   // height }, a drawing made in the page): it is placed before its bytes
   // are decoded, so the card never shows at its waiting size first.
-  function fitPicture(img, drawing, known, whole) {
+  function fitPicture(img, drawing, known) {
     const size = known && known.width > 0 && known.height > 0 ? { width: known.width, height: known.height } : null;
-    viewerPicture = { img: img, drawing: Boolean(drawing), known: size, whole: Boolean(whole) };
+    viewerPicture = { img: img, drawing: Boolean(drawing), known: size };
     img.classList.toggle("is-drawing", Boolean(drawing));
     const place = function () {
       if (!viewerPicture || viewerPicture.img !== img || !img.isConnected) return;
@@ -137,7 +137,7 @@
       img.style.width = shown[0] + "px";
       img.style.height = shown[1] + "px";
       let start = 1;
-      if (whole) start = 1;
+      if (viewerGallery) start = 1;
       else if (drawing && scale < DRAWING_READABLE) start = DRAWING_READABLE / scale;
       else if (!drawing && height > STRIP * width && width * scale < THIN_SHARE * roomWidth) {
         start = Math.min(roomWidth / (width * scale), 1 / scale);
@@ -171,7 +171,7 @@
     if (!viewerPicture || !viewerOverlay?.hasAttribute("open")) return;
     window.cancelAnimationFrame(refitFrame);
     refitFrame = window.requestAnimationFrame(function () {
-      if (viewerPicture) fitPicture(viewerPicture.img, viewerPicture.drawing, viewerPicture.known, viewerPicture.whole);
+      if (viewerPicture) fitPicture(viewerPicture.img, viewerPicture.drawing, viewerPicture.known);
     });
   });
 
@@ -481,7 +481,7 @@
       img.className = "attachment-viewer-image";
       img.alt = att.name;
       viewerBody.prepend(img);
-      fitPicture(img, att.picture === "svg", att, att.paged);
+      fitPicture(img, att.picture === "svg", att);
     };
     if (!img) {
       loading = document.createElement("p");

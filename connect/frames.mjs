@@ -301,6 +301,7 @@ export class Writer {
     const whole = before?.text ? `${before.text}\n\n${text}` : text;
     const shown = [...(before?.pictures || []), ...pictures];
     this.liveNote = {
+      noted_at: before?.noted_at || new Date(this.clock()).toISOString(),
       ...(ended || before?.ended ? { ended: true } : {}),
       text: whole.length > NOTE_CHARS ? `${whole.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole,
       ...(shown.length ? { pictures: shown } : {}),

@@ -189,6 +189,20 @@ describe("pasting with the caret elsewhere", () => {
     expect(taken).toHaveBeenCalledWith(expect.objectContaining({ items }));
   });
 
+  it("drops extra trailing empty lines only at the end of a desktop draft", () => {
+    const ctx = boot();
+    expect(ctx.paste({ text: "  One\r\n\r\nTwo\r\n \r\n\r\n" })).toBe(true);
+    expect(ctx.field.value).toBe("  One\n\nTwo");
+    expect(ctx.paste({ text: " three\n\n\n" })).toBe(true);
+    expect(ctx.field.value).toBe("  One\n\nTwo three");
+    expect(ctx.paste({ text: "one break\r\n" })).toBe(false);
+    expect(ctx.paste({ text: "\n\n" })).toBe(false);
+    ctx.field.setSelectionRange(0, 3);
+    expect(ctx.paste({ text: "Keep\n\n\n" })).toBe(false);
+    const touch = boot({ mouse: false });
+    expect(touch.paste({ text: "Touch\n\n\n" }, touch.field)).toBe(false);
+  });
+
   it("leaves another field its own paste", () => {
     const ctx = boot();
     ctx.at("chatSearch").focus();

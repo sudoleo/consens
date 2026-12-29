@@ -79,14 +79,15 @@
     let lift = Math.max(0, window.innerHeight - bottomEdge);
     const composer = document.querySelector(".input-section");
     const rect = composer && !composer.closest("[hidden], [inert]") ? composer.getBoundingClientRect() : null;
+    // The project page keeps the chat's field at the foot of the page.
+    const project = document.body.matches(".is-project-laid:not(.is-project-new)");
     if (rect && rect.height && rect.top < bottomEdge && rect.bottom > bottomEdge - 400
-        && !document.body.classList.contains("is-hero")
-        && !document.body.classList.contains("is-watch-view")) {
+        && (project || !document.body.matches(".is-hero, .is-watch-view"))) {
       lift = Math.max(lift, window.innerHeight - rect.top + 4);
     }
     // A phone's start docks the field at the foot (composer.css): the line
     // sits above the examples, just above the field where that has no room.
-    const field = rect && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
+    const field = rect && !project && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
       ? composer.querySelector(".chat-input-container")?.getBoundingClientRect() : null;
     if (field?.height && field.top < bottomEdge) {
       const height = 12 + (region.offsetHeight || 48);
@@ -125,7 +126,7 @@
     }
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
     // Over the middle of the field, which moves with the sidebar and every panel beside the chat.
-    if (rect?.width && !document.body.classList.contains("is-watch-view")) {
+    if (rect?.width && (project || !document.body.classList.contains("is-watch-view"))) {
       region.style.setProperty("--toast-center", `${Math.round(rect.left + rect.width / 2)}px`);
     } else region.style.removeProperty("--toast-center");
   }
@@ -454,6 +455,7 @@
   window.visualViewport?.addEventListener("resize", followField);
   window.addEventListener("consens-native:keyboard", followField);
   window.addEventListener("consensio:field-room", followField);
+  window.addEventListener("consensio:view-changed", followField);
   // A card that asks opens over the field and lifts its upper edge.
   const fieldSize = typeof ResizeObserver === "function" ? new ResizeObserver(followField) : null;
 

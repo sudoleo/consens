@@ -376,6 +376,32 @@ describe("one tooltip (E12)", () => {
     target.dispatchEvent(event);
   }
 
+  it("shows a message's own local time only on hover and forgets it on reuse", async () => {
+    const ctx = loadScripts(["static/js/tooltip.js"], {
+      body: '<div id="body"><p>Text</p></div>',
+      before(window) { window.matchMedia = media => ({ matches: media.includes("hover: hover") }); },
+    });
+    contexts.push(ctx);
+    const { window, document } = ctx;
+    const body = document.getElementById("body"), tip = window.App.tooltip;
+    tip.init();
+    const shown = () => document.querySelector(".global-tooltip.visible");
+    const date = new window.Date(2026, 8, 10, 9, 7);
+    tip.answerTime(body, date.toISOString());
+    pointer(window, "pointerover", body.firstChild, "touch");
+    expect(shown()).toBeNull();
+    pointer(window, "pointerover", body.firstChild);
+    tip.show(body);
+    expect(shown().textContent).toBe("09:07");
+    expect(body.textContent).toBe("Text");
+    tip.answerTime(body, null);
+    await vi.waitFor(() => expect(shown()).toBeNull());
+    expect(body.hasAttribute("aria-describedby")).toBe(false);
+    tip.answerTime(body, "invalid");
+    tip.show(body);
+    expect(shown()).toBeNull();
+  });
+
   it.each(["hidden", "removed"])("dismisses a tip when its message controls are %s without a pointer event", async how => {
     const ctx = loadScripts(["static/js/tooltip.js"], {
       body: '<div><button title="Stop the step" aria-describedby="hint">Send now</button></div>'

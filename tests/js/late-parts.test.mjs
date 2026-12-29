@@ -21,6 +21,7 @@ describe("the check of a pasted text and the work log, before their files", () =
     const { App, document, load } = boot("late-parts.js", '<div id="answer"></div><div id="log"></div>');
     App.passageCheck.apply(document.getElementById("answer"), { verdict: "ok" });
     App.passageCheck.apply(document.getElementById("answer"), null);
+    App.agentSettings.render(document.getElementById("answer"), {});
     App.agentWorkLog.render(document.getElementById("log"), { workLog: { on: true }, local: true });
     expect(load).not.toHaveBeenCalled();
     expect(document.getElementById("log").hidden).toBe(true);
@@ -41,6 +42,20 @@ describe("the check of a pasted text and the work log, before their files", () =
     await settled();
     expect(load).toHaveBeenCalledWith("passage-check", { quiet: true });
     expect(drawn.mock.calls).toEqual([[one, newer], [two, review]]);
+  });
+
+  it("shows a proposed setting only on the answer it belongs to", async () => {
+    const { App, document, arrive } = boot("late-parts.js", '<div id="one"></div><div id="two"></div>');
+    const one = document.getElementById("one"), two = document.getElementById("two");
+    const view = { key: "suggest", proposal: { settings: { detailed_progress: true } } };
+    App.agentSettings.render(one, view);
+    App.agentSettings.render(two, view);
+    App.agentSettings.render(two, {});
+    const render = vi.fn();
+    App.agentSettings = { render };
+    arrive["agent-settings"](true);
+    await settled();
+    expect(render.mock.calls).toEqual([[one, view]]);
   });
 
   it("keep the check of an answer that has no pull request to show", async () => {

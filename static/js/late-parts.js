@@ -1,6 +1,6 @@
 // What stands under few answers and in few accounts, until its files are
-// there: the check of a pasted text (passage-check.js), the admins' work log
-// (agent-work-log.js) and the pull request card (agent-github.js). Every
+// there: the check of a pasted text, the admins' work log, the proposed
+// settings and the pull request card. Every
 // projection asks all of them, nearly always to show nothing: that needs no
 // download.
 (function () {
@@ -26,6 +26,12 @@
   App.agentGithub = {
     render(body, given) {
       if (body) draw("github", "agentGithub", body, given?.proposal && (() => App.agentGithub.render(body, given)));
+    }
+  };
+
+  App.agentSettings = {
+    render(body, given) {
+      if (body) draw("agent-settings", "agentSettings", body, given?.proposal && (() => App.agentSettings.render(body, given)));
     }
   };
 
