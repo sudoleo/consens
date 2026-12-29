@@ -937,6 +937,27 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("holds the outside margins when a picture disappears with its first sentence already visible", () => {
+    const app = boot({ executing: true });
+    app.window.innerWidth = 390;
+    const main = app.document.querySelector(".container");
+    main.insertAdjacentHTML("afterbegin", '<div class="agent-made-pictures" style="margin:4px 0 14px"></div><div id="agentAnswerBody">Text</div>');
+    const slot = main.querySelector(".agent-made-pictures");
+    slot.getClientRects = () => slot.hidden ? [] : [{}];
+    slot.getBoundingClientRect = () => ({ top: 42, bottom: 584, height: 542 });
+    app.grow(0);
+    app.scroll(2400);
+    // The status line folds at the same time as the picture and both margins.
+    app.window.App.chatScroll.letGo(slot, () => { slot.hidden = true; });
+    app.grow(-542 - 18 - 55);
+    app.tick();
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    app.scroll(0);
+    app.tick();
+    expect(app.document.documentElement.scrollHeight).toBe(2585);
+    app.dom.window.close();
+  });
+
   it.each(["finished", "running", "late fold", "reading"])("releases the old plan space when reopening the same chat (%s)", mode => {
     const app = boot({ askAt: 100, executing: true });
     const { chatScroll } = app.window.App;

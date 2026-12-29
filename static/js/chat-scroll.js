@@ -520,7 +520,13 @@
   // the page would be too short in between and the text slip down.
   const TAKEN_BACK_MS = 500;
   function letGo(element, change) {
-    const height = () => (element?.isConnected && element.getClientRects().length ? element.getBoundingClientRect().height : 0);
+    const height = () => {
+      if (!element?.isConnected || !element.getClientRects().length) return 0;
+      // The last picture takes both of its margins with it. A status
+      // line folding at the same time needs the full reserve of its own.
+      const box = element.getBoundingClientRect(), style = window.getComputedStyle(element);
+      return box.height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    };
     const restore = preserveAbove(element, element?.nextElementSibling), before = height();
     change();
     const left = before - height(), owner = context;

@@ -5662,9 +5662,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
   Änderungen über dem Leser aus. Ein laufender Sprung behält dabei seinen
   Zeitverlauf, eine Verschiebung oberhalb wandert im Ziel mit.
-  `letGo(element, change)` hält bis zur nächsten Frage
-  auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
-  entsteht (`agent-workspace.js fillMade`), oder den der Helfer über dem Feld
+  `letGo(element, change)` hält bis zur nächsten Frage auch mehr als 64 px
+  frei. Es erfasst die weggefallene Höhe einschließlich der Außenabstände
+  eines Bildes, das ausbleibt (`agent-workspace.js fillMade`), oder der Helfer über dem Feld
   (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `foldAbove(element, change)` klappt das Erzählte über einer fertigen Antwort ein und
   bewegt dafür die Seite statt der Antwort (`closeTale`). `makeRoom(message, left)`
   tut dasselbe, wenn die Antwort den Platz der Live-Zeilen um eine Nachricht
