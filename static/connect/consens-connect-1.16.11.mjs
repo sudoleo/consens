@@ -27020,8 +27020,8 @@ var SAME_KIND = {
 var REASON = 400;
 var size2 = (entry3) => [entry3.command, entry3.output, entry3.said, entry3.thought, entry3.task, entry3.result, ...(entry3.files || []).map(({ lines: lines2 }) => lines2)].reduce((sum2, text6) => sum2 + (text6?.length || 0), 0);
 var Rounds = class {
-  constructor({ now: now2 = Date.now(), most = MOST_ROUNDS } = {}) {
-    Object.assign(this, { last: now2, most, gap: GAP, count: 0, foreign: false });
+  constructor({ now: now2 = Date.now(), most = MOST_ROUNDS, reviewReads = false } = {}) {
+    Object.assign(this, { last: now2, most, reviewReads, gap: GAP, count: 0, foreign: false });
   }
   /** Whether a round is due for what `log` holds that is new. */
   due(log2, now2 = Date.now()) {
@@ -27031,8 +27031,9 @@ var Rounds = class {
     const passed2 = now2 - this.last;
     const first = !this.count;
     if ((first || passed2 >= SOONEST) && this.urgent(fresh, steps)) return true;
-    if (steps.length >= (first ? FIRST2.steps : STEPS4)) return true;
-    if (!steps.length) return false;
+    const count7 = this.reviewReads ? fresh.filter((entry3) => !entry3.running && (acted(entry3) || entry3.looks || ["read", "view", "search", "fetch"].includes(entry3.what))).length : steps.length;
+    if (count7 >= (first ? FIRST2.steps : STEPS4)) return true;
+    if (!count7) return false;
     return passed2 >= (first ? FIRST2.gap : this.gap) || fresh.reduce((sum2, entry3) => sum2 + size2(entry3), 0) >= CHARS2;
   }
   /** Something deleted, or the first step after words from outside: there the wrong turn is taken. */
@@ -27079,10 +27080,10 @@ var Watch = class {
    * reports, `found(marks)` what a round marked, and
    * `halt({kind, entry, reason, quote})` stops the work.
    */
-  constructor({ log: log2, open: open4, first, may, halt, found = () => {
+  constructor({ log: log2, open: open4, first, may, halt, reviewReads = false, found = () => {
   }, asks = () => ({}), clock = Date.now, look: look4 = LOOK3, limit = ROUND_LIMIT }) {
     Object.assign(this, { log: log2, open: open4, first, may, halt, found, asks, clock, limit });
-    this.rounds = new Rounds({ now: clock() });
+    this.rounds = new Rounds({ now: clock(), reviewReads });
     this.session = null;
     this.busy = null;
     this.failures = 0;
@@ -27285,6 +27286,7 @@ function alongside(run2, { runs: runs4, reviews, providers, room, wish, whose: w
   const { gate } = runs4;
   const watch = new Watch({
     log: log2,
+    reviewReads: Boolean(run2.parent && check.liveHints),
     open: () => reviews.reader(run2.chat, { ...check, who: watch.who }, alongInstructions(/* @__PURE__ */ new Date(), check.own)),
     first: () => {
       const { earlier, question, files } = reviewMaterial(turn, reviews.before(turn));

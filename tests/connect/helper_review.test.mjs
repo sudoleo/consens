@@ -161,7 +161,8 @@ for (const [model, label] of [[GPT, "GPT Test"], ["plan:claude:sonnet", "Claude 
     drivers.claude.pace = 60;
     drivers.chatgpt.pace = 20;
     const chat = await newChat(server);
-    const asked = server.ask("POST", "/agent", question(chat, use(part("sourced steps", { model: OPUS, review: { model, depth: "along" } }))));
+    const task = model === GPT ? "sourced steps" : "sourced steps inspect only";
+    const asked = server.ask("POST", "/agent", question(chat, use(part(task, { model: OPUS, review: { model, depth: "along" } }))));
     const child = await until(() => [...app.runs.running.values()].find(run => run.parent));
     const { turn, response } = last(await asked);
     assert.match(response, /Thorough: findings reached the helper live/);

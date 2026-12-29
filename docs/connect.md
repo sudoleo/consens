@@ -3352,8 +3352,10 @@ des Chats (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check
   acht Schritten, nach viel Text oder nach einer Pause, die mit jeder Runde länger wird.
   Früher kommt eine Runde nur, wenn etwas gelöscht wurde (auch per Befehl), und nach dem
   ersten Schritt auf Inhalte aus dem Netz, nach der ersten nie öfter als einmal in der
-  Minute. Nur ansehen und suchen löst nie eine aus. Jede Runde liest nur, was neu
-  ist.
+  Minute. Beim ausdrücklich gründlich geprüften Helfer zählen auch abgeschlossene
+  Lese- und Suchschritte für die normalen Runden. So kann der Prüfer bei einer reinen
+  Codeprüfung schon während der Arbeit Hinweise geben. Im Hauptchat löst reines Lesen
+  und Suchen keine Runde aus. Jede Runde liest nur, was neu ist.
 - Vor jeder Runde sieht das Programm nach, ob die Tiefe noch offen ist, ob dem Abo des
   Prüfers in jedem bekannten Zeitraum noch 15 % bleiben und ob 2 GB Arbeitsspeicher frei
   sind. Fehlt etwas, endet das Mitlesen und die fertige Antwort wird wie bei `work` geprüft.
