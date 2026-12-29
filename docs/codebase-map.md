@@ -16203,7 +16203,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `connect-strain.js` (`App.connectStrain`: `draw`, `open`; Gruppe `connect-strain`, die `connect-tasks.js` leise lädt, sobald
   ein Rechner von wenig Speicher berichtet) zeichnet die Zeile über dem Feld und auf `#tasksPage` und die Ansicht `#strainDialog`
   ([Vertrag](connect.md#wenn-der-rechner-kämpft)). Den Stand hält `connect-tasks.js` (`strain(device)`, `front()`, `begin(id)` für
-  „Trotzdem starten“). Aussehen in `connect-strain.css`. Tests: `tests/js/connect-strain.test.mjs`,
+  „Trotzdem starten“). Auf dem iPhone endet der Verlauf des Chats oberhalb eines sichtbaren
+  Hinweises (`native-navigation.css`). `native-chat.js` rechnet seine Höhe auch ohne
+  Sprungpfeil in `trayHeight` ein. Aussehen in `connect-strain.css`. Tests: `tests/js/connect-strain.test.mjs`,
   `tests/e2e/test_connect_strain_frontend.py`.
 - `plan-later.js` (`App.planLater`: `shown`, `line`, `button`, `order`, `drop`, `always`, `leave`, `row`; Gruppe
   `plan-later`, die `connect.js` leise lädt, sobald ein Computer `later` kann) ergänzt die

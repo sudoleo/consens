@@ -110,6 +110,22 @@ describe("the iPhone chat editor", () => {
     expect(said).toHaveBeenCalledTimes(2);
   });
 
+  it("leaves room for a memory warning even at the end of the chat", async () => {
+    const p = await phone();
+    p.window.App.composer.isStartScreen = () => false;
+    const section = p.document.querySelector(".input-section");
+    section.insertAdjacentHTML("afterbegin", '<div class="agent-composer-notice computer-strain"></div>');
+    section.getBoundingClientRect = () => ({ top: 500 });
+    section.querySelector(".chat-input-container").getBoundingClientRect = () => ({ bottom: 648 });
+    p.chat.sync();
+    await p.frame();
+    expect(p.last()).toMatchObject({ latestInset: null, trayHeight: 98 });
+    section.firstElementChild.hidden = true;
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().trayHeight).toBe(0);
+  });
+
   it("offers no way to the latest message over a question that waits", async () => {
     const p = await phone();
     p.window.App.composer.isStartScreen = () => false;
