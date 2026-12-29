@@ -119,6 +119,7 @@
     // `unheard`: its program speaks of other plans and not of this one, so it is from before it.
     for (const id of state.allowed) providers[id] = { ...readProvider(told[id]), ...(raw.online === true && !told[id] && Object.keys(told).length ? { unheard: true } : {}) };
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
+      availableVersion: text(raw.available_version, 40),
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
       consensHelpers: raw.consens_helpers === true,
@@ -1210,7 +1211,13 @@
     // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
     // Or the agent of another chat wrote it (connect/letters.mjs).
     const chats = Array.isArray(settings.from_chats) ? settings.from_chats.slice(0, 20).map(one => readPlace(one, device)).filter(Boolean) : [];
-    if (record(settings.planned) || record(settings.fixing) || chats.length) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}), ...(chats.length ? { chats } : {}) };
+    if (record(settings.planned) || record(settings.fixing) || chats.length) {
+      // A run imported from another app also has "planned", but no consens task id.
+      const id = settings.planned?.task;
+      const task = !chats.length && !record(settings.fixing) && typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
+      turn.agent_settings.watch_run = { once: true, plan: true, ...(task ? { task_id: id } : {}),
+        ...(record(settings.fixing) ? { checks: true } : {}), ...(chats.length ? { chats } : {}) };
+    }
     if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
     if (record(raw.access_wanted) && raw.access_wanted.access === "all") turn.access_wanted = { reason: text(raw.access_wanted.reason, 300) };
     if (record(raw.agent_failure)) {

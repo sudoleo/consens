@@ -59,16 +59,35 @@
     }
   }
 
-  // One message to another chat never changes.
-  function sent(list, { chat, text }) {
-    if (list.childElementCount) return;
+  // Receipts can arrive while a person has the message open.
+  function sent(list, { chat, text, delivery }) {
+    if (delivery) {
+      const { queued_at, started_at, delivered_at } = delivery;
+      // A note sent into an existing answer has no new start of its own.
+      const waited = Date.parse(started_at || delivered_at) - Date.parse(queued_at);
+      const details = [
+        delivery.info && App.t("Information only. No reply requested."),
+        App.t("Queued at {time}", { time: App.format.dateTime(queued_at) }),
+        started_at && App.t("Answer started at {time}", { time: App.format.dateTime(started_at) }),
+        waited >= 1000 && App.t("In line for {duration}", { duration: App.format.duration(waited) }),
+        delivered_at && App.t("Delivered at {time}", { time: App.format.dateTime(delivered_at) }),
+      ];
+      if (!list._receipt) {
+        list._receipt = element("p", "agent-user-note-who");
+        list._receipt.dataset.i18nSkip = "";
+        list.prepend(list._receipt);
+      }
+      list._receipt.textContent = details.filter(Boolean).join(" · ");
+    }
+    if (list._sent) return;
+    list._sent = true;
     const said = String(text || "");
     // How an answer there ended comes with that answer.
     const words = element(chat?.state ? "div" : "p", chat?.state ? "consensus-answer-body markdown-content" : "agent-user-note agent-user-note-text", chat?.state ? [] : [said]);
     if (chat?.state && said) window.injectMarkdown(words, said, []);
     words.dataset.i18nSkip = "";
     words.translate = false;
-    list.append(...(said ? [words] : []), ...(chat ? [App.agentActivity.chatLink(App.t("Open “{title}”", { title: chat.title || App.t("(untitled)") }), chat)] : []));
+    list.append(...(said ? [words] : []), ...(chat ? [App.agentActivity.chatLink(chat.turn_id ? App.t("Open the original answer") : App.t("Open “{title}”", { title: chat.title || App.t("(untitled)") }), chat)] : []));
   }
 
   App.connectRounds = Object.freeze({ draw, clear, letters, sent });

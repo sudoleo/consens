@@ -2172,6 +2172,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* A Watch's scheduled run in the chat (thread-history.js): one quiet line
    above its task, which the Watch sent, not the user, with its time. */
 .thread-watch-run { margin: 0 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.thread-watch-run.has-schedule-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: var(--space-3); }
 /* What another chat sent (agent-activity.js letterLine): a line at the answer's edge, in the look of a line of the
    work, and behind it the words. The bubble is the user's own. */
 :is(.thread-ask, .thread-history-question).is-letter { align-items: stretch; }

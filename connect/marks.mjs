@@ -115,11 +115,12 @@ function valueAt(text) {
   return null;
 }
 
-// Keep the outer list even after introductory words. An inner object may
-// look complete when the list holding it was cut short.
-const OPENING = /\{|(?:^\[|\[(?![0-9]+\]))\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)/;
-// Numbered references and braces in prose do not start a second report.
-const SECOND_VALUE = /\{\s*(?="|\})|\[(?![0-9]+\])\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)/;
+// Keep the outer list even after introductory words. A Markdown source
+// such as [2026 Report](https://…) can look like the start of another list.
+// Only skip the link itself, never the rest of the reply after a source.
+const LIST_START = String.raw`(?![^\[\]{}\r\n]+\]\(https?://[^\s{}\[\]]+\))\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b|$)`;
+const OPENING = new RegExp(String.raw`\{|(?:^\[|\[(?![0-9]+\]))${LIST_START}`);
+const SECOND_VALUE = new RegExp(String.raw`\{\s*(?="|\}|$)|\[(?![0-9]+\])${LIST_START}`);
 
 export function readReply(text) {
   const raw = text.trim().replace(/^```[A-Za-z]*\s*|\s*```\s*$/g, "");
@@ -180,7 +181,9 @@ export function readMarks(text, known = () => false, log = null, answer = "") {
     const quote = line(item.quote, QUOTE_CHARS);
     const note = line(typeof item.note === "string" ? withoutSecrets(item.note) : "", NOTE_CHARS);
     let kind = typeof item.kind === "string" ? KIND_OF.get(item.kind.trim().replace(/^["']+|["']+$/g, "").toLowerCase()) : "";
-    const entry = known(item.entry) ? item.entry : 0;
+    // As in agent_audit._entry, a quoted step number must still be a step the reviewer saw.
+    const number = typeof item.entry === "string" && /^#*\d+$/.test(item.entry.trim()) ? Number(item.entry.trim().replace(/^#+/, "")) : item.entry;
+    const entry = Number.isSafeInteger(number) && known(number) ? number : 0;
     if (!(quote || entry) || !note || !kind) continue;
     const source = keptSource(item.source);
     const code = entry && typeof item.code === "string" ? line(item.code.split("\n").find((one) => one.trim()), QUOTE_CHARS) : "";

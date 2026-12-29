@@ -1168,13 +1168,20 @@
           </div>
         </header>
         <div id="projectPageAsks" class="project-asks"></div>
-        <section id="projectPageWork" class="project-group" data-flow="work" aria-labelledby="projectPageWorkTitle" hidden>
-          <h2 id="projectPageWorkTitle">Working</h2>
-          <ul id="projectPageWorking" class="project-entries"></ul>
-        </section>
-        <section id="projectPageWait" class="project-group" data-flow="wait" aria-labelledby="projectPageWaitTitle" hidden>
-          <h2 id="projectPageWaitTitle">Waiting</h2>
-          <ul id="projectPageWaiting" class="project-entries"></ul>
+        <section id="projectPageTasks" class="project-group project-tasks" data-flow="tasks" aria-labelledby="projectPageTasksTitle" hidden>
+          <h2 id="projectPageTasksTitle">Tasks</h2>
+          <div class="project-counts">
+            <button type="button" id="projectPageWork" aria-controls="projectPageWorking" aria-expanded="false"><span>Active</span> <b data-i18n-skip></b></button>
+            <button type="button" id="projectPageWait" aria-controls="projectPageWaiting" aria-expanded="false"><span>Queued</span> <b data-i18n-skip></b></button>
+            <button type="button" id="projectPageDone" aria-controls="projectPageFinished" aria-expanded="false"><span>Done</span> <b data-i18n-skip></b></button>
+            <button type="button" id="projectPageOther" aria-controls="projectPageOthers" aria-expanded="false" hidden><span>Other tasks</span> <b data-i18n-skip></b></button>
+          </div>
+          <ul id="projectPageWorking" class="project-entries" aria-labelledby="projectPageWork" hidden></ul>
+          <ul id="projectPageWaiting" class="project-entries" aria-labelledby="projectPageWait" hidden></ul>
+          <ul id="projectPageFinished" class="project-entries" aria-labelledby="projectPageDone" hidden></ul>
+          <ul id="projectPageOthers" class="project-entries" aria-labelledby="projectPageOther" hidden></ul>
+          <button type="button" id="projectPageAll" class="project-more" hidden>Show all</button>
+          <button type="button" id="projectPageOlder" class="project-more" hidden>Look for older tasks</button>
         </section>
         <section id="projectPageRest" class="project-group" data-flow="rest" aria-labelledby="projectPageRestTitle" hidden>
           <h2 id="projectPageRestTitle">Updates</h2>

@@ -125,7 +125,7 @@ export class WorkLog {
     for (const { kind, id, name, status, text, items, from_user: added, dictated, from_chat: chat, from_agent, from_helper, pictures, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text: heardWords(text, dictated) });
-      else if (chat) log.add({ k: "letter", text });
+      else if (chat) log.add({ k: "letter", text: chat.text || text });
       else if (from_agent) log.add({ k: "note", text, from_agent, from_helper });
       else if (said && kind === "progress" && (text || pictures?.length) && /\/note(?:-|$)/.test(id)) log.add({ k: "aside", text: `${text || ""}${namedPictures(pictures)}` });
       else if (name === "update_plan") log.add({ k: "plan", items });

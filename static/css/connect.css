@@ -571,7 +571,7 @@ body.viewer-has-plans:not(.viewer-has-workspace) .settings-group.workspace-only 
 .connect-more[aria-expanded="true"] { background: var(--selected); }
 .connect-menu { min-width: 190px; }
 [data-sheet] > p.connect-menu-version { padding: 10px 20px 6px; font-size: 14px; }
-p.connect-menu-version { margin: 0; padding: 6px 10px 5px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: var(--line-height-ui); }
+p.connect-menu-version { white-space: pre-line; max-width: 24em; overflow-wrap: anywhere; margin: 0; padding: 6px 10px 5px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: var(--line-height-ui); }
 
 .connect-settings .connect-plans { margin-top: 12px; }
 .connect-settings .connect-plan { width: 100%; min-height: 60px; }

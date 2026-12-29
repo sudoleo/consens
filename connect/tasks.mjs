@@ -77,7 +77,7 @@ const askedOf = (run) => {
 };
 
 /** Whether an answer waits for room. One of several models does nothing itself: it waits as long as all of them do. */
-const inLine = (run) => run.queued || Boolean(run.several && run.helpers.every(({ helper }) => helper.state === "queued"));
+export const inLine = (run) => run.queued || Boolean(run.several && run.helpers.every(({ helper }) => helper.state === "queued"));
 
 /** The turn a page must show for the news of a chat to be over. A chat from before that was kept names none: its last one then. */
 export const newsOf = (chat) => chat.unseen.turn || chat.turns?.at(-1);
@@ -221,8 +221,18 @@ export class Tasks {
       const hosted = (this.hosting?.chats || []).filter((chat) => !this.store.known(chat)?.temporary);
       // On reconnect a worker may predate the first page of chats. A task
       // alone has neither its project folder nor the chat that gave it work.
-      const rows = tasks.filter((task) => ["queued", "running"].includes(task.state))
-        .map(({ id }) => this.store.known(id)).filter((chat) => chat?.started_by || chat?.coordinates).map(bookmarkMeta);
+      const members = new Map();
+      for (const task of tasks) {
+        if (!task.later && !["queued", "running"].includes(task.state)) continue;
+        const chat = this.store.known(task.id);
+        if (!chat?.started_by && !chat?.coordinates) continue;
+        members.set(chat.id, chat);
+        // A folder project is recognized by its coordinator, which can be
+        // older than every waiting task and have no unread answer of its own.
+        const lead = chat.started_by && this.store.known(chat.started_by.chat);
+        if (lead?.coordinates && !lead.archived_at && !lead.temporary && !lead.parent) members.set(lead.id, lead);
+      }
+      const rows = [...members.values()].map(bookmarkMeta);
       yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], ...(rows.length ? { rows } : {}), projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
       for (;;) {
         while (!follower.dirty.size && !follower.projects.size && !follower.strain && !follower.suggested.size && !follower.left) await this.wait(follower);

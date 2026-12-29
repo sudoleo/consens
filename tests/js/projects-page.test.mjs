@@ -20,7 +20,10 @@ function boot(list, { phone = false, reduced = false, measureText } = {}) {
     body: `${cut("projectsPage")}${cut("projectPage")}<div class="input-section"></div>`,
     before(win) {
       if (measureText) win.HTMLCanvasElement.prototype.getContext = () => ({ measureText: word => measureText(word, win.document) });
-      win.Date.now = () => NOW;
+      win.Date = class extends Date {
+        constructor(...args) { super(...(args.length ? args : [NOW])); }
+        static now() { return NOW; }
+      };
       win.requestAnimationFrame = (run) => win.setTimeout(run, 0);
       win.matchMedia = () => ({ matches: state.phone, addEventListener() {} });
       win.App = {

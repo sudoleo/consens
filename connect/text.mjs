@@ -58,6 +58,54 @@ export function keptFiles(names, folder, lang = language()) {
 }
 
 const MESSAGES = {
+  "block.worktree": [
+    "consens schützt .claude und damit auch .claude/worktrees vor Dateiänderungen. Wähle für diese Arbeit eine eigene Projektkopie oder einen freigegebenen Worktree außerhalb von .claude.",
+    "consens protects .claude, including .claude/worktrees, from file edits. Use a separate project copy or an approved worktree outside .claude for this task.",
+  ],
+  "block.guarded": [
+    "consens schützt Dateien, die Git oder die KI steuern. Lass dir die vorgeschlagene Änderung im Chat zeigen und prüfe sie selbst.",
+    "consens protects files that control Git or the AI. Review the proposed change in the chat and apply it yourself if appropriate.",
+  ],
+  "block.file": [
+    "consens konnte das Bearbeiten dieser Datei im freigegebenen Ordner nicht sicher erlauben. Wähle dort eine reguläre Datei ohne Verknüpfung.",
+    "consens couldn’t verify that this file can be edited safely in the approved folder. Choose a regular file there without any links.",
+  ],
+  "block.read": [
+    "consens erlaubt hier nur Lesezugriff. Die KI kann Dateien prüfen und Änderungen im Chat vorschlagen.",
+    "consens allows only read access here. The AI can inspect files and suggest changes in the chat.",
+  ],
+  "block.off": [
+    "In consens sind Befehle für diese Antwort ausgeschaltet. Die KI kann die verfügbaren Dateien direkt prüfen.",
+    "Commands are turned off in consens for this answer. The AI can inspect available files directly.",
+  ],
+  "block.sandbox": [
+    "consens lässt diesen Befehl nur innerhalb der geschützten Umgebung zu. Lass die KI einen Schritt wählen, der mit den Dateien im Arbeitsordner auskommt.",
+    "consens only allows this command within the sandbox. Choose a step that uses the files in the working folder.",
+  ],
+  "block.long": [
+    "consens hat den Befehl gestoppt, weil er zu lang für die vollständige Freigabeansicht ist. Die KI kann kürzere, einzeln prüfbare Schritte vorschlagen.",
+    "consens blocked the command because it was too long to show in full for approval. Propose shorter steps that can each be reviewed.",
+  ],
+  "block.command": [
+    "consens kann diese Befehlsanfrage nicht sicher zur Freigabe vorlegen. Ein einzelner, vollständig sichtbarer Befehl im Arbeitsordner ohne zusätzliche Rechte lässt sich prüfen.",
+    "consens can’t safely present this command for approval. Use a single, fully visible command in the working folder without extra permissions.",
+  ],
+  "picture.outside": [
+    "Dieser Bildpfad liegt außerhalb der für diesen Chat freigegebenen Ordner. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
+    "This image path is outside the folders approved for this chat. You can attach a safe image directly in the chat.",
+  ],
+  "picture.protected": [
+    "consens zeigt dieses Bild nicht, weil der Pfad geschützt ist. Ordner wie .claude und .git können Zugangsdaten oder Einstellungen enthalten. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
+    "consens can’t show this image from a protected path. Folders such as .claude and .git can contain credentials or settings. You can attach a safe image directly in the chat.",
+  ],
+  "copy.changed": [
+    "Das Projekt hat sich geändert. Diese Arbeitskopie weicht vom aktuellen Projektstand ab. Tests hier gelten nur für die Kopie. Vergleiche beide Stände, bevor du Änderungen übernimmst.",
+    "The project has changed. This working copy differs from the current project. Tests here cover only the copy. Compare both versions before applying changes.",
+  ],
+  "copy.unchecked": [
+    "consens konnte die Arbeitskopie nicht vollständig mit dem Projekt vergleichen. Tests hier gelten nur für die Kopie. Prüfe den Projektstand, bevor du Änderungen übernimmst.",
+    "consens couldn’t fully compare the working copy with the project. Tests here cover only the copy. Check the project before applying changes.",
+  ],
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
   "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],
@@ -244,7 +292,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   "devices.remove": ["Wegnehmen: {command} devices remove <Nummer>", "Take one away: {command} devices remove <number>"],
   "devices.waiting": ["Ein Gerät wartet auf dein Ja: {command} asks", "A device is waiting for your yes: {command} asks"],
   "person.missing": ["Diesen Ordner gibt es nicht.", "This folder does not exist."],
-  "person.blocked": ["Diesen Ordner kann consens nicht nehmen. Wähl einen Ordner darin.", "consens cannot use this folder. Choose a folder inside it."],
+  "person.blocked": ["consens lässt diesen Ordner zum Schutz deiner Dateien nicht zu. Wähle den Projektordner oder einen Worktree außerhalb geschützter Ordner wie .claude und .git.", "consens cannot use this folder. To protect your files, choose the project folder or a worktree outside protected folders such as .claude and .git."],
   "person.remote": ["Ordner auf Netzlaufwerken gehen nicht. Wähl einen auf diesem Computer.", "Folders on network drives do not work. Choose one on this computer."],
   "person.over": ["Das hat sich inzwischen erledigt.", "This has been settled in the meantime."],
   "person.invalid": ["Diese Antwort passt nicht zur Frage.", "This answer does not fit the question."],

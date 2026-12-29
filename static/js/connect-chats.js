@@ -111,6 +111,7 @@
         entries().filter(item => gone(item.id)).forEach(item => App.connectKept?.forget(item.id));
         drop(gone);
       }
+      App.connectTasks?.listed?.(id, rows);
       App.bookmarkUi?.addListRows?.(rows);
     } catch (_) {
       if (account === uid) own.status = before === "ready" ? "ready" : "failed";
@@ -175,17 +176,18 @@
     keep();
   }
 
-  async function loadMore() {
+  async function loadMore(device = "") {
     const pages = [];
     for (const [id, own] of lists) {
-      if (!own.cursor || !own.online) continue;
+      if (!own.cursor || !own.online || (device && device !== id)) continue;
       // Sidebar and search can ask for the same page at the same time.
       own.more ||= load(id, { more: true }).finally(() => { own.more = null; });
       pages.push(own.more);
     }
     return (await Promise.all(pages)).every(Boolean);
   }
-  const hasMore = () => [...lists.values()].some(own => own.cursor && own.online);
+  const hasMore = (device = "") => device ? Boolean(lists.get(device)?.cursor && lists.get(device).online)
+    : [...lists.values()].some(own => own.cursor && own.online);
 
   // --- In the list (chat-list.js) ----------------------------------------------
 

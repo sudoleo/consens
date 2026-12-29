@@ -276,9 +276,15 @@ def test_connected_version_is_current_even_before_the_database_write(server, mon
         pass
 
     monkeypatch.setattr(router_module, "_save", delayed_save)
+    monkeypatch.setattr(router_module, "PROGRAM_VERSION", "1.16.10")
     computer = server.connected(hello={"version": "1.16.4", "note_images": True})
     [device] = server.client.get("/agent/connect", headers=headers()).json()["devices"]
     assert device["version"] == "1.16.4" and device["note_images"]
+    assert device["available_version"] == "1.16.10" and not device["update_required"]
+    for shipped in ["1.16.4", "1.16.3"]:
+        monkeypatch.setattr(router_module, "PROGRAM_VERSION", shipped)
+        [current] = server.client.get("/agent/connect", headers=headers()).json()["devices"]
+        assert "available_version" not in current
     computer.close()
 
 

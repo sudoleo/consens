@@ -29,11 +29,13 @@ Open the summary below an answer to see the files it changed, even for a single 
 If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.
 
 ## Two chats in one project: copies {#plan-copies}
-words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated
+words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated, stale copy, old tests, Kopie veraltet, Projektstand, Tests in der Kopie
 needs: own_plans
-Connect chooses where to work when you send a message. If another chat is using the project folder, Connect can give this chat its own copy. After a successful answer, Connect applies changes without conflicts when the folder is free. Changes pushed to Git arrive through Git. Older versions can wait for the folder. The folder button shows [[{folder} · copy]] for a copy.
+When you send a message, Connect may make a copy if another chat is using the project folder. After a successful answer, Connect applies changes without conflicts when the folder is free. Changes pushed to Git arrive through Git. The folder button shows [[{folder} · copy]].
 
-If you explicitly choose [[In a copy of its own]], the changes stay separate. For this or an older copy, open the summary below the answer. [[Bring into the project]] copies the available changes into your project folder. If the project has changed at the same place, [[Have the AI combine them]]. [[Bring into the copy]] fetches what is new in the project, [[Take the files out of the project again]] undoes bringing them in. [[Discard the copy]] deletes the copy with everything that is only in it. Commits made in the copy stay there until they are pushed or merged.
+When you reuse a copy, consens warns if a changed project file differs from the copy or if it cannot finish comparing the files. The check leaves both folders alone. Tests cover only the copy. Compare both versions before applying changes. To test the current project separately, start a new chat in the project and keep the old copy until your work is safe.
+
+With [[In a copy of its own]], changes stay separate. In the summary below the answer, [[Bring into the project]] applies available changes. For conflicts, choose [[Have the AI combine them]]. [[Take the files out of the project again]] undoes the transfer. With several answers, [[Bring into the copy]] applies the chosen answer to this chat’s copy. [[Discard the copy]] deletes everything unique to it. Commits stay in the copy until pushed or merged.
 
 The list skips build and test output in folders the project already ignored, as well as ignored Firebase debug logs. These stay in the copy when changes go into the project.
 
@@ -60,6 +62,8 @@ The AI has an invisible browser on the computer for public web pages and project
 
 The browser icon at the top of the chat shows it beside the chat (as does [[Open browser]] at a picture of a page in the steps), and one can use it oneself: address field, up to {{ browser_tabs }} tabs. While the person has it, the AI waits until [[Hand back]].
 
+When the browser closes after a period of inactivity, it loses sign-ins and form entries. The AI can still wait and open a specified address. Before clicking or typing on the reopened page, it needs a fresh view of it.
+
 ## iPhone simulator {#plan-simulator}
 words: Xcode, iOS simulator, app testen, Simulator öffnen, Swift, iPhone App entwickeln, run app, mobile development, iPhone auf dem Bildschirm, iOS app zeigen, simulator does not start, see my iOS app
 needs: own_plans
@@ -76,6 +80,8 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
 To check a saved answer, choose [[Have consens check this]] or another plan below it. The check uses the reviewer model selected when you click. If the confirmation expires, click again. The answer stays in the chat.
+
+If the check fails, the reason stays below the answer, even in a project chat with the activity closed. The retry button names the reviewer. It prefers the previous reviewer when available. It checks the saved answer and chat again without repeating the task, replaying commands or automatically changing the answer. The reviewer uses its usual allowance.
 
 To check each new answer automatically, open [[Reviewers]] in the (+) menu or in the model’s menu and choose one; it then stands beside the model. You can use the other plan, the same plan or consens.
 
@@ -101,6 +107,8 @@ It does not go on if the account, the access or the folder has changed; the chat
 words: schedule, cron, Automatisierung, geplante Aufgabe, jeden Morgen, regelmäßig, daily task, recurring, automate, run every day, Zeitplan, Claude schedule, ChatGPT tasks, take over, jeden Morgen meinen Code prüfen, nightly job, automatisch jeden Tag am Rechner, run every night, wöchentlich ausführen, recurring job on my computer, zu bestimmter Zeit am Rechner
 needs: own_plans
 [[Scheduled]] → [[New]] and choose the own plan, or ask in the chat. A task has a text, a schedule, a model, a folder and, if wanted, a reviewer. A repeating task can report only when there is news and, in a folder, run only when the last Git commit has changed. Setting one up needs a browser that is allowed on the computer. Up to {{ planned }} tasks per computer.
+
+Next to the time of the latest visible report in its chat, [[Pause schedule]] stops future runs and [[Resume schedule]] turns them back on. The computer must be online and resuming needs its approval for this browser. If the task was switched off after an account, access or folder change, check it under [[Scheduled]] first.
 
 It runs only while the computer is on and connected; a run missed by more than {{ watch_late_hours }} hours is skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes. When the account, the folder or the access changes, the task is switched off until one resumes it.
 

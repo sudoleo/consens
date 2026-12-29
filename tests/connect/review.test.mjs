@@ -7,7 +7,9 @@ import test from "node:test";
 import { claudeReviewArgs, claudeReviewSettings, codexConfig } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
-import { hashOf } from "../../connect/frames.mjs";
+import { bookmarkMeta, hashOf } from "../../connect/frames.mjs";
+import { ChatStore } from "../../connect/store.mjs";
+import { Tasks } from "../../connect/tasks.mjs";
 import { Reviews, alongInstructions, reviewInstructions, reviewMaterial, reviewRequest } from "../../connect/review.mjs";
 import { FAKE_VERDICT } from "./fake_driver.mjs";
 import { FakeServer, computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -55,6 +57,42 @@ test("a late correction cannot replace the preview of a newer turn", () => {
   const turn = { id: "first", position: 1, assistant_response: "Corrected first answer." };
   const store = { get: () => chat, findTurn: () => turn, keep: (saved) => { assert.equal(saved.gist, chat.gist); } };
   new Reviews({ store, tasks: { listed: () => assert.fail("published an earlier answer") } }).keep({ chat: "one", turn }, true);
+});
+
+test("project previews use the corrected last answer on list and task reads without rewriting either file", () => {
+  const dir = tempDir(), store = new ChatStore(dir);
+  const main = store.create({}), child = store.create({});
+  const files = [];
+  for (const chat of [main, child]) {
+    const text = "**Nine** worked.\nMore.";
+    const turn = { id: "last", chat_id: chat.id, position: 2, status: "completed", assistant_response: text,
+      agent_review: { first: "Ten worked.", answer_version: 2, answer_hash: hashOf(text) } };
+    store.saveTurn(turn);
+    store.save({ ...chat, ...(chat === main ? { coordinates: true, pinned_at: chat.created_at } : { started_by: { chat: main.id } }),
+      turns: ["first", "last"], turn_count: 2, gist: "Ten worked.", unseen: { state: "done", turn: turn.id } });
+    files.push(store.path(chat.id, "chat.json"), store.turnFile(chat.id, 2));
+  }
+  const bytes = () => files.map(file => fs.readFileSync(file, "utf8"));
+  const before = bytes();
+  const read = new ChatStore(dir);
+  const { page, pinned } = read.list({ limit: 10 });
+  assert.deepEqual([...page, ...pinned].map(chat => bookmarkMeta(chat).gist), ["Nine worked.", "Nine worked.", "Nine worked."]);
+  const tasks = new Tasks({ store: new ChatStore(dir), running: new Map() });
+  assert.deepEqual(tasks.all().map(task => task.gist), ["Nine worked.", "Nine worked."]);
+  assert.deepEqual(bytes(), before);
+  assert.equal(read.turn(main.id, 2).agent_review.first, "Ten worked.");
+});
+
+test("a missing, inconsistent, incomplete or withheld last answer preserves the project header", () => {
+  const dir = tempDir(), store = new ChatStore(dir);
+  for (const change of [null, { id: "previous" }, { position: 1 }, { chat_id: "another" }, { status: "failed" },
+    { status: "pending" }, { withheld: true }, { assistant_response: "" }, { agent_review: { answer_hash: hashOf("another") } }]) {
+    const chat = store.create({});
+    if (change) store.saveTurn({ id: "last", position: 2, chat_id: chat.id, status: "completed", assistant_response: "Wrong answer.", ...change });
+    store.save({ ...chat, coordinates: true, turns: ["previous", "last"], turn_count: 2, gist: "Keep this." });
+  }
+  const read = new ChatStore(dir);
+  assert.ok(read.list({ limit: 20 }).page.every(chat => chat.gist === "Keep this."));
 });
 
 test("a long question to a reviewer is kept for minutes, a short one like what is the same in every check", async (t) => {

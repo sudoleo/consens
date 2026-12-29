@@ -1,4 +1,5 @@
 {
+  "Queued": "Wartend",
   "Your computer is not reachable": "Dein Computer ist nicht erreichbar",
   "Once it is on and connected again, reload this page.": "Sobald er wieder an und verbunden ist, lade diese Seite neu.",
   "This view has ended": "Diese Ansicht ist beendet",
@@ -15,6 +16,9 @@
   "This leads out of the project": "Das führt aus dem Projekt hinaus",
   "This page leads to another address: {address}": "Diese Seite führt zu einer anderen Adresse: {address}",
   "Project": "Projekt",
+  "Other tasks": "Weitere Aufgaben",
+  "Status unknown": "Status unbekannt",
+  "Look for older tasks": "Ältere Aufgaben suchen",
   "Starting the project…": "Startet das Projekt…",
   "Started the project": "Projekt gestartet",
   "Starting “{name}”…": "Startet „{name}“…",

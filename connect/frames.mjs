@@ -478,8 +478,8 @@ export class Writer {
   }
 
   /** What this chat told another one (chats_tool.mjs), each an entry of its own. */
-  told({ id, title }, text) {
-    this.beside("message_chat", { chat: { id, title }, text });
+  told({ id, title }, text, delivery) {
+    this.beside("message_chat", { chat: { id, title }, text, delivery: { ...delivery } });
   }
 
   /** A chat that was begun with a task (coordinate.mjs). */

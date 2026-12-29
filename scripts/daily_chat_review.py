@@ -23,14 +23,17 @@ collect   every turn of an external account since the last saved run (the
           server warnings of the same window.
           Users appear as pseudonyms (U + hash), never with e-mail or ID.
           An agent's shell cuts a long output off, so it comes in parts: the
-          same command again prints the next one, and says so.
+          same command again prints the next one in this run. Outside a task
+          session, keep the --run-id it gives you for both collect and save,
+          or set CONSENS_CHAT_REVIEW_RUN_ID once per run.
 save      stores how far collect got, so the next run starts there. It
-          refuses until collect has printed every part.
+          refuses until this run has printed every part of this report.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 import hashlib
@@ -38,8 +41,10 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import statistics
 import sys
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -455,48 +460,89 @@ def oldest_first(turns: list, newest):
     return [entry for _, entry in shown], shown[-1][0] if len(turns) > len(shown) else newest
 
 
-def begun_report(hours: int, now: datetime) -> dict | None:
-    """The report an earlier collect began and no save has closed yet."""
-    pending = task_state.load(PENDING_FILE)
-    if not pending.get("parts") or pending.get("hours") != hours:
+def session_id() -> str:
+    """Scheduled reviews each have their own session. A shared checkout or
+    ordinary temporary directory does not identify a run."""
+    for name in ("CONSENS_CHAT_REVIEW_RUN_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CONSENS_SESSION"):
+        if value := os.environ.get(name, "").strip():
+            return f"{name}:{value}"
+    # Connect gives Claude a private sessionDir (connect/paths.mjs).
+    folder = os.environ.get("CLAUDE_CODE_TMPDIR", "")
+    if re.fullmatch(r"s[A-Za-z0-9]{6}", Path(folder).name):
+        return f"CLAUDE_CODE_TMPDIR:{folder}"
+    return ""
+
+
+@contextmanager
+def report_lock():
+    """A second process must never replace a report between printing and
+    recording a part, or between checking the last part and saving."""
+    PENDING_FILE.parent.mkdir(parents=True, exist_ok=True)
+    # Lock a permanent sibling: replacing pending.json would release its name.
+    with PENDING_FILE.with_suffix(".lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def store(path: Path, data: dict) -> None:
+    """Conversation excerpts need owner-only permissions even during a write.
+    Interruption must leave the previous checkpoint intact."""
+    with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+    try:
+        task_state.save(temporary, data)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def begun_report(hours: int | None, now: datetime) -> dict | None:
+    """A pending report belongs to this task directory only. The fallback
+    beside the task is for the saved checkpoint, never an old delivery."""
+    pending = task_state.load(PENDING_FILE) if PENDING_FILE.exists() else {}
+    if not pending.get("parts") or not pending.get("last_seen") or (hours is not None and pending.get("hours") != hours):
         return None
     age = now - datetime.fromisoformat(pending["collected_at"])
     return pending if age < REPORT_LIFETIME else None
 
 
-def store_report(pending: dict) -> None:
-    """It holds excerpts of conversations until save removes it: only the operator may read it."""
-    PENDING_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PENDING_FILE.touch(mode=0o600)
-    task_state.save(PENDING_FILE, pending)
-
-
-def print_part(pending: dict) -> None:
-    """The next part. After the last it begins again, so a run that finds a
-    report another one began still gets to see all of it."""
-    total, index = len(pending["parts"]), pending["next"]
+def print_part(pending: dict, run_id: str = "") -> None:
+    """Only a successful write and flush advance this run's contiguous prefix."""
+    hint = ""
+    if not run_id:
+        token = secrets.token_hex(16)
+        run_id = f"manual:{token}"
+        hint = f" Add --run-id {token} to every further collect and save in this run."
+    reader = hashlib.sha256(run_id.encode()).hexdigest()
+    count = pending.get("delivered", {}).get(reader, 0)
+    total = len(pending["parts"])
+    index = count % total
     name = f"report {pending['report']}"
-    print(f"=== {name}: part {index + 1} of {total} ===")
-    print(pending["parts"][index])
-    pending["printed"] = max(pending["printed"], index + 1)
-    pending["next"] = (index + 1) % total
-    if pending["printed"] < total:
-        print(f"=== {name} is NOT complete: run the same collect command again for part {index + 2} of {total}. "
-              "save refuses until then. ===")
+    if count + 1 < total:
+        status = (f"{name} is NOT complete: run the same collect command again for part {index + 2} of {total}. "
+                  "save refuses until then.")
     elif total > 1:
-        print(f"=== {name}: all {total} parts are printed. If you have not seen each of them in this run, run the same "
-              f"collect command again (next: part {pending['next'] + 1}). Only then save. ===")
+        status = f"{name}: all {total} parts are printed in this run."
     else:
-        print(f"=== {name} is complete. ===")
+        status = f"{name} is complete."
+    output = f"=== {name}: part {index + 1} of {total} ===\n{pending['parts'][index]}\n=== {status}{hint} ===\n"
+    if sys.stdout.write(output) != len(output):
+        raise OSError("Incomplete report output")
     sys.stdout.flush()
-    store_report(pending)
+    pending.setdefault("delivered", {})[reader] = count + 1
+    store(PENDING_FILE, pending)
 
 
 def cmd_collect(args) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     begun = begun_report(args.hours, datetime.now(timezone.utc))
     if begun:
-        print_part(begun)
+        print_part(begun, args.run_id)
         return 0
     _env()
     from app.core.security import db_firestore as db
@@ -593,20 +639,23 @@ def cmd_collect(args) -> int:
     text = json.dumps(digest, ensure_ascii=False, indent=1, default=str)
     print_part({"last_seen": max(newest, since).isoformat(), "collected_at": now.isoformat(), "hours": args.hours,
                 "report": hashlib.sha256(now.isoformat().encode()).hexdigest()[:4],
-                "parts": split_parts(text), "printed": 0, "next": 0})
+                "parts": split_parts(text)}, args.run_id)
     return 0
 
 
-def cmd_save(_args) -> int:
-    pending = task_state.load(PENDING_FILE)
-    if not pending.get("last_seen") or not pending.get("parts"):
+def cmd_save(args) -> int:
+    now = datetime.now(timezone.utc)
+    pending = begun_report(None, now)
+    if not pending:
         print("Nothing to save: run collect first.")
         return 1
-    if pending["printed"] < len(pending["parts"]):
-        print(f"Not saved: collect printed {pending['printed']} of {len(pending['parts'])} parts. "
-              "Run the same collect command again until it says that all are printed.")
+    reader = hashlib.sha256(args.run_id.encode()).hexdigest()
+    count = pending.get("delivered", {}).get(reader, 0)
+    if not args.run_id or count < len(pending["parts"]):
+        print(f"Not saved: collect printed {count} of {len(pending['parts'])} parts in this run. "
+              "Repeat collect in the same session, using the --run-id from its output if given.")
         return 1
-    task_state.save(STATE_FILE, {"last_seen": pending["last_seen"], "saved_at": datetime.now(timezone.utc).isoformat()})
+    store(STATE_FILE, {"last_seen": pending["last_seen"], "saved_at": now.isoformat()})
     PENDING_FILE.unlink(missing_ok=True)
     print(f"Saved: next review starts after {pending['last_seen']}.")
     return 0
@@ -618,9 +667,14 @@ def main(argv=None) -> int:
     collect = sub.add_parser("collect", help="print the digest of external chats since the last run")
     collect.add_argument("--hours", type=int, default=0, help="look back this many hours instead of the saved state")
     collect.set_defaults(func=cmd_collect)
-    sub.add_parser("save", help="remember how far collect got").set_defaults(func=cmd_save)
+    save = sub.add_parser("save", help="remember how far collect got")
+    save.set_defaults(func=cmd_save)
+    for command in (collect, save):
+        command.add_argument("--run-id", help="unique to this run, identical for all its collect and save calls")
     args = parser.parse_args(argv)
-    return args.func(args)
+    args.run_id = f"manual:{args.run_id}" if args.run_id else session_id()
+    with report_lock():
+        return args.func(args)
 
 
 if __name__ == "__main__":

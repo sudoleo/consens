@@ -17,7 +17,8 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { converted, pictureOf } from "./picture_file.mjs";
-import { keptBack, realFolder } from "./places.mjs";
+import { keptBack, realFolder, within } from "./places.mjs";
+import { say } from "./text.mjs";
 import { MAX_FILE, fileName, readPlain } from "./workspace.mjs";
 
 /** In one answer. The rest stays a name in the text. */
@@ -204,7 +205,8 @@ export class Shown {
     // The same file once more is one picture, also where the text names it afterwards.
     const placed = new Set(this.placed);
     this.placed.clear();
-    const file = this.find(target, caption);
+    const issue = {};
+    const file = this.find(target, caption, issue);
     this.placed = placed;
     if (file === null || (file && this.standing.has(file.id))) return {};
     if (file) {
@@ -212,7 +214,8 @@ export class Shown {
       this.standing.add(file.id);
       return { picture: { id: file.id, width: file.width, height: file.height, title: caption } };
     }
-    return { why: REF.test(target) || !this.locate(target) ? "There is no such file, or this chat may not read it." : "This file is no picture that can be shown." };
+    if (issue.reason) return { why: say(issue.reason, "en") + " For a new preview, create it directly in an allowed picture or working folder. Do not copy protected files." };
+    return { why: !issue.located ? "There is no such file, or this chat may not read it." : "This file is no picture that can be shown." };
   }
 
   /** The next words of the answer with every picture that is complete in them. Returns what the page may have now. */
@@ -253,9 +256,12 @@ export class Shown {
       if (!found) continue;
       if (found === "open") return { said: said + text.slice(from, index), held: text.slice(index) };
       const caption = found.caption.replace(/\s+/g, " ").trim().slice(0, CAPTION).toWellFormed();
-      const file = this.find(found.target.trim(), caption);
-      if (file === undefined) continue;
-      said += text.slice(from, index) + place(file, caption.replace(/\[/g, "(").replace(/\]/g, ")").replace(/\\/g, "\\\\"));
+      const issue = {};
+      const file = this.find(found.target.trim(), caption, issue);
+      if (file === undefined && !issue.reason) continue;
+      said += text.slice(from, index);
+      if (issue.reason) said += say(issue.reason, this.about().language);
+      else said += place(file, caption.replace(/\[/g, "(").replace(/\]/g, ")").replace(/\\/g, "\\\\"));
       from = found.end;
     }
     const last = text.slice(from);
@@ -264,11 +270,12 @@ export class Shown {
   }
 
   /** The picture as a file of this answer, null for one that is shown elsewhere already, undefined for what is none. */
-  find(target, caption) {
+  find(target, caption, issue = {}) {
     try {
       const own = REF.exec(target);
       if (own) return this.again(own[1], caption);
-      const place = this.locate(target);
+      const place = this.locate(target, issue);
+      issue.located = Boolean(place);
       return place && this.fresh(place, caption);
     } catch (error) {
       this.log("picture_failed", { error: error.code || error.name });
@@ -354,7 +361,7 @@ export class Shown {
   }
 
   /** Where the file lies: `{ root, name, real }`, or undefined for an address, for what is not there and for what is not to be read. */
-  locate(target) {
+  locate(target, issue = {}) {
     const { folder, all, roots } = this.about();
     if (!target || target.length > LONGEST) return undefined;
     const local = /^[a-z]:[\\/]/i.test(target) && process.platform === "win32";
@@ -375,10 +382,18 @@ export class Shown {
       }
       for (const root of roots.map(realFolder).filter(Boolean)) {
         const name = path.relative(root, real);
-        if (name && !name.startsWith("..") && !path.isAbsolute(name)) return keptBack(name) ? undefined : { root, name, real };
+        if (!name || name.startsWith("..") || path.isAbsolute(name)) continue;
+        if (!keptBack(name)) return { root, name, real };
+        issue.reason = "picture.protected";
+        return undefined;
       }
       if (all) return { root: path.dirname(real), name: path.basename(real), real };
     }
+    // A worktree may have been left out of the copy. Explain the same
+    // restriction even when the file is absent, without confirming it exists.
+    const paths = [...tried].filter(one => folder || path.isAbsolute(one)).map(one => path.resolve(folder || path.sep, one));
+    if (paths.some(file => keptBack(folder ? path.relative(folder, file) : file))) issue.reason = "picture.protected";
+    else if (!all && paths.length && !paths.some(file => roots.some(root => within(root, file)))) issue.reason = "picture.outside";
     return undefined;
   }
 }

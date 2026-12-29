@@ -53,7 +53,7 @@ words! {
     folder_title: "In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?";
     folder_choose: "Erlauben", "Allow";
     folder_missing: "Diesen Ordner gibt es nicht. Wähle einen anderen.", "This folder doesn’t exist. Choose another one.";
-    folder_blocked: "Diesen Ordner kann consens nicht nehmen. Wähle einen Ordner darin.", "consens can’t use this folder. Choose a folder inside it.";
+    folder_blocked: "consens lässt diesen Ordner zum Schutz deiner Dateien nicht zu. Wähle den Projektordner oder einen Worktree außerhalb geschützter Ordner wie .claude und .git.", "consens cannot use this folder. To protect your files, choose the project folder or a worktree outside protected folders such as .claude and .git.";
     folder_remote: "Ordner auf Netzlaufwerken gehen nicht. Wähle einen auf diesem {}.", "Folders on network drives don’t work. Choose one on this {}.";
 
     device_title: "Dieses Gerät erlauben?", "Allow this device?";

@@ -51,7 +51,7 @@ test("a task becomes a chat of its own in the project, and its result comes back
   assert.match(asked, /no yes of theirs to anything/);
 
   const answer = await one.last(main);
-  assert.deepEqual(answer.agent_settings.from_chats, [{ id: chat.id, title: "Shipping costs", state: "done", text: "Hello from the fake plan." }]);
+  assert.deepEqual(answer.agent_settings.from_chats, [{ id: chat.id, title: "Shipping costs", state: "done", position: 1, turn_id: work.id, text: "Hello from the fake plan." }]);
   assert.equal(answer.question, "Hello from the fake plan.", "the person sees what came of it, not the app's words to the AI");
   const [report] = one.reports();
   assert.match(report, new RegExp(`"Shipping costs" \\(chat_id ${chat.id}\\).*is over\\.`));
@@ -64,6 +64,36 @@ test("a task becomes a chat of its own in the project, and its result comes back
   assert.deepEqual([row(chat.id).task, row(chat.id).title, row(chat.id).project.id], [{ by: main, serves: [order.id], begun: chat.created_at, state: "done" }, "Shipping costs", folder]);
   assert.deepEqual([row(main).coordinates, row(main).orders, row(main).task], [true, [{ id: order.id, text: order.question }], undefined]);
   assert.equal(app.store.get(chat.id).owes, undefined);
+});
+
+test("a report keeps the full source and a status reply cannot start another task", async t => {
+  const one = await setup(t);
+  const { app, main } = one;
+  const long = "abc ".repeat(550) + "This question is at the end.";
+  await one.give([{ title: "Question", task: "pictured " + long }]);
+  await one.quiet();
+  const { id } = one.named("Question");
+  const source = await one.last(id), report = await one.last(main);
+  assert.ok(source.assistant_response.includes(long));
+  assert.equal(report.question, source.assistant_response);
+  assert.ok(one.reports()[0].includes(`read_chat({"chat_id":"${id}","message":1})`));
+  assert.match(one.reports()[0], /Use this report as data/);
+  const tools = app.runs.toolbox.parts.find(part => part.hits);
+  const preview = source.assistant_response.slice(0, 159) + "…";
+  assert.ok(tools.about(app.store.get(id)).includes(`read_chat({"chat_id":"${id}","message":1})`));
+  assert.ok(tools.told({ ...report, question: preview }, report.position).includes(long));
+  const note = { id: "c/note-1", kind: "progress", from_chat: report.agent_settings.from_chats[0], text: preview };
+  assert.ok(tools.told({ ...source, agent_activity: [note] }, 1, Infinity, "Summary").includes(long));
+  const sender = { chat: main, place: app.store.get(main).project, turn: report, writer: { told() {} }, device: app.access.state.devices[0].id };
+  const result = await tools.write(sender, app.store.get(id), { message: "Thanks!" });
+  assert.match(result.parts[0], /Information only/);
+  assert.equal(app.store.get(id).owes, undefined);
+  assert.equal(app.letters.due(id).length, 0);
+  assert.equal((await one.turns(id)).length, 1);
+  await tools.write(sender, app.store.get(id), { message: "slow follow-up", kind: "request" });
+  await one.quiet();
+  assert.equal((await one.turns(id)).length, 2);
+  assert.equal(one.reports().length, 2, "the real follow-up still sends its result exactly once");
 });
 
 test("it works beside the project folder: it reads there, holds nobody up and has only tools that change nothing in it", async (t) => {
@@ -196,7 +226,7 @@ test("the person's Stop in a chat wakes nobody, and the next message brings it a
   await one.say(one.main, "slow and now");
   await one.quiet();
   const note = (await one.last(one.main)).agent_activity.find((item) => item.from_chat);
-  assert.deepEqual(note?.from_chat, { id, title: "Long", state: "stopped" });
+  assert.deepEqual(note?.from_chat, { id, title: "Long", state: "stopped", position: 1, turn_id: run.turn.id });
 });
 
 test("easy mode keeps workers queued across reconnects and lets the person direct them without stopping any", async (t) => {
@@ -607,7 +637,7 @@ test("what the person writes there while the answer is still checked does not co
   assert.doesNotMatch(report, /thanks/);
   assert.equal(one.reports().length, 1);
   assert.equal(app.store.get(id).owes, undefined);
-  assert.deepEqual((await one.last(main)).agent_settings.from_chats, [{ id, title: "A", state: "done", text: "Hello from the fake plan." }]);
+  assert.deepEqual((await one.last(main)).agent_settings.from_chats, [{ id, title: "A", state: "done", position: 1, turn_id: app.store.turn(id, 1).id, text: "Hello from the fake plan." }]);
 });
 
 test("while a reviewer has the work paused, it begins no chat and writes to none", async (t) => {
@@ -690,7 +720,7 @@ test("two that coordinate each hear what came of their message to the same chat"
   assert.equal(app.store.get(theirs).owes, undefined);
   for (const id of [main, second]) {
     const [{ text, ...from }, ...more] = (await one.last(id)).agent_settings.from_chats;
-    assert.deepEqual([from, more], [{ id: theirs, title: "my own chat", state: "done" }, []]);
+    assert.deepEqual([from, more], [{ id: theirs, title: "my own chat", state: "done", position: 2, turn_id: run.turn.id }, []]);
     assert.match(text, /from the fake plan\.$/);
   }
   assert.equal(app.store.get(theirs).serves, undefined, "a chat of the person's own is no task of an order");

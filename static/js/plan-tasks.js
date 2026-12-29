@@ -63,6 +63,8 @@
     return { every: interval, ...(time ? { time } : {}), ...(interval === "weekly" ? { day: WEEKDAYS.indexOf(weekday) + 1 } : interval === "monthly" ? { day } : interval === "days" ? { n } : {}) };
   }
 
+  const repeats = when => RHYTHMS.includes(when?.every) && when.every !== "once";
+
   function scheduleOf(when) {
     if (!RHYTHMS.includes(when?.every)) return { interval: "daily" };
     const two = value => String(value).padStart(2, "0");
@@ -172,8 +174,8 @@
 
   // --- What the computer is asked to do ----------------------------------------------
 
-  async function signed(device, method, path, body) {
-    if (!(await App.connectAccess.ready(device))) return null;
+  async function signed(device, method, path, body, current) {
+    if (!(await App.connectAccess.ready(device)) || (current && !(await current()))) return null;
     const { task } = await App.connect.ask(device, method, path, body, { sign: true });
     App.planSchedules.put(device, task);
     return task;
@@ -197,7 +199,7 @@
   }
   const at = item => `/planned/${item.id}`;
   const runNow = item => tried(item, () => signed(item.device, "POST", `${at(item)}/run`, { request: newId() }));
-  const resume = item => tried(item, () => signed(item.device, "PATCH", at(item), { enabled: true }));
+  const resume = (item, current) => tried(item, () => signed(item.device, "PATCH", at(item), { enabled: true }, current));
   const set = (item, values) => tried(item, () => signed(item.device, "PATCH", at(item), values));
   // Neither needs a signature: they only end something.
   const pause = item => tried(item, async () => {
@@ -632,5 +634,5 @@
   }
   App.planSchedules.subscribe(() => shown.forEach(view => (view.card.isConnected ? syncCard(view) : shown.delete(view))));
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
+  App.planTasks = Object.freeze({ card, control, targets, offText, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
 })();

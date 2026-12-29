@@ -42,6 +42,24 @@ describe("untrusted model markup cannot load remote resources on render", () => 
     expect(output.querySelector("img")).toBeNull();
   });
 
+  it("explains protected paths in saved answers without loading or matching a local picture", () => {
+    const output = render([".claude/worktrees/test/photo.png", "/project/.git/photo.png", "%2Essh/photo.png",
+      "docs/.AWS/photo.png", "./.codex/photo.png", ".docker/photo.png"].map(src => `![x](${src})`).join(" "));
+    const notes = [...output.querySelectorAll(".blocked-remote-image")];
+    expect(notes).toHaveLength(6);
+    for (const note of notes) expect(note.textContent).toMatch(/consens.*protected.*attach/);
+    expect(output.querySelector("img, [data-local-picture], .is-local-ref")).toBeNull();
+    expect(output.innerHTML).not.toContain("photo.png");
+    const local = render("![x](file:///project/.claude/photo.png) ![x](C:/project/.git/photo.png)");
+    expect(local.textContent.match(/protected path/g)).toHaveLength(2);
+    expect(local.innerHTML).not.toContain("photo.png");
+    expect(local.querySelector("img")).toBeNull();
+    const web = render("![x](https://example.org/.claude/photo.png) ![y](docs/.gitbook/example.png)");
+    expect(web.textContent).toContain("[Image not loaded: x]");
+    expect(web.textContent).not.toContain("protected");
+    expect(web.querySelector("[data-local-picture]").dataset.localPicture).toBe("docs/.gitbook/example.png");
+  });
+
   it("keeps relative picture names only as keys into the chat's own files", () => {
     const output = render(["./birds/my%20pelican.svg", "../other.svg", "%2e%2e/other.svg", "/tmp/file.png",
       "https://example.org/a.jpg", "//example.org/b.png", "file:///private/file.png", "pic.png?secret=1", "bad%ff.svg"]
