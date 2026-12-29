@@ -67,6 +67,86 @@ import WebKit
         #expect(abs(points[4] - points[3] - 2) < 1)
     }
 
+    @Test func theRingAndCheckFollowThePullInBothDirections() async throws {
+        let points = try await sampleRow(
+            """
+            const sample = async (distance, time) => {
+              await move(distance, time);
+              return [relative(), stroke(".swipe-charge"), stroke(".swipe-check")];
+            };
+            const middle = Math.round((width + stop) * .5);
+            return [...await sample(width, 70), ...await sample(middle, 100),
+              ...await sample(Math.ceil(stop) + 2, 140), ...await sample(middle, 180)];
+            """)
+        try #require(points.count == 12)
+        #expect(points[0] - points[6] > 100)
+        #expect(abs(points[3] - (points[0] + points[6]) / 2) < 3)
+        for stroke in [1, 2] {
+            #expect(points[stroke] == 100)
+            #expect(abs(points[stroke + 3] - 50) < 2)
+            #expect(points[stroke + 6] == 0)
+        }
+        for i in 0..<3 {
+            #expect(abs(points[3 + i] - points[9 + i]) < 0.1)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aSecondPullCatchesTheRowAndRingTogether(cancel: Bool) async throws {
+        let points = try await sampleRow(
+            """
+            const cancel = \(cancel);
+            const last = cancel ? 252 : Math.ceil(stop) - 1;
+            await move(last, 100);
+            const held = left();
+            touch(row, cancel ? "cancel" : "up", 320 - last, 250);
+            const flights = row.getAnimations({subtree: true});
+            for (const a of flights) {
+              a.pause();
+              a.currentTime = a.effect.getTiming().duration * (cancel ? .26 : .6);
+            }
+            const seen = () => [left(), relative(), stroke(".swipe-charge")];
+            const before = seen();
+            touch(row, "down", 130, 300);
+            touch(row, "move", 120, 330);
+            await frame();
+            return [held, ...before, ...seen()];
+            """)
+        try #require(points.count == 7)
+        #expect(points[1] > points[0])
+        #expect(points[3] > 0 && points[3] < 100)
+        for i in 1...3 {
+            #expect(abs(points[i] - points[i + 3]) < 0.1)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aSettledChatLeavesFromTheVisibleTrayToTheScreenEdge(tap: Bool) async throws {
+        let points = try await sampleRow(
+            """
+            const tap = \(tap);
+            const last = tap ? width : Math.ceil(stop) + 12;
+            await move(last, 100);
+            const held = left();
+            touch(row, "up", 320 - last, 300);
+            const settle = button();
+            if (tap) {
+              touch(settle, "down", 305, 400);
+              touch(settle, "up", 305, 420);
+              settle.click();
+            }
+            const flight = row.getAnimations().find(a => a.transitionProperty === "translate");
+            flight.pause();
+            const end = flight.effect.getTiming().duration;
+            const edge = part => { flight.currentTime = part * end; return settle.getBoundingClientRect().right };
+            return [held, left(), edge(.8), edge(1)];
+            """)
+        try #require(points.count == 4)
+        #expect(abs(points[0] - points[1]) < 1)
+        #expect(points[2] > 0)
+        #expect(abs(points[3]) < 1)
+    }
+
     @Test(arguments: [false, true])
     func aFloatingSheetFollowsTheFingerThroughRelease(dismiss: Bool) async throws {
         let points = try await sample(
@@ -106,6 +186,27 @@ import WebKit
         #expect(abs(speed - (dismiss ? 2 : 0)) < 0.1)
     }
 
+    private func sampleRow(_ script: String) async throws -> [Double] {
+        try await sample(
+            """
+            const row = document.querySelector(".bookmark");
+            row.style.position = "relative";
+            const left = () => row.getBoundingClientRect().left;
+            const move = async (distance, t) => {
+              touch(row, "move", 320 - distance, t);
+              await frame();
+            };
+            touch(row, "down", 330, 0);
+            await move(120, 50);
+            const tray = row.querySelector(".bookmark-swipe");
+            const button = () => row.querySelector('[data-action="settle"]');
+            const relative = () => button().getBoundingClientRect().left - row.getBoundingClientRect().right;
+            const stroke = part => parseFloat(getComputedStyle(button().querySelector(part)).strokeDashoffset);
+            const width = tray.offsetWidth, stop = Math.max(width + 40, row.getBoundingClientRect().width * .55);
+            \(script)
+            """)
+    }
+
     private func sample(_ script: String) async throws -> [Double] {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -117,7 +218,7 @@ import WebKit
         defer { window.isHidden = true }
         let checkout = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let scripts = try ["motion", "native-quote", "native-list-swipe", "popover"].map { name in
+        let scripts = try ["motion", "native-quote", "native-list-swipe", "native-swipe-icons", "popover"].map { name in
             try String(contentsOf: checkout.appending(path: "static/js/\(name).js"), encoding: .utf8)
         }
         let css = try ["foundation", "overlays", "native-navigation", "native-glass"].map { name in
@@ -134,7 +235,9 @@ import WebKit
             <script>
             window.App = {native: {can: () => true}, nativeChat: {quoteTarget: () => "one"}};
             App.t = word => word;
-            App.chatRow = {actions: () => ["pin", "delete", "settle"].map(action => ({action, label: action, path:"M0 0"}))};
+            App.chatRow = {actions: () => ["pin", "delete", "settle"].map(action => ({
+              action, label: action, full: action === "settle", run: () => document.querySelector(".bookmark").remove()
+            }))};
             \(scripts.joined(separator: "\n"))
             </script>
             """, baseURL: nil)

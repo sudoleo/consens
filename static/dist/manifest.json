@@ -1,5 +1,5 @@
 {
-  "sources": "022ef51225c9",
+  "sources": "ee0969de1a2e",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -281,6 +281,7 @@
     "static/js/native-push.js",
     "static/js/native-quote.js",
     "static/js/native-shared.js",
+    "static/js/native-swipe-icons.js",
     "static/js/notices.js",
     "static/js/order-asks.js",
     "static/js/order-tasks.js",
@@ -803,13 +804,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.366dce8ae26d.js",
+      "src": "/static/dist/auth.0d541aa78bdd.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.1627a9822283.js",
+      "src": "/static/dist/firebase.29d471ea6b82.js",
       "module": true,
       "defer": false
     },
@@ -864,6 +865,11 @@
     {
       "name": "passage-check",
       "src": "/static/dist/later-passage-check.7c231c675b95.js"
+    },
+    {
+      "name": "native-swipe-icons",
+      "src": "/static/dist/later-native-swipe-icons.9f830763a0f4.js",
+      "style": "/static/dist/later-native-swipe-icons.fc2816d8132c.css"
     },
     {
       "name": "native-passages",
@@ -1060,7 +1066,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.1f97d01d9a02.css",
+    "app": "/static/dist/app.4a968c363d72.css",
     "home": "/static/dist/home.82c6d1669d7a.css",
     "landing": "/static/dist/landing.adafb97e0115.css",
     "public": "/static/dist/public.6a4961378830.css"
@@ -1068,7 +1074,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4b8cf8cefdb2",
+      "hash": "ff6e9f90e058",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1195,16 +1201,16 @@
     }
   },
   "previous_assets": [
+    "app.1f97d01d9a02.css",
     "app.907287e45033.css",
-    "app.a65a8f43acb1.css",
     "app.8e04c0d62c76.js",
     "app.9d888c79bdda.js",
+    "auth.366dce8ae26d.js",
     "auth.ab3b20c45722.js",
-    "auth.a8b2f56098bd.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
+    "firebase.1627a9822283.js",
     "firebase.b3f5ad9149f9.js",
-    "firebase.bf8eb45aacda.js",
     "head.e99ac9518e9c.js",
     "head.3245559f2ccd.js",
     "home.64349d9d510a.css",

@@ -33,6 +33,7 @@ html.native-app {
    once more after it. */
 @property --history-open { syntax: "*"; inherits: false; }
 @property --history-close { syntax: "*"; inherits: false; }
+@property --swipe-pull { syntax: "<number>"; inherits: false; initial-value: 0; }
 @media (max-width: 640px) {
   /* The edit sheet shares the visible viewport with the keyboard. Leave
      the island and clock clear, keep Close and Save fixed, scroll only
@@ -298,8 +299,12 @@ html.native-app {
   html.native-tabs-ready .sidebar-search-box input { background: var(--raise); }
   html.native-tabs-ready .sidebar-search-box input:focus { background: var(--raise); }
   html.native-tabs-ready body.keyboard-open #appSidebar { padding-bottom: 0; }
-  /* As wide as the screen: a row pulled to the left goes out at its edge. */
-  html.native-tabs-ready #appSidebar > .sidebar-content { margin-inline: -8px; padding-inline: 8px; }
+  /* Clip at the screen edge before the tray can widen WebKit's scroll
+     area. The scroll view itself must still let the list move vertically. */
+  html.native-tabs-ready #appSidebar > .sidebar-content {
+    margin-inline: -8px;
+    & > .bookmarks-section { padding-inline: 8px; overflow-x: clip; }
+  }
   /* A chat's row pulled to the left (native-list-swipe.js). */
   html.native-tabs-ready #appSidebar .bookmark[data-swipe] {
     will-change: translate;
@@ -309,33 +314,81 @@ html.native-app {
     &[data-swipe="drag"] { transition: none; }
   }
   .bookmark-swipe {
+    --swipe-size: calc(var(--swipe-slot) - var(--swipe-gap));
+    --swipe-fold: clamp(0, var(--swipe-pull), 1);
+    /* Only a pull past the action threshold closes the centre over the ring. */
+    --swipe-press: clamp(0, (var(--swipe-pull) - 1) * 4, 1);
     position: absolute;
     left: 100%;
     inset-block: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding-inline: 8px;
+    gap: var(--swipe-gap);
+    padding-inline: var(--swipe-gap);
+    /* Only the release runs on a clock. One value keeps both strokes and
+       the three buttons in step with the row, including a cancelled pull. */
+    @media (prefers-reduced-motion: no-preference) {
+      :is([data-swipe="rest"], [data-swipe="out"]) > & {
+        transition-property: --swipe-pull;
+        transition-duration: inherit;
+        transition-timing-function: inherit;
+      }
+    }
     & > button {
       display: grid;
       place-items: center;
-      width: 44px;
-      height: 44px;
+      width: var(--swipe-size);
+      height: var(--swipe-size);
       padding: 0;
       border: 0;
       border-radius: 50%;
-      background: var(--raise);
+      background: color-mix(in srgb, currentColor 7%, var(--ground));
       color: var(--ink);
-      &:active { opacity: .6; }
+      &:active { opacity: .7; }
     }
-    & > [data-action="delete"] { color: var(--dispute); }
-    @media (prefers-reduced-motion: no-preference) {
-      & > button { transition: translate var(--dur-state) var(--ease-out), opacity var(--dur-press) var(--ease-out), background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out); }
+    & > button:where(:not([data-action="settle"])) {
+      opacity: calc(1 - 1.6 * var(--swipe-fold));
+      scale: calc(1 - .5 * var(--swipe-fold));
     }
-    /* Far enough: only Settle is left, right behind the row. */
-    &[data-armed] > button { opacity: 0; }
-    &[data-armed] > [data-action="settle"] { opacity: 1; translate: -104px 0; background: var(--ink); color: var(--ground); }
-    & svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    & > [data-action="delete"] {
+      color: var(--dispute);
+      background: var(--dispute-bg);
+      translate: calc(-1 * var(--swipe-slot) * var(--swipe-fold)) 0;
+    }
+    & > [data-action="settle"] {
+      background: transparent;
+      translate: calc(-2 * var(--swipe-slot) * var(--swipe-fold)) 0;
+    }
+    & .swipe-menu-icon {
+      width: 22px; height: 22px;
+      fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+    }
+    &[data-armed] .swipe-menu-icon { background: var(--ink); color: var(--ground); border-radius: 50%; }
+    @media (prefers-reduced-motion: reduce) {
+      & > button { scale: none; }
+      & > [data-action="settle"] { --swipe-press: 0; }
+    }
+  }
+  .swipe-symbol { width: 23px; height: 23px; fill: currentColor; }
+  .swipe-dial {
+    width: 100%; height: 100%; fill: none; stroke: currentColor;
+    stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+    & .swipe-track { stroke: var(--line); }
+    & .swipe-charge, & .swipe-check {
+      stroke-dasharray: 100;
+      stroke-dashoffset: calc(100 - 100 * var(--swipe-fold));
+    }
+    & .swipe-disc {
+      fill: currentColor; stroke: none;
+      transform-origin: center;
+      scale: calc(.8 + .26 * var(--swipe-press));
+    }
+    & path {
+      stroke: var(--ground); stroke-width: 2.8;
+      transform-origin: center;
+      scale: calc(1 + .12 * var(--swipe-press));
+    }
+    & .swipe-guide { opacity: calc(.87 - .55 * min(1, 4 * var(--swipe-fold))); }
   }
   html.native-tabs-ready #appSidebar:has(.sidebar-head.is-searching) .native-history-header { display: none; }
   html.native-tabs-ready .sidebar:has(.sidebar-head.is-searching) .sidebar-search-box { margin-top: 8px; }
