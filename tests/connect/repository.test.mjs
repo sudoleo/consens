@@ -293,7 +293,8 @@ test("a worktree, a folder within, one with several repositories, and none", asy
   const within = await first(repository, path.join(shop, "src"));
   assert.deepEqual(within.files.map(({ path: name }) => name), ["a.js", "größe.js"], "only what lies in the folder the chat works in");
   assert.deepEqual((await repository.lines(path.join(shop, "src"), { path: "a.js" })).lines.length, 4);
-  const work = path.join(home, "work");
+  // As a chat gets its folder (places.mjs realFolder). Windows can have a short name in the path to its temporary files.
+  const work = path.join(fs.realpathSync.native(home), "work");
   for (const name of ["api", "web"]) git(home, "init", "-q", "-b", name, path.join(work, name));
   put(path.join(work, "api", "a"), "1\n");
   const several = (await repository.state(work)).repositories;

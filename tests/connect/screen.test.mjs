@@ -538,6 +538,28 @@ test("fast motion that begins while the person is at work becomes a film as well
   const watcher = new Watcher(one);
   watcher.say({ k: "go", address: place.origin });
   await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.at(-1)?.s === 2);
+  // A busy machine leaves frames out, and then no film is right. So the camera is measured by what the browser
+  // gave it: it has to look, let nothing disturb the look, and begin a film after enough frames in a row.
+  const { camera } = one, { frame, take } = camera;
+  let looks = 0, row = 0, last = 0, came = 0;
+  const wrong = [];
+  camera.frame = function (tab, params) {
+    const looked = this.listening, drawn = params.metadata.timestamp * 1000;
+    const own = !tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== this.before && drawn >= (tab.scaled || 0) + 100;
+    if (own) came = Date.now();
+    frame.call(this, tab, params);
+    if (!looked && this.listening) looks += 1;
+    if (!looked) row = last = 0;
+    else if (own) {
+      row = last && drawn - last <= 60 ? row + 1 : 0;
+      last = drawn;
+      if (row > 12 && !this.filming) wrong.push(`no film after ${row} frames`);
+    }
+  };
+  camera.take = function () {
+    if (this.listening && this.due && !this.busy && watcher.viewer.ready && Date.now() - came < 100) wrong.push("a picture during the look");
+    return take.call(this);
+  };
   await value("void setInterval(() => { b.style.left = performance.now() / 5 % 600 + 'px'; }, 20)");
   const end = Date.now() + 15_000;
   let film = 0;
@@ -547,7 +569,9 @@ test("fast motion that begins while the person is at work becomes a film as well
     await sleep(50);
     film = watcher.pictures.length - 1 - watcher.pictures.findLastIndex(({ s }) => s);
   }
-  assert.ok(film >= 15, `${film} of ${watcher.pictures.length}`);
+  t.diagnostic(`${film} of ${watcher.pictures.length} are film, ${looks} looks`);
+  assert.deepEqual(wrong, []);
+  assert.ok(looks, "it looked at the motion");
 });
 
 test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {

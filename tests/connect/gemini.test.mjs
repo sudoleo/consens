@@ -55,7 +55,7 @@ test("the rules it is started with: what is not needed is denied, what needs a y
   const { permissions: own, ...rest } = geminiSettings({ home: "/h", commands: "asks", reads: ["/given"] });
   assert.deepEqual(own.allow, ["mcp(consens/*)", "read_file(/given)"]);
   assert.deepEqual(own.ask, ["command(*)", "write_file(*)", "read_url(*)"]);
-  assert.ok(own.deny.includes("execute_url(*)") && own.deny.includes("read_file(/h/.ssh)") && own.deny.includes("read_file(/h/.gemini)"));
+  assert.ok(own.deny.includes("execute_url(*)") && [".ssh", ".gemini"].every((name) => own.deny.includes(`read_file(${path.join("/h", name)})`)));
   assert.equal(rest.allowNonWorkspaceAccess, false);
   assert.equal(rest.useG1Credits, false, "nothing beyond the plan is bought");
   assert.ok(geminiSettings({ commands: "" }).permissions.deny.includes("command(*)"));
