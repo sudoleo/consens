@@ -12,7 +12,7 @@ final class ChatSession {
     enum Action: String {
         case edit, height, paste, send, stop, demo, options, dictate, model, history, project, new, top, latest,
             temporary, login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry,
-            helper
+            helper, plan
 
         fileprivate var feedback: HapticKind? {
             switch self {
@@ -43,6 +43,7 @@ final class ChatSession {
     @ObservationIgnored private var measuredSurface: ChatControls.Surface = .start
     /// The channel of a height that has not gone out yet.
     @ObservationIgnored private var heightQueued: String?
+    @ObservationIgnored private var draftMotion = false
     @ObservationIgnored private var microphoneTap: ContinuousClock.Instant?
     @ObservationIgnored private var page: WebPage?
     @ObservationIgnored private var origin = ""
@@ -78,6 +79,9 @@ final class ChatSession {
             Task { [origin] in await AnswerSymbols.install(in: page, origin: origin) }
         }
         let changedOwner = old?.channel != next.channel
+        if changedOwner || old?.revision != next.revision || old?.surface != next.surface {
+            draftMotion = false
+        }
         if changedOwner || old?.revision != next.revision || next.surface == .covered
             || old?.voice != nil && next.voice?.phase != .waiting
         {
@@ -199,18 +203,25 @@ final class ChatSession {
         deliver(.edit)
     }
 
-    func measured(_ points: CGFloat) {
+    func measured(_ points: CGFloat, draftMotion: Bool = false) {
         let value = Int(ceil(points))
         let surface = controls?.surface ?? .start
         guard value != height || surface != measuredSurface, value >= 44 else { return }
         measuredSurface = surface
         height = value
+        self.draftMotion = draftMotion
         deliver(.height)
     }
 
     /// A finger landed on the control for `action`.
     func touched(_ action: Action) {
         if let feedback = action.feedback { haptics?.prepare(feedback) }
+    }
+
+    func togglePlan(_ key: String, open: Bool) {
+        guard let plan = controls?.plan, plan.key == key, plan.open == open else { return }
+        haptics?.play(.light)
+        deliver(.plan, choice: (key, open ? 1 : 0))
     }
 
     func helper(_ id: String, index: Int) {
@@ -428,6 +439,10 @@ final class ChatSession {
                 if heightQueued == controls.channel { heightQueued = nil }
                 guard self.controls?.surface == measuredSurface else { return }
                 message["height"] = height
+                if draftMotion && self.controls?.revision == controls.revision {
+                    message["draftMotion"] = true
+                }
+                draftMotion = false
             }
             guard self?.controls?.channel == controls.channel else { return }
             let result = try? await page.callJavaScript(

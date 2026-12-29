@@ -55,6 +55,51 @@ import UIKit
         #expect(tray.isHidden)
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func planFollowsTheDraftInEveryFrame(expanding: Bool, listed: Bool) throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        let field = try #require(chat.field)
+        let glass = try #require(field.superview?.superview)
+        let plan = try #require(dock.subviews.compactMap { $0 as? PlanTray }.first)
+        let handle = try #require(dock.subviews.compactMap { $0 as? DraftHandle }.first)
+        let height = listed ? 127 : 44
+        let rows = listed ? #"{"text":"Lesen","status":"in_progress","label":"Läuft: Lesen"}"# : ""
+        let json = """
+            {"channel":"test","revision":0,"focus":0,"surface":"thread","language":"de",
+             "text":"","placeholder":"Frage","title":"","model":"","newChat":false,"editable":true,
+             "attach":true,"dictate":true,"guest":false,"submit":"stop","trayHeight":\(height + 8),
+             "plan":{"height":\(height),"gap":8,"open":\(listed),"key":"first","summary":"Lesen",
+             "label":"Plan","count":"0 / 1","rows":[\(rows)]}}
+            """
+        let state = try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8))
+        #expect(state.presentation.plan == nil)
+        dock.update(state, launching: false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        field.text = String(repeating: "Wien 🚞\n", count: 40)
+        dock.textViewDidChange(field)
+        dock.layoutIfNeeded()
+        if !expanding { UIView.performWithoutAnimation { handle.sendActions(for: .touchUpInside) } }
+        let gap = glass.frame.minY - plan.frame.maxY
+        let start = plan.frame.minY
+        #expect(!plan.isHidden && plan.frame.height == CGFloat(height))
+        #expect(
+            dock.hitTest(CGPoint(x: plan.frame.midX, y: plan.frame.maxY - 20), with: nil)?.isDescendant(of: plan)
+                == true)
+        let film = Film(window)
+        handle.sendActions(for: .touchUpInside)
+        try film.play(seconds: 0.6) {
+            let shown = try #require(film.frame(of: plan))
+            let edge = try #require(film.frame(of: glass))
+            #expect(abs(edge.minY - shown.maxY - gap) < 0.5)
+            #expect(abs(shown.height - CGFloat(height)) < 0.5)
+        }
+        #expect((plan.frame.minY - start) * (expanding ? -1 : 1) > 40)
+        dock.update(try controls(.thread), launching: false)
+        #expect(plan.isHidden)
+    }
+
     @Test func aReversingPullHasTwoStableStopsAndSoftLimits() {
         let stops = DraftStops(compact: 120, open: 320)
         #expect(!stops.shouldOpen(220, wasOpen: false))

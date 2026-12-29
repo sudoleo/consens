@@ -81,6 +81,7 @@ final class Shell {
     @ObservationIgnored private var uncovering: Task<Void, Never>?
     @ObservationIgnored private weak var webView: WKWebView?
     @ObservationIgnored private var glide: GlideStop?
+    @ObservationIgnored private var chatScroll: ChatScroll?
     @ObservationIgnored private var selectionMenu: SelectionMenu?
     @ObservationIgnored private var haptics: Haptics?
     @ObservationIgnored private var keyboard: KeyboardRelay?
@@ -301,6 +302,8 @@ final class Shell {
         selectionMenu = WebViewTuning.apply(to: webView, selection: selection) ? selection : nil
         if phase == .ready { selectionMenu?.activate() }
         glide = GlideStop(webView.scrollView)
+        chatScroll?.stop()
+        chatScroll = ChatScroll(webView.scrollView)
         haptics = Haptics(view: webView)
         chat.haptics = haptics
         keyboard = KeyboardRelay(
@@ -462,6 +465,7 @@ final class Shell {
     }
 
     private func committed() {
+        chatScroll?.stop()
         // A reload may land on a page that doesn't use the tab bar.
         navigation = nil
         // The remembered bar takes taps for the page to come.
@@ -476,6 +480,7 @@ final class Shell {
     /// the app is in the background; the page is blank afterwards. The cover
     /// stands over it until the page has painted again.
     private func pageEnded() {
+        chatScroll?.stop()
         guard !phase.failed || retrying else { return }
         let now = ContinuousClock.now
         ends = ends.filter { now - $0 < Self.endWindow } + [now]
@@ -598,6 +603,7 @@ final class Shell {
     }
 
     func leftForeground() {
+        chatScroll?.stop()
         chat.forgetMicrophoneTap()
         launchDictation.invalidate()
         guard phase == .ready else { return }
@@ -678,10 +684,23 @@ final class Shell {
             return .done()
         case .navigation(let state):
             navigation = state
-            if state.tab != .chat { endFind() }
+            if state.tab != .chat {
+                chatScroll?.stop()
+                endFind()
+            }
             if answeredTap == tap || state.tab == landing { landing = nil }
             pageSpoke()
             return .done()
+        case .chatScroll(let request):
+            guard let chatScroll, chat.controls?.channel == request.channel else { return .done(completed: false) }
+            guard let top = request.top else {
+                chatScroll.stop()
+                return .done(completed: true)
+            }
+            guard phase == .ready, chat.controls?.surface == .thread, showsChat,
+                UIApplication.shared.applicationState == .active
+            else { return .done(completed: false) }
+            return .done(completed: chatScroll.move(to: top, sending: request.action == .send))
         case .chatControls(let state):
             // The first keystroke can precede both WebKit and the page's
             // keyboard listener. Replay only the current edge, without motion.
@@ -690,6 +709,11 @@ final class Shell {
             }
             let another = chat.controls?.chat != state.chat
             if another || state.surface != .thread { endFind() }
+            if state.surface != .thread || chat.controls?.channel != state.channel
+                || (another && chat.controls?.chat != nil)
+            {
+                chatScroll?.stop()
+            }
             chat.accept(state)
             if state.surface == .covered { glide?.stop() }
             if another { chatSeen() }

@@ -117,6 +117,23 @@ function createRunning(registry, question) {
 }
 
 describe("selected RunContext projection", () => {
+  it("draws the agent controls only through the projector and measures after its writes", () => {
+    const { window, dom } = boot();
+    const { App } = window;
+    const steps = [];
+    App.agentChat = { render: () => steps.push("controls"), project: () => steps.push("agent") };
+    App.chatScroll = {
+      project: (_, options) => steps.push(options.rendering ? "prepare" : "measure"),
+      changed: options => steps.push(options.rendered ? "rendered" : "measure")
+    };
+    App.runView.project({ config: { executionMode: "agent" } });
+    expect(steps).toEqual(["prepare", "agent", "rendered"]);
+    steps.length = 0;
+    App.runView.project(null);
+    expect(steps).toEqual(["prepare", "controls", "rendered"]);
+    dom.window.close();
+  });
+
   it('gives an archived Agent turn one evidence row and no second Sources footer', () => {
     const {window, document, dom} = boot({realHistory: true});
     for (const src of ['static/js/agent-review.js']) {

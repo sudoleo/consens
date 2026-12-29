@@ -4,23 +4,22 @@ import UIKit
 
 /// UIKit moves the glass during an interactive dismissal before WebKit learns
 /// that the keyboard moved at all. Both edges must belong to the same layout.
-final class HelperTray: UIView {
-    private weak var chat: ChatSession?
+class FieldTray: UIView {
+    fileprivate weak var chat: ChatSession?
     private var bottom: NSLayoutConstraint?
     private lazy var height = heightAnchor.constraint(equalToConstant: 0)
-    private var state: ChatControls.Helpers?
-    var open: Bool { state?.open == true }
+    private var gap: CGFloat = 0
     private var content: (UIView & UIContentView)?
     var handle: CGFloat = 0 {
         didSet { if handle != oldValue { place() } }
     }
 
-    func attach(to field: UIView, chat: ChatSession) {
+    func attach(to field: UIView, chat: ChatSession, identifier: String) {
         self.chat = chat
         field.superview?.addSubview(self)
         isHidden = true
         translatesAutoresizingMaskIntoConstraints = false
-        accessibilityIdentifier = "chat.helpers"
+        accessibilityIdentifier = identifier
         clipsToBounds = true
         layer.cornerRadius = 16
         backgroundColor = .secondarySystemBackground
@@ -33,23 +32,22 @@ final class HelperTray: UIView {
     }
 
     private func place() {
-        bottom?.constant = -CGFloat(state?.gap ?? 0) - handle
+        bottom?.constant = -gap - handle
     }
 
-    func show(_ next: ChatControls.Helpers?) {
-        guard next != state else { return }
-        state = next
+    fileprivate func hide() {
+        isHidden = true
+        height.constant = 0
+        content?.removeFromSuperview()
+        content = nil
+    }
+
+    fileprivate func display<Lines: View>(height: Int, gap: Int, @ViewBuilder lines: () -> Lines) {
+        self.gap = CGFloat(gap)
         place()
-        height.constant = CGFloat(next?.height ?? 0)
-        isHidden = next == nil
-        guard let next else {
-            content?.removeFromSuperview()
-            content = nil
-            return
-        }
-        let configuration = UIHostingConfiguration { [weak chat] in
-            HelperLines(tray: next) { [weak chat] id, index in chat?.helper(id, index: index) }
-        }.margins(.all, 0).minSize(width: 0, height: 0)
+        self.height.constant = CGFloat(height)
+        isHidden = false
+        let configuration = UIHostingConfiguration(content: lines).margins(.all, 0).minSize(width: 0, height: 0)
         if let content {
             content.configuration = configuration
         } else {
@@ -58,6 +56,88 @@ final class HelperTray: UIView {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
+        }
+    }
+}
+
+final class HelperTray: FieldTray {
+    private var state: ChatControls.Helpers?
+    var open: Bool { state?.open == true }
+
+    func show(_ next: ChatControls.Helpers?) {
+        guard next != state else { return }
+        state = next
+        guard let next else { return hide() }
+        display(height: next.height, gap: next.gap) { [weak chat] in
+            HelperLines(tray: next) { [weak chat] id, index in chat?.helper(id, index: index) }
+        }
+    }
+}
+
+final class PlanTray: FieldTray {
+    private var state: ChatControls.Plan?
+    var open: Bool { state?.open == true }
+
+    func show(_ next: ChatControls.Plan?) {
+        guard next != state else { return }
+        state = next
+        guard let next else { return hide() }
+        display(height: next.height, gap: next.gap) { [weak chat] in
+            PlanLines(plan: next) { [weak chat] in chat?.togglePlan(next.key, open: next.open) }
+        }
+    }
+}
+
+private struct PlanLines: View {
+    let plan: ChatControls.Plan
+    let toggle: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if plan.open {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 9) {
+                        ForEach(plan.rows.indices, id: \.self) { index in
+                            let step = plan.rows[index]
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                mark(step.status).frame(width: 18)
+                                Text(verbatim: step.text)
+                                    .fontWeight(step.status == .active ? .medium : .regular)
+                                    .foregroundStyle(step.status == .active ? .primary : .secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(verbatim: step.label))
+                        }
+                    }.padding(10)
+                }.scrollBounceBehavior(.basedOnSize)
+                Divider().padding(.horizontal, 10)
+            }
+            Button(action: toggle) {
+                HStack(spacing: 8) {
+                    Image(systemName: "checklist")
+                    Text(verbatim: plan.summary).lineLimit(1).foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(verbatim: plan.count).monospacedDigit().fixedSize()
+                    Image(systemName: plan.open ? "chevron.down" : "chevron.up")
+                        .font(.caption.weight(.semibold)).frame(width: 18)
+                }.foregroundStyle(.secondary).padding(.horizontal, 10)
+                    .frame(height: min(44, CGFloat(plan.height))).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: plan.label))
+            .accessibilityIdentifier("chat.plan.toggle")
+            .accessibilityAddTraits(plan.open ? .isSelected : [])
+        }
+        .font(.footnote).dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func mark(_ state: ChatControls.Plan.Step.Status) -> some View {
+        switch state {
+        case .completed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .active: Image(systemName: "circle.inset.filled")
+        case .pending: Image(systemName: "circle").foregroundStyle(.secondary)
         }
     }
 }

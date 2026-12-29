@@ -54,6 +54,18 @@ def test_from_all_projects_into_one_and_back_to_the_same_place(browser, phase4_s
         # What is at work stands first, then what was used last. One name in it is long.
         assert order[:4] == ["Neues Projekt", "roesterei-shop", "consens", "Portugal im Mai"] and len(order) == 13
         expect(tiles.nth(1)).to_have_accessible_name("roesterei-shop Arbeitet")
+        # A long name and the status both keep their own space, including on the smallest phone.
+        overlaps = tiles.evaluate_all("""tiles => tiles.slice(1).flatMap(tile => {
+          const menu = tile.parentElement.querySelector('.project-options').getBoundingClientRect();
+          const range = document.createRange();
+          return [...tile.querySelectorAll('.project-tile-name,.project-tile-word')].flatMap(label => {
+            range.selectNodeContents(label);
+            const bottom = label.getBoundingClientRect().bottom;
+            return [...range.getClientRects()].some(r => r.top < bottom && r.left < menu.right && r.right > menu.left && r.top < menu.bottom && r.bottom > menu.top)
+              ? [label.textContent] : [];
+          });
+        })""")
+        assert not overlaps, overlaps
         assert page.url.endswith("/app/projects")
         boxes = tiles.evaluate_all("tiles => tiles.map(tile => { const { width, height } = tile.getBoundingClientRect(); return [Math.round(width), Math.round(height)]; })")
         assert len(set(map(tuple, boxes))) == 1, boxes
@@ -353,7 +365,65 @@ def test_on_a_phone_the_field_belongs_to_the_words(browser, phase4_server, name)
         page.evaluate("id => App.watch.openProject(id)", f"{MAC}/{SHOP['id']}")
         expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
         expect(page.locator("#composerAccess:visible")).to_have_count(0)
-        expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
+        expect(page.locator("#questionInput")).to_have_attribute("placeholder", "An den Projektchat…")
+    finally:
+        context.close()
+
+
+def test_swiping_a_project_only_settles_its_history_entry(browser, phase4_server):
+    context, page = scene(browser, phase4_server, app=(390, 844, "light"))
+    try:
+        line = page.locator("#bookmarksContainer .project-row", has_text="roesterei-shop")
+        expect(line).to_be_visible()
+        finger = context.new_cdp_session(page)
+        box = line.bounding_box()
+        x, y = box["x"] + box["width"] - 50, box["y"] + box["height"] / 2
+        swipe(finger, page, (x, y), (x - 85, y + 3))
+        lift(finger)
+        tray = line.locator(".bookmark-swipe")
+        expect(tray.locator("button")).to_have_count(1)
+        expect(tray.get_by_role("button", name="Erledigt")).to_be_visible()
+        expect(line).to_have_attribute("data-swipe", "rest")
+        swipe(finger, page, (x - 65, y), (20, y + 2))
+        expect(tray).to_have_attribute("data-armed", "")
+        lift(finger)
+        expect(line).to_have_count(0)
+        expect(page.locator("#projectPage")).to_be_hidden()
+        page.locator("#appToasts .is-shown").get_by_role("button", name="Rückgängig").tap()
+        expect(line).to_be_visible()
+        state(page, "history")
+    finally:
+        context.close()
+
+
+def test_settle_a_project_from_history_and_restore_from_its_tile(browser, phase4_server):
+    computer = Scene(led=True)
+    context, page = scene(browser, phase4_server, computer=computer)
+    try:
+        line = page.locator("#bookmarksContainer .project-row", has_text="roesterei-shop")
+        press(page, line.locator(".project-options"))
+        menu = page.locator(".bookmark-menu .bookmark-menu-item")
+        expect(menu).to_have_text(["Erledigt", "Projekt ausblenden"])
+        press(page, menu.first)
+        expect(line).to_have_count(0)
+        expect(page.locator("#projectPage")).to_be_hidden()
+        press(page, page.locator("#appToasts .is-shown").get_by_role("button", name="Rückgängig"))
+        expect(line).to_be_visible()
+        press(page, line.locator(".project-options"))
+        press(page, menu.first)
+        expect(line).to_have_count(0)
+        overview(page)
+        tile = page.locator(".project-tiles > li", has_text="roesterei-shop")
+        press(page, tile.locator(".project-options"))
+        expect(menu).to_have_text(["Wieder im Verlauf anzeigen", "Projekt ausblenden"])
+        press(page, menu.first)
+        expect(line).to_have_count(1)
+        press(page, tile.locator(".project-options"))
+        press(page, menu.last)
+        expect(tile).to_have_count(0)
+        expect(page.locator("#projectsPage")).to_be_visible()
+        expect(chat(page, AT_WORK).locator(".chat-place")).to_have_text("roesterei-shop")
+        assert not [entry for entry in computer.signed if "icon" not in entry]
     finally:
         context.close()
 

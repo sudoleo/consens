@@ -128,6 +128,10 @@ import XCTest
             let profile = app.buttons["navigation.profile"]
             XCTAssertTrue(chat.waitForExistence(timeout: Self.firstPage))
             XCTAssertTrue(chat.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
+            let history = app.buttons["navigation.history"]
+            XCTAssertTrue(history.isHittable)
+            XCTAssertLessThan(history.frame.maxX, chat.frame.midX)
+            XCTAssertTrue(chat.isSelected)
             let start = chat.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             let end = profile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             // An intermediate activation of Watches would hide the whole bar.

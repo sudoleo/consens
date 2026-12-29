@@ -7,6 +7,7 @@ async function phone({ mounted = true, capable = true, header = true, state = "c
   const publish = vi.fn(async () => mounted);
   const { window, document } = loadScripts(["static/js/native-chat.js"], {
     body: `<section class="input-section"><div class="chat-input-container">
+      <div id="planBar" class="helper-bar" hidden></div>
       <textarea id="questionInput" placeholder="Ask"></textarea>
       <button id="attachTrigger"></button>
       <button id="sendButton" disabled></button>
@@ -96,6 +97,75 @@ describe("the iPhone chat editor", () => {
     expect(p.window.App.reserveForComposer).toHaveBeenCalledWith(195);
   });
 
+  it("moves only a deliberately resized draft with the visible thread", async () => {
+    const p = await phone();
+    const { App } = p.window;
+    const moveDraft = vi.fn(apply => apply());
+    App.composerKeyboard = { moveDraft };
+    p.command("height", { height: 118, draftMotion: true });
+    App.composer.isStartScreen = () => false;
+    p.chat.sync();
+    await p.frame();
+    p.command("height", { height: 187 });
+    expect(moveDraft).not.toHaveBeenCalled();
+    p.command("height", { height: 385, draftMotion: true });
+    expect(moveDraft).toHaveBeenCalledOnce();
+    expect(p.input.parentElement.style.getPropertyValue("--native-editor-height")).toBe("385px");
+  });
+
+  it("keeps plan actions with their run and sends the localized steps only while open", async () => {
+    const p = await phone();
+    const { App } = p.window;
+    const host = p.document.getElementById("planBar");
+    host.hidden = false;
+    host.innerHTML = '<button aria-label="Plan">Lesen</button><span>0 / 1</span><li data-status="in_progress" aria-label="Läuft: Lesen">Lesen</li>';
+    const [toggle, count, step] = host.children;
+    const bar = { key: "first", open: false, toggle, words: toggle, count, rows: [step] };
+    toggle.onclick = () => { bar.open = !bar.open; p.chat.sync(); };
+    host.getBoundingClientRect = () => ({ height: bar.open ? 120 : 44, bottom: 600 });
+    host.parentElement.getBoundingClientRect = () => ({ bottom: 658 });
+    App.planBar = { visibleRows: () => bar };
+    App.composer.isStartScreen = () => false;
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().plan).toMatchObject({ open: false, gap: 8, height: 44, rows: [], summary: "Lesen" });
+    expect(p.document.documentElement.classList.contains("native-plan")).toBe(true);
+    expect(p.command("plan", { key: "first", index: 0 })).toBe(true);
+    expect(p.command("plan", { key: "first", index: 0 })).toBe(false);
+    await p.frame();
+    expect(p.last().plan.rows).toEqual([{ text: "Lesen", status: "in_progress", label: "Läuft: Lesen" }]);
+    const sent = p.publish.mock.calls.length;
+    p.chat.sync();
+    await p.frame();
+    expect(p.publish).toHaveBeenCalledTimes(sent);
+    bar.key = "second";
+    expect(p.command("plan", { key: "first", index: 1 })).toBe(false);
+    p.cover(true);
+    await p.frame();
+    expect(p.last().plan).toBeNull();
+    expect(p.document.documentElement.classList.contains("native-plan")).toBe(false);
+  });
+
+  it("only lets the foreground thread move the native scroll view", async () => {
+    const p = await phone();
+    const { App } = p.window;
+    App.chatScroll = { stopNative: vi.fn() };
+    expect(p.chat.scrollChannel()).toBeNull();
+    App.composer.isStartScreen = () => false;
+    p.chat.sync();
+    await p.frame();
+    const first = p.chat.scrollChannel();
+    expect(first).toBe(p.last().channel);
+    p.changeAccount("second");
+    await p.frame();
+    expect(p.chat.scrollChannel()).not.toBe(first);
+    expect(App.chatScroll.stopNative).toHaveBeenCalledOnce();
+    p.cover(true);
+    await p.frame();
+    expect(p.chat.scrollChannel()).toBeNull();
+    expect(App.chatScroll.stopNative).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps project typing in WebKit until the chat takes the draft", async () => {
     const p = await phone();
     const body = p.document.body.classList;
@@ -149,11 +219,13 @@ describe("the iPhone chat editor", () => {
     p.document.getElementById("agentModelDropdown")._customModelPicker = { displayButton };
     p.document.body.insertAdjacentHTML("beforeend", '<div id="agentModelControls"></div>');
     let opening = "";
-    App.runRegistry = { opening: () => opening };
+    App.runRegistry = { opening: () => opening, visible: () => ({ bookmark: { id: "previous" } }) };
     p.window.bookmarksData = [{ id: "a", model_label: "Claude Haiku" }, { id: "b", model_label: "" }];
     const shown = async id => { opening = id; p.chat.sync(); await p.frame(); return p.last().model; };
     expect(await shown("")).toBe("Muse Ember");
+    expect(p.last().chat).toBe("previous");
     expect(await shown("a")).toBe("Claude Haiku");
+    expect(p.last().chat).toBe("");
     expect(await shown("b")).toBe("Muse Ember");
   });
 

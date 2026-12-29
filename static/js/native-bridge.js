@@ -63,6 +63,10 @@
         post("navigation", { tab, visible, language }, "").then(() => undefined),
       // Only a host that actually mounted the editor may replace the page's.
       setChatControls: state => post("chat-controls", legible(state), "").then(reply => reply.completed === true),
+      scrollChat: async (channel, action, top) => {
+        const reply = await post("chat-scroll", action === "stop" ? { channel, action } : { channel, action, top }, "");
+        return reply.completed === true;
+      },
       launchDictation: (action, account) => post("launch-dictation", { action, account }, "")
         .then(reply => reply.completed === true),
       // Google's ID token, for signInWithCredential. Google refuses its

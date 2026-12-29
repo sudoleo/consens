@@ -388,13 +388,31 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     expect(page.opening).toBe(false);
   });
 
-  it("starts the iPhone slide with the saved chat in place, without a frame on the selected row", async () => {
+  it.each(["memory", "store", "network"])("starts the iPhone slide into the chosen chat before rendering from %s", async source => {
+    const { open, win, page, document, cache } = await overB();
+    document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
+    win.App.runRegistry.beginOpening = id => page.log.push("opening " + id);
+    let resolve;
+    win.App.keptChats = { view: () => new Promise(done => { resolve = done; }) };
+    if (source !== "memory") cache.delete("a");
+    const opened = open("a");
+    expect(page.log).toEqual(["opening a", "skeleton a", "menu closes"]);
+    await paint(page);
+    if (source !== "memory") resolve(source === "store" ? full : null);
+    await opened;
+    expect(page.log).toEqual(["opening a", "skeleton a", "menu closes", "chat a"]);
+    expect(page.opening).toBe(false);
+  });
+
+  it("keeps a second choice ahead of the iPhone drawer's first frame", async () => {
     const { open, page, document } = await overB();
     document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
-    const opened = open("a");
-    expect(page.frames).toHaveLength(0);
-    expect(page.log).toEqual(["row a", "chat a", "menu closes"]);
-    await opened;
+    const first = open("a");
+    const second = open("b");
+    await paint(page);
+    expect(await first).toBeUndefined();
+    await second;
+    expect(page.log.filter(entry => entry.startsWith("chat"))).toEqual(["chat b"]);
   });
 
   it("lets the menu leave at once for a chat that has to be fetched", async () => {

@@ -1,6 +1,6 @@
 {
   "event": "consens-native:navigate",
-  "tabs": ["chat", "history", "watches", "profile"],
+  "tabs": ["history", "chat", "watches", "profile"],
   "request": {
     "v": 1,
     "type": "navigation",

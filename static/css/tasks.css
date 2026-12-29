@@ -140,7 +140,8 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 
 /* A tile for each project, all of one size. */
 .project-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; margin: 28px 0 0; padding: 0; list-style: none; }
-.project-tiles > li { display: grid; min-width: 0; container-type: inline-size; --tile-side: 17px; --sign-room: 18px; }
+.project-tiles > li { position: relative; display: grid; min-width: 0; container-type: inline-size; --tile-side: 17px; --sign-room: 28px; }
+.project-tiles > li > .project-options { position: absolute; top: 5px; right: 0; }
 .project-tile {
   position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 8.75rem; padding: 17px var(--tile-side) 15px;
   border: 0; border-radius: 24px; background: var(--raise); color: var(--ink); cursor: pointer; font: inherit; text-align: left;
@@ -153,14 +154,14 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
   padding-right: var(--sign-room); font-size: 1.125rem; font-weight: 600; line-height: 1.28;
   font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
 }
-.project-tile-hint { margin-top: 3px; color: var(--ink-3); font-size: .8125rem; line-height: 1.38; }
+.project-tile-hint { padding-right: var(--sign-room); margin-top: 3px; color: var(--ink-3); font-size: .8125rem; line-height: 1.38; }
 .project-tile-hint[hidden] { display: none; }
-.project-tile-word { margin-top: auto; padding-top: 8px; color: var(--ink-3); font-size: .875rem; line-height: 1.43; }
+.project-tile-word { padding-right: 22px; margin-top: auto; padding-top: 8px; color: var(--ink-3); font-size: .875rem; line-height: 1.43; }
 li[data-state="needs"] .project-tile-word { color: var(--ink); font-weight: 600; }
-.project-tile-sign { position: absolute; top: 25px; right: 17px; width: 0; height: 0; }
+.project-tile-sign { position: absolute; bottom: 21px; right: 17px; width: 0; height: 0; }
 li[data-state="needs"] .project-tile-sign { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
-li[data-state="works"] .project-tile-sign { top: 22px; width: 14px; height: 14px; }
-li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; height: 18px; color: var(--agree); }
+li[data-state="works"] .project-tile-sign { bottom: 18px; width: 14px; height: 14px; }
+li[data-state="done"] .project-tile-sign { bottom: 16px; right: 16px; width: 18px; height: 18px; color: var(--agree); }
 .project-tile-sign > svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .project-tile.is-new { justify-content: space-between; background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
 .project-tile.is-new > svg { flex: none; width: 24px; height: 24px; margin: -2px 0 0 -2px; }
@@ -474,12 +475,13 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   html.native-tabs-ready body.is-project-view #nativeKeyboardDone { pointer-events: auto; }
   html.native-tabs-ready .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
-/* No room beside a name: the sign stands in the line of its word. */
+/* On small phones the name needs the whole line. The menu fits beside the status. */
 @media (max-width: 359px) {
   .project-tiles > li { --tile-side: 14px; --sign-room: 0px; }
-  li[data-state] .project-tile-sign { top: auto; right: 14px; bottom: 21px; }
-  li[data-state="works"] .project-tile-sign { bottom: 18px; }
-  li[data-state="done"] .project-tile-sign { bottom: 16px; }
+  .project-tiles > li > .project-options { top: auto; right: 2px; bottom: 3px; }
+  .project-tile-word { padding-right: 32px; font-size: .8125rem; overflow-wrap: anywhere; }
+  li[data-state]:not([data-state=""]) .project-tile-word { padding-left: 20px; }
+  li[data-state] .project-tile-sign { left: 13px; right: auto; }
 }
 
 /* Without a pointer that hovers a finger stops a task in its chat. */

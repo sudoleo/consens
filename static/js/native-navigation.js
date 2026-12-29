@@ -13,7 +13,7 @@
   const editor = document.querySelector(".chat-input-container");
   const picker = document.getElementById("composerModelPicker");
   const language = root.lang === "de" ? "de" : "en";
-  const destinations = ["chat", "history", "watches", "profile"];
+  const destinations = ["history", "chat", "watches", "profile"];
   let sent = null;
   let wired = document.readyState === "complete";
   let waiting = null;

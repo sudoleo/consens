@@ -267,7 +267,7 @@ import WebKit
             """
             window.heights = [];
             App.nativeChat = {
-                receive: m => { if (m.action === 'height') heights.push(m.channel + ' ' + m.height); return true; }
+                receive: m => { if (m.action === 'height') heights.push(m.channel + ' ' + m.height + (m.draftMotion ? ' draft' : '')); return true; }
             };
             window.snapshot = JSON.parse(fixture).request.payload;
             return await App.native.setChatControls(snapshot)
@@ -277,9 +277,9 @@ import WebKit
         await shell.chat.finishEditing()
         let heights = "return heights"
         #expect(try await shell.page.callJavaScript(heights) as? [String] == ["c1 100", "c1 160"])
-        shell.chat.measured(120)
+        shell.chat.measured(120, draftMotion: true)
         await shell.chat.finishEditing()
-        #expect(try await shell.page.callJavaScript(heights) as? [String] == ["c1 100", "c1 160", "c1 120"])
+        #expect(try await shell.page.callJavaScript(heights) as? [String] == ["c1 100", "c1 160", "c1 120 draft"])
 
         // Another chat learns the height even with one still on its way.
         for height in [130, 140] { shell.chat.measured(CGFloat(height)) }

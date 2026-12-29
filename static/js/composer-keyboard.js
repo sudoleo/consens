@@ -295,6 +295,7 @@
     const view = readViewport();
     const was = appCover;
     appCover = Math.max(0, height);
+    if (was !== appCover) window.App.chatScroll?.stopNative?.();
     // UIKit receives this tap instead of the document. Stop the chat's
     // opening scroll before it can restore the previous offset over the lift.
     if (thread && !was && appCover > KEYBOARD_MIN_PX && root.classList.contains("native-chat")) {
@@ -436,6 +437,32 @@
     const edge = fieldTopOnKeyboard(safe);
     const amount = edge === null ? 0 : Math.min(travel(was, safe), Math.max(0, end - edge));
     if (amount) window.scrollTo(0, top + amount);
+  }
+
+  // UIKit settles an expanded draft in one spring. Its height arrives once.
+  // Commit the reserve with it, before the next observer delivery can clamp
+  // a whole paragraph off the screen. A reader up-thread stays there.
+  function moveDraft(apply) {
+    const field = composer();
+    if (!field || !window.App.reserveForComposer || !root.classList.contains("native-chat")
+        || document.body.matches(".is-hero, .is-watch-view, .chat-opening") || selecting()) {
+      apply();
+      return;
+    }
+    const before = field.getBoundingClientRect().height;
+    const top = window.scrollY, offset = stopRide();
+    const limit = () => Math.max(0, (document.scrollingElement || root).scrollHeight - window.innerHeight);
+    const atEnd = Math.abs(limit() - top) <= 1;
+    window.App.chatScroll?.stopNative?.();
+    apply();
+    const height = field.getBoundingClientRect().height;
+    window.App.reserveForComposer(height);
+    window.App.chatScroll?.fitFloor?.(height - before);
+    // Shrinking already clamps the document. Only growth needs a scroll.
+    if (atEnd && height > before) window.scrollTo({ top: limit(), behavior: "instant" });
+    // Match the 320 ms draft spring (ChatComposer.settle) with its short
+    // acceleration phase. An ease-out alone runs ahead of the plan.
+    if (!window.App.motion?.reduced?.()) startRide(window.scrollY - top + offset, 320, "cubic-bezier(.286,.28,.195,1.05)");
   }
 
   // The scroll is committed once; the ride undoes it visually until the
@@ -666,5 +693,5 @@
     carried = 0;
   }
 
-  window.App.composerKeyboard = { sync, anchor, room: () => room, resizeTarget };
+  window.App.composerKeyboard = { sync, anchor, room: () => room, resizeTarget, moveDraft };
 })(window, document);

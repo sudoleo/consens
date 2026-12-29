@@ -82,12 +82,151 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
     wheel(delta = -100) { result.window.dispatchEvent(new result.window.WheelEvent("wheel", { deltaY: delta })); },
     scroll(top) { y = top; result.window.dispatchEvent(new result.window.Event("scroll")); },
     stop() { working = false; },
-    show(next, before) { visible = next; before?.(); result.window.App.chatScroll.project(next); },
+    show(next, before, options) { visible = next; before?.(); result.window.App.chatScroll.project(next, options); },
     saved(id = 'saved') { visible = null; basis = { bookmarkId: id, executionMode: mode }; result.window.App.chatScroll.project(null); },
   };
 }
 
 describe("conversation scroll", () => {
+  it.each(["desktop", "phone", "interrupted"])("measures a fresh projection after the editor clears on %s", view => {
+    const app = boot({ desktop: view === "desktop", executing: true });
+    const read = vi.spyOn(app.document.getElementById("threadAsk"), "getClientRects");
+    if (view !== "desktop") app.document.documentElement.classList.add("native-chat");
+    app.show({ runId: "next", config: { executionMode: "agent" } }, null, { rendering: true });
+    const chat = app.window.App.chatScroll;
+    chat.changed({ rendered: true });
+    chat.sent();
+    chat.changed({ rendered: true });
+    if (view === "interrupted") app.wheel();
+    expect(read).not.toHaveBeenCalled();
+    app.tick(1);
+    expect(read).toHaveBeenCalledOnce();
+    expect(app.window.scrollY > 0).toBe(view !== "interrupted");
+    app.tick(25);
+    expect(app.window.scrollY).toBe(view === "interrupted" ? 0 : 2400);
+  });
+
+  function nativeStream(options = {}) {
+    const app = boot({ executing: true, ...options });
+    const { App } = app.window;
+    const scrollChat = vi.fn(async () => true);
+    App.native = { can: feature => feature === "chat-scroll", scrollChat };
+    App.nativeChat = { sync: vi.fn(), scrollChannel: () => "field" };
+    app.document.documentElement.classList.add("native-chat");
+    return { app, scrollChat, chat: App.chatScroll };
+  }
+
+  it("hands a send and growing reply to the phone once per destination, without a frame loop", () => {
+    const { app, scrollChat, chat } = nativeStream();
+    app.scroll(2100);
+    chat.sent();
+    app.tick(2);
+    expect(scrollChat.mock.calls).toEqual([["field", "send", 2400]]);
+    expect(app.frames.size).toBe(0);
+    app.scroll(2230);
+    app.grow(18);
+    app.grow(15);
+    app.tick(3);
+    chat.changed();
+    app.tick();
+    expect(scrollChat.mock.calls).toEqual([["field", "send", 2400], ["field", "follow", 2433]]);
+    expect(app.window.scrollTo).not.toHaveBeenCalled();
+    expect(app.frames.size).toBe(0);
+    app.scroll(2433);
+    app.grow(24);
+    app.tick(3);
+    expect(scrollChat).toHaveBeenLastCalledWith("field", "follow", 2457);
+  });
+
+  it.each(["touch", "selection", "run", "hidden", "up", "modal"])(
+    "stops a native send on %s and ignores a late refusal", async reason => {
+      const { app, scrollChat, chat } = nativeStream();
+      let reply;
+      scrollChat.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+      chat.sent();
+      app.tick(2);
+      app.scroll(1700);
+      if (reason === "touch") app.window.dispatchEvent(new app.window.Event("touchstart"));
+      if (reason === "selection") {
+        app.window.getSelection = () => ({ isCollapsed: false });
+        app.document.dispatchEvent(new app.window.Event("selectionchange"));
+      }
+      if (reason === "run") app.show(null);
+      if (reason === "hidden") {
+        Object.defineProperty(app.document, "hidden", { value: true });
+        app.document.dispatchEvent(new app.window.Event("visibilitychange"));
+      }
+      if (reason === "up") app.scroll(1500);
+      if (reason === "modal") app.document.body.insertAdjacentHTML("beforeend", "<dialog open></dialog>");
+      app.grow(30);
+      app.tick(3);
+      expect(scrollChat.mock.calls).toEqual([["field", "send", 2400], ["field", "stop"]]);
+      reply(false);
+      await Promise.resolve();
+      app.tick();
+      expect(app.window.scrollTo).not.toHaveBeenCalled();
+      expect(scrollChat).toHaveBeenCalledTimes(2);
+      if (reason === "modal") {
+        const dialog = app.document.querySelector("dialog");
+        dialog.open = false;
+        dialog.dispatchEvent(new app.window.Event("close"));
+        app.tick(2);
+        expect(scrollChat).toHaveBeenLastCalledWith("field", "follow", 2430);
+      }
+    });
+
+  it.each(["missing", "refused", "failed"])("keeps a working page ride when native scrolling is %s", async reason => {
+    const { app, chat, scrollChat } = nativeStream();
+    if (reason === "missing") app.window.App.native.can = () => false;
+    if (reason === "refused") scrollChat.mockResolvedValue(false);
+    if (reason === "failed") scrollChat.mockRejectedValue(new Error("unavailable"));
+    app.scroll(2250);
+    chat.sent();
+    app.tick(2);
+    await Promise.resolve();
+    app.tick(60);
+    expect(app.window.scrollY).toBe(2400);
+    expect(scrollChat).toHaveBeenCalledTimes(reason === "missing" ? 0 : 1);
+    expect(app.frames.size).toBe(0);
+  });
+
+  it("keeps following if the next reasoning line arrives before a draft clamp's scroll event", () => {
+    const { app, chat, scrollChat } = nativeStream();
+    app.scroll(2400);
+    chat.sent();
+    app.tick(3);
+    app.grow(-260);
+    chat.fitFloor(-260);
+    app.grow(65);
+    app.scroll(2140);
+    app.tick(2);
+    expect(scrollChat).toHaveBeenLastCalledWith("field", "follow", 2205);
+    app.dom.window.close();
+  });
+
+  it("respects reduced motion even when the phone can drive the chat", () => {
+    const { app, chat, scrollChat } = nativeStream({ reduced: true });
+    chat.sent();
+    app.tick(2);
+    app.grow(50);
+    app.tick(1);
+    expect(app.window.scrollY).toBe(2450);
+    expect(scrollChat).not.toHaveBeenCalled();
+  });
+
+  it("lets UIKit carry the last 120 pixels to a question without a live answer", () => {
+    const { app, chat, scrollChat } = nativeStream({ executing: false });
+    chat.sent();
+    app.tick(1);
+    expect(app.window.scrollY).toBe(1880);
+    app.tick(1);
+    expect(app.window.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "smooth", top: 2000 }));
+    app.tick(30);
+    expect(app.window.scrollY).toBe(2000);
+    expect(scrollChat).not.toHaveBeenCalled();
+    expect(app.frames.size).toBe(0);
+  });
+
   it("uses the first desktop frame and finishes with the composer's glide", () => {
     const app = boot({ desktop: true });
     app.window.App.motion = { ms: () => 320 };
@@ -798,6 +937,32 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it.each(["finished", "running", "late fold", "reading"])("releases the old plan space when reopening the same chat (%s)", mode => {
+    const app = boot({ askAt: 100, executing: true });
+    const { chatScroll } = app.window.App;
+    app.document.documentElement.classList.add("native-chat");
+    const plan = app.document.createElement("div");
+    app.document.querySelector(".input-section").append(plan);
+    plan.getClientRects = () => plan.hidden ? [] : [{}];
+    plan.getBoundingClientRect = () => ({ top: 500, bottom: 800, height: 300 });
+    app.scroll(2400);
+    app.grow(0);
+    const fold = () => {
+      chatScroll.letGo(plan, () => { plan.hidden = true; });
+      app.grow(-300);
+    };
+    if (mode !== "late fold") fold();
+    if (mode === "finished") app.stop();
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    chatScroll.returnTo(() => mode === "reading" ? 800 : 2400);
+    chatScroll.opened();
+    if (mode === "late fold") { app.tick(5); fold(); }
+    app.tick(45);
+    expect(app.document.documentElement.scrollHeight).toBe(2900);
+    expect(app.window.scrollY).toBe(mode === "reading" ? 800 : 2100);
+    app.dom.window.close();
+  });
+
   // The reviewers finish while the reader types the next question: a row
   // that gets shorter at the end of a long turn pulled the chat down.
   it('absorbs a folded review line until the next run', () => {
@@ -810,6 +975,17 @@ describe("conversation scroll", () => {
     app.show({ runId: 'two', config: { executionMode: 'agent', agentMode: true } });
     app.grow(0);
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 3170px)');
+    app.dom.window.close();
+  });
+
+  it("compares a shorter run with the height still on screen during resize delivery", () => {
+    const app = boot({ executing: true });
+    app.grow(0);
+    app.show({ runId: "two", config: { executionMode: "agent" } }, null, { rendering: true });
+    app.grow(-1800, [{ target: app.document.querySelector(".chat-scroll-reserve") }]);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 3200px)");
+    app.tick(1);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 1400px)");
     app.dom.window.close();
   });
 

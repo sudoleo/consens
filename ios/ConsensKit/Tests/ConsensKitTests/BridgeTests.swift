@@ -42,6 +42,32 @@ import UniformTypeIdentifiers
         }
     }
 
+    @Test func onlyAChatDestinationOrACancellationCanDriveThePage() throws {
+        let messages = try #require(try Fixture.json("chat-scroll") as? [[String: Any]])
+        let expected: [ChatScrollRequest] = [
+            .init(channel: "editor-a", action: .send, top: 5400),
+            .init(channel: "editor-a", action: .follow, top: 5424),
+            .init(channel: "editor-a", action: .stop, top: nil),
+        ]
+        #expect(messages.count == expected.count)
+        for (message, request) in zip(messages, expected) {
+            let data = try JSONSerialization.data(withJSONObject: message)
+            #expect(try BridgeRequest.decode(data).get() == .chatScroll(request))
+        }
+        let invalid: [[String: Any]] = [
+            ["channel": "", "action": "send", "top": 50],
+            ["channel": "a", "action": "follow"],
+            ["channel": "a", "action": "follow", "top": -1],
+            ["channel": "a", "action": "send", "top": 1.25],
+            ["channel": "a", "action": "jump", "top": 10],
+            ["channel": "a", "action": "stop", "top": 0],
+        ]
+        for payload in invalid {
+            let data = try JSONSerialization.data(withJSONObject: ["v": 1, "type": "chat-scroll", "payload": payload])
+            #expect(BridgeRequest.decode(data) == .failure(.invalid))
+        }
+    }
+
     @Test func launchDictationRequiresAnAccountAndExplicitIntent() throws {
         let fixture = try #require(try Fixture.json("launch-dictation") as? [String: Any])
         let data = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
@@ -75,6 +101,37 @@ import UniformTypeIdentifiers
         #expect(state.latestInset == 8)
         #expect(state.trayHeight == nil)
         #expect(state.submit(for: "Warum") == .send && state.submit(for: " \n") == .stop)
+    }
+
+    @Test func planIsBoundedAndBelongsToTheVisibleChat() throws {
+        let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
+        var request = try #require(fixture["request"] as? [String: Any])
+        var payload = try #require(request["payload"] as? [String: Any])
+        let row = ["text": "Prüfen", "status": "in_progress", "label": "Läuft: Prüfen"]
+        let plan: [String: Any] = [
+            "key": "run", "height": 110, "gap": 8, "open": true,
+            "summary": "Prüfen", "count": "0 / 1", "label": "Plan", "rows": [row],
+        ]
+        func decode(_ next: [String: Any]) throws -> Result<BridgeCommand, BridgeFailure> {
+            payload["plan"] = next
+            request["payload"] = payload
+            return BridgeRequest.decode(try JSONSerialization.data(withJSONObject: request))
+        }
+        guard case .chatControls(let state) = try decode(plan).get() else {
+            Issue.record("Expected chat controls")
+            return
+        }
+        #expect(state.plan?.rows.first?.status == .active)
+        let invalid: [String: Any] = [
+            "key": "", "height": 401, "gap": -1, "open": false, "rows": Array(repeating: row, count: 21),
+        ]
+        for (key, value) in invalid {
+            var next = plan
+            next[key] = value
+            #expect(try decode(next) == .failure(.invalid))
+        }
+        payload["surface"] = "start"
+        #expect(try decode(plan) == .failure(.invalid))
     }
 
     @Test func anOlderPageDecidesTheButtonAlone() throws {

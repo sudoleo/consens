@@ -1,9 +1,7 @@
-// The "…" of a project on its page (project-page.js): everything that can be
-// done with one stands here and nowhere else. The menu itself, renaming and
-// taking away are chat-projects.js's; here is what it holds, and the field in
-// which a project gets another name.
+// The "…" on the project page, its tile and its history row. Only the
+// project page has a title to edit and the controls for running tasks.
 //
-// Exports: window.App.projectMenu.open(button, id, {keyboard, place, chat, stop})
+// Exports: window.App.projectMenu.open(button, id, {keyboard, place, chat, stop, overview})
 //   place   where the folder lies
 //   chat    a new chat is something else there than the field
 //   stop()  halts everything in it; null while nothing goes on
@@ -18,17 +16,28 @@
     delete: "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12",
     out: "M4 4.5l15.5 15.5M9.9 6.2a9.6 9.6 0 0 1 2.1-.2c5 0 8 4.2 8.8 6a14 14 0 0 1-2.4 3.2M6.6 8a13.6 13.6 0 0 0-3.4 4c.8 1.8 3.8 6 8.8 6a9.4 9.4 0 0 0 4-.9M10 10.4a2.6 2.6 0 0 0 3.6 3.7",
     stop: "M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z",
+    settle: "M4 12l5 5L20 6",
+    restore: "M4 11a8 8 0 1 1 2 6M4 5v6h6",
   });
 
-  function open(button, id, { keyboard = false, place = "", chat = false, stop = null } = {}) {
+  function open(button, id, { keyboard = false, place = "", chat = false, stop = null, overview = false } = {}) {
+    if (overview && !button.isConnected) return;
     if (menus.openAtButton() === button) { menus.close(); return; }
     const project = projects.about(id);
     if (!project) return;
     const { folder } = project;
     const menu = menus.openAt(button, button, App.t("Project options: {name}", { name: project.hint ? `${project.name} · ${project.hint}` : project.name }));
     // What a folder is called and what lies in it is the computer's.
-    const entries = [chat && ["new", ICONS.newChat, "New chat"], !folder && ["rename", ICONS.rename, "Rename"], !folder && ["instructions", App.projectInstructions?.icon, "Instructions"],
-      stop && ["stop", ICONS.stop, "Stop all"], folder ? ["out", ICONS.out, "Hide project"] : ["delete", ICONS.delete, "Delete project"]].filter(Boolean);
+    const entries = [];
+    if (overview) {
+      if (App.projectRows.settled(id)) entries.push(["restore", ICONS.restore, "Show in history"]);
+      else if (App.projectRows.hasRow(id)) entries.push(["settle", ICONS.settle, "Settle"]);
+    } else {
+      if (chat) entries.push(["new", ICONS.newChat, "New chat"]);
+      if (!folder) entries.push(["rename", ICONS.rename, "Rename"], ["instructions", App.projectInstructions?.icon, "Instructions"]);
+      if (stop) entries.push(["stop", ICONS.stop, "Stop all"]);
+    }
+    entries.push(folder ? ["out", ICONS.out, "Hide project"] : ["delete", ICONS.delete, "Delete project"]);
     if (place) {
       const words = Object.assign(document.createElement("span"), { className: "bookmark-menu-note", textContent: place, translate: false });
       words.dataset.i18nSkip = "";
@@ -48,7 +57,9 @@
       event.stopPropagation();
       const fromKeys = keyboard || event.detail === 0;
       menus.close();
-      ({ new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project),
+      ({ settle: () => App.projectRows.setSettled(id, true, { keyboard: fromKeys }),
+        restore: () => App.projectRows.setSettled(id, false),
+        new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project),
         instructions: () => App.projectInstructions?.open(id, { opener: button }), delete: () => projects.remove(id, { keyboard: fromKeys }) })[item.dataset.action]?.();
     });
     menu.tabIndex = -1;

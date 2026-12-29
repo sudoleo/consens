@@ -3886,7 +3886,7 @@ function showChatOpening(bookmarkId) {
   block.className = "thread-opening";
   block.setAttribute("role", "status");
   block.setAttribute("aria-label", "Opening chat");
-  const question = String(meta?.query || "").replace(/\s+/g, " ").trim();
+  const question = String(meta?.query || window.App.runRegistry.findByBookmarkId(bookmarkId)?.question || "").replace(/\s+/g, " ").trim();
   if (question) {
     const ask = document.createElement("div");
     ask.className = "thread-ask";
@@ -4239,11 +4239,31 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   // screen, which is already as new as that.
   const own = Boolean(window.App.connect?.chat?.(bookmarkId));
   const keeper = own ? window.App.connectKept : window.App.keptChats;
+  const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
+  const fromWatches = document.body.classList.contains("is-watch-view");
+  const fromHistory = !fromProject && !unasked && underMenu && document.documentElement?.classList.contains("native-chat")
+    && activeBookmarkId() !== bookmarkId && !window.App.connectChats?.isAway?.(bookmarkId);
+  const closeMenu = () => { if (!unasked && !fromHistory) window.App.chatScroll?.closeMenu?.(); };
+  const leave = () => {
+    window.App.readingPlace?.leaving(bookmarkId);
+    if (!unasked && !fromProject) window.App.watch?.leave?.();
+  };
+  // The drawer can slide independently of WebKit once the first frame is
+  // committed. Start both reads in parallel with it, even on a local hit.
+  // An unreachable computer still needs its check before leaving history.
+  let firstFrame;
+  if (fromHistory) {
+    leave();
+    registry.beginOpening(bookmarkId);
+    showChatOpening(bookmarkId);
+    window.App.chatScroll.closeMenu();
+    firstFrame = nextPaint();
+  }
   if (!standing && keeper && !known()) {
     const uid = sessionUid(), generation = authState.generation;
     if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
     // The row answers the click before the browser's store does.
-    if (!unasked && !window.App.connectChats?.isAway?.(bookmarkId)) {
+    if (!unasked && !fromHistory && !window.App.connectChats?.isAway?.(bookmarkId)) {
       pendingRow = { id: bookmarkId, wanted };
       syncActiveBookmark(bookmarkId);
     }
@@ -4262,14 +4282,16 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     if (!wanted()) return undefined;
     if (!reached) return false;
   }
+  if (firstFrame) {
+    await firstFrame;
+    if (!wanted()) return undefined;
+  }
   if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) { bookmarkViewCache.delete(bookmarkId); return false; }
-  const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
-  const fromWatches = document.body.classList.contains("is-watch-view");
-  const closeMenu = () => { if (!unasked) window.App.chatScroll?.closeMenu?.(); };
   if (fromProject && !fromProject()) { syncActiveBookmark(); return undefined; }
-  window.App.readingPlace?.leaving(bookmarkId);
-  if (!unasked && !fromProject) window.App.watch?.leave?.();
-  syncActiveBookmark(bookmarkId);
+  if (!fromHistory) {
+    leave();
+    syncActiveBookmark(bookmarkId);
+  }
   const liveContext = registry.findByBookmarkId(bookmarkId);
   if (liveContext) {
     // Its run shows it already.
@@ -4284,7 +4306,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
       await window.App.followup?.reach?.(turnId).catch(() => {});
       if (registry.intent() !== intent || !registry.isVisible(liveContext.runId)) return undefined;
     }
-    window.App.chatScroll?.opened?.({ unasked });
+    window.App.chatScroll?.opened?.({ unasked: unasked || fromHistory });
     trackAppEvent("app_bookmark_opened", { source: "run_registry" });
     return true;
   }
@@ -4308,7 +4330,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     // this chat's draft stands in it (composer-drafts.js).
     if (!standing) window.App.composer?.collapse?.();
     if (fromProject) window.App.nativeChat?.prepareThread?.();
-    if (!whole) window.App.chatScroll?.opened?.({ unasked, running: Boolean(view.running) });
+    if (!whole) window.App.chatScroll?.opened?.({ unasked: unasked || fromHistory, running: Boolean(view.running) });
   };
   // A chat seen a moment ago is there at once and checked in the background;
   // only a change since then redraws it, without moving the reader.
@@ -4327,13 +4349,9 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     // load is never cached, so its row still loads it again.
     const onScreen = openedBookmarkId === bookmarkId && activeBookmarkId() === bookmarkId
       && !document.querySelector(".container > .thread-opening");
-    // Only close once the chat stands under the menu, or it uncovers a
-    // skeleton. On mobile web a long chat can take several frames to
-    // build, so let the marked row answer the tap first.
+    // Mobile web keeps the selected row visible while it builds a long chat.
     if (onScreen) closeMenu();
     else if (underMenu && !document.documentElement?.classList.contains("native-chat")) {
-      // The app builds only the nearby answers. Start its slide in the
-      // same task, with the finished chat already behind the list.
       registry.beginOpening(bookmarkId);
       await nextPaint();
       if (!viewIsCurrent()) return undefined;
@@ -4351,8 +4369,8 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   }
   const row = document.querySelector(`.bookmark:not(.run-entry)[data-id="${bookmarkId}"]`);
   // From here on the field is this chat's; what is sent waits for it.
-  if (!whole) registry.beginOpening(bookmarkId);
-  if (!standing) {
+  if (!whole && !fromHistory) registry.beginOpening(bookmarkId);
+  if (!standing && !fromHistory) {
     row?.classList.add("is-loading");
     showChatOpening(bookmarkId);
   }

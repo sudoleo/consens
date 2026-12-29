@@ -13,6 +13,8 @@
 //   held()         something waited in the last `place`
 //   into(rows, own, inbox)  a group of the inbox with its projects among the chats
 //   isRow(node)
+//   options(id), label(button, name)  shared by the history row and the tile
+//   hasRow(id), settled(id), setSettled(id, on, { keyboard }), swipe(row)
 //
 // chat-list.js draws the list and asks here.
 // =====================================================================
@@ -26,8 +28,89 @@
   const placed = new Map();        // project -> {group, state, at}: where it stands since when
   let waits = false;
 
+  // Settling a project is a choice about the history of this device.
+  // Archiving its chats would also empty the project and hide its workers.
+  const keyOf = () => "consensio.settledProjects.v1." + (window.auth?.currentUser?.uid || App.authState?.uid || "");
+  let owner, quiet;
+  function records() {
+    const key = keyOf();
+    if (owner !== key) {
+      owner = key;
+      try { quiet = new Map(JSON.parse(localStorage.getItem(key) || "[]")); }
+      catch (_) { quiet = new Map(); }
+    }
+    return quiet;
+  }
+  function save() {
+    try {
+      if (quiet.size) localStorage.setItem(owner, JSON.stringify([...quiet].slice(-200)));
+      else localStorage.removeItem(owner);
+    } catch (_) { /* This page still knows the choice. */ }
+  }
+  function settled(id, state = App.chatProjects.stateOf(id)) {
+    const mark = records().get(id);
+    if (!mark) return false;
+    if (App.chatProjects.usedAt(id) <= mark.time && (!state || state === mark.state)) return true;
+    quiet.delete(id);
+    save();
+    return false;
+  }
+  function setSettled(id, on, { keyboard = false } = {}) {
+    if (!App.chatProjects.about(id)) return;
+    const list = records(), key = owner, noticeKey = key + "." + id;
+    const mark = { time: App.chatProjects.usedAt(id), state: App.chatProjects.stateOf(id) };
+    if (on) list.set(id, mark);
+    else list.delete(id);
+    save();
+    if (App.sidebarGlide) App.sidebarGlide.run(() => App.chatList.sync(), { rows: true });
+    else App.chatList.sync();
+    if (!on) {
+      App.toast?.({ key: noticeKey, message: "Project is back in history." });
+      return;
+    }
+    const notice = App.toast?.({
+      key: noticeKey,
+      message: "Removed from history. Chats and tasks stay in Projects.",
+      action: { label: "Undo", onAction() {
+        if (keyOf() === key && records().get(id) === mark) setSettled(id, false);
+      } },
+    });
+    if (keyboard) notice?.focusAction?.();
+  }
+  window.addEventListener("storage", event => {
+    if (event.key !== keyOf()) return;
+    owner = null;
+    App.chatList?.sync();
+  });
+
+  function swipe(row) {
+    const id = row.dataset.project, ownerAtStart = keyOf();
+    return [{ action: "settle", label: "Settle", path: "M4 12l5 5L20 6", full: true, run() {
+      // The animation can outlive the account or the row.
+      if (keyOf() === ownerAtStart && made.get(id)?.node === row) setSettled(id, true);
+    } }];
+  }
+
+  function options(id) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "project-options" });
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg>';
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      App.projectMenu.open(button, id, { overview: true, keyboard: event.detail === 0 });
+    });
+    return button;
+  }
+  function label(button, name) {
+    const text = App.t("Project options: {name}", { name });
+    if (button.getAttribute("aria-label") !== text) button.setAttribute("aria-label", text);
+  }
+
   function make(id) {
-    const node = Object.assign(document.createElement("button"), { type: "button", className: "project-row" });
+    const node = Object.assign(document.createElement("div"), { className: "project-row" });
+    const open = Object.assign(document.createElement("button"), { type: "button", className: "project-row-open" });
+    const menu = options(id);
     const [art, name, detail, kind, words, sign] = ["folder-art", "project-row-name", "project-row-detail", "project-row-kind", "chat-state", "chat-sign"].map(part => Object.assign(document.createElement("span"), { className: part }));
     // The person's own words, and the app's in the page's language already.
     for (const part of [name, detail]) part.dataset.i18nSkip = "";
@@ -36,9 +119,10 @@
     art.setAttribute("aria-hidden", "true");
     sign.setAttribute("aria-hidden", "true");
     detail.append(kind, words);
-    node.append(art, name, detail, sign);
+    open.append(art, name, detail, sign);
+    node.append(open, menu);
     node.dataset.project = id;
-    const parts = { node, art, name, kind, words, sign, state: null };
+    const parts = { node, art, name, kind, words, sign, menu, state: null };
     made.set(id, parts);
     return parts;
   }
@@ -67,6 +151,7 @@
     const { node, art, name, kind, words, sign } = parts;
     App.connectFolders?.decorate(art, project.folder?.device || "", project.folder?.id || "");
     say(name, [project.name, project.hint].filter(Boolean).join(" · "));
+    label(parts.menu, name.textContent);
     // A folder's icon can be any favicon. Its type stays when "Done" is read.
     say(kind, App.t("Project"));
     say(words, wordsOf(state, rows));
@@ -84,8 +169,9 @@
     for (const project of list) {
       const rows = rowsOf(project.id);
       if (!rows.length) continue;
-      here.add(project.id);
       const state = App.chatProjects.stateOf(project.id), around = rows.includes(open), before = placed.get(project.id);
+      if (settled(project.id, state)) continue;
+      here.add(project.id);
       const time = Math.max(...rows.map(row => Number(row.dataset.listTime) || 0));
       let group = inbox ? GROUP[state] || "" : "";
       // What is read keeps its place until the person goes on.
@@ -115,5 +201,5 @@
   }
   const isRow = node => node.classList?.contains("project-row") === true;
 
-  App.projectRows = Object.freeze({ place, into, isRow, held: () => waits });
+  App.projectRows = Object.freeze({ place, into, isRow, held: () => waits, options, label, hasRow: id => made.has(id), settled, setSettled, swipe });
 })();

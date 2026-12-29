@@ -1697,7 +1697,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gegebenen Auswahl-Impuls. Der letzte Tipp vor `DOMContentLoaded` wartet, solange keine Eingabe oder Ebene
   Vorrang hat. Solange `App.later.before` lädt, steht die bisherige Ansicht
   unter der neuen Tabmarkierung. Nur der letzte noch gültige Wechsel
-  darf sie ablösen. Chat, Verlauf, Watches und Profil teilen sich eine Seite,
+  darf sie ablösen. Verlauf, Chat, Watches und Profil teilen sich eine Seite,
   ihre Entwürfe und ihren Anmeldestatus. `watch.js` ersetzt beim Wechsel
   den Verlaufseintrag der App. Der Browser behält seinen Zurück-Weg.
   `native-glass.css` (nach allen Komponenten, vor `raw-display.css`) macht Blätter, Dialoge und Hinweise
@@ -1755,6 +1755,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fortschrittsanzeigen in Sichtweite auf. Die Seite hält die
   Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
   und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
+  Mit `chat-plan` verankert `PlanTray` den Plan am selben Feld. `App.planBar.visibleRows()`
+  liefert die Beschriftung der aktuellen Zeile und für die aufgeklappte Liste
+  bis zu 20 Schritte. `native-chat.js` übergibt die Maße und Texte in
+  `chat-controls.plan`. Erst die Bestätigung verbirgt das Web-Element mit
+  `html.native-plan`, ohne seinen Platz freizugeben. Beim Tippen prüfen Swift
+  und Webseite die Laufkennung und den angezeigten Öffnungszustand.
   Mit `chat-header` kann die Seite die untere Aktion übernehmen und oben
   die native Navigation behalten. `surface: "header"` hat kein Eingabefeld,
   keine Anhänge, kein Diktat und keine Sendeaktion. Ohne diese Fähigkeit
@@ -1768,7 +1774,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei langen Entwürfen steuern `DraftHandle` und `DraftStops` das Aufziehen
   desselben Textfelds. Die optionale `trayHeight` im Zustand von `chat-controls`
   reserviert Platz für die Web-Elemente über dem Feld. Beim Ziehen ändern
-  sich die Maße lokal bis zum Einrasten. Ein erneuter Zug übernimmt Höhe,
+  sich die Maße lokal bis zum Einrasten. Das Feld meldet die Zielhöhe der
+  Feder einmal mit `draftMotion`. `composerKeyboard.moveDraft` passt den
+  Platz im Verlauf mit `reserveForComposer` an und bewegt die Textblöcke
+  per `translate` wie bei der Tastatur. `chatScroll.fitFloor` gibt dabei
+  den Platz des höheren Felds frei und erkennt die vom Browser begrenzte
+  Scrollposition auch bei gleichzeitigem Reasoning. Ein erneuter Zug übernimmt Höhe,
   Griff und Textposition aus der laufenden UIKit-Animation. Die bewegliche
   Tastatur begrenzt die Höhe stufenlos. `aboveField()` sagt, wie viel die App
   gerade über das Feld zeichnet; eine Änderung setzt `--native-above-field` und
@@ -1831,9 +1842,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
   Anheften, Löschen und Erledigt (`.bookmark-swipe`, `translate` direkt an der
-  Zeile). Weit gezogen (55 % der Zeile, mindestens 40 px über die offene
+  Zeile). Die Projektzeile bietet mit `App.projectRows.swipe` nur Erledigt an.
+  Weit gezogen (55 % der Zeile, mindestens 40 px über die offene
   Leiste hinaus, `data-armed`) und losgelassen tut sie
-  die Aktion mit `full` (Erledigt, nur wo `canSettle` ja sagt). Bei
+  die Aktion mit `full` (Erledigt, bei Chats nur wo `canSettle` ja sagt). Bei
   `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame.
   Die Gruppe `native-swipe-icons` lädt nach dem ersten Bild in
   `html.native-app` die Symbole und den Fortschrittsring
@@ -5643,7 +5655,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   diesen Platz. `pictureLines` hält die bereits sichtbare Reserve auch dann,
   wenn eine Statuszeile einklappt, ein Bild entfällt oder der Lauf stoppt.
   Beim Wechsel des Laufs oder der Fensterbreite wird der Wert zurückgesetzt.
-  Der ResizeObserver beobachtet Spalte und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
+  Der ResizeObserver beobachtet Spalte und Reserve. Mit `floorPeak` vergleicht er
+  auch nach einem Laufwechsel mit der tatsächlich gesetzten Mindesthöhe. Eine
+  Freigabe wartet auf das nächste Bild. Das iPhone-Ladebild überstimmt die alte
+  Mindesthöhe sofort. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
   Änderungen über dem Leser aus. Ein laufender Sprung behält dabei seinen
   Zeitverlauf, eine Verschiebung oberhalb wandert im Ziel mit.
@@ -5657,7 +5672,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Scrollposition während des Gleitzugs nicht klemmt. Läge die Nachricht
   danach über dem Fenster, geht der Chat vorher so weit mit, dass sie im Bild
   bleibt. Bei einem anderen Chat, Lauf oder einer
-  anderen Fensterbreite wird die gemerkte Höhe verworfen.
+  anderen Fensterbreite wird die gemerkte Höhe verworfen. Auch beim
+  Wiederöffnen desselben Chats (`jump === "open"`) zählt nur der gerade
+  benötigte Platz. Das gilt auch für eine erst dann einklappende Leiste.
   `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
   auch bei noch lokal vorhandenen Runs. Unter Watches oder Aufgaben und in einer
   verdeckten Seite geschieht das erst, wenn der Chat wieder zu sehen ist
@@ -5686,10 +5703,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Senden höchstens 240 ms (`SEND_MS`), „Latest message“ am Desktop 320 ms
   und im mobilen Web 420 ms. Bei mehr als einem Bildschirm Entfernung
   setzt Senden erst 120 px vor dem Ziel an (`RUN_UP`).
-  „Latest message“ fährt in der App das System (`glideStep`,
+  `run-view.js` übergibt den Lauf vor dem Zeichnen mit `project(..., {rendering: true})`.
+  Die Geometrie misst erst `changed({rendered: true})` nach dem Zeichnen,
+  beim Senden mit ResizeObserver im ersten Bild des eingeklappten Felds.
+  Das Zeichnen von `agentChat.project` enthält bereits die Chat-Oberfläche.
+  Mit `chat-scroll` übergibt `driveNative` für Senden und laufende Antworten
+  jeweils das geänderte Seitenende an `ChatScroll.swift`. `ChatTravel`
+  berechnet den Weg und die gedämpfte Folge anhand der Zielzeit von
+  `CADisplayLink`. Die App fordert bis zu 120 Hz an und wartet bei verzögertem
+  Layout mit der Bewegung über das bekannte Ende hinaus. Eine Berührung,
+  Textauswahl, ein Wechsel oder eine externe Verschiebung unterbricht die Fahrt.
+  Ohne Bestätigung fährt die Webseite weiter. Bei reduzierter Bewegung
+  setzt sie die Position direkt.
+  „Latest message“ und mit `chat-scroll` auch die Fahrt zur Frage oder
+  Zwischennachricht übernimmt in der App das System (`glideStep`,
   `App.scrollBehavior()`), aus größerer Entfernung über den letzten
-  Bildschirm: WebKit gibt der Seite höchstens 60 Bilder pro Sekunde und
-  lässt sie aus, solange die Seite rechnet. Diese Fahrt kann die Seite nicht
+  Bildschirm bzw. bei Nachrichten über die letzten 120 px. WebKit kann
+  der Seite weniger Bilder als dem Bildschirm geben, besonders beim
+  Aufbau der Antwort. Diese Fahrt kann die Seite nicht
   abbrechen, nur durch eine andere ersetzen (`haltGlide` unter dem Finger,
   `write` nach einem Chatwechsel). Hat sich das Ziel nach unten
   verschoben, folgt eine weitere Fahrt, höchstens drei; zurück nach oben
@@ -5709,7 +5740,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Während der sichtbare Chat noch schreibt (`working()`), nimmt der Knopf
   das Mitlaufen nach dem Sprung wieder auf (`attach`,
   `body.chat-scroll-attached`, der Knopf zeigt sich so lange nicht).
-  `followStep` holt das Ende pro Frame ein (`ATTACH_EASE_MS`, mit Reduced
+  `followStep` holt das Ende auf der Seite pro Frame ein (`FOLLOW_MS`, mit Reduced
   Motion in einem Schritt), damit eine neue Zeile hereingleitet, statt den Text
   zeilenweise zu versetzen. Das Mitlaufen endet (`takesOver()`) beim Mausrad nach
   oben, bei Pfeil/Bild hoch und Pos1, beim Aufklappen im Verlauf (`summary`,
@@ -11564,10 +11595,15 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bleiben sie auch: Das Zeichnen eines Chats rührt das Eingabefeld nie an, es
   gehört `composer-drafts.js`. Für Agent-Chats leert `renderSavedResponses` die
   alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
-  Liegt der Verlauf darüber, entsteht ein gemerkter Chat vollständig unter
-  der Liste. Erst dann schließt `App.chatScroll.opened` sie. In der App
-  geschieht beides im selben Schritt. Der mobile Browser zeigt vorher ein
-  Bild mit der markierten Zeile (`nextPaint`). Muss der Chat geladen werden, geht das Menü sofort
+  In der iPhone-App beginnt der Wechsel aus dem Verlauf in einen anderen Chat
+  (`fromHistory`) beim Tippen. `beginOpening` ordnet den Entwurf dem Ziel zu.
+  `showChatOpening` zeigt dessen Frage und das Menü schließt vor dem Lesen
+  der lokalen Kopie. Netz und Speicher laden parallel. Auch ein Treffer im
+  Arbeitsspeicher lässt dem Übergang sein erstes Bild (`nextPaint`).
+  Die Auswahl bleibt über `wanted()` widerrufbar. Ein nicht erreichbarer
+  Rechner wird vor dem Verlassen geprüft. Im mobilen Browser entsteht ein
+  gemerkter Chat unter der Liste, nach einem Bild mit der markierten Zeile.
+  Muss der Chat vom Server geladen werden, geht das Menü sofort
   zu, und `showChatOpening` zeigt die Frage (aus der Listen-Meta), an ihrem
   endgültigen Platz, und erst nach `--dur-layer`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
@@ -11697,6 +11733,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   dauerhaft „Project“ in der zweiten Zeile, auch mit eigenem Ordnersymbol. Daneben zählt die Zeile aktive und wartende Aufgaben getrennt oder zeigt „Needs you“ bzw. „Done“ (`chatProjects.stateOf`). Sie steht bei „For you“, solange etwas jemanden braucht oder neu ist, bei „Running“, solange
   etwas arbeitet, sonst nach dem Datum ihres letzten Chats, und führt auf die Projektseite. `chat-list.js` rechnet aus, welche Chats zu welchem Projekt gehören, gibt sie an `place()` und
   klappt ihre Zeilen weg (`is-folded`). Eine eigene Zeile behalten angeheftete Chats; die Suche und „All chats“ zeigen jeden Chat für sich.
+  Die Aktion „Erledigt“ im Menü der Projektzeile oder Kachel lässt die Projektseite, ihre Chats und Aufgaben bestehen.
+  `App.projectRows` merkt sich Zeitpunkt und Status pro Konto auf diesem Gerät (`consensio.settledProjects.v1.<uid>`).
+  Neue Aktivität, „Rückgängig“ oder „Wieder im Verlauf anzeigen“ auf der Kachel holen die Zeile zurück.
+  `App.projectMenu.open` lädt bei Bedarf die Gruppe `tasks`. Das Menü beider Übersichten nutzt dieselben Lösch- und Ausblendefunktionen wie die Projektseite.
   Projekte gibt es in zwei Arten, die gleich aussehen und sich gleich verhalten: die des Kontos (`app/services/chat_projects.py`) und die, die ein
   Projektchat in einem Ordner auf den Rechnern des Nutzers begann (`connect-folders.js projects()`, Schlüssel `<Rechner>/<Ordner>`, Regeln in
   [connect.md](connect.md#projekte-in-einem-ordner)). `static/js/chat-projects.js` (`App.chatProjects`) hält beide. Ein Ordner ist nur der Ort: Was sonst darin arbeitet, auch eine geplante

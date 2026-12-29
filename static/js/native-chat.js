@@ -25,6 +25,7 @@
   const menus = App.native.can("chat-menus") && App.native.can("pick-files");
   const voice = App.native.can("chat-voice");
   const helpers = App.native.can("chat-helpers") && byId("helperBar");
+  const plan = App.native.can("chat-plan") && byId("planBar");
   const kinds = ["model", "options", "reviewers"];
   const openMenus = new Map();
   const maxNativeText = 262144;
@@ -316,6 +317,9 @@
 
   // What the app opens again after iOS has ended the page's process.
   function openChat() {
+    // The question of the destination is already visible. The previous
+    // chat can no longer be acted on, the destination is not yet read.
+    if (App.runRegistry?.opening?.()) return "";
     const run = App.runRegistry?.visible?.();
     if (run?.config?.temporary) return "";
     return String((run ? run.bookmark?.id : App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId) || "").slice(0, 100);
@@ -327,15 +331,21 @@
 
   // UIKit follows an interactive keyboard drag without a WebKit notification.
   // Read the same labels, timer and row order that the web sheet uses.
-  function helperTray(view) {
-    if (!helpers || view !== "thread" || helpers.hidden || !root.classList.contains("native-chat")) return null;
-    const bar = App.helperBar?.visibleRows?.();
-    if (!bar || bar.rows.length > 64) return null;
-    const rect = helpers.getBoundingClientRect();
+  function trayBounds(host) {
+    const rect = host.getBoundingClientRect();
     const height = Math.round(rect.height);
     const gap = Math.round(box.getBoundingClientRect().bottom - rect.bottom
       - (parseFloat(box.style.getPropertyValue("--native-editor-height")) || 50));
     if (height < 38 || height > 400 || gap < 0 || gap > 1200) return null;
+    return { height, gap };
+  }
+
+  function helperTray(view) {
+    if (!helpers || view !== "thread" || helpers.hidden || !root.classList.contains("native-chat")) return null;
+    const bar = App.helperBar?.visibleRows?.();
+    const bounds = bar && trayBounds(helpers);
+    if (!bounds || bar.rows.length > 64) return null;
+    const { height, gap } = bounds;
     const text = node => node.textContent.slice(0, 512).toWellFormed();
     const rows = bar.rows.map(({ helper, name, line, time, sign }) => ({
       id: helper.id, provider: helper.family === "cloud" ? "cloud" : App.connect?.PROVIDERS?.[helper.plan]?.family || helper.family,
@@ -353,6 +363,28 @@
     const row = bar.rows[toggle ? 0 : index];
     if (row?.helper.id !== key || (!toggle && !bar.open)) return false;
     (toggle ? bar.toggle : row.row).click();
+    return true;
+  }
+
+  function planTray(view) {
+    if (!plan || view !== "thread" || plan.hidden || !root.classList.contains("native-chat")) return null;
+    const bar = App.planBar?.visibleRows?.();
+    const bounds = bar && trayBounds(plan);
+    if (!bounds || !bar.key || !bar.rows.length || bar.rows.length > 20) return null;
+    const label = node => (node.getAttribute("aria-label") || "").slice(0, 512).toWellFormed();
+    // Only the visible list crosses the bridge. Its steps are already localized.
+    const rows = bar.open ? Array.from(bar.rows, row => ({
+      text: row.textContent.toWellFormed(), status: row.dataset.status, label: label(row),
+    })) : [];
+    const next = { ...bounds, key: bar.key, open: bar.open, summary: bar.words.textContent.toWellFormed(),
+      count: bar.count.textContent, label: label(bar.toggle), rows };
+    return JSON.stringify(last?.plan) === JSON.stringify(next) ? last.plan : next;
+  }
+
+  function activatePlan({ key, index }) {
+    const bar = last?.plan && App.planBar?.visibleRows?.();
+    if (!bar || key !== last.plan.key || key !== bar.key || index !== Number(bar.open) || bar.open !== last.plan.open) return false;
+    bar.toggle.click();
     return true;
   }
 
@@ -383,6 +415,7 @@
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,
       latestInset: latest ? tray : null, trayHeight: tray,
       helpers: helperTray(view),
+      plan: planTray(view),
       newChat: view === "thread" || preview || !!text || document.body.matches(".temporary-chat, .project-armed"),
       placeholder: input.placeholder.slice(0, 400),
       suggestion: view === "thread" && !preview && App.native.can("chat-suggestion") && App.nextMessage?.text() || null,
@@ -414,6 +447,8 @@
     // UIKit already has the text it just sent. Send a snapshot for a new
     // action (first letter, Stop, etc.) or a web revision, never per token.
     if (last && Object.keys(state).every(key => key === "text" || key === "caret" || state[key] === last[key])) return;
+    if (last?.surface === "thread" && (state.surface !== "thread" || last.channel !== state.channel
+        || (last.chat && last.chat !== state.chat))) App.chatScroll?.stopNative?.();
     last = state;
     let mounted = false;
     try { mounted = await App.native.setChatControls(state); } catch (_) { /* retain the web editor */ }
@@ -427,7 +462,8 @@
     const firstMount = native && !root.classList.contains("native-chat");
     root.classList.toggle("native-chat", native);
     root.classList.toggle("native-helpers", native && !!state.helpers);
-    if (native && state.surface === "thread" && helpers && !helpers.hidden && !state.helpers && firstMount) sync();
+    root.classList.toggle("native-plan", native && !!state.plan);
+    if (firstMount && state.surface === "thread" && ((helpers && !helpers.hidden) || (plan && !plan.hidden))) sync();
     root.classList.toggle("native-chat-menus", native && state.menus);
     root.classList.toggle("native-voice", mounted && !!state.voice);
     prepared();
@@ -511,7 +547,10 @@
     if (failed || !message || message.channel !== channel) return false;
     if (message.action === "height") {
       if (!Number.isFinite(message.height) || message.height < 44 || message.height > 480) return false;
-      box.style.setProperty("--native-editor-height", Math.ceil(message.height) + "px");
+      const apply = () => box.style.setProperty("--native-editor-height", Math.ceil(message.height) + "px");
+      if (message.draftMotion && message.revision === revision && last?.surface === "thread" && App.composerKeyboard?.moveDraft) {
+        App.composerKeyboard.moveDraft(apply);
+      } else apply();
       return true;
     }
     if (message.revision !== revision) { sync(); return false; }
@@ -563,6 +602,7 @@
       case "top": byId("mobileChatTitle")?.click(); break;
       case "latest": App.chatScroll?.latest(); break;
       case "helper": return activateHelper(message);
+      case "plan": return activatePlan(message);
       case "suggestion": App.nextMessage?.take(); break;
       case "temporary": if (temporary && !temporary.hidden) temporary.click(); break;
       case "login": byId("authTopLoginBtn")?.click(); break;
@@ -578,11 +618,14 @@
     App.nativeChat = {
       sync, prepareThread, receive, menu, menusAhead, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
       aboveField,
+      scrollChannel: () => !failed && last?.surface === "thread" && last.channel === channel ? channel : null,
       available: () => !failed, submitting: () => submitting,
     };
     place = fieldOwner();
     // Never observe message text or the entire document for child changes.
     const controls = new MutationObserver(sync);
+    if (plan) controls.observe(plan, { childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ["hidden", "aria-expanded", "data-status"] });
     if (helpers) controls.observe(helpers, { childList: true, subtree: true, characterData: true,
       attributes: true, attributeFilter: ["hidden", "aria-expanded", "data-state"] });
     for (const node of [input, send, plus, mic, temporary, demo, demoLogin, demoAnswer, byId("authTopActions"), byId("agentHold")]) {
