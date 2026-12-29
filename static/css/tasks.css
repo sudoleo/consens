@@ -132,7 +132,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 /* Both pages are as wide as the field at the foot of the second, whatever chat lies behind it. */
 body:is(.is-projects-view, .is-project-view, .is-project-laid) { --app-container-width: 704px; }
 :is(.projects-page, .project-page).watch-page:not(.is-empty) .watch-page-inner { max-width: 704px; padding-top: 96px; }
-:is(.projects-page, .project-page) h1 {
+:is(.projects-page, .project-page, .project-start-left) h1 {
   margin: 0; color: var(--ink); text-align: left; overflow-wrap: anywhere;
   font-size: 1.875rem; font-weight: 700; line-height: 1.267; letter-spacing: -.027em;
 }
@@ -140,15 +140,19 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 
 /* A tile for each project, all of one size. */
 .project-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; margin: 28px 0 0; padding: 0; list-style: none; }
-.project-tiles > li { display: grid; min-width: 0; }
+.project-tiles > li { display: grid; min-width: 0; container-type: inline-size; --tile-side: 17px; }
 .project-tile {
-  position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 8.75rem; padding: 17px 17px 15px;
+  position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 8.75rem; padding: 17px var(--tile-side) 15px;
   border: 0; border-radius: 24px; background: var(--raise); color: var(--ink); cursor: pointer; font: inherit; text-align: left;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
 .project-tile-name, .project-tile-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.project-tile-name.has-long-word { hyphens: auto; }
-.project-tile-name { padding-right: 18px; font-size: 1.125rem; font-weight: 600; line-height: 1.28; }
+.project-tile-name.has-long-word { hyphens: auto; hyphenate-limit-chars: 8 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
+/* As large as its widest word allows (projects-page.js widest). */
+.project-tile-name {
+  padding-right: 18px; font-size: 1.125rem; font-weight: 600; line-height: 1.28;
+  font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - 18px) / (var(--widest, 1) * 1.02), 1.125rem);
+}
 .project-tile-hint { margin-top: 3px; color: var(--ink-3); font-size: .8125rem; line-height: 1.38; }
 .project-tile-hint[hidden] { display: none; }
 .project-tile-word { margin-top: auto; padding-top: 8px; color: var(--ink-3); font-size: .875rem; line-height: 1.43; }
@@ -187,6 +191,8 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 .project-top-place { display: flex; flex: 1; justify-content: flex-end; min-width: 0; }
 .project-start { margin: 8px 0 0; color: var(--ink-3); font-size: 1.0625rem; line-height: 1.47; }
 .project-page :is(h1, .project-start):focus { outline: none; }
+/* On its way out (project-page.js fadeStart). */
+.project-start-left { position: fixed; z-index: 4; pointer-events: none; }
 .project-head { margin-bottom: 18px; }
 /* Its name as a field (chat-projects.js startRename). */
 .project-head.is-renaming > h1 { display: none; }
@@ -361,6 +367,20 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
     -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px);
   }
 }
+/* A new project is a start screen: its field stands below its words, as high as on the other one (components-input.css
+   --hero-shift), and goes to its place in the chat from there. Over a tablet's keyboard there is room at the top only. */
+@media (min-width: 641px) {
+  body.is-project-new {
+    --new-top: max(96px, calc(50svh - 217px));
+  }
+  #projectPageStart { padding-top: calc(var(--new-top, 96px) - 96px); }
+  body.is-project-new.is-project-laid .input-section { inset-block: calc(var(--new-top) + 3.94rem + 22px) auto; padding-block: 0; }
+  body.is-project-new.is-project-laid .input-section::before { content: none; }
+}
+@media (min-width: 641px) and (pointer: coarse) {
+  body.is-project-new { --new-top: 96px; }
+  body.is-project-new.is-project-view.keyboard-open .input-section { transform: none; }
+}
 @media (max-width: 640px) {
   :is(.projects-page, .project-page).watch-page:not(.is-empty) .watch-page-inner { width: calc(100% - 40px); }
   .projects-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: calc(80px + env(safe-area-inset-top, 0px)); }
@@ -396,8 +416,7 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   html.native-tabs-ready .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
 @media (max-width: 359px) {
-  .project-tile { padding-inline: 14px; }
-  .project-tile-name { font-size: 1rem; }
+  .project-tiles > li { --tile-side: 14px; }
   .project-tile-sign { right: 14px; }
 }
 

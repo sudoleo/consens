@@ -13,7 +13,7 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
   const at = { device: DEVICE, chat: '', has: null, granted: 1, copy: null, auto: null, now: { access: 'folder', id: FOLDER.id, name: FOLDER.name },
     own: { folders: [FOLDER, GONE], asking: '', command: '', trouble: '', wanted: '', status: 'ready', most: 'folder', ...own }, ...more };
   let heard;
-  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}` };
+  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}`, placeOf: () => '' };
   const ctx = loadScripts(['static/js/connect-place.js'], {
     before(w) {
       w.Element.prototype.scrollIntoView = () => {};

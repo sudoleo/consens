@@ -687,6 +687,9 @@
       words: open ? t("Choose a folder") : folder && now.access === "all" ? `${now.name} · ${words}` : words };
   }
 
+  // Where a folder lies, only where two of them have the same name.
+  const placeOf = (folders, { name, place, id }) => (folders.some(other => other.id !== id && other.name.toLowerCase() === name.toLowerCase()) ? place : "");
+
   // The same in the iPhone app's own menus (native-chat.js). They close with
   // the pick, so what the computer waits for is said beside it.
   function nativeRow() {
@@ -698,7 +701,7 @@
       const words = waiting(id, what);
       if (words) App.toast?.({ message: words });
     };
-    const folders = granted < 1 ? [] : own.folders.map(folder => ({ title: folder.name, identity: ["access", folder.id], detail: folder.gone ? t("No longer there") : folder.place,
+    const folders = granted < 1 ? [] : own.folders.map(folder => ({ title: folder.name, identity: ["access", folder.id], detail: folder.gone ? t("No longer there") : placeOf(own.folders, folder),
       disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
     const level = (name, access) => ({ title: t(name), identity: ["access", access], checked: now.access === access,
       ...(rank(access) > Math.max(0, granted) ? { detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
@@ -979,7 +982,7 @@
       const here = place();
       return here && { device: here.device, ...level(here.device, here.chat) };
     },
-    ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
+    ownCopy, offer, decide, apart, placeOf, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,
     approve() { const here = place(); if (here) App.connectApprove?.open(here.device, { instead: true }); } });

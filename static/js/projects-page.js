@@ -73,11 +73,25 @@
   function say(at, words) {
     if (at.textContent !== words) at.textContent = words;
   }
+  // The widest part of a name that stays on one line, in em: letters get a little smaller before it breaks
+  // (tasks.css), and no line begins with its hyphen.
+  const ruler = document.createElement("canvas").getContext?.("2d");
+  function widest(name) {
+    const drawn = node("projectsPageNew")?.lastElementChild;
+    if (!ruler || !drawn) return 0;
+    const { fontWeight, fontFamily } = getComputedStyle(drawn);
+    // At the size it is read in: larger letters of this typeface are narrower.
+    ruler.font = `${fontWeight} 18px ${fontFamily}`;
+    return Math.max(...(name.match(/[^\s-]*-*/g) || [""]).map(part => ruler.measureText(part).width)) / 18;
+  }
+  function fit(title) {
+    const wide = widest(title.textContent);
+    if (wide) title.style.setProperty("--widest", wide.toFixed(2));
+    title.classList.toggle("has-long-word", wide > 6);
+  }
   function dress(item, { name, hint, state, used }) {
     const [title, more, word, sign] = item.firstChild.children;
-    say(title, name);
-    // Only a word that no line can hold is hyphenated.
-    title.classList.toggle("has-long-word", /[^\s-]{14}/u.test(name));
+    if (title.textContent !== name) { title.textContent = name; fit(title); }
     say(more, hint || "");
     more.hidden = !hint;
     say(word, state ? App.t(WORDS[state]) : dayOf(used));
@@ -224,6 +238,8 @@
   App.projectsPage = Object.freeze({ render: () => render(), dayOf, slide, moving: () => Boolean(moving),
     anew() { order = null; last = ""; } });
 
+  // Measured in the letters the page is drawn in.
+  document.fonts?.ready?.then(() => { for (const item of tiles.values()) fit(item.querySelector(".project-tile-name")); });
   node("projectsPageNew")?.addEventListener("click", event => { last = "new"; App.watch.openProject("", { focus: event.detail === 0 }); });
   window.addEventListener("consensio:projects", schedule);
   window.addEventListener("consensio:view-changed", event => {

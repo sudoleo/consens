@@ -448,10 +448,24 @@
   // The words go up from the field to where they stand in the chat, as the field goes to its place there (app-core.js
   // glideComposer).
   const COMES_WITHIN_MS = 1500;
+  // The words over the field of a new project go as those of the other start screen do.
+  function fadeStart() {
+    const start = node("projectPageStart"), at = start.getBoundingClientRect();
+    if (!start.animate || App.motion?.reduced?.()) return;
+    const left = start.cloneNode(true);
+    left.querySelectorAll("[id]").forEach(one => one.removeAttribute("id"));
+    Object.assign(left, { id: "", className: "project-start-left", inert: true });
+    left.setAttribute("aria-hidden", "true");
+    Object.assign(left.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px` });
+    document.body.append(left);
+    left.animate([{ opacity: 1 }, { opacity: 0 }], { duration: App.motion?.ms?.("state") ?? 180, easing: App.motion?.ease?.("in") || "ease-in", fill: "forwards" }).finished
+      .finally(() => left.remove());
+  }
   function carry() {
     const said = words().trim().slice(0, 40), from = node("questionInput")?.getBoundingClientRect().top, until = performance.now() + COMES_WITHIN_MS;
     // The start screen lies between this page and a new chat.
     document.body.classList.add("is-project-sending");
+    if (!id) fadeStart();
     const over = () => document.body.classList.remove("is-project-sending");
     const look = () => {
       const bubble = document.querySelector("#threadAsk:not([hidden]) > .thread-ask-bubble");
