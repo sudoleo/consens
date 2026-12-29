@@ -96,14 +96,14 @@ def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None, more=(), co
 
 
 def shown(page):
-    """The groups as they are seen, with their rows."""
+    """The groups as they are seen, with their rows, "#" before the one of a project."""
     return page.evaluate("""() => {
       const found = {};
       let name = '';
       for (const node of document.querySelectorAll('#bookmarksContainer > *')) {
         if (!node.getClientRects().length) continue;
         if (node.matches('.chat-list-heading')) found[name = node.firstChild.data.trim()] = [];
-        else (found[name] ||= []).push(node.querySelector('p').textContent);
+        else (found[name] ||= []).push(node.matches('.project-row') ? `# ${node.querySelector('.project-row-name').textContent}` : node.querySelector('p').textContent);
       }
       return found;
     }""")
@@ -132,7 +132,7 @@ def row(page, title):
 def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_server, view):
     context, page, _ = inbox(browser, phase4_server, view)
     assert shown(page) == {"Für dich": ["Mietvertrag prüfen", "Flüge nach Lissabon"], "Arbeitet": ["App für meine Ausgaben"],
-                           "Heute": ["Wärmepumpe im Altbau"], "Letzte 7 Tage": ["Nachtzug oder Flug", "Belege sortieren", "Balkonkraftwerk"]}
+                           "Heute": ["Wärmepumpe im Altbau"], "Letzte 7 Tage": ["Nachtzug oder Flug", "# Steuer 2026", "Balkonkraftwerk"]}
     expect(row(page, "Mietvertrag").locator(".chat-state")).to_have_text("Limit erreicht")
     # The "!" of a used-up plan keeps clear of the name and of the check to settle with.
     spent = row(page, "Mietvertrag")
@@ -153,29 +153,30 @@ def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_serv
     expect(page.locator("#sidebarChats")).to_be_visible()
     expect(page.locator("#sidebarTasks")).to_be_hidden()
     heights = page.evaluate("() => [...document.querySelectorAll('#bookmarksContainer .bookmark')].filter(row => row.getClientRects().length).map(row => row.offsetHeight)")
-    assert set(heights) == ({46, 58} if view[0] < 700 else {36, 50})
+    assert set(heights) == ({46} if view[0] < 700 else {36})
     shot(page, f"inbox-{suffix(view)}")
     context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
-def test_a_chat_moved_into_a_project_keeps_its_place_and_says_so(browser, phase4_server, view):
+def test_a_chat_moved_into_a_project_goes_into_its_row(browser, phase4_server, view):
     context, page, _ = inbox(browser, phase4_server, view)
     try:
-        chat, before, pending = row(page, "Wärmepumpe"), shown(page), []
+        chat, pending = row(page, "Wärmepumpe"), []
         path = f"**/bookmarks/{HOUSE}/project"
         page.route(path, lambda route: pending.append(route))
-        expect(chat.locator(".chat-place")).to_be_hidden()
         chat.locator(".bookmark-menu-button").dispatch_event("click", {"detail": 1})
         page.locator('.bookmark-menu-item[data-action="move"]').click()
         with page.expect_request(path):
             page.get_by_role("menuitemradio", name="Steuer 2026").click()
         # At once, before the server has answered.
-        expect(chat.locator(".chat-place")).to_have_text("Steuer 2026")
+        expect(chat).to_be_hidden()
         assert pending[0].request.post_data_json == {"project_id": TAX}
         _json(pending[0], {"status": "success"})
         page.wait_for_timeout(400)
-        assert shown(page) == before
+        # Its row stands where the newest of its chats stood.
+        listed = shown(page)
+        assert (listed["Heute"], listed["Letzte 7 Tage"]) == (["# Steuer 2026"], ["Nachtzug oder Flug", "Balkonkraftwerk"])
     finally:
         context.close()
 
@@ -207,9 +208,9 @@ def test_a_snoozed_account_chat_stays_hidden_beside_its_project_and_rests_there(
         expect(chat).to_have_count(1)
         page.evaluate("id => App.watch.openProject(id)", TAX)
         # In its project it is one of the chats of before, and nothing that waits for anybody.
-        expect(page.locator("#projectPageEarlier .project-chat-name")).to_have_text(["Belege prüfen", "Belege sortieren"])
-        expect(page.locator("#projectPageAsks > *, #projectPageNews > *")).to_have_count(0)
-        expect(row(page, "Belege sortieren")).to_be_visible()
+        expect(page.locator("#projectPageLatest .project-from-name")).to_have_text(["Belege prüfen", "Belege sortieren"])
+        expect(page.locator("#projectPageAsks > *, #projectPageWorking > *")).to_have_count(0)
+        expect(page.locator(".project-row", has_text="Steuer 2026")).to_be_visible()
         expect(chat).to_be_hidden()
         page.locator("#sidebarChats").click()
         expect(page.locator(".chats-reminder")).to_be_visible()
@@ -217,7 +218,7 @@ def test_a_snoozed_account_chat_stays_hidden_beside_its_project_and_rests_there(
         context.close()
 
 
-def test_a_new_run_in_a_project_runs_above_and_counts(browser, phase4_server):
+def test_a_new_run_in_a_project_brings_its_row_above(browser, phase4_server):
     context, page, _ = inbox(browser, phase4_server)
     try:
         page.evaluate("id => App.chatProjects.newChat(id)", TAX)
@@ -227,16 +228,14 @@ def test_a_new_run_in_a_project_runs_above_and_counts(browser, phase4_server):
             config: {executionMode: 'agent', projectId}});
           App.runRegistry.setStatus(__newChat.runId, 'running');
         }""")
-        chat = page.locator('#bookmarksContainer .bookmark[data-id="new-receipts"]')
-        expect(chat).to_be_visible()
+        project = page.locator(".project-row", has_text="Steuer 2026")
         page.mouse.move(900, 500)
-        expect(chat).to_have_attribute("data-inbox", "running")
-        expect(chat.locator(".chat-place")).to_have_text("Steuer 2026")
-        clock = chat.locator(".chat-state")
-        expect(clock).to_have_text(re.compile(r"^\d+ Sek\.$"))
-        expect(chat.locator(".chat-sign.spinner")).to_be_visible()
-        page.evaluate("() => { const now = Date.now; Date.now = () => now() + 60000; }")
-        expect(clock).to_have_text("1 Min.")
+        expect(project).to_have_attribute("data-state", "works")
+        expect(project.locator(".chat-state")).to_have_text("Arbeitet")
+        expect(project.locator(".chat-sign.spinner")).to_be_visible()
+        expect(page.locator('#bookmarksContainer .bookmark[data-id="new-receipts"]')).to_be_hidden()
+        heading = project.evaluate("node => { while (!node.matches('.chat-list-heading')) node = node.previousElementSibling; return node.dataset.group; }")
+        assert heading == "running"
     finally:
         context.close()
 
@@ -482,7 +481,8 @@ CIRCLES = """() => {
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
 def test_the_circle_of_a_selection_covers_no_mark(browser, phase4_server, view):
-    context, page, _ = inbox(browser, phase4_server, view)
+    folder = {"id": "8" * 12, "name": "consens.io", "access": "folder", "keyed": True}
+    context, page, _ = inbox(browser, phase4_server, view, computer_chats=[chat_row(9, "Ladezeit messen", provider="claude", project=folder, timestamp=_iso(minutes=-30))])
     page.evaluate("id => App.chatSelect.start(id)", FLIGHT)
     row(page, "Wärmepumpe").locator("> p").click()
     expect(page.locator(".bookmark.is-picked")).to_have_count(2)

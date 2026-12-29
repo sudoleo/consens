@@ -8,11 +8,17 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, open_app, phase4_server, pick  # noqa: F401 - pytest finds the server here
 from test_ios_navigation import keyboard, state, tap
-from test_sidebar_projects_frontend import AT_WORK, LONG, SHOP, VIEWS, VM, Scene, chat, folder, scene, snap
+from test_sidebar_projects_frontend import AT_WORK, LONG, SHOP, VIEWS, VM, Scene, chat, folder, snap
+from test_sidebar_projects_frontend import scene as any_scene
 from test_touch_layers import lift, swipe
 
 VIEWS.setdefault("klein-hell", ((320, 640, "light"), 0))
 PHONES = {"handy-hell", "handy-dunkel", "klein-hell"}
+
+
+def scene(browser, server, name="schmal-dunkel", computer=None, **more):
+    """The folders of the made-up computer have projects in them."""
+    return any_scene(browser, server, name, computer or Scene(led=True), **more)
 
 
 def press(page, at):
@@ -40,7 +46,7 @@ def names(page):
 
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-dunkel", "klein-hell"])
 def test_from_all_projects_into_one_and_back_to_the_same_place(browser, phase4_server, name):
-    context, page = scene(browser, phase4_server, name, Scene("viele"))
+    context, page = scene(browser, phase4_server, name, Scene("viele", led=True))
     try:
         everything = page.locator("#bookmarksContainer > .bookmark > p").all_text_contents()
         tiles = overview(page)
@@ -150,7 +156,7 @@ def test_an_account_without_a_project_finds_only_the_way_to_the_first(browser, p
 
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-hell"])
 def test_an_account_without_a_computer_has_its_projects_too(browser, phase4_server, name):
-    computer = Scene()
+    computer = Scene(led=True)
     computer.chats.clear()
     computer.devices.clear()
     context, page = open_app(browser, phase4_server, computer, VIEWS[name][0], handheld=name in PHONES, path="/app/projects",
@@ -158,7 +164,7 @@ def test_an_account_without_a_computer_has_its_projects_too(browser, phase4_serv
     try:
         assert names(page) == ["Neues Projekt", "Portugal im Mai", "Umzug nach Leipzig mit allem, was dazugehört"]
         into(page, "Portugal im Mai")
-        expect(page.locator("#projectPageEarlier .project-chat-name")).to_have_text(["Vier Tage Lissabon", "Nachtzug oder Flug"])
+        expect(page.locator("#projectPageLatest .project-from-name")).to_have_text(["Vier Tage Lissabon", "Nachtzug oder Flug"])
         expect(page.locator(".input-section .chat-input-container")).to_be_visible()
         expect(page.locator("#composerAccess")).to_have_count(0)
         press(page, page.locator("#projectPageBack"))
@@ -245,7 +251,7 @@ def test_a_project_begun_without_a_connection_is_there_and_gone_when_its_words_a
 
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-hell"])
 def test_words_stay_where_they_were_written(browser, phase4_server, name):
-    context, page = scene(browser, phase4_server, name, Scene("viele"))
+    context, page = scene(browser, phase4_server, name, Scene("viele", led=True))
     field, drafts = page.locator("#questionInput"), page.locator("#chatDrafts")
 
     def still():
@@ -286,7 +292,7 @@ def test_words_stay_where_they_were_written(browser, phase4_server, name):
         chats()
         press(page, drafts.locator("summary"))
         expect(drafts.locator("button")).to_have_count(3)
-        assert sorted(drafts.locator("button").all_text_contents()) == ["Neuer Chat", "Neues Projekt", "garten-app"]
+        assert sorted(drafts.locator("button").all_text_contents()) == ["Etwas in garten-app", "Neuer Chat", "Neues Projekt"]
         press(page, drafts.get_by_role("button", name="Neues Projekt"))
         still()
         expect(page.locator("#projectPageNewTitle")).to_be_visible()
@@ -347,21 +353,21 @@ def test_on_a_phone_the_field_belongs_to_the_words(browser, phase4_server, name)
         # In a project there is nothing to choose, in the head or anywhere.
         page.evaluate("id => App.watch.openProject(id)", f"{MAC}/{SHOP['id']}")
         expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
-        expect(page.locator("#composerAccess")).to_have_count(0)
+        expect(page.locator("#composerAccess:visible")).to_have_count(0)
         expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
     finally:
         context.close()
 
 
 def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
-    computer = Scene()
+    computer = Scene(led=True)
     context, page = scene(browser, phase4_server, computer=computer)
     try:
         overview(page)
         into(page, "roesterei-shop")
         items = page.locator(".bookmark-menu .bookmark-menu-item")
         page.locator("#projectPageMenu").click()
-        expect(items).to_have_text(["Alles stoppen", "Projekt ausblenden"])
+        expect(items).to_have_text(["Neuer Chat", "Alles stoppen", "Projekt ausblenden"])
         snap(page, "menue-ordner")
         items.last.click()
         # It is gone from all projects, which stand there now, and its chats stay.
@@ -383,7 +389,7 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
         expect(chat(page, AT_WORK)).to_be_visible()
         expect(page.locator("#projectsPage .project-tile", has_text="consens")).to_be_visible()
         assert "roesterei-shop" not in names(page)
-        computer.chats.insert(0, computer.chat(SHOP, "Neuer Rabattcode", seconds=2))
+        computer.chats.insert(0, {**computer.chat(SHOP, "Neuer Rabattcode", seconds=2), **computer.given(next(row["id"] for row in computer.chats if row["title"] == AT_WORK))})
         page.evaluate("id => App.connectChats.again(id)", MAC)
         expect(page.locator("#projectsPage .project-tile", has_text="roesterei-shop")).to_be_visible()
         # It comes last: nothing changes its place under the pointer.
@@ -400,9 +406,9 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
 
 def test_equal_names_say_what_tells_them_apart(browser, phase4_server):
     twin, far = folder("9", "consens"), folder("8", "wetterstation")
-    computer = Scene()
+    computer = Scene(led=True)
     computer.folders += [{"id": twin["id"], "name": "consens", "place": "Archiv"}]
-    computer.chats.append(computer.chat(twin, "Alte Fassung", seconds=-60))
+    computer.chats.append({**computer.chat(twin, "Alte Fassung", seconds=-60), "coordinates": True, "orders": []})
     computer.projects.append({"id": "p_reise0000009", "name": "Portugal im Mai", "instructions": False, "created_at": _iso(days=-40)})
     computer.devices.append({**device(VM, "Werkstatt-PC"), "access": 1})
     reach = computer.reach
@@ -411,19 +417,19 @@ def test_equal_names_say_what_tells_them_apart(browser, phase4_server):
         if f"/connect/d/{VM}/" not in route.request.url:
             return reach(route)
         if route.request.url.split("?")[0].endswith("/bookmarks"):
-            return _json(route, {"status": "success", "bookmarks": [chat_row(0x99, "Windmesser", provider="claude", project=far, timestamp=_iso(seconds=-70))], "pinned": [], "has_more": False, "next_cursor": None})
+            return _json(route, {"status": "success", "bookmarks": [chat_row(0x99, "Windmesser", provider="claude", project=far, timestamp=_iso(seconds=-70), coordinates=True, orders=[])], "pinned": [], "has_more": False, "next_cursor": None})
         return _json(route, {"error": "x", "code": "not_found"}, 404)
     computer.reach = both
     context, page = scene(browser, phase4_server, "schmal-hell", computer)
     try:
-        expect(chat(page, "Windmesser")).to_be_visible()
+        expect(page.locator(".project-row", has_text="Werkstatt-PC")).to_be_visible()
         tiles = overview(page)
         snap(page, "gleiche-namen-schmal-hell")
         said = [" · ".join(parts) for parts in tiles.evaluate_all("""tiles => tiles.map(tile => ["name", "hint"].map(part => tile.querySelector(`.project-tile-${part}:not([hidden])`)?.textContent).filter(Boolean))""")]
         for name in ("consens · Projekte", "consens · Archiv", "wetterstation · MacBook Pro", "wetterstation · Werkstatt-PC", "roesterei-shop"):
             assert name in said, said
         assert len([name for name in said if re.match(r"Portugal im Mai · Seit \d", name)]) == 2, said
-        expect(chat(page, "Alte Fassung").locator(".chat-place")).to_have_text("consens · Archiv")
+        expect(page.locator(".project-row-name", has_text="Archiv")).to_have_text("consens · Archiv")
         # The same two in the choice of a folder.
         pick(page, OPUS)
         press(page, page.locator("#projectsPageNew"))

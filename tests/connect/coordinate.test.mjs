@@ -23,7 +23,7 @@ async function setup(t, { letters = {}, access = "folder", ...options } = {}) {
   const last = async (chat) => (await turns(chat)).at(-1);
   const begun = () => [...app.store.chats.values()].filter((chat) => chat.started_by?.chat === main).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const named = (title) => begun().find((chat) => chat.title === title);
-  const quiet = () => until(() => !app.runs.running.size && !app.letters.waking.size && !app.letters.timers.size);
+  const quiet = () => until(() => !app.runs.running.size && !app.letters.waking.size && !app.letters.timers.size && !app.coordination.bringing.size);
   const heard = (id = "claude") => drivers[id].log.map(({ text }) => text);
   const reports = () => heard().filter((text) => text.startsWith("[Written by the app"));
   const at = (chat) => until(() => app.runs.running.get(chat));
@@ -89,9 +89,9 @@ test("it works beside the project folder: it reads there, holds nobody up and ha
   await working;
 });
 
-test("chats in the project folder take turns, one in its own copy begins at once", async (t) => {
+test("each task works in its own copy at once, only those that have to be in the project folder take turns", async (t) => {
   const one = await setup(t, { access: "all" });
-  await one.give([{ title: "First", task: "steps hush" }, { title: "Second", task: "second" }, { title: "Third", task: "third", own_copy: true }]);
+  await one.give([{ title: "First", task: "steps hush", own_copy: false }, { title: "Second", task: "second", own_copy: false }, { title: "Third", task: "third" }]);
   const said = (await one.turns(one.main))[1].assistant_response;
   assert.match(said, /"Second" [^.]*is started\. It begins once the project folder is free/);
   assert.match(said, /"Third" [^.]*is started\. .*It works in its own copy of the project\./);
@@ -100,7 +100,7 @@ test("chats in the project folder take turns, one in its own copy begins at once
   one.app.runs.stop(one.named("First").id, one.app.runs.running.get(one.named("First").id).request);
   await until(() => !one.app.runs.running.has(one.named("Second").id));
   await one.quiet();
-  assert.match(one.reports().find((text) => text.includes('"Third"')), /copy of the project of its own: what it changed is not in the project/);
+  assert.match(one.reports().find((text) => text.includes('"Third"')), /in its own copy of the project and changed nothing there that the project lacks/);
 });
 
 test("a chat it began never has more than it has itself", async (t) => {
@@ -200,7 +200,7 @@ test("the person's Stop in a chat wakes nobody, and the next message brings it a
 
 test("stopping the project ends all of them and nothing begins again", async (t) => {
   const one = await setup(t, { access: "all" });
-  await one.give([{ title: "A", task: "steps hush" }, { title: "B", task: "queued" }, { title: "C", task: "steps hush", own_copy: true }]);
+  await one.give([{ title: "A", task: "steps hush", own_copy: false }, { title: "B", task: "queued", own_copy: false }, { title: "C", task: "steps hush" }]);
   await until(() => one.app.runs.running.get(one.named("A").id)?.begun && one.app.runs.running.get(one.named("C").id)?.begun);
   const { json } = await one.server.ask("POST", "/chats/stop", { chats: [one.main] });
   assert.deepEqual(json.chats.sort(), ["A", "B", "C"].map((name) => one.named(name).id).sort());
@@ -535,7 +535,8 @@ test("the stop leaves alone what is not of the project: another one's coordinato
   const { app, main, server } = one;
   const theirs = await newChat(server), other = await newChat(server);
   for (const id of [theirs, other]) await one.say(id, "a chat of the person");
-  await one.use([["message_chat", { chat_id: theirs, message: "work" }]]);
+  // The report repeats these words, so reading it is slow enough to be seen as well.
+  await one.use([["message_chat", { chat_id: theirs, message: "slow work" }]]);
   const reading = await until(() => [...app.runs.running.values()].find(({ chat, letters }) => chat === main && letters?.[0].kind === "report"));
   assert.deepEqual((await server.ask("POST", "/chats/stop", { chats: [theirs] })).json.chats, []);
   assert.equal(reading.stopping, "");

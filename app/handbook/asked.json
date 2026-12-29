@@ -1147,6 +1147,16 @@
   "how many chats can the coordinator start",
   "stop the coordinator but keep the tasks running"
  ],
+ "project-tasks": [
+  "Warum wartet eine Aufgabe auf den Ordner?",
+  "Two tasks changed the same file, what happens?",
+  "Muss ich die Kopie einer Aufgabe selbst übernehmen?",
+  "Why is there no review report in the project chat?",
+  "Arbeiten mehrere Aufgaben gleichzeitig am selben Projekt?",
+  "Wie kommen die Änderungen einer Aufgabe ins Projekt?",
+  "Wo steht der Prüfbericht vom Projektchat?",
+  "do the tasks overwrite each other's work"
+ ],
  "move-to-project": [
   "Diese Unterhaltung in einen anderen Ordner packen",
   "Chat aus dem Projekt wieder rausnehmen",

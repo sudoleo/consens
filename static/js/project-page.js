@@ -1,8 +1,12 @@
 // The page of one project (/app/project#<id>), a folder on the user's computer
 // or one of their own (chat-projects.js), and without an id the one on which a
 // project begins. From the top: what waits for the person, answered right
-// there; what is done and was not looked at yet; one line for all that is at
-// work, which opens to the tasks themselves; the chats of before.
+// there; what is at work, with what it is doing right now; and the updates, the
+// newest first: what came of each chat, and what a task posted while it worked,
+// words or pictures (connect/chats_tool.mjs post_update). What an update holds
+// is up to the chats and to what the person asked them for; the page only says
+// from where it comes. What runs at set times is no part of it: it has the page
+// Scheduled.
 //
 // Behind it lies the project chat, which hands out tasks (docs/connect.md
 // "Koordinierender Chat"), or the new chat that begins in the project: the
@@ -18,14 +22,14 @@
 //   leaves(id)     that project goes: all projects stand there instead.
 //                  Returns the way back for its Undo, null where another page is
 //   gone()         the page is out of sight, also the last of its way out
+//   behind(id)     draws this project while a chat of it is still open: the
+//                  finger brings the page over it (projects-page.js)
 //   laying(), before()  for whoever hears that a chat was opened behind it
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  // Of the chats of before, more than anybody reads at once.
-  const SHOWN = 30;
-  // Of what is done, so many stand there with their picture.
-  const BLOCKS = 3;
+  // More than anybody reads at once.
+  const SHOWN = 12;
   // As many as a computer takes in one request (connect/api.mjs).
   const MOST_STOPPED = 200;
   // The questions on the page are followed that much longer once it is left, so that the way back finds them drawn.
@@ -45,10 +49,8 @@
   }
 
   let id = null;                   // null until the page was open
-  let unfolded = false;            // what is at work stands there task by task
-  let more = false;                // all the chats of before
+  let more = false;                // all of what came before
   let found = null;
-  let list = null, counter = null;
   let drawn = "";                  // the project whose content stands on the page
   let tried = "";                  // for what a chat was laid behind the page last, so that one that does not come is asked for once
   let laying = false;
@@ -56,7 +58,7 @@
   // person left for the page. Any choice of theirs ends that (run-registry.js intent).
   let laid = null;
   let seed = "";                   // the words in the field when it became this project's
-  let frame = 0;
+  let frame = 0, stepping = 0;
   let asked = "";
   let resting = 0;
 
@@ -100,26 +102,47 @@
     const items = chats.map(chat => {
       const own = projects.standing(chat.id), task = App.connectTasks.get(chat.id), title = chat.title || chat.query || "";
       const state = [...WORKS, ...NEEDS, "done"].includes(own.state) ? own.state : "";
-      return { id: chat.id, title, state, own, task, part: here.has(App.connectTasks.partOf(chat)), pictures: chat.task?.pictures || [], time: App.chatList.toTime(chat.timestamp) || 0,
-        row: { ...(task || { id: chat.id, plan: "", since: own.since || 0, ended: 0, code: "" }), title, state } };
+      return { id: chat.id, title, state, own, task, lead: chat.id === main?.id, part: here.has(App.connectTasks.partOf(chat)), gist: App.connectTasks.gist(chat.id) || own.gist || chat.gist || "",
+        plan: App.connect.author?.(chat.id) || task?.plan || "", pictures: chat.task?.pictures || [], updates: chat.task?.updates || [], time: Math.max(own.at || 0, App.connectTasks.endedAt(chat.id), App.chatList.toTime(chat.timestamp) || 0) };
     });
-    const parts = items.filter(item => item.part), lead = items.find(item => item.id === main?.id), others = items.filter(item => !item.part);
+    const parts = items.filter(item => item.part), lead = items.find(item => item.lead);
     // While its tasks work, the project chat only waits for them, and says how it went once all of them are over.
     const divided = parts.some(works);
     if (lead?.state === "done" && (divided || parts.some(needs) || projects.halted(lead.id))) lead.state = "";
     const asks = [...items.filter(item => item.state === "asking").sort((one, other) => (one.own.since || 0) - (other.own.since || 0)),
       ...items.filter(item => item.state === "failed").sort((one, other) => (other.own.at || 0) - (one.own.at || 0))];
-    const { running, queued } = App.taskRows.sorted(items.filter(item => works(item) && !(item === lead && divided)).map(item => item.row));
-    const done = items.filter(item => item.state === "done" && (!item.part || projects.isNews(item.id)))
-      .sort((one, other) => (other.own.at || other.time) - (one.own.at || one.time));
-    if (lead?.state === "done") lead.pictures = parts.sort((one, other) => one.time - other.time).flatMap(item => item.pictures.map(picture => ({ ...picture, chat: item.id })));
-    const news = done.slice(0, BLOCKS), rest = done.slice(BLOCKS);
-    const stands = new Set([...asks, ...news].map(item => item.id)), working = [...running, ...queued];
-    return { main, asks, news, working,
-      tasks: [...working, ...rest.filter(item => item.part).map(item => ({ ...item.row, state: "rest", how: "done" }))],
+    const busy = items.filter(item => works(item) && !(item.lead && divided)), at = new Map(busy.map(item => [item.id, item]));
+    const { running, queued } = App.taskRows.sorted(busy.map(item => ({ ...(item.task || { id: item.id, since: item.own.since || 0, ended: 0 }), state: item.state })));
+    const stands = new Set([...asks, ...busy].map(item => item.id));
+    return { main, asks, working: [...running, ...queued].map(task => at.get(task.id)),
       busy: items.some(item => works(item) || item.state === "asking"),
-      earlier: others.filter(item => !stands.has(item.id) && !working.some(task => task.id === item.id))
-        .sort((one, other) => (other.state === "done") - (one.state === "done") || other.time - one.time) };
+      latest: [...items.filter(item => !stands.has(item.id)).map(ended), ...items.flatMap(posted)].sort((one, other) => other.time - one.time) };
+  }
+  // The end of a chat shows its last picture, unless an update has shown it. A project chat that is still open here only
+  // waits for its tasks: what stands there is what it said last.
+  function ended(item) {
+    const told = new Set(item.updates.flatMap(update => update.pictures)), last = item.pictures.at(-1);
+    return { ...item, state: works(item) ? "" : item.state, pictures: last && !told.has(last.id) ? [last] : [] };
+  }
+  const posted = item => item.updates.map(update => ({ ...item, key: `${item.id} ${update.id}`, state: "", gist: "", said: update.text, time: App.chatList.toTime(update.at) || 0,
+    pictures: update.pictures.map(id => item.pictures.find(picture => picture.id === id)).filter(Boolean) }));
+
+  // ---- Whose words these are --------------------------------------------------------
+
+  const nameOf = item => (item.lead ? App.t("Project chat") : item.title || App.t("New chat"));
+  // The mark of the plan that answers there and the name of the chat: on a card, and at the head of a row.
+  function source(className) {
+    const at = given(element("span", className)), mark = element("span", "project-from-mark"), name = element("span", "project-from-name");
+    mark.setAttribute("aria-hidden", "true");
+    at.append(mark, name);
+    return { at, mark, name, plan: null };
+  }
+  function dressSource(from, item) {
+    say(from.name, nameOf(item));
+    if (from.plan === item.plan) return;
+    from.plan = item.plan;
+    const family = App.connect.PROVIDERS[item.plan]?.family;
+    from.mark.replaceChildren(...(family ? [App.createModelMark(family)] : []));
   }
 
   // ---- What waits for the person -----------------------------------------------------
@@ -132,13 +155,13 @@
 
   function makeCard(item) {
     const card = element("section", "project-ask"), plain = Object.assign(element("button", "project-ask-plain"), { type: "button" });
-    const words = given(element("strong", "project-ask-words")), why = given(element("span", "project-ask-why"));
+    const words = given(element("strong", "project-ask-words")), why = given(element("span", "project-ask-why")), from = source("project-from");
     plain.append(words, why);
     plain.addEventListener("click", () => go(item.id));
     const host = Object.assign(element("div", "agent-hold"), { hidden: true });
-    card.append(plain, host);
+    card.append(from.at, plain, host);
     card.dataset.flow = `ask ${item.id}`;
-    const made = { node: card, plain, words, why, host, reader: null, key: "" };
+    const made = { node: card, from, plain, words, why, host, reader: null, key: "" };
     cards.set(item.id, made);
     return made;
   }
@@ -151,28 +174,19 @@
   }
   function dressCard(card, item) {
     const line = item.state === "asking" ? (item.task ? App.connectTasks.line(item.task) : item.own.asks) : item.task ? App.connectTasks.line(item.task) : App.t(item.own.spent ? "Today’s allowance is used up" : "The answer couldn’t be completed.");
-    const asks = item.state === "asking" && line && line !== App.t("Needs you");
-    say(card.words, asks ? line : item.title || App.t("New chat"));
-    say(card.why, asks ? "" : line || App.t("Needs you"));
-    card.why.hidden = !card.why.textContent;
+    dressSource(card.from, item);
+    say(card.words, line || App.t("Needs you"));
+    card.why.hidden = true;
     follow(card, item);
     if (card.reader) {
       App.orderAsks.draw(card.host, card.reader, item.task, node("projectPageTitle"));
-      // A yes to a command says nothing of what it is for.
       const at = card.host.firstElementChild;
-      if (at && !at._way) {
+      if (at && !at._way && at.matches(".is-question")) {
         at._way = true;
-        const title = at.querySelector(".agent-hold-title"), way = given(Object.assign(element("button", ""), { type: "button" }));
+        const title = at.querySelector(".agent-hold-title"), way = given(Object.assign(element("button", "project-ask-way"), { type: "button" }));
         way.addEventListener("click", () => go(item.id));
-        if (at.matches(".is-question")) {
-          way.className = "project-ask-way";
-          way.append(...title.childNodes);
-          title.append(way);
-        } else {
-          way.className = "order-ask-task";
-          way.textContent = item.title || App.t("New chat");
-          at.querySelector(".agent-hold-body").prepend(way);
-        }
+        way.append(...title.childNodes);
+        title.append(way);
       }
     } else if (!card.host.hidden) card.host.hidden = true;
     card.plain.hidden = !card.host.hidden;
@@ -214,88 +228,88 @@
     }
   }
 
-  // ---- What is done ------------------------------------------------------------------
+  // ---- What is at work, and what came of the rest --------------------------------------
 
-  const blocks = new Map();        // chat -> its block
-  // The first sentence of the answer says what came of it, the next words stand quietly below. An answer that is a
-  // drawing or data has none.
-  function wordsOf(item) {
-    const line = App.connectTasks.line({ state: "done", gist: item.task?.gist || item.own.gist || "" });
-    const named = item.title || App.t("New chat");
-    if (!line || [App.t("Picture"), App.t("Code")].includes(line)) return [named, line];
-    const [first, ...rest] = App.agentActivity.sentences(line);
-    return [first.replace(/([^.…])\.$/, "$1"), rest.join(" ")];
+  const entries = new Map();       // chat, or chat and update -> its row
+  const keyFor = item => item.key || item.id;
+  function makeEntry(item) {
+    const row = element("li", "project-entry"), open = Object.assign(element("button", "project-entry-open"), { type: "button" });
+    const head = element("span", "project-entry-head"), from = source("project-entry-from"), end = element("span", "project-entry-end");
+    const sign = element("span", "project-entry-sign"), time = given(element("span", "project-entry-time")), line = element("span", "project-entry-line"), words = given(element("span", "project-entry-words"));
+    end.append(sign, time);
+    head.append(from.at, end);
+    line.append(words);
+    open.append(head, line);
+    open.addEventListener("click", () => go(item.id));
+    row.append(open);
+    row.dataset.flow = `entry ${keyFor(item)}`;
+    const made = { node: row, from, sign, time, line, words, state: null, pictures: "" };
+    entries.set(keyFor(item), made);
+    return made;
   }
-  function drawNews(news) {
-    const host = node("projectPageNews");
-    for (const [key, block] of blocks) if (!news.some(item => item.id === key)) { block.node.remove(); blocks.delete(key); }
-    inOrder(host, news.map(item => {
-      let block = blocks.get(item.id);
-      if (!block) {
-        const at = element("article", "project-news"), title = element("h2", "project-news-title"), open = given(Object.assign(element("button", "project-news-open"), { type: "button" }));
-        const words = element("span", ""), state = element("span", "visually-hidden"), line = given(element("p", "project-news-line"));
-        state.textContent = ` · ${App.t("Done")}`;
-        open.append(words, state);
-        open.addEventListener("click", () => go(item.id));
-        title.append(open);
-        at.append(title, line);
-        at.dataset.flow = `news ${item.id}`;
-        block = { node: at, words, line, picture: "" };
-        blocks.set(item.id, block);
-      }
-      const [title, line] = wordsOf(item), picture = item.pictures.at(-1);
-      say(block.words, title);
-      say(block.line, line);
-      block.line.hidden = !line;
-      const kept = block.node.querySelector(".project-news-picture");
-      const broken = kept?.querySelector(".is-failed") && App.connect.devices().find(device => device.id === App.connect.chat(picture?.chat || item.id)?.device)?.online;
-      if (block.picture !== (picture?.id || "") || broken) {
-        block.picture = picture?.id || "";
-        kept?.remove();
-        if (picture) {
-          const frame = element("div", "project-news-picture");
-          // The whole block opens the chat, in which the picture can be looked at.
-          frame.inert = true;
-          frame.append(App.agentWorkspace.pictureTile(picture.chat || item.id, { ...picture, title: picture.title || item.title }, () => null, []));
-          block.node.prepend(frame);
-        }
-      }
-      return block.node;
+  const SIGNS = { running: "Working", queued: "Waiting", later: "Waiting", done: "Done, not opened yet" };
+  const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
+  const CLOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.2l2.1 1.3"/></svg>';
+  const wordsNow = item => {
+    if (item.said) return item.said;
+    if (!works(item)) return item.gist ? App.connectTasks.line({ state: "done", gist: item.gist }) : "";
+    const task = App.connectTasks.get(item.id);
+    return task ? App.connectTasks.line(task) : App.t(SIGNS[item.state]);
+  };
+  function dressLine(made, item, moves) {
+    const words = wordsNow(item);
+    // What it is doing changes under the reader's eyes; a result does not.
+    if (moves && works(item)) App.taskRows.swap(made.words, words); else say(made.words, words);
+    made.line.hidden = !words;
+    const task = works(item) && App.connectTasks.get(item.id);
+    say(made.time, works(item) ? (item.state === "running" && task ? App.connectTasks.age(task) : "") : App.projectsPage.timeOf(item.time));
+  }
+  function dressEntry(made, item) {
+    dressSource(made.from, item);
+    dressLine(made, item, made.state === item.state);
+    if (made.state !== item.state) {
+      made.state = made.node.dataset.state = item.state;
+      const word = SIGNS[item.state] || "";
+      made.sign.hidden = !word;
+      made.sign.classList.toggle("spinner", item.state === "running");
+      made.sign.innerHTML = item.state === "done" ? TICK : ["queued", "later"].includes(item.state) ? CLOCK : "";
+      if (word) { made.sign.setAttribute("role", "img"); made.sign.setAttribute("aria-label", App.t(word)); }
+      else { made.sign.removeAttribute("role"); made.sign.removeAttribute("aria-label"); }
+    }
+    const pictures = works(item) ? [] : item.pictures, key = pictures.map(picture => picture.id).join(), kept = made.node.querySelector(".project-entry-pictures");
+    const broken = kept?.querySelector(".is-failed") && App.connect.devices().find(device => device.id === App.connect.chat(item.id)?.device)?.online;
+    if (made.pictures === key && !broken) return;
+    made.pictures = key;
+    kept?.remove();
+    if (!key) return;
+    const frames = element("div", "project-entry-pictures");
+    // The whole row opens the chat, in which they can be looked at.
+    frames.inert = true;
+    frames.append(...pictures.map(picture => {
+      const frame = element("div", "project-entry-picture");
+      frame.append(App.agentWorkspace.pictureTile(item.id, { ...picture, title: picture.title || item.title }, () => null, []));
+      return frame;
     }));
+    made.node.append(frames);
   }
-
-  // ---- What is at work, and the chats of before ------------------------------------------
-
-  function drawWork({ working, tasks }) {
+  const rowsOf = items => items.map(item => {
+    const made = entries.get(keyFor(item)) || makeEntry(item);
+    dressEntry(made, item);
+    return made.node;
+  });
+  function drawEntries({ working, latest }) {
+    const shown = more ? latest : latest.slice(0, SHOWN), wanted = new Set([...working, ...shown].map(keyFor));
+    for (const [key, made] of entries) if (!wanted.has(key)) { made.node.remove(); entries.delete(key); }
+    inOrder(node("projectPageWorking"), rowsOf(working));
+    inOrder(node("projectPageLatest"), rowsOf(shown));
     node("projectPageWork").hidden = !working.length;
-    if (!working.length) unfolded = false;
-    else App.taskRows.tally(counter, working);
-    counter.setAttribute("aria-expanded", String(unfolded));
-    node("projectPageTasks").hidden = !unfolded;
-    list.draw({ open: unfolded ? tasks : [] });
+    node("projectPageRest").hidden = !shown.length;
+    node("projectPageMore").hidden = shown.length === latest.length;
   }
-
-  const lines = new Map();         // chat -> its row
-  function drawEarlier(earlier) {
-    const shown = more ? earlier : earlier.slice(0, SHOWN), wanted = new Set(shown.map(item => item.id));
-    for (const [key, row] of lines) if (!wanted.has(key)) { row.remove(); lines.delete(key); }
-    inOrder(node("projectPageEarlier"), shown.map(item => {
-      let row = lines.get(item.id);
-      if (!row) {
-        row = element("li", "project-chat");
-        const open = Object.assign(element("button", "project-chat-open"), { type: "button" });
-        open.append(given(element("span", "project-chat-name")), given(element("span", "project-chat-day")));
-        open.addEventListener("click", () => go(item.id));
-        row.append(open);
-        lines.set(item.id, row);
-      }
-      const [name, day] = row.firstChild.children;
-      say(name, item.title || App.t("New chat"));
-      say(day, item.state === "done" ? App.t("Done") : App.projectsPage.dayOf(item.time));
-      return row;
-    }));
-    node("projectPageEarlier").hidden = !shown.length;
-    node("projectPageMore").hidden = shown.length === earlier.length;
+  // Between two drawings only what those at work are doing moves on, and their clocks.
+  function stepOn() {
+    if (!isOpen() || drawn !== id) return;
+    for (const item of found?.working || []) if (entries.has(item.id)) dressLine(entries.get(item.id), item, true);
   }
 
   // ---- Nothing jumps -----------------------------------------------------------------
@@ -403,7 +417,7 @@
     frame = 0;
     if (!isOpen()) return;
     const now = idOfPath();
-    if (now !== id) { id = now; unfolded = more = false; found = null; clear(); }
+    if (now !== id) turnTo(now);
     const project = id ? projects.about(id) : null;
     // Its message did not go out: back on the page the project begins once more.
     if (id && !project && known() && window.history.state?.begins) {
@@ -424,33 +438,41 @@
     if (!id) { lay(null); field(null); return; }
     // An older chat of the project may stand in no page of the list yet.
     if (asked !== id) { asked = id; Promise.resolve(projects.bring(id)).then(() => schedule()); }
-    if (!list) {
-      list = App.taskRows.list(node("projectPageTasks"), [["open", ""]], { state: App.taskRows.word, signed: () => true });
-      counter = App.taskRows.counter("projectPageTasks");
-      counter.addEventListener("click", () => { unfolded = !unfolded; shifting(() => drawWork(found)); });
-      node("projectPageWork").prepend(counter);
-    }
+    draw(project);
+    lay(found.main);
+    field(found.main);
+  }
+  function turnTo(which) {
+    id = which;
+    more = false;
+    found = null;
+    clear();
+  }
+  function draw(project) {
     found = lists();
     say(node("projectPageTitle"), project.name);
     shifting(() => {
       drawAsks(found.asks);
-      drawNews(found.news);
-      drawWork(found);
-      drawEarlier(found.earlier);
+      drawEntries(found);
     });
     drawn = id;
-    lay(found.main);
-    field(found.main);
+  }
+  function behind(which) {
+    const project = projects.about(which);
+    if (isOpen() || !project) return false;
+    if (id !== which) turnTo(which);
+    node("projectPageStart").hidden = node("projectPageEmpty").hidden = true;
+    node("projectPageInner").hidden = node("projectPageMenu").hidden = false;
+    draw(project);
+    return true;
   }
 
   // Its rows are somebody's words: they go with the project, and with the account that signs out.
   function clear() {
     drawn = "";
     for (const { node: card, reader } of cards.values()) { reader?.close(); card.remove(); }
-    for (const block of blocks.values()) block.node.remove();
-    for (const row of lines.values()) row.remove();
-    for (const map of [cards, answered, blocks, lines]) map.clear();
-    list?.draw({ open: [] });
+    for (const made of entries.values()) made.node.remove();
+    for (const map of [cards, answered, entries]) map.clear();
   }
 
   // Into one of its chats, from which Back leads here.
@@ -538,19 +560,13 @@
     || (projects.heard() && (!id.includes("/") || !App.connect?.allowed?.().length || (App.connect.status() === "ready" && (Boolean(away()) || App.connectTasks.connected())))));
 
   function schedule(change = {}) {
-    // Project rows show status, never the live step text or elapsed time.
-    if (!change.steps && !change.tick && !frame && isOpen()) frame = requestAnimationFrame(render);
+    // Steps come many times a second: they write into the rows that are there.
+    if (change.steps || change.tick) { stepping ||= requestAnimationFrame(() => { stepping = 0; stepOn(); }); return; }
+    if (!frame && isOpen()) frame = requestAnimationFrame(render);
   }
 
   node("projectPageBack")?.addEventListener("click", () => App.watch.openProjects({ anew: false }));
-  node("projectPageMore")?.addEventListener("click", () => { more = true; drawEarlier(found.earlier); });
-  // Its rows open their chat themselves (task-rows.js); from here that is one step further.
-  node("projectPageTasks")?.addEventListener("click", event => {
-    const row = event.target.closest(".tasks-open")?.closest("[data-task-id]");
-    if (!row) return;
-    event.stopPropagation();
-    go(row.dataset.taskId);
-  }, true);
+  node("projectPageMore")?.addEventListener("click", () => { more = true; drawEntries(found); });
   node("projectPageMenu")?.addEventListener("click", event => {
     const { folder } = projects.about(id) || {};
     App.projectMenu.open(event.currentTarget, id, { keyboard: event.detail === 0, chat: Boolean(found?.main),
@@ -571,7 +587,7 @@
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
 
-  App.projectPage = Object.freeze({ render: () => render(), target, show, leaves, gone, laying: () => laying,
+  App.projectPage = Object.freeze({ render: () => render(), target, show, leaves, gone, behind, laying: () => laying,
     // The chat the person left for the page ("" for a new one), while another one stands there only for the page;
     // else null (chat-address.js).
     before: () => (still() ? laid.before : null) });

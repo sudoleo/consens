@@ -297,6 +297,10 @@ describe('what comes back from a computer', () => {
     expect(read({ taken: true, pictures: [{ id: one, width: 800, height: 600, title: 'Header', path: '/Users/x/a.png' }, { id: two, width: 10, height: 10, title: 'Logo', svg: true }] }))
       .toMatchObject({ taken: true, pictures: [{ id: one, width: 800, height: 600, title: 'Header' }, { id: two, width: 10, height: 10, title: 'Logo', svg: true }] });
     expect(read({ pictures: [{ id: one, width: 800, height: 600, title: '', path: '/Users/x/a.png' }] }).pictures[0]).not.toHaveProperty('path');
+    // What it told while it worked, with the pictures of it by their ids.
+    expect(read({ updates: [{ id: 'u1', at: 'now', text: 'The cart stands.', pictures: [one, '../x'], path: '/Users/x' }, { id: 'u2', at: 'now' }, null] }).updates)
+      .toEqual([{ id: 'u1', at: 'now', text: 'The cart stands.', pictures: [one] }]);
+    expect(read({ updates: 'x' })).not.toHaveProperty('updates');
     for (const wrong of ['x', [{ id: '../x', width: 1, height: 1 }], [{ id: one, width: 'wide', height: 1 }], [null]]) expect(read({ taken: 1, pictures: wrong })).toEqual({ by: `pc_${DEVICE}_${'e'.repeat(32)}`, serves: ['t1'], begun: 'x', state: '', code: '' });
   });
 

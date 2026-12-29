@@ -204,7 +204,8 @@ export class App {
     this.runs.toolbox.parts.push(chats);
     this.coordination = this.runs.coordination = new Coordination({
       runs: this.runs, access: this.access, providers: this.providers, letters: this.letters, log, go: (chat, body, right) => this.api.asLater(chat, body, right), tell: (turn, position, most) => chats.told(turn, position, most),
-      file: (chat, of) => this.besides && this.link.send({ t: "beside", chat, of }),
+      file: (chat, of) => this.besides && this.link.send({ t: "beside", chat, of }), lived: (chat) => this.running.of(chat).some(({ state }) => state !== "ended"),
+      vacate: async (chat) => { this.runs.closeWarm(chat); await this.running.forget(chat); await Promise.all([...this.runs.leaving]); },
     });
     this.runs.news.worth = (run) => this.coordination.worthTelling(run);
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
@@ -236,7 +237,7 @@ export class App {
   /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, nobody at work in the browser or the simulator beside a chat, and no program on its way here or waiting for a sign-in. */
   get idle() {
     if (Object.values(this.providers.drivers).some(({ installer, signIn }) => installer?.running || signIn?.ending)) return false;
-    return this.runs.idle && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
+    return this.runs.idle && !this.coordination.bringing.size && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
   }
 
   /** What this program has going on, for how often it looks at the computer (strain.mjs). */

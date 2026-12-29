@@ -12,7 +12,7 @@ import pytest
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 from test_connect_access import Station
-from test_connect_frontend import MAC, _iso, _json, chat_row, device, open_app, phase4_server  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import MAC, _iso, _json, chat_row, device, open_app, phase4_server, turn  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
 from test_ios_navigation import host, state, tap
 from test_kept_start_frontend import _token
@@ -45,10 +45,10 @@ def shop_icon():
 
 
 class Scene(Station):
-    """`kind`: "normal", "viele" (ten folders) or "leer" (no project at all)."""
+    """`kind`: "normal", "viele" (ten folders) or "leer" (no project at all). `led`: a project was begun in each folder, whose newest chat hands out the others."""
 
-    def __init__(self, kind="normal", extra=()):
-        self.number, chats, saved, self.projects = 0, [], [], []
+    def __init__(self, kind="normal", extra=(), led=False):
+        self.number, self.told, chats, saved, self.projects = 0, {}, [], [], []
         if kind != "leer":
             chats += [self.chat(CONSENS, HERE, seconds=-20), self.chat({**CONSENS, "copy": True}, "Seitenleiste aufräumen", "chatgpt", minutes=-30)]
             chats += [self.chat(CONSENS, title, "chatgpt" if index % 2 else "claude", days=-1 - index) for index, title in enumerate(
@@ -61,12 +61,19 @@ class Scene(Station):
                       chat_row(0x502, "Umzugsfirmen vergleichen", timestamp=_iso(days=-4), project_id=MOVING)]
         if kind == "viele":
             chats += [self.chat(project, f"Etwas in {project['name']}", days=-2 - index) for index, project in enumerate(MORE)]
+        if led:
+            leads = {}
+            for row in chats:
+                lead = leads.setdefault(row["project"]["id"], row["id"])
+                row.update({"coordinates": True, "orders": []} if lead == row["id"] else self.given(lead))
+            self.told = {lead: [turn(0x1, "Was ist zu tun?", "Zwei Dinge.")] for lead in leads.values()}
         chats += [self.chat(None, "Balkonkraftwerk ausrechnen", "chatgpt", seconds=-15), self.chat(None, "Kündigung schreiben", days=-1, hours=-1), *extra]
         saved += [chat_row(0x600 + index, title, timestamp=_iso(**at)) for index, (title, at) in enumerate([
             ("Wärmepumpe im Altbau", {"seconds": -10}), ("Welche Kaffeemühle passt zu einer Siebträgermaschine?", {"seconds": -70}), ("Laufplan für zehn Kilometer", {"days": -1}),
             ("Hochbeet bepflanzen", {"days": -3}), ("Bewerbung kürzen", {"days": -5}), ("Impfungen für Kenia", {"days": -16})])]
         super().__init__({**device(), "access": 1, "copies": 1, "chats": 1}, chats=chats, saved=saved,
                          folders=[{"id": item["id"], "name": item["name"], "place": "Projekte"} for item in [CONSENS, SHOP, WEATHER, LONG, *MORE]])
+        self.turns.update(self.told)
 
     def chat(self, project, title, provider="claude", **at):
         self.number += 1
@@ -74,6 +81,10 @@ class Scene(Station):
         if "days" in at:
             at = {**at, "seconds": -self.number}
         return chat_row(self.number, title, provider=provider, timestamp=_iso(**at), **({"project": project} if project else {}))
+
+    @staticmethod
+    def given(lead):
+        return {"task": {"by": lead, "serves": [], "begun": _iso(days=-1), "state": "done"}}
 
     def list(self, key):
         return {**super().list(key), "folder_icons": True}
@@ -162,14 +173,17 @@ def check_mixed_rows(rows, phone):
             assert abs(title["top"] + title["height"] / 2 - plan["top"] - plan["height"] / 2) <= .5, row
 
 
-@pytest.mark.parametrize("name", VIEWS)
+@pytest.mark.parametrize("name", tuple(VIEWS))
 def test_only_chats_with_a_project_have_a_second_line(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name)
     try:
         snap(page, f"liste-{name}")
         rows = page.evaluate(MEASURE)
         said = {row["words"]: row["place"] for row in rows}
-        assert [said[title] for title in (HERE, AT_WORK, "Vier Tage Lissabon", "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", "Portugal im Mai", ""]
+        assert [said[title] for title in (HERE, AT_WORK, "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", ""]
+        # One row stands for the chats of a project.
+        assert "Vier Tage Lissabon" not in said
+        expect(page.locator(".project-row", has_text="Portugal im Mai")).to_have_count(1)
         check_mixed_rows(rows, name.startswith("handy"))
         for part in ("left", "right"):
             assert len({row["box"][part] for row in rows}) == 1, [(row["words"], row["box"]) for row in rows]

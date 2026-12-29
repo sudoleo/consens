@@ -153,9 +153,11 @@
     return id === here && was === "you" ? "you" : "";
   }
 
-  // `still`: nothing may change its place now. `part(row)`: its chat has no place of its own (chat-list.js); how it stands is known all the same.
+  // `still`: nothing may change its place now. `part(row)`: its chat has no place of its own (chat-list.js); how it
+  // stands is known all the same. `inside(row)`: the same of a chat whose project has the place, but what it has to say
+  // is news.
   const parts = new Set();
-  function sort(rows, metas, { still, part = () => false }) {
+  function sort(rows, metas, { still, part = () => false, inside = () => false }) {
     const here = front();
     states = new Map();
     let next = Infinity;
@@ -176,6 +178,7 @@
         own = { state: "snoozed", at: until };
       } else if (until) own = own.state ? { ...own, reminder: true } : { state: "reminder", at: until };
       states.set(id, own);
+      if (inside(row)) continue;
       known.add(id);
       let group = groupOf(id, own, here);
       if (before && before.group !== group) {
@@ -196,10 +199,12 @@
     const snoozed = row => states.get(row.dataset.id)?.state === "snoozed";
     for (const id of placed.keys()) if (!known.has(id)) placed.delete(id);
     const place = row => placed.get(row.dataset.id);
+    // In its group: whether it stands with the first ones, and since when.
+    const placeOf = row => ({ first: rank[place(row).group](row) === 0, at: place(row).at });
     const rank = { you: row => (place(row).urgent ? 0 : 1), running: row => (states.get(row.dataset.id).state === "running" ? 0 : 1) };
     for (const [key, list] of groups) list.sort((a, b) => rank[key](a) - rank[key](b) || place(b).at - place(a).at);
     watch();
-    return { groups, moved, held, snoozed, of: row => place(row)?.group || "" };
+    return { groups, moved, held, snoozed, placeOf, of: row => place(row)?.group || "" };
   }
 
   // What stands on a row (chat-about.js). `alone`: of a project chat without its tasks, which stand below it.

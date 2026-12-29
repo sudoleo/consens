@@ -596,11 +596,12 @@ export function bookmarkMeta(chat) {
   };
 }
 
-/** What a chat is that the coordinating one began: for which orders, whether the person has written in it, how its last answer ended, and the pictures it has shown. */
-export function taskMeta({ started_by: { chat: by, taken }, serves = [], created_at: begun, running, closed, pictures = [] }) {
+/** What a chat is that the coordinating one began: for which orders, whether the person has written in it, how its last answer ended, the pictures it has shown, and what it told while it worked, `pictures` there by their ids. */
+export function taskMeta({ started_by: { chat: by, taken }, serves = [], created_at: begun, running, closed, pictures = [], updates = [] }) {
   return {
     by, serves, begun, ...(taken ? { taken: true } : {}), ...(running ? { state: "running" } : closed || {}),
     ...(pictures.length ? { pictures: pictures.map(({ id, width, height, title, svg }) => ({ id, width, height, title, ...(svg ? { svg } : {}) })) } : {}),
+    ...(updates.length ? { updates } : {}),
   };
 }
 

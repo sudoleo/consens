@@ -132,7 +132,13 @@ export class Checks {
   }
 
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
-  concluding({ check, watch }, turn) {
+  concluding(run, turn) {
+    const { check, watch } = run;
+    if (this.interim(run)) {
+      delete turn.agent_settings.check;
+      turn.interim = true;
+      return;
+    }
     // Freeze the receipt before the final round, including when a slow
     // reviewer is still reading the last command at the end of the answer.
     if (check?.depth === "along") {
@@ -142,6 +148,13 @@ export class Checks {
     }
     if (this.fits(turn, check)) turn.agent_review = this.reviews.running(this.wanted(check), turn);
   }
+
+  /**
+   * An answer of a project chat while something it gave out still goes on only
+   * says how things stand. Nobody checks that; the answer that says what came
+   * of it is checked.
+   */
+  interim(run) { return Boolean(this.runs.store.get(run.chat)?.coordinates && this.runs.coordination?.goesOn(run.chat, run)); }
 
   fits(turn, check) {
     const { providers, runs } = this;

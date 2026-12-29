@@ -468,7 +468,6 @@
   ],
   "presets": [
    "Back to presets",
-   "Each model uses some of it.",
    "Fast reviewers from different labs",
    "High Quality",
    "It uses your daily allowance.",
@@ -1307,6 +1306,7 @@
    "<0>Models</0> <1>6 providers selected</1>",
    "A run compares up to {0} models — leave one out to add {label}",
    "A run compares up to {0} models. Leave one out to add {label}.",
+   "All selected models share this limit.",
    "At least 2 · {selectedCount} selected",
    "Choose at least two compatible models. Remove the attachment or select another model.",
    "Choose the models that answer.",
@@ -1619,6 +1619,7 @@
    "Start over",
    "Started over",
    "The chat couldn’t be kept. Try again.",
+   "The side chat expired. Your question starts a new one.",
    "This chat has changed. Reload the page before asking again.",
    "This couldn’t be loaded."
   ],
@@ -1716,6 +1717,7 @@
    "1 thing done",
    "1 thing needs you",
    "1 thing waiting",
+   "Project chat",
    "This project appears once {computer} is reachable.",
    "This project isn’t here anymore.",
    "Working on 1 thing",
@@ -2246,6 +2248,8 @@
    "Picture search",
    "Picture stopped",
    "Pictures in this chat",
+   "Posted an update",
+   "Posting an update…",
    "Preparing a settings change…",
    "Previous picture",
    "Saved a picture",
@@ -2289,6 +2293,7 @@
    "Dictate on launch",
    "Dictate your question",
    "Expand draft",
+   "Message not sent. Your text is in the input field.",
    "Recording finished",
    "Send recording",
    "Start the microphone in an empty chat when you launch consens on this iPhone. Switching back to the app keeps it off.",
@@ -3120,6 +3125,8 @@
    "A Reasoning run uses about {share}.",
    "Check your remaining allowance in ChatGPT settings.",
    "Compare and Agent share this allowance; it returns at the reset.",
+   "Comparisons use your OpenRouter key and leave this allowance untouched.",
+   "Daily allowance",
    "Daily allowance · {percent} left",
    "Full again",
    "Last confirmed value; it refreshes when the connection is back.",
@@ -3688,6 +3695,7 @@
    "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there."
   ],
   "plan-models-limits": [
+   "5-hour limit",
    "Ask a consens model",
    "ChatGPT models are then no longer available through {computer}. Your chats stay.",
    "Five-hour limit",
@@ -4197,6 +4205,7 @@
    "The chat up to this answer goes to consens for this. The check uses your daily allowance.",
    "The check didn’t work.",
    "The check was interrupted.",
+   "The confirmation for this check expired. Try again.",
    "The model you chose is no longer there.",
    "This answer is too long to be checked.",
    "This time, check with",
@@ -5793,6 +5802,9 @@
   ],
   "static/js/project-page.js": [
    "project-page"
+  ],
+  "static/js/project-rows.js": [
+   "projects"
   ],
   "static/js/project-menu.js": [
    "project-page",

@@ -52,6 +52,13 @@
     document.getElementById("sidebarTasks")?.addEventListener("click", () => { closeDrawer(); App.watch.openTasks(); });
     document.getElementById("sidebarChats")?.addEventListener("click", () => { closeDrawer(); App.watch.openChats(); });
     document.getElementById("sidebarProjects")?.addEventListener("click", () => { closeDrawer(); App.watch.openProjects(); });
+    // A project among the chats (project-rows.js).
+    document.getElementById("bookmarksContainer")?.addEventListener("click", event => {
+      const project = event.target.closest?.(".project-row")?.dataset.project;
+      if (!project) return;
+      closeDrawer();
+      App.watch.openProject(project, { focus: event.detail === 0 });
+    });
     const chats = () => {
       const button = document.getElementById("sidebarChats");
       if (chatsOpen()) button?.setAttribute("aria-current", "page");
