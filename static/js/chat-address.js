@@ -26,6 +26,8 @@
 //                     is on screen counts, not the address it comes back to.
 //                     returning(false): a page was opened before that step
 //                     arrived, which a browser may drop for the new entry
+//   onward(id)        from a project's page into a chat of it, "" for one that
+//                     only begins: a step after that page, not in its place
 //   leftForPage()     opens the chat a project's page was opened from, true
 //                     where another one was only laid behind that page
 //   afterSignIn(id)   a chat asked for while nobody is signed in (a tap on a
@@ -107,6 +109,18 @@
     here = replace ? step : step + 1;
   }
 
+  let begins = -1;   // the step of an entry whose chat has no address yet
+  function onward(id) {
+    // The entry of a page has no step of its own.
+    here += 1;
+    try { window.history.pushState({ chatStep: here }, "", PATH + (id ? PREFIX + id : "")); } catch (_) { /* see write */ }
+    known = id;
+    comesBack = false;
+    settled = true;
+    if (!id) begins = here;
+    else if (shown() !== id) ahead = id;
+  }
+
   function sync({ replace = false } = {}) {
     // While a choice is still asked for, neither the address it came from
     // nor what is on screen says where the reader will be.
@@ -122,7 +136,7 @@
     // The same chat again (its address was lost under Watches), one that is
     // gone, or one that stood there already: no step to go back to, and a new
     // entry would cut off what Forward still leads to.
-    const replaces = replace || native || stands === registry().intent() || left === id || registry().isBlocked(left);
+    const replaces = replace || native || (begins === here && !now) || stands === registry().intent() || left === id || registry().isBlocked(left);
     write(id, replaces);
     ahead = !replaces && registry().opening() === id ? id : "";
   }
@@ -174,7 +188,7 @@
     if (typed) count(read() === known ? here : here + 1);
     const step = Number(window.history.state?.chatStep) || 0;
     const by = typed || !inChat() ? 0 : step - here;
-    if (comesBack) { comesBack = false; here = step; if (!inChat() || !leftForPage()) sync(); return; }
+    if (comesBack) { comesBack = false; if (inChat()) here = step; if (!inChat() || !leftForPage()) sync(); return; }
     const id = inChat() ? read() : null;
     if (id === null) {
       if (inChat()) here = step;
@@ -336,5 +350,5 @@
     sync(options);
   }
 
-  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, leftForPage, openTab, afterSignIn, returning: (on = true) => { comesBack = on; } });
+  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, onward, leftForPage, openTab, afterSignIn, returning: (on = true) => { comesBack = on; } });
 })();

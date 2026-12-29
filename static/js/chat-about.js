@@ -150,5 +150,5 @@
     });
   }
 
-  App.chatAbout = Object.freeze({ dress, dressIcons });
+  App.chatAbout = Object.freeze({ dress, dressIcons, standing });
 })();

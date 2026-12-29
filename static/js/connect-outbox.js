@@ -383,6 +383,8 @@
         if (!(await mine({ tried: false }))) return await leave();
         if (late(item) || !(await mine({}))) return await leave();
       }
+      // Written down before its project had come into being, or the project is gone by now.
+      if (extra.project_id && !(await still(App.chatProjects?.made?.(extra.project_id)))) delete extra.project_id;
       const fresh = !chat;
       if (fresh) {
         if (!(await mine({}))) return await leave();

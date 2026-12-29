@@ -392,8 +392,8 @@
   // switch, Tasks (/app/tasks, tasks-page.js), entered from the sidebar, and
   // Usage (/app/usage, usage-page.js), entered from the Limits, All chats
   // (/app/chats, chats-page.js), in the place of Tasks where the sidebar is an
-  // inbox, and one project (/app/project#<id>, project-page.js), entered from
-  // the projects of the sidebar.
+  // inbox, Projects (/app/projects, projects-page.js), and from there one
+  // project (/app/project#<id>, project-page.js) or, without an id, a new one.
   // The page scrolls the document like every page: the chat column
   // steps aside while it is open (body.is-watch-view) and gets its scroll
   // position back when it returns. Changing views fades through: the old
@@ -406,10 +406,10 @@
   const APP_PATH = "/app";
   const PAGES = Object.freeze({ watches: { path: WATCH_PAGE_PATH, id: "watchDashboard" }, tasks: { path: "/app/tasks", id: "tasksPage" },
     usage: { path: "/app/usage", id: "usagePage" }, chats: { path: "/app/chats", id: "chatsPage" },
-    project: { path: "/app/project", id: "projectPage" } });
+    projects: { path: "/app/projects", id: "projectsPage" }, project: { path: "/app/project", id: "projectPage" } });
   // Those with a module of their own (bundles.json), and those looked at in passing.
-  const APART = ["tasks", "usage", "chats", "project"];
-  const isPassing = name => ["tasks", "chats", "project"].includes(name);
+  const APART = ["tasks", "usage", "chats", "projects", "project"];
+  const isPassing = name => ["tasks", "chats", "projects", "project"].includes(name);
   const VIEW_OUT_MS = 120;
   const VIEW_IN_MS = 200;
   let viewToken = 0;
@@ -418,6 +418,9 @@
   // The state a running fade is heading for: asking again for it (the
   // popstate that follows our own history.back()) must not restart it.
   let viewHeading = null;
+  // Address of a page -> where it was scrolled to: a way back leads to the same place.
+  const stood = new Map();
+  let standing = "";
 
   function nativeTabs() {
     return document.documentElement.classList.contains("native-tabs-ready");
@@ -484,13 +487,18 @@
         chatScrollY = window.scrollY || 0;
         window.App.readingPlace?.aside(true);
       }
-      if (before) pageEl(before).hidden = true;
+      if (before) {
+        stood.set(standing, window.scrollY || 0);
+        pageEl(before).hidden = true;
+      }
       if (open) pageEl(name).hidden = false;
+      standing = open ? window.location.pathname + window.location.hash : "";
       // is-watch-view: a page stands in the chat's place, whichever it is.
       body.classList.toggle("is-watch-view", open);
       body.classList.toggle("is-tasks-view", name === "tasks");
       body.classList.toggle("is-usage-view", name === "usage");
       body.classList.toggle("is-chats-view", name === "chats");
+      body.classList.toggle("is-projects-view", name === "projects");
       body.classList.toggle("is-project-view", name === "project");
       if (open) window.scrollTo(0, 0);
       else if (restoreScroll) {
@@ -500,10 +508,11 @@
       if (name === "watches" && focused?.id === "viewSwitchWatches") {
         document.getElementById("watchBackToChat")?.focus({ preventScroll: true });
       } else if (!open && focused?.id === "watchBackToChat") {
-        document.getElementById({ tasks: "sidebarTasks", chats: "sidebarChats", project: "sidebarProjects" }[before] || "viewSwitchWatches")?.focus({ preventScroll: true });
+        document.getElementById({ tasks: "sidebarTasks", chats: "sidebarChats", projects: "sidebarProjects", project: "sidebarProjects" }[before] || "viewSwitchWatches")?.focus({ preventScroll: true });
       }
       window.dispatchEvent(new CustomEvent("consensio:view-changed", { detail: { page: name, restored: restoreScroll } }));
       if (name === "usage") window.App.usagePage?.render();
+      if (stood.get(standing)) window.scrollTo(0, stood.get(standing));
     };
     body.classList.remove(...VIEW_CLASSES);
     // Behind the app's other tabs the chat never went anywhere: back on it,
@@ -511,7 +520,10 @@
     // Tasks and All chats are looked at in passing, between chats: their rows
     // are there with the click, so nothing fades in front of them.
     if (isOpen || isPassing(name) || isPassing(openPage()) || !animate || reducedMotion() || (!open && nativeTabs())) {
-      swap();
+      // Between all projects and one of them a phone goes one page further or back.
+      const between = !isOpen && [name, openPage()].every(page => page.startsWith("project"));
+      if (between && animate) window.App.projectsPage.slide(pageEl(openPage()), pageEl(name), swap);
+      else swap();
       return;
     }
     const enter = () => {
@@ -552,14 +564,15 @@
     // Esc closes the topmost layer only (a dialog, a menu): the page is a
     // page, not a layer, and never closes on Esc with work in it.
     // Browser-Navigation (Back/Forward) hält Seite und URL synchron.
-    window.addEventListener("popstate", () => {
+    window.addEventListener("popstate", event => {
       const page = pageOfPath();
       if (page === "watches") {
         withWatches(() => { if (onWatchPagePath()) showWatchPage(); });
         return;
       }
       window.App.watchDashboard?.commitPending?.();
-      setView(page);
+      // Safari has moved the page under the finger already.
+      setView(page, { animate: event.hasUAVisualTransition !== true });
       // From one project to another it is the same page.
       if (page === "project") window.App.projectPage?.render();
     });
@@ -589,9 +602,10 @@
     if (!pageOfPath()) return;
     // Innerhalb der App geöffnet: echter History-Schritt zurück. Direkt auf
     // /app/watches geladen: URL ohne neuen History-Eintrag auf /app setzen.
-    if (window.history.state && window.history.state.watchPage) {
+    const steps = Number(window.history.state?.watchPage) || 0;
+    if (steps) {
       window.App.chatAddress?.returning();
-      window.history.back();
+      window.history.go(-steps);
     } else {
       window.history.replaceState(null, "", APP_PATH);
       // `back`: to the chat, and nothing in it was chosen on the page.
@@ -621,17 +635,22 @@
     });
   }
 
+  // The state of a page's entry says how many steps it is away from the chat (`watchPage`, 0: nobody knows), and of a
+  // project's whether all projects are the step before it (`up`).
   function enterPath(name, which = "") {
     const path = PAGES[name].path + which;
-    if (window.location.pathname + (which && window.location.hash) === path) return;
+    if (window.location.pathname + (name === "project" ? window.location.hash : "") === path) return;
+    const steps = Number(window.history.state?.watchPage) || 0;
+    stood.delete(path);
     // iPhone tabs share one history entry. A queued browser Back would
     // otherwise undo a second tap on Watches after returning to Chat.
     if (nativeTabs()) window.history.replaceState(null, "", path);
+    else if (name === "project" && pageOfPath() === "projects") window.history.pushState({ watchPage: steps && steps + 1, up: true }, "", path);
     // One page after the other is one step away from the chat, not two.
     else if (pageOfPath()) window.history.replaceState(window.history.state, "", path);
     else {
       window.App.chatAddress?.returning(false);
-      window.history.pushState({ watchPage: true }, "", path);
+      window.history.pushState({ watchPage: 1 }, "", path);
     }
   }
 
@@ -649,18 +668,44 @@
     setView("chats");
   }
 
-  // Shown once its files are there, as Usage below: its frame says nothing without the name.
-  function openProject(id, { focus = false } = {}) {
+  // From one project to all of them, where the person came from there by the same step back that the browser has.
+  function openProjects({ anew = true } = {}) {
+    wireWatchPage();
+    window.App.watchDashboard?.commitPending?.();
+    if (anew) window.App.projectsPage?.anew();
+    if (pageOfPath() === "project" && window.history.state?.up && !nativeTabs()) {
+      if (anew) stood.delete(PAGES.projects.path);
+      window.history.back();
+      return Promise.resolve();
+    }
+    return Promise.resolve(window.App.later ? window.App.later.load("tasks") : true).then(there => {
+      if (!there) return;
+      const before = stood.get(PAGES.projects.path);
+      enterPath("projects");
+      if (!anew && before) stood.set(PAGES.projects.path, before);
+      setView("projects");
+    });
+  }
+
+  // Shown once its files are there, as Usage below: its frame says nothing without the name. Without an id: a new one.
+  function openProject(id = "", { focus = false } = {}) {
     wireWatchPage();
     window.App.watchDashboard?.commitPending?.();
     const chosen = window.App.runRegistry?.intent?.();
     return Promise.resolve(window.App.later ? window.App.later.load("tasks") : true).then(there => {
       if (!there || chosen !== window.App.runRegistry?.intent?.()) return;
-      enterPath("project", `#${encodeURIComponent(id)}`);
+      enterPath("project", id && `#${encodeURIComponent(id)}`);
       setView("project");
       window.App.projectPage?.render();
       if (focus) document.getElementById("projectPageTitle")?.focus({ preventScroll: true });
     });
+  }
+
+  // From a project's page into one of its chats ("": into one that only begins): the page is the step before it.
+  function onward(id = "") {
+    if (nativeTabs()) { if (openPage()) closeWatchDashboard({ animate: false, restoreScroll: false }); return; }
+    if (openPage()) setView("", { animate: false, restoreScroll: false });
+    window.App.chatAddress?.onward(id);
   }
 
   // Shown once its files are there: its frame without its sheet would jump.
@@ -896,7 +941,7 @@
 
   window.openWatchDashboard = openWatchDashboard;
   window.App.watch = Object.assign(window.App.watch || {}, {
-    openTasks, openUsage, openChats, openProject, openPage,
+    openTasks, openUsage, openChats, openProjects, openProject, onward, openPage, stoodAt: name => stood.get(PAGES[name].path) || 0,
     // The sidebar's Watch count, loaded once per session.
     loadState: loadWatchLimits,
     answerButton: syncAnswerWatchButton,

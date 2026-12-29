@@ -5,8 +5,9 @@
 // under "Pinned", the others newest first under quiet date headings: Today,
 // Yesterday, Previous 7 days, Previous 30 days, then the month, then the year.
 // Which project a chat stands in is said on its own second line
-// (chat-about.js). The person can look into one project (chat-projects.js
-// `viewed`): then only its chats are there, below its name.
+// (chat-about.js). What a project chat gave to others belongs to that project
+// and stands on its page (project-page.js), not here: the chat that gave it
+// says how it goes. Only a search finds it.
 //
 // firebase.js and run-view.js add, settle and remove rows wherever a chat
 // appears; none of them knows about headings. This module watches the list
@@ -121,10 +122,6 @@
     else App.later?.load?.("sidebar-drafts", { quiet: true });
   }
 
-  // The name of the project the list looks into, and the line below an empty
-  // one, come from chat-projects.js; this module only puts them in their place.
-  const isProjectNode = node => node.matches?.(".chat-project, .chat-project-empty") === true;
-
   // Writes a class or attribute only where it changes: every write on a row
   // comes back to sync() through the observer.
   function setClass(node, name, on) {
@@ -232,34 +229,33 @@
     }
     if (inbox?.moved.length) regrouped = true;
     waits = held;
-    // A search looks through every chat.
-    const viewed = term ? null : projects.get(App.chatProjects?.viewed?.()) || null;
     const glide = regrouped ? App.sidebarGlide?.begin({ lifted: [...raised, ...(inbox?.moved || [])] }) : null;
     const byTime = (a, b) => Number(b.dataset.listTime) - Number(a.dataset.listTime);
     // An order made by hand holds until its chat has something new.
     raised.forEach(row => order?.release(row.dataset.id));
 
     const visible = row => term || !inbox?.snoozed?.(row);
-    const shown = (viewed ? members.get(viewed.id).sort(byTime) : term ? rows : rows.filter(row => !isPart(row))).filter(visible);
+    const shown = (term ? rows : rows.filter(row => !isPart(row))).filter(visible);
     const inSight = new Set(shown);
     // A task on the page has no row to mark: the entry it stands with is marked in its place.
     const openRow = rows.find(row => row.classList.contains("is-active"));
     const around = openRow && !inSight.has(openRow) && isPart(openRow) ? App.connectTasks?.partOf(metas.get(openRow.dataset.id)) : "";
     // One line per chat where the project says nothing, and no mark while consens.io answers all of them.
-    setClass(container, "is-short", Boolean(viewed) || !projects.size);
+    setClass(container, "is-short", !projects.size);
     setClass(container, "is-plain", !rows.some(row => App.connect?.author?.(row.dataset.id)));
     for (const row of rows) {
-      const group = viewed ? "" : inbox?.of(row) || "";
+      const group = inbox?.of(row) || "";
       if ((row.dataset.inbox || "") !== group) { if (group) row.dataset.inbox = group; else delete row.dataset.inbox; }
       // Nothing points at a row under a finger: the check stands there from the start.
       if (group === "you" && window.matchMedia?.("(hover: none)").matches) App.chatSettle?.dress(row); // i18n-ignore
       setClass(row, "in-project", Boolean(accountProject(row)));
       setClass(row, "is-folded", !inSight.has(row));
       setClass(row, "is-around", Boolean(around) && row.dataset.id === around);
-      App.chatAbout?.dress(row, viewed ? null : placeOf(row), { apart: Boolean(viewed || term) });
+      App.chatAbout?.dress(row, placeOf(row), { apart: Boolean(term) });
     }
+    App.chatProjects?.told?.();
 
-    const free = viewed ? [] : shown.filter(row => !inbox?.of(row));
+    const free = shown.filter(row => !inbox?.of(row));
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;
     const pinned = free.filter(isPinned).sort((a, b) => pinnedAt(b) - pinnedAt(a));
     const dated = free.filter(row => !isPinned(row)).sort(byTime);
@@ -288,7 +284,7 @@
     // Below the inbox's groups stand only a few chats although three pages were looked through
     // (firebase.js BOOKMARK_EXTRA_PAGES): the button would mostly bring what is settled. What is older
     // has the page All chats. A failed page still offers its retry.
-    const few = Boolean(inbox) && !viewed && !term && !loading && dated.length < FEW;
+    const few = Boolean(inbox) && !term && !loading && dated.length < FEW;
     const oldest = paged.length && !term && !few ? Math.min(...paged) : -Infinity;
     const isDated = new Set(dated);
     for (const row of rows) {
@@ -301,7 +297,7 @@
       App.connectChats.keep();
     }
 
-    const sections = inbox && !viewed ? App.inbox.GROUPS.map(group => ({ group, rows: inbox.groups.get(group.key) })) : [];
+    const sections = inbox ? App.inbox.GROUPS.map(group => ({ group, rows: inbox.groups.get(group.key) })) : [];
     if (pinned.length) {
       order?.sort("pinned", pinned);
       order?.register("pinned", pinned);
@@ -312,16 +308,6 @@
       sections.push({ group, rows });
     }
     if (inbox && term) sections.push({ group: App.inbox.EARLIER, rows: App.inbox.earlierNodes(term) });
-    const projectNodes = [];
-    if (viewed) {
-      const scope = "project/" + viewed.id;
-      order?.sort(scope, shown);
-      order?.register(scope, shown);
-      projectNodes.push(App.chatProjects.rowFor(viewed), ...shown);
-      if (!shown.length && !viewed.folder) projectNodes.push(App.chatProjects.emptyRowFor(viewed));
-      if (viewed.folder) setClass(projectNodes[0], "is-away", members.get(viewed.id).length > 0 && members.get(viewed.id).every(row => App.connectChats?.isAway(row.dataset.id)));
-    }
-
     // Loading, an empty search and a load error stay above the list;
     // "Load more" and what a search left out stay below it.
     const headings = new Map();
@@ -330,20 +316,18 @@
     for (const node of children) {
       if (isRow(node)) continue;
       if (node.classList.contains("inbox-old")) { if (!sections.at(-1)?.rows.includes(node)) node.remove(); continue; }
-      if (isProjectNode(node)) { if (!projectNodes.includes(node)) node.remove(); continue; }
       if (node.classList.contains(HEADING)) {
         if (headings.has(node.dataset.group)) node.remove();
         else headings.set(node.dataset.group, node);
       } else if (node.id === "bookmarksLoadMore" || node.id === "bookmarksSearchNote") {
-        // A project of the account comes whole; a folder's older chats are with its computer.
-        if (node.id === "bookmarksLoadMore") setHidden(node, (few && !node.matches("[data-retry]")) || (Boolean(viewed) && !(viewed.folder && App.connectChats?.hasMore())));
+        if (node.id === "bookmarksLoadMore") setHidden(node, few && !node.matches("[data-retry]"));
         trailing.push(node);
       }
       else if (node.id === "planChatsLoadMore" || node.id === "planChatsAway") { if (!planEnd.includes(node)) node.remove(); }
       else leading.push(node);
     }
 
-    const desired = [...leading, ...projectNodes];
+    const desired = [...leading];
     const draw = ({ group, rows: members }) => {
       const heading = headings.get(group.key) || createHeading(group);
       headings.delete(group.key);
@@ -445,7 +429,7 @@
     moreObserver.observe(button);
   }
 
-  // A long press on a chat or a project opens its menu, as its "···" does
+  // A long press on a chat opens its menu, as its "···" does
   // (a sheet on a phone), with a light tick. The click the finger leaves
   // when it lifts lands nowhere; the system's own long press (callout,
   // selection) is off on the rows (layout.css, shell.css).
@@ -468,7 +452,7 @@
   document.addEventListener("pointerdown", event => {
     endPress();
     if (event.pointerType !== "touch" || !event.isPrimary) return;
-    const row = event.target.closest?.("#bookmarksContainer .bookmark, #bookmarksContainer .chat-project");
+    const row = event.target.closest?.("#bookmarksContainer .bookmark");
     if (!row || row.matches(".is-renaming, .is-pending, .is-deleting, .is-draft")) return;
     if (!phone?.matches && !row.matches(".bookmark[data-id]")) return;
     if (event.target.closest(".bookmark-menu-button, .bookmark-settle-button, input")) return;
@@ -493,7 +477,7 @@
     endPress();
   }, true));
   document.addEventListener("contextmenu", event => {
-    const row = event.target.closest?.("#bookmarksContainer .bookmark[data-id], #bookmarksContainer .chat-project");
+    const row = event.target.closest?.("#bookmarksContainer .bookmark[data-id]");
     if (!row) return;
     if (row.matches(".is-renaming, .is-pending, .is-deleting") || event.target.closest("input")) return;
     const button = row.querySelector(":scope > .bookmark-menu-button");
@@ -509,13 +493,13 @@
   const isReachable = row => isShown(row) && !row.classList.contains("is-ghost") && !row.classList.contains("is-folded") && !row.matches(".is-deleting");
   const controlOf = row => (row.classList.contains("run-entry") ? row : row.querySelector(":scope > p[role=button]"));
 
-  // Arrow keys go through the list, a project's name included.
+  // Arrow keys go through the list.
   document.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     const list = document.getElementById("bookmarksContainer");
     if (!step || !list?.contains(event.target)) return;
-    const items = [...list.querySelectorAll(".bookmark, .inbox-old, .chat-project:not([hidden]) > .chat-project-toggle")]
+    const items = [...list.querySelectorAll(".bookmark, .inbox-old")]
       .filter(node => !isRow(node) || isReachable(node)).map(node => (isRow(node) ? controlOf(node) : node)).filter(Boolean);
     const at = items.indexOf(event.target);
     const next = at >= 0 && items[at + step];

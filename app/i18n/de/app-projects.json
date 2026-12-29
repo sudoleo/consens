@@ -135,8 +135,6 @@
   "“{title}” failed": "„{title}“ ist fehlgeschlagen",
   "“{title}” reached its limit": "„{title}“ hat das Limit erreicht",
   "Task from “{title}”": "Aufgabe aus „{title}“",
-  "All {count} done": "Alle {count} fertig",
-  "{count} tasks done": "{count} Aufgaben fertig",
   "Allow for this task": "Für diese Aufgabe erlauben",
   "Always allow in this task": "Bei dieser Aufgabe immer erlauben",
   "Don’t ask again in this task": "Bei dieser Aufgabe nicht mehr fragen",
@@ -144,5 +142,17 @@
   "Project options": "Projekt-Optionen",
   "What should get done?": "Was soll passieren?",
   "1 done": "1 fertig",
-  "{count} done": "{count} fertig"
+  "{count} done": "{count} fertig",
+  "Just write what you have in mind.": "Schreib einfach, was du vorhast.",
+  "What is it about?": "Worum geht es?",
+  "Working on 1 thing": "Arbeitet an einer Sache",
+  "Working on {count} things": "Arbeitet an {count} Dingen",
+  "1 thing waiting": "1 Sache wartet",
+  "{count} things waiting": "{count} Dinge warten",
+  "1 thing needs you": "1 Sache braucht dich",
+  "{count} things need you": "{count} Dinge brauchen dich",
+  "1 thing done": "1 Sache fertig",
+  "{count} things done": "{count} Dinge fertig",
+  "Projects, one needs you": "Projekte, eins braucht dich",
+  "The project couldn’t be created. Your message goes out as a chat of its own.": "Das Projekt konnte nicht angelegt werden. Deine Nachricht geht als eigener Chat raus."
 }

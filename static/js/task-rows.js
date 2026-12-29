@@ -23,7 +23,8 @@
 //     .step(ids)        only what these are doing has changed
 //   word(task)          the one word for how it stands
 //   given(chat)         a chat that a project chat began, as a task
-//   progress(tasks)     how many of those are done, "" for a single one
+//   tally(button, tasks) one line for all of them: what is going on, and the sign
+//                       for it. counter() makes such a button
 //   swap(node, words)   other words in the place of those that stand there
 (function () {
   "use strict";
@@ -281,9 +282,31 @@
     if (task.state === "running" && there && !App.connectTasks.heard()) return { id, title, pictures, state: "running", plan: "", since: Date.parse(task.begun) || 0, ended: 0 };
     return { id, title, pictures, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
   }
-  function progress(tasks) {
-    const count = tasks.length, done = tasks.filter(task => task.how === "done").length;
-    return count < 2 ? "" : done === count ? App.t("All {count} done", { count }) : App.t("{done} of {total} done", { done, total: count });
+
+  // ---- One line for many ---------------------------------------------------------------
+
+  const CHEVRON = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg>';
+  function counter(rows) {
+    const button = Object.assign(element("button", "tasks-count"), { type: "button" }), sign = element("span", "tasks-count-sign"), words = element("span", "tasks-count-words");
+    sign.setAttribute("aria-hidden", "true");
+    words.setAttribute("data-i18n-skip", "");
+    button.append(sign, words);
+    button.insertAdjacentHTML("beforeend", CHEVRON);
+    button.setAttribute("aria-controls", rows);
+    button.setAttribute("aria-expanded", "false");
+    return button;
+  }
+  const some = (count, one, many) => App.t(count === 1 ? one : many, { count });
+  function tally(button, tasks) {
+    const of = (...states) => tasks.filter(({ state, how = state }) => states.includes(how)).length;
+    const running = of("running"), waiting = of("queued", "later"), asking = of("asking"), done = of("done");
+    const [look, line] = running ? ["works", some(running + waiting, "Working on 1 thing", "Working on {count} things")]
+      : waiting ? ["waits", some(waiting, "1 thing waiting", "{count} things waiting")]
+        : asking ? ["needs", some(asking, "1 thing needs you", "{count} things need you")]
+          : done === tasks.length ? ["done", some(done, "1 thing done", "{count} things done")]
+            : [of("failed") ? "fails" : "", App.t("{done} of {total} done", { done, total: tasks.length })];
+    setSign(button.firstChild, look);
+    swap(button.querySelector(".tasks-count-words"), line);
   }
 
   // A plan that is free again gives its tasks their button without a change on the computer.
@@ -292,5 +315,5 @@
     return Number.isFinite(next) ? setTimeout(run, Math.min(next - Date.now() + 500, 3600000)) : 0;
   }
 
-  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE, word, given, progress, swap });
+  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE, word, given, counter, tally, swap });
 })();

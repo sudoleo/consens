@@ -2223,7 +2223,7 @@
       : passage ? App.t('Ask about passage {number}', { number: passage })
       : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
       ? App.chatProjects?.handsOut?.(basis.bookmarkId) ? 'What should get done?' : 'Ask a follow-up'
-      : App.chatProjects?.leads?.() ? 'What should get done?' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
+      : document.body.classList.contains('is-project-new') ? 'What is it about?' : App.chatProjects?.fixes() ? 'What should get done?' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
         : App.askPlaceholder?.() ?? input.placeholder;
   }
   function runningPlaceholder(hold) {
@@ -5846,6 +5846,12 @@
     context.metadata.asks = askBody({ bookmarkId: context.bookmark.id, settings, reviewerMode, comparisonModels: context.config.comparisonModels, projectId: own ? null : context.config.projectId, replaces });
     try {
       const token = await App.withRequestDeadline(() => window.auth.currentUser.getIdToken(), { signal });
+      if (!registry.isAuthCurrent(context) || signal.aborted) return;
+      // A project that begins with this message stands there before its chat does.
+      if (context.config.projectId && !(await App.chatProjects.made(context.config.projectId))) {
+        registry.update(context.runId, run => { run.config = { ...run.config, projectId: null }; });
+        delete context.metadata.asks.project_id;
+      }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       const headers = { Authorization: `Bearer ${token}` };
       let chatId = recovery?.metadata.chatId || retry?.chatId || basis?.chatId;
