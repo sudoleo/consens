@@ -18,8 +18,19 @@ import WebKit
         window.isHidden = false
         defer { window.isHidden = true }
         let script = try String(contentsOf: Self.checkout.appending(path: "static/js/chat-scroll.js"), encoding: .utf8)
-        web.loadHTMLString(Self.page(script), baseURL: nil)
+        let styles = try ["chat-scroll", "native-navigation"].map { name in
+            try String(contentsOf: Self.checkout.appending(path: "static/css/\(name).css"), encoding: .utf8)
+        }.joined(separator: "\n")
+        web.loadHTMLString(Self.page(script, styles: styles), baseURL: nil)
         try await until { web.scrollView.contentSize.height > 5000 && !web.isLoading }
+
+        // The native button takes the place of the web one. Let the page offer
+        // the jump before tapping: an in-flow button would shorten the page as
+        // it disappears, leaving UIKit with an unreachable end from the last frame.
+        let button = "document.querySelector('.chat-scroll-latest')"
+        try await until { try await web.evaluateJavaScript("\(button)?.hidden === false") as? Bool == true }
+        let buttonHeight = try await web.evaluateJavaScript("\(button).offsetHeight")
+        try #require(buttonHeight as? Int == 0, "The web button must not add height to the native chat")
 
         // From several screens up, so that the run-up is part of it.
         _ = try await web.evaluateJavaScript("scrollTo({top: 500, behavior: 'instant'}); App.chatScroll.latest(); 0")
@@ -37,10 +48,11 @@ import WebKit
         #expect(!answered, "The page got to a frame of its own on the way")
     }
 
-    private static func page(_ script: String) -> String {
+    private static func page(_ script: String, styles: String) -> String {
         let turns = (0..<200).map { "<p>Line \($0)</p>" }.joined()
         return """
-            <html class="native-chat"><meta name="viewport" content="width=device-width">
+            <!doctype html><html class="native-chat"><meta name="viewport" content="width=device-width">
+            <style>\(styles)</style>
             <body><main class="container">\(turns)<div id="threadAsk">Question</div>\(turns)
             <section class="input-section"><textarea id="questionInput"></textarea></section></main>
             <script>
