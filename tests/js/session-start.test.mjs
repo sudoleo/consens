@@ -73,6 +73,7 @@ describe("a signed-in start", () => {
     const signIn = Function("window", "document", "fetch", "auth", "calls", "console", "localStorage", `
       const SIGNED_IN_RETURN = "";
       const keptPlanChats = ${keptPlanChats};
+      const bookmarksInChange = new Map();
       let handler;
       const onIdTokenChanged = (_auth, callback) => { handler = callback; };
       const nothing = () => {};
