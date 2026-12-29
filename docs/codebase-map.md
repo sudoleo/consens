@@ -15974,7 +15974,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ergänzt `Api.upload` einen fehlenden Verweis über `Carried.brought`
   ([Schreibfehler](connect.md#schreibfehler)).
 - `helper_review.mjs` (`HelperReviews`, Werkzeug `review_helper`): Der Agent lässt das Ergebnis eines Helfers von einem zweiten Modell
-  lesen ([Vertrag](connect.md#einen-helfer-prüfen-lassen)), mit `Reviews.start` und dem Protokoll, das `Checks.heard` je Helfer führt.
+  lesen ([Vertrag](connect.md#einen-helfer-prüfen-lassen)). Die optionale Wahl `review` für `delegate` und `message_helper`
+  nutzt pro Runde die Stufen `answer`, `work` und `along`. `Checks.heard` leitet belegte Live-Hinweise zum Helfer.
+  `HelperReviews.collect` wartet auf die Schlussprüfung. Die Helferleiste zeigt die letzte Gruppe und noch aktive
+  Helfer, ältere Ergebnisse bleiben im Verlauf und in der Leiste unter „Früher“.
   `reviewed.mjs` sagt den Modellen, ob und mit welchem Ergebnis ein Prüfer eine Antwort las (`chats_tool.mjs`, `work_told.mjs`).
   Tests: `tests/connect/helper_review.test.mjs`.
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in

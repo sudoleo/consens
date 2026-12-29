@@ -938,11 +938,17 @@ ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
 
 ### Einen Helfer prüfen lassen
 
-Der Agent kann das Ergebnis eines fertigen Helfers von einem zweiten Modell lesen lassen (`review_helper {helper, model?}`,
-`connect/helper_review.mjs`), bevor er sich darauf stützt.
+Bei `delegate` ist je Aufgabe und bei `message_helper` für die neue Runde ein optionales
+`review: {model?, depth}` möglich. Diese Wahl gilt für alle freigegebenen Prüfer auf eigenen Abos.
+Die Stufe `answer` (Schnell) prüft den Chat und die Antwort. `work` (Normal) bezieht am Ende auch
+das verfügbare Arbeitsprotokoll ein. `along` (Gründlich) liest in Etappen mit, übermittelt belegte
+Hinweise vor dem nächsten Schritt und kann die Arbeit für eine Entscheidung anhalten.
+Die Rückmeldung benennt auch ausgefallene oder zu spät beendete Live-Runden. Die übergeordnete
+Antwort bekommt den Bericht nach der Schlussprüfung. Bei einem fertigen Helfer kann der Agent mit
+`review_helper {helper, model?, depth?}` Schnell oder Normal nachholen. Eine ausdrücklich gewählte,
+gesperrte Stufe wird abgelehnt. Die Wahl der Stufe des Hauptchats bleibt unverändert.
 
-- Es ist eine Prüfung wie jede andere (`Reviews.start`): Der Prüfer liest die Antwort des Helfers und seine Schritte samt
-  geänderten Zeilen (`Checks.heard` schreibt sie je Helfer mit, solange die Antwort läuft). Sie steht als `agent_review` im
+- `Checks.heard` führt das Arbeitsprotokoll je Helfer. Die Prüfung steht als `agent_review` im
   Chat des Helfers, wo sein Fenster sie zeigt. Im Verlauf der Antwort steht der Schritt `review_helper` mit `title` und `label`.
 - **Nie von selbst**, weil sie das Abo zusätzlich verbraucht. Jedes Ergebnis wird höchstens einmal geprüft; derselbe Aufruf
   noch einmal wartet auf die laufende Prüfung oder wiederholt ihr Ergebnis. Geht der Helfer mit `message_helper` weiter,
@@ -5301,7 +5307,7 @@ wartet im Speicher und hält nur seinen eigenen Chat auf.
 MCP-Server im Programm (`connect/tools.mjs`), nur auf `127.0.0.1`, mit zufälligem Port
 und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es fünf: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
 wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach,
-`stop_helper {helper}` beendet ihn, `review_helper {helper, model?}` [lässt sein Ergebnis prüfen](#einen-helfer-prüfen-lassen). Jede geöffnete Sitzung hat ein eigenes Token, das
+`stop_helper {helper}` beendet ihn, `review_helper {helper, model?, depth?}` [lässt sein Ergebnis prüfen](#einen-helfer-prüfen-lassen). Jede geöffnete Sitzung hat ein eigenes Token, das
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
 werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine Ebene.
 - Eingabe `{tasks: [{title, task, model?}], up_to?, together?}`, `model` wie `model_id`, sonst das Modell des

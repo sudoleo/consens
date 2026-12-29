@@ -158,6 +158,7 @@ export class Helpers {
             title: { type: "string", description: "A few words the person sees" },
             task: { type: "string", description: "Everything the helper gets to know" },
             read_only: { type: "boolean", description: "True limits this helper to reading and web search. Give it relative file names. No edits, commands, external tools or messages to peers. Otherwise it inherits this chat's rights. Models at consens always have web access only." },
+            ...this.reviews.options(object),
             model: { type: "string", description: `One of the models in the description, as written there: plan:…${this.runs.consens?.able ? ", or in the message: consens:…" : ""}` },
           }, ["title", "task"]),
         },
@@ -165,7 +166,7 @@ export class Helpers {
         together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." },
       }, ["tasks"])),
       tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on. Only if a continuation lists a report missing from your record, recover the result of that helper once without running it again.", object({ recover: WHICH }, []), true),
-      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object({ helper: WHICH, message: { type: "string" } })),
+      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object({ helper: WHICH, message: { type: "string" }, ...this.reviews.options(object) }, ["helper", "message"])),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object({ helper: WHICH })),
       ...this.reviews.tools(tool, object, WHICH),
     ];
@@ -205,7 +206,7 @@ export class Helpers {
     run.came = true;
     const text = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
     if (name === "message_helper" && !text) return refused("`message` is empty.");
-    if (name === "message_helper") return this.message(run, one, text, gone);
+    if (name === "message_helper") return this.message(run, one, text, gone, input.review);
     if (name === "review_helper") return this.reviews.review(run, one, input, gone);
     if (!unfinished(one.helper)) return refused(`Helper ${one.number} is no longer at work.`);
     one.dropped = true;
@@ -214,21 +215,24 @@ export class Helpers {
   }
 
   /** From the agent. */
-  async message(run, one, text, gone) {
+  async message(run, one, text, gone, review) {
     // The person may be letting it go on at this very moment.
     while (one.waking) await one.waking;
     if (gone.aborted || run.over || run.stopping || run.paused) return refused("The call ended.");
     const { number, provider } = one;
     if (unfinished(one.helper)) {
+      if (review !== undefined) return refused("A reviewer can be assigned only when starting a new round. Nothing was sent.");
       if (provider === "consens") return refused(`Helper ${number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
       if (await this.runs.note(one.helper.id, one.helper.request, { id: randomBytes(6).toString("hex"), text, fromAgent: true })) {
         this.passed(run, one, text);
         return { parts: [`Helper ${number} has the message.`] };
       }
       if (unfinished(one.helper)) return refused(`Helper ${number} can no longer be told anything.`);
-      return this.message(run, one, text, gone);
+      return this.message(run, one, text, gone, review);
     }
-    const refusal = await this.wake(run, one, text);
+    const check = this.reviews.requested(run, provider, review);
+    if (typeof check === "string") return refused(check);
+    const refusal = await this.wake(run, one, text, "", false, check);
     if (refusal) return refused(refusal);
     // The helper may already be working when the program abandons the call.
     if (gone.aborted || run.over || run.stopping || run.paused) return refused("The call ended.");
@@ -324,10 +328,11 @@ export class Helpers {
       const task = typeof entry?.task === "string" ? entry.task.trim() : "";
       if (!title || !task) return "Every entry of `tasks` needs a `title` and a `task`.";
       if (task.length > TASK_CHARS) return `The task "${title}" is longer than ${TASK_CHARS} characters.`;
-      if (Object.keys(entry).some((key) => !["title", "task", "model", "read_only"].includes(key))) return "Each task accepts only `title`, `task`, `model` and `read_only`.";
+      if (Object.keys(entry).some((key) => !["title", "task", "model", "read_only", "review"].includes(key))) return "Each task accepts only `title`, `task`, `model`, `review` and `read_only`.";
       if (entry.read_only !== undefined && typeof entry.read_only !== "boolean") return "`read_only` must be true or false.";
       const modelId = entry.model ?? selection.model_id;
       if (String(modelId).startsWith("consens:")) {
+        if (entry.review !== undefined) return "A helper at consens cannot be reviewed on the computer.";
         const found = run.named.find((one) => one.modelId === modelId);
         if (!found) return `"${String(modelId).slice(0, 100)}" cannot be used: ${FAILURES.not_allowed} Models right now: ${this.models(run.named)}.`;
         wanted.push({ title, task, ...found, read_only: true, provider: "consens", effort: "", effortId: "default" });
@@ -337,7 +342,9 @@ export class Helpers {
       const refusal = this.refusal(provider, model);
       if (refusal) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal)} Models right now: ${this.models(run.named)}.`;
       const own = modelId === selection.model_id;
-      wanted.push({ title, task, read_only: entry.read_only, modelId, provider, model, label: this.label(provider, model), effort: own ? run.effort : "", effortId: own ? selection.reasoning_effort : "default" });
+      const check = this.reviews.requested(run, provider, entry.review);
+      if (typeof check === "string") return check;
+      wanted.push({ ...(check ? { check } : {}), title, task, read_only: entry.read_only, modelId, provider, model, label: this.label(provider, model), effort: own ? run.effort : "", effortId: own ? selection.reasoning_effort : "default" });
     }
     return { wanted, wish };
   }
@@ -531,8 +538,9 @@ export class Helpers {
       return;
     }
     try {
+      if (one.wanted.check?.depth === "along") this.reviews.show(one, "running");
       this.runs.start(helper.id, {
-        request: helper.request, question: task, dictated, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy, askedNoteId: one.askedNoteId,
+        request: helper.request, question: task, dictated, check: one.wanted.check, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy, askedNoteId: one.askedNoteId,
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
@@ -584,6 +592,14 @@ export class Helpers {
     // A helper can finish several rounds before the parent collects its report.
     one.missedUser ||= [...notes.values()].some(note => !note.fromAgent && !note.read);
     one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
+    if (turn.agent_review?.status === "running" && child.check) {
+      // Runs launches the review after the helper releases its provider slot.
+      if (child.check.depth !== "along") this.reviews.show(one, "running");
+      queueMicrotask(() => this.reviews.collect(child).catch(() => {
+        if (one.last === child && !child.parent.run.over) this.finish(one, turn, child.refusedAt);
+      }));
+      return;
+    }
     this.finish(one, turn, child.refusedAt);
   }
 
@@ -603,6 +619,12 @@ export class Helpers {
     else {
       if (!one.own) one.text = partial(turn);
       one.reason = code === "cancelled" ? `stopped by ${one.dropped ? "you" : "the user"}` : `${reasonOf(one.provider, code)}${resetsAt ? ` It is free again at ${resetsAt}.` : ""}`;
+    }
+    if (one.wanted.check) {
+      this.reviews.show(one, ["succeeded", "partial"].includes(turn.agent_review?.status) ? "succeeded" : "failed");
+      // Even when the result is too long to pass on in full, the parent
+      // must know what kind of review actually took place.
+      if (done) one.text = this.reviews.report(turn) + "\n\n" + one.text;
     }
     // Until the answer is over the person can write to it, and it goes on.
     if (helper.id && !one.own && one.provider !== "consens" && !["cancelled", "limit_reached"].includes(helper.code)) helper.wakes = true;
@@ -734,13 +756,13 @@ export class Helpers {
   }
 
   /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
-  wake(run, one, text, noteId = "", dictated = false) {
+  wake(run, one, text, noteId = "", dictated = false, check = null) {
     // One chat never has two answers at work, so whoever writes meanwhile waits for this.
-    one.waking = this.goAgain(run, one, text, noteId, dictated).finally(() => { one.waking = null; });
+    one.waking = this.goAgain(run, one, text, noteId, dictated, check).finally(() => { one.waking = null; });
     return one.waking;
   }
 
-  async goAgain(run, one, text, noteId, dictated) {
+  async goAgain(run, one, text, noteId, dictated, check) {
     const { store } = this.runs;
     const { helper, number, provider, label, wanted } = one;
     if (one.missing) return one.reason;
@@ -763,7 +785,7 @@ export class Helpers {
     const before = one.told ? "" : this.cut(unreported(one), RESULT_CHARS);
     Object.assign(one, {
       cut: false, told: false, early: false, dropped: false, short: false, sent: 0, text: "", reason: "", before, helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
-      call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text, dictated },
+      call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text, dictated, check },
     });
     // Before the helper stands there as at work again. What the person wrote is a message of theirs already.
     if (!noteId) this.passed(run, one, text);

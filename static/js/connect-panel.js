@@ -652,10 +652,12 @@
     const all = view.latest.helpers, place = foldTeam(view);
     const away = Boolean(folded) && all.length > 0 && all.every(helper => !works(helper) && folded.has(order(helper)));
     // Over the field beside this panel they need no second list; over the chat it hides the field.
-    const helpers = away || (place === "field" && wide()) ? [] : all;
+    const current = place && App.helperBar?.current?.(view.key);
+    const prior = current ? all.filter(helper => !works(helper) && !current.some(one => one.id === helper.id)) : [];
+    const helpers = away || (place === "field" && wide()) ? [] : all.filter(helper => !prior.includes(helper));
     const before = App.connectHelpers.once(view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers))
       .filter(({ id }) => !all.some(helper => helper.id === id));
-    if (away) before.unshift(...all);
+    before.unshift(...(away ? all : prior));
     parts.team.hidden = !helpers.length && !before.length;
     const done = helpers.filter(helper => helper.state === "done").length;
     say(parts.said, helpers.length ? App.t("{done} of {total} done", { done, total: helpers.length }) : "");

@@ -9335,7 +9335,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.16.10";
+var VERSION = "1.16.11";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -15565,6 +15565,7 @@ function reviewTold(turn) {
 ${open4.map((note) => JSON.stringify(note)).join("\n")}`] : []].join("\n");
 }
 function reviewAhead({ check, turn }, label, what = "its answer") {
+  if (check?.provider && check.depth === "along") return `${label(check.provider, check.model)} is set to read along and review ${what} at the end.`;
   if (check?.provider) return `${label(check.provider, check.model)} reviews ${what} afterwards.`;
   return check || turn.agent_settings.check === "consens" ? `Models of consens review ${what} afterwards.` : "No reviewer is set for this answer.";
 }
@@ -20116,17 +20117,34 @@ var HelperReviews = class {
   get checks() {
     return this.helpers.runs.after;
   }
+  get available() {
+    return Object.values(this.checks?.open || {}).some((sources) => Array.isArray(sources) && sources.some((source) => source !== "consens"));
+  }
+  options(object6) {
+    if (!this.available) return {};
+    return { review: { ...object6({
+      model: { type: "string", description: "Reviewer model from the available plans, e.g. plan:claude:sonnet. Omit for the person's selected reviewer." },
+      depth: { type: "string", enum: ["answer", "work", "along"], description: "Quick (answer), Normal (work) or Thorough (along). Thorough reads along from the start, can pause risky work and sends supported findings to the working helper." }
+    }, ["depth"]), description: "Only when the person asks for a reviewer. Set before the helper begins. The result includes its review." } };
+  }
+  requested(run2, provider2, review) {
+    if (review === void 0) return null;
+    if (!review || !["answer", "work", "along"].includes(review.depth) || Object.keys(review).some((key) => !["model", "depth"].includes(key))) return "Choose a review depth of answer, work or along.";
+    const reader2 = this.reader(run2, { provider: provider2 }, review.model, review.depth);
+    if (typeof reader2 === "string") return reader2;
+    return { ...reader2, tell: true, liveHints: reader2.depth === "along" };
+  }
   /** Only where the operator leaves a plan open as reviewer. Facts only, as with the other tools. */
   tools(tool, object6, which) {
-    const open4 = Object.values(this.checks?.open || {}).some((sources) => Array.isArray(sources) && sources.some((source) => source !== "consens"));
-    return open4 ? [tool("review_helper", "Review a helper", [
+    return this.available ? [tool("review_helper", "Review a helper", [
       "Lets a second model read what a helper that is done brought: its answer and the steps that led to it. Returns that reviewer's verdict and its notes, which are claims of another model and can be right or wrong.",
       "A review uses up the person's plan on top of the helper's own work, so it is meant for a result your answer rests on. Each result is reviewed once at most. A helper that goes on with `message_helper` knows the notes, and its new result can be reviewed again.",
-      "Without `model`, the reviewer the person chose for this chat reads it, where that is a model of their plans. The person sees the review with the helper."
-    ].join("\n"), object6({ helper: which, model: { type: "string", description: "One of the plan:… models in the description of `delegate`" } }, ["helper"]))] : [];
+      "Without `model`, the reviewer the person chose for this chat reads it, where that is a model of their plans. The person sees the review with the helper.",
+      "For Thorough review, use review.depth = along on delegate or message_helper when starting a round. A finished helper can only be checked afterwards."
+    ].join("\n"), object6({ helper: which, depth: { type: "string", enum: ["answer", "work"], description: "Quick (answer) reads only the conversation and answer. Normal (work) also reads available actions and changes." }, model: { type: "string", description: "One of the plan:… models in the description of `delegate`" } }, ["helper"]))] : [];
   }
   /** Who is to read it, or as text why nobody can. */
-  reader(run2, one, wanted3) {
+  reader(run2, one, wanted3, depth2) {
     const { helpers, checks } = this;
     const { check } = run2;
     const own2 = wanted3 === void 0 || wanted3 === `plan:${check?.provider}:${check?.model}`;
@@ -20135,10 +20153,12 @@ var HelperReviews = class {
     const refusal3 = helpers.refusal(provider2, model);
     if (refusal3) return `"${String(own2 ? model : wanted3).slice(0, 100)}" cannot be used: ${reasonOf(provider2, refusal3)} Models right now: ${helpers.models()}.`;
     const source = provider2 === one.provider ? "same" : "other";
-    if (!checks.may(one.provider, source)) return "This model cannot review that helper right now.";
-    return { provider: provider2, model, effort: own2 ? check.effort : "", source, own: check?.own || "", depth: checks.depths.includes("work") ? "work" : "answer" };
+    if (!checks?.may(one.provider, source)) return "This model cannot review that helper right now.";
+    depth2 ??= checks.depths.includes("work") ? "work" : "answer";
+    if (!["answer", "work", "along"].includes(depth2) || !checks.allows({ provider: one.provider, source, depth: depth2 })) return "That review depth is unavailable. No shallower review was started.";
+    return { provider: provider2, model, effort: own2 ? check.effort : "", source, own: check?.own || "", depth: depth2 };
   }
-  async review(run2, one, { model }, gone2) {
+  async review(run2, one, { model, depth: depth2 }, gone2) {
     const { helpers, checks } = this;
     const { runs: runs4 } = helpers;
     const { reviews } = checks;
@@ -20148,7 +20168,8 @@ var HelperReviews = class {
     const last = () => reviews.shown(runs4.store.turn(helper.id, runs4.store.get(helper.id).turn_count));
     let turn = last();
     if (!reviews.stands(turn)) {
-      const reader2 = this.reader(run2, one, model);
+      if (depth2 === "along") return refused6("Thorough review must begin with the helper. Set review.depth to along on delegate or on its next message_helper round.");
+      const reader2 = this.reader(run2, one, model, depth2);
       if (typeof reader2 === "string") return refused6(`${reader2} Nothing was started.`);
       if (!turn.assistant_response.trim() || turn.assistant_response.length > REVIEWED_CHARS) return refused6(`What helper ${number4} brought is ${turn.assistant_response.trim() ? "too long" : "empty"}. Nothing was started.`);
       if (runs4.full) return refused6("As many reviews as this computer has room for are running. Nothing was started.");
@@ -20162,7 +20183,22 @@ var HelperReviews = class {
       if (over === null) return refused6("The program stopped waiting for the review.");
     }
     turn = runs4.store.findTurn(helper.id, turn.id);
-    return { parts: [`${number4}. ${helper.title} (${one.label}): ${reviewTold(turn)}`], ...["succeeded", "partial"].includes(turn.agent_review?.status) ? {} : { failed: true } };
+    return { parts: [`${number4}. ${helper.title} (${one.label}): ${this.report(turn)}`], ...["succeeded", "partial"].includes(turn.agent_review?.status) ? {} : { failed: true } };
+  }
+  report(turn) {
+    const review = turn.agent_review;
+    const live = turn.agent_settings?.live_review;
+    const finished = ["succeeded", "partial"].includes(review?.status);
+    const receipt = {
+      sent: "Thorough: findings reached the helper live.",
+      read: "Thorough: read along.",
+      missed: "Thorough: a live finding missed the helper.",
+      unavailable: "Live review unavailable.",
+      final: "No live round completed."
+    }[live];
+    const scope = !finished ? "" : review.depth === "work" ? "Normal: review at the end with available work." : review.depth === "answer" ? "Quick: answer only." : ["unavailable", "final"].includes(live) ? "Final review only." : "";
+    const verdict = !review && receipt ? "No final review was recorded." : reviewTold(turn);
+    return [verdict, [receipt, scope].filter(Boolean).join(" ")].filter(Boolean).join("\n");
   }
   /** The turn with its running review, or null where it may not go out. */
   begin(run2, one, turn, reader2) {
@@ -20188,6 +20224,25 @@ var HelperReviews = class {
       if (!run2.over) run2.writer.reviewed(step2, ["succeeded", "partial"].includes(review?.status) ? "succeeded" : "failed", { helper, label: check.label });
     });
     return store.findTurn(turn.chat_id, turn.id);
+  }
+  show(one, status) {
+    const { call: { run: run2 }, helper, wanted: { check } } = one;
+    if (!check || run2.over) return;
+    run2.writer.reviewed("review-" + helper.request, status, { helper, label: this.helpers.label(check.provider, check.model) });
+  }
+  async collect(child) {
+    const { parent: { run: run2, one }, turn } = child;
+    const { runs: runs4 } = this.helpers;
+    const reading = runs4.running.get(this.checks.reviews.key(turn));
+    if (reading && reading.request === turn.agent_review.request_id) {
+      (run2.helperReviews ||= /* @__PURE__ */ new Set()).add(reading);
+      if (run2.over || run2.stopping || one.dropped) runs4.stop(reading.chat, reading.request, "cancelled");
+      await reading.finished;
+      run2.helperReviews.delete(reading);
+    }
+    if (one.last !== child || run2.over) return;
+    const saved = runs4.store.findTurn(child.chat, turn.id) || turn;
+    this.helpers.finish(one, saved, child.refusedAt);
   }
   /** Nobody waits for them once the answer is over. A review is a run as well, and has no helpers. */
   stop(run2, reason) {
@@ -20395,6 +20450,7 @@ var Helpers = class {
             title: { type: "string", description: "A few words the person sees" },
             task: { type: "string", description: "Everything the helper gets to know" },
             read_only: { type: "boolean", description: "True limits this helper to reading and web search. Give it relative file names. No edits, commands, external tools or messages to peers. Otherwise it inherits this chat's rights. Models at consens always have web access only." },
+            ...this.reviews.options(object2),
             model: { type: "string", description: `One of the models in the description, as written there: plan:…${this.runs.consens?.able ? ", or in the message: consens:…" : ""}` }
           }, ["title", "task"])
         },
@@ -20402,7 +20458,7 @@ var Helpers = class {
         together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." }
       }, ["tasks"])),
       tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on. Only if a continuation lists a report missing from your record, recover the result of that helper once without running it again.", object2({ recover: WHICH }, []), true),
-      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object2({ helper: WHICH, message: { type: "string" } })),
+      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object2({ helper: WHICH, message: { type: "string" }, ...this.reviews.options(object2) }, ["helper", "message"])),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object2({ helper: WHICH })),
       ...this.reviews.tools(tool, object2, WHICH)
     ];
@@ -20443,7 +20499,7 @@ ${text7}`] };
     run2.came = true;
     const text6 = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS3) : "";
     if (name === "message_helper" && !text6) return refused8("`message` is empty.");
-    if (name === "message_helper") return this.message(run2, one, text6, gone2);
+    if (name === "message_helper") return this.message(run2, one, text6, gone2, input.review);
     if (name === "review_helper") return this.reviews.review(run2, one, input, gone2);
     if (!unfinished(one.helper)) return refused8(`Helper ${one.number} is no longer at work.`);
     one.dropped = true;
@@ -20451,20 +20507,23 @@ ${text7}`] };
     return { parts: [`Helper ${one.number} is being stopped.`] };
   }
   /** From the agent. */
-  async message(run2, one, text6, gone2) {
+  async message(run2, one, text6, gone2, review) {
     while (one.waking) await one.waking;
     if (gone2.aborted || run2.over || run2.stopping || run2.paused) return refused8("The call ended.");
     const { number: number4, provider: provider2 } = one;
     if (unfinished(one.helper)) {
+      if (review !== void 0) return refused8("A reviewer can be assigned only when starting a new round. Nothing was sent.");
       if (provider2 === "consens") return refused8(`Helper ${number4} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
       if (await this.runs.note(one.helper.id, one.helper.request, { id: randomBytes17(6).toString("hex"), text: text6, fromAgent: true })) {
         this.passed(run2, one, text6);
         return { parts: [`Helper ${number4} has the message.`] };
       }
       if (unfinished(one.helper)) return refused8(`Helper ${number4} can no longer be told anything.`);
-      return this.message(run2, one, text6, gone2);
+      return this.message(run2, one, text6, gone2, review);
     }
-    const refusal3 = await this.wake(run2, one, text6);
+    const check = this.reviews.requested(run2, provider2, review);
+    if (typeof check === "string") return refused8(check);
+    const refusal3 = await this.wake(run2, one, text6, "", false, check);
     if (refusal3) return refused8(refusal3);
     if (gone2.aborted || run2.over || run2.stopping || run2.paused) return refused8("The call ended.");
     const had = one.before;
@@ -20552,10 +20611,11 @@ ${this.cut(had, RESULT_CHARS2)}` : ""}`], sent };
       const task = typeof entry3?.task === "string" ? entry3.task.trim() : "";
       if (!title || !task) return "Every entry of `tasks` needs a `title` and a `task`.";
       if (task.length > TASK_CHARS3) return `The task "${title}" is longer than ${TASK_CHARS3} characters.`;
-      if (Object.keys(entry3).some((key) => !["title", "task", "model", "read_only"].includes(key))) return "Each task accepts only `title`, `task`, `model` and `read_only`.";
+      if (Object.keys(entry3).some((key) => !["title", "task", "model", "read_only", "review"].includes(key))) return "Each task accepts only `title`, `task`, `model`, `review` and `read_only`.";
       if (entry3.read_only !== void 0 && typeof entry3.read_only !== "boolean") return "`read_only` must be true or false.";
       const modelId = entry3.model ?? selection.model_id;
       if (String(modelId).startsWith("consens:")) {
+        if (entry3.review !== void 0) return "A helper at consens cannot be reviewed on the computer.";
         const found = run2.named.find((one) => one.modelId === modelId);
         if (!found) return `"${String(modelId).slice(0, 100)}" cannot be used: ${FAILURES.not_allowed} Models right now: ${this.models(run2.named)}.`;
         wanted3.push({ title, task, ...found, read_only: true, provider: "consens", effort: "", effortId: "default" });
@@ -20565,7 +20625,9 @@ ${this.cut(had, RESULT_CHARS2)}` : ""}`], sent };
       const refusal3 = this.refusal(provider2, model);
       if (refusal3) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider2, refusal3)} Models right now: ${this.models(run2.named)}.`;
       const own2 = modelId === selection.model_id;
-      wanted3.push({ title, task, read_only: entry3.read_only, modelId, provider: provider2, model, label: this.label(provider2, model), effort: own2 ? run2.effort : "", effortId: own2 ? selection.reasoning_effort : "default" });
+      const check = this.reviews.requested(run2, provider2, entry3.review);
+      if (typeof check === "string") return check;
+      wanted3.push({ ...check ? { check } : {}, title, task, read_only: entry3.read_only, modelId, provider: provider2, model, label: this.label(provider2, model), effort: own2 ? run2.effort : "", effortId: own2 ? selection.reasoning_effort : "default" });
     }
     return { wanted: wanted3, wish };
   }
@@ -20743,10 +20805,12 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
       return;
     }
     try {
+      if (one.wanted.check?.depth === "along") this.reviews.show(one, "running");
       this.runs.start(helper.id, {
         request: helper.request,
         question: task,
         dictated,
+        check: one.wanted.check,
         provider: provider2,
         model,
         label,
@@ -20802,6 +20866,13 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     one.last = child;
     one.missedUser ||= [...notes.values()].some((note) => !note.fromAgent && !note.read);
     one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
+    if (turn.agent_review?.status === "running" && child.check) {
+      if (child.check.depth !== "along") this.reviews.show(one, "running");
+      queueMicrotask(() => this.reviews.collect(child).catch(() => {
+        if (one.last === child && !child.parent.run.over) this.finish(one, turn, child.refusedAt);
+      }));
+      return;
+    }
     this.finish(one, turn, child.refusedAt);
   }
   finish(one, turn, refusedAt) {
@@ -20820,6 +20891,10 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     else {
       if (!one.own) one.text = partial(turn);
       one.reason = code2 === "cancelled" ? `stopped by ${one.dropped ? "you" : "the user"}` : `${reasonOf(one.provider, code2)}${resetsAt ? ` It is free again at ${resetsAt}.` : ""}`;
+    }
+    if (one.wanted.check) {
+      this.reviews.show(one, ["succeeded", "partial"].includes(turn.agent_review?.status) ? "succeeded" : "failed");
+      if (done) one.text = this.reviews.report(turn) + "\n\n" + one.text;
     }
     if (helper.id && !one.own && one.provider !== "consens" && !["cancelled", "limit_reached"].includes(helper.code)) helper.wakes = true;
     this.show(call, true);
@@ -20967,13 +21042,13 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     });
   }
   /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
-  wake(run2, one, text6, noteId = "", dictated = false) {
-    one.waking = this.goAgain(run2, one, text6, noteId, dictated).finally(() => {
+  wake(run2, one, text6, noteId = "", dictated = false, check = null) {
+    one.waking = this.goAgain(run2, one, text6, noteId, dictated, check).finally(() => {
       one.waking = null;
     });
     return one.waking;
   }
-  async goAgain(run2, one, text6, noteId, dictated) {
+  async goAgain(run2, one, text6, noteId, dictated, check) {
     const { store } = this.runs;
     const { helper, number: number4, provider: provider2, label, wanted: wanted3 } = one;
     if (one.missing) return one.reason;
@@ -21006,7 +21081,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
       askedBy: noteId ? "user" : "agent",
       askedNoteId: noteId,
       call: { run: run2, id: `helper-${run2.calls}`, helpers: [again] },
-      wanted: { ...wanted3, task: text6, dictated }
+      wanted: { ...wanted3, task: text6, dictated, check }
     });
     if (!noteId) this.passed(run2, one, text6);
     this.write(one.call);
@@ -23954,7 +24029,7 @@ var PROFILE_WAIT = 1e3;
 var PROFILE_FRESH = 10 * 6e4;
 var UNLINKED_LIMIT = 60 * 6e4;
 var SILENCE = 30 * 6e4;
-var TOOLS_OF_CODEX = "work_in_folder";
+var TOOLS_OF_CODEX = "review_depth";
 var STOP_LIMIT = 15e3;
 var LAST_WORDS2 = 2e3;
 var PLAN_TURNS = 5;
@@ -24320,7 +24395,7 @@ var Runs = class {
     if (resume) this.helpers.adopt(run2);
     this.running.set(chatId, run2);
     writer.accepted();
-    if (!parent) this.after?.begun(run2);
+    if (!parent || check) this.after?.begun(run2);
     if (!parent) this.letters?.begun(run2);
     if (run2.apart) this.begin(run2);
     this.next();
@@ -25038,7 +25113,7 @@ var Runs = class {
     const where = run2.early ? "" : this.lay(run2, folder, missed2);
     const reads2 = readOnly ? [] : this.readable(run2);
     run2.reading = reads2;
-    const hears = Boolean(run2.check?.mend && run2.check.depth === "along");
+    const hears = Boolean((run2.check?.mend || run2.check?.liveHints) && run2.check.depth === "along");
     const auto = !run2.fixedPermissions && !run2.side && !readOnly && !desk && (run2.early?.auto || this.auto(chatId));
     const suggests = provider2 === "claude" && Boolean(this.suggesting?.wants(run2));
     const raise = Boolean(run2.raises && !run2.parent && !run2.planned && !desk && (run2.early ? run2.early.signed : this.store.get(chatId)?.signed));
@@ -26284,7 +26359,7 @@ var Reviews = class {
     return turn;
   }
   /** A review by one of the plans that is about to begin. */
-  running({ request, provider: provider2, model, label, mend: mend2, tell: tell2 }, turn) {
+  running({ request, provider: provider2, model, label, mend: mend2, tell: tell2, depth: depth2 }, turn) {
     return {
       version: 1,
       mode: "audit",
@@ -26292,6 +26367,7 @@ var Reviews = class {
       source: "plan",
       request_id: request,
       created_at: (/* @__PURE__ */ new Date()).toISOString(),
+      ...tell2 && depth2 ? { depth: depth2 } : {},
       answer_hash: hashOf(turn.assistant_response),
       answer_version: 1,
       comparisons: [],
@@ -26834,7 +26910,7 @@ function alongside(run2, { runs: runs4, reviews, providers, room, wish, whose: w
       if (run2.over || run2.stopping) return;
       if (!watch.read) run2.writer.handle({ k: "hint", id: "round", text: "The reviewer checked the work so far." });
       watch.read = true;
-      if (check.mend && marks.length) {
+      if ((check.mend || check.liveHints) && marks.length) {
         findings.heard(label, marks);
         run2.session?.offerHints?.();
       }
@@ -26846,7 +26922,7 @@ function alongside(run2, { runs: runs4, reviews, providers, room, wish, whose: w
     }
   });
   watch.findings = findings;
-  if (check.mend) {
+  if (check.mend || check.liveHints) {
     run2.hints = (handoff) => {
       if (run2.over || run2.stopping) return null;
       const due = findings.offer();
@@ -26932,6 +27008,7 @@ var Checks = class {
     }
     const { one, run: main2 } = run2.parent;
     if (one.own) return;
+    if (run2.check) this.note(run2, event);
     if (["tool", "wrote"].includes(event.k)) this.note(main2, { ...event, helper: one.number });
     if (this.depths.includes("work")) (one.log ||= new WorkLog({ folder: run2.folder })).add(event);
   }

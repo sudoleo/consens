@@ -15,6 +15,8 @@ In a chat on the own Claude or ChatGPT plan, asking for helpers starts up to {{ 
 
 On a wide window the small button at the right of that line ([[Show the helpers beside the chat]]) moves them into the panel at the right, below the plan; [[Show the helpers over the message field]] brings them back. This browser remembers the choice, separately from the plan's. While the panel is closed or shows something else, they are above the message field.
 
-Once all helpers have stopped working, tap × ([[Hide finished helpers]]) to hide the line. It comes back if a helper starts again or a new one joins. Their results stay in the steps of the finished answer, and in the panel under [[Earlier]].
+Once all helpers have stopped working, tap × ([[Hide finished helpers]]) to hide the line. When a helper starts again, only the new group and anyone still working appear. Previous results stay in the steps of the finished answer, and in the panel under [[Earlier]].
+
+Ask for a reviewer and the level before the helper starts. Quick reads the answer and conversation. Normal also reads available commands and changes at the end. Thorough reads in stages and can send findings to the working helper or pause it for you. If the helper has already finished, only Quick and Normal are possible. A new round can have a reviewer of its own.
 
 Each uses the limit of the plan its model belongs to, so several at once use it up faster. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.

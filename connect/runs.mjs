@@ -75,7 +75,7 @@ const PROFILE_FRESH = 10 * 60_000;
 export const UNLINKED_LIMIT = 60 * 60_000;
 /** Without any sign of the provider program and without a command it waits for. Longer than any known silent thinking. */
 const SILENCE = 30 * 60_000;
-const TOOLS_OF_CODEX = "work_in_folder";
+const TOOLS_OF_CODEX = "review_depth";
 /** An interrupted provider program is killed long before that. */
 export const STOP_LIMIT = 15_000;
 /** How long a program that was told to end may take before its folder is looked at anyway. */
@@ -458,7 +458,7 @@ export class Runs {
     if (resume) this.helpers.adopt(run);
     this.running.set(chatId, run);
     writer.accepted();
-    if (!parent) this.after?.begun(run);
+    if (!parent || check) this.after?.begun(run);
     if (!parent) this.letters?.begun(run);
     if (run.apart) this.begin(run);
     this.next();
@@ -1270,7 +1270,7 @@ export class Runs {
     const reads = readOnly ? [] : this.readable(run);
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
-    const hears = Boolean(run.check?.mend && run.check.depth === "along");
+    const hears = Boolean((run.check?.mend || run.check?.liveHints) && run.check.depth === "along");
     const auto = !run.fixedPermissions && !run.side && !readOnly && !desk && (run.early?.auto || this.auto(chatId));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
