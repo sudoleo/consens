@@ -20,6 +20,9 @@ MINIMUM_VERSION = "1.0.0"
 MAX_MODELS = 30
 MAX_EFFORTS = 10
 STATES = frozenset({"absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"})
+# Only Gemini's sign-in can ask for a second step. These are not failures of a chat.
+_GEMINI_SIGN_IN = frozenset({"account_unnamed", "verification_required", "verification_pending",
+                             "verification_closed", "verification_expired"})
 WINDOWS = ("five_hour", "seven_day")
 _PLATFORMS = {"mac": "mac", "macos": "mac", "darwin": "mac", "linux": "linux", "windows": "windows", "win32": "windows"}
 _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,20})?")
@@ -227,9 +230,10 @@ def providers_of(value: object) -> dict:
         if not isinstance(raw, dict):
             continue
         state, detail = raw.get("state"), raw.get("detail")
+        details = ERROR_CODES | _GEMINI_SIGN_IN if name == "gemini" and state == "signed_out" else ERROR_CODES
         result[name] = {
             "state": state if isinstance(state, str) and state in STATES else "error",
-            "detail": detail if isinstance(detail, str) and detail in ERROR_CODES else "",
+            "detail": detail if isinstance(detail, str) and detail in details else "",
             "account": _account(raw.get("account")), "plan": _word(raw.get("plan")),
             "models": _models(raw.get("models")), "usage": _usage(raw.get("usage")),
             "usage_at": _moment(raw.get("usage_at")),

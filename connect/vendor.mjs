@@ -36,12 +36,12 @@ export const targetOf = (home, platform = process.platform) => path.join(home, "
 export const geminiTarget = (home, env = process.env, platform = process.platform) => (platform === "win32"
   ? path.join(env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "agy", "bin", "agy.exe") : path.join(home, ".local", "bin", "agy"));
 
-/** `apart`: what it says is thrown away unread, and ended early it goes alone: the browser it opened can be the person's own. */
+/** Stop the sign-in alone: the browser it started may be the person's own. */
 function work(command, args, { env, cwd, signal, apart = false }) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(command, args, { env, cwd, stdio: apart ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+      child = spawn(command, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
     } catch {
       // A damaged program throws here instead of reporting an error.
       resolve({ code: -1, said: "" });
@@ -49,8 +49,14 @@ function work(command, args, { env, cwd, signal, apart = false }) {
     }
     stepBack(child);
     let said = "";
-    for (const stream of apart ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => { said = (said + chunk).slice(-TAIL); });
-    const end = () => (apart ? child.kill("SIGKILL") : killTree(child.pid, "SIGKILL"));
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { said = (said + chunk).slice(-TAIL); });
+    const end = () => {
+      if (!apart) return killTree(child.pid, "SIGKILL");
+      // A child of the browser can still have the pipes open.
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.kill("SIGKILL");
+    };
     signal.addEventListener("abort", end, { once: true });
     if (signal.aborted) end();
     const finish = (code) => {
@@ -301,42 +307,87 @@ export class GeminiInstaller extends Installer {
 /** So long the page of the maker may stay open. */
 const OPEN_FOR = 10 * 60_000;
 
-/**
- * Signing in to Google's program: its own `agy login`, unchanged. It opens
- * Google's page in the browser of this computer, hears from there itself how
- * it went and keeps the key where it always does. What it prints has the
- * address of that page in it and is thrown away unread.
- */
+// Google can finish OAuth and still refuse the plan. Only the separate
+// verification page may be opened, never the sign-in URL printed before it.
+function verificationPage(said) {
+  const match = /Account verification is required[^\r\n]*?\((https:\/\/accounts\.google\.com\/v3\/signin\/continue\?[^\s()]+)\)/i.exec(said);
+  if (!match) return "";
+  const page = new URL(match[1]);
+  const params = page.searchParams;
+  if (!params.get("plt") || params.getAll("continue").length !== 1 || page.hash) return "";
+  if (params.get("continue") !== "https://developers.google.com/gemini-code-assist/auth/auth_success_gemini") return "";
+  return page.href;
+}
+
 export class GeminiSignIn {
-  constructor({ env = process.env, run: start = (command, args, options) => work(command, args, { ...options, apart: true }), limit = OPEN_FOR, log = () => {} } = {}) {
-    Object.assign(this, { env, run: start, limit, log, ending: null, anew: false });
+  #page = "";
+  #expiry;
+
+  constructor({ env = process.env, openPage, run: start = (command, args, options) => work(command, args, { ...options, apart: true }), limit = OPEN_FOR, log = () => {} } = {}) {
+    Object.assign(this, { env, openPage, run: start, limit, log, ending: null, anew: false });
+  }
+
+  get canVerify() { return Boolean(this.#page); }
+
+  forgetPage() {
+    clearTimeout(this.#expiry);
+    this.#page = "";
+  }
+
+  async verify() {
+    if (!this.#page) return "verification_expired";
+    try {
+      await this.openPage(this.#page);
+      return "verification_required";
+    } catch {
+      return "verification_closed";
+    }
   }
 
   /** "" when somebody is signed in, or why not. `anew`: the account that is signed in cannot be used, and Google's program lets go of it first. */
-  async login(command, { signal }) {
+  async login(command, { signal, repeated = false }) {
     const options = { env: childEnv(this.env), cwd: os.tmpdir(), signal };
     // Without a screen no page opens, and it would wait for a code nobody can enter.
     if (process.platform === "linux" && !options.env.DISPLAY && !options.env.WAYLAND_DISPLAY) return "provider_error";
     if (this.anew) await this.run(command, ["logout"], options);
     // Asked again in the middle of it, the next one still has it to do.
     if (!signal.aborted) this.anew = false;
-    const { code } = signal.aborted ? {} : await this.run(command, ["login"], options);
+    const { code, said = "" } = signal.aborted ? {} : await this.run(command, ["login"], options);
     if (signal.aborted) return "cancelled";
+    const page = code !== 0 && this.openPage && verificationPage(said);
+    if (page) {
+      this.#page = page;
+      // Only this computer can reopen the page. A second request after a
+      // successful scan may mean Google has not applied the check yet.
+      this.#expiry = setTimeout(() => this.forgetPage(), OPEN_FOR);
+      this.#expiry.unref();
+      return repeated ? "verification_pending" : this.verify();
+    }
     if (code !== 0) this.log("gemini_login_failed", { code });
     return code === 0 ? "" : "provider_error";
   }
 
   /** As the page sees it. Asked again while it waits, the page opens anew: its tab may be closed. */
-  async serve(providers) {
+  async serve(providers, verify = false) {
     const { gemini } = providers.drivers, { state, detail } = providers.states.gemini;
     if (!providers.allowed.includes("gemini") || !gemini.program || gemini.program.outdated || !["signed_out", "signing_in", "error"].includes(state)) return;
+    if (verify) {
+      if (state !== "signed_out" || !detail?.startsWith("verification_")) return;
+      const before = providers.states.gemini;
+      const result = await this.verify();
+      if (providers.states.gemini !== before || !providers.allowed.includes("gemini")) return;
+      gemini.unsigned = result;
+      providers.set("gemini", { state, detail: result });
+      return;
+    }
+    const repeated = this.canVerify;
     this.stop();
     const ending = this.ending = new AbortController();
     if (state !== "signing_in") this.anew = ["account_unnamed", "not_eligible"].includes(detail);
     gemini.unsigned = "";
     providers.set("gemini", { state: "signing_in", detail: "" });
     const timer = setTimeout(() => ending.abort(), this.limit);
-    const unsigned = await this.login(gemini.program.command, { signal: ending.signal });
+    const unsigned = await this.login(gemini.program.command, { signal: ending.signal, repeated });
     clearTimeout(timer);
     if (this.ending !== ending) return;
     this.ending = null;
@@ -347,6 +398,7 @@ export class GeminiSignIn {
   }
 
   stop() {
+    this.forgetPage();
     const { ending } = this;
     this.ending = null;
     ending?.abort();

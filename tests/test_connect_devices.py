@@ -358,6 +358,16 @@ def test_only_a_scoped_subscription_tag_identifies_a_plan_across_computers():
         assert "subscription" not in said(value)["claude"]
 
 
+@pytest.mark.parametrize("detail", ["verification_required", "verification_pending", "verification_expired",
+                                    "verification_closed", "account_unnamed"])
+def test_only_gemini_sign_in_may_report_a_verification_step(detail):
+    row = {"state": "signed_out", "detail": detail, "url": "https://accounts.google.com/"}
+    said = connect_state.providers_of({"gemini": row, "claude": row})
+    assert said["gemini"]["detail"] == detail and "url" not in said["gemini"]
+    assert said["claude"]["detail"] == ""
+    assert connect_state.providers_of({"gemini": {**row, "state": "ready"}})["gemini"]["detail"] == ""
+
+
 def test_what_a_computer_says_is_cut_to_its_form():
     said = connect_state.providers_of({
         "claude": {"state": "ready", "detail": "Provider says: <b>hi</b>", "account": "someone@example.com", "plan": "max",

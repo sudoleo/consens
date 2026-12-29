@@ -219,12 +219,13 @@ und `memory_update: {prompt, description, schema}` ([Gedächtnis](#gedächtnis))
 lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
-providers: {claude: Provider, chatgpt: Provider}}`
+providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 `Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
-- `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
+- `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters. Nur für Gemini bei
+  `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
 - `account`: gekürzt (`max…k@g…l.com`, bei höchstens sieben Zeichen `m…k@…`), schon auf dem Rechner gekürzt; ohne `…`
   verwirft der Server es
 - `subscription` ist bei bekannter Identität eine Kennung mit 24 kleinen Hex-Zeichen.
@@ -5395,7 +5396,7 @@ Wegwerf-Zuhause, der nachgestellte Anbieter hat gar kein Installationsprogramm.
 selbst angemeldet ist (`agy`, Antigravity CLI, ab 1.6.1), so wie ein Editor es tut: `agy acp` spricht das
 [Agent Client Protocol](https://agentclientprotocol.com), ein JSON-Objekt je Zeile.
 
-**Mit einem echten Konto ist das nicht geprüft.** Start, Fähigkeiten, Fehlernummern, die Antworten ohne
+**Die Arbeit im Chat ist mit einem echten Konto noch nicht geprüft.** Start, Fähigkeiten, Fehlernummern, die Antworten ohne
 Anmeldung und das Ende sind am Programm 1.6.4 abgelesen, und der nachgestellte Anbieter
 (`tests/connect/fake_agy.mjs`, `signedOut`) gibt dieselben. Alles danach folgt dem veröffentlichten Protokoll
 und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
@@ -5475,21 +5476,32 @@ erlaubten Gerät und unterschrieben. Was anders ist:
   Ordner den Rest, und der nächste Versuch räumt beides weg. Was startet, bleibt immer. Das Installationsprogramm
   nennt eine volle Platte nicht, deshalb wird der Platz vorher gemessen.
 - **„Anmelden“** (`GeminiSignIn`) startet `agy login`. Es öffnet Googles Seite im Browser dieses Rechners und hört
-  selbst, wie es ausging. Seine Ausgabe enthält die Adresse der Seite und wird ungelesen verworfen; consens kennt
-  nur den Exit-Code. Stand `signing_in`, höchstens zehn Minuten, „Erneut öffnen“ beginnt von vorn. Beendet wird dabei
+  selbst, wie es ausging. Stand `signing_in`, höchstens zehn Minuten, „Erneut öffnen“ beginnt von vorn. Beendet wird dabei
   nur `agy` selbst, denn der Browser, den es geöffnet hat, kann der des Nutzers sein.
   Ohne Bildschirm (Linux ohne `DISPLAY` und `WAYLAND_DISPLAY`) bleibt nur das Terminal.
+- **Google-Konto bestätigen.** Auch nach erfolgreicher Anmeldung im Browser kann `agy login` mit
+  „Account verification is required“ enden. Bei einem Fehler prüft Connect im begrenzten Ende der Ausgabe
+  den Link zur Bestätigung (`accounts.google.com/v3/signin/continue` mit Rückkehr zur Bestätigungsseite von
+  Google für Gemini). Der Link zur Anmeldung ist dafür nie gültig. Connect öffnet die Bestätigung am
+  Rechner (`verification_required`, bei Startfehler `verification_closed`). Nach der Bestätigung meldet
+  sich der Nutzer in consens mit demselben Konto erneut an. Verlangt Google sie gleich wieder,
+  erscheint `verification_pending` ohne weiteren automatischen Tab.
+  „Bestätigung öffnen“ schickt `{verify: true}` über den signierten `POST /providers/gemini/login`.
+  Der Rechner nimmt dafür nur seinen eigenen Link. Er hält ihn im Speicher höchstens zehn Minuten,
+  bis zur nächsten Anmeldung, zum Erfolg oder zum Entzug der Freigabe. Fehlt er, fordert
+  `verification_expired` zur erneuten Anmeldung auf. Weder Protokoll noch Server erhalten Ausgabe oder Link.
 - **Ein Konto, das nicht geht** (`account_unnamed`, `not_eligible`): Vor der neuen Anmeldung läuft `agy logout`, sonst
   nähme `agy login` dasselbe Konto wieder.
-- **Klappt es nicht,** steht `signed_out` mit dem Grund in `detail` (`provider_error`, `cancelled`), und die Seite zeigt die
-  Zeile fürs Terminal mit dem Ort des Programms.
+- **Klappt es nicht,** steht `signed_out` mit dem Grund in `detail` (`provider_error`, `cancelled`), und „Anmeldung per Befehl“
+  zeigt bei Bedarf die Zeile fürs Terminal mit dem Ort des Programms.
 - **Aktuell bleibt es von selbst** (`GeminiKeeper`) nach denselben Regeln wie Claude Code, mit `agy update`: `agy acp`
   sieht nie nach einer neuen Fassung, anders als `agy` im Terminal. Nur für die Datei an Googles eigenem Ort und nie mit
   `AGY_CLI_DISABLE_AUTO_UPDATE`.
 - **Fähigkeit.** `installs: 2`. Ein älteres Programm zeigt den Weg zu Googles Anleitung.
 
 An 1.6.4 gemessen sind auf einem Mac die Installation mit dem echten Installationsprogramm in einem Wegwerf-Zuhause, `agy update` und
-wie `agy login` startet und sich beenden lässt. Offen sind das Ende einer echten Anmeldung und
+wie `agy login` startet und sich beenden lässt. Die zusätzliche Bestätigung nach dem Browser-Login und die
+erneute Aufforderung dazu sind mit `agy` 1.6.5 auf dem Mac geprüft. Offen sind der erfolgreiche Abschluss und
 Windows und Linux. Kein Test holt etwas von Google: `tests/connect/vendor_gemini.test.mjs`.
 
 ##### Was mit Gemini nicht geht

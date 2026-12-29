@@ -1447,7 +1447,7 @@ export class Api {
   /** Opens the maker's page in the browser of this computer. Nothing of the sign-in itself comes back here. */
   signInToGemini(asked) {
     this.access.admit(asked, { always: true });
-    this.signIn();
+    this.signIn(asked.json.verify === true);
     return json(202, {});
   }
 

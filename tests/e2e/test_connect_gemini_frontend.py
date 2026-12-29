@@ -253,16 +253,86 @@ def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, 
         assert "POST /providers/gemini/login" in station.signed
         picture(page, "gemini-4-wartet", view)
         now("signed_out", "provider_error")
-        expect(dialog).to_contain_text("Die Anmeldung hat nicht geklappt.", timeout=8000)
+        expect(dialog).to_contain_text("Melde dich erneut bei Google an.", timeout=8000)
+        expect(dialog.locator(".connect-command")).not_to_be_visible()
+        help_link = dialog.get_by_text("Anmeldung per Befehl")
+        expect(help_link).to_have_css("list-style-type", "none")
+        help_link.click()
+        expect(dialog.locator(".connect-command")).to_be_visible()
         expect(dialog.locator(".connect-command code")).to_have_text('PATH="$HOME/.local/bin:$PATH" agy login')
         picture(page, "gemini-5-klappt-nicht", view)
         assert fits(page)
+        help_link.press("Enter")
+        expect(dialog.locator(".connect-command")).not_to_be_visible()
         press("Anmelden")
         expect(dialog.locator(".connect-command")).to_have_count(0)
         now()
         expect(dialog).to_contain_text("Alles bereit", timeout=8000)
         picture(page, "gemini-6-bereit", view)
         assert fits(page)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_google_verification_returns_to_the_same_account_without_a_terminal(browser, phase4_server, view):  # noqa: F811
+    station = Station(able(gemini=gemini("signed_out", "signed_out")), access=ALL, known="allowed")
+    context, page = open_app(browser, phase4_server, station, view, handheld=view[0] < 700)
+    dialog = page.locator("#connectDialog")
+    try:
+        group = open_plans(page)
+        group.locator(".connect-plan", has_text="Gemini").get_by_role("button").click()
+        expect(dialog).to_contain_text("Bei Google heißt die App Antigravity")
+        expect(dialog.get_by_role("button", name="Loslegen")).to_have_count(0)
+        picture(page, "gemini-anmelden", view)
+        dialog.get_by_role("button", name="Gemini: Anmelden").click()
+        expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        station.devices[0]["providers"]["gemini"] = gemini("signed_out", "verification_required")
+        expect(dialog.get_by_role("heading", name="Google-Konto bestätigen")).to_be_visible(timeout=8000)
+        expect(dialog).to_contain_text("MacBook Pro")
+        expect(dialog).to_contain_text("QR-Code")
+        expect(dialog.locator(".connect-command")).to_have_count(0)
+        expect(dialog.get_by_role("button", name="Loslegen")).to_have_count(0)
+        picture(page, "gemini-bestaetigen", view)
+        assert fits(page)
+        page.keyboard.press("Escape")
+        row = group.locator(".connect-plan", has_text="Gemini")
+        expect(row).to_contain_text("Bestätigung bei Google nötig")
+        row.get_by_role("button").click()
+        again = dialog.get_by_role("button", name="Neu anmelden", exact=True)
+        again.click()
+        expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        station.devices[0]["providers"]["gemini"] = gemini("signed_out", "verification_pending")
+        expect(dialog).to_contain_text("Schon bestätigt?", timeout=8000)
+        picture(page, "gemini-warten", view)
+        dialog.get_by_role("button", name="Bestätigung öffnen").click()
+        expect(dialog.get_by_role("heading", name="Google-Konto bestätigen")).to_be_visible()
+        again.click()
+        expect(dialog.get_by_role("button", name="Gemini: Erneut öffnen")).to_be_visible()
+        station.devices[0]["providers"]["gemini"] = gemini()
+        expect(dialog).to_contain_text("Alles bereit", timeout=8000)
+        assert station.signed.count("POST /providers/gemini/login") == 4
+    finally:
+        context.close()
+
+
+def test_verification_can_be_reopened_or_renewed_in_english(browser, phase4_server):  # noqa: F811
+    station = Station(able(gemini=gemini("signed_out", "verification_closed")), access=ALL)
+    context, page = open_app(browser, phase4_server, station, (320, 640, "light"), language="en", handheld=True)
+    dialog = page.locator("#connectDialog")
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
+        dialog.get_by_role("button", name="Gemini: Continue").click()
+        expect(dialog).to_contain_text("Open Google’s verification page on MacBook Pro")
+        assert "POST /providers/gemini/login" not in station.signed
+        dialog.get_by_role("button", name="Open verification").click()
+        expect(dialog).to_contain_text("QR code")
+        assert fits(page)
+        station.devices[0]["providers"]["gemini"] = gemini("signed_out", "verification_expired")
+        expect(dialog).to_contain_text("Verification link expired", timeout=8000)
+        expect(dialog.get_by_role("button", name="Open verification")).to_have_count(0)
+        dialog.get_by_role("button", name="Sign in again").click()
+        expect(dialog.get_by_role("button", name="Gemini: Open again")).to_be_visible()
     finally:
         context.close()
 

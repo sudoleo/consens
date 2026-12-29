@@ -9207,7 +9207,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.15.2";
+var VERSION = "1.15.3";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -12235,17 +12235,22 @@ function work(command2, args, { env, cwd, signal, apart: apart2 = false }) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn3(command2, args, { env, cwd, stdio: apart2 ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+      child = spawn3(command2, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
     } catch {
       resolve({ code: -1, said: "" });
       return;
     }
     stepBack(child);
     let said5 = "";
-    for (const stream of apart2 ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => {
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => {
       said5 = (said5 + chunk).slice(-TAIL);
     });
-    const end = () => apart2 ? child.kill("SIGKILL") : killTree(child.pid, "SIGKILL");
+    const end = () => {
+      if (!apart2) return killTree(child.pid, "SIGKILL");
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.kill("SIGKILL");
+    };
     signal.addEventListener("abort", end, { once: true });
     if (signal.aborted) end();
     const finish = (code2) => {
@@ -12469,33 +12474,77 @@ var GeminiInstaller = class extends Installer {
   }
 };
 var OPEN_FOR = 10 * 6e4;
+function verificationPage(said5) {
+  const match = /Account verification is required[^\r\n]*?\((https:\/\/accounts\.google\.com\/v3\/signin\/continue\?[^\s()]+)\)/i.exec(said5);
+  if (!match) return "";
+  const page3 = new URL(match[1]);
+  const params = page3.searchParams;
+  if (!params.get("plt") || params.getAll("continue").length !== 1 || page3.hash) return "";
+  if (params.get("continue") !== "https://developers.google.com/gemini-code-assist/auth/auth_success_gemini") return "";
+  return page3.href;
+}
 var GeminiSignIn = class {
-  constructor({ env = process.env, run: start2 = (command2, args, options2) => work(command2, args, { ...options2, apart: true }), limit = OPEN_FOR, log: log2 = () => {
+  #page = "";
+  #expiry;
+  constructor({ env = process.env, openPage: openPage2, run: start2 = (command2, args, options2) => work(command2, args, { ...options2, apart: true }), limit = OPEN_FOR, log: log2 = () => {
   } } = {}) {
-    Object.assign(this, { env, run: start2, limit, log: log2, ending: null, anew: false });
+    Object.assign(this, { env, openPage: openPage2, run: start2, limit, log: log2, ending: null, anew: false });
+  }
+  get canVerify() {
+    return Boolean(this.#page);
+  }
+  forgetPage() {
+    clearTimeout(this.#expiry);
+    this.#page = "";
+  }
+  async verify() {
+    if (!this.#page) return "verification_expired";
+    try {
+      await this.openPage(this.#page);
+      return "verification_required";
+    } catch {
+      return "verification_closed";
+    }
   }
   /** "" when somebody is signed in, or why not. `anew`: the account that is signed in cannot be used, and Google's program lets go of it first. */
-  async login(command2, { signal }) {
+  async login(command2, { signal, repeated = false }) {
     const options2 = { env: childEnv(this.env), cwd: os13.tmpdir(), signal };
     if (process.platform === "linux" && !options2.env.DISPLAY && !options2.env.WAYLAND_DISPLAY) return "provider_error";
     if (this.anew) await this.run(command2, ["logout"], options2);
     if (!signal.aborted) this.anew = false;
-    const { code: code2 } = signal.aborted ? {} : await this.run(command2, ["login"], options2);
+    const { code: code2, said: said5 = "" } = signal.aborted ? {} : await this.run(command2, ["login"], options2);
     if (signal.aborted) return "cancelled";
+    const page3 = code2 !== 0 && this.openPage && verificationPage(said5);
+    if (page3) {
+      this.#page = page3;
+      this.#expiry = setTimeout(() => this.forgetPage(), OPEN_FOR);
+      this.#expiry.unref();
+      return repeated ? "verification_pending" : this.verify();
+    }
     if (code2 !== 0) this.log("gemini_login_failed", { code: code2 });
     return code2 === 0 ? "" : "provider_error";
   }
   /** As the page sees it. Asked again while it waits, the page opens anew: its tab may be closed. */
-  async serve(providers) {
+  async serve(providers, verify4 = false) {
     const { gemini } = providers.drivers, { state, detail } = providers.states.gemini;
     if (!providers.allowed.includes("gemini") || !gemini.program || gemini.program.outdated || !["signed_out", "signing_in", "error"].includes(state)) return;
+    if (verify4) {
+      if (state !== "signed_out" || !detail?.startsWith("verification_")) return;
+      const before = providers.states.gemini;
+      const result = await this.verify();
+      if (providers.states.gemini !== before || !providers.allowed.includes("gemini")) return;
+      gemini.unsigned = result;
+      providers.set("gemini", { state, detail: result });
+      return;
+    }
+    const repeated = this.canVerify;
     this.stop();
     const ending = this.ending = new AbortController();
     if (state !== "signing_in") this.anew = ["account_unnamed", "not_eligible"].includes(detail);
     gemini.unsigned = "";
     providers.set("gemini", { state: "signing_in", detail: "" });
     const timer = setTimeout(() => ending.abort(), this.limit);
-    const unsigned = await this.login(gemini.program.command, { signal: ending.signal });
+    const unsigned = await this.login(gemini.program.command, { signal: ending.signal, repeated });
     clearTimeout(timer);
     if (this.ending !== ending) return;
     this.ending = null;
@@ -12504,6 +12553,7 @@ var GeminiSignIn = class {
     if (providers.allowed.includes("gemini")) await providers.look("gemini");
   }
   stop() {
+    this.forgetPage();
     const { ending } = this;
     this.ending = null;
     ending?.abort();
@@ -12749,9 +12799,9 @@ var RealChatGPT = class {
   }
 };
 var RealGemini = class {
-  constructor({ paths, log: log2 = () => {
+  constructor({ paths, openPage: openPage2, log: log2 = () => {
   }, find = findGemini }) {
-    Object.assign(this, { paths, log: log2, find, program: null, installer: new GeminiInstaller({ dir: paths.gemini, log: log2 }), keeper: new GeminiKeeper({ log: log2 }), signIn: new GeminiSignIn({ log: log2 }) });
+    Object.assign(this, { paths, log: log2, find, program: null, installer: new GeminiInstaller({ dir: paths.gemini, log: log2 }), keeper: new GeminiKeeper({ log: log2 }), signIn: new GeminiSignIn({ log: log2, openPage: openPage2 }) });
   }
   async look() {
     this.program = await this.find();
@@ -12759,8 +12809,13 @@ var RealGemini = class {
     if (this.program.outdated) return { ...EMPTY2, state: "error", detail: "update_required" };
     const status = { ...EMPTY2, ...await geminiStatus(this.program.command) };
     if (status.detail === "account_unnamed") this.log("account_unknown", { provider: "gemini" });
-    if (status.state === "ready") this.unsigned = "";
-    if (status.state !== "ready") return { ...status, detail: status.detail === "signed_out" && this.unsigned || status.detail };
+    if (status.state !== "ready") {
+      if (status.detail !== "signed_out" || !this.unsigned) return status;
+      const expired = this.unsigned.startsWith("verification_") && !this.signIn.canVerify;
+      return { ...status, detail: expired ? "verification_expired" : this.unsigned };
+    }
+    this.unsigned = "";
+    this.signIn.forgetPage();
     try {
       return { ...status, models: await readGeminiModels({ command: this.program.command, dir: this.paths.gemini }) };
     } catch (error) {
@@ -28672,7 +28727,7 @@ var Api = class {
   /** Opens the maker's page in the browser of this computer. Nothing of the sign-in itself comes back here. */
   signInToGemini(asked2) {
     this.access.admit(asked2, { always: true });
-    this.signIn();
+    this.signIn(asked2.json.verify === true);
     return json(202, {});
   }
   /** The programs that go on after an answer of this chat (hosting.mjs). */
@@ -38233,7 +38288,7 @@ var App = class {
       coordination: this.coordination,
       search,
       install: (plan) => this.installProgram(plan, awake),
-      signIn: () => this.providers.drivers.gemini?.signIn?.serve(this.providers),
+      signIn: (verify4) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify4),
       terminal,
       windows: this.windows,
       log: log2,
@@ -38911,7 +38966,7 @@ function widenPath() {
 var realDrivers = ({ paths, log: log2, entry: entry3 }) => ({
   claude: new RealClaude({ paths, log: log2 }),
   chatgpt: new RealChatGPT({ paths, log: log2, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry3, "token", "--home", paths.home] }),
-  gemini: new RealGemini({ paths, log: log2 })
+  gemini: new RealGemini({ paths, log: log2, openPage })
 });
 async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 = LOOK_FOR_IDLE, again, onConnected }) {
   widenPath();

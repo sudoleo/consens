@@ -6,6 +6,11 @@
   aussprechen, Annahmen kritisch prüfen und bei guten Gründen widersprechen.
   Nicht bloß zustimmen oder die Position bei jedem Einwand wechseln; sie anhand
   von Evidenz und den Zielen des Nutzers überprüfen und Änderungen begründen.
+- Einrichtung und Fehlermeldungen aus Sicht eines Erstnutzers prüfen. Wer
+  consens zum ersten Mal öffnet, soll ohne Vorwissen erkennen, was fehlt,
+  wo der nächste Schritt stattfindet und wie es danach in consens weitergeht.
+  Technische Ausweichwege wie Terminalbefehle gehören in die Hilfe, wenn
+  sich der Schritt direkt in der Oberfläche anbieten lässt.
 
 ## Features eigenständig liefern und integrieren
 
