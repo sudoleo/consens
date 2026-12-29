@@ -47,7 +47,7 @@ def test_chat_letters_leave_only_a_line_gap_before_the_next_step(browser, phase4
         _run(page, "step", 0, "vm_exec", "succeeded", {"command": "ls"})
         _run(page, "letter", 1)
         _run(page, "reason", 2, "Checking agent coordination")
-        _run(page, "step", 2, "vm_exec", "working", {"command": "git status"})
+        _run(page, "step", 2, "vm_exec", "running", {"command": "git status"})
         letter = page.locator("#agentAnswerActivity .agent-progress > .agent-user-message.is-letter")
         expect(letter).to_be_visible()
         expect(letter).to_contain_text("Fehleranalyse")
