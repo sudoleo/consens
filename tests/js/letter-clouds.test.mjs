@@ -29,6 +29,13 @@ function boot({ hero = true, reduce = false, hidden = false, canvas = true, watc
       <div id="empty"></div></div>
       <section class="watch-page"${watchHidden ? " hidden" : ""}></section>`,
     before(window) {
+      // The visible part of a cloud can be nearly empty by chance. Keep
+      // the same varied pattern when comparing cells across a resize.
+      let seed = 41;
+      window.Math.random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 2 ** 32;
+      };
       if (hero) window.document.body.classList.add("is-hero");
       if (letters !== undefined) window.localStorage.setItem("consensio.letterAnimations.v1", String(letters));
       Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: dpr });
