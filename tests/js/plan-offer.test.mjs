@@ -77,7 +77,7 @@ describe('the card of a used-up allowance', () => {
     const plans = { claude: true, chatgpt: true };
     const { App } = await boot({ plans });
     const both = await show(App);
-    expect(both).toMatchObject({ words: 'Already paying for Claude or ChatGPT? You can keep asking here with it.', action: ['connect:', 'Connect Claude or ChatGPT'] });
+    expect(both).toMatchObject({ words: 'Claude requires a paid plan with Claude Code. You can use ChatGPT Free if OpenAI grants access to your account.', action: ['connect:', 'Connect Claude or ChatGPT'] });
     const drawn = App.planOffer.draw(both);
     expect(drawn.querySelector('.connect-mark')).toBeNull();
     expect(drawn.querySelector('button').dataset.action).toBe('connect:');
@@ -86,7 +86,7 @@ describe('the card of a used-up allowance', () => {
       .toBe('Your ChatGPT plan can answer now in a new chat.');
     ctx.dom.window.close();
     expect(await show((await boot({ plans: { claude: true } })).App)).toMatchObject({
-      words: 'Already paying for Claude? You can keep asking here with it.', action: ['connect:claude', 'Connect a Claude plan'] });
+      words: 'Claude requires a paid plan with Claude Code.', action: ['connect:claude', 'Connect a Claude plan'] });
   });
 
   it('offers to connect on three days, then never again', async () => {

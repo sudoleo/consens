@@ -58,7 +58,7 @@
     const close = button("start-plans-close", "Don’t show this again", putAway, icon("M6 6l12 12M18 6L6 18"));
     close.title = "Don’t show this again";
     const box = node("div", "start-plans-box", marks, node("div", "start-plans-words", title,
-      node("p", "start-plans-why", "The AI can then work in folders on your computer and doesn’t use your consens allowance.")), way, close);
+      node("p", "start-plans-why", connect.requirements())), way, close);
     const section = node("section", "start-plans", box);
     section.id = "planHint";
     section.hidden = true;

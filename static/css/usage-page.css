@@ -53,6 +53,10 @@
 .usage-source label { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
 .usage-source input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
 .usage-source input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.usage-live { margin: 14px 0 20px; }
+.usage-live-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 4px; font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
+.usage-live-plan b { font-weight: 550; }
+.usage-live-plan > span:last-child { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .usage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 14px 0 0 -10px; }
 .usage-bar > :last-child { margin-left: auto; margin-right: -10px; }
 .usage-switch { position: relative; isolation: isolate; display: flex; }

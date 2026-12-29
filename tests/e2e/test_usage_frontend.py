@@ -126,6 +126,34 @@ def test_the_page_stands_with_limits_sum_and_curve(browser, phase4_server, view)
         context.close()
 
 
+@VIEWS
+def test_gemini_has_a_weekly_reading_but_no_local_log(browser, phase4_server, view):
+    from test_connect_gemini_frontend import ALL, gemini
+
+    record = mac()
+    record["providers"]["gemini"] = {**gemini(), "usage": [{"window": "seven_day", "used": 0.0208, "resets_at": _iso(days=3)}]}
+    context, page = usage(browser, phase4_server, view, Spender(record, access=ALL))
+    try:
+        counted(page)
+        said = page.locator("#usagePage")
+        expect(said.locator(".usage-limit-head b")).to_have_text(["Claude", "ChatGPT", "Gemini", "consens"])
+        expect(said.locator(".usage-limit").filter(has_text="Gemini")).to_contain_text(re.compile(r"97,92\s*% übrig"))
+        live = said.locator(".usage-live")
+        expect(live).to_be_visible()
+        expect(live).to_contain_text(re.compile(r"2,08\s*% des Wochenlimits verbraucht"))
+        expect(live).to_contain_text("Google meldet nur die aktuellen Limits")
+        expect(said.locator(".usage-source input")).to_have_count(2)
+        said.get_by_role("radio", name="API-Wert").click()
+        said.get_by_role("radio", name="7 Tage", exact=True).click()
+        expect(said.locator(".usage-plan-name")).to_have_text(["Claude", "ChatGPT"])
+        expect(live).to_contain_text("2,08")
+        live.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        shot(page, f"nutzung-gemini-{suffix(view)}")
+    finally:
+        context.close()
+
+
 def test_the_way_in_from_the_limits_and_back(browser, phase4_server):
     context, page = usage(browser, phase4_server, path="/app")
     try:

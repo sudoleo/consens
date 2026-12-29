@@ -1,14 +1,14 @@
 # Own Claude or ChatGPT plan: setting it up
-Use a plan one already pays for in consens: connecting a computer, access to files, several computers and devices, disconnecting.
+Use an existing account in consens: connecting a computer, access to files, several computers and devices, disconnecting.
 
 ## Use an own Claude or ChatGPT plan {#own-plan}
-words: Connect, subscription, Claude Pro, Claude Max, ChatGPT Plus, eigenes Abo, Abo nutzen, eigener Plan, bring my plan, Claude Code, Codex, link account, OpenAI, Anthropic, connected plan, mein ChatGPT Abo benutzen, use my existing subscription, zahle schon für Claude, already paying for ChatGPT, habe schon ein Abo, eigenes Claude verbinden, ohne extra zu zahlen, Claude Abo hier nutzen, connect my Claude, Claude verbinden, ChatGPT verbinden{% if has.gemini_plan %}, Gemini verbinden, Gemini Abo, Antigravity CLI, agy{% endif %}
+words: Connect, ChatGPT Free, kostenlos verbinden, Claude Free, subscription, Claude Pro, Claude Max, ChatGPT Plus, eigenes Abo, Abo nutzen, eigener Plan, bring my plan, Claude Code, Codex, link account, OpenAI, Anthropic, connected plan, mein ChatGPT Abo benutzen, use my existing subscription, zahle schon für Claude, already paying for ChatGPT, habe schon ein Abo, eigenes Claude verbinden, ohne extra zu zahlen, Claude Abo hier nutzen, connect my Claude, Claude verbinden, ChatGPT verbinden{% if has.gemini_plan %}, Gemini verbinden, Gemini Abo, Antigravity CLI, agy{% endif %}
 needs: own_plans
 Messages then run on the person's own computer with their plan and use its limits, nothing of the consens allowance. It costs nothing at consens. One sets it up once on a Mac, a Windows PC or Linux, and can then write from the phone too, as long as that computer is on, awake and online.
 
 It works in folders and projects on the computer, runs commands, opens a browser, and has answers checked by other AIs if wanted. The chats stay on the computer.
 
-A free Claude account or an API key is not enough for Claude. {% if has.gemini_plan %}Gemini works the same way with a Google account, through Google's program Antigravity CLI (`agy`). {% endif %}The guide with pictures is at /help/connect.
+One can try ChatGPT Free. OpenAI decides at sign-in whether the account and workspace allow plan usage in consens. If access is denied, choose another eligible account. Access to Codex alone does not guarantee access in consens. Claude requires a paid plan with Claude Code, such as Pro. A free Claude account or an API key is not enough for Claude. {% if has.gemini_plan %}A personal Google account can use Gemini for free up to a weekly limit through Google's Antigravity CLI (`agy`). {% endif %}The guide with pictures is at /help/connect.
 
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command

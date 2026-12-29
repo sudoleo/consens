@@ -264,7 +264,11 @@
 
   // --- The limits -----------------------------------------------------------------
 
-  function gauge(row) {
+  // The quota and its complement appear on the same page. Round both
+  // to the same precision, including small fractions of a weekly limit.
+  const quotaPercent = share => format(share, { style: "percent", maximumFractionDigits: 2 });
+
+  function gauge(row, plan) {
     const box = element("div", "usage-gauge limit");
     box.dataset.state = row.over ? "over" : row.state;
     box.append(element("span", "usage-gauge-name", t(row.name)));
@@ -272,10 +276,11 @@
       box.append(element("span", "usage-gauge-left", t("Full again")));
       return box;
     }
-    const words = t("{share} left", { share: row.left });
+    const left = plan === "gemini" ? quotaPercent(row.share) : row.left;
+    const words = t("{share} left", { share: left });
     const value = element("span", "usage-gauge-left limit-left");
-    const place = words.indexOf(row.left);
-    value.append(words.slice(0, place), element("b", "", row.left), words.slice(place + row.left.length));
+    const place = words.indexOf(left);
+    value.append(words.slice(0, place), element("b", "", left), words.slice(place + left.length));
     const bar = element("div", "limit-bar");
     for (const [name, said] of Object.entries({ role: "meter", "aria-label": t(row.name), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(row.share * 100), "aria-valuetext": words })) bar.setAttribute(name, said);
     const fill = element("i");
@@ -287,10 +292,10 @@
     return box;
   }
 
-  function drawLimits(host) {
+  function drawLimits(host, { sources, joins }) {
     const budget = App.tokenBudget?.view();
-    const { sources, joins } = App.limits.plans();
-    const shownSources = [...sources].sort((a, b) => sums.PLANS.indexOf(a.plan) - sums.PLANS.indexOf(b.plan));
+    const order = Object.keys(App.connect.PROVIDERS);
+    const shownSources = [...sources].sort((a, b) => order.indexOf(a.plan) - order.indexOf(b.plan));
     if (budget) {
       const full = t("Full again at {time}", { time: budget.reset.clock });
       shownSources.push({ id: "consens", plan: "consens", name: "consens", about: "", old: budget.stale ? t("Not up to date") : "",
@@ -307,7 +312,7 @@
       const about = [source.about, source.old && !source.about.includes(source.old) ? source.old : ""].filter(Boolean).join(" · ");
       if (about) head.append(element("span", "", about));
       const gauges = element("div", "usage-gauges");
-      gauges.append(...source.rows.map(gauge));
+      gauges.append(...source.rows.map(row => gauge(row, source.plan)));
       if (!source.rows.length) gauges.append(element("p", "usage-quiet", t(source.limited ? "Usage limit reached" : "No details yet")));
       group.append(head, gauges);
       return group;
@@ -568,6 +573,10 @@
     const computers = element("div", "usage-sources");
     history.append(element("p", "usage-quiet", t("Choose which local logs Connect may read for the last 90 days, including activity outside consens. Only totals leave the computer. Turning a source off deletes its saved totals.")), computers,
       element("p", "usage-quiet", t("Connect checks your current limits with each provider separately, even when history is off.")));
+    const quotaOnly = element("div", "usage-live");
+    const quotas = element("div");
+    const quotaNote = element("p", "usage-quiet");
+    quotaOnly.append(quotas, quotaNote);
     const bar = element("div", "usage-bar");
     bar.append(range.node, computer, view.node);
 
@@ -619,14 +628,14 @@
     });
     card.append(inviteWords, connect);
 
-    usePart.node.append(history, bar, main, card);
+    usePart.node.append(history, quotaOnly, bar, main, card);
     const ownPart = section("usage-own", t("Models of consens"));
     const own = element("p", "usage-own-line");
     const ownWords = element("p", "usage-quiet", t("Answers, reviewers and helpers in Agent chats. They use your daily allowance, not your plans."));
     ownPart.node.append(own, ownWords);
     const note = element("p", "usage-note usage-quiet");
     body().replaceChildren(limitsPart.node, usePart.node, halves, tablePart, ownPart.node, note);
-    made = { history, computers, limitsPart: limitsPart.node, limits, use: usePart.node, bar, range, view, computer, main, label, big, small, incomplete, plans, missing, curve, halves, kindBar, kinds, placeBar, places, tablePart, table, grid, headRow, rows, more, card, inviteWords, connect, ownPart: ownPart.node, own, note };
+    made = { history, computers, quotaOnly, quotas, quotaNote, limitsPart: limitsPart.node, limits, use: usePart.node, bar, range, view, computer, main, label, big, small, incomplete, plans, missing, curve, halves, kindBar, kinds, placeBar, places, tablePart, table, grid, headRow, rows, more, card, inviteWords, connect, ownPart: ownPart.node, own, note };
     return made;
   }
   let all = false;
@@ -723,6 +732,30 @@
     say(more, all ? t("Show less") : t("Show all {count}", { count: App.format.number(items.length) }));
   }
 
+  // A plan's quota belongs to its account. The selected computer and date
+  // range apply only to the local logs, never to these live readings.
+  function drawQuotaOnly(sources) {
+    const plans = sources.filter(source => source.plan === "gemini");
+    made.quotaOnly.hidden = !plans.length;
+    say(made.quotaNote, plans.length ? t("Google reports current limits only. Gemini is excluded from token totals and estimated API value.") : "");
+    rowsIn(made.quotas, plans, source => source.id, source => {
+      const node = element("div", "usage-live-plan");
+      const name = element("b");
+      const used = element("span");
+      node.append(mark(source.plan), name, used);
+      return { node, name, used };
+    }, (row, source) => {
+      say(row.name, [source.name, source.where].filter(Boolean).join(" · "));
+      const windows = source.rows.filter(item => !item.over && Number.isFinite(item.share) && ["five_hour", "seven_day"].includes(item.id)).map(item => {
+        const share = quotaPercent(1 - item.share);
+        return item.id === "seven_day" ? t("{share} of weekly limit used", { share }) : t("{share} of five-hour limit used", { share });
+      });
+      const fallback = source.limited ? t("Usage limit reached") : t("No details yet");
+      const dated = source.old || (source.rows.some(item => item.state === "old") ? t("Not up to date") : "");
+      say(row.used, [windows.join(" · ") || fallback, dated].filter(Boolean).join(" · "));
+    });
+  }
+
   function drawHistory(devices) {
     const online = devices.filter(tells);
     made.history.hidden = !online.length;
@@ -799,13 +832,15 @@
     build();
     const devices = signedIn() && countedPlans().length ? App.connect.devices() : [];
     made.limitsPart.hidden = known && !signedIn();
-    if (signedIn()) drawLimits(made.limits);
+    const limits = signedIn() ? App.limits.plans() : null;
+    if (limits) drawLimits(made.limits, limits);
     else {
       delete made.limits.dataset.key;
       made.limits.replaceChildren();
     }
 
     drawHistory(devices);
+    drawQuotaOnly(limits?.sources || []);
     const answered = devices.filter(device => tells(device) && told.get(device.id)?.answer);
     // A tab returning to the foreground has no answers yet. Another computer
     // may answer first, but only removal from the list ends the selection.
@@ -829,7 +864,7 @@
     say(made.connect, t(signedIn() ? "Connect" : "Log in"));
     say(made.inviteWords, words);
     for (const node of [made.bar, made.main]) node.hidden = !about;
-    made.use.hidden = !about && !words && made.history.hidden;
+    made.use.hidden = !about && !words && made.history.hidden && made.quotaOnly.hidden;
     say(document.getElementById("usagePageState"), about ? stateWords(devices) : "");
 
     const found = sums.overview(answers, { range: choice.range, prices: server.prices });

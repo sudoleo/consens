@@ -37,7 +37,7 @@
   const SPENT = new Set(["agent_tokens_exhausted", "agent_token_reservation"]);
 
   // The offer to somebody without a connected plan stands on three days at
-  // most: whoever pays for none has read it by then.
+  // most: by then the person has had a chance to see it.
   function due() {
     const seen = userSettings.get("plan_offer");
     return !seen || seen.last === today() || seen.days < OFFER_DAYS;
@@ -67,10 +67,10 @@
     }
     if (!plans.length || connect.inUse() || !due()) return null;
     if (plans.length > 1) {
-      return { family: "", counts: true, words: t(connect.ofSeveral("Already paying for Claude or ChatGPT? You can keep asking here with it.", "Do you have your own AI plan? You can keep asking here with it.")),
+      return { family: "", counts: true, words: connect.requirements(),
         action: ["connect:", t(connect.connectLabel())] };
     }
-    return { ...of(plans[0]), counts: true, words: t("Already paying for {provider}? You can keep asking here with it.", { provider: PROVIDERS[plans[0]].name }),
+    return { ...of(plans[0]), counts: true, words: connect.requirements(),
       action: [`connect:${plans[0]}`, t(PROVIDERS[plans[0]].join)] };
   }
 
