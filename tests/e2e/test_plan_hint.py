@@ -47,6 +47,8 @@ def test_the_line_comes_and_goes_without_moving_anything(browser, phase4_server,
         before = page.evaluate(PLACES)
         release()
         expect(hint).to_be_visible()
+        expect(hint).to_contain_text("ChatGPT Free")
+        expect(hint).to_contain_text("Claude Code")
         at_rest(page)
         assert page.evaluate(PLACES) == before
         assert page.evaluate("() => document.documentElement.scrollHeight <= innerHeight")
@@ -97,7 +99,7 @@ def test_it_leads_to_the_set_up_and_takes_a_finger(browser, phase4_server, view)
         way.click()
         dialog = page.locator("#connectDialog")
         expect(dialog).to_be_visible()
-        expect(dialog.get_by_role("heading")).to_have_text("Nutze dein Claude- und ChatGPT-Abo in consens")
+        expect(dialog.get_by_role("heading")).to_have_text("Verbinde Claude oder ChatGPT mit consens")
     finally:
         context.close()
 

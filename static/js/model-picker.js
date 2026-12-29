@@ -1197,8 +1197,7 @@
     } else drawPlanModels(select, state, side, head);
     if (!side.parts.length) {
       if (side.connect) {
-        if (side.connect.hint) head.append(given(el('p', 'model-picker-plan-note', side.connect.hint)));
-        else head.append(el('p', 'model-picker-plan-note', 'It runs on your computer and uses the plan you already pay for.'));
+        head.append(given(el('p', 'model-picker-plan-note', side.connect.hint)));
         head.append(sideAction(select, state, side.connect.label, side.connect.run));
       } else {
         head.append(el('p', 'model-picker-plan-note', side.failed ? 'Your computers could not be loaded.' : 'Loading your plans…'));
@@ -1390,7 +1389,7 @@
     if (part?.help) place.append(sideAction(select, state, 'Show how', part.help, 'checker-help'));
     if (source.plan && !source.models.length) {
       if (side.connect && !part?.help) {
-        place.append(el('p', 'model-picker-plan-note', side.connect.hint || 'It runs on your computer and uses the plan you already pay for.'),
+        place.append(given(el('p', 'model-picker-plan-note', side.connect.hint)),
           sideAction(select, state, side.connect.label, side.connect.run, 'checker-connect'));
       }
       return;

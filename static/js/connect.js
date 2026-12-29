@@ -1,4 +1,4 @@
-// App.connect: the user's own Claude and ChatGPT plans (docs/connect.md).
+// App.connect: the user's own plans (docs/connect.md).
 // What this browser knows of the connected computers, and what every other
 // surface asks for it: the plans' side of the model picker (agent-chat.js,
 // model-picker.js), the words at the composer (agent-mode.js), the card of a
@@ -21,15 +21,18 @@
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", maker: "Anthropic", usage: "https://claude.ai/settings/usage",
       title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan",
+      requirement: "Claude requires a paid plan with Claude Code.",
       invite: "Use your Claude plan in consens", idle: "Nothing is running. What Claude does on your computer shows up here.",
       program: "Claude Code", installs: 1, setup: "https://code.claude.com/docs/en/setup", signIn: "https://code.claude.com/docs/en/authentication" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", maker: "OpenAI", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
       title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan",
+      requirement: "You can use ChatGPT Free if OpenAI grants access to your account.",
       invite: "Use your ChatGPT plan in consens", idle: "Nothing is running. What ChatGPT does on your computer shows up here." }),
     gemini: Object.freeze({ id: "gemini", name: "Gemini", family: "gemini", maker: "Google", usage: "https://antigravity.google/docs/plans",
       title: "Gemini, through your plan", using: "Using Gemini plan", short: "Gemini plan", where: "Gemini plan on {computer}", plan: "Your Gemini plan", connect: "Connect Gemini", turn: "Switch to Gemini", join: "Connect a Gemini plan",
+      requirement: "Gemini is free with a personal Google account and has a weekly limit.",
       invite: "Use your Gemini plan in consens", idle: "Nothing is running. What Gemini does on your computer shows up here.",
       program: "Antigravity CLI", // i18n-ignore
       installs: 2, signsIn: 2, setup: "https://antigravity.google/docs/cli/getting-started", signIn: "https://antigravity.google/docs/cli/authentication",
@@ -310,7 +313,7 @@
     load({ force: entry(App.agentChat?.pick?.())?.reason === "offline" });
   }
 
-  // firebase.js, from /user_status: {claude: bool, chatgpt: bool}, or nothing
+  // firebase.js, from /user_status: a flag for each provider, or nothing
   // for an account without them.
   function setAccess(uid, plans) {
     const allowed = uid && plans && typeof plans === "object" ? ORDER.filter(id => plans[id] === true) : [];
@@ -539,6 +542,9 @@
 
   // What is said of several plans names the first two. With another one open it speaks of plans.
   const ofSeveral = (named, general) => (state.allowed.some(plan => ORDER.indexOf(plan) > 1) ? general : named);
+  function requirements() {
+    return state.allowed.map(plan => t(PROVIDERS[plan].requirement)).join(" ");
+  }
   function connectLabel() {
     return state.allowed.length > 1 ? ofSeveral("Connect Claude or ChatGPT", "Connect a plan") : (PROVIDERS[state.allowed[0]] || PROVIDERS.chatgpt).connect;
   }
@@ -601,7 +607,7 @@
     const row = parts.length ? null : rows().find(item => !item.plan || item.plan === plan);
     return { plan, title: (parts.length && provider.using) || provider.title, usage: provider.usage, parts, loading: ["idle", "loading"].includes(state.status),
       failed: state.status === "failed",
-      connect: row && { label: provider.connect, hint: row.hint, run: opener => App.connectSetup?.open({ opener, plan, device: row.device || "" }) } };
+      connect: row && { label: provider.connect, hint: row.hint || t(provider.requirement), run: opener => App.connectSetup?.open({ opener, plan, device: row.device || "" }) } };
   }
 
   // Green: it answers now. Ink: the user can do something. Grey: it is away.
@@ -1588,7 +1594,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral,
+    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral, requirements,
     firstReady,
   };
 })();

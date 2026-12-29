@@ -21,6 +21,15 @@ async function boot(access, devices = []) {
 }
 
 describe('the plans', () => {
+  it('explains free access only for the providers offered to this account', async () => {
+    const connect = await boot({ gemini: true, claude: true, chatgpt: false });
+    expect(connect.requirements()).toContain('weekly limit');
+    expect(connect.requirements()).toContain('paid plan with Claude Code');
+    expect(connect.requirements()).not.toContain('ChatGPT');
+    expect(connect.side('gemini').connect.hint).toBe(connect.PROVIDERS.gemini.requirement);
+    expect(connect.side('claude').connect.hint).not.toContain('Gemini');
+  });
+
   it('say all of themselves, each with a family and a maker of its own', async () => {
     const plans = Object.entries((await boot({})).PROVIDERS);
     for (const [id, { program, installs, signsIn, setup, signIn, lacks, ...plan }] of plans) {

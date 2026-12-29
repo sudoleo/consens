@@ -26,7 +26,7 @@ In a chat that already exists, a message written meanwhile waits in this browser
 ## Signed out, or the wrong account {#plan-signed-out}
 words: signed out, abgemeldet, sign in again, login expired, falsches Konto, account not allowed, plan can't be used, work account, Firmenkonto, free account, Abo wird nicht erkannt, is signed out, falsches Konto angemeldet, mit dem falschen Konto, private statt Arbeit, wrong Claude account, privates Konto, Claude sagt abgemeldet, switch account, Schulkonto, nicht mehr eingeloggt, ausgeloggt
 needs: own_plans
-- ChatGPT: [[Settings]] → [[Connections]] → [[Sign in]]; the page opens on the computer.
+- ChatGPT: [[Settings]] → [[Connections]] → [[Sign in]]; the page opens on the computer. [[OpenAI hasn’t enabled this account for consens]] means the account or workspace did not grant plan usage. Try [[Other account]] if you have another eligible one.
 - Claude: open Claude Code on that computer and sign in there. A free Claude account or an API key is not enough.
 {% if has.gemini_plan %}- Gemini: [[Settings]] → [[Connections]] → Gemini. If [[Google needs verification]] appears, choose [[Continue]] and follow Google’s instructions on the connected computer. After verification, come back and choose [[Sign in again]] with the same account. If Google asks again, wait a little and try signing in again. [[Open verification]] is for an unfinished check. If Google keeps refusing access, check that you verified the same account you selected for Gemini.
 {% endif %}

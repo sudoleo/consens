@@ -15342,6 +15342,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
   Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, laufender Chat `.app-top-actions`.
   Am Handy gehört das Feld dem Text: Der Knopf steht immer im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
+- `App.connect.requirements()` nennt in Einstieg, Einrichtung und am Tageslimit die Bedingungen
+  der freigeschalteten Anbieter aus `PROVIDERS[plan].requirement`. Die Modellauswahl zeigt sie
+  je Anbieter, wenn kein konkreter Hinweis zum Verbinden vorliegt. Die Freigabe zur Nutzung
+  in consens prüft OpenAI bei der Anmeldung, unabhängig vom Zugang zu Codex selbst.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
@@ -16421,6 +16425,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - **Seite Nutzung** (`/app/usage`, `#usagePage`, `body.is-usage-view`; [Vertrag](connect.md#nutzung)): Gruppe
   `usage` mit `usage-sums.js` (`App.usageSums`: Zeiträume, API-Wert, Summen, Kurve; ohne DOM) und `usage-page.js`
   (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`.
+  Für Gemini zeigt `drawQuotaOnly` den pro Konto gemessenen Anteil am Wochenlimit und ggf. am
+  Fünf-Stunden-Limit aus `App.limits.plans()`. Diese Werte haben eigene Zeitfenster und zählen
+  nicht zu den lokalen Verläufen, den Token- oder API-Summen.
   Die Abfragen für Preise und Geräte beginnen, sobald Anmeldung und `App.connect.user()`
   dasselbe Konto nennen. Der Kontowechsel in Connect stößt die Abfrage direkt an. `App.watch.openUsage` lädt die Gruppe
   und zeigt dann die Seite; Eingänge sind `#quotaUsage` und `#settingsQuotaUsage` (`sidebar-quota.js`) und
