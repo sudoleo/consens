@@ -61,11 +61,30 @@
     fetch('/agent/mcp/oauth', {method: 'DELETE', keepalive: true}).catch(() => { /* it runs out by itself */ });
   }
 
+  /** Whether a sign-in goes through the iPhone app's sheet: it opens no window. */
+  function needsApp() {
+    if (App.native && !App.native.can('web-sign-in')) throw new Error('Update the app to sign in here, or do it in your browser.');
+    return Boolean(App.native);
+  }
+
+  /** What the service answers the app's sheet, for this page to redeem. Also
+      GitHub's and Google's (agent-github.js, agent-google.js). */
+  async function inApp(url) {
+    const back = new URL(await App.native.webSignIn(url).catch(error => {
+      throw new Error(error.code === 'cancelled' ? 'You didn’t finish signing in.' : 'The sign-in didn’t work. Try again.');
+    })).searchParams;
+    if (!back.get('state') || back.get('state') !== new URL(url).searchParams.get('state')) {
+      throw new Error('The sign-in didn’t work. Try again.');
+    }
+    const answer = {};
+    for (const key of ['state', 'code', 'iss', 'error']) if (back.has(key)) answer[key] = back.get(key);
+    return answer;
+  }
+
   /** Must run inside the click that asked for it (popup blockers). Resolves
       with the attempt for this window, 'leaving' or 'stopped'. */
   async function start(target, api, uid, here) {
-    const native = App.native, app = Boolean(native?.can('web-sign-in'));
-    if (native && !app) throw new Error('Update the app to sign in here, or do it in your browser.');
+    const app = needsApp();
     const epoch = generation;
     const current = () => {
       if (epoch !== generation || window.auth?.currentUser?.uid !== uid) throw new Error('Account changed.');
@@ -99,15 +118,8 @@
         }
       }
       if (app) {
-        const back = new URL(await native.webSignIn(url).catch(error => {
-          throw new Error(error.code === 'cancelled' ? 'You didn’t finish signing in.' : 'The sign-in didn’t work. Try again.');
-        })).searchParams;
+        const answer = await inApp(url);
         current();
-        if (!back.get('state') || back.get('state') !== new URL(url).searchParams.get('state')) {
-          throw new Error('The sign-in didn’t work. Try again.');
-        }
-        const answer = {};
-        for (const key of ['state', 'code', 'iss', 'error']) if (back.has(key)) answer[key] = back.get(key);
         await api('/oauth/finish', 'POST', answer);
         current();
         return {attempt, done: true};
@@ -144,5 +156,5 @@
     document.addEventListener('visibilitychange', back);
   }
 
-  App.mcpSignIn = {SERVICES, start, forget, returned, watch};
+  App.mcpSignIn = {SERVICES, needsApp, inApp, start, forget, returned, watch};
 })();

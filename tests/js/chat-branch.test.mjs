@@ -23,6 +23,7 @@ function boot({ status = 201, native = false, own = false, knows = true, tempora
         withRequestDeadline: operation => operation(new window.AbortController().signal),
         ...(own ? { connect: { chat: id => (id === OWN ? { device: "mac", chat: "c1" } : null), knows: () => knows, isTemporary: () => temporary, fetch: window.fetch },
           connectAccess: { like: vi.fn() }, connectSeveral: { undecided: turn => turn?.open === true }, agentChat: { anotherChat: vi.fn() } } : {}),
+        composerDrafts: { land: vi.fn(({ text }) => { window.document.getElementById("questionInput").value = text; }) },
         bookmarkUi: { added: vi.fn() }, sideChat: { open: vi.fn() }, toast: vi.fn(), trackAppEvent: vi.fn(),
       };
     },
@@ -163,13 +164,12 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     const { window, document } = boot();
     document.body.insertAdjacentHTML("beforeend", `<button id="newRunButton"></button><textarea id="questionInput"></textarea>
       <article class="thread-history-turn" data-turn-id="t1"><div class="thread-ask-bubble"><p data-question="Read the male"></p></div></article>`);
-    window.App.dictated = { add: vi.fn() };
     const bubble = document.querySelector(".thread-ask-bubble");
     window.App.chatBranch.pencil(bubble, dictated);
     await window.App.chatBranch.edit(bubble);
     const field = document.getElementById("questionInput");
     expect(field.value).toBe("Read the male");
-    expect(window.App.dictated.add.mock.calls).toEqual(dictated ? [[field, ["Read the male"]]] : []);
+    expect(window.App.composerDrafts.land).toHaveBeenCalledWith(expect.objectContaining({ text: "Read the male", spoken: dictated ? ["Read the male"] : undefined }));
   });
 
   const EARLIER = `<textarea id="questionInput">draft</textarea>

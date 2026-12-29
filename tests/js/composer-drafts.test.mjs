@@ -140,6 +140,28 @@ it("keeps an unsent question and its bytes in the original while branching from 
   expect(app.runs).toEqual([]);
 });
 
+it("puts an earlier question under the draft that waits in New chat", async () => {
+  const app = await boot({ scripts: ["static/js/answer-copy.js", "static/js/chat-branch.js"] });
+  const { window, document, input, registry } = app;
+  const button = document.createElement("button");
+  button.id = "newRunButton";
+  button.addEventListener("click", () => registry.clearVisible());
+  document.body.append(button);
+  window.App.followup.before = async () => null;
+  app.type("A draft of its own");
+  window.App.quote.set("Words from elsewhere");
+  app.attach();
+  app.show("alpha");
+  expect(input.value).toBe("");
+  document.getElementById("threadHistory").innerHTML = `<article class="thread-history-turn" data-turn-id="t1">
+    <div class="thread-ask-bubble"><p data-question="First in alpha"></p></div></article>`;
+  await window.App.chatBranch.edit(document.querySelector("#threadHistory .thread-ask-bubble"));
+  expect(input.value).toContain("A draft of its own");
+  expect(input.value).toContain("First in alpha");
+  expect(app.files()).toEqual(["plan.txt"]);
+  expect(window.App.quote.text()).toBe("Words from elsewhere");
+});
+
 describe("two sends in the same moment", () => {
   // The clock stands: everything here falls into the window of a double click.
   async function still(options) {

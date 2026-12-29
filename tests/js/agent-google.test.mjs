@@ -115,6 +115,27 @@ describe('Google selection and consent',()=>{
     expect(d.getElementById('agentGoogleMenuState').textContent).toBe('Off');
     expect(option.getAttribute('aria-label')).toBe('Gmail & Calendar: off. Connected · owner@example.org');
   });
+  it('connects through the iPhone app\'s sheet, which opens no window',async()=>{
+    const {window:w,document:d,state}=boot();
+    state.connections=[];
+    w.open=vi.fn(()=>null);
+    w.App.native={can:name=>name==='web-sign-in'};
+    w.App.mcpSignIn={needsApp:()=>true,inApp:vi.fn(async()=>({state:'app.s',code:'good'}))};
+    const answered=w.fetch,sent=[];
+    w.fetch=vi.fn(async(url,options)=>{
+      if(options?.method==='POST')sent.push([url,JSON.parse(options.body)]);
+      if(url.endsWith('/connect'))return {ok:true,json:async()=>({state:'app.s',url:'https://accounts.google.com/auth?state=app.s'})};
+      if(url.endsWith('/finish'))return {ok:true,json:async()=>({connection:{email:'owner@example.org'}})};
+      return answered(url,options);
+    });
+    w.App.agentGoogle.open();
+    await vi.waitFor(()=>expect(buttons(d,'Connect Gmail')).toHaveLength(1));
+    buttons(d,'Connect Gmail')[0].click();
+    await vi.waitFor(()=>expect(w.App.showPopup).toHaveBeenCalledWith(expect.stringContaining('Connected owner@example.org')));
+    expect(sent).toEqual([['/agent/google/connect',{capabilities:['gmail_read'],connection_id:null,app:true}],['/agent/google/finish',{state:'app.s',code:'good'}]]);
+    expect(w.App.mcpSignIn.inApp).toHaveBeenCalledWith('https://accounts.google.com/auth?state=app.s');
+    expect(w.open).not.toHaveBeenCalled();
+  });
   it('invites to read as sources while no account is connected',async()=>{
     const {window:w,document:d,state}=boot();
     state.connections=[];

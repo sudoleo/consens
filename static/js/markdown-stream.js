@@ -1176,6 +1176,10 @@ function nextStreamBlockEnd(text, from) {
   let position = from;
   let sawContent = false;
   let pictures = false;
+  // A line may also begin with a price class: "$$ = 20–40 €".
+  const opensMath = line => line.startsWith("$$") && (window.ConsensusMath?.openingAt
+    ? Boolean(window.ConsensusMath.openingAt(line, 0)?.open)
+    : !(line.length > 2 && line.endsWith("$$")));
   while (position < text.length) {
     const newline = text.indexOf("\n", position);
     if (newline === -1) return -1;
@@ -1186,7 +1190,7 @@ function nextStreamBlockEnd(text, from) {
       // Code: neither a formula nor a boundary.
     } else if (math) {
       if (line.trim().endsWith("$$")) math = false;
-    } else if (line.trim().startsWith("$$") && !(line.trim().length > 2 && line.trim().endsWith("$$"))) {
+    } else if (opensMath(line.trim())) {
       math = true;
     } else if (!line.trim() && sawContent && !boxes) {
       // Blank line: a boundary only when the next line is complete and starts

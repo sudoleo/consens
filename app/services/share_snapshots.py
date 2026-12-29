@@ -1477,6 +1477,8 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
 
     Idempotent: Wiederholtes Teilen mit derselben Bildauswahl liefert den
     bestehenden aktiven Link zurück, ohne das Tageskontingent zu belasten.
+    Hat ein Admin eine Seite dieses Ergebnisses gesperrt, entsteht keine neue,
+    auch nicht mit anderen Bildern oder als privater Link.
     """
     db = db if db is not None else db_firestore
     visibility = validate_share_visibility(visibility)
@@ -1513,6 +1515,12 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
     quota_ref = _daily_share_quota_ref(db, uid)
     today = _utcnow().strftime("%Y-%m-%d")
     visibility_id_field = f"picture_share_{picture_key}" if copies else f"{visibility}_share_id"
+    # Über die Seiten selbst: Die Rückverweise des Ergebnisses verfallen mit ihm.
+    pages = _where(db.collection(SHARES_COLLECTION), "source_result_id", "==", result_id)
+    blocked = any(
+        page.get("owner_uid") == uid and page.get("status") == "blocked"
+        for page in (snapshot.to_dict() or {} for snapshot in pages.select(["owner_uid", "status"]).stream())
+    )
 
     def publish(transaction):
         persistence_guard.ensure_account_write_allowed(
@@ -1558,6 +1566,8 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
                     "visibility": visibility,
                 }
 
+        if blocked:
+            raise ShareError("share_not_active", "A page of this answer was blocked. It can’t be shared again.")
         share_doc = _build_share_document(uid, current, visibility=visibility, source_result_id=result_id)
         if copies:
             if (persistence_guard.estimate_document_bytes(share_doc) + sum(map(len, copies)) > _SHARE_BUDGET

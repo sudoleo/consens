@@ -229,6 +229,39 @@ describe("GitHub in Settings", () => {
     expect(manage.href).toBe("https://github.com/settings/installations");
   });
 
+  // One sheet per sign-in: the install page comes only where nothing is installed.
+  it.each([[true, ["authorize"]], [false, ["authorize", "install"]]])(
+    "connects through the iPhone app's sheet (installed already: %s)", async (installed, pages) => {
+      const { window, document, github } = setup();
+      const seen = [], sent = [];
+      let states = 0;
+      window.open = vi.fn(() => null);
+      window.App.native = { can: name => name === "web-sign-in" };
+      window.App.mcpSignIn = { needsApp: () => true, inApp: async url => {
+        const page = new URL(url);
+        seen.push(page.pathname.slice(1));
+        return { state: page.searchParams.get("state"), code: "good" };
+      } };
+      window.App.showPopup = vi.fn();
+      window.fetch = vi.fn(async (url, options) => {
+        if (options?.method === "POST") sent.push([url, JSON.parse(options.body)]);
+        if (url.endsWith("/connect")) {
+          states += 1;
+          return reply({ state: `app.${states}`, authorize_url: `https://github.com/authorize?state=app.${states}`, install_url: `https://github.com/install?state=app.${states}` });
+        }
+        const connected = url.endsWith("/finish") && (installed || states === 2);
+        return reply({ configured: true, connected, login: "maxl", repositories: connected ? ["maxl/app"] : [] });
+      });
+      await github.loadConnection();
+      document.querySelector("#agentGithubSettings .agent-github-link").click();
+      await vi.waitFor(() => expect(window.App.showPopup).toHaveBeenCalledWith("GitHub connected with 1 repository."));
+      expect(seen).toEqual(pages);
+      expect(sent.at(-1)).toEqual(["/agent/github/finish", { state: `app.${pages.length}`, code: "good" }]);
+      expect(sent[0]).toEqual(["/agent/github/connect", { app: true }]);
+      expect(window.open).not.toHaveBeenCalled();
+      expect(document.querySelector(".agent-github-status").textContent).toBe("Connected as maxl.");
+    });
+
   it("says when the installation has no GitHub app yet", async () => {
     const { window, document, github } = setup();
     window.fetch = vi.fn(async () => reply({ configured: false, connected: false, repositories: [] }));

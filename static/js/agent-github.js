@@ -100,6 +100,7 @@
   }
   // Must open the window inside the click (popup blockers).
   function connect() {
+    if (App.native) { connectInApp().catch(error => App.showPopup?.(failed(error))); return; }
     const popup = window.open('about:blank', 'consens-github', 'popup,width=1020,height=780');
     if (!popup) { App.showPopup?.('Allow the connection window to open, then try again.'); return; }
     (async () => {
@@ -109,6 +110,30 @@
         popup.location.href = result.install_url;
       } catch (error) { popup.close(); App.showPopup?.(failed(error)); }
     })();
+  }
+  // The app's sheet only ends when GitHub sends somebody back, and its
+  // installation page does not where the GitHub app is installed already: so
+  // the authorization comes first, that page only where nothing is installed.
+  async function connectInApp() {
+    App.mcpSignIn.needsApp();
+    const owner = uid();
+    for (const page of ['authorize_url', 'install_url']) {
+      const started = await post('/agent/github/connect', { app: true });
+      if (owner !== uid()) return;
+      const answer = await App.mcpSignIn.inApp(started[page]);
+      if (owner !== uid()) return;
+      if (!answer.code) throw new Error('GitHub authorization was not completed. Nothing was connected.');
+      const info = await post('/agent/github/finish', { state: answer.state, code: answer.code });
+      if (owner !== uid()) return;
+      if (info.connected || page === 'install_url') { connected(info); return; }
+      showConnection(info);
+    }
+  }
+  function connected(info) {
+    showConnection(info);
+    const count = (info.repositories || []).length;
+    App.showPopup?.(count === 1 ? 'GitHub connected with 1 repository.'
+      : App.t('GitHub connected with {count} repositories.', { count }));
   }
   window.addEventListener('message', async event => {
     if (!pending || event.origin !== location.origin || event.source !== pending.popup
@@ -127,10 +152,7 @@
       if (!event.data.code) throw new Error('GitHub authorization was not completed. Nothing was connected.');
       const info = await post('/agent/github/finish', { state: current.state, code: event.data.code });
       current.popup.close();
-      showConnection(info);
-      const count = (info.repositories || []).length;
-      App.showPopup?.(count === 1 ? 'GitHub connected with 1 repository.'
-        : App.t('GitHub connected with {count} repositories.', { count }));
+      connected(info);
     } catch (error) { current.popup.close(); App.showPopup?.(failed(error)); }
   });
   async function disconnect() {

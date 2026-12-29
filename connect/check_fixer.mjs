@@ -95,6 +95,13 @@ export class CheckFixer {
     this.keep();
   }
 
+  /** The folder of a chat has another name now (folder_name.mjs). It is the same one: what was allowed for it goes on. */
+  renamed(from, to) {
+    const moved = [...this.orders.values()].filter(({ place }) => place === from);
+    for (const order of moved) order.place = to;
+    if (moved.length) this.keep();
+  }
+
   /** One for each branch of a repository or fork on this computer, whichever chat and folder it is seen from. */
   idOf({ address, source, branch }) {
     const [at, from] = [hosted(address), hosted(source || address)];
