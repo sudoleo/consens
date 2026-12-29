@@ -241,8 +241,9 @@
   "chat menu snooze": "snooze",
   "chat menu settle": "settle",
   "chat menu delete": "delete-chat",
-  "projectPageChat": "project-chat",
-  "projectPageDone": "project-page",
+  "projectPageBack": "closes or goes back",
+  "projectPageMore": "project-page",
+  "projectsPageNew": "projects",
   "projectPageMenu": "project-page"
  },
  "texts": {
@@ -1702,23 +1703,27 @@
   ],
   "projects": [
    "A project needs a name.",
-   "New chat in {name}",
+   "Invalid project id.",
    "New project",
    "Project name",
    "Project options",
    "Project options: {name}",
+   "Projects, one needs you",
    "That project no longer exists.",
-   "Your projects hold 2,000 chats from your computers. Take some out first.",
-   "{name}. Project page"
+   "Your projects hold 2,000 chats from your computers. Take some out first."
   ],
   "project-page": [
-   "1 done",
+   "1 thing done",
+   "1 thing needs you",
+   "1 thing waiting",
    "This project appears once {computer} is reachable.",
    "This project isn’t here anymore.",
-   "Your own chats"
+   "Working on 1 thing",
+   "Working on {count} things",
+   "{count} things done",
+   "{count} things waiting"
   ],
   "project-chat": [
-   "{count} tasks done",
    "“{title}” reached its limit"
   ],
   "move-to-project": [
@@ -1732,7 +1737,6 @@
    "For every chat in {name}",
    "For example: Prices in euros. I drive a 1998 Golf.",
    "Instructions can have at most 8,000 characters.",
-   "Project chat",
    "Project instructions",
    "Send along",
    "Send the instructions of “{name}” along?",
@@ -1766,7 +1770,7 @@
    "Some chats couldn’t be moved. Try again.",
    "The chat could not be moved.",
    "The project could not be created.",
-   "The project couldn’t be created. Try again.",
+   "The project couldn’t be created. Your message goes out as a chat of its own.",
    "These chats couldn’t be moved. Try again.",
    "This chat couldn’t be moved. Try again.",
    "This project couldn’t be deleted. Try again.",
@@ -1882,6 +1886,7 @@
    "It looks again in this chat on this schedule.",
    "It runs once and tells you the result.",
    "It runs once in this chat and tells you the result.",
+   "Just write what you have in mind.",
    "New task",
    "One-time task",
    "Your local time · {zone}"
@@ -5783,6 +5788,14 @@
   ],
   "static/js/project-page.js": [
    "project-page"
+  ],
+  "static/js/project-menu.js": [
+   "project-page",
+   "manage-project",
+   "project-instructions"
+  ],
+  "static/js/projects-page.js": [
+   "projects"
   ],
   "static/js/task-rows.js": [
    "project-page",
