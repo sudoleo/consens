@@ -20,7 +20,7 @@ const SKILLS_CHARS = 24_000;
 const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
-  own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths (pictures in your text aside) or repeat the file contents. Files over 5 MB stay on the person's computer.",
+  own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. SVG, PNG, JPEG, GIF and WebP have inline previews. Do not link to local paths (pictures in your text aside) or repeat the file contents. Files over 5 MB stay on the person's computer.",
   folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed and can take changes to these files back there; what else a command did stays.",
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder and can take changes to these files back there; what else a command did stays.",
 };
@@ -120,7 +120,7 @@ function whereOf({ access, helper, project, copy, chats, coordinates }) {
   }
   if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}${others}`;
   const shared = "You share the working folder with that model and with its other helpers, who may be at work in it now.";
-  return access === "own" ? `${shared} Files that are created or changed there are shown to the person below that model's answer.` : `${WHERE[access]} ${shared}`;
+  return access === "own" ? shared : `${WHERE[access]} ${shared}`;
 }
 
 const RUNS = {
@@ -200,7 +200,7 @@ export function projectRules(folder) {
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", collects = access === "own", rules = [], helper = false, side = false, project = false, copy = "", coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -213,7 +213,9 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...(side ? [SIDE] : access === "read" ? [HERE,
       `You share the working folder with the other model. You have read-only access. Inspect files with ${CATALOG[provider].reads}. You can search the web. You cannot edit files, run commands or message other helpers. Report findings to the model that asked you.`,
-    ] : [HERE, whereOf({ access, helper, project, copy, chats, coordinates }), runs(access, commands, auto), access === "folder" || (access === "own" && provider === "gemini") ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
+    ] : [HERE, whereOf({ access, helper, project, copy, chats, coordinates }),
+      collects ? "The app automatically attaches new and changed files from this chat folder below the answer. Put requested files at the top level. Keep temporary scripts, test logs, build output and scratch checkouts in .consens-tmp/ inside the working folder. Its contents stay on the computer and are never attached automatically." : "",
+      runs(access, commands, auto), access === "folder" || (access === "own" && provider === "gemini") ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,

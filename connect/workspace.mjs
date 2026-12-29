@@ -348,7 +348,19 @@ export function placeAttachment(folder, file, source) {
   }
 }
 
-/** Every plain file with what tells whether it changed. Links are never followed. */
+/** A linked checkout and test runners' scratch folders can each hold thousands of files.
+ * A name like "checks" alone could just as well belong to the requested result. */
+function generated(dir, entries) {
+  if (entries.some((entry) => entry.name === ".git" && entry.isFile())) return true;
+  switch (path.basename(dir).toLowerCase()) {
+    case "checks": return entries.some((entry) => entry.isDirectory() && /\.xcresult$/i.test(entry.name));
+    case "test-results": return entries.some((entry) => entry.name === ".last-run.json" && entry.isFile());
+    case "playwright-report": return entries.some((entry) => entry.name === "index.html" && entry.isFile());
+    default: return false;
+  }
+}
+
+/** Candidates for automatic attachment only. Links are never followed. */
 export function snapshot(folder, shown) {
   const files = new Map();
   let left = MAX_ENTRIES;
@@ -361,13 +373,16 @@ export function snapshot(folder, shown) {
     } catch {
       return;
     }
+    if (depth && generated(dir, entries)) return;
     const engine = made(entries.map(({ name }) => name));
+    // Reserve the traversal budget for files at this level before descending.
+    const children = [];
     for (const entry of entries) {
       left -= 1;
       if (left < 0) return;
       if (entry.name.startsWith(".") || SKIP.has(entry.name) || engine.again.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory() && depth < MAX_DEPTH) visit(full, depth + 1);
+      if (entry.isDirectory() && depth < MAX_DEPTH && !/\.xcresult$/i.test(entry.name)) children.push(full);
       if (!entry.isFile()) continue;
       try {
         const stat = fs.lstatSync(full);
@@ -376,6 +391,10 @@ export function snapshot(folder, shown) {
         files.set(path.relative(folder, full), `${size} ${mtimeMs} ${ino}`);
       } catch { /* gone again */ }
     }
+    for (const child of children) {
+      if (left <= 0) break;
+      visit(child, depth + 1);
+    }
   };
   visit(folder, 0);
   return files;
@@ -383,7 +402,12 @@ export function snapshot(folder, shown) {
 
 export function changedFiles(folder, before, shown) {
   const after = snapshot(folder, shown);
-  return [...after.keys()].filter((name) => after.get(name) !== before.get(name)).sort();
+  // Only a limited number can travel with the answer. Prefer the files at its root.
+  const root = [], nested = [];
+  for (const [name, mark] of after) {
+    if (mark !== before.get(name)) (name.includes(path.sep) ? nested : root).push(name);
+  }
+  return root.sort().concat(nested.sort());
 }
 
 /**

@@ -73,17 +73,18 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 .agent-files-badge.is-warning .agent-files-icon { color: var(--partial); }
 .agent-files-badge .agent-files-icon { width: 12px; height: 12px; }
 
-/* Earlier versions stay one click away and never grow the row by default. */
+/* Indent earlier versions under their document, standalone file lists align with the answer. */
 .agent-doc-earlier { margin: 2px 0 0 76px; font-size: var(--font-size-xs); }
-.agent-doc-earlier > summary {
+.agent-files-list > summary { font-size: var(--font-size-sm); }
+.agent-file-fold > summary {
   display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; color: var(--ink-3);
   cursor: pointer; list-style: none; border-radius: var(--radius-2xs);
 }
-.agent-doc-earlier > summary::-webkit-details-marker { display: none; }
-.agent-doc-earlier > summary::before { content: ''; width: 1em; height: 1em; margin: 0 6px 0 0; background: currentColor; -webkit-mask: var(--chevron-mask) center / contain no-repeat; mask: var(--chevron-mask) center / contain no-repeat; transform: rotate(-90deg); transition: transform var(--dur-press) var(--ease-standard); }
-.agent-doc-earlier[open] > summary::before { transform: none; }
+.agent-file-fold > summary::-webkit-details-marker { display: none; }
+.agent-file-fold > summary::before { content: ''; width: 1em; height: 1em; margin: 0 6px 0 0; background: currentColor; -webkit-mask: var(--chevron-mask) center / contain no-repeat; mask: var(--chevron-mask) center / contain no-repeat; transform: rotate(-90deg); transition: transform var(--dur-press) var(--ease-standard); }
+.agent-file-fold[open] > summary::before { transform: none; }
 @media (hover: hover) and (pointer: fine) {
-  .agent-doc-earlier > summary:hover { color: var(--ink); }
+  .agent-file-fold > summary:hover { color: var(--ink); }
 }
 .agent-doc-version { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .agent-doc-version:first-of-type { margin-top: 6px; }
@@ -502,7 +503,7 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 }
 .attachment-chip-warning::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 
-:is(.agent-files-chip, .agent-files-more, .agent-files-icon-btn, .agent-files-danger, .agent-files-ghost, .agent-doc-earlier > summary):focus-visible {
+:is(.agent-files-chip, .agent-files-more, .agent-files-icon-btn, .agent-files-danger, .agent-files-ghost, .agent-file-fold > summary):focus-visible {
   outline: var(--focus-ring); outline-offset: 2px;
 }
 
@@ -517,7 +518,7 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 }
 @media (pointer: coarse) {
   .agent-files-chip, .agent-files-more, .agent-files-icon-btn, .agent-files-danger, .agent-files-ghost,
-  .agent-files-menu-item, .agent-doc-earlier > summary, button.agent-doc-main, .agent-file-open { min-height: 44px; }
+  .agent-files-menu-item, .agent-file-fold > summary, button.agent-doc-main, .agent-file-open { min-height: 44px; }
   .agent-files-more, .agent-files-icon-btn { width: 44px; }
   /* The panel gives every button of its own a lower height (agent-chat.css). */
   .agent-sidebar .agent-files-icon-btn { min-height: 44px; }
@@ -527,7 +528,7 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
   .agent-vm-picture-caption :is(.agent-files-icon-btn, .agent-files-more)::after { content: ""; position: absolute; inset: var(--hit-slop); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-doc-earlier > summary::before { transition: none; }
+  .agent-file-fold > summary::before { transition: none; }
 }
 @media (forced-colors: active) {
   .agent-files-chip, .agent-files-menu, .agent-files-confirm, .agent-resource-notice { border: 1px solid CanvasText; }

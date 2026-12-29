@@ -431,7 +431,7 @@ html.is-held {
   .agent-audit-fold > summary::after,
   .agent-plan > summary::after,
   .agent-plan-list > li[data-status="completed"]::before,
-  .agent-doc-earlier > summary::before,
+  .agent-file-fold > summary::before,
   .diff-more-summary::after,
   .consensus-differences-summary::before,
   .consensus-model .select-wrapper::after,

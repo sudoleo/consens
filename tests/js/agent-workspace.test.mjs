@@ -139,6 +139,40 @@ describe('private Agent workspace', () => {
     dom.window.close();
   });
 
+  it('builds long file lists on demand per answer and keeps them open through refresh', async () => {
+    const rows = (turn, count) => Array.from({ length: count }, (_, i) => ({
+      ...MAIL, kind: 'vm_file', id: turn.slice(0, 30) + i.toString(16).padStart(2, '0'),
+      turn_id: turn, name: `file-${i}.csv`, mime: 'text/csv', origin: { source: 'vm' },
+    }));
+    const history = '<div id="threadHistory"><article><div id="old"></div></article></div>';
+    const files = [...rows(TURN_ONE, 4), ...rows(TURN_TWO, 20)];
+    const { window, document, dom } = boot({ files, body: history + ANSWER });
+    const workspace = window.App.agentWorkspace;
+    workspace.renderTurnResources(document.getElementById('old'), TURN_ONE);
+    await workspace.refresh(CHAT);
+    const list = () => document.querySelector('#agentAnswer details.agent-files-list');
+    expect(list().querySelector('summary').textContent).toBe('Files (20)');
+    expect(document.querySelector('#old summary').textContent).toBe('Files (4)');
+    expect(document.querySelectorAll('.agent-file-row')).toHaveLength(0);
+    list().querySelector('summary').click();
+    await vi.waitFor(() => expect(list().querySelectorAll('.agent-file-row')).toHaveLength(20));
+    await workspace.refresh(CHAT, true);
+    expect(list().open).toBe(true);
+    expect(list().querySelectorAll('.agent-file-row')).toHaveLength(20);
+    expect(document.querySelector('#old details').open).toBe(false);
+    list().querySelector('.agent-files-more').click();
+    list().querySelector('[role=menuitem]').click();
+    expect(list().querySelector('.agent-files-confirm').textContent).toContain('Remove file-0.csv?');
+    list().querySelector('.agent-files-ghost').click();
+    await workspace.refresh('c'.repeat(32));
+    expect(list().open).toBe(false);
+    window.fetch = vi.fn(async () => reply(rows(TURN_TWO, 3)));
+    await workspace.refresh(CHAT);
+    expect(list()).toBeNull();
+    expect(document.querySelectorAll('.agent-file-row')).toHaveLength(3);
+    dom.window.close();
+  });
+
   // vm_share_file: a picture under the answer, any other file a row; both
   // above the evidence row (the files belong to the answer).
   it('shows the pictures the agent shared from its VM under the answer, other files as rows', async () => {
