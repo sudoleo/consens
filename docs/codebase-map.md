@@ -11684,9 +11684,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   zwischen zwei Projekten bleibt die Ansicht dieselbe und `watch.js` ruft `render()` auf. Reine Schritt- und Uhrmeldungen
   ändern die Statuszeilen nicht. Die Übersicht gruppiert gleiche Namen vor der Datumsanzeige.
   WebKit kann bei `measureText` das Layout berechnen. Die Übersicht misst deshalb vor dem Einfügen der Kacheln
-  alle Namen mit neuer Schrift oder geändertem Text, gleiche Wortteile pro Durchgang einmal. Die gleich breiten
-  Kacheln beziehen die Schriftgröße aus einem gemeinsamen CSS-Container. Ein `ResizeObserver` prüft
-  die Worttrennung nach dem Layout.
+  alle Namen mit neuer Schrift oder geändertem Text, gleiche Wortteile pro Durchgang einmal.
+  Ein `ResizeObserver` prüft die Worttrennung nach dem Layout.
   Auf dem iPhone gleitet das Feld mit der Seite hinein, ohne danach erneut einzublenden. Solange WebKit das Feld zeigt,
   führt `native-chat.js` dessen Textrevision lokal nach. Erst beim Wechsel zurück zur nativen Ansicht braucht UIKit den
   aktuellen Entwurf. Kontowechsel und native Diktatsteuerung bleiben unmittelbar sichtbar.
