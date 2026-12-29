@@ -392,7 +392,7 @@ try {
             if ($plan.frontend.whole) { Invoke-DevStep 'JavaScript tests' $npm @('test') }
             elseif ($frontendTests) { Invoke-DevStep 'JavaScript tests' $npm (@('test', '--') + $frontendTests) }
             if ($plan.build_check) { Invoke-DevStep 'Frontend build freshness (fix: npm run build)' $npm @('run', 'build:check') }
-            if ($plan.connect) { Invoke-DevStep 'Program for own plans (build: npm run build:connect)' $npm @('run', 'test:connect') }
+            if ($plan.connect) { Invoke-DevStep 'Signed program for own plans (build: npm run build:connect on the signing computer)' $npm @('run', 'test:connect') }
             if ($plan.desktop -and (Get-Command 'cargo' -ErrorAction SilentlyContinue)) { Invoke-DevStep 'Computer app (desktop/)' 'cargo' @('test', '--locked', '--manifest-path', 'desktop/Cargo.toml') }
             elseif ($plan.desktop) { Write-Host '[dev] Not started here: the computer app needs a Rust compiler; the CI checks it on macOS and Windows (workflow desktop.yml).' }
             if ($plan.backend.whole) { $backendTests = @('tests') }

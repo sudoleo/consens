@@ -6,11 +6,11 @@
  *   node scripts/build_connect.mjs --check      fail when static/connect does not match connect/
  *   node scripts/build_connect.mjs --new-key F  make the release key once, in a file outside this repository
  *
- * CONSENS_CONNECT_SIGNING_KEY names the key file. Without it the manifest has no
- * signature: new installations work, installed programs do not update.
+ * Only a build signs. Verification on a checkout or in CI needs no private key.
  */
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
@@ -59,11 +59,20 @@ async function main(argv) {
   const bytes = await bundle();
   const manifestFile = path.join(OUT, "manifest.json");
   const old = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, "utf8")) : {};
-  const manifest = describe(bytes, VERSION, process.env.CONSENS_CONNECT_SIGNING_KEY);
+  const check = argv.includes("--check");
+  const defaultKey = path.join(os.homedir(), ".consens-release", "connect-signing-key.pem");
+  const key = check ? "" : process.env.CONSENS_CONNECT_SIGNING_KEY || (fs.existsSync(defaultKey) ? defaultKey : "");
+  const manifest = describe(bytes, VERSION, key);
   // The same program keeps the signature it was given on the machine that has the key.
   if (!manifest.signature && old.sha256 === manifest.sha256 && old.version === VERSION) manifest.signature = old.signature;
   const bundleFile = path.join(OUT, manifest.file);
-  if (argv.includes("--check")) {
+  if (!trusted(manifest)) {
+    console.error(check ? "Connect release signature missing or invalid. Run npm run build:connect on the signing computer."
+      : "Connect needs its release key. Set CONSENS_CONNECT_SIGNING_KEY or place the matching key in ~/.consens-release/connect-signing-key.pem.");
+    process.exitCode = 1;
+    return;
+  }
+  if (check) {
     const same = JSON.stringify(old) === JSON.stringify(manifest) && fs.existsSync(bundleFile) && fs.readFileSync(bundleFile).equals(bytes);
     if (!same) {
       console.error("static/connect does not match connect/. Run: npm run build:connect");
@@ -75,7 +84,7 @@ async function main(argv) {
   for (const name of fs.readdirSync(OUT)) if (/^consens-connect-.*\.mjs$/.test(name) && name !== manifest.file) fs.rmSync(path.join(OUT, name));
   fs.writeFileSync(bundleFile, bytes);
   fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`${manifest.file}, ${Math.round(bytes.length / 1024)} KB, ${trusted(manifest) ? "signed" : "not signed: installed programs will not update"}`);
+  console.log(`${manifest.file}, ${Math.round(bytes.length / 1024)} KB, signed`);
   return undefined;
 }
 
