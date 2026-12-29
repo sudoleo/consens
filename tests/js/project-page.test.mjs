@@ -52,7 +52,13 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         temporaryChat: { current: () => null, armed: () => false, arm() {}, ...temporary }, agentChat: { suggest: calls.suggest },
         connect: { PROVIDERS: { claude: { name: "Claude", family: "Anthropic" } }, chat: parts, author: () => "claude", isTemporary: () => false, status: () => state.status, allowed: () => ["claude"],
           devices: () => state.devices, deviceName: () => "Mac", request: calls.request, subscribe(listener) { state.heard = listener; } },
-        connectTasks: { all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams, line: (task) => task.asks || task.gist || `${task.state} words`, age: () => "2 min", sentAt: () => 0,
+        connectTasks: { all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams,
+          // Its row says how a project chat stands with all it gave away (connect-tasks.js).
+          whole(id, own) {
+            const open = state.tasks.filter((task) => chats.find((meta) => meta.id === task.id)?.task?.by === id && task.state !== "done"), asks = open.find((task) => task.state === "asking");
+            return open.length && own?.state !== "asking" ? { state: asks ? "asking" : open[0].state, asks: asks?.asks || "", alone: own } : own;
+          },
+          line: (task) => task.asks || task.gist || `${task.state} words`, age: () => "2 min", sentAt: () => 0,
           canResume: (task) => task.state === "failed", freeAt: () => 0, stop: calls.stop, resume: vi.fn(), subscribe(listener) { state.changed = listener; } },
         connectFolders: { of: folderOf, ofRow: (row) => folderOf(row.dataset.id), decorate() {}, start: calls.start, pick: calls.pick,
           projects: (rows) => (rows.length ? [{ id: FOLDER, name: "shop", hint: "", folder: folderOf(rows[0].dataset.id), rows }] : []) },
@@ -171,6 +177,14 @@ describe("the page of a project", () => {
     state.tasks = [];
     draw();
     expect(read(document)).toEqual(["Chat 1: day 0"]);
+  });
+
+  it("asks once what a task asks, also while its project chat rests", () => {
+    const { document, state, draw } = boot({ chats: [lead(1), given(2, 1, "asking")], tasks: [task(2, "asking", { asks: "Keep the old prices?" })] });
+    expect(read(document)).toEqual(["? Keep the old prices?", "Chat 1: day 0"]);
+    state.tasks = [task(1, "done"), ...state.tasks];
+    draw();
+    expect(read(document)).toEqual(["? Keep the old prices?", "Chat 1: day 0"]);
   });
 
   it("shows three of many that are done, and the others as lines", () => {
