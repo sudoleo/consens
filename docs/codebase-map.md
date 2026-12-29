@@ -11682,10 +11682,16 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   dort gewählt wie in jedem neuen Chat. Absenden beginnt das Projekt (`chatProjects.begin`) und tauscht nur die Adresse des Eintrags: Zurück führt in das Projekt.
   Beim Öffnen zeichnet allein der Listener von `project-page.js` auf `consensio:view-changed` die Seite. Beim direkten Wechsel
   zwischen zwei Projekten bleibt die Ansicht dieselbe und `watch.js` ruft `render()` auf. Reine Schritt- und Uhrmeldungen
-  ändern die Statuszeilen nicht. Die Übersicht gruppiert gleiche Namen vor der Datumsanzeige und liest die Schrift einmal pro Durchlauf.
+  ändern die Statuszeilen nicht. Die Übersicht gruppiert gleiche Namen vor der Datumsanzeige.
+  Sie liest die Schrift nur bei neuen oder geänderten Namen und beim Laden der Schrift. Ein `ResizeObserver` prüft
+  die Worttrennung nach dem Layout.
   Auf dem iPhone gleitet das Feld mit der Seite hinein, ohne danach erneut einzublenden. Solange WebKit das Feld zeigt,
   führt `native-chat.js` dessen Textrevision lokal nach. Erst beim Wechsel zurück zur nativen Ansicht braucht UIKit den
   aktuellen Entwurf. Kontowechsel und native Diktatsteuerung bleiben unmittelbar sichtbar.
+  Beim Öffnen wartet das Feld eines eigenen Projekts auf die fehlende Chatliste. Sobald sie da ist, prüft die Seite
+  die Adresse erneut und zeichnet das Feld direkt. Der hinterlegte Chat holt auf Touchgeräten keinen Fokus.
+  Beim Senden überspringt `app-core.js` auf dem Weg zum nativen Chat die Animation des Webfelds zum Startbildschirm.
+  `project-page.js` misst die Feldbreite erst im nächsten Frame, wenn WebKit das Feld noch selbst zeigt.
   **Das Feld am Fuß ist das des Chats dahinter.** `lay()` öffnet dort den Projektchat, sonst einen neuen Chat, der es mit der ersten
   Nachricht wird (`startLead(id)`), nie über Worte, die auf der Seite geschrieben werden, und erst, wenn die Rechner
   geantwortet haben und bei einem eigenen Projekt seine älteren Chats da sind. Eine Wahl des Ordners gibt es in einem Projekt nicht (`chatProjects.fixes()`): Er ist der des Projekts. Es ist immer das einzeilige Feld eines Chats

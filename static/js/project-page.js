@@ -396,7 +396,10 @@
   function shape(own) {
     if (document.body.classList.contains("is-project-field") === own) return;
     document.body.classList.toggle("is-project-field", own);
-    App.resizeQuestionInput?.();
+    if (!own && document.body.classList.contains("is-project-sending")) {
+      // The next frame has the chat's width. The native editor needs no web measurement.
+      requestAnimationFrame(() => { if (!isOpen()) App.resizeQuestionInput?.(); });
+    } else App.resizeQuestionInput?.();
   }
 
   function field(main) {
@@ -437,7 +440,15 @@
     if (id && !project) { asked = tried = ""; clear(); document.body.classList.remove("is-project-laid"); shape(false); return; }
     if (!id) { lay(null); field(null); return; }
     // An older chat of the project may stand in no page of the list yet.
-    if (asked !== id) { asked = id; Promise.resolve(projects.bring(id)).then(() => schedule()); }
+    if (asked !== id) {
+      const which = asked = id;
+      const waiting = !project.folder && !projects.hasChats(id);
+      Promise.resolve(projects.bring(id)).then(() => {
+        // Only a missing chat list holds the field back. A cached list or a
+        // folder already had its turn below. Changes announce themselves.
+        if (waiting && isOpen() && which === id && idOfPath() === which) render();
+      });
+    }
     draw(project);
     lay(found.main);
     field(found.main);

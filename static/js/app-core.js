@@ -590,20 +590,27 @@
       row: Array.from(box.querySelectorAll(controls), el => [el, el.getBoundingClientRect()])
     };
   }
+  // The app replaces a project's web field with the native chat field.
+  // Animating the web field to an intermediate start screen forces a second layout.
+  function nativeField() {
+    const root = document.documentElement.classList;
+    return root.contains("native-chat") || (root.contains("native-tabs-ready")
+      && document.body.matches(".is-project-field, .is-project-sending") && window.App.nativeChat?.available?.());
+  }
   // The start place of the box, read where a gesture begins (query-send.js),
   // before the gesture writes anything: read later in the same task, it
   // forced the half-built thread's layout. Valid for the
   // task that read it.
   let anchoredFrame = null;
   function anchorGlide() {
-    if (document.documentElement.classList.contains("native-chat") || !document.body.classList.contains("is-hero")) return;
+    if (nativeField() || !document.body.classList.contains("is-hero")) return;
     const box = document.querySelector(".input-section .chat-input-container");
     if (!box || anchoredFrame) return;
     anchoredFrame = composerFrame(box, true);
     setTimeout(() => { anchoredFrame = null; }, 0);
   }
   function glideComposer(change) {
-    if (document.documentElement.classList.contains("native-chat")) return change();
+    if (nativeField()) return change();
     const body = document.body;
     // A chat laid behind the page of a project has its field at the foot of that page at once.
     if (body.matches(".is-project-view:not(.is-project-sending)")) return change();

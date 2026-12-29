@@ -133,15 +133,23 @@
     order = [...known, ...list.filter(item => !placed.has(item.id)).sort(inTurn).map(item => item.id)];
     const body = node("projectsPageBody");
     for (const [id, item] of tiles) if (!here.has(id)) { item.remove(); tiles.delete(id); }
-    lettering();
+    // Returning to the grid usually changes no name. Reading a font or
+    // width while it is being revealed would lay out every tile again.
+    const renamed = list.some(({ id, name }) => !tiles.has(id) || titleOf(tiles.get(id)).textContent !== name);
+    if (renamed) lettering();
     order.forEach((id, index) => {
       const item = tiles.get(id) || make(id);
       dress(item, here.get(id));
       // The first one begins another project.
       if (body.children[index + 1] !== item) body.insertBefore(item, body.children[index + 1] || null);
     });
-    part();
-    if (!watched && typeof ResizeObserver === "function") (watched = new ResizeObserver(part)).observe(body);
+    if (typeof ResizeObserver !== "function") part();
+    else if (renamed) {
+      // A renamed tile may need hyphenation even if the grid did not resize.
+      watched?.unobserve(body);
+      watched ||= new ResizeObserver(part);
+      watched.observe(body);
+    }
   }
   function schedule() {
     if (!frame && isOpen()) frame = requestAnimationFrame(() => render());
