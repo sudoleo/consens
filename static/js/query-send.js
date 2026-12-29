@@ -642,7 +642,7 @@
   // A chosen chat that still loads (firebase.js openBookmark) has the field
   // already, while the registry holds the chat before: Send waits until the
   // screen is decided. Nothing goes out when the chat does not come, or when
-  // the words changed meanwhile: they stay in the field.
+  // the draft changed meanwhile: it stays in the field.
   let awaitingChat = false;
   async function chatOpened() {
     if (!registry.opening()) return true;
@@ -650,10 +650,11 @@
     awaitingChat = true;
     const words = () => document.getElementById("questionInput")?.value || "";
     const sent = words();
+    const sameDraft = window.App.composerDrafts?.guardSend?.({ restoring: Boolean(window.App.draftFiles?.restoring) });
     try {
       // An answer that runs in that chat takes words; an empty Send never
       // becomes its Stop.
-      return await registry.whenOpened() && words() === sent
+      return await registry.whenOpened() && words() === sent && sameDraft?.() !== false
         && (!isRunActive() || Boolean(window.App.agentChat?.steering?.()));
     } finally {
       awaitingChat = false;

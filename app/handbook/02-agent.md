@@ -53,7 +53,7 @@ The line above an answer says in plain words what is going on: searching, readin
 words: interrupt, steer, add information, queue, unterbrechen, dazwischen schreiben, nachreichen, Nachricht hinterher, warten, Warteschlange, correction while running, send now, sofort senden, noch was vergessen zu sagen, während er schreibt, mittendrin ergänzen, während er arbeitet, add something while it works, second message, zweite Nachricht schicken, change direction mid-way, läuft noch, reingrätschen
 Just write and send: the message reaches the agent before its next step, and it goes on with it. [[Send now]] (⌘Enter, Ctrl+Enter) stops the current step and hands the message over at once. A message with files, or one sent when the answer is almost done, waits and goes out after the answer.
 
-Waiting messages stand above the field and can be changed or removed until they are read. After [[Stop]] they pause: then they can be removed or moved up, and [[Resume]] or [[Resume all]] sends them, as does a new message.
+Waiting messages stand above the field and can be changed or removed until they are read. After [[Stop]] they pause. You can remove them, move them up or send them with [[Resume]], [[Resume all]] or a new message. If you stop the first file upload, the original message and its files return to the field.
 
 ## Stop an answer {#stop}
 words: cancel, abort, halt, abbrechen, stoppen, anhalten, Stopp, Escape, beenden, hört nicht auf, hör auf, falsche Richtung, make it stop, Knopf zum Anhalten, Antwort abbrechen, redet zu viel, stop talking, stop generating

@@ -4444,7 +4444,12 @@
       // Even if its first POST is still unconfirmed, a new chat owns the
       // bookmark and its chosen tools. The next send checks whether it exists.
       if (!context.metadata.restoreDraft || !context.basis) keepStoppedChat(context);
-    } else forgetPending(context);
+    } else {
+      forgetPending(context);
+      // The upload already has a chat, even if its first turn never started.
+      // A paused message needs that same chat to offer its Send button.
+      if (reason === "user" && !context.basis && queueOf(context).length) keepStoppedChat(context);
+    }
     restoreUnsentDraft(context);
     flushQueue(context, reason);
   }
@@ -5456,14 +5461,16 @@
     if (!(lost || after || (own && code === "device_offline" && basis?.bookmarkId)) || !canWait(context, files)
       || metadata.agentTurnId || context.consensus.streamText || !registry.isAuthCurrent(context)) return false;
     const { model_id, reasoning_effort } = context.config.agentSettings;
-    // Its files are there already, or not one of them is known to be.
-    const fileIds = metadata.fileIds || [], stored = fileIds.length > 0;
+    // A token refresh can fail before the run has copied its chat id.
+    const chat = basis?.bookmarkId ? metadata.chatId || basis.chatId : "";
+    if (basis?.bookmarkId && !chat) return false;
+    const fileIds = metadata.fileIds || metadata.uploadedFiles?.map(file => file.id) || [];
     const { projectId, mcpServers } = context.config;
     const first = basis?.bookmarkId ? {} : { ...(metadata.chatId ? { chat: metadata.chatId } : {}), ...(projectId ? { project_id: projectId } : {}), ...(mcpServers ? { servers: mcpServers } : {}) };
-    if (!(await App.connectOutbox.put(basis?.bookmarkId ? metadata.chatId : "", { id: context.requestIdentity, chatReviewers: metadata.chatReviewers, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
+    if (!(await App.connectOutbox.put(chat, { id: context.requestIdentity, chatReviewers: metadata.chatReviewers, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
       timezone: deviceTimezone(), tried: metadata.requestSent === true && !after, ...(after ? { after, busy: true } : {}), ...first, ...heard(metadata),
       ...(own ? { check: metadata.check, device: own, project: context.config.planProject, ...(context.config.ownCopy ? { own_copy: true } : {}) } : { body: metadata.asks }),
-      ...(stored ? { fileIds, meta: context.attachmentMeta } : {}) }))) return false;
+      ...(fileIds.length ? { fileIds, meta: metadata.uploadedFiles || context.attachmentMeta } : {}) }))) return false;
     if (!registry.isAuthCurrent(context)) return true;
     // The row over the field has the message now, so the thread is the saved one.
     const shown = registry.onScreen(context.runId);
@@ -5647,6 +5654,8 @@
       putAside = true;
       // While the outbox writes, editing a picture can put a different file in the same slot.
       const originals = selected?.originals ?? originalsInTray();
+      const clear = () => emptyField(input, originals);
+      const onQueued = App.composerDrafts?.onQueued?.(originals, clear);
       const project = own && App.connectAccess?.known(own.device_id, home || "");
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
       const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
@@ -5654,7 +5663,10 @@
         ...(own ? { check, device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project, false) ? { own_copy: true } : {}) }
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
         .finally(() => { putAside = false; });
-      if (stored && asked() === clicked) emptyField(input, originals);
+      if (stored) {
+        if (onQueued) onQueued();
+        else if (asked() === clicked) clear();
+      }
       if (!stored) App.showPopup?.(stored === null ? "A message with other settings is already waiting here. This one stays in the field."
         : App.connectOutbox.offline?.() ? "This message can’t wait without a connection. It stays in the field." : "This message can’t wait for your computer. It stays in the field.");
       return;

@@ -838,13 +838,66 @@ describe("attachments of paused messages", () => {
   });
 });
 
-it.each([true, false])("keeps a second offline message in the field when the reviewers change (first checked: %s)", async checked => {
+async function withOutbox(online) {
   const app = await boot({ scripts: ["static/js/device-store.js", "static/js/connect-outbox.js"], before(w) {
     Object.defineProperty(w, "indexedDB", { value: database() });
-    Object.defineProperty(w.navigator, "onLine", { value: false });
-    w.App.connect = { user: () => "owner", devices: () => [], subscribe() {}, entry: () => null, firstReady: () => null, chat: () => null };
+    Object.defineProperty(w.navigator, "onLine", { get: () => online });
+    w.App.connect = { user: () => "owner", devices: () => [], subscribe() {}, entry: () => null, firstReady: () => null, chat: () => null, sums: async () => ({}) };
   } });
   app.show("alpha");
+  const w = app.window, fetch = w.fetch, requests = [];
+  w.App.bookmarkUi = { restore: () => app.show("alpha") };
+  w.fetch = vi.fn(async (url, opts) => {
+    if (url !== "/agent") return fetch(url, opts);
+    requests.push(JSON.parse(opts.body));
+    return new Response("data: {}", { headers: { "Content-Type": "text/event-stream" } });
+  });
+  return { ...app, requests, outbox: w.App.connectOutbox, offline() { online = false; }, reconnect() { online = true; w.dispatchEvent(new w.Event("online")); } };
+}
+
+it("keeps a follow-up in its chat when the token refresh goes offline", async () => {
+  const app = await withOutbox(true);
+  const user = app.window.auth.currentUser, token = user.getIdToken;
+  user.getIdToken = async () => {
+    if (!app.registry.visible()?.metadata.unsent) return token();
+    user.getIdToken = token;
+    app.offline();
+    throw Object.assign(new Error("network"), { code: "auth/network-request-failed" });
+  };
+  app.type("Follow up");
+  await app.window.sendQuestion();
+  expect(app.outbox.waiting(CHAT.alpha)).toMatchObject([{ text: "Follow up" }]);
+  expect(app.outbox.waiting("")).toEqual([]);
+  app.reconnect();
+  await vi.waitFor(() => expect(app.requests).toMatchObject([{ chat_id: CHAT.alpha, bookmark_id: "alpha" }]));
+});
+
+it("continues after the last confirmed upload when a send moves to the outbox", async () => {
+  const app = await withOutbox(true);
+  const w = app.window, fetch = w.fetch, attempts = [];
+  w.fetch = vi.fn(async (url, opts) => {
+    if (!url.endsWith("/files") || opts?.method !== "POST") return fetch(url, opts);
+    const { name } = JSON.parse(opts.body);
+    attempts.push(name);
+    if (attempts.length === 2) {
+      app.offline();
+      throw new w.TypeError("Failed to fetch");
+    }
+    return Response.json({ file: { name, id: String(attempts.length).repeat(32), warnings: [] } });
+  });
+  app.type("Read both");
+  app.attach();
+  app.attach({ ...FILE, name: "other.txt", data: "dGV4dA==" });
+  await w.sendQuestion();
+  expect(app.outbox.waiting(CHAT.alpha)).toMatchObject([{ text: "Read both" }]);
+  app.reconnect();
+  await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+  expect(attempts).toEqual(["plan.txt", "other.txt", "other.txt"]);
+  expect(app.requests[0].file_ids).toEqual(["1".repeat(32), "3".repeat(32)]);
+});
+
+it.each([true, false])("keeps a second offline message in the field when the reviewers change (first checked: %s)", async checked => {
+  const app = await withOutbox(false);
   const check = value => { for (const pref of app.window.App.modelPrefs) app.document.getElementById(pref.checkId).checked = value; };
   check(checked);
   app.type("First");
@@ -861,6 +914,26 @@ it.each([true, false])("keeps a second offline message in the field when the rev
 });
 
 describe("a message sent while the chosen chat still loads", () => {
+  it.each([true, false])("leaves a replacement attachment in the field until the next Send (restoring: %s)", async restoring => {
+    const app = await boot();
+    app.show("alpha");
+    app.registry.beginOpening("beta");
+    if (restoring) app.window.App.draftFiles = { restoring: Promise.resolve(), save() {} };
+    app.type("Read this");
+    app.attach();
+    const sending = app.window.sendQuestion();
+    await app.settle();
+    app.document.querySelector(".attachment-chip-remove").click();
+    app.attach({ ...FILE, data: "dGV4dA==" });
+    app.show("beta");
+    await app.settle();
+    expect(app.uploads).toEqual([]);
+    await sending;
+    expect(app.runs).toEqual([]);
+    expect(app.files()).toEqual(["plan.txt"]);
+    expect(app.input.value).toBe("Read this");
+  });
+
   it.each(["agent", "compare"])("waits for that chat and goes out once it is there (%s)", async mode => {
     const app = await boot({ mode });
     app.show("alpha");
@@ -1267,7 +1340,7 @@ describe("the draft of a chat", () => {
     app.attach();
     const sending = w.sendQuestion();
     await vi.waitFor(() => expect(put).toHaveBeenCalledWith(CHAT.alpha, expect.objectContaining({ files: [FILE] })));
-    if (state === "away") app.show("beta");
+    if (state === "away") { app.show("beta"); app.type("Keep this"); }
     if (state === "reading") {
       w.App.attachments.add([new w.File(["new"], "later.txt", { type: "text/plain" })], "drop");
       await vi.waitFor(() => expect(reader).toBeDefined());
@@ -1281,6 +1354,11 @@ describe("the draft of a chat", () => {
     }
     expect(app.files()).toEqual(["later.txt"]);
     expect(put.mock.calls[0][1].files).toEqual([FILE]);
+    if (state === "away") {
+      expect(app.input.value).toBe("Keep this");
+      app.show("alpha");
+      expect([app.input.value, app.files()]).toEqual(["", []]);
+    }
   });
 
   it.each(["send", "edit", "switch", "end", "account"])("waits for draft files before steering a running answer (%s)", async action => {
@@ -1306,7 +1384,7 @@ describe("the draft of a chat", () => {
       app.window.auth.currentUser = { uid: "other" };
       app.type("Read this file");
     }
-    if (!["switch", "account"].includes(action)) app.attach();
+    if (!["switch", "account"].includes(action)) App.composerDrafts.addFiles("alpha", [{ ...FILE }]);
     App.draftFiles.restoring = null;
     restored.resolve();
     await sending;
@@ -1448,6 +1526,27 @@ describe("the draft of a chat", () => {
     await vi.waitFor(() => expect(app.files()).toEqual(["plan.txt"]));
     expect(app.window.pendingAttachments[0].error).toBe("Page limit: 80 pages.");
     expect(app.input.value).toBe("Already the next one");
+  });
+
+  it("keeps a second message reachable after stopping the first upload in a new chat", async () => {
+    const app = await boot();
+    app.type("With a file");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.type("Then this");
+    await app.window.sendQuestion();
+    app.registry.cancel(app.registry.visible().runId, "user");
+    app.uploads[0].store();
+    await app.settle();
+    app.window.App.agentChat.syncComposer();
+    expect([app.input.value, app.files()]).toEqual(["With a file", ["plan.txt"]]);
+    const resume = app.document.querySelector('#agentQueue [data-state="paused"] .agent-queue-now');
+    expect(resume).not.toBeNull();
+    resume.click();
+    await vi.waitFor(() => expect(app.runs[0]?.body).toMatchObject({ question: "Then this", chat_id: CHAT.new, file_ids: [] }));
+    expect(app.window.fetch.mock.calls.filter(([url]) => url === "/chats")).toHaveLength(1);
+    expect([app.input.value, app.files()]).toEqual(["With a file", ["plan.txt"]]);
   });
 
   it("comes back whole after a Stop during the upload, and nothing of it is sent", async () => {

@@ -49,6 +49,7 @@
   // switch in and out of the field many times without another edit.
   let restored = { text: "", edits: "" };
   const excludedFiles = new WeakSet();
+  const restoredFiles = new WeakSet();
   // A failed navigation or a click on a running answer can bring the field
   // back to a chat after the only deletion notice has already arrived.
   const deletedElsewhere = new Set();
@@ -71,18 +72,37 @@
   const join = (...texts) => [...new Set(texts)].filter(text => text?.trim()).join("\n\n");
   const chars = tray => (tray?.files || []).reduce((sum, file) => sum + (file.data?.length || 0) + (file.markup?.original?.data?.length || 0), 0);
 
-  // Consent and project selection can outlive the click. Compare original
+  // Opening a chat, consent and project selection can outlive the click. Compare original
   // objects: even a replacement with the same name is a different file.
   function guardSend({ restoring = false } = {}) {
     const quote = () => JSON.stringify(App.quote?.snapshot?.() || "");
     const files = () => (window.pendingAttachments || []).filter(file => !file.previewOnly && file.data);
     const user = window.auth?.currentUser, key = owner.key, text = typed(), quoted = quote();
-    const sent = restoring ? null : files();
+    const sent = files();
     return () => {
       if (user !== window.auth?.currentUser || key !== owner.key || text !== typed() || quoted !== quote()) return false;
-      if (!sent) return true;
-      const now = files();
+      // Only a read from this tab's saved draft may add files after Send.
+      const now = files().filter(file => !restoring || !restoredFiles.has(file) || sent.includes(file));
       return sent.length === now.length && sent.every((file, i) => file === now[i]);
+    };
+  }
+
+  // IndexedDB may finish after follow() parked the sent draft. Later files
+  // can share its tray. Only the exact objects sent belong to the outbox.
+  function onQueued(originals, clear) {
+    const user = window.auth?.currentUser, key = owner.key, text = typed();
+    const quoted = JSON.stringify(App.quote?.snapshot?.() || "");
+    return () => {
+      if (user !== window.auth?.currentUser) return;
+      if (key === owner.key) {
+        if (typed() === text && JSON.stringify(App.quote?.snapshot?.() || "") === quoted) clear();
+        return;
+      }
+      const draft = drafts.get(key);
+      if (!draft || draft.text !== text || JSON.stringify(draft.quote || "") !== quoted) return;
+      if (draft.tray?.files) draft.tray.files = draft.tray.files.filter(file => !originals.includes(file));
+      keep(key, { ...draft, text: "", edits: "", quote: "", spoken: [] });
+      save();
     };
   }
 
@@ -361,7 +381,7 @@
     return [...all];
   }
   function addFiles(key, some) {
-    for (const file of some) excludedFiles.add(file);
+    for (const file of some) { excludedFiles.add(file); restoredFiles.add(file); }
     const limit = App.attachments?.maxFiles || 0;
     // Keep an overfull draft intact for the user to choose from. Do not
     // displace a file that has already started loading in the meantime.
@@ -647,7 +667,7 @@
   window.addEventListener("consensio:temporary-chat", () => follow());
 
   App.composerDrafts = Object.freeze({
-    first, secretAsked, uidNow, saveForReload, guardSend,
+    first, secretAsked, uidNow, saveForReload, guardSend, onQueued,
     get mcp() { return mcp; },
     setMcp: value => { mcp = value; },
     // Words the field got from elsewhere (app-bootstrap.js).

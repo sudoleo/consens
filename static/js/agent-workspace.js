@@ -1576,7 +1576,11 @@
         // (agent-chat.js restoreUnsentDraft), so it can be removed or replaced
         // and the message sent again.
         file.error = String(fileError(failure, 'upload')).slice(0, 300);
-        if (result.length) refresh(chatId, true);
+        if (result.length) {
+          // A send that moves to the outbox can resume from this confirmed prefix.
+          context.metadata.uploadedFiles = result;
+          refresh(chatId, true);
+        }
         // Offline or unreachable is the message's problem, not the file's:
         // the run says so and puts the message back (agent-chat.js failRun).
         if (['offline', 'unreachable', 'timeout'].includes(App.userError.kind(failure))) throw failure;

@@ -1454,10 +1454,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
   Zitat und Dateien gegen den Entwurf des nächsten Chats, schon beim Klick.
   `guardSend` merkt sich Konto, Chat, Text, Zitat und die ausgewählten Dateiobjekte.
-  Nach Einwilligung oder Projektwahl braucht ein geänderter Entwurf einen erneuten
+  Nach dem Öffnen eines Chats, Einwilligung oder Projektwahl braucht ein geänderter Entwurf einen erneuten
   Sendevorgang. Auch ein gleichnamiger Ersatz zählt als andere Datei. Während
   `draftFiles.restoring` warten Senden und `agentChat.steer` auf die gespeicherten
-  Anhänge. Wechselt der Lauf oder erscheint eine Rückfrage, bleibt der Text im Feld.
+  Anhänge. Nur `addFiles` darf dabei im Hintergrund gespeicherte Dateien ergänzen.
+  Wechselt der Lauf oder erscheint eine Rückfrage, bleibt der Text im Feld.
   Bereits beim Öffnen der Dateiauswahl hält der Entwurf den Platz für den Import.
   Lokale Dateien und laufende Downloads folgen ihrem Entwurf auch beim Zusammenlegen.
   Ein entfernter Platz bleibt nach dem Lesen leer. Eine verspätete Auswahl aus Google
@@ -15025,7 +15026,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Prüfer, Anweisungen, Vergleichsmodelle, Weitergabe der Befunde, Vorschläge,
   ersetzten Turn, Zeitzone und MCP-Server. Bei Abweichung bleibt der zweite Text im Feld.
   Nach jeder bestätigten Datei sichert die Outbox deren ID und Metadaten.
-  Weitere Versuche setzen bei der nächsten Datei an. Beim Löschen findet
+  Bei einem Abbruch während der Anmeldung bleibt die Chat-ID aus der Fortsetzungsbasis
+  erhalten. Nach einem Teil-Upload übernimmt die Outbox die bestätigten Dateien
+  (`metadata.uploadedFiles`) und setzt bei der nächsten an. Erst nach der Speicherung
+  räumt `composerDrafts.onQueued` den gesendeten Entwurf auch nach einem Chatwechsel auf.
+  Beim Löschen findet
   `drop` Cloud-Nachrichten über die Bookmark-ID, auch aus einem anderen Tab.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
