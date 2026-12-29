@@ -4007,7 +4007,12 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
 - Das lokale Verzeichnis `located` in `access.json` merkt sich automatisch gefundene Ziele mit
   Ordneridentität. Sie sind nur bei `all` erreichbar und geben auf Stufe `folder` keine zusätzlichen
   Rechte. Eine manuelle Freigabe desselben Ordners am Rechner übernimmt seine ID. Entzogene Ordner
-  bleiben gesperrt. Eine vorhandene explizite Freigabe hat Vorrang.
+  bleiben gesperrt. Eine vorhandene explizite Freigabe hat Vorrang. Nach einem Austausch des
+  Verzeichnisses ist eine erneute ausdrückliche Freigabe am Rechner nötig, um den bisherigen Chat
+  mit der neuen Ordneridentität zu verbinden.
+- Passt das Projekt nicht in eine automatische Kopie, entfällt die Kopiervormerkung mit
+  `copy_large`. Eine neue Nachricht für das Original wartet auf den freien Ordner.
+  Bei einer unterbrochenen Kopie gilt die Vormerkung weiter.
 - Die engere Stufe `folder` setzt einen am Computer freigegebenen Ordner voraus.
   Fehlt er, melden `POST /agent` und `PATCH …/access` den Fehler 409 `folder_needed`.
   Die Seite bietet einen neuen Chat mit Ordnerwahl an.

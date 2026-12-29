@@ -100,6 +100,37 @@ test("a concurrent writer triggers an automatic copy, and a known folder keeps i
   }
 });
 
+test("replacing a directory needs a new explicit grant, which reopens the existing chat", async (t) => {
+  const { app, chat, folder, ask } = await start(t);
+  await ask(select(folder));
+  const { id } = app.store.get(chat).project;
+  fs.renameSync(folder, folder + "-old");
+  fs.mkdirSync(folder);
+  assert.equal(app.runs.placeOf(chat), "");
+  assert.equal(await app.access.addFolder(folder), "");
+  assert.equal(app.access.path(id), folder);
+  assert.equal(app.runs.placeOf(chat), folder);
+});
+
+test("an oversized automatic copy can be retried directly once the writer leaves", async (t) => {
+  const { app, chat, project, original, server, ask } = await start(t);
+  const other = await newChat(server), working = ask("hush", { ...ALL, id: original }, other);
+  const writer = await until(() => { const r = app.runs.running.get(other); return r?.begun && r; });
+  t.mock.method(app.runs.projects.copies, "make", async () => { throw Object.assign(new Error("large"), { code: "project_large" }); });
+  try {
+    await ask(select(project));
+    assert.equal(app.store.turn(chat, 1).agent_failure.code, "copy_large");
+    assert.equal(app.store.get(chat).apart, undefined);
+    assert.equal(app.store.get(chat).twin, undefined);
+  } finally {
+    app.runs.stop(other, writer.request);
+    await working;
+  }
+  await ask("hello", app.store.get(chat).project);
+  assert.equal(app.store.turn(chat, 2).status, "completed");
+  assert.equal(app.runs.placeOf(chat), project);
+});
+
 test("helpers wait while a working directory is being reserved", async (t) => {
   const { app, live, folder } = await start(t);
   const { run, call, finish } = await live();

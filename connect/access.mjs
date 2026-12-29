@@ -516,8 +516,9 @@ export class Access {
     const now = this.clock();
     if (this.question?.what === "folder") this.question = null;
     this.save(({ folders, located }) => {
-      const known = folders.find((folder) => folder.path === real)
-        || located.find((folder) => folder.path === real && sameFolder(folder.at, identityOf(real)));
+      // Only a new, explicit grant at the computer can reconnect chats to
+      // a replacement directory at the same path.
+      const known = folders.find((folder) => folder.path === real) || located.find((folder) => folder.path === real);
       const entry = { id: known?.id || randomBytes(6).toString("hex"), path: real, added_at: now, used_at: now };
       return { located: located.filter((item) => item.path !== real), folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now }, declined: [] };
     });

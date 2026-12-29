@@ -1240,7 +1240,10 @@ export class Runs {
     run.verified ??= { ...run.signedIn, [provider]: { turns: generation, pending: false } };
     const commands = run.side || readOnly ? "" : this.commands(provider, access);
     // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
-    const extras = this.extras.chosen({ access: run.side ? "own" : access, provider, folder: place.path, id: place.id });
+    // A reviewer can pause the first answer after it has found its folder.
+    // Resume that same provider thread with its initial tools until the next turn.
+    const extras = (words && run.initialExtras) || this.extras.chosen({ access: run.side ? "own" : access, provider, folder: place.path, id: place.id });
+    if (!place.id && access === "all") run.initialExtras = extras;
     run.used = extras.used;
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];

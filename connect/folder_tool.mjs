@@ -68,7 +68,7 @@ export class FolderTool {
       if (!current()) return refused("Permission or the directory changed. Stop work.");
       const rules = projectRules(folder).map(({ name, text }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text);
       return { parts: [
-        "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Attachments remain there. Future answers start in the working folder.",
+        "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Existing attachments remain there. Files created there are no longer attached automatically. Future answers start in the working folder.",
         ...(busy ? ["This is an isolated copy. Work only here. The app applies non-conflicting edits to the project automatically."] : []),
         ...rules,
       ] };

@@ -1223,7 +1223,7 @@ var Access = class {
     const now2 = this.clock();
     if (this.question?.what === "folder") this.question = null;
     this.save(({ folders: folders2, located }) => {
-      const known4 = folders2.find((folder) => folder.path === real3) || located.find((folder) => folder.path === real3 && sameFolder(folder.at, identityOf(real3)));
+      const known4 = folders2.find((folder) => folder.path === real3) || located.find((folder) => folder.path === real3);
       const entry3 = { id: known4?.id || randomBytes2(6).toString("hex"), path: real3, added_at: now2, used_at: now2 };
       return { located: located.filter((item) => item.path !== real3), folders: [entry3, ...folders2.filter((folder) => folder !== known4)].slice(0, KEPT_FOLDERS), chosen: { id: entry3.id, at: now2 }, declined: [] };
     });
@@ -1434,6 +1434,7 @@ var FAILURES = {
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   folder_gone: "This folder cannot be used any more.",
+  copy_large: "The project is too large for a separate copy.",
   copy_incomplete: "The project copy was not completed. Create a new copy before sending this message.",
   disk_full: "There is no space left on this computer.",
   program_error: "The program on this computer had a problem.",
@@ -22513,6 +22514,12 @@ var Projects = class {
     } catch (error) {
       if (made2) await this.copies.drop(made2.id);
       if (error.code === "cancelled") return error.code;
+      if (error.code === "project_large" && chat.apart === "automatic" && !chat.started_by) {
+        const current = this.store.get(id);
+        if (!over?.() && current?.apart === "automatic" && !current.twin && current.project?.id === chat.project.id) {
+          this.store.save({ ...current, apart: void 0 });
+        }
+      }
       this.log("copy_failed", { chat: id, error: error.code || error.name });
       return error.code === "project_large" ? "copy_large" : error.code === "folder_gone" ? error.code : noSpace(error) ? "disk_full" : "program_error";
     }
@@ -25010,7 +25017,8 @@ var Runs = class {
     const generation = this.gate.providers.generation(provider2);
     run2.verified ??= { ...run2.signedIn, [provider2]: { turns: generation, pending: false } };
     const commands = run2.side || readOnly ? "" : this.commands(provider2, access);
-    const extras = this.extras.chosen({ access: run2.side ? "own" : access, provider: provider2, folder: place3.path, id: place3.id });
+    const extras = words7 && run2.initialExtras || this.extras.chosen({ access: run2.side ? "own" : access, provider: provider2, folder: place3.path, id: place3.id });
+    if (!place3.id && access === "all") run2.initialExtras = extras;
     run2.used = extras.used;
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider2];
@@ -35457,7 +35465,7 @@ var FolderTool = class {
       if (!current()) return refused13("Permission or the directory changed. Stop work.");
       const rules = projectRules(folder).map(({ name, text: text6 }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text6);
       return { parts: [
-        "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Attachments remain there. Future answers start in the working folder.",
+        "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Existing attachments remain there. Files created there are no longer attached automatically. Future answers start in the working folder.",
         ...busy ? ["This is an isolated copy. Work only here. The app applies non-conflicting edits to the project automatically."] : [],
         ...rules
       ] };

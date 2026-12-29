@@ -629,7 +629,7 @@
     const cards = {
       access_changed: ["This chat’s access has changed", t("It now works here: {place}.", { place: nameOf(now) }), [...again, choice]],
       access_denied: [t("Not allowed on {computer}", { computer: where }), t("What this chat may do there was changed. Choose its access again."), [choice]],
-      project_fixed: ["This chat stays in its folder", t("Start a new chat for another folder."), [choice]],
+      project_fixed: ["This chat stays in its folder", t("Start a new chat for another folder."), [...again, choice]],
       folder_unknown: ["The folder is no longer in your list", t("Choose it again on {computer}.", { computer: where }), [folder]],
       folder_gone: ["The folder is no longer there", t("It was moved, renamed or deleted on {computer}. Another folder starts a new chat.", { computer: where }), [folder, ...again]],
       file_changed: ["An attachment arrived changed", t("Attach it again and send your message once more."), []],
