@@ -101,6 +101,8 @@ import XCTest
             tapCenter(of: app.textViews["chat.question"], in: app)
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Self.answer))
             let toggle = app.buttons["chat.helpers.toggle"]
+            let dismiss = app.buttons["chat.helpers.dismiss"]
+            XCTAssertFalse(dismiss.exists)
             let row = app.buttons["chat.helper.1"]
             XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
             // The folding button's accessibility frame must not cover the list.
@@ -113,6 +115,11 @@ import XCTest
             XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
             last.tap()
             XCTAssertTrue(app.buttons["Agent 8"].waitForExistence(timeout: Self.answer))
+            XCTAssertTrue(dismiss.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
+            XCTAssertLessThanOrEqual(toggle.frame.maxX, dismiss.frame.minX)
+            dismiss.tap()
+            XCTAssertTrue(app.buttons["Hidden"].waitForExistence(timeout: Self.answer))
+            XCTAssertTrue(toggle.waitForNonExistence(timeout: Self.answer))
             XCTAssertTrue(app.keyboards.firstMatch.exists)
         }
 
@@ -178,6 +185,7 @@ import XCTest
             let model = app.buttons["chat.model"]
             let history = app.buttons["navigation.history"]
             app.launch()
+            waitForPage(in: app)
             // The header's menus come from the page, so it takes no tap before.
             XCTAssertTrue(model.waitForExistence(timeout: Self.firstPage))
             XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
@@ -541,7 +549,16 @@ import XCTest
                               if (message.channel !== payload.channel || message.revision !== payload.revision) return;
                               if (message.action === 'helper') {
                                 const row = payload.helpers.rows[message.index];
-                                if (message.key === row?.id) document.getElementById('dismiss').textContent = row.title;
+                                if (message.key === row?.id) {
+                                  document.getElementById('dismiss').textContent = row.title;
+                                  payload.helpers.rows.forEach(item => item.state = 'done');
+                                  Object.assign(payload.helpers, {state:'done', dismiss:'Fertige Helfer ausblenden'});
+                                  update();
+                                } else if (message.index === -2 && message.key === payload.helpers.rows.at(-1).id) {
+                                  document.getElementById('dismiss').textContent = 'Hidden';
+                                  Object.assign(payload, {helpers:null, trayHeight:0, latestInset:0});
+                                  update();
+                                }
                               } else if (message.action === 'project') {
                                 document.getElementById('dismiss').textContent = 'Project';
                               } else if (message.action === 'edit') {

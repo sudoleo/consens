@@ -1754,7 +1754,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   unter dem Finger steht. Ein `LazyVStack` baut die Zeilen mit laufenden
   Fortschrittsanzeigen in Sichtweite auf. Die Seite hält die
   Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
-  und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
+  und Position. Bei abgeschlossenen Aufgaben liefert das optionale `dismiss` die Beschriftung
+  für das Ausblenden. Der Tipp meldet Index −2 und die letzte Helfer-ID. Web und App prüfen
+  diese vor dem Ausblenden. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
   Mit `chat-plan` verankert `PlanTray` den Plan am selben Feld. `App.planBar.visibleRows()`
   liefert die Beschriftung der aktuellen Zeile und für die aufgeklappte Liste
   bis zu 20 Schritte. `native-chat.js` übergibt die Maße und Texte in

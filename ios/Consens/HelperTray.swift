@@ -198,29 +198,41 @@ private struct HelperLines: View {
                     }
                 Divider().padding(.horizontal, 10)
             }
-            Button {
-                if let first = tray.rows.first { choose(first.id, -1) }
-            } label: {
-                HStack(spacing: 8) {
-                    HStack(spacing: 5) {
-                        ForEach(
-                            Array(
-                                tray.rows.map(\.provider).reduce(into: [String]()) {
-                                    if !$0.contains($1) { $0.append($1) }
-                                }.prefix(4)), id: \.self
-                        ) { mark($0) }
+            HStack(spacing: 0) {
+                Button {
+                    if let first = tray.rows.first { choose(first.id, -1) }
+                } label: {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 5) {
+                            ForEach(
+                                Array(
+                                    tray.rows.map(\.provider).reduce(into: [String]()) {
+                                        if !$0.contains($1) { $0.append($1) }
+                                    }.prefix(4)), id: \.self
+                            ) { mark($0) }
+                        }
+                        Text(verbatim: tray.summary).layoutPriority(1)
+                        if !tray.state.isEmpty { sign(tray.state) }
+                        Text(verbatim: tray.detail).frame(maxWidth: .infinity, alignment: .leading)
+                        clock(tray.time)
+                        Image(systemName: tray.open ? "chevron.down" : "chevron.up")
+                            .font(.caption.weight(.semibold)).frame(width: 18)
+                    }.foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 38).contentShape(Rectangle())
+                }.frame(height: 38)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("chat.helpers.toggle")
+                    .accessibilityAddTraits(tray.open ? .isSelected : [])
+                if let label = tray.dismiss, let last = tray.rows.last {
+                    Button {
+                        choose(last.id, -2)
+                    } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.medium))
+                            .foregroundStyle(.secondary).frame(width: 44, height: 38).contentShape(Rectangle())
                     }
-                    Text(verbatim: tray.summary).layoutPriority(1)
-                    if !tray.state.isEmpty { sign(tray.state) }
-                    Text(verbatim: tray.detail).frame(maxWidth: .infinity, alignment: .leading)
-                    clock(tray.time)
-                    Image(systemName: tray.open ? "chevron.down" : "chevron.up")
-                        .font(.caption.weight(.semibold)).frame(width: 18)
-                }.foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 38).contentShape(Rectangle())
-            }.frame(height: 38)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("chat.helpers.toggle")
-                .accessibilityAddTraits(tray.open ? .isSelected : [])
+                    .accessibilityLabel(Text(verbatim: label))
+                    .accessibilityIdentifier("chat.helpers.dismiss")
+                }
+            }
         }
         .accessibilityElement(children: .contain)
         .lineLimit(1).font(.footnote).dynamicTypeSize(...DynamicTypeSize.xLarge).buttonStyle(.plain)
