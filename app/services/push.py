@@ -235,6 +235,10 @@ def _deliver(uid: str, chat: str, kind: str, question: str = "") -> None:
 
 
 def _wants(device: dict, kind: str) -> bool:
+    # The iPhone's Live Activity already shows successful answers. Keep
+    # the shared completion event for browsers and the other open pages.
+    if kind == DONE and device.get("transport") == APNS:
+        return False
     # Scheduled task warnings have no chat. Reading and answering still
     # retract a question even when this device skips the end of the run.
     if kind != OVER:

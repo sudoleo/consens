@@ -290,7 +290,7 @@
         },
         {
           "file": "static/js/late-parts.js",
-          "note": "App.passageCheck, App.agentGithub and App.agentWorkLog until their files are there: they load them only where there is something to show."
+          "note": "App.passageCheck, App.agentGithub, App.agentSettings and App.agentWorkLog load their files only when there is something to show."
         },
         {
           "file": "static/js/answer-reader-gate.js",
@@ -566,10 +566,6 @@
           "note": "App.planChecker: who checks the answers of the user's own plans, the words for it beside the model and in the model menu, and what a message carries of it. Needs App.connect at load; agent-mode.js and model-picker.js ask it at runtime."
         },
         {
-          "file": "static/js/agent-settings.js",
-          "note": "App.agentSettings: the settings-change card under an Agent answer. Uses App.userSettings, App.agentChat and App.activeConsensusPresetId (model-picker.js) at runtime; agent-chat.js renders it."
-        },
-        {
           "file": "static/js/far-turns.js",
           "note": "App.farTurns: turns far from the window are skipped by the browser (content-visibility) at the height they were laid out with; thread-history.js calls watch() after every change of the history."
         },
@@ -747,6 +743,12 @@
           "note": "App.feedback: the Send feedback dialog (guest hint, inline status, POST /feedback). Uses App.modalDialog, window.auth and App.openAuthModal at call time."
         }
       ]
+    },
+    {
+      "name": "agent-settings",
+      "note": "The proposed settings under an answer (late-parts.js).",
+      "standIn": {"file": "static/js/late-parts.js", "names": ["agentSettings"]},
+      "files": ["static/js/agent-settings.js"]
     },
     {
       "name": "passage-check",

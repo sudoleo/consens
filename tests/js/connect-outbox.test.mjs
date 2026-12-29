@@ -804,6 +804,16 @@ describe("App.connectOutbox after a Stop", () => {
     for (const page of pages) expect([waiting(page), page.seen.followed.length]).toEqual([null, 1]);
   });
 
+  it("keeps a background follow-up separate from other messages and a duplicate tab", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    mac.ending = true;
+    const item = plain("First", { ...busy, id: "queue-1-abb" });
+    expect(await page.outbox.put(HERE, item, { separate: true })).toBe(true);
+    expect(await page.outbox.put(HERE, item, { separate: true })).toBe(true);
+    expect(await page.outbox.put(HERE, plain("Other", { id: "different" }), { separate: true })).toBe(false);
+    expect(waiting(page).text).toBe("First");
+  });
+
   it("is joined by what is written after it, and by nothing once it is on its way", async () => {
     const mac = computer(), page = boot(database(), mac), own = { model_id: "ember" };
     mac.ending = true;

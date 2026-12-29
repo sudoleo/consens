@@ -149,22 +149,25 @@ def test_helper_questions_have_independent_topics_and_no_question_text(monkeypat
     assert sent[0][0] == {"kind": "waiting", "chat": CHAT, "question": "a" * 32}
 
 
-def test_iphone_replaces_the_helper_question_with_the_end_of_the_chat(monkeypatch):
+def test_iphone_replaces_the_helper_question_with_a_failure_in_the_same_chat(monkeypatch):
     sent = []
     monkeypatch.setattr(apns, "send", lambda device, **options: sent.append(options))
     push._send(push.APNS, "device", {}, CHAT, push.WAITING, UID, "a" * 32)
-    push._send(push.APNS, "device", {}, CHAT, push.DONE, UID)
+    push._send(push.APNS, "device", {}, CHAT, push.FAILED, UID)
     assert sent[0]["topic"] == sent[1]["topic"]
     assert "question" not in sent[0]
 
 
-def test_the_iphone_gets_the_same_with_words_of_its_own(db, apple, monkeypatch):
+def test_iphone_alerts_for_questions_and_failures_but_not_successful_answers(db, apple, monkeypatch):
     service = Service(monkeypatch, 200)
     phone = {"transport": "apns", "token": "ab" * 32, "environment": "development"}
     push.devices.put(UID, phone["token"], phone)
     push.tell(UID, CHAT, push.WAITING)
     push.tell(UID, CHAT, push.DONE)
+    assert len(service.requests) == 1
+    push.tell(UID, CHAT, push.FAILED)
     first, second = service.requests
+    assert json.loads(second.content)["kind"] == "failed"
     assert str(first.url) == f"https://api.sandbox.push.apple.com/3/device/{phone['token']}"
     assert json.loads(first.content) == {
         "aps": {"alert": {"title": "consens.io", "loc-key": "push.waiting"}, "sound": "default", "thread-id": CHAT, "mutable-content": 1},
@@ -328,7 +331,7 @@ def test_a_dead_address_goes_and_a_failure_is_tried_once_more(db, keys, monkeypa
 def test_a_phone_without_the_app_goes(db, apple, monkeypatch, status, reason, kept):
     Service(monkeypatch, status, body={"reason": reason})
     push.devices.put(UID, "ab" * 32, {"transport": "apns", "token": "ab" * 32, "environment": "production"})
-    push.tell(UID, CHAT, push.DONE)
+    push.tell(UID, CHAT, push.FAILED)
     assert bool(push.devices.list(UID)) is kept
 
 
@@ -409,7 +412,10 @@ def test_questions_only_is_per_device_and_preserves_retractions(client, keys, ap
     ]
     client.put("/api/my/push/devices", json=phone, headers=headers())
     push.tell(UID, CHAT, push.DONE)
-    assert events(phone["token"])[-1] == (CHAT, "done")
+    assert events(phone["token"])[-1] == ("", "missed")
+    assert events(other["endpoint"])[-1] == (CHAT, "done")
+    push.tell(UID, CHAT, push.FAILED)
+    assert events(phone["token"])[-1] == (CHAT, "failed")
 
 
 def test_a_filter_change_applies_to_a_pending_retry(db, keys, monkeypatch):
@@ -560,6 +566,10 @@ DISPLAY = {"token": "CD" * 80, "environment": "development", "chat": CHAT}
 @pytest.fixture
 def shown(client, db, apple, monkeypatch):
     """A run of UID that is followed by one display, and what reaches it."""
+    # These tests drive the single-run display. Its second, shared display
+    # must not leave a worker running against another test's simulated clock.
+    monkeypatch.setattr(live_activity.live_board, "_boards", {})
+    monkeypatch.setattr(live_activity.live_board, "_start_thread", lambda: None)
     monkeypatch.setattr(live_activity, "_pool", SimpleNamespace(submit=lambda work, *args: work(*args)))
     monkeypatch.setattr(live_activity, "_runs", {})
     monkeypatch.setattr(live_activity, "RETRY_SECONDS", 0)

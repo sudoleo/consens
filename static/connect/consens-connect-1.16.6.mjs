@@ -1634,6 +1634,7 @@ var Writer = class {
 ${text6}` : text6;
     const shown = [...before?.pictures || [], ...pictures];
     this.liveNote = {
+      noted_at: before?.noted_at || new Date(this.clock()).toISOString(),
       ...ended3 || before?.ended ? { ended: true } : {},
       text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2,
       ...shown.length ? { pictures: shown } : {}
@@ -9277,7 +9278,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.16.5";
+var VERSION = "1.16.6";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs

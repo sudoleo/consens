@@ -1209,7 +1209,7 @@
       if (isMessage(item)) { if (isAddressed(item)) next(item); return; }
       if (isNote(item)) {
         next(item);
-        if (item.text) lines.push({ id: item.id, kind: 'said', text: item.text, at });
+        if (item.text) lines.push({ id: item.id, kind: 'said', text: item.text, noted_at: item.noted_at, at });
         lines.push(...picturesOf(item).map(pictures => ({ ...pictures, at })));
       } else if (holds.has(item)) {
         next(item);
@@ -2329,8 +2329,7 @@
     return progress.node;
   }
 
-  // The offer to say when the run is done (run-notify.js): a quiet word, and
-  // once taken, what it means. Only its click asks the browser.
+  // Only a click can ask for notification permission.
   function offerView() {
     const node = document.createElement('div');
     node.className = 'agent-notify-offer';
@@ -2342,13 +2341,13 @@
     node.dataset.state = state;
     if (state !== 'ask') {
       const done = document.createElement('span');
-      done.textContent = 'You’ll get a notification';
+      done.textContent = App.native?.can?.('push') ? 'Notifications enabled' : 'You’ll get a notification';
       node.replaceChildren(done);
       return;
     }
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = 'Notify me when it’s done';
+    button.textContent = App.native?.can?.('push') ? 'Turn on notifications' : 'Notify me when it’s done';
     button.addEventListener('click', () => {
       button.disabled = true;
       App.runNotify?.ask?.('offer', node._runId);
@@ -2453,7 +2452,7 @@
       // message, and an answer the model had ended with (`ended`). Never
       // promote a thought, a helper's report or a later step.
       if (folded && isNote(item)) {
-        if (item === last || (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended))) found.set(item.id, { id: item.id, said: item.text, at });
+        if (item === last || (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended))) found.set(item.id, { id: item.id, said: item.text, noted_at: item.noted_at, at });
         asked = false;
       }
       if (item.kind !== 'progress' || !isAddressed(item) || !(item.text || item.from_chat)) return;
@@ -2698,7 +2697,7 @@
         const { id, said } = message;
         const words = view.previewNodes.get(id) || view.kept.get(id) || document.createElement('div');
         words.className = 'agent-progress-update consensus-answer-body';
-        writeWords(words, said);
+        writeWords(words, said, message.noted_at);
         view.kept.set(id, words);
         nodes.push(words);
         continue;
@@ -2971,7 +2970,8 @@
   }
   // What the agent says beside a step, as its answer is written: words that
   // stood there as the answer's first ones stay the same to the pixel.
-  function writeWords(node, text, streamBody) {
+  function writeWords(node, text, notedAt, streamBody) {
+    App.tooltip?.answerTime?.(node, notedAt);
     if (node._text === text) return;
     node._text = text;
     node.setAttribute('data-i18n-skip', '');
@@ -3417,7 +3417,7 @@
     }
     view.standing = Boolean(standing);
     const showPreview = standing || (running && lines.length > 0 && (telling || writingSteps || !answering));
-    // A run that takes a while offers to say when it is done (run-notify.js),
+    // A run that takes a while offers notifications (run-notify.js),
     // at the end of the line of what it does now: before that line and
     // floated right, so its words make room and no line is added. Asked only
     // with that line on screen: each offer asked for counts towards the few
@@ -3503,7 +3503,7 @@
           if (item.kind === 'said') {
             if (!p.className) p.className = 'agent-progress-update consensus-answer-body';
             const take = handoff && !p._text && events[item.at] === handoff && wasAnswer(events, handoff);
-            writeWords(p, item.text, take && streamBody);
+            writeWords(p, item.text, item.noted_at, take && streamBody);
           }
           if (item.kind === 'pictures') updatePictures(p, item);
           if (item.kind === 'steps') updateSteps(p, item.items, textOnly, review);
@@ -3654,7 +3654,7 @@
         updateTool(node, item, textOnly, review);
       } else {
         const text = item.kind === 'progress' ? item.text : compact(item);
-        if (isNote(item)) writeWords(node, text);
+        if (isNote(item)) writeWords(node, text, item.noted_at);
         else if (node._text !== text || node.textContent !== window.App.t(text)) { node._text = text; node.textContent = text; }
         const name = item.kind === 'progress' ? 'Progress update' : item.summary_source === "excerpt" || item.format === "text" ? "Reasoning highlights" : "Reasoning summary";
         if (node._label !== name) { node._label = name; node.setAttribute("aria-label", name); }

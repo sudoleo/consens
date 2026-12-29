@@ -433,3 +433,57 @@ def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, ph
         assert errors == []
     finally:
         context.close()
+
+
+def test_wide_picture_fits_both_on_direct_open_and_after_paging(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    try:
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.set_default_timeout(6000)
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        page.evaluate("""() => {
+            const gallery = [840, 240].map((height, index) => ({
+              fileId: (index ? 'd' : 'c').repeat(32), mime: 'image/png', name: 'chart.png',
+              width: 2400, height, title: 'Chart ' + (index + 1)
+            }));
+            App.agentWorkspace = { ...App.agentWorkspace, openFile: async id => {
+              const {width, height} = gallery.find(item => item.fileId === id);
+              const canvas = Object.assign(document.createElement('canvas'), {width, height});
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#357a65';
+              ctx.fillRect(0, 0, width, height);
+              ctx.fillStyle = '#ffd778';
+              ctx.fillRect(0, 0, 50, height);
+              ctx.fillRect(width - 50, 0, 50, height);
+              return {blob: await new Promise(resolve => canvas.toBlob(resolve)), mime: 'image/png'};
+            }};
+            window.openChart = index => App.attachments.openStored({...gallery[index], gallery, index});
+        }""")
+        modal = page.locator("#attachmentViewerModal")
+
+        def fitted(index):
+            expect(page.locator("#attachmentViewerCount")).to_have_text(f"{index + 1} / 2")
+            page.wait_for_function("""() => {
+              const img = document.querySelector('#attachmentViewerBody > .attachment-viewer-image');
+              return img?.complete && img.naturalWidth && !document.querySelector('#attachmentViewerBody.is-sliding')
+                && !document.getElementById('attachmentViewerModal').getAnimations({subtree:true}).length;
+            }""")
+            return page.evaluate(ZOOM)
+
+        page.evaluate("openChart(1)")
+        direct = fitted(1)
+        _snapshot(page, "gallery-direct")
+        page.keyboard.press("Escape")
+        expect(modal).to_be_hidden()
+        page.evaluate("openChart(0)")
+        fitted(0)
+        page.keyboard.press("ArrowRight")
+        paged = fitted(1)
+        _snapshot(page, "gallery-paged")
+        for view in (direct, paged):
+            assert not view["zoomed"] and view["scale"] == 1
+            assert view["box"]["left"] >= view["frame"]["left"] - 1
+            assert view["box"]["right"] <= view["frame"]["right"] + 1
+        assert abs(direct["box"]["width"] - paged["box"]["width"]) <= 1
+    finally:
+        context.close()

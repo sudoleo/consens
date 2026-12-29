@@ -28,7 +28,7 @@ function boot({ uid = "u1", served = true, capable = true, permission = "default
   };
   const { window, document } = loadScripts(["static/js/tab-status.js", "static/js/push.js", "static/js/native-push.js", "static/js/run-notify.js"], {
     body: `<div id="runNotifySetting" data-push-key="" ${served ? "data-push-app" : ""} hidden>
-      <input type="checkbox" id="runNotifySwitch"><p id="runNotifyPermission"></p></div>`,
+      <small></small><input type="checkbox" id="runNotifySwitch"><p id="runNotifyPermission"></p></div>`,
     before(w) {
       Object.entries(storage).forEach(([name, value]) => w.localStorage.setItem(name, typeof value === "string" ? value : JSON.stringify(value)));
       Object.defineProperty(w, "isSecureContext", { configurable: true, value: true });
@@ -103,6 +103,7 @@ describe("notifications in the iPhone app", () => {
   it("offers it in the live line of a run that takes a while", async () => {
     const app = boot();
     await settle();
+    expect(app.row.querySelector("small").textContent).toContain("Live Activity");
     expect(app.App.runNotify.offer("r1", 25000)).toBe("ask");
     await app.App.runNotify.ask("offer", "r1");
     expect(app.App.runNotify.offer("r1", 26000)).toBe("set");

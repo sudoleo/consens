@@ -1272,6 +1272,7 @@
   // Which turn the live surface shows, in the history's own key
   // (thread-history.js turnKey); only that turn can move up.
   function markLiveTurn(turn) {
+    App.tooltip?.answerTime?.(mainAnswerBody(), turn?.agent_answer_fixed_at || turn?.completed_at || turn?.failed_at);
     const panel = byId("agentAnswer");
     if (!panel) return;
     const key = turn && App.followup?.turnKey?.(turn);
@@ -1427,6 +1428,8 @@
       // run on screen: the turn in the history keeps its words, not these
       // buttons (a saved failure there reads as one, thread-history.js).
       panel.querySelector("#agentAnswerErrorActions")?.remove();
+      // The next request makes the offer to continue this answer obsolete.
+      App.connectMore?.under(panel.querySelector("#agentAnswerBody"), null);
       // What was still to come no longer does: a new message takes its place.
       const card = panel.querySelector("#agentPlanCard");
       if (card?._past) {
@@ -2787,6 +2790,7 @@
       item.pictures = App.attachments?.messageMeta?.(available.payload);
       item.tried = false;
     }
+    rememberDestination(context, item, available?.payload || []);
     queueOf(context).push(item);
     persistQueue(context);
     if (files.length) {
@@ -3519,6 +3523,58 @@
           && items.some(item => item.bare)) App.showPopup?.(attachAgain);
     }, 0);
   }
+  // Switching chats changes the picker, the tray and the field. Only a
+  // message whose destination was known at Send can go without that UI.
+  const destinations = new WeakMap();
+  function rememberDestination(context, item, files) {
+    const { config, metadata } = context;
+    if (!canWait(context, files) || config.away || config.coordinates || config.temporary || !context.bookmark.id) return;
+    const pick = selection(), device = planRun(context);
+    if (!pick.model_id || pick.model_id !== config.agentSettings?.model_id || (device || "") !== (pick.device_id || "")) return;
+    const settings = { model_id: pick.model_id, reasoning_effort: byId("agentReasoningEffort")?.value || "default" };
+    const timezone = deviceTimezone();
+    if (device) {
+      if (App.connectSeveral?.on?.()) return;
+      destinations.set(item, { ...settings, timezone, files, device, project: config.planProject,
+        ...(config.ownCopy ? { own_copy: true } : {}), check: metadata.check });
+    } else {
+      if (isPlanId(pick.model_id) || App.agentGoogle?.selection?.() || App.agentGoogle?.consent?.()) return;
+      const comparisonModels = comparisonSelection();
+      if (!hasValidComparisonSelection(comparisonModels)) return;
+      const body = askBody({ bookmarkId: context.bookmark.id, settings, reviewerMode: App.words.reviewerSetting(), comparisonModels });
+      destinations.set(item, { ...settings, timezone, files, body });
+    }
+  }
+  function sendOffscreen(context, chat, queue) {
+    const [item] = queue;
+    const destination = destinations.get(item);
+    if (!destination || queue.length !== 1 || item.state !== "queued" || item.unsure || item.again
+        || !chat || context.bookmark.released || pausedFor(chat).length || sentNotes().has(item.noteId)
+        || (destination.device || "") !== planComputer(chat) || !App.connectOutbox?.put) return false;
+    const bookmark = context.bookmark.id;
+    const matches = file => item.files.includes(attachedNow([file], [file])[0]);
+    if (item.files) {
+      const tray = App.composerDrafts?.files?.().find(([key]) => key === bookmark)?.[1] || [];
+      const kept = tray.filter(matches);
+      if (kept.length !== item.files.length || destination.files.some((file, i) =>
+        file.data !== kept[i].data || file.name !== kept[i].name || item.files[i] !== attachedNow([kept[i]], [kept[i]])[0])) return false;
+    }
+    const id = followUpId(queue);
+    App.connectOutbox.put(chat, { ...destination, id, text: item.text, ...heard(item) }, { separate: true })
+      .catch(() => false).then(stored => {
+        if (!registry.isAuthCurrent(context) || context.bookmark.deleted) return;
+        if (!stored) {
+          pauseMessages(chat, queue, bookmark);
+          renderQueue();
+          return;
+        }
+        if (item.files) {
+          App.draftFiles?.skipDelivered?.(bookmark, new Set(item.files));
+          App.composerDrafts?.discardFiles?.(bookmark, matches);
+        }
+      });
+    return true;
+  }
   // The next paused message is released only by the successful turn that
   // took its predecessor, never by a hold decision, a retry or a replay.
   function flushQueue(context, reason = "") {
@@ -3571,6 +3627,8 @@
     const separate = chat && !context.config.temporary && reason !== "logout" && !pause && queue.some(item => item.files)
       && (queue.some(item => item.afterAnswer && item.files) || queuedFiles(queue).length > App.attachments?.maxFiles
         || (own && queue.filter(item => item.fileIds).length > 1));
+    if (!reason && !pause && !taken && !context.metadata.nextPaused && hasAnswered(context)
+        && !registry.onScreen(context.runId) && sendOffscreen(context, chat, queue)) return;
     const next = context.metadata.nextPaused || (separate && queue[0].noteId);
     delete context.metadata.nextPaused;
     if (next && hasAnswered(context) && !taken && reason !== "logout") {
@@ -3599,8 +3657,7 @@
     const { text, quote, spoken } = unpacked(queue);
     const input = window.document?.getElementById("questionInput");
     if (!input) return;
-    // Another chat is open now: its field and its mode are not this
-    // message's. It waits in its own chat, never sent from here.
+    // A message without a reliable destination goes back to its own draft.
     const elsewhere = () => returnWaiting(context, queue,
       App.t("Not sent: “{text}”. You had opened another chat before the response ended.", { text: queueStart(queue) }),
       context.metadata.draftRestored ? context.metadata.draftQuestion : "");

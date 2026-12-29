@@ -167,8 +167,32 @@
     if (input) enter(input);
   });
 
+  // Selecting whole paragraphs can include empty lines after the selection.
+  // Keep a single intentional break and leave insertions inside text alone.
+  function pastedEnd(text) {
+    const last = text.trimEnd().length;
+    if (!last || last === text.length) return text;
+    const tail = text.slice(last).replace(/\r\n?/g, "\n");
+    const first = tail.indexOf("\n");
+    return first >= 0 && tail.indexOf("\n", first + 1) >= 0 ? text.slice(0, last + first) : text;
+  }
+
   document.addEventListener("paste", event => {
-    if (event.defaultPrevented || coveredNow() || !free(event.target)) return;
+    if (event.defaultPrevented) return;
+    // At the field, its own paste listener has already taken files and
+    // oversized text. Leave ordinary pastes to the browser's undo stack.
+    if (event.target === field() && desk?.matches) {
+      const input = event.target;
+      if (input.disabled || input.readOnly || input.selectionEnd !== input.value.length) return;
+      const text = event.clipboardData?.getData("text/plain") || "";
+      const words = pastedEnd(text);
+      if (words !== text) {
+        event.preventDefault();
+        insert(input, words);
+      }
+      return;
+    }
+    if (coveredNow() || !free(event.target)) return;
     const input = ready();
     if (!input) return;
     if (App.pasteGuard?.check(input, event, true)) return;
@@ -177,7 +201,7 @@
     event.preventDefault();
     enter(input);
     if (App.attachments?.paste?.(event.clipboardData)) return;
-    if (text) insert(input, text);
+    if (text) insert(input, pastedEnd(text));
   });
 
   // Through the browser's own editing, so that undo takes it back.

@@ -20,6 +20,20 @@ def asked_for(browser, server, view, **more):
 
 
 @VIEWS
+def test_sending_a_followup_removes_the_offer_from_history(browser, phase4_server, view):
+    context, page, _ = asked_for(browser, phase4_server, view)
+    try:
+        expect(page.locator(".access-wanted")).to_be_visible()
+        page.locator("#questionInput").fill("Bleib für die nächste Frage in diesem Ordner.")
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => (window.__asked || []).length > 0")
+        expect(page.locator(".access-wanted")).to_have_count(0)
+        assert page.evaluate("window.__asked.at(-1).body.project.access") == "folder"
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_one_click_and_the_same_chat_goes_on(browser, phase4_server, view):  # noqa: F811
     context, page, station = asked_for(browser, phase4_server, view)
     try:

@@ -11,7 +11,7 @@
   const t = (text, vars) => App.t(text, vars);
   // Turns whose card was put away, for as long as the page stands.
   const away = new Set();
-  // The chat that goes on as soon as the computer has said yes.
+  // Only the turn that requested permission may continue when the computer replies.
   let waiting = "";
 
   function element(tag, className, words = "") {
@@ -23,18 +23,23 @@
   const grants = device => access.of(device)?.most === "all";
   const may = chat => connect.project(chat)?.access === "all";
   const busy = () => App.agentChat.answering();
+  const current = ({ chat, turn }) => !busy() && App.agentChat.openChat() === chat && !away.has(turn)
+    && document.getElementById("agentAnswerBody")?._more?._at?.turn === turn;
 
-  async function allow({ chat, device, turn }) {
-    if (busy() || App.agentChat.openChat() !== chat || !(await access.ready(device))) return;
-    if (grants(device)) return goOn({ chat, device, turn });
-    waiting = chat;
+  async function allow(at) {
+    const { device, turn } = at;
+    if (!current(at) || !(await access.ready(device)) || !current(at)) return;
+    if (grants(device)) return goOn(at);
+    waiting = turn;
     await access.askThere(device, "access", "all");
     draw();
   }
-  async function goOn({ chat, device, turn }) {
+  async function goOn(at) {
+    const { device, turn } = at;
     waiting = "";
-    if (busy() || App.agentChat.openChat() !== chat) return;
+    if (!current(at)) return;
     await access.choose("all", null, device, { only: true });
+    if (!current(at)) return;
     // Answered: the message that carries the yes stands in the chat from here on.
     away.add(turn);
     draw();
@@ -46,10 +51,10 @@
     if (!at) return;
     card.hidden = away.has(at.turn) || may(at.chat);
     if (card.hidden) return;
-    const said = waiting === at.chat ? access.waiting(at.device, "access") : "";
+    const said = waiting === at.turn ? access.waiting(at.device, "access") : "";
     card._note.textContent = said || t("It can then read and change files everywhere on {computer} and doesn’t ask first.", { computer: connect.deviceName(at.device) });
     card._yes.disabled = busy();
-    if (waiting === at.chat && grants(at.device)) goOn(at);
+    if (waiting === at.turn && grants(at.device)) goOn(at);
   }
 
   function make() {
@@ -64,7 +69,7 @@
     const yes = card._yes = element("button", "connect-btn is-small", "Allow and continue"), no = element("button", "connect-btn is-small is-light", "Not now");
     yes.type = no.type = "button";
     yes.addEventListener("click", () => allow(card._at));
-    no.addEventListener("click", () => { away.add(card._at.turn); if (waiting === card._at.chat) waiting = ""; draw(); });
+    no.addEventListener("click", () => { away.add(card._at.turn); if (waiting === card._at.turn) waiting = ""; draw(); });
     actions.append(yes, no);
     card.append(title, card._reason, card._note, actions);
     return card;
