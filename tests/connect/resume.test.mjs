@@ -327,6 +327,26 @@ test("helpers of an answer that broke off can go on, but not on a plan that is s
   assert.equal(next.drivers.chatgpt.log.length, 0);
 });
 
+test("a personally stopped helper stays stopped while its program closes across a continuation", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, hand({ task: "slow hush", model: GPT })));
+  await until(() => live(cut)?.helpers[0].state === "running" && drivers.chatgpt.log.length === 1);
+  const [{ id, request }] = live(cut).helpers;
+  const { session } = app.runs.running.get(id);
+  const stop = session.stop.bind(session);
+  session.stop = () => {};
+  try {
+    assert.ok(app.runs.stop(id, request));
+    app.runs.stop(chat, app.runs.running.get(chat).request, "provider_error");
+    const turn = last(await cut.finish()).data.saved_answer.turn;
+    assert.equal(entries(turn)[0].helpers[0].code, "cancelled");
+    const resumed = await goOn(server, chat, `use ${JSON.stringify([["message_helper", { helper: 1, message: "Go on." }]])}`);
+    assert.match(last(resumed).data.response, /REFUSED There is no helper 1/);
+    assert.equal(drivers.chatgpt.log.length, 1);
+  } finally { stop(); }
+});
+
 test("a helper goes on only once its program has dealt with the Stop", async (t) => {
   const { server, app, drivers } = await computer(t);
   const chat = await newChat(server);

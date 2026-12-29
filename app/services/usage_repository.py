@@ -19,7 +19,9 @@ Runs, sondern Kosten in Mikro-Euro auf demselben Tageskonto wie Agent
   Schaetzung wie Agent. Ein Lauf darf das Konto dabei leicht ueberziehen.
   Die letzte Operation gibt den Rest-Hold frei: ``final`` (API) oder,
   bei Compare, die Buchung, mit der alle bei ``/prepare`` angekuendigten
-  Antworten (``planned_operations``) gebucht sind.
+  Antworten (``planned_operations``) gebucht sind. Endet ein Vergleich
+  vorzeitig, verhindert ``compare_closed_at`` weitere Starts, waehrend die
+  bereits gestarteten Operationen ihre Kosten noch buchen.
 
 Firestore-Datenmodell (unter ``users/{uid}``):
 
@@ -191,6 +193,15 @@ class UsageDataError(UsageRepositoryError):
     pass
 
 
+def _stored_operations(data: dict, key: str) -> dict:
+    entries = data.get(key)
+    if entries is None:
+        return {}
+    if not isinstance(entries, dict):
+        raise UsageDataError(f"Invalid {key} in Firestore")
+    return entries
+
+
 class UsageRepository(Protocol):
     def authorize_operation(
         self, uid: str, idempotency_key: str, kind: RunKind,
@@ -347,7 +358,7 @@ class FirestoreUsageRepository:
                 if now >= expires_at:
                     raise UsageRunExpired("Usage run has expired")
                 status = _stored_status(run_data)
-                if status is RunStatus.RELEASED:
+                if status is RunStatus.RELEASED or run_data.get("compare_closed_at"):
                     raise UsageRunReleased("This usage run was already released. Start a new run.")
             else:
                 ledger_ref, ledger, admitted = self._admit(tx, uid, key_hash, kind, admission, now)
@@ -356,11 +367,7 @@ class FirestoreUsageRepository:
                 expires_at = run_data["expires_at"]
                 status = None
 
-            claims = run_data.get("operation_claims")
-            if claims is None:
-                claims = {}
-            if not isinstance(claims, dict):
-                raise UsageDataError("Invalid operation claims in Firestore")
+            claims = _stored_operations(run_data, "operation_claims")
             existing = claims.get(operation)
             if existing is not None:
                 if not isinstance(existing, dict):
@@ -465,6 +472,8 @@ class FirestoreUsageRepository:
                     )
                 if now >= _stored_expires_at(run_data):
                     raise UsageRunExpired("Usage run has expired")
+                if run_data.get("compare_closed_at"):
+                    raise UsageRunConflict("This comparison has ended. Start a new run.")
                 return UsageRunResult(
                     uid=uid, idempotency_hash=key_hash, kind=existing_kind,
                     status=_stored_status(run_data), utc_date=_stored_utc_date(run_data),
@@ -527,9 +536,7 @@ class FirestoreUsageRepository:
             run_data = run_snap.to_dict() or {}
             if _stored_status(run_data) is not RunStatus.CONSUMED:
                 raise UsageTransitionError("Only a consumed usage run can be booked")
-            booked = run_data.get("booked_operations") or {}
-            if not isinstance(booked, dict):
-                raise UsageDataError("Invalid booked operations in Firestore")
+            booked = _stored_operations(run_data, "booked_operations")
             period = run_data.get("quota_day")
             if not isinstance(period, str) or not period:
                 # Runs admitted before the shared account book into today's period.
@@ -537,16 +544,27 @@ class FirestoreUsageRepository:
             tier = agent_budget_config.tier_key(run_data.get("token_tier"))
             ledger_ref = agent_quota.quota_ref(self._db, uid, period)
             read = ledger_ref.get(transaction=tx).to_dict() or {}
+            # A late answer still costs its original period. Never label that
+            # ledger with the revision of an intervening account reset.
+            current = agent_quota.period_key(config)
+            reset_budget = None
+            if config.get("reset_epoch") and period != current:
+                fresh = agent_quota.quota_ref(self._db, uid, current).get(transaction=tx)
+                reset_budget = self._public(fresh.to_dict(), current, config, tier, epoch)
             if operation in booked:
-                return self._public(read, period, config, tier, epoch)
+                return reset_budget or self._public(read, period, config, tier, epoch)
             if len(booked) >= MAX_BOOKED_OPERATIONS:
                 raise UsageDataError("Too many booked operations for one run")
-            ledger = agent_quota.book_run(read, key_hash, measured=measured, estimated=estimated, now=epoch)
             planned = run_data.get("planned_operations")
-            # A Compare run has no closing step (the browser runs no
-            # Consensus); without this its leftover hold would read as
-            # "held for a message still running" for ten minutes.
-            if final or (type(planned) is int and len(booked) + 1 >= planned):
+            if run_data.get("compare_closed_at"):
+                claims = _stored_operations(run_data, "operation_claims")
+                if operation not in claims:
+                    raise UsageTransitionError("Cannot book an unstarted operation after a comparison ended")
+                last = all(name == operation or name in booked for name in claims)
+            else:
+                last = type(planned) is int and len(booked) + 1 >= planned
+            ledger = agent_quota.book_run(read, key_hash, measured=measured, estimated=estimated, now=epoch)
+            if final or last:
                 ledger = agent_quota.release_run(ledger, key_hash, now=epoch)
             agent_quota.write_ledger(tx, self._db, ledger_ref, read, ledger, now=now)
             tx.update(run_ref, {
@@ -554,7 +572,7 @@ class FirestoreUsageRepository:
                     "measured": measured, "estimated": estimated, "booked_at": now}},
                 "updated_at": now,
             })
-            return self._public(ledger, period, config, tier, epoch)
+            return reset_budget or self._public(ledger, period, config, tier, epoch)
 
         return self._transaction(uid, book)
 
@@ -602,19 +620,15 @@ class FirestoreUsageRepository:
             if not run_snap.exists:
                 raise UsageRunNotFound("Usage reservation does not exist")
             run_data = run_snap.to_dict() or {}
-            if _stored_status(run_data) is not RunStatus.CONSUMED:
+            if _stored_status(run_data) is not RunStatus.CONSUMED or run_data.get("compare_closed_at"):
                 raise UsageTransitionError(
-                    "Only a consumed usage run can authorize provider work"
+                    "Only an open, consumed usage run can authorize provider work"
                 )
             expires_at = _stored_expires_at(run_data)
             if now >= expires_at:
                 raise UsageRunExpired("Usage run has expired")
 
-            claims = run_data.get("operation_claims")
-            if claims is None:
-                claims = {}
-            if not isinstance(claims, dict):
-                raise UsageDataError("Invalid operation claims in Firestore")
+            claims = _stored_operations(run_data, "operation_claims")
             existing = claims.get(operation)
             if existing is None and _admission_lapsed(run_data, now):
                 # Admitting again needs the account; authorize_operation does.
@@ -726,24 +740,33 @@ class FirestoreUsageRepository:
             kind = _stored_kind(run_data)
             status = _stored_status(run_data)
             utc_date = _stored_utc_date(run_data)
-            period = run_data.get("quota_day")
-            release_hold = (target is RunStatus.RELEASED and status is RunStatus.RESERVED
-                            and isinstance(period, str) and bool(period))
-            ledger_ref = agent_quota.quota_ref(self._db, uid, period) if release_hold else None
-            ledger = (ledger_ref.get(transaction=tx).to_dict() or {}) if ledger_ref else None
-
-            if status is target:
+            # /prepare consumes the receipt before the first comparison
+            # starts. Closing it only fences new claims. A started model
+            # keeps the hold until it has booked, even after a Stop.
+            closing = (target is RunStatus.RELEASED and status is RunStatus.CONSUMED
+                       and type(run_data.get("planned_operations")) is int
+                       and run_data.get("admission_mode") in ("compare", "deep_think"))
+            if status is target or (closing and run_data.get("compare_closed_at")):
                 return UsageRunResult(uid=uid, idempotency_hash=key_hash, kind=kind, status=status,
                                       utc_date=utc_date, token_budget=None, idempotent=True)
-            if status is not RunStatus.RESERVED:
+            if status is not RunStatus.RESERVED and not closing:
                 raise UsageTransitionError(
                     f"Cannot transition usage run from {status.value} to {target.value}"
                 )
 
-            updates = {"status": target.value, "updated_at": now, f"{target.value}_at": now}
+            if closing:
+                claims = _stored_operations(run_data, "operation_claims")
+                booked = _stored_operations(run_data, "booked_operations")
+                updates = {"compare_closed_at": now, "updated_at": now}
+                release_hold = claims.keys() <= booked.keys()
+            else:
+                updates = {"status": target.value, "updated_at": now, f"{target.value}_at": now}
+                release_hold = target is RunStatus.RELEASED
             account = None
-            if ledger_ref is not None:
-                # Released before any provider work: its admission hold goes.
+            period = run_data.get("quota_day")
+            if release_hold and isinstance(period, str) and period:
+                ledger_ref = agent_quota.quota_ref(self._db, uid, period)
+                ledger = ledger_ref.get(transaction=tx).to_dict() or {}
                 account = (ledger_ref, ledger, agent_quota.release_run(ledger, key_hash, now=now.timestamp()))
             if target is RunStatus.CONSUMED and admission is not None and _admission_lapsed(run_data, now):
                 ledger_ref, ledger, admitted, readmitted = self._readmit(tx, uid, key_hash, kind, admission, now)
@@ -753,7 +776,7 @@ class FirestoreUsageRepository:
             if account is not None:
                 agent_quota.write_ledger(tx, self._db, *account, now=now)
             tx.update(run_ref, updates)
-            return UsageRunResult(uid=uid, idempotency_hash=key_hash, kind=kind, status=target,
+            return UsageRunResult(uid=uid, idempotency_hash=key_hash, kind=kind, status=status if closing else target,
                                   utc_date=utc_date, token_budget=None, idempotent=False)
 
         return self._transaction(uid, operation)

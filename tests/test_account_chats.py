@@ -230,9 +230,13 @@ def test_a_new_name_is_found_and_the_old_one_is_not(store):
     find(store)
     store.db.documents[("users", UID, "chats", chats[3])]["title"] = "Penguins"
     chat_text_search.rename(store.db, UID, "b_4", chats[3], "Penguins")
+    store.db.documents[("users", UID, "bookmarks", "x1")]["title"] = "Walrus"
     chat_text_search.rename(store.db, UID, "x1", "", "Walrus")
+    # The background write for a previous name may finish last.
+    chat_text_search.rename(store.db, UID, "x1", "", "Turtle")
     for _ in range(2):
         assert ids(find(store, "penguins")) == [chats[3]] and ids(find(store, "walrus")) == [key]
+        assert not ids(find(store, "turtle"))
         assert find(store, "holiday")["total"] == 29
         assert ids(find(store, "topic4"))[-1] == chats[3]
         again()

@@ -545,6 +545,12 @@ def usage_totals(db, uid, legacy=None):
         for key, value in ((snapshot.to_dict() or {}).get("agent_usage") or {}).items():
             if type(value) in (int, float):
                 totals[key] = totals.get(key, 0) + value
+    # The receipt lookup measured the generation in micro-euros. The admin
+    # compares provider and catalog prices in nano-USD, including past days.
+    measured = agent_budget_config.nano_usd(totals.get("reconciled_micro_eur", 0))
+    if measured:
+        for field in ("estimated_cost_nano_usd", "provider_cost_nano_usd"):
+            totals[field] = totals.get(field, 0) + measured
     return totals
 
 

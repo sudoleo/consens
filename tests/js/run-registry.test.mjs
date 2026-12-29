@@ -56,7 +56,12 @@ describe("App.runRegistry", () => {
     expect(registry.findByBookmarkId("other")).toBe(null);
     expect(registry.findByBookmarkId("shown")).toBe(shown); // on screen, whoever says it asks again
     expect(registry.findByBookmarkId("left")).toBe(null);
+    // A receipt can arrive on the current chat just before another chat
+    // opens. An in-place refresh then steps aside, but the cached run is old.
+    registry.outrun("shown", { request: "from-the-outbox" });
+    expect(registry.visible()).toBe(shown);
     expect(answered("left", "t10")).toBe(registry.findByBookmarkId("left"));
+    expect(registry.findByBookmarkId("shown")).toBe(null);
   });
 
   it("bounds saved Agent snapshots without dropping unsaved or other pipeline results", () => {

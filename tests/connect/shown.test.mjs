@@ -8,6 +8,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { Writer } from "../../connect/frames.mjs";
+import { Runs } from "../../connect/runs.mjs";
 import { WorkLog } from "../../connect/worklog.mjs";
 import { ChatTools } from "../../connect/chats_tool.mjs";
 import { converted, pictureOf, svgSize } from "../../connect/picture_file.mjs";
@@ -58,6 +59,20 @@ function shelf(t, { all = false } = {}) {
   const put = (name, data = png(40, 30)) => { fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true }); fs.writeFileSync(path.join(folder, name), data); return path.join(folder, name); };
   return { folder, files, bytes, about, store, make, put, last: () => files.at(-1)?.file };
 }
+
+test("the final files include an image revised after its preview, only once per version", t => {
+  const { make, put, files, bytes, folder, store } = shelf(t);
+  const { writer, turn } = make();
+  const first = png(30, 20), final = png(72, 60);
+  for (const name of ["draft.png", "unchanged.png"]) {
+    put(name, first);
+    assert.ok(writer.pictures.show(name, "").picture);
+  }
+  put("draft.png", final);
+  Runs.prototype.collect.call({ store }, { writer, turn, chat: "c" }, folder, new Map());
+  assert.deepEqual(files.map(({ file }) => file.name), ["draft.png", "unchanged.png", "draft.png"]);
+  assert.deepEqual([...bytes.values()], [first, first, final]);
+});
 
 test("the words come in pieces, and the picture is there before them", (t) => {
   const { make, put, files, last } = shelf(t);

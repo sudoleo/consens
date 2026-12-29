@@ -15,6 +15,7 @@ from app.services.agent_compaction import RUN_SUMMARY_OPEN, WORK_RECORD_CLOSE, i
 from app.services.agent_delegation import USER_NOTE_OPEN
 from app.services.agent_provider_limits import AgentRunInterrupted
 from app.services.agent_resume import Work, resumable, work_state
+from app.services.chat_store import _idempotent_turn_id
 from app.services.llm.agent_client import AgentCompletion
 from test_agent_long_runs import LongAgent, loop_after, stored
 from test_agent_runs import AUTH, UID, _answered, api, pending, store  # noqa: F401  (fixtures)
@@ -247,6 +248,26 @@ def test_the_last_summary_stands_for_what_came_before_it():
     assert "Now the fix." in state
 
 
+def test_helpers_with_the_same_task_and_different_context_keep_both_reports():
+    entries = [step(1, [("a", "delegate", {"task": "Population", "context": "Bremen"}),
+                        ("b", "delegate", {"task": "Population", "context": "Kiel"})]),
+               result(2, 1, "b", "delegate", {"helper_id": "two", "report": "Kiel: 251000"}),
+               result(3, 1, "a", "delegate", {"helper_id": "one", "report": "Bremen: 577000"})]
+    state = work_state(entries, Work(entries).record(), 30_000)
+    assert state.index("Kiel: 251000") < state.index("Bremen: 577000")
+
+
+def test_shortened_commands_are_not_an_identity():
+    command = "echo " + "x" * 250
+    entries = [step(1, [(key, "vm_exec", {"command": command + tail})
+                        for key, tail in [("a", "1"), ("b", "2"), ("c", "1")]]),
+               result(2, 1, "a", "vm_exec", {"stdout": "older"}),
+               result(3, 1, "b", "vm_exec", {"stdout": "other"}),
+               result(4, 1, "c", "vm_exec", {"stdout": "newest"})]
+    state = work_state(entries, "RECORD", 30_000)
+    assert "older" not in state and "other" in state and "newest" in state
+
+
 def test_a_helper_that_never_reported_hands_on_what_it_found():
     entries = [step(1, [("a", "delegate", {"task": "prices"}), ("b", "delegate", {"task": "dates"})]),
                step(2, [("c", "web_search", {"queries": ["prices"]})], actor="worker:one"),
@@ -293,14 +314,26 @@ def test_what_can_go_on(code, record, expected):
     assert resumable({"code": code}, record) is expected
 
 
-def test_a_second_click_on_continue_starts_nothing(api):  # noqa: F811
+@pytest.mark.parametrize("overlap", [False, True])
+def test_a_second_click_on_continue_starts_nothing(api, monkeypatch, overlap):  # noqa: F811
     client, store, calls = api
     chat_id, turn = pending(store)
     store.release_unclaimed(UID, chat_id, turn["id"])
+    before = store.chat_and_turn(UID, chat_id, _idempotent_turn_id(chat_id, "second"))
     body = {"chat_id": chat_id, "bookmark_id": "b1", "question": "Continue.", "stream": True,
             "resume_turn_id": turn["id"]}
     first = client.post("/agent", json={**body, "client_request_id": "first"}, headers=AUTH)
     assert first.status_code == 200 and "event: final" in first.text
+    if overlap:
+        # Both tabs read the same chat before the first one commits. The second
+        # reaches create_turn only after the first has also released its lock.
+        read = type(store).chat_and_turn
+
+        def delayed_read(*args):
+            monkeypatch.setattr(type(store), "chat_and_turn", read)
+            return before
+
+        monkeypatch.setattr(type(store), "chat_and_turn", delayed_read)
     second = client.post("/agent", json={**body, "client_request_id": "second"}, headers=AUTH)
     assert second.status_code == 409 and second.json()["code"] == "not_resumable"
     assert len(calls) == 1 and len(store.db.turns(UID, chat_id)) == 2

@@ -124,6 +124,48 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     dom.window.close();
   });
 
+  it("releases the same reservation if Stop reaches the server before preparation", async () => {
+    const { window, document, registry, dom } = boot();
+    const prepare = Promise.withResolvers();
+    window.refreshUsageData = vi.fn(async () => true);
+    window.fetch.mockReturnValueOnce(prepare.promise).mockResolvedValueOnce({ status: 404 });
+    document.getElementById("questionInput").value = "Compare these";
+    const sending = window.sendQuestion();
+    await vi.waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(1));
+    registry.cancel(registry.visible().runId, "user");
+    prepare.resolve({ ok: true, json: async () => ({ usage_run_status: "consumed" }) });
+    await sending;
+    await vi.waitFor(() => expect(window.refreshUsageData).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    expect(window.fetch.mock.calls.map(([url]) => url)).toEqual(["/prepare", "/usage/run/release", "/usage/run/release"]);
+    expect(new Set(window.fetch.mock.calls.map(([, init]) => JSON.parse(init.body).usage_run_key)).size).toBe(1);
+    expect(window.streamSSERequest).not.toHaveBeenCalled();
+    expect(document.getElementById("questionInput").value).toBe("Compare these");
+    dom.window.close();
+  });
+
+  it.each(["refused", "stopped"])("closes a partially used reservation and refreshes the account when %s", async reason => {
+    const { window, document, registry, dom } = boot();
+    window.refreshUsageData = vi.fn(async () => true);
+    window.App.tokenBudget = { markStale: vi.fn() };
+    window.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ usage_run_status: "consumed" }) });
+    const slow = Promise.withResolvers();
+    window.streamSSERequest.mockImplementationOnce(async () => reason === "refused"
+      ? { ok: false, status: 429, data: {} } : slow.promise);
+    document.getElementById("questionInput").value = "Two opinions";
+    const sending = window.sendQuestion();
+    if (reason === "stopped") {
+      await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(2));
+      registry.cancel(registry.visible().runId, "user");
+      slow.resolve({ ok: true, data: { response: "Late", usage_run_status: "consumed" } });
+    }
+    await sending;
+    await vi.waitFor(() => expect(window.refreshUsageData).toHaveBeenCalledTimes(1));
+    expect(window.fetch.mock.calls.map(([url]) => url)).toEqual(["/prepare", "/usage/run/release"]);
+    expect(JSON.parse(window.fetch.mock.calls[1][1].body).usage_run_key).toBe(JSON.parse(window.fetch.mock.calls[0][1].body).usage_run_key);
+    expect(window.App.tokenBudget.markStale).toHaveBeenCalled();
+    dom.window.close();
+  });
+
   it("stops at the consent refusal of /prepare: no model is asked, the question returns, the next Send asks", async () => {
     const { window, document, registry, dom } = boot();
     window.App.aiConsent = { ensure: vi.fn(async () => true), refused: vi.fn(() => true) };

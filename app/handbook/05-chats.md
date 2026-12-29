@@ -3,7 +3,7 @@ Finding, naming, tidying up and deleting chats, temporary chats, asking on the s
 
 ## Find a chat again {#find-chat}
 words: search, history, old chat, Suche, Verlauf, alte Chats, wiederfinden, verschwunden, chat missing, where are my chats, weg, find text, durchsuchen, altes Gespräch finden, wo ist mein Chat, can't find a conversation, letzten Monat gefragt, asked last month, Chat ist weg, chat disappeared, Unterhaltung suchen, frühere Frage, search old questions, look up
-Chats stand in the sidebar on every device with the account; on a phone, open it at the top left. The search there looks at names and, from {{ search_chars }} letters on, inside the chats; ⌘K or Ctrl+K searches from anywhere.
+Chats stand in the sidebar on every device with the account. On a phone, open it at the top left. If a chat belongs to a project, its name appears below the chat title in the full list. The search there looks at names and, from {{ search_chars }} letters on, inside the chats. ⌘K or Ctrl+K searches from anywhere.
 
 If a chat is missing: it may be settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account.{% if has.own_plans %} What a project chat has handed out stands on the page of its project.{% endif %} Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
 
@@ -12,7 +12,7 @@ One can also ask the agent: it looks through all chats of the account, however o
 ## All chats {#all-chats}
 words: overview, list, page, Liste aller Chats, Übersicht, History tab, alle anzeigen, komplette Liste, alle Unterhaltungen, every conversation, ganze Liste
 needs: inbox
-[[All chats]] in the sidebar lists every chat with search, also settled ones.
+[[All chats]] in the sidebar lists every chat with search, also settled ones. If the list only partly loaded, [[Try again]] continues the search from the missing page.
 
 ## Rename, pin, sort {#rename-pin}
 words: rename, title, name, pin, favorite, umbenennen, anheften, oben halten, Titel ändern, Reihenfolge, sortieren, anpinnen, drag, anderer Name für den Chat, oben festhalten, wichtiger Chat nach oben, keep at the top, Überschrift ändern, change the title, falscher Titel, Lieblingschat
@@ -32,7 +32,7 @@ words: archive, archivieren, done, erledigt, erledigen, Archiv, aufräumen, unar
 
 Settled chats are under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]] (account menu, on a phone [[Settings]] → [[Account]]){% if has.inbox %}; the search finds them too{% endif %}. [[Unarchive]] or simply a new question in it brings it back.
 
-[[Settle old chats]] (⌘K or Ctrl+K{% if has.inbox %}, also on the page [[All chats]]{% endif %}) settles every chat not used for a week, after [[Settle chats]]; pinned and unread ones stay.{% if has.inbox %} [[Settle all]] above [[For you]] settles the finished chats listed there at once.{% endif %}
+[[Settle old chats]] (⌘K or Ctrl+K{% if has.inbox %}, also on the page [[All chats]]{% endif %}) offers to settle chats not used for a week. [[Settle chats]] only settles chats counted in that confirmation that still qualify. Pinned and unread ones stay.{% if has.inbox %} [[Settle all]] above [[For you]] settles the finished chats listed there at once. Due reminders stay, even if an unread answer arrived.{% endif %}
 
 ## Snooze a chat {#snooze}
 words: remind later, reminder, wieder vorlegen, später erinnern, zurückstellen, Wiedervorlage, Erinnerung, schlummern, hide until, bis Montag ausblenden, erst nächste Woche wieder zeigen, brauche ich erst später, vorübergehend verschwinden, später wieder auftauchen, aus der Liste verschwinden bis, come back later, erst am Montag, for next week
@@ -53,7 +53,7 @@ It cannot be shared publicly and has no Watch. How data is handled in general is
 words: side question, side chat, nebenbei fragen, Zwischenfrage, Nebenfrage, without interrupting, kurz was anderes, quick question, kurze Frage zwischendurch, etwas anderes fragen ohne zu stören, quick question meanwhile, ohne den Chat durcheinander zu bringen, nebenher
 [[Ask on the side]] at the top of a chat (or /side) opens a small window for questions about this chat, also while an answer is still being written. It knows the chat, but its questions stay out of it. They are gone a day after the last message.
 
-[[Use in chat]] takes something over, [[Keep as its own chat]] makes a normal chat of it, [[Start over]] empties it.
+[[Use in chat]] quotes up to 5,000 characters of the answer in your draft. [[Keep as its own chat]] makes a separate copy. You can still ask follow-up questions in the original side chat until it expires. [[Start over]] empties it.
 
 ## What the signs in the sidebar mean {#chat-states}
 words: status, dot, badge, icon, Punkt, Zeichen, working, waiting, unread, ungelesen, For you, Für dich, inbox, Posteingang, Kreis, Error, in line, bold, kleiner Punkt neben dem Chat, blauer Punkt, dot next to a chat, Symbol neben Gespräch, was bedeutet der Punkt, fett geschrieben, small circle, Kringel, Zeichen links, was will der von mir, läuft noch

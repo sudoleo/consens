@@ -30,7 +30,16 @@ def test_a_plan_that_runs_low_is_said_once(browser, phase4_server, view):
         expect(page.locator(TOAST)).to_have_count(0)
         pick(page, OPUS)
         toast = page.locator(TOAST)
-        expect(toast).to_contain_text(re.compile(r"Dein Claude-Abo hat noch 8 % vom Fünf-Stunden-Limit übrig\. Wieder voll um \d\d:\d\d\."))
+        expect(toast.locator(".toast-heading")).to_have_text("Claude · 5-Stunden-Limit")
+        expect(toast.locator(".toast-message")).to_have_text(re.compile(r"8 % übrig · Wieder voll um \d\d:\d\d"))
+        expect(toast.locator(".limits-mark img, .limits-mark svg").first).to_be_visible()
+        assert toast.evaluate("""el => {
+            const heading = el.querySelector('.toast-heading').getBoundingClientRect();
+            const value = el.querySelector('.toast-message').getBoundingClientRect();
+            const action = el.querySelector('.toast-action').getBoundingClientRect();
+            return heading.bottom <= value.top && Math.max(heading.right, value.right) <= action.left
+                && el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height <= 82;
+        }""")
         shot(page, f"knapp-abo-{named(view)}")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         toast.get_by_role("button", name="Limits").click()
@@ -54,7 +63,9 @@ def test_todays_allowance_is_said_the_same_way(browser, phase4_server):
         page.wait_for_timeout(200)
         expect(page.locator(TOAST)).to_have_count(0)
         spend(page, 0.09)
-        expect(page.locator(TOAST)).to_contain_text(re.compile(r"9 % .*wieder voll um \d\d:\d\d", re.I))
+        toast = page.locator(TOAST)
+        expect(toast.locator(".toast-heading")).to_have_text("consens.io · Tageskontingent")
+        expect(toast.locator(".toast-message")).to_have_text(re.compile(r"9 % übrig · Wieder voll um \d\d:\d\d"))
         shot(page, "knapp-consens-1440-light")
     finally:
         context.close()
@@ -121,7 +132,8 @@ def test_several_models_say_how_little_is_left(browser, phase4_server, view):
         note = menu.locator(".model-picker-plan-foot .model-picker-plan-note")
         expect(note).to_have_count(0)
         menu.get_by_role("switch", name="Mehrere gleichzeitig fragen").click()
-        expect(note).to_have_text("Dein Claude-Abo hat noch 18 % vom Fünf-Stunden-Limit übrig. Jedes Modell verbraucht davon.")
+        expect(note.locator("strong")).to_have_text("5-Stunden-Limit: 18 % übrig")
+        expect(note).to_contain_text("Alle ausgewählten Modelle teilen sich dieses Limit.")
         shot(page, f"knapp-mehrere-{named(view)}")
     finally:
         context.close()

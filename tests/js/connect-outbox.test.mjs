@@ -194,6 +194,7 @@ describe("App.connectOutbox", () => {
   it("goes out from one of two pages, and both show the answer", async () => {
     const base = database(), mac = computer(), bus = [];
     const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });
+    for (const page of [one, two]) page.window.App.runRegistry = { outrun: vi.fn() };
     await one.outbox.put(CHAT, message());
     await settle();
     expect(two.row()?.text).toBe("And in winter?");
@@ -203,6 +204,9 @@ describe("App.connectOutbox", () => {
     expect(mac.asked.length).toBe(1);
     expect([one.row(), two.row()]).toEqual([null, null]);
     expect([one.seen.followed.length, two.seen.followed.length]).toEqual([1, 1]);
+    for (const page of [one, two]) {
+      expect(page.window.App.runRegistry.outrun).toHaveBeenCalledWith(CHAT, { request: mac.begun[0].client_request_id });
+    }
   });
 
   it("can be changed and taken back, and what follows joins it", async () => {

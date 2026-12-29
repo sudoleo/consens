@@ -145,7 +145,7 @@
     if (!row) return { share: null, state: "old", label: t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
     const vars = { provider, share: row.left };
     const until = Date.parse(App.connect.usage(found, plan).find(item => item.window === row.id).resetsAt);
-    return { share: row.share, state: row.state, pot: `${plan}:${key}:${row.id}`, until, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
+    return { share: row.share, state: row.state, plan, provider, left: row.left, window: row.id, pot: `${plan}:${key}:${row.id}`, until, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
       : t("Your {provider} plan has {share} of its weekly limit left.", vars) };
   }
 

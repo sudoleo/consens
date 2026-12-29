@@ -53,7 +53,7 @@ The line above an answer says in plain words what is going on: searching, readin
 words: interrupt, steer, add information, queue, unterbrechen, dazwischen schreiben, nachreichen, Nachricht hinterher, warten, Warteschlange, correction while running, send now, sofort senden, noch was vergessen zu sagen, während er schreibt, mittendrin ergänzen, während er arbeitet, add something while it works, second message, zweite Nachricht schicken, change direction mid-way, läuft noch, reingrätschen
 Just write and send: the message reaches the agent before its next step, and it goes on with it. [[Send now]] (⌘Enter, Ctrl+Enter) stops the current step and hands the message over at once. A message with files, or one sent when the answer is almost done, waits and goes out after the answer.
 
-Waiting messages stand above the field and can be changed or removed until they are read. After [[Stop]] they pause: then they can be removed or moved up, and [[Resume]] or [[Resume all]] sends them, as does a new message.
+Waiting messages stand above the field and can be changed or removed until they are read. After [[Stop]] they pause. You can remove them, move them up or send them with [[Resume]], [[Resume all]] or a new message. If you stop the first file upload, the original message and its files return to the field.
 
 ## Stop an answer {#stop}
 words: cancel, abort, halt, abbrechen, stoppen, anhalten, Stopp, Escape, beenden, hört nicht auf, hör auf, falsche Richtung, make it stop, Knopf zum Anhalten, Antwort abbrechen, redet zu viel, stop talking, stop generating
@@ -125,7 +125,7 @@ For a real file (Excel, Word, PDF, a website) just ask for it; it then stands un
 
 ## Copy, download or read an answer aloud {#copy-answer}
 words: copy, clipboard, kopieren, export, exportieren, speichern, Markdown, vorlesen, read aloud, listen, anhören, voice, Stimme, print, drucken, save chat, Text rauskopieren, in Word übernehmen, als Datei sichern, ganzer Chat als Datei, ausdrucken, laut vorlesen, vorgelesen bekommen, read to me, hören statt lesen, listen to the answer, Zwischenablage, chat herunterladen
-Below every answer: copy, share and [[Continue in a new chat]], on a phone partly under “…”. In a temporary chat there is only copy. The whole chat as a file: chat menu → [[Download as Markdown]]. Reading an answer aloud: on a phone “…” below it → [[Read aloud]], on a computer type /listen. It uses the voice of the device; where there is none, it is not offered.
+Below every answer: copy, share and [[Continue in a new chat]], on a phone partly under “…”. In a temporary chat there is only copy. The whole chat as a file: chat menu → [[Download as Markdown]]. Reading an answer aloud: on a phone “…” below it → [[Read aloud]], on a computer type /listen. It uses the voice of the device and stops when you switch chats. It is offered on devices with a voice.
 
 ## The suggested next message {#suggestion}
 words: grey text, autocomplete, Vorschlag, grauer Text, Tab, Ghost text, vorgeschlagene Nachricht, suggestion off, grauer Satz im Feld, steht schon was im Feld, nicht von mir getippt, text I did not write, gray sentence, Schreibfeld Vorschlag, suggested text, predicts my next question, Satz im Eingabefeld

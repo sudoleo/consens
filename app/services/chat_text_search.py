@@ -206,8 +206,10 @@ def rename(db, uid, bookmark_id, chat_id, title) -> None:
             chat = store._chat_ref(uid, chat_id).get(transaction=tx).to_dict() or {}
             if not is_live(chat) or chat.get("title") != title:
                 return None
-        elif not _entries(db, uid).document(bookmark_id).get(transaction=tx).exists:
-            return None
+        else:
+            current = _entries(db, uid).document(bookmark_id).get(transaction=tx).to_dict() or {}
+            if current.get("title") != title:
+                return None
         tx.set(_texts(db, uid).document(f"{key_of(row)}-0"), {**row, "updated_at": firestore.SERVER_TIMESTAMP}, merge=True)
         return {f"{key_of(row)}-0": row}
 

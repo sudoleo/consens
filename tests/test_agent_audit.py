@@ -1692,13 +1692,20 @@ def test_a_crash_or_the_reaper_leaves_no_reviewer_at_work(store):
     store.settle(*args, completion=receipt(), status="succeeded", final=False)
     reviewers = [{"provider": "anthropic", "status": "completed", "marks": 0}, {"provider": "openai", "status": "running"},
                  {"provider": "google", "status": "waiting"}]
-    store.save_review(*args, loop.run_token, {"version": 1, "status": "running", "mode": "audit", "comparisons": [],
+    partial = {"status": "partial", "answers": [{"text": "The first answer."}],
+               "pending_models": [{"model": "second"}], "failed_models": [{"model": "third"}]}
+    store.save_review(*args, loop.run_token, {"version": 1, "status": "running", "mode": "audit", "comparisons": [partial],
                                               "versions": [], "audit": {"reviewers": reviewers}}, "An answer.")
     root = store.receipt_ref(*args)
     store._transaction(lambda tx: tx.update(root, {"lease_until": datetime.now(timezone.utc) - timedelta(seconds=60)}))
     store.reap_delegation(*args)
     review = store.get_turn(*args)["agent_review"]
     assert review["status"] == "cancelled"
+    [comparison] = review["comparisons"]
+    assert comparison["status"] == "partial" and comparison["answers"] == partial["answers"]
+    assert "pending_models" not in comparison
+    assert [m["model"] for m in comparison["failed_models"]] == ["third", "second"]
+    assert comparison["failed_models"][-1]["failure"]["code"] == "run_interrupted"
     assert [(r["provider"], r["status"], (r.get("failure") or {}).get("code")) for r in review["audit"]["reviewers"]] == [
         ("anthropic", "completed", None), ("openai", "failed", "run_interrupted"), ("google", "failed", "run_interrupted")]
 

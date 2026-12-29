@@ -12,7 +12,7 @@ import { lineDiff, places } from "./diff.mjs";
 import { TOOLS } from "./frames.mjs";
 import { onlyLooks } from "./quiet.mjs";
 import { cleanUrl, holdsKeys, namesKeyFile, withoutSecrets } from "./secrets.mjs";
-import { heardWords } from "./spoken.mjs";
+import { agentSender, heardWords } from "./spoken.mjs";
 import { shownPath, slashed } from "./text.mjs";
 
 const ENTRY_CHARS = 12_000;
@@ -122,10 +122,11 @@ export class WorkLog {
   /** What a saved turn shows of its work: for an answer whose provider program is long gone. `said`: also its words in between. */
   static of(turn, folder, { said = false } = {}) {
     const log = new WorkLog({ folder });
-    for (const { kind, id, name, status, text, items, from_user: added, dictated, from_chat: chat, pictures, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
+    for (const { kind, id, name, status, text, items, from_user: added, dictated, from_chat: chat, from_agent, from_helper, pictures, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text: heardWords(text, dictated) });
       else if (chat) log.add({ k: "letter", text });
+      else if (from_agent) log.add({ k: "note", text, from_agent, from_helper });
       else if (said && kind === "progress" && (text || pictures?.length) && /\/note(?:-|$)/.test(id)) log.add({ k: "aside", text: `${text || ""}${namedPictures(pictures)}` });
       else if (name === "update_plan") log.add({ k: "plan", items });
       else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...(["browse", "simulate"].includes(what) ? { action, target, url, output: page } : {}) });
@@ -146,6 +147,7 @@ export class WorkLog {
       const completed = event.items.filter((item) => item?.status === "completed").map((item) => this.clean(item.content, 200));
       if (completed.length) this.push({ kind: "step", completed });
     } else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
+    else if (event.k === "note" && event.from_agent) this.app(`${agentSender(event.from_helper)} wrote: ${this.clean(event.text)}`);
     else if (event.k === "note") this.push({ kind: "user", user_added: this.clean(event.text) });
     else if (event.k === "letter") this.push({ kind: "app", app: `The agent of another chat wrote, not the user: ${this.clean(event.text)}` });
     else if (event.k === "reasoning") this.thought(event);

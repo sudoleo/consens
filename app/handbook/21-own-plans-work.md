@@ -69,7 +69,9 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-In these chats nobody checks by itself until one chooses it. Below an answer: [[Have consens check this]] or another plan. Or choose a reviewer beside the model, then every new answer is checked: the other plan (best, because it is a different AI), the same plan, or consens.
+To check a saved answer, choose [[Have consens check this]] or another plan below it. The check uses the reviewer model selected when you click. If the confirmation expires, click again. The answer stays in the chat.
+
+To check each new answer automatically, choose a reviewer beside the model. You can use the other plan, the same plan or consens.
 
 [[Quick]] reads the chat and the answer, [[Normal]] also commands and changed files at the end, [[Thorough]] reads along during the work and can pause it when a step looks risky. The provider can improve its answer once from the feedback{% if has.gemini_plan %} (not Gemini){% endif %}.
 
@@ -96,7 +98,7 @@ needs: own_plans
 
 It runs only while the computer is on and connected; a run missed by more than {{ watch_late_hours }} hours is skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes. When the account, the folder or the access changes, the task is switched off until one resumes it.
 
-[[Same local Git commit. Skipped without asking a model.]] is no fault: nothing had changed. [[Run now]] starts one at once. Tasks planned in the Claude or ChatGPT app are shown too, not those from chatgpt.com. [[Take over into consens]] copies one; then pause the original there, or it runs twice.
+[[Same local Git commit. Skipped without asking a model.]] is no fault: nothing had changed. [[Run now]] starts one at once. Tasks planned in the Claude or ChatGPT app are shown too, not those from chatgpt.com. [[Take over into consens]] copies one. If the time difference changes with the seasons, choose a local time for the copy. Pause the original in its app or it runs twice.
 
 ## Bring in consens: @ models, pictures, cloud computer {#plan-mention}
 words: @, mention, at sign, erwähnen, @Image, @Bild, @Cloud, picture in own plan, Bild im eigenen Abo, consens model as helper, Datei erwähnen, files with @, anderes Modell im Chat dazuholen, bring another model in, Klammeraffe, ein Bild machen im Claude Chat, picture with my own plan, bestimmte Datei nennen, refer to a file

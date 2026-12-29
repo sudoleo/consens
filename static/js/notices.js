@@ -2,7 +2,7 @@
 // notices.js
 // One notice system for the whole app:
 //
-//   App.toast({ message, tone, action, undo, onExpire, duration, key })
+//   App.toast({ message, heading, mark, tone, action, undo, onExpire, duration, key })
 //     One line just above the composer (or the bottom edge where there is
 //     none), above the keyboard and the safe area. One at a time; what comes
 //     while another is showing waits its turn. It stays as long as it takes
@@ -10,6 +10,7 @@
 //     error stays until it is closed: a line that comes while it shows
 //     takes its place for its time, then the error is back. role=status,
 //     so it is read out.
+//       heading   short context above the message, with an optional decorative mark
 //       tone      "info" (default) | "success" | "error"
 //       action    { label, onAction }   onAction may return a promise; the
 //                 line then shows it is working and stays until it settles
@@ -135,6 +136,16 @@
     node.dataset.tone = record.tone;
     const text = document.createElement("span");
     text.className = "toast-text";
+    if (record.heading) {
+      node.classList.add("has-heading");
+      const heading = document.createElement("span");
+      heading.className = "toast-heading";
+      heading.textContent = record.heading;
+      const message = document.createElement("span");
+      message.className = "toast-message";
+      text.append(heading, message);
+      if (record.mark) node.append(record.mark);
+    }
     const action = document.createElement("button");
     action.type = "button";
     action.className = "toast-action";
@@ -169,14 +180,17 @@
     const node = record.node;
     if (!node) return;
     node.dataset.tone = record.tone;
-    node.querySelector(".toast-text").textContent = record.message;
+    node.querySelector(record.heading ? ".toast-message" : ".toast-text").textContent = record.message;
     const action = node.querySelector(".toast-action");
     action.hidden = !record.action;
+    node.classList.toggle("has-action", Boolean(record.action));
     action.textContent = record.action?.label || "";
     action.disabled = record.busy;
     node.setAttribute("aria-busy", String(record.busy));
     // A line that does not go away by itself can be closed.
-    node.querySelector(".toast-close").hidden = Number.isFinite(record.duration);
+    const close = node.querySelector(".toast-close");
+    close.hidden = Number.isFinite(record.duration);
+    node.classList.toggle("has-controls", !action.hidden || !close.hidden);
   }
 
   function normalize(options) {
@@ -189,7 +203,7 @@
     const duration = opts.duration === Infinity || (opts.duration == null && tone === "error")
       ? Infinity
       : Number.isFinite(opts.duration) && opts.duration > 0 ? opts.duration : readingTime(message, Boolean(action));
-    return { message, tone, action, duration, onExpire: opts.onExpire || null, key: opts.key || null };
+    return { message, heading: opts.heading, mark: opts.mark, tone, action, duration, onExpire: opts.onExpire || null, key: opts.key || null };
   }
 
   function handleFor(record) {

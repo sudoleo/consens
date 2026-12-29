@@ -1,6 +1,7 @@
 """A conversation from the user's own computer goes on at consens: what was
 said, once, and only where nothing has happened meanwhile."""
 import base64
+from datetime import datetime
 
 import pytest
 from fastapi import HTTPException
@@ -40,6 +41,20 @@ def body(*turns, **fields):
 
 def carry(http, given):
     return http.post("/agent/chats/carried", headers=AUTH, json=given)
+
+
+def test_carried_answer_times_are_bounded_by_start_and_import(client):
+    http, store = client
+    created = "2024-01-10T10:00:00+00:00"
+    turns = [turn(key, created_at=created, **fields) for key, fields in [
+        ("a", {"completed_at": "2024-01-10T11:03:00+01:00"}),
+        ("b", {"completed_at": "2024-01-09T10:01:00Z"}),
+        ("c", {}),
+    ]]
+    made = carry(http, body(*turns))
+    first, second, third = store.list_turn_details(UID, made.json()["chat_id"])["turns"]
+    assert first["completed_at"] == datetime.fromisoformat("2024-01-10T10:03:00+00:00")
+    assert second["completed_at"] == third["completed_at"] == datetime.fromisoformat(created)
 
 
 def test_the_new_chat_starts_with_what_was_said_and_the_model_reads_it(client):

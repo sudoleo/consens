@@ -126,6 +126,8 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     entry = page.locator('#sidebarProjects')
     row = page.locator(f'.bookmark[data-id="{first["bookmark"]}"]')
     other = page.locator(f'.bookmark[data-id="{second["bookmark"]}"]')
+    expect(entry).to_be_visible()
+    expect(row).to_contain_class('is-short')
     row.hover()
     row.locator('.bookmark-menu-button').click()
     page.locator('.bookmark-menu-item[data-action="move"]').click()
@@ -138,7 +140,9 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     assert moved.value.ok, moved.value.text()
 
     expect(row.locator('.chat-place')).to_have_text('Thesis')
-    expect(other.locator('.chat-place')).to_have_text('No project')
+    expect(row.locator('.chat-place')).to_be_visible()
+    expect(other).to_contain_class('is-short')
+    expect(other.locator('.chat-place')).to_be_hidden()
     stored = j.control('state')['collections']
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id
     assert 'project_id' not in stored['bookmarks'][second['bookmark']]['data']

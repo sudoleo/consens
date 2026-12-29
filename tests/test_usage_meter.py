@@ -44,6 +44,59 @@ def test_streamed_request_reports_provider_usage(monkeypatch):
     assert totals["estimated"] == 0 and totals["calls"] == 1
 
 
+@pytest.mark.parametrize("price_first", [False, True])
+def test_final_provider_price_and_counts_can_arrive_separately(monkeypatch, price_first):
+    tokens = {"prompt_tokens": 100, "completion_tokens": 20,
+              "prompt_tokens_details": {"cached_tokens": 30}, "completion_tokens_details": {"reasoning_tokens": 4}}
+    first, last = ({"cost": "0.0123"}, tokens) if price_first else (tokens, {"cost": "0.0123"})
+    parts = sse({"choices": [{"delta": {"content": "Done."}, "finish_reason": "stop"}], "usage": first},
+                {"choices": [], "usage": last})
+    monkeypatch.setattr(streaming, "_openrouter_sse", lambda **_: iter(parts))
+    meter = usage_meter.UsageMeter()
+    with usage_meter.bind_usage_meter(meter):
+        list(streaming._iter_openrouter_chunks(api_key="k", payload=PAYLOAD))
+    totals = meter.close()
+    assert totals["cost_nano_usd"] == 12_300_000 and totals["estimated"] == 0
+    assert (totals["input_tokens"], totals["output_tokens"], totals["reasoning_tokens"]) == (100, 20, 4)
+
+
+def test_empty_finish_chunk_keeps_the_final_provider_price(monkeypatch):
+    parts = sse({"choices": [{"delta": {"content": "Done."}}], "usage": {"cost": "0.0123"}},
+                {"choices": [{"delta": {"content": ""}, "finish_reason": "stop"}],
+                 "usage": {"prompt_tokens": 100, "completion_tokens": 20}})
+    monkeypatch.setattr(streaming, "_openrouter_sse", lambda **_: iter(parts))
+    meter = usage_meter.UsageMeter()
+    with usage_meter.bind_usage_meter(meter):
+        list(streaming._iter_openrouter_chunks(api_key="k", payload=PAYLOAD))
+    totals = meter.close()
+    assert totals["cost_nano_usd"] == 12_300_000 and totals["tokens"] == 120
+
+
+@pytest.mark.parametrize("price", [0, "0.0123"])
+def test_a_final_provider_price_without_counts_is_still_measured(monkeypatch, price):
+    parts = sse({"choices": [{"delta": {"content": "Done."}, "finish_reason": "stop"}], "usage": {"cost": price}})
+    monkeypatch.setattr(streaming, "_openrouter_sse", lambda **_: iter(parts))
+    meter = usage_meter.UsageMeter()
+    with usage_meter.bind_usage_meter(meter):
+        list(streaming._iter_openrouter_chunks(api_key="k", payload=PAYLOAD))
+    totals = meter.close()
+    assert totals["cost_nano_usd"] == (12_300_000 if price else 0)
+    assert totals["missing_calls"] == totals["estimated"] == 0
+
+
+@pytest.mark.parametrize("extra", [{"content": "second"}, {"reasoning": "second"}])
+def test_stream_cut_after_a_running_count_uses_the_bound(monkeypatch, extra):
+    parts = sse({"choices": [{"delta": {"content": "First"}}], "usage": {"prompt_tokens": 100, "completion_tokens": 0}},
+                {"choices": [{"delta": extra}]}, done=False)
+    monkeypatch.setattr(streaming, "_openrouter_sse", lambda **_: iter(parts))
+    meter = usage_meter.UsageMeter()
+    with usage_meter.bind_usage_meter(meter):
+        list(streaming._iter_openrouter_chunks(api_key="k", payload=PAYLOAD))
+    totals = meter.close()
+    assert totals["measured"] == totals["tokens"] == 0
+    assert totals["estimated"] > 0 and totals["missing_calls"] == 1
+
+
 def test_cut_stream_is_estimated_and_rejection_is_free(monkeypatch):
     def cut(*, api_key, request_payload):
         yield from sse({"choices": [{"delta": {"content": "Hi"}}]}, done=False)

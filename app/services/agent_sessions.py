@@ -545,7 +545,7 @@ class AgentSessionStore:
         documents = [snapshot.to_dict() or {} for snapshot in query.limit(chunks).stream()]
         return [entry for document in reversed(documents) for entry in work_log_entries(document)], len(documents) == chunks
 
-    def _recover_work(self, uid, chat_id, turn_id, value):
+    def _recover_work(self, uid, chat_id, turn_id, value, notes):
         """What a run whose process died could not write at its end, from its
         work log: its record, its timeline, the user's messages into it and
         whether it worked in the workspace."""
@@ -558,6 +558,11 @@ class AgentSessionStore:
                 more = page["has_more"] and bool(page["entries"])
                 after = entries[-1]["seq"] if entries else 0
             work = Work(entries)
+        except Exception as exc:
+            logging.warning("Agent work log not recovered category=%s", safe_exception(exc))
+            work = Work([])
+        try:
+            work.restore_notes(notes)
             value.work_record = work.record()
             value.user_notes = work.notes()
             work.activity(value)
@@ -1120,7 +1125,7 @@ class AgentSessionStore:
                                    event_id="reaped-" + snap.id, seq_from=REAPED_SEQ_FROM)
         value = AgentCompletion()
         if not deleted:
-            self._recover_work(uid, chat_id, turn_id, value)
+            self._recover_work(uid, chat_id, turn_id, value, settled.get("user_notes") or [])
         value.failure = {"code": "run_interrupted", "error": "The server connection ended before the response finished. The available results have been saved."}
         data = ref.get().to_dict()
         value.usage = root_usage(data)

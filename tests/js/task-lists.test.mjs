@@ -128,6 +128,31 @@ describe("ticks of a saved turn", () => {
 
   // An outage used up the retries; every later tick of the turn then failed
   // once and was dropped unsaved, its box still ticked.
+  it("keeps the original and a kept side chat independent even with the same turn id", async () => {
+    const { window, document, fetch, timers } = boot();
+    const el = document.createElement("div"), turnId = "b".repeat(32);
+    document.body.append(el);
+    const open = (chatId, checked) => {
+      window.App.taskChecks.scope(el, { chatId, turnId, checked });
+      window.injectMarkdown(el, LIST, []);
+      return el.querySelector(".md-task-box");
+    };
+    const source = "a".repeat(32), copy = "c".repeat(32);
+    open(source, [0]).click();
+    let chat = copy;
+    window.App.runRegistry = { getSelectedConversationBasis: () => ({ chatId: chat }) };
+    const copied = open(undefined, [0]);
+    expect(copied.getAttribute("aria-checked")).toBe("true");
+    copied.click();
+    chat = source;
+    timers.run();
+    await flush();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([source, copy].map(id => `/chats/${id}/turns/${turnId}/task-checks`));
+    open(copy, [0]).click();
+    expect(open(source, [0]).getAttribute("aria-checked")).toBe("false");
+    expect(open(copy, []).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("gives a tick after an outage its own retries", async () => {
     const { window, document, fetch, timers } = boot();
     const el = document.createElement("div");

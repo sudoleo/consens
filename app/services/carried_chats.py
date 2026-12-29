@@ -38,17 +38,17 @@ def _id_of(uid, request):
     return hashlib.sha256(f"carried\0{uid}\0{request}".encode()).hexdigest()[:32]
 
 
-def _moment(value, otherwise):
+def _moment(value, otherwise, *, ceiling=None):
     try:
         found = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except (AttributeError, ValueError):
         return otherwise
-    return min(found, otherwise) if found.tzinfo else otherwise
+    return min(found, ceiling or otherwise) if found.tzinfo else otherwise
 
 
 def _document(turn, position, now, *, temporary):
     created = _moment(turn.get("created_at"), now)
-    ended = _moment(turn.get("completed_at"), created)
+    ended = max(created, _moment(turn.get("completed_at"), created, ceiling=now))
     model = " ".join(str(turn.get("model_id") or "").split())
     attachments = normalize_attachment_meta(turn.get("attachments"))
     return {

@@ -5600,6 +5600,10 @@
    "attach-files",
    "compare-models"
   ],
+  "static/js/quota-panel.js": [
+   "allowance",
+   "plan-models-limits"
+  ],
   "static/js/read-aloud.js": [
    "copy-answer"
   ],

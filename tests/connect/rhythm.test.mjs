@@ -50,6 +50,26 @@ test("a cron of another time zone is told by this computer's clock", () => {
   assert.equal(from("CRON_TZ=Mars/Base 0 9 * * *", "UTC"), "other|1||| null");
 });
 
+test("a foreign schedule previews the next occurrence across clock changes without offering a shifted copy", () => {
+  for (const [after, next, display] of [
+    ["2027-03-27", "2027-03-28T07:00:00.000Z", "09:00"],
+    ["2027-10-30", "2027-10-31T07:00:00.000Z", "08:00"],
+  ]) {
+    const { rule, rhythm, next: due } = cron("0 7 * * *", { now: Date.parse(`${after}T12:00Z`), zone: "UTC" });
+    assert.deepEqual([at(due), rhythm.times[0], rule], [next, display, null]);
+  }
+  assert.equal(cron("0 7 * * *", { now: NOW, zone: "UTC" }).rule, null);
+  assert.deepEqual(cron("0 7 * * *", { now: NOW, zone: "Europe/Berlin" }).rule, readCron("0 7 * * *"));
+});
+
+test("a foreign clock shows only real times and counts a repeated hour once", () => {
+  const due = (text, after) => at(cron(text, { now: Date.parse(after), zone: "America/New_York" }).next);
+  assert.equal(due("30 2 * * *", "2026-03-07T22:00Z"), "2026-03-09T06:30:00.000Z");
+  assert.equal(due("30 2,3 * * *", "2026-03-07T22:00Z"), "2026-03-08T07:30:00.000Z");
+  assert.equal(due("30 1 * * *", "2026-11-01T04:30Z"), "2026-11-01T05:30:00.000Z");
+  assert.equal(due("30 1 * * *", "2026-11-01T06:15Z"), "2026-11-02T06:30:00.000Z");
+});
+
 test("an RRULE is told the same way", () => {
   for (const [text, words, next] of [
     ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0", "week|1|09:00|12345|", "2026-12-25T08:00:00.000Z"],

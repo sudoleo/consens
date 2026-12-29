@@ -574,6 +574,29 @@ describe('private Agent workspace', () => {
     dom.window.close();
   });
 
+  it('resolves an earlier step and its screenshot when history arrives before the chat and file list', async () => {
+    const file = { id: '7'.repeat(32), name: 'chart.png', width: 40, height: 20, mime: 'image/png',
+      kind: 'vm_file', turn_id: TURN_ONE, status: 'ready' };
+    const view = { id: '9'.repeat(32), width: 1280, height: 800 };
+    const { window, document, dom } = boot({ body: '<div id="threadHistory"><div class="agent-activity-content"></div></div>' + ANSWER });
+    const target = document.querySelector('.agent-activity-content');
+    window.App.attachments = { openStored: vi.fn() };
+    window.fetch = vi.fn(async url => url.includes('/files/')
+      ? { ok: true, blob: async () => new window.Blob(['content'], { type: 'image/png' }) } : reply([file]));
+    const work = window.App.agentWorkspace;
+    target.append(work.notePictures([{ id: file.id, title: 'Chart' }]), work.pageView(view, 'Shop'));
+    expect(window.fetch).not.toHaveBeenCalled();
+    await work.refresh(CHAT);
+    const images = target.querySelectorAll('.agent-vm-picture.is-step img');
+    expect(images).toHaveLength(2);
+    await vi.waitFor(() => expect([...images].every(img => img.src.startsWith('data:image/'))).toBe(true));
+    for (const img of images) img.closest('button').click();
+    expect(window.App.attachments.openStored.mock.calls.map(([picture]) => picture.fileId)).toEqual([file.id, view.id]);
+    expect(window.App.attachments.openStored.mock.calls[0][0].name).toBe('chart.png');
+    expect(window.fetch.mock.calls.every(([url]) => url.includes('/chats/' + CHAT + '/files'))).toBe(true);
+    dom.window.close();
+  });
+
   // An SVG is served as a download (agent_vm_tools.share): the app draws it
   // from its bytes as an image that runs nothing, in the place of its size.
   it('draws an SVG the agent shared as a picture from its bytes, never as the file it is served as', async () => {
@@ -597,9 +620,12 @@ describe('private Agent workspace', () => {
         : reply(files));
     } });
     const { window, document, dom } = loaded;
-    await window.App.agentWorkspace.refresh(CHAT);
+    const loading = window.App.agentWorkspace.refresh(CHAT);
+    const step = window.App.agentWorkspace.notePictures([{ id: LOGO.id, title: 'Shown while working' }]);
+    document.getElementById('agentAnswerActivity').append(step);
+    await loading;
     // The picture under the answer, the other .svg (no picture by its bytes) a download row.
-    const figures = document.querySelectorAll('.agent-vm-picture');
+    const figures = document.querySelectorAll('.agent-vm-picture:not(.is-step)');
     expect(figures).toHaveLength(1);
     expect(document.querySelector('.agent-files-list').textContent).toContain('notes.svg');
     const figure = figures[0];
@@ -616,6 +642,10 @@ describe('private Agent workspace', () => {
     figure.querySelector('.agent-vm-picture-open').click();
     expect(window.App.attachments.openStored.mock.calls[0][0]).toMatchObject({ fileId: LOGO.id, picture: 'svg',
       mime: 'application/octet-stream' });
+    await vi.waitFor(() => expect(step.querySelector('img')?.src).toMatch(/^data:image\/svg\+xml;base64,/));
+    step.querySelector('button').click();
+    expect(window.App.attachments.openStored.mock.calls.at(-1)[0]).toMatchObject({
+      fileId: LOGO.id, picture: 'svg', name: 'logo.svg', mime: 'application/octet-stream' });
     dom.window.close();
   });
 
@@ -657,6 +687,7 @@ describe('private Agent workspace', () => {
     body.insertAdjacentHTML('beforeend', '<div class="md-picture-line"><span class="md-picture" data-picture="f1"></span></div>');
     await vi.waitFor(() => expect(body.querySelector('.md-picture > .agent-vm-picture.has-size')).not.toBeNull());
     window.App.agentWorkspace.demo(body, [CHART]);
+    await vi.waitFor(() => expect(body.querySelector('.agent-vm-picture img')?.src).toMatch(/^data:image\/png/));
     expect(body.querySelectorAll('.agent-vm-picture')).toHaveLength(1);
     expect(body.nextElementSibling.querySelector('.agent-vm-picture')).toBeNull();
     window.App.agentWorkspace.demo(null);
@@ -714,16 +745,25 @@ describe('private Agent workspace', () => {
 
   it('keeps each archived turn\'s documents with its own answer', async () => {
     const history = '<div id="threadHistory"><article><div id="old"></div></article></div>';
-    const { window, document, dom } = boot({ files: DOCS, body: history + ANSWER });
+    const files = DOCS.map(file => ({ ...file, title: file.version === 1 ? 'Offer Berlin' : 'Offer Hamburg' }));
+    const { window, document, dom } = boot({ files, body: history + ANSWER });
     const row = document.getElementById('old');
     window.App.agentWorkspace.renderTurnResources(row, TURN_ONE);
     await window.App.agentWorkspace.refresh(CHAT);
     expect(row.hidden).toBe(false);
-    expect(row.querySelector('.agent-doc-card').getAttribute('aria-label')).toBe('Decision brief, version 1');
+    expect(row.querySelector('.agent-doc-card').getAttribute('aria-label')).toBe('Offer Berlin, version 1');
+    expect(row.querySelector('.agent-doc-title').textContent).toBe('Offer Berlin');
+    window.App.fileViewer = { open: vi.fn() };
+    row.querySelector('button.agent-doc-main').click();
+    expect(window.App.fileViewer.open.mock.calls[0][0]).toMatchObject({ title: 'Offer Berlin', key: '4'.repeat(32) });
     expect(row.textContent).not.toContain('Version 2');
     expect(row.querySelector('.agent-files-badge')).toBeNull();
     const live = document.querySelector('.agent-answer-documents .agent-doc-card');
     expect(live.textContent).toContain('Version 2');
+    expect(live.querySelector('.agent-doc-title').textContent).toBe('Offer Hamburg');
+    row.querySelector('.agent-files-more').click();
+    row.querySelector('[role=menuitem]').click();
+    expect(row.querySelector('.agent-files-confirm').textContent).toContain('Remove Offer Berlin version 1');
     // A turn without files keeps an empty, hidden row.
     const empty = document.createElement('div'); document.getElementById('threadHistory').append(empty);
     window.App.agentWorkspace.renderTurnResources(empty, 'f'.repeat(32));

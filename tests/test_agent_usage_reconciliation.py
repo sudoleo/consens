@@ -83,12 +83,29 @@ def test_reconciliation_replaces_the_estimate_exactly_once(store):
     saved = store.receipt_ref(*args).get().to_dict()
     assert saved["quota_reconcile"] == "measured" and saved["quota_measured"] == 130
     assert totals(store)["reconciled_calls"] == 1
+    assert totals(store)["estimated_cost_nano_usd"] == totals(store)["provider_cost_nano_usd"] == priced(130)
 
     # Repeated passes and a late settlement retry never charge twice.
     assert reconciliation.reconcile_pending(store.db, UID, fetch_usage=fetch)["measured"] == 0
     assert not store.settle(*args, completion=receipt(), status="succeeded", final=False)
     assert agent_quota.snapshot(store.db, UID)["used"] == 130
     assert lookups == ["gen-1"]
+
+
+def test_admin_totals_replace_a_provisional_catalog_cost_instead_of_counting_it_twice(store):
+    loop = make_loop(store)
+    args = (UID, loop.chat_id, loop.turn_id)
+    store.claim(*args, loop.model, run_token=loop.run_token, policy=loop.policy.snapshot(), reservation=(500, priced(500)))
+    value = receipt()
+    value.usage.update({"provisional": True, "complete": False, "estimated_cost_nano_usd": priced(90), "cost_source": "catalog"})
+    store.settle(*args, completion=value, status="failed", final=False)
+    assert totals(store)["estimated_cost_nano_usd"] == priced(90)
+    for _ in range(2):
+        reconciliation.reconcile_pending(store.db, UID, fetch_usage=lambda _gid: 130)
+    usage = totals(store)
+    assert usage["estimated_cost_nano_usd"] == usage["provider_cost_nano_usd"] == priced(130)
+    assert usage.get("catalog_cost_nano_usd", 0) == 0
+    assert usage["calls"] == usage["reconciled_calls"] == 1
 
 
 def test_a_reviewers_estimate_is_reconciled_at_its_cost(store):

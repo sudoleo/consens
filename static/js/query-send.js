@@ -334,22 +334,32 @@
   }
 
   async function releaseUnusedUsage(context, { allowAfterLogout = false } = {}) {
-    if (!context?.usage?.key || !["new", "reserved"].includes(context.usage.status)) return;
+    if (!context?.usage?.key || !["new", "reserved", "consumed"].includes(context.usage.status)) return;
+    const preparing = context.phase === "prepare";
+    const uncertain = context.usage.status !== "new" || context.phase === "answers";
+    if (uncertain && authIsCurrent(context)) window.App.tokenBudget?.markStale?.();
     const key = context.usage.key;
     context.usage.status = "released_local";
     try {
       const token = await context.auth.user?.getIdToken?.(false);
       if (!token || (!allowAfterLogout && !authIsCurrent(context))) return;
-      const response = await fetch("/usage/run/release", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id_token: token, usage_run_key: key }),
-        keepalive: true
-      });
-      // The release drops the run's admission hold; spent tokens never
-      // change, so there is no account snapshot to repaint.
-      await response.json().catch(() => ({}));
-    } catch (_) {}
+      // The stop can beat the /prepare transaction. Only a missing receipt
+      // during preparation warrants another attempt with this same key.
+      for (const delay of preparing ? [0, 350, 1500] : [0]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        if (!allowAfterLogout && !authIsCurrent(context)) return;
+        const response = await fetch("/usage/run/release", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id_token: token, usage_run_key: key }),
+          keepalive: true
+        });
+        if (response.status !== 404) break;
+      }
+    } catch (_) { /* The hold expires even if the close request cannot reach the server. */ }
+    if (!allowAfterLogout && (uncertain || preparing) && authIsCurrent(context)) {
+      try { await window.refreshUsageData?.(); } catch (_) { /* The server decides on the next send. */ }
+    }
   }
 
   function restoreComposerAfterUnsentRun(context) {
@@ -398,8 +408,8 @@
         mode: context.mode,
         // Admission: the expected cost of a typical Compare run.
         run_mode: "compare",
-        // The answer that books last frees what the admission still holds;
-        // otherwise the sidebar calls it held for a running message.
+        // The last booking releases the hold. A partial comparison also
+        // sends a close request for models that could not start.
         operations: context.config.providers.length,
         useOwnKeys: context.config.useOwnKeys,
         id_token: idToken
@@ -453,6 +463,9 @@
         return;
       }
 
+      // A local refusal (e.g. 429) never made a billable claim. The other
+      // bookings cannot tell the server that this comparison has ended.
+      if (successes < context.progress.totalModels) releaseUnusedUsage(context);
       context.phase = "done";
       context.bookmark.status = "succeeded";
       clearSensitiveRunData(context);
@@ -642,7 +655,7 @@
   // A chosen chat that still loads (firebase.js openBookmark) has the field
   // already, while the registry holds the chat before: Send waits until the
   // screen is decided. Nothing goes out when the chat does not come, or when
-  // the words changed meanwhile: they stay in the field.
+  // the draft changed meanwhile: it stays in the field.
   let awaitingChat = false;
   async function chatOpened() {
     if (!registry.opening()) return true;
@@ -650,10 +663,11 @@
     awaitingChat = true;
     const words = () => document.getElementById("questionInput")?.value || "";
     const sent = words();
+    const sameDraft = window.App.composerDrafts?.guardSend?.({ restoring: Boolean(window.App.draftFiles?.restoring) });
     try {
       // An answer that runs in that chat takes words; an empty Send never
       // becomes its Stop.
-      return await registry.whenOpened() && words() === sent
+      return await registry.whenOpened() && words() === sent && sameDraft?.() !== false
         && (!isRunActive() || Boolean(window.App.agentChat?.steering?.()));
     } finally {
       awaitingChat = false;

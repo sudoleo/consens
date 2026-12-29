@@ -36,6 +36,22 @@ describe("thread history", () => {
     }));
   });
 
+  it("rebinds the checklist without losing a live answer on handoff, and rebuilds it for a separate copy", () => {
+    const { followup, history, window, dom } = historyApp();
+    window.App.taskChecks = { scope(body, { chatId, turnId }) { body.dataset.taskChat = chatId; body.dataset.taskTurn = turnId; } };
+    const first = turn("a", "First");
+    followup.renderStoredTurns([first], { chatId: "source" });
+    const answer = history.querySelector("[data-task-turn]");
+    expect(answer.dataset.taskChat).toBe("source");
+    followup.renderStoredTurns([first], { chatId: "destination", moved: true });
+    expect(history.querySelector("[data-task-turn]")).toBe(answer);
+    expect(answer.dataset.taskChat).toBe("destination");
+    followup.renderStoredTurns([first], { chatId: "branch" });
+    expect(history.querySelector("[data-task-turn]")).not.toBe(answer);
+    expect(history.querySelector("[data-task-turn]").dataset.taskChat).toBe("branch");
+    dom.window.close();
+  });
+
   it("builds a kept turn again once its differences, sources or answers arrive later", () => {
     const { followup, history, dom } = historyApp();
     const first = turn("a", "First"), second = turn("b", "Second");

@@ -56,7 +56,7 @@
         texts.failed() && App.t("Messages on consens.io couldn’t be searched."), texts.note()].filter(Boolean).join(" ");
       if (note) return { words: note, retryable: true };
     }
-    if (found) return {};
+    if (found || (!term && hasMore())) return {};
     return { words: term ? App.t("No chats match “{shown}”", { shown: term }) : App.t("Your chats will appear here.") };
   }
 
@@ -99,7 +99,7 @@
     if (empty.textContent !== words) empty.textContent = words;
     tidy().hidden = Boolean(term) || !found.some(chat => !chat.settled);
     // A search loads all of them by itself.
-    more().hidden = Boolean(term) || !hasMore() || !found.length;
+    more().hidden = Boolean(term) || !hasMore();
     more().disabled = loading;
     more().textContent = App.t(loading ? "Loading chats…" : failed ? "Try again" : "Load more");
   }
@@ -128,7 +128,10 @@
     try {
       const loaded = await window.loadAllBookmarkMetadata?.();
       if (field().value === term && loaded === false) incomplete = true;
-      for (let turn = 0; turn < SEARCH_PAGES && field().value.trim() && App.connectChats?.hasMore?.(); turn += 1) await App.connectChats.loadMore();
+      for (let turn = 0; turn < SEARCH_PAGES && field().value === term && App.connectChats?.hasMore?.(); turn += 1) {
+        if (await App.connectChats.loadMore() === false) break;
+      }
+      if (field().value === term && App.connectChats?.hasMore?.()) incomplete = true;
     } catch (_) {
       if (field().value === term) incomplete = true;
     } finally {

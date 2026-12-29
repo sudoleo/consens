@@ -92,13 +92,15 @@ export class HelperReviews {
     if (gate.refused({ ground, wish })) return null;
     const known = source === "same" ? one.last?.who || store.get(turn.chat_id).sessions[provider]?.who : run.agreed?.who[provider];
     const check = { ...reader, request: randomUUID(), label: label(provider, model), log: kept, ground, wish, tell: true, whose: known || gate.chosen(provider, run.signedIn) };
-    one.review = check.request;
     const step = `review-${check.request}`;
     const { helper } = one;
     run.writer.reviewed(step, "running", { helper, label: check.label });
     checks.reviews.start(turn, check);
     const reading = runs.running.get(checks.reviews.key(turn));
+    // A message can release the wait while this review continues into another helper round.
+    (run.helperReviews ||= new Set()).add(reading);
     reading.finished.then(() => {
+      run.helperReviews.delete(reading);
       const { agent_review: review } = store.findTurn(turn.chat_id, turn.id) || {};
       if (!run.over) run.writer.reviewed(step, ["succeeded", "partial"].includes(review?.status) ? "succeeded" : "failed", { helper, label: check.label });
     });
@@ -107,6 +109,6 @@ export class HelperReviews {
 
   /** Nobody waits for them once the answer is over. A review is a run as well, and has no helpers. */
   stop(run, reason) {
-    for (const { helper, review } of run.helpers || []) if (review) this.helpers.runs.stop(helper.id, review, reason);
+    for (const review of run.helperReviews || []) this.helpers.runs.stop(review.chat, review.request, reason);
   }
 }

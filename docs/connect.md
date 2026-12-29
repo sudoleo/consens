@@ -2984,10 +2984,13 @@ gezeichnet.
   („Claude: …“): Die KI hielte die Worte sonst für ihre eigenen.
 - **Die KI des Chats liest mit:** Ihre nächste Nachricht bekommt Urteil und offene Anmerkungen als
   Daten eines anderen Modells vorangestellt (`corrections.mjs` `followUp`), auch nach einem Klick.
-  Steht der Text schon in der Nachricht des Nutzers, wird er nicht wiederholt. Dafür schickt die
-  Seite `tell_agent: true` mit, solange „Anmerkungen an den Agenten“ eingeschaltet ist
-  (`findings_to_agent`); der Rechner hält `for_agent` nur fest, wenn die Anfrage so viel darf wie
-  eine Nachricht („Unterschrift“, `api.mjs` `heeded`). Das gilt für die letzte Antwort; Worte zu einer älteren kommen als Zitat
+  Steht der Text schon in der Nachricht des Nutzers, wird er nicht wiederholt.
+  Ist „Anmerkungen an den Agenten“ eingeschaltet, schickt die Seite für die Überarbeitung
+  `findings_to_agent: true` und bei reiner Weitergabe `tell_agent: true`. Eine abgeschlossene
+  Überarbeitung enthält die Weitergabe bereits (`corrections.mjs heardOf`). Bei beiden Wünschen
+  zusammen prüft `api.mjs reviewOptions` die Freigabe einmal für die Anfrage.
+  Die Weitergabe braucht die Rechte einer Nachricht („Unterschrift“, `api.mjs heeded`).
+  Das gilt für die letzte Antwort. Worte zu einer älteren kommen als Zitat
   mit. Beginnt eine neue Sitzung, steht das Urteil im erzählten Verlauf (`instructions.mjs`).
 
 Tests: `tests/connect/{marks,review,corrections}.test.mjs`, `tests/js/plan-review.test.mjs`,

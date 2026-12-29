@@ -204,22 +204,61 @@ function createSourceRefIcon(src) {
   return fav;
 }
 
+// Keep the row on its globes until every logo is ready for the same paint.
+// Hidden history uses lazy images, so no deadline runs before the first result.
+function showSourceSitesTogether(stack) {
+  const pending = new Set(stack.querySelectorAll("img"));
+  if (!pending.size) return;
+  stack.classList.add("is-loading-sites");
+  let deadline;
+  function reveal() {
+    clearTimeout(deadline);
+    for (const img of pending) img.replaceWith(createSourceGlyph());
+    pending.clear();
+    stack.classList.remove("is-loading-sites");
+  }
+  function ready(img) {
+    if (!pending.delete(img)) return;
+    if (!pending.size) reveal();
+    else deadline ??= setTimeout(reveal, 2500);
+  }
+  for (const img of pending) {
+    const loaded = async () => {
+      try { if (img.decode) await img.decode(); }
+      catch { if (!img.naturalWidth) img.replaceWith(createSourceGlyph()); }
+      ready(img);
+    };
+    if (img.complete && img.naturalWidth) loaded();
+    else {
+      img.addEventListener("load", loaded, { once: true });
+      img.addEventListener("error", () => ready(img), { once: true });
+    }
+  }
+}
+
 // The icons identify sites. The button and its sheet count individual
 // pages, including multiple citations hosted on the same site.
-function sourceSiteStack(sources) {
-  const stack = document.createElement("span");
-  stack.className = "answer-source-sites";
-  stack.setAttribute("aria-hidden", "true");
-  const sites = new Set();
+function sourceSiteStack(sources, previous) {
+  const sites = new Map();
   for (const source of sources) {
     const host = getSourceHost(source);
     if (!host || sites.has(host) || !getSafeSourceHref(source)) continue;
-    sites.add(host);
+    sites.set(host, source);
+    if (sites.size === 3) break;
+  }
+  // A review can redraw the controls several times for the same answer.
+  const hosts = [...sites.keys()].join("\n");
+  if (previous?._hosts === hosts) return previous;
+  const stack = document.createElement("span");
+  stack._hosts = hosts;
+  stack.className = "answer-source-sites";
+  stack.setAttribute("aria-hidden", "true");
+  for (const source of sites.values()) {
     const site = document.createElement("span");
     site.append(createSourceRefIcon(source));
     stack.append(site);
-    if (sites.size === 3) break;
   }
+  showSourceSitesTogether(stack);
   return stack;
 }
 

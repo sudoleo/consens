@@ -42,6 +42,19 @@ it("stops where the reader says so and when the answer leaves the page", () => {
   expect(App.readAloud.reading()).toBe(false);
 });
 
+it("stops a reused answer on a chat change but keeps reading when another run resumes in the background", () => {
+  const { App, body, spoken, window } = boot();
+  const changed = detail => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail }));
+  App.readAloud.start(body);
+  changed({ type: "created", runId: "older", visibleRunId: null });
+  expect(App.readAloud.reading()).toBe(true);
+  body.innerHTML = "<p>A new answer</p>";
+  changed({ type: "saved-view" });
+  expect(App.readAloud.reading()).toBe(false);
+  spoken[0].onend();
+  expect(spoken).toHaveLength(1);
+});
+
 it("cuts a sentence no voice would finish, at its commas", () => {
   const { App, body, spoken } = boot();
   body.innerHTML = `<p>${"one more thing to read, ".repeat(30)}</p>`;

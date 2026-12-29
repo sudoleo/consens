@@ -9,8 +9,9 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_access import Station
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, _iso, _json, ask, frame, open_app, phase4_server, pick, shot, suffix, turn)
+    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _iso, _json, ask, frame, open_app, phase4_server, pick, shot, suffix, turn)
 from test_connect_tasks_frontend import TASKS, saved_rows, task
+from test_ios_navigation import host
 
 GB = 1024 ** 3
 LEASE, SHOP = f"{1:032x}", f"{2:032x}"
@@ -58,8 +59,11 @@ def strain(page, now):
     page.evaluate("strain => window.__tasks({ strain })", now)
 
 
-def begin(browser, server, view, station, tasks=(), **more):
-    return open_app(browser, server, station, view, handheld=view[0] < 700, before=f"window.__firstTasks = {json.dumps(list(tasks))};" + TASKS, **more)
+def begin(browser, server, view, station, tasks=(), *, native=False, **more):
+    before = f"window.__firstTasks = {json.dumps(list(tasks))};" + TASKS
+    if native:
+        before += host(native_chat=True)
+    return open_app(browser, server, station, view, handheld=view[0] < 700, before=before, **more)
 
 
 def open_chat(page):
@@ -75,6 +79,45 @@ def fits(page):
 
 
 LINE = ".input-section .computer-strain"
+
+
+@pytest.mark.parametrize("view", [PHONE_DARK, (320, 568, "light")], ids=suffix)
+def test_in_the_app_the_answer_never_shows_through_the_memory_notice(browser, phase4_server, view):
+    context, page = begin(browser, phase4_server, view, Struggling(), native=True)
+    try:
+        page.wait_for_function("() => document.documentElement.classList.contains('native-chat')")
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{LEASE}")
+        last = page.get_by_text("Paragraf 12 hält")
+        expect(last).to_be_visible()
+        page.wait_for_function("() => snapshots.at(-1)?.surface === 'thread'")
+        line = page.locator(LINE)
+        strain(page, tight(freed=0))
+        expect(line).to_be_visible()
+        page.wait_for_function("""() => snapshots.at(-1).trayHeight >=
+            document.querySelector('.input-section .computer-strain').getBoundingClientRect().height - 1""")
+        # The last paragraph passes directly under the top line while scrolling.
+        last.evaluate("""node => {
+            const bar = document.querySelector('.input-section .computer-strain');
+            window.scrollBy({top: node.getBoundingClientRect().top - bar.getBoundingClientRect().top - 2, behavior:'instant'});
+        }""")
+        page.wait_for_function("""() => {
+            const item = [...document.querySelectorAll('#agentAnswerBody li, #agentAnswerBody p')].find(el => el.textContent.includes('Paragraf 12'));
+            const y = document.querySelector('.input-section .computer-strain').getBoundingClientRect().top;
+            return item && Math.abs(item.getBoundingClientRect().top - y) < 8;
+        }""")
+        shot(page, f"speicher-app-{suffix(view)}")
+        normal = line.screenshot(animations="disabled")
+        last.evaluate("node => node.style.visibility = 'hidden'")
+        assert line.screenshot(animations="disabled") == normal
+        last.evaluate("node => node.style.removeProperty('visibility')")
+        page.evaluate("window.scrollTo({top: document.body.scrollHeight, behavior:'instant'})")
+        page.wait_for_function("""() => document.querySelector('#agentAnswerBody').getBoundingClientRect().bottom
+            <= document.querySelector('.input-section .computer-strain').getBoundingClientRect().top""")
+        line.locator(".computer-strain-hide").click()
+        expect(line).to_be_hidden()
+        page.wait_for_function("() => snapshots.at(-1).trayHeight === 0")
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)

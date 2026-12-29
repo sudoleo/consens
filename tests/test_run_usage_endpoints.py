@@ -143,6 +143,60 @@ def test_the_last_announced_answer_frees_what_a_compare_run_still_holds(run_api,
     assert _ledger(db)["used"] == 3_000
 
 
+@pytest.mark.parametrize("asked", [False, True])
+def test_abandoned_compare_frees_unstarted_models_and_keeps_real_charges(run_api, asked):
+    client, repo, db = run_api
+    key = "compare-gone"
+    period = repo.admission("free", mode="compare").period
+    db.documents[("users", UID, "chat_state", "agent_tokens_" + period)] = {
+        "used": FREE_LIMIT - 100_000, "revision": 3}
+    assert _prepare(client, key, mode="compare", operations=2).status_code == 200
+    if asked:
+        assert _ask(client, "/ask_openai", "openai", key).status_code == 200
+    # Another model was refused locally before it could acquire a claim.
+    assert agent_quota.held_amount(_ledger(db)) > 0
+    for _ in range(2):
+        closed = client.post("/usage/run/release", headers=AUTH, json={"usage_run_key": key})
+        assert closed.status_code == 200
+    assert agent_quota.held_amount(_ledger(db)) == 0
+    assert _ledger(db)["used"] == FREE_LIMIT - 100_000 + (1_500 if asked else 0)
+    assert _ask(client, "/ask_mistral", "mistral", key).status_code == 409
+    assert _prepare(client, key, mode="compare", operations=2).status_code == 409
+    assert _prepare(client, "next", mode="compare", operations=2).status_code == 200
+
+
+def test_a_stopped_compare_waits_for_the_last_started_model_to_book_once(run_api):
+    client, repo, db = run_api
+    key = "compare-in-flight"
+    assert _prepare(client, key, mode="compare", operations=3).status_code == 200
+    assert _ask(client, "/ask_openai", "openai", key).status_code == 200
+    repo.claim_operation(UID, key, "ask:gemini", "e" * 64)
+    closed = client.post("/usage/run/release", headers=AUTH, json={"usage_run_key": key})
+    assert closed.status_code == 200
+    assert agent_quota.held_amount(_ledger(db)) > 0
+    assert _ask(client, "/ask_mistral", "mistral", key).status_code == 409
+    for _ in range(2):
+        budget = repo.book_operation(UID, key, "ask:gemini", measured=600, estimated=0)
+        assert budget["used"] == 2_100 and budget["reserved"] == 0
+
+
+def test_an_answer_after_reset_books_to_the_old_period_but_reports_the_new_one(run_api, monkeypatch):
+    client, repo, db = run_api
+    key = "before-reset"
+    assert _prepare(client, key, mode="compare", operations=2).status_code == 200
+    old = agent_budget_config.get_config(db)
+    before = agent_quota.quota_ref(db, UID, agent_quota.period_key(old))
+    reset = {**old, "reset_epoch": "a" * 32, "revision": old["revision"] + 1}
+    monkeypatch.setattr(agent_budget_config, "get_config", lambda *args: reset)
+    after = agent_quota.quota_ref(db, UID, agent_quota.period_key(reset))
+    db.documents[after.path] = {"used": 300, "revision": 1}
+    for _ in range(2):
+        reported = repo.book_operation(UID, key, "ask:openai", measured=1500, estimated=0)
+        assert reported["used"] == 300 and reported["reserved"] == 0
+        assert reported["config_revision"] == reset["revision"] and reported["revision"] == 1
+        assert before.get().to_dict()["used"] == 1500
+
+
 def test_prepare_is_refused_when_the_account_does_not_cover_a_run(run_api):
     client, _repository, db = run_api
     period = agent_quota.period_key(agent_budget_config.get_config(db))

@@ -25,6 +25,43 @@ function boot({ result = false } = {}) {
   return { window, document, input, status, retry: status.nextElementSibling, type, local };
 }
 
+it("keeps the next page reachable when all loaded chats have been removed", async () => {
+  const { window, document, status } = boot();
+  const more = document.getElementById("chatsPageMore");
+  let pending = true;
+  window.App.bookmarkUi.hasMore = () => pending;
+  window.App.bookmarkUi.more = async () => {
+    pending = false;
+    window.App.inbox.matching = () => [{ id: "last", title: "Last chat" }];
+  };
+  window.App.chatsPage.render();
+  expect([more.hidden, status.hidden]).toEqual([false, true]);
+  more.click();
+  await vi.waitFor(() => expect(document.querySelector(".chats-row")?.textContent).toBe("Last chat"));
+  expect(more.hidden).toBe(true);
+});
+
+it("offers a retry instead of an empty result if only part of the list loaded", async () => {
+  const { window, type, status, retry } = boot();
+  window.loadAllBookmarkMetadata = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  type("Rome");
+  await vi.waitFor(() => expect(status.textContent).toContain("Some chats couldn’t be loaded."));
+  expect(retry.hidden).toBe(false);
+  retry.click();
+  await vi.waitFor(() => expect(status.textContent).toBe("No chats match “Rome”"));
+  expect(retry.hidden).toBe(true);
+});
+
+it("does not spin on an unavailable next page from a computer", async () => {
+  const { window, type, status, retry } = boot();
+  const loadMore = vi.fn(async () => false);
+  window.App.connectChats = { loadMore, hasMore: () => true };
+  type("Rome");
+  await vi.waitFor(() => expect(status.textContent).toContain("Some chats couldn’t be loaded."));
+  expect(retry.hidden).toBe(false);
+  expect(loadMore).toHaveBeenCalledTimes(1);
+});
+
 it("keeps a title match on a failed text search and retries with the same query", async () => {
   const { window, document, type, status, input, retry } = boot({ result: true });
   window.fetch.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) });

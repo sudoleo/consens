@@ -9,7 +9,7 @@ import { listedAs } from "./listed.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { CATALOG } from "./providers/catalog.mjs";
-import { asker, heardWords } from "./spoken.mjs";
+import { agentSender, asker, heardWords } from "./spoken.mjs";
 import { withoutWork } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -283,8 +283,11 @@ function wordsOf(turn, newest, remaining) {
   const shorten = newest || (transferred(turn) && turn.carried && room >= 8000
     && turn.question.length + turn.assistant_response.length > room);
   const asked = heardWords(shorten ? cutText(turn.question, room / 2) : turn.question, turn.agent_settings?.dictated);
-  // What the person added while it was being answered may have changed what they want, the last of it most of all.
-  const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text, dictated, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${heardWords(text, dictated)}`);
+  const notes = (turn.agent_activity || []).filter(item => (item.from_user || item.from_chat || item.from_agent) && item.text).map(item => {
+    const { text, dictated, from_chat: chat, from_agent: agent, from_helper: helper } = item;
+    const sender = chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : agent ? agentSender(helper) : "Person";
+    return `${sender}, while it was being answered: ${heardWords(text, dictated)}`;
+  });
   const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
   const answer = (shorten ? endOf(turn.assistant_response, Math.max(1, Math.floor(room / 2) - 2000 - added.length)) : turn.assistant_response) || "(no answer)";
   return {

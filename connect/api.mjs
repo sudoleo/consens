@@ -670,6 +670,14 @@ export class Api {
     return true;
   }
 
+  // Both ways of passing on notes belong to one click. Its confirmation
+  // can be accepted only once, including when the page asks for both.
+  reviewOptions(asked, id) {
+    const mend = asked.json.findings_to_agent === true, tell = asked.json.tell_agent === true;
+    const allowed = (mend || tell) && this.heeded(asked, id);
+    return { mend: allowed && mend, tell: allowed && tell };
+  }
+
   /** Whether the cut-off answer the person clicked is still what the chat ends with. */
   goesOn(id, clicked) {
     const { turn_count: count, replacedThrough = 0 } = this.store.get(id);
@@ -920,7 +928,7 @@ export class Api {
     if (closed) return closed;
     const under = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
     if (under.stopped || this.runs.gate.refused(under)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
-    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), ...under });
+    const begun = ours ? turn : this.reviews.begin(turn, request, { ...this.reviewOptions(asked, id), ...under });
     return reviewed(begun, { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
@@ -944,7 +952,8 @@ export class Api {
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      ...this.reviewOptions(asked, id), whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id),
+      own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }

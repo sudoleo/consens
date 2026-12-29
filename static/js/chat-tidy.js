@@ -25,8 +25,10 @@
       if (!loading) await pause(250);
       else if (await loading === false) return false;
     }
-    for (let page = 0; page < PAGES && connectChats?.hasMore?.(); page += 1) await connectChats.loadMore();
-    return !bookmarkUi.hasMore();
+    for (let page = 0; page < PAGES && connectChats?.hasMore?.(); page += 1) {
+      if (await connectChats.loadMore() === false) return false;
+    }
+    return !bookmarkUi.hasMore() && !connectChats?.hasMore?.();
   }
 
   function old() {
@@ -47,7 +49,8 @@
       const all = await loadEvery().catch(() => false);
       if (window.auth?.currentUser !== user) return;
       if (!all) { App.showPopup("Your chats couldn’t be loaded. Try again."); return; }
-      const n = old().length;
+      const offered = new Set(old());
+      const n = offered.size;
       if (!n) { App.toast({ message: "There are no old chats to settle." }); return; }
       const agreed = await App.confirm({
         title: n === 1 ? "Settle 1 old chat?" : App.t("Settle {n} old chats?", { n }),
@@ -55,8 +58,11 @@
           : "That’s every chat you haven’t used for a week. Pinned and unread chats stay. Settled chats are under Archived chats.",
         confirmLabel: "Settle chats",
       });
-      // Asked again: one of them may have begun to work meanwhile.
-      if (agreed && window.auth?.currentUser === user) await App.bookmarkUi.settleChats(old());
+      // A chat can become busy or cross the age threshold during confirmation.
+      if (agreed && window.auth?.currentUser === user) {
+        const remaining = old().filter(id => offered.has(id));
+        if (remaining.length) await App.bookmarkUi.settleChats(remaining);
+      }
     } finally {
       busy = false;
     }

@@ -26,7 +26,7 @@
   const desk = window.matchMedia?.("(hover: hover) and (pointer: fine)");
   const EDITABLE = "input, select, textarea, iframe, [contenteditable]:not([contenteditable='false'])";
   const OVER = "dialog[open]:not(.is-docked), [data-sheet]:not([data-sheet=ghost]), [role=menu], [role=listbox], [role=dialog]:not(.is-docked)";
-  const OVER_BODY = ".file-viewer-covers, .side-chat-covers, .workspace-view-open:not(.workspace-view-docked), .agent-sidebar-sheet, .answer-reader-modal";
+  const OVER_BODY = ".is-watch-view, .file-viewer-covers, .side-chat-covers, .workspace-view-open:not(.workspace-view-docked), .agent-sidebar-sheet, .answer-reader-modal";
 
   const field = () => document.getElementById("questionInput");
   const shown = node => node.checkVisibility ? node.checkVisibility({ opacityProperty: true, visibilityProperty: true })

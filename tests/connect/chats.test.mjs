@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { withHistory } from "../../connect/instructions.mjs";
+import { attachmentsFor } from "../../connect/providers/chatgpt.mjs";
 import { computer, frames, held, newChat, question, sleep, until } from "./helpers.mjs";
 
 const last = (result) => result.frames.at(-1);
@@ -223,6 +224,39 @@ test("a Stop before its question also holds after the program was started again,
   // It holds for this one message: the next one in the chat is answered.
   assert.equal(last(await server.ask("POST", "/agent", question(early.chat_id, "hello"))).type, "final");
   assert.equal(again.app.store.get(early.chat_id).turn_count, 1);
+});
+
+test("a note cannot overtake the main question before dispatch", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const opening = Promise.withResolvers(), release = Promise.withResolvers();
+  drivers.claude.before = () => { opening.resolve(); return release.promise; };
+  const body = question(chat, "finish-on-note");
+  const answer = server.request("POST", "/agent", body);
+  await opening.promise;
+  const run = app.runs.running.get(chat);
+  const sent = [], note = run.session.note.bind(run.session);
+  run.session.note = (id, text) => {
+    sent.push([text, drivers.claude.log.length]);
+    return note(id, text);
+  };
+  const added = await app.runs.note(chat, body.client_request_id, { id: "0123456789ab", text: "also B" });
+  release.resolve();
+  assert.equal(added, true);
+  assert.equal(last(await answer.finish()).type, "final");
+  assert.deepEqual(sent, [["also B", 1]]);
+});
+
+test("late commentary cannot retract the text visible at Stop", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const body = question(chat, "hush late commentary", { model_id: "plan:chatgpt:gpt-test" });
+  const answer = server.request("POST", "/agent", body);
+  await until(() => answer.text().includes("event: delta"));
+  await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+  const { saved_answer: saved } = last(await answer.finish()).data;
+  assert.equal(saved.response, "Hello");
+  assert.ok(!saved.turn.agent_activity.some(({ text }) => text === "Hello late"));
 });
 
 test("a note reaches the running answer once", async (t) => {
@@ -633,6 +667,20 @@ test("a lost receipt identifies the original attachment even after the upload is
   }
   assert.equal(drivers.claude.log.length, 1);
   assert.equal((await conversation(server, chat)).turns.length, 1);
+});
+
+test("current text attachments get room before history on a provider switch", async (t) => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const first = "ab".repeat(16), second = "cd".repeat(16);
+  const put = async (id, data) => server.ask("PUT", `/files/${chat}/${id}?name=note.txt`, Buffer.from(data));
+  await put(first, "old".repeat(33_330));
+  await server.ask("POST", "/agent", question(chat, "read one", { file_ids: [first] }));
+  await put(second, "use the current text");
+  await server.ask("POST", "/agent", question(chat, "read two", { model_id: "plan:chatgpt:gpt-test", file_ids: [second] }));
+  const [{ attachments }] = drivers.chatgpt.log;
+  assert.equal(attachments.length, 2);
+  assert.ok(attachmentsFor(attachments, { commands: false }).text.includes("use the current text"));
 });
 
 test("attachments go in under a name of their own", async (t) => {

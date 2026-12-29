@@ -76,6 +76,16 @@ test("a helper that crashes with a question open withdraws that question", async
   assert.deepEqual(news(server)[1], { chat, kind: "over", question: first.question });
 });
 
+test("each missed appointment keeps its own channels on reconnect", () => {
+  const sent = [];
+  const box = new News({ store: { known: () => null }, send: message => sent.push(message) });
+  const tasks = [true, false].map((mail, n) => ({ run: String(n).repeat(32), mail, telegram: !mail }));
+  for (const task of [...tasks, tasks[0]]) box.tell("", "missed", task);
+  box.linked(true, true);
+  box.linked(true, true);
+  assert.deepEqual(sent.map(message => message.task), tasks);
+});
+
 test("two helper questions survive a reconnect independently, and only while open", async t => {
   const { server, app } = await setup(t);
   const chat = await newChat(server);

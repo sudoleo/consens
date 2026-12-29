@@ -51,6 +51,7 @@ img[data-mark="light"] { filter: brightness(0) invert(0.1); }
 .dark-mode img[data-mark="light"] { filter: none; }
 
 .src-ref-glyph,
+.answer-source-sites.is-loading-sites > span::before,
 .answer-reader-site-icon > .site-icon-fallback {
   display: inline-block;
   background: var(--ink-3);
@@ -70,6 +71,11 @@ img[data-mark="light"] { filter: brightness(0) invert(0.1); }
   width: var(--site-icon-size);
   height: var(--site-icon-size);
   & > .src-ref-glyph { background: var(--ink-2); mask-size: 100%; }
+}
+.answer-source-sites.is-loading-sites > span {
+  position: relative;
+  &::before { content: ""; position: absolute; inset: 0; mask-size: 100%; }
+  & > * { opacity: 0; }
 }
 
 /* The reader's list keeps its markup (a box with the image and its

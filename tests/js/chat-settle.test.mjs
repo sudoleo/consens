@@ -70,9 +70,9 @@ describe("App.chatSettle", () => {
   });
 
   it("offers all of For you at its heading, but not what still wants something, nor one alone", () => {
-    const states = { a: "done", b: "", c: "failed", d: "asking", e: "reminder", f: "done" };
+    const states = { a: "done", b: "", c: "failed", d: "asking", e: "reminder", f: "done", g: "done" };
     const { window, document, settled, fire, opened } = boot(Object.keys(states), ["f"]);
-    window.App.inbox = { standing: id => ({ state: states[id] }) };
+    window.App.inbox = { standing: id => ({ state: states[id], reminder: id === "g" }) };
     window.App.bookmarkUi.settleChats = (ids, options) => settled.push([ids, options]);
     const heading = document.createElement("h3"), all = () => heading.querySelector("button");
     heading.textContent = "For you";

@@ -213,8 +213,21 @@ describe("side chat (side-chat.js)", () => {
     expect(streams[1].body.chat_id).toBe("old");
   });
 
+  it("keeps the side conversation in its original chat just like a reload", async () => {
+    const { window, document, open, ask, streams } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+    window.App.chatBranch = { start: vi.fn(async () => window.App.sideChat.close()) };
+    await open();
+    document.querySelector('[aria-label="Keep as its own chat"]').click();
+    await settle();
+    expect(window.App.chatBranch.start).toHaveBeenCalledWith({ chatId: "old", kept: true });
+    await open();
+    expect(document.querySelector(".side-chat-list").textContent).toContain("Earlier.");
+    await ask("Next");
+    expect(streams[0].body.chat_id).toBe("old");
+  });
+
   it("starts another when the server has deleted it", async () => {
-    const { replies, calls, streams, ask, open } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+    const { document, replies, calls, streams, ask, open } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
     replies["POST /agent/chats/main1/side"] = () => ({ chat_id: "side1", created: true });
     await open();
     await ask("Next");
@@ -223,6 +236,8 @@ describe("side chat (side-chat.js)", () => {
     await settle();
     expect(calls.at(-1)).toEqual(["POST", "/agent/chats/main1/side", {}]);
     expect(streams[1].body).toMatchObject({ chat_id: "side1", question: "Next" });
+    expect(document.querySelector(".side-chat-list").textContent).not.toContain("Earlier.");
+    expect(document.querySelector(".side-chat-list").textContent).toContain("Next");
   });
 
   it("stops at the server and frees the field", async () => {

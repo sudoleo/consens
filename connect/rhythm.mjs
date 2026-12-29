@@ -55,17 +55,23 @@ export function readCron(text) {
   };
 }
 
-/** How many minutes the clocks of `zone` are ahead of UTC at that moment; NaN for a zone nobody knows. */
-export function offsetOf(zone, at) {
+/** One formatter per schedule, also for a rule with many possible times in a day. */
+function offsetIn(zone) {
+  if (zone === "UTC") return () => 0;
   try {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    const format = new Intl.DateTimeFormat("en-US", {
       timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric",
-    }).formatToParts(new Date(at)).map(({ type, value }) => [type, Number(value)]));
-    return Math.round((Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - Math.floor(at / MINUTE) * MINUTE) / MINUTE);
+    });
+    return at => {
+      const parts = Object.fromEntries(format.formatToParts(new Date(at)).map(({ type, value }) => [type, Number(value)]));
+      return Math.round((Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - Math.floor(at / MINUTE) * MINUTE) / MINUTE);
+    };
   } catch {
-    return NaN;
+    return () => NaN;
   }
 }
+
+export const offsetOf = (zone, at) => offsetIn(zone)(at);
 
 /** The same rule by this computer's clock. null when it cannot be said with these parts any more. */
 function moved(rule, by) {
@@ -100,19 +106,28 @@ export function describe({ minutes, hours, dates, months, days }) {
   return dates.length <= 3 ? rhythm("month", { times, dates }) : OTHER;
 }
 
-/** The first time after `after` (ms) the rule is due by this computer's clock, null when there is none. */
-export function nextOf({ minutes, hours, dates, months, days }, after) {
-  const day = new Date(after);
-  day.setHours(12, 0, 0, 0);
-  for (let i = 0; i < FAR; i += 1, day.setDate(day.getDate() + 1)) {
-    if (!months.includes(day.getMonth() + 1)) continue;
-    const date = dates.includes(day.getDate());
-    const weekday = days.includes(day.getDay() || 7);
+/** The calendar belongs to the source of the rule. Only its next occurrence is shown in local time. */
+export function nextOf({ minutes, hours, dates, months, days }, after, offsetAt = null) {
+  const offset = offsetAt ? offsetAt(after) : -new Date(after).getTimezoneOffset();
+  const day = new Date(after + offset * MINUTE);
+  day.setUTCHours(0, 0, 0, 0);
+  for (let i = 0; i < FAR; i += 1, day.setUTCDate(day.getUTCDate() + 1)) {
+    if (!months.includes(day.getUTCMonth() + 1)) continue;
+    const date = dates.includes(day.getUTCDate());
+    const weekday = days.includes(day.getUTCDay() || 7);
     // Cron takes either where both are given.
     if (dates.length && days.length ? !date && !weekday : (dates.length && !date) || (days.length && !weekday)) continue;
+    // Start before a possible clock change so a repeated hour is counted only once.
+    const before = offsetAt?.(day.getTime() - DAY * MINUTE);
     for (const hour of hours) {
       for (const minute of minutes) {
-        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute).getTime();
+        const wall = day.getTime() + (hour * 60 + minute) * MINUTE;
+        if (offsetAt && wall - offset * MINUTE <= after) continue;
+        const source = offsetAt?.(wall - before * MINUTE);
+        const at = offsetAt ? wall - source * MINUTE
+          : new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, minute).getTime();
+        // A missing hour has no matching instant in the source zone.
+        if (offsetAt && source !== before && offsetAt(at) !== source) continue;
         if (at > after) return at;
       }
     }
@@ -125,9 +140,17 @@ export function cron(text, { now, zone = "" }) {
   const [, named, plain] = /^\s*(?:CRON_TZ|TZ)=(\S+)\s+(.*)$/s.exec(String(text || "")) || [null, zone, text];
   const rule = readCron(plain);
   if (!rule) return { rhythm: OTHER, next: null, rule: null };
-  const by = named ? -new Date(now).getTimezoneOffset() - offsetOf(named, now) : 0;
-  const here = Number.isNaN(by) ? null : moved(rule, by);
-  return here ? { rhythm: describe(here), next: nextOf(here, now), rule: here } : { rhythm: OTHER, next: null, rule: null };
+  if (!named || named === Intl.DateTimeFormat().resolvedOptions().timeZone) return { rhythm: describe(rule), next: nextOf(rule, now), rule };
+  const offset = offsetIn(named);
+  const difference = at => -new Date(at).getTimezoneOffset() - offset(at);
+  if (!Number.isFinite(difference(now))) return { rhythm: OTHER, next: null, rule: null };
+  const next = nextOf(rule, now, offset);
+  const by = difference(next ?? now);
+  const here = moved(rule, by);
+  if (!here) return { rhythm: OTHER, next: null, rule: null };
+  // Two clocks can agree today and diverge for part of the year. A local copy cannot express that.
+  const stable = range(0, 53).every(week => difference(now + week * 7 * DAY * MINUTE) === by);
+  return { rhythm: describe(here), next, rule: stable ? here : null };
 }
 
 export const once = (at) => rhythm("once", { times: Number.isFinite(at) ? [new Date(at).toISOString()] : [] });

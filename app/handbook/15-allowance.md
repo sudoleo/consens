@@ -5,6 +5,10 @@ How much one can use a day, what uses it, when it is full again, and what Free, 
 words: limit, quota, usage, Kontingent, Tageskontingent, Verbrauch, wie viel kann ich, how many messages, wie viele Nachrichten, credits, tokens, percentage, Prozent, ring, remaining, übrig, unlimited, reset time, wie viel ist noch übrig, how much do I have left, Kreis unten, Prozentzahl, was bedeutet der Ring, wie viele Fragen am Tag, how many questions per day, tägliches Limit, daily quota, Guthaben, fragen pro Tag, Limit, limits
 Every account has one daily allowance shared by everything that runs on consens: answers, reviewers, comparisons, pictures, helpers and Watches. It is shown as a share that is left{% if left %}; right now {{ left }} is left on this account{% endif %}. On a computer the ring at the bottom of the sidebar shows it (with an own plan chosen it shows that plan's limit), everywhere [[Settings]] → [[Account]] → [[Limits]]. It is full again at 00:00 UTC (1:00 in Germany in winter, 2:00 in summer). What is left over is not carried over. While an answer runs, a part is held for it and what is not needed comes back.
 
+At 10% or less, a brief notice shows which limit is low, how much is left and when it refills. Tap it to open [[Limits]]. It appears once per period for the model selected for the next message.
+
+When a comparison stops or a model cannot start, the unused part of the reservation is released as soon as the models that started have been counted. A model that already started can still cost part of the allowance. With an own OpenRouter key, [[Limits]] shows that comparisons use that key.
+
 There is no fixed number of messages: a short question uses little, a long task with files, high reasoning and several reviewers uses much.
 
 ## What uses much of the allowance, and how to save {#save-allowance}

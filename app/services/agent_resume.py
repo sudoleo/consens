@@ -81,7 +81,7 @@ class Work:
 
     ``items``: ("call", {step, id, name, arguments, entry}) with the entry of
     its result or None, ("text", step, words, seq) the agent wrote beside its
-    calls, ("note", text) of the user, and ("summary", text)."""
+    calls, ("note", text, optional receipt id) of the user, and ("summary", text)."""
 
     def __init__(self, entries, *, objects=None):
         self.objects = objects
@@ -140,6 +140,24 @@ class Work:
     def notes(self):
         return [item[1] for item in self.agent if item[0] == "note"]
 
+    def restore_notes(self, receipts):
+        """A claim is durable before the next log batch. The log knows the
+        order among calls but not the ids. Match each occurrence only once,
+        since the person can send the same message twice."""
+        from app.services.agent_runs import note_words
+        claimed = [("note", note_words(note["text"], note.get("dictated")), note["id"])
+                   for note in receipts if note.get("read") and not note.get("withdrawn")]
+        if not claimed:
+            return
+        items = self.items.setdefault("agent", [])
+        for i, item in enumerate(items):
+            if item[0] == "note":
+                match = next((note for note in claimed if note[1].strip() == item[1]), None)
+                if match:
+                    items[i] = match
+                    claimed.remove(match)
+        items.extend(claimed)
+
     def result(self, call):
         return _content(call["entry"], self.objects) if call["entry"] else None
 
@@ -181,7 +199,8 @@ class Work:
         from app.services.agent_runs import own_words
         for item in self.agent:
             if item[0] == "note":
-                completion.event("progress", f"run/note-{len(completion.activity)}", text=own_words(item[1]), from_user=True)
+                note_id = item[2] if len(item) > 2 else len(completion.activity)
+                completion.event("progress", f"run/note-{note_id}", text=own_words(item[1]), from_user=True)
             elif item[0] == "text":
                 from app.services.agent_answer_mode import NOTE_CHARS
                 completion.event("progress", f"{item[1]}/note", text=" ".join(item[2].split())[:NOTE_CHARS])
@@ -221,12 +240,17 @@ def _blocks(work, room):
         else:
             call = item[1]
             head = agent_compaction.describe(call["name"], call["arguments"], None)
-            # The same command or file again: only what it said last. Of the
-            # browser only the page it stood on.
-            if head in seen or (call["name"] == "browser" and browser):
-                continue
-            seen.add(head)
-            browser = browser or call["name"] == "browser"
+            # A shortened label can describe different calls. Even identical
+            # assignments can yield independent helper reports.
+            if call["name"] == "browser":
+                if browser:
+                    continue
+                browser = True
+            elif call["name"] != "delegate" and call["arguments"]:
+                key = (helper, call["name"], str(call["arguments"]))
+                if key in seen:
+                    continue
+                seen.add(key)
             # With room for its first line and the mark of the cut: a long
             # result is cut to what is left, never left out for an older one.
             body = _shortened(work.result(call) or "", max(0, min(RESULT_CHARS, room - len(prefix) - len(head) - 100)))

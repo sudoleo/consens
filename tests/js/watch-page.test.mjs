@@ -63,7 +63,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
     hold: {}, fail: new Set() };
   const harness = loadScripts(
     [...(german ? GERMAN_SCRIPTS : []), "static/js/user-settings.js", "static/js/app-core.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
-      "static/js/notices.js", "static/js/watch-state.js", "static/js/answer-share.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
+      "static/js/notices.js", "static/js/watch-state.js", "static/js/answer-copy.js", "static/js/answer-share.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
       "static/js/watch-composer.js", "static/js/watch-sheet.js", "static/js/watch.js", "static/js/agent-watch.js",
       "static/js/plan-schedules.js", "static/js/watch-telegram.js", "static/js/watch-dashboard.js"],
     {
@@ -474,6 +474,23 @@ describe("The page: what is new first, then what runs", () => {
     await vi.waitFor(() => expect(server.calls.some(([method, url]) => method === "POST" && url === "/api/my/telegram/link")).toBe(true));
   });
 
+  it("returns from Telegram setup to the switch that replaced the setup button", async () => {
+    const { window, document } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    rowOf(document, "w1").querySelector(".aw-open").click();
+    const panel = detail(document);
+    panel.querySelector(".wd-sheet-close").getClientRects = () => [{}];
+    const setup = panel.querySelector('[data-focus-key="telegram"]');
+    setup.focus();
+    setup.click();
+    window.App.watchUi.connectTelegram = connected => connected({ configured: true, connected: true });
+    const notifications = document.querySelector("dialog.wd-notify");
+    [...notifications.querySelectorAll("button")].find(button => button.textContent === "Connect Telegram").click();
+    window.App.modalDialog.close(notifications);
+    expect(document.activeElement?.dataset.focusKey).toBe("telegram");
+    expect(document.activeElement.getAttribute("role")).toBe("switch");
+  });
+
   it("switches all mail off at once and says so in each Watch's panel", async () => {
     const { window, document, server } = boot({ watches: [watch()] });
     await window.App.watchDashboard.render();
@@ -495,10 +512,20 @@ describe("The page: what is new first, then what runs", () => {
     expect(mail().textContent).toContain("Off for all Watches and tasks");
     // The Watch keeps its own choice for when mail is on again.
     expect(server.calls.some(([method]) => method === "PATCH")).toBe(false);
-    all.click();
+    const notifications = all.closest("dialog");
+    window.App.modalDialog.close(notifications);
+    // A visible close button would otherwise take focus as the first remaining control.
+    detail(document).querySelector(".wd-sheet-close").getClientRects = () => [{}];
+    const change = mail().querySelector("button");
+    change.focus();
+    change.click();
+    notifications.querySelector('[data-focus-key="all-email"]').click();
     await settle();
     expect(window.App.userSettings.get("watch_emails")).toBeUndefined();
-    expect(mail().querySelector('[role="switch"]').getAttribute("aria-checked")).toBe("true");
+    const restored = mail().querySelector('[role="switch"]');
+    expect(restored.getAttribute("aria-checked")).toBe("true");
+    window.App.modalDialog.close(notifications);
+    expect(document.activeElement?.dataset.focusKey).toBe("email");
   });
 
   // The button back on "Connect Telegram" alone looked as if nothing had

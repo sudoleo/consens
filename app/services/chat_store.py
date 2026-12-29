@@ -250,6 +250,10 @@ class AnswerStillRunning(TurnStatusConflict):
     """The next question of a chat whose answer is still being written."""
 
 
+class TurnNotResumable(TurnStatusConflict):
+    """A continuation cannot follow a different answer or a copy of the original."""
+
+
 class ChatQuotaExceeded(ChatStoreError):
     """Ein Eigentuemer-Limit (Chats pro Konto, Turns pro Chat) ist erreicht."""
 
@@ -1038,6 +1042,7 @@ class ChatStore:
         sweep: bool = True,
         read_back: bool = True,
         replaces: str | None = None,
+        resume_turn_id: str | None = None,
         first_chat: dict | None = None,
     ) -> dict:
         """``app_context``: the app's context block an Agent question is sent
@@ -1143,6 +1148,10 @@ class ChatStore:
                     return existing.to_dict() or {}, chat_snapshot.to_dict() or {}
 
             if execution_mode == "agent":
+                # Another tab may have continued and finished between the
+                # route's first read and this transaction, leaving no lock.
+                if resume_turn_id and chat_data.get("agent_turn_id") != resume_turn_id:
+                    raise TurnNotResumable
                 lock_until = chat_data.get("agent_lock_until")
                 if isinstance(lock_until, datetime) and lock_until > datetime.now(timezone.utc):
                     raise AnswerStillRunning("An agent turn is already running in this conversation")

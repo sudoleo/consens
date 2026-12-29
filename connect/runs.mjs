@@ -1370,8 +1370,11 @@ export class Runs {
     if (news) this.carries(run);
     const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
-    const carried = new Map([...missed.files, ...own].filter((file) => file.placed).map((file) => [file.id, file]));
-    const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
+    // The provider also limits the total text it inlines, in the order received.
+    const carried = new Map(missed.files.filter((file) => file.placed).map((file) => [file.id, file]));
+    for (const file of own) carried.delete(file.id);
+    const recent = [...carried.values()].slice(Math.max(0, carried.size + own.length - MOST_FILES));
+    const attached = [...own, ...recent].slice(0, MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
     const whole = withHistory(missed, question + notes, cut);
     // A replacement may share the run. Only this attempt owns its callbacks.
     let listening = true, dispatched = false;
@@ -1414,22 +1417,23 @@ export class Runs {
       // Stop saves the visible text before signalling the provider.
       // A token already in transit must not move that boundary. Keep
       // processing receipts for notes and tools that were already read.
-      if (run.stopping === "cancelled" && event.k === "text") return;
+      if (run.stopping === "cancelled" && (event.k === "text" || event.k === "aside")) return;
       if (event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run, event.id) : null;
       // This program's own words to the model are nobody's in the chat.
       if (note?.app) return;
-      this.after?.heard(run, note?.letter ? { k: "letter", text: note.from.text } : event);
+      const received = note ? { ...event, ...(note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}), from_agent: note.fromAgent === true } : event;
+      this.after?.heard(run, note?.letter ? { k: "letter", text: note.from.text } : note?.fromAgent ? received : event);
       if (CAME.includes(event.k)) run.came = true;
       if (event.k === "wrote") return;
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run);
-      run.writer.handle(note ? { ...event, ...(note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}), from_agent: note.fromAgent === true } : event);
+      run.writer.handle(received);
       if (note && !note.fromAgent) this.coordination?.added(run, note.text);
       // In this order: a program that dies in between finds it in the turn (letters.mjs `wasRead`).
       if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
-      if (works && (!run.parent || run.sentAt)) this.passOnEarly(run);
+      if (works && dispatched) this.passOnEarly(run);
     }, {
       attachments: attached, begin, there: () => listening && !run.over && this.may(run),
       hold: (request, withdrawn) => {
@@ -1656,9 +1660,7 @@ export class Runs {
   collect(run, folder, before) {
     const kept = [];
     let shared = 0;
-    for (const name of changedFiles(folder, before)) {
-      // It stands in the answer already.
-      if (run.writer.pictures?.names.has(path.join(folder, name))) continue;
+    for (const name of changedFiles(folder, before, run.writer.pictures?.versions)) {
       const bytes = shared === MAX_RESULTS ? "large" : takeResult(folder, name);
       if (bytes === "large") kept.push(name);
       if (!Buffer.isBuffer(bytes)) continue;
@@ -2137,8 +2139,9 @@ export class Runs {
     if (run.notes.has(id) && run.notes.get(id).text !== text) return false;
     // Before dispatch Claude could take a note for the first question. After
     // dispatch, a later note must not pass one still waiting for the first event.
-    const queued = run.parent && !letter && [...run.notes.values()].some((note) => note.early && !note.letter);
-    const ready = run.session && (!run.parent || (run.sentAt && !queued));
+    const queued = !letter && [...run.notes.values()].some((note) => note.early && !note.letter);
+    const ready = run.session && run.sentAt && !queued;
+    const waiting = { id, text, ...(dictated ? { dictated } : {}), ...(fromAgent ? { from_agent: true, ...(from ? { from_helper: from.title } : {}) } : {}) };
     // The same note again: its first delivery decides, however that went.
     if (letter && !run.notes.has(id)) {
       const note = { text, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
@@ -2147,7 +2150,7 @@ export class Runs {
     } else if (!run.notes.has(id) && !ready) {
       // Nobody can read it yet. It stands in the turn until the provider program is there.
       const before = run.turn.unread_notes;
-      run.turn.unread_notes = [...before || [], { id, text, ...(dictated ? { dictated } : {}) }];
+      run.turn.unread_notes = [...before || [], waiting];
       if (!this.saveNow(run)) {
         // Not on the disk, so not taken: the page still has it.
         if (before) run.turn.unread_notes = before;
@@ -2162,7 +2165,7 @@ export class Runs {
         if (sent) this.given(run, note);
         if (note.read) return true;
         if (!sent || run.over) return false;
-        run.turn.unread_notes = [...run.turn.unread_notes || [], { id, text, ...(dictated ? { dictated } : {}) }];
+        run.turn.unread_notes = [...run.turn.unread_notes || [], waiting];
         this.saveNow(run);
         return true;
       });
@@ -2173,7 +2176,7 @@ export class Runs {
   /** Something the model should know between its steps, from this program itself. A waiting for helpers goes on, for it is no reason to end it. */
   tell(run, text) {
     const id = randomBytes(6).toString("hex");
-    if (!run.session || run.paused || (run.parent && !run.sentAt)) return;
+    if (!run.session || run.paused || !run.sentAt) return;
     run.notes.set(id, { text, read: false, app: true, fromAgent: true, woke: true, sent: run.session.note(id, text).catch(() => false) });
   }
 

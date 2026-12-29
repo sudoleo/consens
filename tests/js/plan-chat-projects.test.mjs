@@ -69,7 +69,7 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, pages = [], st
 describe("a computer's chat in a project", () => {
   it("stands there by its id alone, on whichever computer, and moves out again", async () => {
     const { App, state, places } = await boot({ chats: [on(LEASE), on(TRIP, PC)], placed: { [LEASE]: MOVE } });
-    expect(places()).toEqual({ a: "Move", b: "No project" });
+    expect(places()).toEqual({ a: "Move", b: "" });
     await App.chatProjects.move(on(TRIP, PC), MOVE);
     expect(state.requests).toEqual([["POST", "/projects/plan-chats", { chats: [TRIP], project_id: MOVE }]]);
     expect(places()).toEqual({ a: "Move", b: "Move" });
@@ -77,15 +77,15 @@ describe("a computer's chat in a project", () => {
     state.undo();
     await settle();
     expect(state.requests.at(-1)).toEqual(["POST", "/projects/plan-chats", { chats: [TRIP], project_id: null }]);
-    expect(places()).toEqual({ a: "Move", b: "No project" });
+    expect(places()).toEqual({ a: "Move", b: "" });
   });
 
   it("follows a move made on another device, and one this page is making comes first", async () => {
     const { App, state, places, layout, window } = await boot();
     App.chatProjects.placedElsewhere(LEASE, MOVE);
-    expect(places()).toEqual({ a: "Move", b: "No project" });
+    expect(places()).toEqual({ a: "Move", b: "" });
     App.chatProjects.placedElsewhere(LEASE, null);
-    expect(places()).toEqual({ a: "No project", b: "No project" });
+    expect(places()).toEqual({ a: "", b: "" });
     // The list by date is the same all along.
     expect(layout()).toEqual(["Today", "a", "Yesterday", "b"]);
     const moving = App.chatProjects.move(on(TRIP), MOVE);
@@ -104,7 +104,7 @@ describe("a computer's chat in a project", () => {
     expect(await App.chatProjects.move(on(LEASE), MOVE)).toBe(false);
     expect(state.popups).toEqual(["Your projects are full."]);
     expect(App.chatProjects.placed()).toEqual({});
-    expect(places()).toEqual({ a: "No project", b: "No project" });
+    expect(places()).toEqual({ a: "", b: "" });
   });
 
   it("comes up with a message sent on another device, and is paler while its computer is off", async () => {

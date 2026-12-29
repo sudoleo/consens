@@ -62,6 +62,16 @@ export function shares(texts, room) {
 
 const joined = (texts) => texts.filter(Boolean).join("\n\n[After what the person wrote to it then:]\n\n");
 const unreported = ({ before, text }) => joined([before, text]);
+const missed = (agent, person) => [
+  agent && "It finished before reading a message from you, so that is still open",
+  person && "It finished before reading a message from the person",
+].filter(Boolean).join(". ");
+function reportText(turn, text) {
+  const waiting = turn.unread_notes || [];
+  const warning = missed(waiting.some(note => note.from_agent && !note.from_helper), waiting.some(note => !note.from_agent));
+  return warning ? `[${warning}.]\n\n${text}` : text;
+}
+const stoppedTurn = turn => turn?.stopped || turn?.error_code === "cancelled";
 const refused = (reason) => ({ parts: [reason], failed: true });
 const partial = (turn) => !turn.withheld && turn.assistant_response?.trim() && !["cancelled", "declined"].includes(turn.agent_failure?.code || turn.error_code)
   ? `[Incomplete helper response]\n${turn.assistant_response}` : "";
@@ -172,6 +182,8 @@ export class Helpers {
   async call(entry, name, input, gone) {
     const run = [...this.runs.running.values()].find((one) => one.entry === entry);
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
+    // Calling a tool can be the first sign of work, before any streamed text or step.
+    if (run.sentAt) this.runs.passOnEarly(run);
     if (run.parent) return this.together.call(run, name, input);
     this.runs.underWay(run);
     if (name === "delegate") return this.delegate(run, input, gone);
@@ -235,7 +247,7 @@ export class Helpers {
   /** The running answer this chat helps, and which of its helpers it is, or null. */
   of(chatId) {
     for (const run of this.runs.running.values()) {
-      const one = !run.over && !run.several && run.helpers.find(({ helper }) => helper.id === chatId);
+      const one = !run.over && !run.several && run.helpers?.find(({ helper }) => helper.id === chatId);
       if (one) return { run, one };
     }
     return null;
@@ -445,12 +457,12 @@ export class Helpers {
     const parts = some.map((one, index) => {
       const { number, helper, label, reason } = one;
       one.told = !unfinished(helper);
-      const { unheard, missedUser } = one;
+      const warning = missed(one.unheard, one.missedUser);
       if (one.told) {
         reports.push(...this.takeEarlier(one), { helper, call: one.call, hasText: Boolean(one.text) });
         one.unheard = one.missedUser = false;
       }
-      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard ? ". It finished before reading a message from you, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`}`;
+      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${warning ? `. ${warning}` : ""}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
     const sent = this.reportReceipt(run, reports);
     return { parts: over ? parts : ["A message arrived, so this returned before all helpers were over.", ...parts], sent };
@@ -649,12 +661,12 @@ export class Helpers {
         const result = attempt(round.helper);
         if (!result || result.withheld) continue;
         // A failed final write may still have left the answer on disk.
-        const text = result.status === "completed" ? result.assistant_response : partial(result);
+        const text = reportText(result, result.status === "completed" ? result.assistant_response : partial(result));
         if (text) reports.push({ ...round, id: result.id, text });
       }
       const last = attempt(saved);
       // Stopping the latest attempt does not discard an earlier, completed report.
-      const stopped = saved.code === "cancelled" || last?.error_code === "cancelled";
+      const stopped = saved.code === "cancelled" || stoppedTurn(last);
       if (stopped && !reports.length) continue;
       candidates.push({ latest, reports, last, stopped });
     }
@@ -674,7 +686,7 @@ export class Helpers {
       }
       const { model, label, selection, reasoning_effort: effortId } = last.agent_settings;
       const cut = saved.state !== "done";
-      const text = cut ? partial(last) : last.assistant_response;
+      const text = reportText(last, cut ? partial(last) : last.assistant_response);
       if (text) reports.push({ ...latest, id: last.id, text });
       run.helpers.push({
         reports, cut, text, early: returned(latest), call: null, helper: { ...saved }, number: run.helpers.length + 1,
@@ -735,8 +747,9 @@ export class Helpers {
     if (one.missing) return one.reason;
     if (helper.code === "cancelled") return `Helper ${number} was stopped and stays so.`;
     if (provider === "consens") return `Helper ${number} worked at consens and cannot go on.`;
-    await this.left(one);
+    const previous = await this.left(one);
     if (run.over || run.stopping) return "This answer is over.";
+    if (stoppedTurn(previous)) return `Helper ${number} was stopped and stays so.`;
     // What this program knew of the plan may be gone with a restart; what the helper heard is written down.
     // Without a reset time or a later successful request, wait out the shortest window.
     const refused = Date.parse(helper.refused_at || helper.ended_at || "");
@@ -772,6 +785,7 @@ export class Helpers {
     const late = new Promise((resolve) => { timer = setTimeout(resolve, LAST_WORDS); });
     await Promise.race([before.entry?.session?.gone, late]);
     clearTimeout(timer);
+    return before.turn;
   }
 
   /** The call as one entry of the activity. A state shows at once, several of the same moment together; steps come at a calm pace. */
@@ -802,13 +816,13 @@ export class Helpers {
         const { store } = this.runs;
         own = store.get(helper.id) && store.findTurn(helper.id, turnId(helper.id, helper.request));
       } catch { /* unreadable: nobody knows */ }
-      const done = own?.status === "completed";
+      const done = own?.status === "completed" && !own.stopped;
       if (this.runs.store.get(helper.id)?.copy) helper.copy = true;
       delete helper.waiting;
       delete helper.question_key;
       Object.assign(helper, {
         state: done ? "done" : "failed", step: null, ended_at: own?.completed_at || own?.failed_at || new Date().toISOString(),
-        gist: done ? gistOf(own.assistant_response) : "", code: done ? "" : own?.error_code || code,
+        gist: done ? gistOf(own.assistant_response) : "", code: done ? "" : stoppedTurn(own) ? "cancelled" : own?.error_code || code,
         ...(!done && own?.agent_failure?.resets_at ? { resets_at: own.agent_failure.resets_at } : {}),
       });
     }

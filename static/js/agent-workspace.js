@@ -277,14 +277,14 @@
     for (const file of files) {
       if (file.kind !== 'document' || !file.document_id) continue;
       let group = groups.get(file.document_id);
-      if (!group) { group = { id: file.document_id, title: documentTitle(file), versions: new Map() }; groups.set(file.document_id, group); }
-      if (file.title) group.title = file.title;
+      if (!group) { group = { id: file.document_id, versions: new Map() }; groups.set(file.document_id, group); }
       const number = Number(file.version) || 1;
       let version = group.versions.get(number);
       if (!version) {
-        version = { number, parent: Number(file.parent_version) || 0, turn: file.turn_id || '', files: [] };
+        version = { number, title: documentTitle(file), parent: Number(file.parent_version) || 0, turn: file.turn_id || '', files: [] };
         group.versions.set(number, version);
       }
+      if (file.title) version.title = file.title;
       version.files.push(file);
     }
     for (const group of groups.values()) {
@@ -435,7 +435,7 @@
     const key = `${scope}:doc:${group.id}:${current.number}`;
     const card = node('article', 'agent-doc-card');
     card.dataset.filesKey = key; card.dataset.documentId = group.id;
-    card.setAttribute('aria-label', `${group.title}, version ${current.number}`);
+    card.setAttribute('aria-label', `${current.title}, version ${current.number}`);
     const head = node('div', 'agent-doc-head');
     // Its PDF opens in the file viewer (file-viewer.js), as an upload does;
     // without one ready, the row only downloads.
@@ -445,8 +445,8 @@
     const mark = node('span', 'agent-doc-mark agent-file-thumb'); mark.append(icon('document'));
     const titles = node('span', 'agent-doc-titles');
     const title = node('span', 'agent-doc-title');
-    title.append(node('span', '', group.title));
-    title.title = group.title;
+    title.append(node('span', '', current.title));
+    title.title = current.title;
     titles.append(title);
     const expired = expiry(current.files[0] || {}) === 'Expired';
     const note = [current.number > 1 ? `Version ${current.number}` : '', expired ? 'Expired' : ''].filter(Boolean);
@@ -456,11 +456,11 @@
     main.append(mark, titles);
     if (pdf) {
       main.type = 'button';
-      main.title = App.t('Preview {title}', { title: group.title });
+      main.title = App.t('Preview {title}', { title: current.title });
       // In the preview: the title, every format to download, no removal (a
       // version goes from this row's ⋯).
       const downloads = current.files.filter(available).map(file => ({ label: extension(file), run: () => download(chatId, file) }));
-      const item = previewItem(chatId, pdf, { title: group.title, family: 'document', downloads, remove: false });
+      const item = previewItem(chatId, pdf, { title: current.title, family: 'document', downloads, remove: false });
       previewMark(mark, meta, item, note);
       main.append(previewHint());
       main.addEventListener('click', () => App.fileViewer?.open({ ...item, trigger: main }));
@@ -469,11 +469,11 @@
     for (const file of current.files) chips.append(downloadChip(chatId, file, `, version ${current.number}`, true));
     head.append(main, chips);
     const removeLabel = `Remove version ${current.number}…`;
-    head.append(overflow(key, `More actions for ${group.title}, version ${current.number}`, [{ label: removeLabel, danger: true,
+    head.append(overflow(key, `More actions for ${current.title}, version ${current.number}`, [{ label: removeLabel, danger: true,
       run: () => askToRemove(key) }]));
     card.append(head);
     if (confirmKey === key) {
-      card.append(confirmation(key, `Remove ${group.title} version ${current.number} (${current.files.map(extension).join(' and ')})? The agent can no longer use or revise it.`,
+      card.append(confirmation(key, `Remove ${current.title} version ${current.number} (${current.files.map(extension).join(' and ')})? The agent can no longer use or revise it.`,
         'Remove version', current.files));
     }
     const earlier = versions.slice(1);
@@ -489,12 +489,12 @@
         row.append(node('span', 'agent-doc-version-label', versionMeta(version)));
         const actions = node('div', 'agent-doc-downloads');
         for (const file of version.files) actions.append(downloadChip(chatId, file, `, version ${version.number}`, true));
-        actions.append(overflow(rowKey, `More actions for ${group.title}, version ${version.number}`, [{ label: `Remove version ${version.number}…`, danger: true,
+        actions.append(overflow(rowKey, `More actions for ${version.title}, version ${version.number}`, [{ label: `Remove version ${version.number}…`, danger: true,
           run: () => askToRemove(rowKey) }]));
         row.append(actions);
         details.append(row);
         if (confirmKey === rowKey) {
-          details.append(confirmation(rowKey, `Remove ${group.title} version ${version.number} (${version.files.map(extension).join(' and ')})? The agent can no longer use or revise it.`,
+          details.append(confirmation(rowKey, `Remove ${version.title} version ${version.number} (${version.files.map(extension).join(' and ')})? The agent can no longer use or revise it.`,
             'Remove version', version.files));
         }
       }
@@ -899,10 +899,10 @@
   function picture(chatId, file) {
     let entry = pictures.get(file.id);
     if (!entry) {
-      entry = { url: '', ready: false };
+      entry = { url: '', ready: false, drawing: file.picture === 'svg' };
       const blob = demoFiles.has(file.id) ? demoFetch(file.demo.preview || file.demo.file)
         : readAcrossReconnect(() => request(`/agent/chats/${chatId}/files/${file.id}?preview=1`).then(response => response.blob()));
-      entry.load = (file.picture === 'svg'
+      entry.load = (entry.drawing
         ? blob.then(bytes => readBlob(bytes, 'readAsText')).then(svg => { entry.svg = svg; })
         : blob.then(readDataUrl).then(url => { entry.url = url; })).then(() => { entry.ready = true; return entry; });
       // A failed load (chat changed, file removed) may be tried again later.
@@ -958,8 +958,14 @@
       figure.classList.remove('is-loading'); figure.classList.add('is-failed');
       open.append(node('span', 'agent-vm-picture-failed', 'Picture couldn’t load'));
     };
+    // A live step can precede the file list identifying a drawing.
+    if (file.picture === 'svg' && !pictures.get(file.id)?.drawing) pictures.delete(file.id);
     const loaded = pictures.get(file.id);
-    if (loaded?.ready) showPicture(img, loaded).catch(failed);
+    if (!chatId && scope === 'step') {
+      // The history is drawn before its chat and its file types are known.
+      figure.classList.add('is-loading');
+      open.disabled = true;
+    } else if (loaded?.ready) showPicture(img, loaded).catch(failed);
     else {
       // Until it is drawn, the skeleton's field with its light passing, then
       // the picture fades in. One that cannot come says so in the field.
@@ -1060,9 +1066,7 @@
   }
   // In the line of a step: the picture alone, without a name or buttons of its own.
   function pageView({ id, width, height }, title) {
-    const chatId = chatOnScreen();
-    if (!chatId) return null;
-    return stepPicture(chatId, { id, name: `${title || 'Page'}.jpg`, mime: 'image/jpeg', kind: 'page_view', width, height });
+    return activityPicture({ id, name: `${title || 'Page'}.jpg`, mime: 'image/jpeg', kind: 'page_view', width, height });
   }
   function stepPicture(chatId, file) {
     const figure = pictureCard(chatId, file, 'step');
@@ -1071,18 +1075,39 @@
     figure.classList.add('is-step');
     return figure;
   }
+  // The step knows the size, the file list knows the name and type. In
+  // particular an SVG must not enter the image cache as a binary download.
+  function activityPicture(hint) {
+    const saved = data?.files?.find(file => file.id === hint.id) || arriving.get(hint.id)?.file;
+    const ready = hint.kind === 'page_view' || saved || data || error;
+    const chatId = ready ? chatOnScreen() : '';
+    const figure = stepPicture(chatId, saved || hint);
+    figure._activity = { chatId, hint, saved: Boolean(saved) };
+    return figure;
+  }
+  function bindActivityPictures(files) {
+    const rows = new Set();
+    for (const figure of document.querySelectorAll('.agent-vm-picture.is-step')) {
+      const step = figure._activity;
+      if (!step || (step.chatId === chat && (step.saved || !files.some(file => file.id === step.hint.id)))) continue;
+      if (!step.chatId && !data && !error && step.hint.kind !== 'page_view') continue;
+      const next = activityPicture(step.hint);
+      // The activity may have put a link to the live browser after the image.
+      next.append(...[...figure.children].slice(1));
+      watcher?.unobserve(figure);
+      if (figure.parentElement?.matches('.agent-note-pictures')) rows.add(figure.parentElement);
+      figure.replaceWith(next);
+    }
+    for (const row of rows) row.classList.toggle('is-row', markRow([...row.children]));
+  }
   // What a sentence between two steps showed, under it: the pictures alone, in
   // one row to click through.
   function notePictures(pictures, current) {
-    const chatId = chatOnScreen();
-    if (!chatId) return null;
     // A longer list on the same step keeps the pictures already in view.
     const reuse = current && [...current.children].every((tile, i) => tile._picture.fileId === pictures[i]?.id);
     const row = reuse ? current : node('div', 'agent-note-pictures');
     for (const { id, width, height, title } of pictures.slice(row.childElementCount)) {
-      const file = data?.files?.find(one => one.id === id)
-        || { id, name: 'picture', kind: 'vm_file', width, height, origin: { caption: title } };
-      row.append(stepPicture(chatId, file));
+      row.append(activityPicture({ id, name: 'picture', kind: 'vm_file', width, height, origin: { caption: title } }));
     }
     row.classList.toggle('is-row', markRow([...row.children]));
     return row;
@@ -1390,6 +1415,7 @@
     if (key === rendered && (!resources || resources.isConnected)) return;
     rendered = key; turn = turnInfo.id;
     const files = data?.files || [];
+    bindActivityPictures(files);
     const chatId = chat;
     if (resources) {
       resources.replaceChildren();
@@ -1583,7 +1609,11 @@
         // (agent-chat.js restoreUnsentDraft), so it can be removed or replaced
         // and the message sent again.
         file.error = String(fileError(failure, 'upload')).slice(0, 300);
-        if (result.length) refresh(chatId, true);
+        if (result.length) {
+          // A send that moves to the outbox can resume from this confirmed prefix.
+          context.metadata.uploadedFiles = result;
+          refresh(chatId, true);
+        }
         // Offline or unreachable is the message's problem, not the file's:
         // the run says so and puts the message back (agent-chat.js failRun).
         if (['offline', 'unreachable', 'timeout'].includes(App.userError.kind(failure))) throw failure;

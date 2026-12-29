@@ -174,6 +174,19 @@ describe('file preview (file-viewer.js)', () => {
     dom.window.close();
   });
 
+  it.each([
+    ['"Preis, netto, EUR";Menge\n12,50;3', 'Preis, netto, EUR', '12,50'],
+    ['"Preis; ""in"";\nEUR",Menge\r\n12.50,3', 'Preis; "in";\nEUR', '12.50'],
+  ])('ignores delimiters inside a quoted CSV header (%s)', async (csv, heading, value) => {
+    const { window, document, dom } = boot();
+    window.App.fileViewer.open({ key: 'csv', name: 'prices.csv', load: text(csv) });
+    await vi.waitFor(() => expect(document.querySelector('.file-viewer-table')).not.toBeNull());
+    const row = selector => [...document.querySelectorAll('.file-viewer-table ' + selector + ' tr > :not(:first-child)')].map(cell => cell.textContent);
+    expect(row('thead')).toEqual([heading, 'Menge']);
+    expect(row('tbody')).toEqual([value, '3']);
+    dom.window.close();
+  });
+
   it('reads a German Excel CSV and UTF-16 text, and says where a long table stops', async () => {
     const { window, document, dom } = boot();
     const viewer = window.App.fileViewer;

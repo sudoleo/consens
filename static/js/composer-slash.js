@@ -169,14 +169,20 @@
     return seen;
   }
   function recall(step) {
-    const back = recalled && input.value === recalled.text ? recalled.back : 0;
+    // The field already belongs to the selected chat while its predecessor's
+    // history is still in the DOM. A page of older questions can arrive late too.
+    if (App.runRegistry?.opening?.()) return false;
+    const intent = App.runRegistry?.intent?.();
+    const back = recalled && recalled.intent === intent && input.value === recalled.text ? recalled.back : 0;
     if (!back && (step < 0 || input.value)) return false;
     const all = questions();
     const next = back + step;
     if (next > all.length) {
       // A long chat has only its newest messages here.
       const { value } = input;
-      App.followup?.further?.().then(came => { if (came && input.value === value && document.activeElement === input) recall(step); });
+      App.followup?.further?.().then(came => {
+        if (came && App.runRegistry?.intent?.() === intent && input.value === value && document.activeElement === input) recall(step);
+      });
       return Boolean(value);
     }
     if (next <= 0) { recalled = null; clear(); return true; }
@@ -185,7 +191,7 @@
     input.value = text;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.setSelectionRange(text.length, text.length);
-    recalled = { text: input.value, back: next };
+    recalled = { text: input.value, back: next, intent };
     return true;
   }
 

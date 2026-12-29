@@ -178,7 +178,7 @@ export class Writer {
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
     // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote, an answer the model had ended with, or helpers and chats told each other is never lost. All are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.ended || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.ended || data.from_user || data.from_agent || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
     else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: undefined });
     else if ((data.name === TOOLS.write || data.name === TOOLS.edit) && (data.path || data.paths === null)) {
       // A failure or cancellation can arrive without a path. Keep the attempt even then.
@@ -564,6 +564,11 @@ export function publicReview({ agent_review: { first, ...review }, assistant_res
 /** The turn as the page gets it. What only this program needs stays here. */
 export function publicTurn(turn) {
   const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, repeats: _repeats, recalled: _recalled, report_session: _reportSession, sent: _sent, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
+  // The helper window offers to resend only the person's own unread messages.
+  if (shown.unread_notes) {
+    shown.unread_notes = shown.unread_notes.filter(note => !note.from_agent);
+    if (!shown.unread_notes.length) delete shown.unread_notes;
+  }
   return {
     ...shown, consensus: turn.assistant_response, model_answers: {},
     ...(turn.agent_review ? { agent_review: publicReview(turn) } : {}),

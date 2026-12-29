@@ -269,6 +269,7 @@ let bookmarksLoaded = false;
 // The position of the account's line at which the first page was read.
 let bookmarksReadAt = "";
 let bookmarksNextCursor = null;
+let bookmarksThrough = null;
 let bookmarksLoading = false;
 let bookmarksLoadRequestId = 0;
 // The rows drawn from this browser's copy of the list (kept-chats.js), as long
@@ -412,6 +413,7 @@ function clearAuthenticatedUiState() {
   window.App?.keptChats?.forgetList?.();
   bookmarksLoaded = false;
   bookmarksNextCursor = null;
+  bookmarksThrough = null;
   bookmarksLoading = false;
   bookmarksLoadRequestId += 1;
   openedBookmarkId = null;
@@ -3379,7 +3381,7 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     // (thread-history.js renderStoredTurns).
     window.App?.followup?.renderStoredTurns?.(materialized.historyTurns.length
         ? materialized.historyTurns
-        : (bookmark?.previous_turn ? [bookmark.previous_turn] : []));
+        : (bookmark?.previous_turn ? [bookmark.previous_turn] : []), { chatId: bookmark?.chat_id || "" });
     // The chat's entry has the answer already while its reviewers still work,
     // and the transcript names the same message as running: who follows it
     // must know it for that one (agent-chat.js cameBefore).
@@ -3625,6 +3627,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
   let finish;
   const loading = {
     all: loadAll || Boolean(document.getElementById("chatSearch")?.value.trim()),
+    changed: new Set(bookmarksInChange.keys()),
     done: new Promise(resolve => { finish = resolve; }),
   };
   bookmarksLoading = loading;
@@ -3653,6 +3656,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // So do the ones kept from last time, until the first page is there.
       if (!keptBookmarks) window.bookmarksData = (window.bookmarksData || []).filter(item => window.App?.connect?.chat?.(item?.id));
       bookmarksNextCursor = null;
+      bookmarksThrough = null;
       // Keep the first-paint placeholder until the metadata actually arrives.
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const kept = [...(container?.children || [])].filter(node => window.App?.connect?.chat?.(node.dataset.id));
@@ -3676,8 +3680,10 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // The pinned chats come with the first page whatever their age; one
       // that comes again with its own page keeps its one row.
       // So do those the inbox shows (inbox.js).
-      const page = [...(data.pinned || []), ...(data.inbox || []), ...(data.bookmarks || [])];
-      window.App.inbox?.keep(data.settled);
+      // A pin, rename or restore can finish while this older page is on its way.
+      const current = item => !loading.changed.has(item.id);
+      const page = [...(data.pinned || []), ...(data.inbox || []), ...data.bookmarks].filter(current);
+      window.App.inbox?.keep(data.settled?.filter(current));
       appendBookmarkPage(page);
       if (keptBookmarks) confirmKeptBookmarks(page);
       if (!append && !loadedPages) bookmarksReadAt = String(data.changes || "");
@@ -3694,6 +3700,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       if (!append && container) revealLoadedBookmarks(container, skeleton, shown);
       else skeleton?.remove();
       bookmarksNextCursor = data.next_cursor || null;
+      bookmarksThrough = window.App.chatList?.toTime?.(data.page_through) ?? null;
       cursor = bookmarksNextCursor;
       loadedPages += 1;
       // A page of settled chats shows almost nothing: the next one comes
@@ -4353,7 +4360,8 @@ window.loadAllBookmarkMetadata = function () {
     return bookmarksLoading.done;
   }
   if (!bookmarksNextCursor) return null;
-  return loadBookmarks({ append: true, loadAll: true });
+  const request = loadBookmarks({ append: true, loadAll: true });
+  return bookmarksLoading ? bookmarksLoading.done : request;
 };
 
 window.loadBookmarks = loadBookmarks;
@@ -4913,6 +4921,7 @@ async function pinBookmark(bookmarkId, pinned) {
 const bookmarksInChange = new Map();
 const heldBookmarkChanges = new Map();
 function changingBookmarks(ids) {
+  if (bookmarksLoading) ids.forEach(id => bookmarksLoading.changed.add(id));
   ids.forEach(id => bookmarksInChange.set(id, (bookmarksInChange.get(id) || 0) + 1));
   return () => ids.forEach(id => {
     const left = bookmarksInChange.get(id) - 1;
@@ -4949,18 +4958,17 @@ function takeBookmarkChange(bookmark) {
     if (bookmark.title_source) applyBookmarkTitle(bookmark, bookmark.title_source);
     return;
   }
+  // The cursor covers hidden archived rows as well. A restore at the boundary
+  // will never be in the next page. Include timestamp ties and deduplicate by id.
+  if (!known && !bookmarksLoading && !bookmark.archived && bookmarksNextCursor && bookmarksThrough !== null
+      && bookmark.pinned !== true && !bookmark.news && !bookmark.snooze_until && listTime(bookmark) < bookmarksThrough) return;
+  if (bookmarksLoading) bookmarksLoading.changed.add(id);
   if (bookmark.archived === true) {
     // Whoever reads it here goes on reading: the archive opens it as well.
     window.App.inbox?.keep([bookmark]);
     if (known) takeBookmarksOffList([id]);
     window.App.chatList?.sync?.();
     return;
-  }
-  if (!known) {
-    // One that is further down than the list has loaded comes with its page.
-    const loaded = window.bookmarksData || [];
-    if (bookmarksNextCursor && bookmark.pinned !== true && !bookmark.news && !bookmark.snooze_until && loaded.length
-        && listTime(bookmark) < Math.min(...loaded.filter(meta => meta.pinned !== true).map(listTime))) return;
   }
   if (known && bookmark.title_source && bookmarkDisplayTitle(bookmark) !== bookmarkDisplayTitle(known)) {
     applyBookmarkTitle(bookmark, bookmark.title_source);

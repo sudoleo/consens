@@ -1218,6 +1218,18 @@ def test_backfill_gives_legacy_bookmarks_their_summary_only_with_apply():
     assert list(backfill.missing_summaries(database)) == []
 
 
+def test_hidden_archived_boundary_still_marks_how_far_the_list_has_loaded():
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {
+        "first": {"query": "First"}, "older": {"query": "Older", "archived": True}, "last": {"query": "Last"},
+    })
+    first = _list_bookmarks(database, "/bookmarks?limit=2")
+    assert _ids(first) == ["first"]
+    assert first.json()["page_through"].startswith("2026-10-11T11:59:00")
+    second = _list_bookmarks(database, "/bookmarks?limit=2&cursor=" + first.json()["next_cursor"])
+    assert _ids(second) == ["last"]
+
+
 def test_next_bookmark_page_survives_its_boundary_row_being_deleted():
     """Ein lokaler Test fand: "Load more" antwortete 400 "Bookmark cursor
     expired", weil der Cursor nur das Dokument der letzten Zeile nannte und

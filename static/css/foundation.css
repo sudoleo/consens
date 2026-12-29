@@ -458,6 +458,8 @@ html.is-held {
   .thread-ask-bubble .thread-ask-more::after,
   .response-answer-more::after,
   .src-ref-glyph,
+  .answer-source-sites.is-loading-sites > span::before,
+  .toast.has-heading .toast-action::after,
   .answer-reader-site-icon > .site-icon-fallback,
   .source-sheet[data-sheet] .source-sheet-link::after,
   .cx-sheet-back::before,

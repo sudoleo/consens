@@ -227,6 +227,33 @@ describe("tasks of the user's own plan", () => {
     }
   });
 
+  it("keeps the original instant of a one-time task when only its text changes", async () => {
+    const when = { every: "once", at: "2032-10-31T01:30:45.123Z" };
+    const it = boot({ tasks: [task({ when })] });
+    const item = { ...it.state.tasks[0], device: "d1", plan: "claude" };
+    const control = it.App.planTasks.control({ item, row: () => ({ button: {} }) });
+    const schedule = it.App.planTasks.scheduleOf(when);
+    await control.submit({ text: "Other task", schedule });
+    expect(it.sent("PATCH")[0][2].when).toEqual(when);
+    const changed = { ...schedule, run_time: schedule.run_time === "15:00" ? "16:00" : "15:00" };
+    await control.submit({ text: "Other task", schedule: changed });
+    expect(it.App.planTasks.scheduleOf(it.sent("PATCH")[1][2].when)).toEqual(changed);
+    control.destroy();
+  });
+
+  it("an editor opened before a pause preserves it on save", async () => {
+    const it = boot({ tasks: [task()] });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-detail .wd-pill", "Change");
+    it.state.tasks[0].enabled = false;
+    it.$(".watch-sheet .wc-task").value = "Another task";
+    it.$(".watch-sheet .wc-start").click();
+    await vi.waitFor(() => expect(it.sent("PATCH")).toHaveLength(1));
+    expect(it.sent("PATCH")[0][2]).not.toHaveProperty("enabled");
+    expect(it.state.tasks[0].enabled).toBe(false);
+  });
+
   it("is changed in the same dialog and stays on its computer", async () => {
     const it = boot({ tasks: [task({ enabled: false, off: "folder_unknown", next: null })] });
     await it.page();

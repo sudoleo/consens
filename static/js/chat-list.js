@@ -240,8 +240,7 @@
     // A task on the page has no row to mark: the entry it stands with is marked in its place.
     const openRow = rows.find(row => row.classList.contains("is-active"));
     const around = openRow && !inSight.has(openRow) && isPart(openRow) ? App.connectTasks?.partOf(metas.get(openRow.dataset.id)) : "";
-    // One line per chat where the project says nothing, and no mark while consens.io answers all of them.
-    setClass(container, "is-short", !projects.size);
+    // No mark while consens.io answers all of them.
     setClass(container, "is-plain", !rows.some(row => App.connect?.author?.(row.dataset.id)));
     for (const row of rows) {
       const group = inbox?.of(row) || "";

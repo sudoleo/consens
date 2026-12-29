@@ -27,6 +27,42 @@ function boot(text = 'The race starts in Monaco [S1][S2][S3]. Watch the traffic 
 }
 
 describe('source sheet', () => {
+  it('shows the sites together after the last decode and keeps them through a review update', async () => {
+    const {window, document} = boot();
+    const stack = window.App.sourceRefs.stack(sources);
+    document.body.append(stack);
+    const [first, second, third] = stack.querySelectorAll('img');
+    const decoding = window.Promise.withResolvers();
+    first.decode = () => decoding.promise;
+    first.dispatchEvent(new window.Event('load'));
+    third.dispatchEvent(new window.Event('load'));
+    expect(stack.classList.contains('is-loading-sites')).toBe(true);
+    second.dispatchEvent(new window.Event('error'));
+    expect(stack.querySelectorAll('.src-ref-glyph')).toHaveLength(1);
+    expect(stack.classList.contains('is-loading-sites')).toBe(true);
+    decoding.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(stack.classList.contains('is-loading-sites')).toBe(false);
+    expect(window.App.sourceRefs.stack([...sources, sources[0]], stack)).toBe(stack);
+    expect(window.App.sourceRefs.stack(sources.slice(1), stack)).not.toBe(stack);
+  });
+
+  it('keeps a slow site on its globe and never adds another logo after the group appears', () => {
+    const {window} = boot();
+    let expire;
+    window.setTimeout = fn => { expire = fn; return 1; };
+    const stack = window.App.sourceRefs.stack(sources);
+    expect(expire).toBeUndefined();
+    const [first, second, third] = stack.querySelectorAll('img');
+    first.dispatchEvent(new window.Event('load'));
+    second.dispatchEvent(new window.Event('load'));
+    expire();
+    expect(stack.classList.contains('is-loading-sites')).toBe(false);
+    expect(stack.lastChild.firstChild.className).toBe('src-ref-glyph');
+    third.dispatchEvent(new window.Event('load'));
+    expect([...stack.querySelectorAll('img')]).toEqual([first, second]);
+  });
+
   it('reserves one place per site for the first three distinct domains, independently of the link list', () => {
     const env = boot();
     const sites = env.window.App.sourceRefs.stack([

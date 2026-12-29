@@ -1008,7 +1008,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   transition-timing-function: var(--ease-out);
 }
 
-.toast:has(> .toast-action:not([hidden]), > .toast-close:not([hidden])) {
+.toast.has-controls {
   padding-block: 4px;
   padding-right: 4px;
 }
@@ -1122,7 +1122,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
   /* A long text would have too little width beside the button, which then
      goes under it. */
-  .toast:has(> .toast-action:not([hidden])) {
+  .toast.has-action {
     flex-wrap: wrap;
     justify-content: flex-end;
     column-gap: 2px;
@@ -1135,6 +1135,37 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     max-width: calc(100% - 19px);
   }
 
+}
+
+/* A short heading and its value stay together, even beside a phone keyboard. */
+.toast.has-heading.has-action {
+  --toast-air: 0;
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 11px 12px 11px 16px;
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+.toast.has-heading .limits-mark,
+.toast.has-heading .limits-mark :is(img, svg, .model-mark) { width: 22px; height: 22px; }
+.toast-heading { display: block; font-size: 14px; font-weight: var(--font-weight-medium); }
+.toast-message { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.toast.has-heading .toast-action {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 10px; font-size: 13px; font-weight: var(--font-weight-medium);
+}
+.toast.has-heading .toast-action::before { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
+.toast.has-heading .toast-action::after {
+  content: ""; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+  mask: var(--chevron-mask) center / contain no-repeat;
+  transform: rotate(-90deg);
+}
+@media (max-width: 440px) {
+  .toast.has-heading.has-action { gap: 9px; padding: 9px 12px; }
+  .toast.has-heading .toast-action { min-height: 32px; padding: 4px; gap: 0; font-size: 0; color: var(--ink-2); }
+  .toast.has-heading .toast-message { font-size: 12px; }
 }
 
 @media (forced-colors: active) {

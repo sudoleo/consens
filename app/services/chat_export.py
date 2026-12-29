@@ -19,7 +19,7 @@ from app.services.chat_store import TURN_PAGE_SIZE_MAX, turn_detail
 TURN_FIELDS = (
     "status", "question", "execution_mode", "assistant_response", "consensus", "sources", "attachments",
     "included_models", "consensus_model", "agent_settings", "agent_answer_fixed_at", "created_at", "completed_at",
-    "made_images",
+    "made_images", "agent_user_notes",
 )
 # "![…](picture:p2)" names a file only the app can show (agent_web_images.py).
 _PICTURE_RE = re.compile(r"!\[[^\]\n]*\]\(\s*picture:[A-Za-z0-9_-]{1,64}\s*\)")
@@ -39,7 +39,11 @@ def load_turns(store, uid, chat_id) -> list[dict]:
         rows = [(turn_id, data) for turn_id, data in rows
                 if data.get("status") in {"completed", "failed"} or data.get("agent_answer_fixed_at") is not None]
         answers = store._page_model_answers(turns_ref, rows)
-        turns.extend(turn_detail(turn_id, data, answers.get(turn_id, {})) for turn_id, data in rows)
+        for turn_id, data in rows:
+            turn = turn_detail(turn_id, data, answers.get(turn_id, {}))
+            if data.get("agent_user_notes"):
+                turn["agent_user_notes"] = data["agent_user_notes"]
+            turns.append(turn)
         cursor = page["next_cursor"]
         if not page["has_more"] or not cursor:
             return turns
@@ -137,6 +141,7 @@ def document(title, turns, *, language=None, zone=None) -> str:
         sources = turn.get("sources") or []
         blocks += [f"## {words('Question')}", _note(_time(turn.get("created_at"), zone)),
                    _question(turn.get("question"), words)]
+        blocks.extend(note.strip() for note in turn.get("agent_user_notes") or [] if isinstance(note, str))
         files = [_words(item.get("name")) for item in turn.get("attachments") or [] if isinstance(item, dict)]
         blocks += ["\n".join(f"- {name}" for name in files if name)]
         # The time beside the question is all an entry without saved

@@ -215,10 +215,12 @@ def test_a_choice_card_returns_the_answer_the_user_picked(store, monkeypatch):
     assert f"The agent asks the user to choose: {CHOICE} (Mensch / Bot)" in said and "The user chose: Bot" in said
     turn = saved(store, loop)
     assert turn["status"] == "completed"
-    # The turn keeps that the user chose, never what (the agent's words).
+    # The hold statistics need only the decision. The conversation needs the answer too.
     stored = store._turn_ref(UID, loop.chat_id, loop.turn_id).get().to_dict()["agent_holds"]
     assert [(hold["ask"], hold["decision"]) for hold in stored] == [("choice", "choose")]
     assert "Bot" not in json.dumps(stored) and "Mensch" not in json.dumps(stored)
+    _, followup = pending(store, chat_id=loop.chat_id, request_id="again", question="Who did I pick?")
+    assert any("-> chosen: Bot" in m["content"] for m in store.messages(UID, loop.chat_id, followup))
 
 
 def test_a_pick_reaches_the_agent_also_when_the_user_writes_on_a_halt_behind_the_card(store, monkeypatch):

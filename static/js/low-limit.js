@@ -13,21 +13,38 @@
   // Without storage it still holds for this page.
   const here = {};
 
-  // { pot, share, label, until, full }: `until` is when that window is full again.
-  function tell({ pot, label, until, full }) {
+  let active;
+  function tell(shown, mark) {
     const now = Date.now();
+    const valid = shown?.until > now;
+    if (active?.handle.ended) active = null;
+    if (active && (!valid || active.pot !== shown.pot)) {
+      active.handle.cancel();
+      active = null;
+    }
+    if (!valid) return;
+    const { pot, plan, provider, left, until, full } = shown;
+    const message = [App.t("{share} left", { share: left }), full].filter(Boolean).join(" · ");
+    if (active) {
+      if (message !== active.message) active.handle.update({ message });
+      active.message = message;
+      return;
+    }
     const known = told();
     // The providers' times for one window differ by moments: a window is
     // known until the time it was told with, whatever the next number says.
-    if (!(until > now) || Math.max(known[pot] || 0, here[pot] || 0) > now) return;
+    if (Math.max(known[pot] || 0, here[pot] || 0) > now) return;
     // Nobody is looking, or something of the user's own stands there, such as
     // an Undo that would run out for this: the next change asks again.
     if (document.hidden || App.toast.current()) return;
     here[pot] = until;
     const kept = Object.fromEntries(Object.entries(known).filter(([, time]) => time > now));
     try { localStorage.setItem(KEY, JSON.stringify({ ...kept, [pot]: until })); } catch (_) { /* `here` has it */ }
-    App.toast({ message: full ? `${label} ${full}.` : label, key: "low-limit",
+    const period = plan === "consens" ? App.t("Daily allowance")
+      : shown.window === "five_hour" ? App.t("5-hour limit") : App.t("Weekly limit");
+    const handle = App.toast({ heading: provider + " · " + period, mark: mark(plan), message, key: "low-limit",
       action: { label: App.t("Limits"), onAction: () => { App.usageLimit.openLimits(); } } });
+    if (handle) active = { handle, pot, message };
   }
 
   App.lowLimit = Object.freeze({ tell });

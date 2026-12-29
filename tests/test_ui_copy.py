@@ -154,7 +154,7 @@ def test_tokens_and_costs_are_for_admins_only():
     for part in ('"agent-sidebar-usage admin-only"', "'agent-session-tokens admin-only'", "'agent-token-breakdown admin-only'"):
         assert part in delegation
     # Everywhere else the words a reader sees speak of the allowance.
-    admin_parts = {"static/js/agent-activity.js", "static/js/agent-delegation.js", "static/js/sidebar-quota.js"}
+    admin_parts = {"static/js/agent-activity.js", "static/js/agent-delegation.js", "static/js/quota-panel.js"}
     # The page Usage counts what the user's own plans used; of the allowance it says no sum of money
     # (tests/test_usage_overview.py).
     admin_parts.add("static/js/usage-page.js")

@@ -4616,8 +4616,8 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 }
 
 /* ---- The chats (chat-about.js) ----------------------------------------------
-   Every chat has two lines on one left edge: its name, below it the project
-   with its icon, and at the right end the plan that answers. At rest both are
+   The plan sits beside the name, or beside the project on its own line
+   when the chat belongs to one. At rest both are
    quiet; full ink has only what is open or at work, and a stronger name what the
    person has not seen or has to answer. The one thing that moves is the ring, at
    the end of the name's line, where the tools stand under a pointer; a green
@@ -4662,16 +4662,16 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .chat-sign[data-state="spent"] > svg { stroke: var(--ink); }
 .chat-sign > i { display: block; width: 7px; height: 7px; margin: 3px; border-radius: 50%; background: var(--ink); }
 .chat-sign[hidden] { display: none; }
-/* One line where the project says nothing (chat-list.js). */
-.is-short > .bookmark { min-height: 36px; }
-.sidebar .is-short > .bookmark > p { grid-column: 1; }
-.is-short > .bookmark > .chat-about { grid-area: 1 / 2; }
-.is-short > .bookmark > .chat-about > :is(.folder-art, .chat-place) { display: none; }
+/* Only the rows with a project label need two lines. */
+.bookmark.is-short { min-height: 36px; }
+.sidebar .bookmark.is-short > :is(p, .bookmark-rename-input) { grid-column: 1; }
+.bookmark.is-short > .chat-about { grid-area: 1 / 2; }
+.bookmark.is-short > .chat-about > :is(.folder-art, .chat-place) { display: none; }
 /* The dot at the end of the line says it: a word would take the name's room. A screen reader keeps the word. */
-.is-short > .bookmark:is([data-task="asking"], [data-task="failed"]:not([data-spent])) > .chat-about > .chat-state { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.bookmark.is-short:is([data-task="asking"], [data-task="failed"]:not([data-spent])) > .chat-about > .chat-state { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .is-plain > .bookmark > .chat-about > .chat-plan { display: none; }
 /* Beside the name the seconds have their room from the first one on, so that it stands still. */
-.is-short > .bookmark[data-task="running"] > .chat-about > .chat-state { box-sizing: border-box; min-width: calc(6.5ch + 8px); text-align: right; }
+.bookmark.is-short[data-task="running"] > .chat-about > .chat-state { box-sizing: border-box; min-width: calc(6.5ch + 8px); text-align: right; }
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
 .sidebar .bookmark.is-folded { display: none; }
 .sidebar .is-ghost { position: absolute !important; min-height: 0 !important; margin: 0 !important; pointer-events: none; }
@@ -4685,7 +4685,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 /* "…" and Settle stand on the name's line, and the name fades under them. */
 .sidebar .bookmark { --row-tools-top: calc(50% - 9px); }
 .sidebar .bookmark.has-hit { --row-tools-top: 18px; }
-.is-short > .bookmark:not(.has-hit) { --row-tools-top: 50%; }
+.bookmark.is-short:not(.has-hit) { --row-tools-top: 50%; }
 .sidebar .bookmark > .bookmark-menu-button { top: var(--row-tools-top) !important; }
 .sidebar .bookmark[data-settles] > .bookmark-settle-button { top: var(--row-tools-top); }
 @media (hover: hover) and (pointer: fine) {
@@ -4696,7 +4696,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
     mask-image: linear-gradient(to right, #000 calc(100% - var(--row-tools) - 20px), transparent calc(100% - var(--row-tools)));
   }
   .sidebar .bookmark[data-id]:not(.run-entry, .is-pending):is(:hover, .has-menu, [data-keys], [data-near]) > .chat-sign { visibility: hidden; }
-  .is-short > .bookmark:not(.run-entry, .is-pending):is(:hover, .has-menu, [data-keys], [data-near]) > .chat-about { visibility: hidden; }
+  .bookmark.is-short:not(.run-entry, .is-pending):is(:hover, .has-menu, [data-keys], [data-near]) > .chat-about { visibility: hidden; }
   .sidebar .bookmark:hover { color: var(--ink); --mark-tone: none; --mark-depth: 1; }
 }
 
@@ -4724,7 +4724,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .sidebar .is-selecting :is(.bookmark-menu-button, .bookmark-settle-button, .chat-list-settle-all) { visibility: hidden; }
 /* What shares the name's line with the circle gives way, as it does under a pointer. */
 .sidebar .is-selecting .bookmark.is-pickable > .chat-sign,
-.sidebar .is-selecting.is-short > .bookmark.is-pickable > .chat-about { visibility: hidden; }
+.sidebar .is-selecting > .bookmark.is-short.is-pickable > .chat-about { visibility: hidden; }
 .sidebar .is-selecting .bookmark:not(.is-pickable) { opacity: .45; cursor: default; }
 .sidebar .is-selecting .bookmark.is-pickable::after {
   content: ""; position: absolute; top: var(--row-tools-top); right: var(--row-pad); box-sizing: border-box; width: 16px; height: 16px;
@@ -5002,9 +5002,9 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   }
   .sidebar .chat-list-heading[hidden] { display: none; }
   #bookmarksContainer > .chat-list-heading:not(.chat-list-heading ~ .chat-list-heading) { margin-top: 0; }
-  .is-short > .bookmark { min-height: 46px; }
+  .bookmark.is-short { min-height: 46px; }
   .sidebar .bookmark { --row-line: 22px; font-size: var(--font-size-base); }
-  .sidebar :not(.is-short) > .bookmark { min-height: 58px; }
+  .sidebar .bookmark:not(.is-short) { min-height: 58px; }
   .chat-about { font-size: var(--font-size-ui); line-height: 18px; height: 18px; --about-icon: 13px; }
   .sidebar .bookmark .bookmark-menu-button {
     right: 0 !important; width: 44px; min-width: 44px; height: 44px; border-radius: var(--radius-sm);

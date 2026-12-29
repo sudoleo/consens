@@ -75,7 +75,9 @@
     for (const turn of turns) {
       const sources = (Array.isArray(turn.sources) ? turn.sources : []).filter(source => source?.url);
       const files = (Array.isArray(turn.attachments) ? turn.attachments : []).map(file => words(file?.name)).filter(Boolean);
-      blocks.push(`## ${App.t("Question")}`, note(time(turn.created_at)), question(turn.question), files.map(name => `- ${name}`).join("\n"),
+      const additions = (Array.isArray(turn.agent_activity) ? turn.agent_activity : [])
+        .filter(item => item?.from_user && typeof item.text === "string").map(item => item.text.trim());
+      blocks.push(`## ${App.t("Question")}`, note(time(turn.created_at)), question(turn.question), ...additions, files.map(name => `- ${name}`).join("\n"),
         ...answers(turn, sources), sources.length ? `### ${App.t("Sources")}` : "",
         sources.map(source => `- ${source.id ? `${source.id}: ` : ""}[${words(source.title || source.url)}](${address(source.url)})`).join("\n"));
     }

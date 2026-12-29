@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from test_chat_handoff_real import NOTICE, QUESTIONS, SAME_GESTURE, SEAM, accept_missing_files, answer, begin, settled
-from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id, stop, wait_for_outbox_answer  # noqa: F401
+from test_chat_seam_real import READY, TURNS, off, on, page, pick, saved, shown_id, stop, wait_for_outbox_answer  # noqa: F401
 from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
 from test_connect_frontend import DARK, PHONE_DARK
 from test_connect_real import serving
@@ -199,12 +199,20 @@ def test_a_message_without_network_is_asked_once_also_when_the_conversation_chan
     expect(answer(page)).to_contain_text("Told: Name the cat", timeout=40000)
     settled(page)
     page.wait_for_function(f"async () => !(await ({STORED})()).length", timeout=70000)
+    # A receipt can race the switch. It either reached the original chat
+    # or came back to the field after the outbox transaction completed.
+    page.wait_for_function(f"""async id => document.querySelector('#questionInput').value.includes('And the horse?')
+      || document.querySelector('#agentQueue').innerText.includes('And the horse?')
+      || (await ({TURNS})(id)).some(([question]) => question === 'And the horse?')""", arg=first, polling=500)
     left = [field.input_value(), page.locator("#agentQueue").inner_text()]
     assert shown_id(page) != first
+    stored = [question for question, _ in page.evaluate(TURNS, first)]
+    assert sum("And the horse?" in words for words in [*stored, *left]) == 1, (stored, left)
     saved(page, first)
-    page.wait_for_timeout(2500)
+    if "And the horse?" in stored:
+        expect(page.locator("#threadAsk")).to_contain_text("And the horse?", timeout=20000)
     asked = [*page.locator(QUESTIONS).all_inner_texts(), page.locator("#threadAsk").inner_text()]
-    assert sum("And the horse?" in words for words in [*asked, *left]) == 1
+    assert sum("And the horse?" in words for words in [*asked, *left]) == 1, (asked, left)
     assert not any("Please recall" in words for words in [*asked, *left])
 
 

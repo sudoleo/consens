@@ -214,6 +214,9 @@ html.native-app {
     & .post-demo-login-copy { display: none; }
     & #postDemoLoginButton { min-height: 50px; }
   }
+  /* The answer may pass beneath the native editor, but the first line of
+     a notice above it needs a solid background all the way across. */
+  html.native-app body:not(.is-hero) .input-section:has(> .agent-composer-notice:not([hidden]))::before,
   html.native-tabs-ready body:not(.is-hero) .input-section:has(> :is(#postDemoLoginPrompt, #demoAnswerButton):not([hidden]))::before {
     top: -40px;
     --thread-fade: linear-gradient(transparent, rgb(0 0 0 / .2) 12px, rgb(0 0 0 / .83) 28px, #000 40px);

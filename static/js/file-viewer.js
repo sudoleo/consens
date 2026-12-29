@@ -1216,9 +1216,26 @@
     wrap._lines = total;
     return wrap;
   }
+  // Only the first record's unquoted separators count, including when a
+  // quoted header spans lines or names the unit as in "Price, net, EUR".
+  function csvSeparator(text) {
+    let quoted = false, difference = 0;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '"') {
+        if (quoted && text[i + 1] === '"') i++;
+        else if (quoted || !i || text[i - 1] === ',' || text[i - 1] === ';') quoted = !quoted;
+      } else if (!quoted) {
+        if (ch === '\n' || ch === '\r') break;
+        if (ch === ';') difference++;
+        if (ch === ',') difference--;
+      }
+    }
+    return difference > 0 ? ';' : ',';
+  }
   // A small CSV reader: quoted fields, doubled quotes, commas or semicolons.
   function rows(text, separator) {
-    const sep = separator || ((text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',');
+    const sep = separator || csvSeparator(text);
     const out = [];
     let row = [], field = '', quoted = false;
     for (let i = 0; i < text.length; i++) {

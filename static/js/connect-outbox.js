@@ -486,7 +486,6 @@
     // A first message that waited never had a visible run to bind its choice.
     if (item.chatReviewers) App.userSettings?.chatReviewers?.remember(chat, item.chatReviewers);
     const news = { id: chat, bookmark: item.body?.bookmark_id || chat, turn };
-    App.runRegistry?.outrun?.(news.bookmark, { request: item.id });
     // A new chat opens here, where its row stood; the other tabs hear of it as of any other.
     if (isNew(id)) { tell(); App.agentChat?.begun?.({ ...news, auth: whose, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
     tell(news);
@@ -497,6 +496,7 @@
   // The chat is on the page: its answer runs there as if it had been asked here.
   async function show({ id, bookmark = id, turn }) {
     const whose = session();
+    App.runRegistry?.outrun?.(bookmark, { request: turn.client_request_id });
     if (App.agentChat?.openChat?.() !== id) return;
     if (!(await App.agentChat.followRunning({ chatId: id, bookmarkId: bookmark, turn, after: true })) && holds(whose)) App.bookmarkUi?.refresh?.(bookmark);
   }

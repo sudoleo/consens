@@ -9,11 +9,13 @@ called.
 import json
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from app.services import agent_delegation
 from app.services.agent_delegation import CALL_AFTER_MESSAGE, NOTES_UNREAD, USER_NOTE_OPEN
+from app.services.agent_runs import note_words
 from app.services.agent_sessions import USER_NOTES_MAX
 from app.services.chat_store import TurnStatusConflict, _idempotent_turn_id
 from app.services.llm.agent_client import AgentCompletion, measured_usage
@@ -33,6 +35,25 @@ def running(store, *, vm="on", request_id="req-1"):
     store.claim(UID, chat, turn["id"], loop.model, policy=loop.policy.snapshot(), run_token=loop.run_token,
                 reservation=(1, priced(1)))
     return chat, turn["id"], loop
+
+
+@pytest.mark.parametrize("logged", [False, True])
+def test_reaping_keeps_claimed_notes_even_before_the_log_flush(store, monkeypatch, logged):
+    chat, turn_id, loop = running(store)
+    args = UID, chat, turn_id
+    for key in ("first", "second", "waiting", "gone"):
+        store.add_user_note(*args, "  Also test.  ", note_id=key, dictated=True)
+    store.withdraw_user_note(*args, "gone")
+    store.claim_user_notes(*args, {"first", "second"}, run_token=loop.run_token)
+    said = note_words("  Also test.  ", True)
+    entries = [{"actor": "agent", "kind": "context", "seq": 1, "content": f"{USER_NOTE_OPEN}\n{said}"}] if logged else []
+    monkeypatch.setattr(store, "read_work_log", lambda *a, **k: {"entries": entries, "has_more": False})
+    store.receipt_ref(*args).update({"lease_until": datetime.now(timezone.utc) - timedelta(seconds=1)})
+    store.reap_delegation(*args)
+    turn = store._turn_ref(*args).get().to_dict()
+    assert turn["agent_user_notes"] == [said, said]
+    assert [(e["id"], e["text"]) for e in turn["agent_activity"] if e.get("from_user")] == [
+        ("run/note-first", "  Also test.  "), ("run/note-second", "  Also test.  ")]
 
 
 def test_a_message_goes_onto_the_running_response(api):

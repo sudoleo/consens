@@ -471,6 +471,8 @@ def test_the_field_belongs_to_the_chosen_chat(browser, phase4_server, width):
         field.blur()
         choose('beta')
         expect(field).to_have_value('')
+        field.press('ArrowUp')
+        expect(field).to_have_value('')
         field.fill('Meant for beta')
         page.locator('#sendButton').click()
         page.wait_for_timeout(300)
