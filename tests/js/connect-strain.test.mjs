@@ -110,7 +110,7 @@ describe("App.connectStrain, the line", () => {
   it("can turn off the limit from a waiting chat, independently of starting just this answer", async () => {
     const { say, button, state } = boot();
     say({}, { [chat(1)]: { state: "queued", short: "easy" } });
-    const off = button("Turn off Go easy");
+    const off = button("Stop limiting parallel work");
     off.click();
     expect(off.disabled).toBe(true);
     await tick();

@@ -79,7 +79,7 @@
     words.setAttribute("role", "status");
     const start = press("computer-strain-act", "Start anyway", () => tasks.begin(node._chat));
     const easy = press("computer-strain-act", "Go easy on this computer", () => spare(node._device, easy));
-    const off = press("computer-strain-act", "Turn off Go easy", () => spare(node._device, off, false));
+    const off = press("computer-strain-act", "Stop limiting parallel work", () => spare(node._device, off, false));
     const more = press("computer-strain-act is-quiet", "Details", () => open(node._device, more));
     const hide = press("computer-strain-hide", "", () => { hidden.set(node._device, node._mark); draw(); });
     hide.setAttribute("aria-label", "Hide");

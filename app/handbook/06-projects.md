@@ -14,7 +14,7 @@ words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture
 Open [[Projects]] and choose the project. Its page shows:
 - Requests for your attention. {% if has.own_plans %}Answer questions and approvals from your computer here. {% endif %}Tap other requests or errors to open their chats.
 - Active tasks with their current step and elapsed time.{% if has.own_plans %}
-- [[Waiting]] includes tasks that will resume later. Tap a task for the reason. If only memory or [[Go easy on this computer]] holds it back, choose [[Start anyway]] for this task or [[Turn off Go easy]] for the computer.{% endif %}
+- [[Waiting]] includes tasks that will resume later. Tap a task for the reason. If only memory or [[Go easy on this computer]] holds it back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %}
 - [[Updates]] shows the newest results first with chat, time and last picture.{% if has.own_plans %} Ask the project chat for picture updates from every task to see progress here as well.{% endif %}
 
 Tap an entry for its chat. Go back or swipe right to return. Scheduled tasks stay separate.
