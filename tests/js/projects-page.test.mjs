@@ -47,6 +47,25 @@ describe("the page Projects", () => {
     expect(calls.open).toHaveBeenCalledWith("", expect.anything());
   });
 
+  it("updates status without forcing tile layout and rechecks word breaks after a rename", () => {
+    const { window, document, page, state } = boot([]);
+    const observe = vi.fn(), unobserve = vi.fn();
+    window.ResizeObserver = class { observe = observe; unobserve = unobserve; };
+    state.list.push(project("Shop"));
+    page.render();
+    expect(observe).toHaveBeenCalledOnce();
+    const width = vi.fn(() => 180);
+    Object.defineProperty(document.querySelector(".project-tile:not(.is-new) .project-tile-name"), "clientWidth", { get: width });
+    state.list[0].state = "works";
+    page.render();
+    expect(observe).toHaveBeenCalledOnce();
+    state.list[0].name = "Store";
+    page.render();
+    expect(unobserve).toHaveBeenCalledOnce();
+    expect(observe).toHaveBeenCalledTimes(2);
+    expect(width).not.toHaveBeenCalled();
+  });
+
   it("says a name and one word on each, what needs the person first, then what is at work, then what was used last", () => {
     const { document } = boot([project("Garden", { used: NOW - 9 * DAY }), project("Lisbon"), project("Shop", { state: "works", used: NOW - 3 * DAY }), project("Taxes", { state: "needs", used: NOW - 5 * DAY }),
       project("Talk", { state: "done", used: NOW - 2 * HOUR }), project("Flat", { used: NOW - DAY }), project("Bike", { used: NOW - 3 * DAY })]);

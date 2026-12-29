@@ -221,7 +221,8 @@ def test_dictation_starts_and_continues_the_same_project_chat(journey):
     _agent(page)
     page.set_viewport_size({'width': 390, 'height': 844})
     page.evaluate('App.watch.openProject("")')
-    for index, question in enumerate(['Plan the trip', 'Include train times', 'Find hotels']):
+    questions = ['Plan the trip', 'Include train times', 'Find hotels']
+    for index, question in enumerate(questions):
         page.evaluate('window.captureNode = null')
         expect(page.locator('#dictate')).to_be_visible()
         page.locator('#dictate').click()
@@ -243,10 +244,22 @@ def test_dictation_starts_and_continues_the_same_project_chat(journey):
         bookmarks = data['bookmarks'].values()
         assert len(bookmarks) == (2 if index == 2 else 1)
         assert all(saved['data']['project_id'] == project['id'] for saved in bookmarks)
-        chats = [[turn['data']['question'] for turn in chat['children']['turns'].values()]
-                 for chat in data['chats'].values()]
-        assert sorted(map(len, chats)) == [[1], [2], [1, 2]][index]
-        assert any(question in turns for turns in chats)
+        linked = {saved['data']['chat_id'] for saved in bookmarks}
+        assert linked == set(data['chats'])
+        if index == 0:
+            [first_chat] = linked
+            project_id = project['id']
+        assert project['id'] == project_id
+        assert first_chat in linked
+
+        def saved_questions(chat_id):
+            turns = data['chats'][chat_id]['children']['turns'].values()
+            return [turn['data']['question'] for turn in sorted(turns, key=lambda t: t['data']['position'])]
+
+        assert saved_questions(first_chat) == questions[:min(index + 1, 2)]
+        if index == 2:
+            [new_chat] = linked - {first_chat}
+            assert saved_questions(new_chat) == [question]
         if index == 1:
             page.evaluate('id => App.watch.openProject(id)', project['id'])
             expect(page.locator('#projectPageTitle')).to_have_text(project['name'])

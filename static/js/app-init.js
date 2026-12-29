@@ -1096,13 +1096,14 @@
             document.body.classList.add("is-hero");
             window.syncHeroResponseAccess?.();
           };
-          if (window.App?.glideComposer) window.App.glideComposer(enterHero);
+          // A project is already sliding in with its field. Focusing the
+          // hidden chat here would also summon the keyboard on a touch device.
+          const unasked = window.App.projectPage?.laying?.();
+          if (!unasked && window.App?.glideComposer) window.App.glideComposer(enterHero);
           else enterHero();
           window.App?.setAppTitle?.();
           window.App?.setThreadQuestion?.("");
 
-          // The one behind a project's page (project-page.js) is no way to anywhere, and nobody began it.
-          const unasked = window.App.projectPage?.laying?.();
           if (usesOverlaySidebar()) {
             if (!unasked) closeOverlaySidebar();
           } else if (input?.value) {
@@ -1110,7 +1111,7 @@
             // while the field is moving. Fit a restored draft before focus.
             window.App.resizeQuestionInput?.();
           }
-          input?.focus();
+          if (!unasked || !window.matchMedia("(pointer: coarse)").matches) input?.focus();
           if (!unasked) trackAppEvent("app_new_comparison");
         });
 

@@ -106,7 +106,7 @@ def snap(page, name):
 
 
 VIEWS = {"schmal-hell": ((1440, 900, "light"), 260), "schmal-dunkel": ((1440, 900, "dark"), 0), "breit-hell": ((1440, 900, "light"), 380),
-         "handy-hell": ((390, 844, "light"), 0), "handy-dunkel": ((390, 844, "dark"), 0)}
+         "klein-hell": ((320, 640, "light"), 0), "handy-hell": ((390, 844, "light"), 0), "handy-dunkel": ((390, 844, "dark"), 0)}
 
 
 def scene(browser, server, name="schmal-dunkel", computer=None, *, app=None):
@@ -170,7 +170,7 @@ def test_only_chats_with_a_project_have_a_second_line(browser, phase4_server, na
         rows = page.evaluate(MEASURE)
         said = {row["words"]: row["place"] for row in rows}
         assert [said[title] for title in (HERE, AT_WORK, "Vier Tage Lissabon", "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", "Portugal im Mai", ""]
-        check_mixed_rows(rows, name.startswith("handy"))
+        check_mixed_rows(rows, page.viewport_size["width"] < 700)
         for part in ("left", "right"):
             assert len({row["box"][part] for row in rows}) == 1, [(row["words"], row["box"]) for row in rows]
         assert {row["lines"] for row in rows} == {1}
@@ -215,7 +215,7 @@ def test_without_a_project_every_chat_is_one_line(browser, phase4_server, name):
         # The entry stays: it leads to where the first one begins.
         expect(page.locator("#sidebarProjects")).to_be_visible()
         rows = page.evaluate(MEASURE)
-        assert {row["box"]["height"] for row in rows} == {46 if name.startswith("handy") else 36}
+        assert {row["box"]["height"] for row in rows} == {46 if page.viewport_size["width"] < 700 else 36}
         # Two of them were answered by a plan: then each says by whom.
         assert len({round(row["plan"]["left"], 1) for row in rows}) == 1
         assert all(row["name"]["right"] <= row["plan"]["left"] for row in rows)
