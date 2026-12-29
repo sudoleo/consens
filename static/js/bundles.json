@@ -737,6 +737,18 @@
       ]
     },
     {
+      "name": "native-swipe-icons",
+      "note": "The iPhone History controls after the first paint. The gesture itself never waits for the artwork.",
+      "when": "html.native-app",
+      "provides": { "nativeSwipeIcons": { "until": { "get": null } } },
+      "files": [
+        {
+          "file": "static/js/native-swipe-icons.js",
+          "note": "The symbols and progress ring for native-list-swipe.js. It keeps the menu icons for a gesture already in progress."
+        }
+      ]
+    },
+    {
       "name": "native-passages",
       "note": "Several quoted passages in one message, a comment to each. In a browser memory-edit.js and composer-quote.js ask for it with the first quote, in the iPhone app composer-quote.js asks for it at startup.",
       "provides": {

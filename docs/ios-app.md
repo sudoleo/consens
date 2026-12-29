@@ -379,11 +379,23 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Löschen und Erledigt (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
   dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
   demselben „Rückgängig“. Weit nach links gezogen bleibt nur Erledigt stehen
-  (mit einem kurzen Tippen in der Hand), und Loslassen erledigt den Chat. Die Zeile folgt dem Finger einmal pro Bild, ohne
-  die Liste neu zu sortieren. Beim Loslassen zählt das Tempo des Fingers an
-  der zuletzt gezeichneten Position. Die Aktion wartet auf das Ende der
-  Bewegung. Ein erneuter Zug übernimmt die gerade sichtbare
-  Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
+  (mit einem kurzen Tippen in der Hand), und Loslassen erledigt den Chat.
+  Die Zeile folgt dem Finger einmal pro Bild, ohne die Liste neu zu sortieren.
+  Sind die Tasten sichtbar, füllt sich beim Weiterziehen der Ring um den
+  Haken. Nadel und Papierkorb treten dabei zurück. Zieht man den Finger
+  zurück, öffnet sich der Ring wieder. Die Liste behält ihre Breite.
+  Kann die App den Ring noch nicht laden, bleiben die Aktionen mit den
+  Symbolen aus dem Menü bedienbar, bis die Leiste wieder geschlossen wird.
+  Kleine Schwankungen an der Schwelle lösen keinen zweiten Impuls aus.
+  Beim Loslassen zählt das Tempo des Fingers an der zuletzt gezeichneten
+  Position. Ein Tipp auf Erledigt schiebt die Zeile mitsamt den drei Tasten
+  aus dem Bild. Beim weiten Wisch geht nur der Haken mit. Sobald die letzte
+  sichtbare Taste den Rand erreicht, schließt die Liste die Lücke.
+  Auch beim Löschen mit Rückgängig gleitet die Zeile nach links. Muss das
+  Löschen bestätigt werden, bleibt sie sichtbar. Beim Anheften schließt
+  sich die Leiste auf dem Weg zum neuen Platz.
+  Ein erneuter Zug übernimmt die gerade sichtbare Position von Zeile und Haken.
+  Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
   das Menü. Auf der Kopfzeile eines Projekts bewirkt er nichts, ihr Menü kommt beim
   langen Drücken.

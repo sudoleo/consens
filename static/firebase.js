@@ -4768,8 +4768,8 @@ function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}
   if (window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, trigger);
   else deleteBookmarkWithUndo(bookmarkId, { keyboard });
 }
-// Those of a row's menu that native-list-swipe.js shows beside it; `full` is
-// what a pull all the way does.
+// Only `full` can be triggered by distance. A Delete that needs confirmation
+// keeps its row in sight behind the question.
 window.App.chatRow = Object.freeze({
   actions(bookmarkId, trigger = null) {
     const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
@@ -4778,7 +4778,9 @@ window.App.chatRow = Object.freeze({
     const glyph = Object.fromEntries(BOOKMARK_MENU_ITEMS.map(([action, , path]) => [action, path]));
     return [
       { action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) },
-      { action: "delete", label: "Delete", path: glyph.delete, run: () => deleteBookmarkRow(bookmarkId, { trigger }) },
+      { action: "delete", label: "Delete", path: glyph.delete,
+        leaves: !window.App.connect?.chat?.(bookmarkId) && Boolean(window.App.undoNotice?.show),
+        run: () => deleteBookmarkRow(bookmarkId, { trigger }) },
       ...(canSettle(bookmarkId) ? [{ action: "settle", label: "Settle", path: glyph.settle, full: true, run: () => settleBookmarks([bookmarkId]) }] : []),
     ];
   },
@@ -5214,6 +5216,8 @@ async function shareBookmark(bookmarkId) {
 const undoableBookmarkDeletes = new Map();
 function collapseBookmarkRow(row) {
   const done = () => { row.classList.add("is-undo-pending"); row.style.removeProperty("overflow"); };
+  // The iPhone tray has already cleared the screen. Only the gap remains.
+  if (row.dataset.swipe === "out") { glideRows(done); return; }
   if (!row.animate || matchMedia("(prefers-reduced-motion: reduce)").matches || !row.getClientRects().length) { done(); return; }
   const height = row.getBoundingClientRect().height;
   const style = getComputedStyle(row);

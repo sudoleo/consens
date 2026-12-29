@@ -1807,13 +1807,34 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
   Anheften, Löschen und Erledigt (`.bookmark-swipe`, `translate` direkt an der
-  Zeile). Weit gezogen (55 % der Zeile, `data-armed`) und losgelassen tut sie
+  Zeile). Weit gezogen (55 % der Zeile, mindestens 40 px über die offene
+  Leiste hinaus, `data-armed`) und losgelassen tut sie
   die Aktion mit `full` (Erledigt, nur wo `canSettle` ja sagt). Bei
-  `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame,
-  bei `rest` und `out` berechnet `App.motion.carry` die Restbewegung ab der
+  `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame.
+  Die Gruppe `native-swipe-icons` lädt nach dem ersten Bild in
+  `html.native-app` die Symbole und den Fortschrittsring
+  (`App.nativeSwipeIcons.get`, `native-swipe-icons.js`). Beginnt ein Zug
+  früher, behält die Leiste die Menüsymbole bis zum Schließen.
+  Vor dem Einfügen der Tasten misst die App nur die bestehende Zeile.
+  Die Tasten nutzen dieselbe Breite und denselben Abstand wie die
+  Wegberechnung (`--swipe-slot`, `--swipe-gap`). Die `.bookmarks-section`
+  schneidet seitlich am Bildschirmrand ab, damit verdeckte Tasten den
+  Scrollbereich in WebKit nicht verbreitern. Die Leiste erhält den Zug
+  relativ zur offenen Position und zur Auslöseschwelle (`--swipe-pull`).
+  Erst nach der Interpolation begrenzt CSS ihn auf 0 bis 1 (`--swipe-fold`).
+  So folgen der Ring, der Haken und die beiden zurückweichenden Tasten
+  derselben Bewegung, auch wenn ein neuer Zug sie unterbricht.
+  Nur der haptische Impuls hat einen Toleranzbereich.
+  Bei `rest` und `out` berechnet `App.motion.carry` die Restbewegung ab der
   letzten gezeichneten Position mit der Geschwindigkeit beim Loslassen.
   `transitionend` der Zeile beendet die Fahrt, bei fehlendem Ereignis ein
-  Zeitlimit. Ein erneuter Zug übernimmt die sichtbare Position. Solange die Zeile
+  Zeitlimit. Beim Tipp auf Erledigt gleiten alle drei Tasten mit,
+  beim weiten Wisch nur der Haken. Die rechte Kante der letzten sichtbaren
+  Taste bestimmt das Ende. Löschen mit Rückgängig (`leaves`) nutzt beim
+  Tippen dieselbe Ausfahrt und schließt die Lücke per `glideRows`. Vor einer
+  Löschrückfrage bleibt die Zeile stehen. Beim Anheften bewegt
+  `sidebarGlide` die Zeile in ihre Gruppe, während sich die Leiste schließt.
+  Solange die Zeile
   folgt, hält ein nicht passiver `touchmove` an der Liste iOS davon ab, den
   Bogen des Daumens als Scrollen zu nehmen (`pointercancel`). `chat-list.js` gruppiert bei Inline-Stiländerungen
   nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
@@ -1821,8 +1842,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
   Schublade einem Finger folgt; in der ganzen Liste ist die Antwort ja, damit
-  derselbe Zug auf der Kopfzeile eines Projekts nicht den Verlauf wegschiebt. Tests in `tests/js/native-list-swipe.test.mjs`
-  und `tests/e2e/test_ios_navigation.py`.
+  derselbe Zug auf der Kopfzeile eines Projekts nicht den Verlauf wegschiebt.
+  Tests in `tests/js/native-list-swipe.test.mjs`, `tests/e2e/test_ios_navigation.py`
+  und `ios/ConsensTests/SwipeMotionTests.swift`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -11472,7 +11494,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Tastatur), die Bewegung zeigt per FLIP für alles im Blick den Weg dorthin (`--dur-layer`, `--ease-glide`).
   Mit `rows` verlassen Chats die Liste oder kommen zurück (`firebase.js` `glideRows`: Erledigen,
   Rückgängig, Änderungen eines anderen Geräts); was ging, ist nur noch ein Bild (`.is-ghost`, ohne
-  `data-id`), das `chat-list.js` nicht zählt. Eine zweite Bewegung beginnt dort, wo die Liste gerade zu
+  `data-id`), das `chat-list.js` nicht zählt. Für eine bereits aus dem iPhone-Verlauf
+  gewischte Zeile (`data-swipe="out"`) entfällt die Kopie. Eine zweite Bewegung beginnt dort, wo die Liste gerade zu
   sehen ist. Bei reduzierter Bewegung gibt es nur `change`. Der Blick in ein Projekt blendet die Liste nur
   ein. Tests: `tests/js/sidebar-glide.test.mjs`, `tests/e2e/test_sidebar_motion_frontend.py`.
 - **Erledigen neben „…“.** `chat-settle.js` (`App.chatSettle.dress(row)`) setzt den Haken in eine Zeile,
