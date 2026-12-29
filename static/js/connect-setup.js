@@ -40,7 +40,6 @@
   // words around them in every language.
   const WORDS = {
     mac: {
-      lead: "Write from your phone too, and have other AIs check answers.",
       download: "Download the app for Mac", other: "Download for Windows", here: "Connect this Mac", ask: "Connect this Mac to consens?", asked: "Only do this if you have just opened consens on your Mac.",
       what: "What happens on my Mac?", whatTitle: "What happens on your Mac",
       get: "Open consens in your downloads", open: "Confirm your account there. Then it goes on here by itself.", again: "Download again",
@@ -53,7 +52,6 @@
       where: "Open Terminal: press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and confirm your account.",
     },
     windows: {
-      lead: "Write from your phone too, and have other AIs check answers.",
       download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
       what: "What happens on my PC?", whatTitle: "What happens on your PC",
       get: "Install consens from the Microsoft Store", open: "Open it there and confirm your account. Then it goes on here by itself.", again: "Open the Store again",
@@ -66,7 +64,6 @@
       where: "Open PowerShell: press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and confirm your account.",
     },
     linux: {
-      lead: "Write from your phone too, and have other AIs check answers.",
       download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
       what: "What happens on my computer?", whatTitle: "What happens on your computer",
       get: "", open: "", again: "", update: "Update consens on your computer", newer: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
@@ -414,7 +411,7 @@
       draw() {
         const words = say();
         const other = { mac: "windows", windows: "mac" }[flow.platform];
-        return [scene.stage({ platform: flow.platform, plans: connect.allowed() }), body(headline(invitation()), lead(words.lead),
+        return [scene.stage({ platform: flow.platform, plans: connect.allowed() }), body(headline(invitation()), lead(connect.requirements()),
           end(wayIn(), foot(otherMac(), quiet(words.what, () => go("what"), "what"),
             other && !otherMac() && connect.app(other) ? quiet(words.other, () => { flow.platform = other; draw(); }, "other") : null)))];
       },
@@ -475,7 +472,7 @@
         }
         const main = connect.mail() ? big("Email me the link", mailLink) : sendLink(`${site()}/app#connect`, wished);
         main.disabled = flow.mail === "sending";
-        return [stage, body(headline(invitation()), lead("Set it up once on your computer. Then write from here and have other AIs check answers."),
+        return [stage, body(headline(invitation()), lead(connect.requirements()),
           end(main, foot(said || node("span", "", "Or open consens.io there"))))];
       },
     },
@@ -708,7 +705,7 @@
       }
       else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
       else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
-      else if (detail === "not_eligible") rows.append(planRowIn(plan, "Not with this account", quiet("Other account", () => login(plan, flow.device), "login")));
+      else if (detail === "not_eligible") rows.append(planRowIn(plan, "OpenAI hasn’t enabled this account for consens", quiet("Other account", () => login(plan, flow.device), "login")));
       else {
         signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: ready.length > 0, focus: "login" });
         if (state === "error" && !note) note = "That didn’t work. Try again.";
@@ -1099,7 +1096,14 @@
     if (!host || !connect.allowed().length) return;
     const devices = connect.devices();
     host.dataset.connected = String(devices.length > 0);
-    const heading = host.querySelector(":scope > strong"), named = t(connect.ofSeveral("Claude and ChatGPT", "Claude, ChatGPT and Gemini"));
+    const plans = connect.allowed();
+    const heading = host.querySelector(":scope > strong");
+    const named = plans.length === 1 ? PROVIDERS[plans[0]].name : t(connect.ofSeveral("Claude and ChatGPT", "Claude, ChatGPT and Gemini"));
+    const hint = host.querySelector(":scope > small");
+    if (hint) {
+      hint.hidden = devices.length > 0;
+      hint.textContent = devices.length ? "" : connect.requirements();
+    }
     if (heading && heading.textContent !== named) heading.textContent = host.dataset.label = named;
     // Not while a name is being typed.
     if (settings.renaming && host.querySelector(".connect-rename")) return;
@@ -1214,12 +1218,16 @@
       "connect-btn is-quiet is-small");
     if (PROVIDERS[plan].program) {
       const [what, label] = programWay(device, plan, provider) || [];
-      return programRowIn(plan, provider, what && way(what === "install" ? "Set up" : label));
+      const row = programRowIn(plan, provider, what && way(what === "install" ? "Set up" : label));
+      if (what === "install" || (state === "signed_out" && (!detail || detail === "signed_out"))) {
+        row.querySelector(".connect-plan-words").append(node("small", "", PROVIDERS[plan].requirement));
+      }
+      return row;
     }
     if (state === "installing") return planRowIn(plan, "Being set up", spinner());
     if (state === "signing_in") return planRowIn(plan, "Waiting for your sign-in", way("Open again"));
-    if (detail === "not_eligible") return planRowIn(plan, "Not with this account", way("Other account"));
-    return planRowIn(plan, "Not signed in yet", way("Sign in"));
+    if (detail === "not_eligible") return planRowIn(plan, "OpenAI hasn’t enabled this account for consens", way("Other account"));
+    return planRowIn(plan, PROVIDERS[plan].requirement, way("Sign in"));
   }
 
   // The folders and the devices of a computer (connect-approve.js).

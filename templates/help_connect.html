@@ -72,7 +72,7 @@
   <main id="main" class="page-shell guide">
     <header class="page-header">
       {% if plans == "both" %}<h1>Use your Claude or <span>ChatGPT plan</span> in consens</h1>{% elif plans == "claude" %}<h1>Use your <span>Claude plan</span> in consens</h1>{% else %}<h1>Use your <span>ChatGPT plan</span> in consens</h1>{% endif %}
-      <p class="lead">You write here with the models you already pay for, from your phone too. With one click, other AIs check an answer.</p>
+      <p class="lead">{% if plans != "claude" %}<span>You can use ChatGPT Free if OpenAI grants access to your account.</span>{% endif %} {% if plans != "chatgpt" %}<span>Claude requires a paid plan with Claude Code.</span>{% endif %}</p>
       <div class="links guide-start">
         <a href="/app#connect" class="button-primary">Connect your computer</a>
         <a href="#help" class="guide-link">Something doesn’t work</a>

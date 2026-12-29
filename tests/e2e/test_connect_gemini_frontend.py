@@ -201,6 +201,8 @@ def test_a_computer_that_can_do_it_has_a_button_for_it(browser, phase4_server, s
         context, page = open_app(browser, phase4_server, Station(able(gemini=STATES[state][0]), access=ALL), view)
         try:
             row = open_plans(page).locator(".connect-plan", has_text="Gemini")
+            if state == "absent":
+                expect(row).to_contain_text("Mit einem privaten Google-Konto kannst du Gemini kostenlos nutzen")
             expect(row.get_by_role("button")).to_have_count(1 if label else 0)
             expect(row.get_by_role("link")).to_have_count(0 if label else 1)
             if label:

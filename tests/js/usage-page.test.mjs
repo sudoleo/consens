@@ -126,6 +126,47 @@ it('waits for the selected computer after a tab switch, even when another answer
   expect(big.textContent).toBe('123');
 });
 
+it('keeps current Gemini limits separate from historical totals and drops expired readings', async () => {
+  const { w, d, connect, requests, reply } = page();
+  await reply(0, totals());
+  connect.PROVIDERS.gemini = { name: 'Gemini', family: 'gemini' };
+  connect.allowed = () => ['claude', 'chatgpt', 'gemini'];
+  const source = { id: 'gemini:mac', plan: 'gemini', name: 'Gemini', about: '', where: 'Mac', old: '', rows: [
+    { id: 'five_hour', name: '5 hours', share: 0.75, left: '75%' },
+    { id: 'seven_day', name: 'Week', share: 0.9792, left: '97%' },
+  ] };
+  const sources = [source];
+  w.App.limits.plans = () => ({ sources, joins: [] });
+  const render = () => w.App.usagePage.render();
+  render();
+  const live = d.querySelector('.usage-live');
+  expect(live.textContent).toContain('Gemini · Mac');
+  expect(live.textContent).toContain('25% of five-hour limit used');
+  expect(live.textContent).toContain('2.08% of weekly limit used');
+  expect(d.querySelector('input[value=gemini]')).toBeNull();
+  expect(d.querySelector('.usage-big').textContent).toBe('123');
+  source.rows[0].over = true;
+  source.old = 'as of yesterday';
+  render();
+  expect(live.textContent).not.toContain('25%');
+  expect(live.textContent).toContain('as of yesterday');
+  const asked = requests.length;
+  connect.allowed = () => ['gemini'];
+  connect.changed({ account: true });
+  expect(requests).toHaveLength(asked);
+  expect(live.closest('section').hidden).toBe(false);
+  expect(d.querySelector('.usage-main').hidden).toBe(true);
+  source.rows = [];
+  source.old = '';
+  render();
+  expect(live.textContent).toContain('No details yet');
+  expect(live.textContent).not.toContain('%');
+  sources.pop();
+  render();
+  expect(live.hidden).toBe(true);
+  expect(live.textContent).toBe('');
+});
+
 it('promises and asks nothing for a plan whose use nobody writes down', async () => {
   const { w, d, connect, requests, reply } = page();
   await reply(0, totals());

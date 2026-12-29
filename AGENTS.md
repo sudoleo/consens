@@ -11,6 +11,9 @@
   wo der nächste Schritt stattfindet und wie es danach in consens weitergeht.
   Technische Ausweichwege wie Terminalbefehle gehören in die Hilfe, wenn
   sich der Schritt direkt in der Oberfläche anbieten lässt.
+- Änderungen als gesamten Nutzerweg prüfen. Bei einem neuen Anbieter auch
+  Einrichtung, Modellauswahl, Chat, Limits, Nutzungsübersicht und Handbuch
+  abgleichen. Fehlende Messwerte kenntlich machen und aus Summen heraushalten.
 
 ## Features eigenständig liefern und integrieren
 

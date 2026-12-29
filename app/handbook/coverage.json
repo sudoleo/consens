@@ -3200,6 +3200,7 @@
    "Connect {provider}, and this page shows what your plan uses on your computer.",
    "Couldn’t confirm the change on {computer}. Check the selection and try again.",
    "Counted from what the programs of your plans record on your computer. Only the sums leave it.",
+   "Google reports current limits only. Gemini is excluded from token totals and estimated API value.",
    "History for {provider} is paused. You can still turn it off.",
    "In the last 30 days",
    "Lasts until then",
@@ -3224,7 +3225,9 @@
    "Your computer is busy, counting goes on later",
    "Your computer is off. Your usage appears here once it is back.",
    "{computer} didn’t answer. Trying again.",
-   "{computer} is offline. Its usage is excluded."
+   "{computer} is offline. Its usage is excluded.",
+   "{share} of five-hour limit used",
+   "{share} of weekly limit used"
   ],
   "settings": [
    "1 setting found.",
@@ -3305,8 +3308,6 @@
   ],
   "own-plan": [
    "<0>Claude and ChatGPT</0> <1>Use the plan you already have, through a small app on your computer.</1>",
-   "Already paying for Claude or ChatGPT? You can keep asking here with it.",
-   "Already paying for {provider}? You can keep asking here with it.",
    "Ask with your {provider} plan",
    "Can I use my Claude or ChatGPT plan?",
    "ChatGPT plan",
@@ -3315,6 +3316,7 @@
    "Claude and ChatGPT",
    "Claude plan",
    "Claude plan on {computer}",
+   "Claude requires a paid plan with Claude Code.",
    "Claude, through your plan",
    "Connect ChatGPT",
    "Connect Claude",
@@ -3323,9 +3325,8 @@
    "Connect a Claude plan",
    "Connect a Gemini plan",
    "Connect a plan",
-   "Do you have your own AI plan? You can keep asking here with it.",
    "Don’t show this again",
-   "The AI can then work in folders on your computer and doesn’t use your consens allowance.",
+   "Gemini is free with a personal Google account and has a weekly limit.",
    "This chat is no longer on your computer.",
    "This was planned with the account from before, so nothing was sent.",
    "Use your ChatGPT plan in consens",
@@ -3336,6 +3337,7 @@
    "Using Claude plan",
    "Using Gemini plan",
    "Yes. Your messages then run on your own computer with your plan and use its limits instead of your daily allowance. You connect your Mac or PC once under Settings › Connections. After that you can write from your phone too, as long as the computer is on. These chats stay on your computer unless you share an answer; other AIs only check them if you want that.",
+   "You can use ChatGPT Free if OpenAI grants access to your account.",
    "Your ChatGPT plan",
    "Your Claude plan",
    "Your {provider} plan can answer as soon as {computer} is on.",
@@ -3397,7 +3399,6 @@
    "Rather in the terminal",
    "Send it again",
    "Send the link to my computer",
-   "Set it up once on your computer. Then write from here and have other AIs check answers.",
    "Set up for {account}, currently without a connection to consens.io.",
    "Sign-in open on your Mac",
    "Sign-in open on your PC",
@@ -3422,7 +3423,6 @@
    "What happens on my PC?",
    "What happens on your Mac",
    "What happens on your PC",
-   "Write from your phone too, and have other AIs check answers.",
    "You choose where the AI works",
    "Your Mac has to be on and online for answers.",
    "Your Mac is being connected",
@@ -4201,7 +4201,6 @@
    "Feedback sent during the work.",
    "From {time} you can have other AIs check this answer.",
    "Give the feedback to {provider}",
-   "It runs on your computer and uses the plan you already pay for.",
    "It’s best when a different AI checks than the one that answers.",
    "Live review was interrupted. The answer was checked at the end.",
    "Model and depth",
@@ -4581,6 +4580,7 @@
   "plan-signed-out": [
    "It is free again now.",
    "It is free again {time}.",
+   "OpenAI hasn’t enabled this account for consens",
    "Sign in to {provider} on {computer}, then send your message again.",
    "This {provider} plan can’t be used here",
    "This {provider} plan can’t be used here.",
@@ -5841,8 +5841,8 @@
    "Connect Gemini",
    "Connect a Gemini plan",
    "Connect a plan",
-   "Do you have your own AI plan? You can keep asking here with it.",
    "Follow Google’s instructions in the browser on {computer}. If you see a QR code, scan it with your phone.",
+   "Gemini is free with a personal Google account and has a weekly limit.",
    "Gemini plan",
    "Gemini plan on {computer}",
    "Gemini, through your plan",
@@ -5852,6 +5852,7 @@
    "Gemini: no Google account signed in. Sign in: agy login",
    "Google calls the app Antigravity. Choose the Google account you use for Gemini, then return here.",
    "Google needs verification",
+   "Google reports current limits only. Gemini is excluded from token totals and estimated API value.",
    "Google still needs confirmation",
    "Nothing is running. What Gemini does on your computer shows up here.",
    "Nothing is running. What your plans do on your computer shows up here.",
@@ -5876,7 +5877,9 @@
    "Verify your Google account on {computer} to use Gemini.",
    "Your Gemini plan",
    "Your Google sign-in in agy stays as well. Sign out: agy logout",
-   "{program} on {computer} doesn’t say which account is signed in. Sign out there and in again."
+   "{program} on {computer} doesn’t say which account is signed in. Sign out there and in again.",
+   "{share} of five-hour limit used",
+   "{share} of weekly limit used"
   ]
  }
 }

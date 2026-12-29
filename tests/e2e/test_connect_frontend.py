@@ -689,7 +689,7 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
     places = {}
     try:
         dialog = open_setup(page)
-        expect(dialog.get_by_role("heading")).to_have_text("Nutze dein Claude- und ChatGPT-Abo in consens")
+        expect(dialog.get_by_role("heading")).to_have_text("Verbinde Claude oder ChatGPT mit consens")
         expect(dialog.locator(".connect-notch")).to_have_count(1 if system == "mac" else 0)
         download = dialog.get_by_role("link", name="Programm für den Mac laden" if system == "mac" else "Im Microsoft Store laden")
         expect(dialog.get_by_role("link", name="Mac mit Intel-Prozessor")).to_have_count(1 if system == "mac" else 0)
@@ -762,7 +762,7 @@ def test_who_may_use_one_plan_sees_one(browser, phase4_server):
     context, page = open_app(browser, phase4_server, computer)
     try:
         dialog = open_setup(page)
-        expect(dialog.get_by_role("heading")).to_have_text("Nutze dein ChatGPT-Abo in consens")
+        expect(dialog.get_by_role("heading")).to_have_text("Verbinde ChatGPT mit consens")
         # Without an Intel program there is no word of it.
         expect(dialog.get_by_role("link", name="Mac mit Intel-Prozessor")).to_have_count(0)
         expect(dialog.locator(".connect-logo")).to_have_count(1)
@@ -850,7 +850,7 @@ def test_a_phone_mails_the_link_and_waits(browser, phase4_server, view):
                              extra=lambda page: account.update(_route_account_settings(page)))
     try:
         dialog = open_setup(page)
-        expect(dialog.get_by_role("heading")).to_have_text("Nutze dein ChatGPT-Abo in consens")
+        expect(dialog.get_by_role("heading")).to_have_text("Verbinde ChatGPT mit consens")
         shot(page, f"einstieg-handy-einladung-{suffix(view)}")
         dialog.get_by_role("button", name="Link per E-Mail schicken").click()
         expect(dialog.get_by_role("heading")).to_have_text("Öffne die E-Mail an deinem Computer")
@@ -990,7 +990,7 @@ def test_a_used_up_allowance_offers_the_own_plan(browser, phase4_server, view):
     try:
         expect(card.locator(".plan-card-title")).to_have_text("Dein Tageskontingent ist aufgebraucht")
         expect(card).to_contain_text("ist es wieder voll.")
-        expect(card.locator(".plan-card-offer")).to_contain_text("Du bezahlst schon ChatGPT? Damit kannst du hier weiterfragen.")
+        expect(card.locator(".plan-card-offer")).to_contain_text("ChatGPT Free geht ohne Abo. OpenAI prüft den Zugang beim Anmelden.")
         expect(page.locator("body")).not_to_contain_text("Fehlgeschlagen")
         expect(page.locator("#questionInput")).to_have_value("Welche Wärmepumpe passt zu einem Altbau?")
         page.wait_for_function("() => App.userSettings.get('plan_offer')?.days === 1")
@@ -1031,7 +1031,7 @@ def test_a_used_up_allowance_offers_both_plans(browser, phase4_server, view):
     context, page, _ = _spent(browser, phase4_server, Computer(access=("claude", "chatgpt"), apps=APPS), view)
     card = page.locator("#agentPlanCard")
     try:
-        expect(card.locator(".plan-card-offer")).to_contain_text("Du bezahlst schon Claude oder ChatGPT? Damit kannst du hier weiterfragen.")
+        expect(card.locator(".plan-card-offer")).to_contain_text("Für Claude brauchst du ein Abo mit Claude Code, etwa Pro. ChatGPT Free geht ohne Abo. OpenAI prüft den Zugang beim Anmelden.")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         shot(page, f"einstieg-kontingent-beide-{suffix(view)}")
         card.get_by_role("button", name="Claude oder ChatGPT verbinden").click()
@@ -1900,6 +1900,8 @@ def test_settings_name_the_one_way_on(browser, phase4_server):
         group = page.locator("#ownPlansSettings")
         rows = group.locator(".connect-plan")
         expect(rows).to_have_count(2)
+        expect(rows.first).to_contain_text("Abo mit Claude Code")
+        expect(rows.last).to_contain_text("ChatGPT Free geht ohne Abo")
         expect(rows.first.get_by_role("link")).to_have_attribute("href", re.compile("^https://code.claude.com/"))
         assert rows.first.get_by_role("button").count() == 0
         page.wait_for_timeout(300)
@@ -2263,9 +2265,20 @@ def test_a_title_never_breaks_inside_the_plans_name(browser, phase4_server, widt
     context, page = open_app(browser, phase4_server, Computer(apps=APPS), (width, 800, "light"), language=language)
     try:
         open_setup(page)
-        for words in page.evaluate("""() => [...document.querySelectorAll('#connectDialog .connect-keep')].map(part => part.getClientRects().length)"""):
-            assert words == 1
-        assert page.locator("#connectDialog .connect-keep").count() >= 1
+        heading = page.locator("#connectDialog .connect-title")
+        expect(heading).to_contain_text("ChatGPT plans" if language == "en" else "ChatGPT")
+        assert heading.evaluate("""title => {
+            const nodes = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+            for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+                const name = node.textContent.match(/ChatGPT(?: plans)?/);
+                if (!name) continue;
+                const range = document.createRange();
+                range.setStart(node, name.index);
+                range.setEnd(node, name.index + name[0].length);
+                return range.getClientRects().length === 1;
+            }
+            return false;
+        }""")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
