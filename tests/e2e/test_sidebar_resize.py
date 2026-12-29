@@ -7,6 +7,9 @@ remembered across a reload, and the narrow overlay sidebar keeps its own width.
 
 from playwright.sync_api import expect
 
+from test_model_answer_reader import seed_insights
+from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
+
 
 def _geometry(page):
     return page.evaluate(
@@ -185,6 +188,65 @@ def test_toggle_and_switch_move_with_the_sidebar(app_page, get_console_errors):
     assert page.evaluate("""() => getComputedStyle(document.querySelector('.sidebar')).backgroundColor
         === getComputedStyle(document.body).backgroundColor""")
     assert get_console_errors() == []
+
+
+def test_toggle_hands_over_at_the_same_pixel(app_page):
+    page = app_page
+    _open_sidebar(page)
+    for width in (240, 260, 440):
+        delta = page.evaluate("""async width => {
+          App.sidebarResize.set(width);
+          const glyph = button => button.querySelector('svg').getBoundingClientRect();
+          const floating = document.querySelector('.app-nav-float');
+          await Promise.allSettled(floating.getAnimations().map(a => a.finished));
+          const a = glyph(toggleSidebarButton), b = glyph(sidebarToggleInner);
+          return [a.x - b.x, a.y - b.y];
+        }""", width)
+        assert delta == [0, 0], (width, delta)
+
+
+def test_rewrapping_above_a_reader_keeps_the_same_word_in_view(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    try:
+        page.set_viewport_size({"width": 1100, "height": 870})
+        _open_sidebar(page)
+        page.evaluate("App.sidebarResize.set(440)")
+        sentence = "An der Küste und im Landesinneren gibt es unterschiedliche Routen. "
+        seed_insights(page, consensus="\n\n".join(sentence * 3 + sentence[:i * 11 % 61] for i in range(45)))
+        result = page.evaluate("""async () => {
+          const frame = () => new Promise(requestAnimationFrame);
+          const column = document.querySelector('.container');
+          const p = document.querySelectorAll('#consensusAnswerBody p')[28];
+          dispatchEvent(new WheelEvent('wheel', {deltaY: -1}));
+          scrollTo({top: scrollY + p.getBoundingClientRect().top - innerHeight * .3 + 12, behavior: 'instant'});
+          await frame();
+          await frame();
+          const r = column.getBoundingClientRect();
+          const at = document.caretPositionFromPoint(r.left + r.width / 2, innerHeight * .3);
+          const word = new Range();
+          word.setStart(at.offsetNode, at.offset);
+          word.setEnd(at.offsetNode, at.offset + 1);
+          const top = () => word.getClientRects()[0].top;
+          const positions = [top()], widths = [r.width], y = scrollY;
+          for (const button of [sidebarToggleInner, toggleSidebarButton]) {
+            button.click();
+            do {
+              await frame();
+              positions.push(top());
+              widths.push(column.getBoundingClientRect().width);
+            } while (column.getAnimations().some(a => a.transitionProperty === 'width'));
+          }
+          const holding = document.body.classList.contains('chat-scroll-holding');
+          dispatchEvent(new WheelEvent('wheel', {deltaY: -1}));
+          return {positions, widths, holding, released: !document.body.classList.contains('chat-scroll-holding'),
+                  restored: Math.abs(y - scrollY)};
+        }""")
+        assert max(result["widths"]) - min(result["widths"]) > 80
+        assert max(result["positions"]) - min(result["positions"]) <= 1, result
+        assert result["holding"] and result["released"]
+        assert result["restored"] <= 1
+    finally:
+        context.close()
 
 
 def test_german_sidebar_labels_stay_whole_at_the_minimum_width(app_page, app_server):

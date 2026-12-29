@@ -553,9 +553,9 @@
   // thread's pill differ in height, and the box's height runs with the glide.
   // Leaving the start screen the bottom edge travels (the thread composer
   // stands on the bottom, the box shrinks onto its row of controls); coming
-  // back the top edge travels (the start field hangs from its top). The
-  // empty field's hint changes its place inside the box and shows again
-  // where it ends, and the greeting fades (components-input.css). The start
+  // back the top edge travels except on phones, where both layouts dock
+  // at the bottom. The empty field's hint reappears in its new place, and
+  // the greeting fades (components-input.css). The start
   // screen's tools sit in the box's own row and leave with the change.
   // Nothing in between is measured again: composer-collapse.js does not
   // animate its own height while body.composer-gliding is set.
@@ -563,22 +563,44 @@
   const glideMs = () => window.App.motion?.ms("layer") ?? 320;
   const glideEasing = () => window.App.motion?.ease("out") ?? "cubic-bezier(0.22, 1, 0.36, 1)";
   let composerGlide = null;
-  function endGlide(composer, box) {
+  let pendingGlide = null;
+  function endGlide(box) {
     composerGlide = null;
-    document.body.classList.remove("composer-gliding");
+    window.App.glidingField = null;
+    document.body.classList.remove("composer-gliding", "composer-measuring");
     box?.classList.remove("is-morphing");
+  }
+  // A paste just before landing can outlast the original movement. Keep
+  // the same alignment until the last change of height has settled.
+  async function finishGlide(box, animations) {
+    let seen = 0;
+    while (composerGlide === animations && seen < animations.length) {
+      const batch = animations.slice(seen);
+      seen += batch.length;
+      await Promise.allSettled(batch.map(animation => animation.finished));
+    }
+    if (composerGlide === animations) endGlide(box);
+  }
+  // Both buttons change their insets. On the way back the text moves out
+  // from between them, too. Capture all three in the same layout read.
+  function composerFrame(box, fromHero) {
+    const controls = ".composer-lead, .input-actions-container" + (fromHero ? "" : ", .input-field");
+    return {
+      before: box.getBoundingClientRect(),
+      row: Array.from(box.querySelectorAll(controls), el => [el, el.getBoundingClientRect()])
+    };
   }
   // The start place of the box, read where a gesture begins (query-send.js),
   // before the gesture writes anything: read later in the same task, it
   // forced the half-built thread's layout. Valid for the
   // task that read it.
-  let anchoredBox = null;
+  let anchoredFrame = null;
   function anchorGlide() {
-    if (document.documentElement.classList.contains("native-chat")) return;
+    if (document.documentElement.classList.contains("native-chat") || !document.body.classList.contains("is-hero")) return;
     const box = document.querySelector(".input-section .chat-input-container");
-    if (!box || anchoredBox) return;
-    anchoredBox = box.getBoundingClientRect();
-    setTimeout(() => { anchoredBox = null; }, 0);
+    if (!box || anchoredFrame) return;
+    anchoredFrame = composerFrame(box, true);
+    setTimeout(() => { anchoredFrame = null; }, 0);
   }
   function glideComposer(change) {
     if (document.documentElement.classList.contains("native-chat")) return change();
@@ -586,45 +608,95 @@
     const composer = document.querySelector(".input-section");
     const box = composer?.querySelector(".chat-input-container");
     const wasHero = body.classList.contains("is-hero");
-    const animate = Boolean(composer?.animate && box && !reducedMotion?.matches);
-    const before = animate ? anchoredBox || box.getBoundingClientRect() : null;
+    const animate = Boolean(composer?.animate && box && !(window.App.motion?.reduced?.() ?? reducedMotion?.matches));
+    const { before, row } = animate ? pendingGlide || anchoredFrame || composerFrame(box, wasHero) : {};
     change();
     // A call that does not cross the start screen's edge (the run projecting
     // its thread once more) leaves a running glide alone.
-    if (!animate || wasHero === body.classList.contains("is-hero")) return;
-    // Crossing it again mid-way starts from where the box is drawn now.
-    if (composerGlide) composerGlide.forEach(animation => animation.cancel());
-    body.classList.add("composer-gliding");
-    requestAnimationFrame(() => {
-      if (!composer.isConnected) { endGlide(composer, box); return; }
+    if (wasHero === body.classList.contains("is-hero")) return;
+    // Until the first paint only the original box was seen. A second
+    // crossing in that frame replaces the pending move, including its read.
+    if (pendingGlide) cancelAnimationFrame(pendingGlide.frame);
+    pendingGlide = null;
+    if (composerGlide) {
+      composerGlide.forEach(animation => animation.cancel());
+      composerGlide = null;
+      window.App.glidingField = null;
+      box?.classList.remove("is-morphing");
+    }
+    if (!animate) { endGlide(box); return; }
+    body.classList.add("composer-gliding", "composer-measuring");
+    pendingGlide = { before, row };
+    pendingGlide.frame = requestAnimationFrame(() => {
+      pendingGlide = null;
+      if (!composer.isConnected) { endGlide(box); return; }
       // The field's height for its new state, written before the box is read.
-      window.App.resizeQuestionInput?.();
+      const fieldSize = window.App.resizeQuestionInput?.();
       const leaving = wasHero && !body.classList.contains("is-hero");
       const after = box.getBoundingClientRect();
       if (leaving) window.App.reserveForComposer?.(composer.getBoundingClientRect().height);
       const dx = before.left - after.left;
-      const dy = leaving ? before.bottom - after.bottom : before.top - after.top;
+      const docked = leaving || window.matchMedia?.("(max-width: 640px)").matches;
+      const dy = docked ? before.bottom - after.bottom : before.top - after.top;
       // On a wide window the start field is wider than a chat's column
       // (layout.css --hero-grow): the width runs with the glide too.
       const widen = Math.abs(before.width - after.width) >= 1;
       const morph = widen || Math.abs(before.height - after.height) >= 1;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && !morph) { endGlide(composer, box); return; }
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && !morph) { endGlide(box); return; }
       const timing = { duration: glideMs(), easing: glideEasing() };
-      const animations = [composer.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], timing)];
+      const animations = [];
+      // The row rides the bottom edge, including the changing insets.
+      const origins = row.map(([el, from]) => {
+        const to = el.getBoundingClientRect();
+        const side = el.matches(".input-actions-container") ? "right" : "left";
+        const x = from[side] - before[side] - (to[side] - after[side]);
+        const y = from.bottom - before.bottom - (to.bottom - after.bottom);
+        const start = { translate: `${x}px ${y}px` };
+        // A restored draft already fits its caret. Reveal it with the
+        // outer box, so the textarea never scrolls to follow the last line.
+        if (!leaving && el.matches(".input-field")) {
+          if (!el.value) {
+            start.height = `${from.height}px`;
+            if (from.height < to.height) start.minHeight = start.height;
+          }
+          // A paste changes both heights. Keep the width and position on
+          // their original trajectory, even when the new text arrives late.
+          window.App.glidingField = {
+            width: to.width, minHeight: fieldSize?.minHeight,
+            resize(height) {
+              const remaining = timing.duration - animations[0].currentTime;
+              const duration = Math.max(window.App.motion?.ms("state") ?? 200, remaining);
+              const easing = remaining < duration ? window.App.motion?.ease("standard") || timing.easing : timing.easing;
+              const grow = (node, target) => [
+                { height: node.getBoundingClientRect().height + "px" }, { height: target + "px" }
+              ];
+              const outer = grow(box, after.height + height - to.height);
+              const inner = grow(el, height);
+              animations.push(box.animate(outer, { duration, easing }), el.animate(inner, { duration, easing }));
+            }
+          };
+        }
+        return [el, start];
+      });
+      // The column is measured. A sidebar toggle can now move it independently.
+      body.classList.remove("composer-measuring");
+      animations.push(composer.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], timing));
+      for (const [el, start] of origins) animations.push(el.animate([start, {}], timing));
       if (morph) {
         // The row of controls stays on the box's bottom edge while it grows
         // or shrinks (composer.css .is-morphing).
         box.classList.add("is-morphing");
-        const size = rect => ({ height: `${rect.height}px`, ...(widen ? { width: `${rect.width}px` } : {}) });
+        // A plan or a helper row can arrive before the first send lands.
+        // A fixed height would squeeze it out until the very last frame.
+        const edge = leaving && before.height >= after.height ? "minHeight" : "height";
+        const size = rect => ({ [edge]: `${rect.height}px`, ...(widen ? { width: `${rect.width}px` } : {}) });
         animations.push(box.animate([size(before), size(after)], timing));
         const field = box.querySelector(".input-field");
         if (field) animations.push(field.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }],
           { duration: glideMs(), easing: window.App.motion?.ease("linear") ?? "linear" }));
       }
       composerGlide = animations;
-      Promise.all(animations.map(animation => animation.finished)).then(() => {
-        if (composerGlide === animations) endGlide(composer, box);
-      }, () => {});
+      finishGlide(box, animations);
     });
   }
 

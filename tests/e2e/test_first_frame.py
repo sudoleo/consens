@@ -469,10 +469,27 @@ def test_a_guest_sees_agent_and_the_demo_offer_from_the_first_frame_and_it_fades
 TRACK_FIELD = r"""() => {
   const rows = window.__field = [];
   const box = document.querySelector('.chat-input-container');
-  const channel = new MessageChannel();
-  channel.port1.onmessage = () => { const r = box.getBoundingClientRect(); rows.push([Math.round(r.top), Math.round(r.height)]); };
-  const tick = () => { channel.port2.postMessage(0); if (!window.__stopField) requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
+  // A click can run before a posted message from the preceding frame.
+  // Observe after all frame callbacks, before paint. A separate box ticks
+  // even when the field only moves and its own size stays the same.
+  const clock = document.createElement('span');
+  clock.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;contain:strict;height:1px';
+  document.body.append(clock);
+  const observer = new ResizeObserver(() => {
+    const r = box.getBoundingClientRect();
+    rows.push([Math.round(r.top), Math.round(r.height)]);
+  });
+  observer.observe(clock);
+  const tick = () => {
+    if (window.__stopField) {
+      observer.disconnect();
+      clock.remove();
+      return;
+    }
+    clock.style.width = clock.style.width === '1px' ? '2px' : '1px';
+    requestAnimationFrame(tick);
+  };
+  tick();
 }"""
 
 

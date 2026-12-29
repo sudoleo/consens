@@ -852,6 +852,9 @@ die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
   für `public-nav.js` und schaltet die inaktiven Ansichten per `inert` ab.
   Das Bildbeispiel blendet zwischen drei gezeichneten Fassungen desselben
   Titelbilds um (`static/landing/south-tyrol-{de,en}-{evening,day,night}.webp`).
+  Die drei Anteile starten auch beim Richtungswechsel gemeinsam bei ihrer
+  sichtbaren Deckkraft. `plus-lighter` addiert sie auf einer isolierten Ebene,
+  damit die unveränderte Schrift beim Überblenden gleich hell bleibt.
   Im Beispielbrowser wechselt der Besucher zwischen drei Produktfotos aus
   `static/landing/`. Die simulierte Watch behält die Farbauswahl und zeigt auf
   Wunsch die Preismeldung. Beides läuft lokal ohne Kontozugriff oder Anfrage
@@ -865,6 +868,9 @@ die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
   Bildschirmen, die Sprungmarken wirken überall. Alle Varianten haben denselben Schnitt.
   Im gemeinsamen Rasterfeld wechselt der Kapiteltitel direkt, nur die Markierung
   des aktiven Kapitels gleitet zum nächsten Abschnitt.
+  Der sichtbare Zeitregler folgt den Videobildern per `requestVideoFrameCallback`.
+  Kapitel, Uhr und der Fallback ohne diese API nutzen `timeupdate`.
+  Bei Pause oder ausgeblendetem Regler läuft kein eigener Bildtakt.
   Beim Wechsel der Farbe oder beim Drehen behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
@@ -2190,8 +2196,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihrer Fläche bestimmen das Ende. Erneutes Öffnen verwirft die ausstehende
   Bereinigung. `leave(el, done)` für zu entfernende Elemente,
   `switchTheme(apply)` (Hell/Dunkel in einem Schritt:
-  `html.is-theme-switching` schaltet für das Bild alle Transitions ab, eine
-  View-Transition blendet die Seite einmal über). FLIP-Gleiten (`app-core.js`,
+  `html.is-theme-switching` setzt Dauer und Verzögerung nur beim Berechnen
+  der Farben auf null. Laufende Bewegungen und Eingaben während der
+  View-Transition bleiben erhalten). FLIP-Gleiten (`app-core.js`,
   Antwortleser), Zeilen-/Chip-Animationen (`firebase.js`, Starter, Aktivität)
   lesen Dauer und Kurve hier. Unter dem Finger (seit 2026-12-11) setzt es
   `data-pressed` auf das berührte Bedienelement (eine Tonstufe sofort,
@@ -2205,14 +2212,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antworten, Fragen, Code, Zitate und Felder bleiben auswählbar.
 - **`disclosure.js`** (`window.App.disclosure`) — jedes `<details>` in `/app`
   öffnet und schließt seine Höhe weich (`--dur-state`); Module mit eigener
-  Bewegung („Thought for …“, Watch-Einstellungen, Reader-Frage) stoppen den
+  Bewegung („Thought for …“, Watch-Einstellungen) stoppen den
   Klick per `preventDefault`, `data-disclosure="static"` nimmt eines aus.
   `panel(element, open, show?)` animiert die Höhe von Inhalten hinter
   Schaltflächen (FAQ, Quellen, Zitate, Prüfdetails, Watch-Zeitplan). Mit
   `{partial: true}` als viertem Argument bleibt bei langen Fragen der
   Anfang der Nachricht sichtbar. `aria-expanded` folgt
   dem Tipp sofort, der Inhalt bleibt bis zum Ende des Zuklappens sichtbar.
-  Ein zweiter Tipp kehrt die Bewegung aus der aktuellen Höhe um.
+  Die gemessene geschlossene Höhe einer Zusammenfassung gilt, solange ihre
+  Breite gleich bleibt. Nach einem Umbruch oder bei einem offen geladenen
+  Eintrag stellt `data-disclosing="measure"` für die Messung den eingeklappten
+  Titel her, ohne ein weiteres `toggle` auszulösen.
+  Ein zweiter Tipp übernimmt Höhe, Deckkraft und Abstände im aktuellen
+  Bild, sodass auch die folgenden Zeilen beim Umkehren stehen bleiben.
   Bei reduzierter Bewegung erfolgt der Wechsel sofort.
 - **`tooltip.js`** (`window.App.tooltip`, `init()` ruft `app-init.js` als
   Letztes) — der eine Tooltip (`.global-tooltip`, `role=tooltip`) für `title`
@@ -2313,12 +2325,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   rAF `transform` und `--drawer-progress` für `body::after`. Ab einem Drittel
   Weg oder mit Schwung schließt die Leiste; ein Schwung zurück lässt sie
   offen. Tempo und Auslauf rechnet `App.motion` (`finger`, `carry`), auch für
-  den Rückwisch in Settings. Beim Loslassen laufen Leiste
-  und Abdunklung mit `--dur-sheet-out` und `--ease-out` vom selben Stand
-  weiter. Im iPhone-Verlauf folgt die Leiste dem Finger ohne Abdunklung.
-  Beim Loslassen bestimmen der letzte sichtbare Rand und das Wischtempo
-  die restliche Dauer und den Kurvenbeginn (`--history-open`, `--history-close`; per `@property` nicht vererbt, sonst
-  berechnet WebKit beim Loslassen jede Zeile neu).
+  den Rückwisch in Settings. Beim Loslassen bestimmen der letzte sichtbare
+  Rand und das Wischtempo die restliche Dauer und den Kurvenbeginn. Nur
+  Leiste und Abdunklung übernehmen `--history-open` und `--history-close`
+  vom `body` (per `@property` sonst ohne Vererbung, damit WebKit nicht jede
+  Zeile neu berechnet). Im iPhone-Verlauf ohne Abdunklung erhält die
+  Leiste die Werte direkt. Für einen Tipp im Browser gelten weiterhin
+  `--dur-sheet-out` und `--ease-out`.
   `touch-action: pan-y pinch-zoom` an der
   offenen Leiste, `pinch-zoom` am `body` (das Pseudo-Element fragt der
   Browser nicht); mit „Reduce motion“ wandert nichts mit, der Wisch schließt
@@ -2716,9 +2729,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (Overlay ≤1099px: `body.is-sidebar-over`, beide aus `page-state.js`) aus. **Ein- und Ausklappen ab
   1100 px (seit 2026-10-20, Apple-Audit C3):** es gibt nie zwei
   Menüsymbole. Der schwebende Toggle liegt bei offener Leiste genau auf
-  `#sidebarToggleInner` (`left: sidebar-width - 46px`) und ist dort
-  `visibility: hidden` statt `display: none`; beim Schließen tritt der innere
-  sofort ab und der schwebende gleitet (`left`, `--dur-layer`,
+  `#sidebarToggleInner` (die Mittelpunkte der beiden Symbole decken sich)
+  und bleibt mit `visibility: hidden` im Layout. Beim Schließen tritt der innere
+  sofort ab und der schwebende gleitet (`translate`, `--dur-layer`,
   `--ease-standard`, wie Leiste und Spalte) in die Ecke, beim Öffnen gleitet er
   zurück und übergibt per verzögerter `visibility` (`--dur-layer`), wenn die
   Leiste angekommen ist. `.app-nav-float` selbst nimmt keine Klicks
@@ -5211,20 +5224,46 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gleiten (beim Ausstieg von unterhalb des Bildschirms herauf).
   `App.glideComposer(change)` (app-core.js) misst die Box vor dem
   Klassenwechsel (beim Senden schon am Anfang des Klicks: `App.anchorGlide()`
-  aus `query-send.js`, D3), liest die neue Lage im nächsten Frame und animiert
-  die Differenz per WAAPI-`translate` (420 ms); `exitHeroMode`,
+  aus `query-send.js`, D3). Bei „Neuer Chat“ liegt auch das Leeren der
+  Ergebnisse im Wechsel, da Modellzeile und Entwurf die Box schon vor dem
+  Startbildschirm versetzen können. Im nächsten Frame liest der Übergang
+  die neue Lage und animiert die Differenz per WAAPI-`translate`
+  (`--dur-layer`, 320 ms). `exitHeroMode`,
   `enterDirectComparisonView` und „New chat“ nutzen es. Seit 2026-10-20 ist es
   eine Bewegung auch für die Form (Apple-Audit C2): die Höhe der Box läuft mit
   (`.chat-input-container.is-morphing`, Bedienzeile an der Unterkante); beim
   Verlassen des Starts wandert die Unterkante (der Thread-Composer steht unten),
-  beim Zurückkehren die Oberkante. Die Werkzeuge des Starts stehen in der
+  beim Zurückkehren die Oberkante. Am Handy steht auch das Startfeld
+  unten. Dort bleibt die Unterkante für beide Richtungen der Bezugspunkt,
+  damit die Knöpfe beim Öffnen nicht kurz unter den Bildschirm rutschen.
+  Die Zeilen der Texteingabe wachsen mit der Box. Beim ersten Senden
+  wie auch bei „Neuer Chat“ gleiten Plus und Aktionen von ihren bisherigen
+  Abständen zur linken bzw. rechten Unterkante aus.
+  Während des Gleitens misst `composer-autosize.js` neue Eingaben mit der
+  Breite und Mindesthöhe am Ziel (`App.glidingField`). Ändert sich die
+  Zeilenzahl, gleiten Feld und Rahmen von ihren aktuellen Höhen aus weiter.
+  Positions- und Breitenwechsel laufen dabei zu Ende. Die Box bleibt bis
+  zum letzten Höhenwechsel ausgerichtet. Einen wiederhergestellten
+  Entwurf misst die App auf dem Desktop schon vor dem Fokus mit
+  allen Zeilen. Dann gibt die Box den Text frei, ohne dass der Cursor
+  beim Wachsen durch die Eingabe scrollen muss. Die Zwischenbreiten
+  messen den Entwurf nicht erneut aus.
+  Beim Schrumpfen in Richtung Chat läuft die Mindesthöhe mit,
+  damit ein eintreffender Plan oder Helfer bereits während der Bewegung Platz
+  hat. Mehrere Wechsel vor dem nächsten Bild teilen sich die erste gemessene
+  Ausgangslage und nur das letzte Ziel wird ausgemessen.
+  `tests/e2e/test_composer_motion.py` prüft die Zwischenbilder mit und
+  ohne Entwurf sowie das Zusammenspiel mit den Leisten im Feld.
+  Die Werkzeuge des Starts stehen in der
   Reihe der Box und gehen mit dem Wechsel, die Begrüßung blendet über
   `visibility` in der Transition aus, der Hinweis des leeren Feldes kommt am
   Ende. Auf breiten Fenstern ist das Startfeld breiter als die Chat-Spalte
   (`--hero-grow`): die Breite der Box läuft dann in derselben Bewegung mit,
   und die Spalte wechselt ihre Breite sofort
-  (`body.composer-gliding .container { transition: none }`, sonst bräche die
-  erste Frage beim Lesen neu um). `body.composer-gliding` hält dabei `composer-collapse.js` (keine eigene
+  (`body.composer-measuring .container { transition: none }`, sonst bräche die
+  erste Frage beim Lesen neu um). Direkt nach der Messung kann die Seitenleiste
+  die Spalte wieder fließend verschieben, auch während das Feld noch gleitet.
+  `body.composer-gliding` hält dabei `composer-collapse.js` (keine eigene
   Höhenanimation) und die Thread-Reserve still; ein zweiter Aufruf ohne
   Grenzwechsel lässt eine laufende Bewegung in Ruhe. Die Agent-Demo
   tippt im Hero und verlässt ihn erst beim simulierten Absenden.
@@ -5348,7 +5387,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Nebel-Canvas (1 Punkt je 10 px, vom Browser weich hochskaliert), der die
   Zeichen in Seitenfarbe abdeckt und den Farbhauch trägt; darüber die Sterne in
   einfacher Dichte (eine dritte Leinwand in Gerätedichte kostete noch einmal
-  rund 30 MB). `clouds()` rechnet Nebel und Farbe im Ruhetakt in `base`, jedes
+  rund 30 MB). `revealLetters()` malt die Zeichen erst, sobald ein Nebelpunkt
+  sie freigibt, einschließlich des weich interpolierten Rands. Bereits gemalte
+  Zellen bleiben bis zum Zeichen-, Farb- oder Größenwechsel erhalten. Bei einer
+  Umkehr während der Ausblendung bleibt die vorhandene Galaxie sichtbar.
+  `clouds()` rechnet Nebel und Farbe im Ruhetakt in `base`, jedes
   Bild kopiert `base` und legt nur die Wellen darüber. Das Rauschen ist ein
   normiertes, kachelbares Wertrauschen, gedreht abgetastet (ungedreht zeichnet
   das Gitter gerade Kanten) und ohne Gleitkomma-`%` (Koordinaten um `OFF`
@@ -5619,10 +5662,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Sonst läuft sie bis `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
   Zeile unter der Antwort noch mitkommt. Dieser Nachlauf gilt auch für eine
   kurze Antwort, die während der Sendefahrt fertig wurde.
-  Gleitet die Spalte auf eine andere Breite, weil eine Leiste kommt oder geht,
-  hält `holdLine()` (gerufen von `App.sideLane` und `connect-panel.js`) 600 ms
-  lang das gelesene Wort im oberen Drittel an seiner Stelle, oder das Ende für
-  den, der dort war; jedes eigene Scrollen löst es.
+  Gleitet die Spalte auf eine andere Breite, hält `holdLine()` das gelesene Wort
+  im oberen Drittel an seiner Stelle oder das Ende für den, der dort war.
+  Das gilt für `App.sideLane`, `connect-panel.js` und die linke Sidebar beim
+  Öffnen, Schließen und Ändern der Breite. Die letzte Änderung verlängert
+  den Halt um 600 ms. Die Navigation bleibt dabei stehen. Eigenes Scrollen
+  löst den Halt.
   Gespeicherte Ansichten binden die
   Animation an Bookmark und Auth-Generation; neue Auswahl und Leseinteraktionen
   brechen sie ab. `getSelectedConversationIdentity()` liefert Chat- und
@@ -6777,7 +6822,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `COLLAPSE_QUERY` muss zur Grenze in `composer.css` passen) in jedem Modus auf
   (+), Feld und Senden ein: beim Absenden (`window.App.composer.collapse()` aus
   `query-send.js`) und beim Scrollen nach unten. Antippen, Fokus oder
-  Hochscrollen holt Modus, Modelle und Fuß zurück; getippter Text wird nie unter
+  der erste Tastendruck holt Modus, Modelle und Fuß zurück. Getippter Text wird nie unter
   den Fingern weggeräumt. Zustand ist allein `body.composer-collapsed`; Desktop
   und der Startbildschirm (`App.composer.isStartScreen()`: Hero oder
   Compare-Start) sind bewusst ausgenommen, außer dem leeren Start am Handy
@@ -6799,15 +6844,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im Vergleich zurück in die Modellzeile. Öffnen unter der Begrüßung
   lässt die leere Eingabe eingeklappt.
 
-  Im mobilen Browser blendet `animateToggle` die zusätzliche Fläche bei
-  fester Zielhöhe über `clip-path` ein. Mit nativen Tabs bekommt das Feld
+  Beim Öffnen und Schließen der leeren Eingabe auf dem Handy gleiten
+  Textposition, Feldrand und Beispiele gemeinsam. Ein Richtungswechsel
+  beginnt an der gerade sichtbaren Position. Bei bereits gefülltem Feld
+  oder mit nativer Tastaturbrücke ohne native Tabs
+  blendet `animateToggle` die zusätzliche Fläche bei fester Zielhöhe über
+  `clip-path` ein. Mit nativen Tabs bekommt das Feld
   sofort den Fokus. Es öffnet sich mit der Tastaturmeldung, spätestens
   bei `beforeinput` oder nach `--dur-state` bei externer Tastatur.
-  `movePhoneField` bewegt Höhe und Text relativ zum unteren Feldrand.
+  `moveField` bewegt Höhe und Text relativ zum unteren Feldrand.
+  Im Browser verändert sich nur der Platz der Eingabezeile, damit Plan
+  und Helfer gleichzeitig die Gesamthöhe ändern können.
   Die Bewegung übernimmt `--dur-keyboard` und `--ease-keyboard` von der
   iOS-Tastatur. Ohne Tastaturmeldung gilt die normale Dauer `--dur-state`.
-  Die erste Zeile kann währenddessen schon Eingaben annehmen. Bei einem
-  Umbruch hat die neue Texthöhe Vorrang. Das (+)-Menü öffnet nach oben.
+  Die erste Zeile kann währenddessen schon Eingaben annehmen. Beim
+  Einfügen mehrerer Zeilen im Browser passt sich auch der noch öffnende
+  Block von seiner erreichten Höhe aus an. So bleiben die Knöpfe über
+  dem Bildschirmrand. Das (+)-Menü öffnet nach oben.
   Konnten die Chatmodelle nicht laden, öffnet sich die
   Pille für „Reload models“ in ihrer Zeile (`agent-chat.js`). Hat die Person
   das Feld selbst geöffnet, bleibt es offen, wenn der Start wieder andockt,
@@ -6822,8 +6875,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Die erste Frage
   bewegt das Feld damit nicht mehr: es steht schon, wo der Chat es hat. Ein
   stehendes Zitat (`#composerQuote`) zählt wie ein Anhang als „Angefangenes“
-  und verhindert das automatische Zuklappen. Auf Tablets animiert
-  die Bewegung die Höhe der `.input-section` (`body.composer-animating`, `shell.css`); der
+  und verhindert das automatische Zuklappen. Auf Handy und Tablet hält
+  `composer-animating` die Platzreserve im Chat während der Bewegung
+  fest. Würde der Browser dadurch beim Zuklappen am Seitenende die
+  letzte Antwort versetzen, fährt der untere Abstand der Spalte auf
+  derselben Kurve mit (`foldRoom`). Ein Abbruch gibt die bisherige
+  Reserve wieder frei. Auf Tablets gleiten die leere Eingabe und
+  die Höhe der `.input-section` gemeinsam (`moveField`, `shell.css`). Der
   Block clippt dabei mit `overflow: clip`, nicht `hidden`, damit der Browser
   ihn nicht zum Cursor scrollt. Ändert sich sein Inhalt unterwegs (der Text
   kommt erst nach dem Fokus), gleitet er am Ende zur echten Höhe
@@ -10393,8 +10451,11 @@ Ruhegrau ist der Token `--ink-rest`: hell `#767676` (4,5:1 auf Weiß; `--ink-3`
 läge zu nah an der Tinte), dunkel `--ink-3`. Ohne Bewegung durch System oder
 `stream_animation` steht der Satz nur im Ruhegrau, `.is-still`; Raw HTML
 behält das Band, `raw-display.css`; `forced-colors`
-unterstreicht gepunktet; `text-bands.js` `App.textBands.watch`, nach jedem
-Render aufgerufen, hält dieses Band und das der antippbaren Korrekturen
+unterstreicht gepunktet. Die Bewegung beginnt sofort in CSS mit der Phase
+von `performance.now()`. Erst bei der ersten markierten Stelle startet
+`agent-review.js` die Gruppe `text-bands` aus dem Hintergrundcache von
+`later.js` oder lädt sie bei Bedarf nach. `App.textBands.watch`
+übernimmt die laufende Phase und hält dieses Band und das der antippbaren Korrekturen
 (`agent-correction-sweep`) an, wo sie niemand sieht: `.is-band-resting` setzt
 `animation-play-state`, ein gemeinsamer `IntersectionObserver` meldet, was
 außerhalb des Fensters liegt, und die Scrollsperre an `<html>`
@@ -16446,7 +16507,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Entfernen einer noch fokussierten Karte an den Lesebereich zurück.
 - `field-bar.js` (`App.fieldBar.create(host, {kept, label, rows, line})`): die gemeinsame Mechanik der
   Zeilen oben im Eingabefeld, für `helper-bar.js` und `plan-bar.js`: Zeile und Liste, das Auf und Zu
-  je Sitzung, das Gleiten und `chatScroll.letGo`.
+  je Sitzung, das Gleiten und `chatScroll.letGo`. Die volle Zeile trägt den
+  Abstand zur nächsten als eigenen Außenabstand. So können Plan und Helfer
+  auch gleichzeitig verschwinden. Bis zum Ende des Zuklappens bleibt der
+  sichtbare Teil der Liste erhalten und ist `inert`.
 - `plan-bar.js` (`App.planBar.follow({key, events, running, waiting})`, `null` ohne Lauf): der Plan des
   sichtbaren Laufs in `#planBar`, über `#helperBar`: der Schritt in Arbeit mit „1 / 3“, ein Klick zeigt
   alle. Gilt für den eigenen Agenten, die Abo-Chats und die Demo (`static/demo.js`). Zwischen den

@@ -763,20 +763,23 @@
           }
           const clearing = {};
           function coast(swipe, opens, speed) {
-            if (!swipe.history || !swipe.painted) return;
+            if (!swipe.painted) return;
             // A sample may still be waiting for paint. The transition starts
             // at the last visible edge, not the last reported touch.
             const left = opens ? swipe.width - swipe.shown : swipe.shown + 2; // layout.css parks it just past the edge.
             if (left < 1) return;
-            const { duration, easing } = window.App.motion.carry(left, swipe.width, speed, "state");
+            const { duration, easing } = window.App.motion.carry(left, swipe.width, speed,
+              swipe.history ? "state" : "sheet-out");
             const key = opens ? "--history-open" : "--history-close";
-            sidebar.style.setProperty(key, `${duration}ms ${easing}`);
+            // The browser drawer shares its timing with the dim on body::after.
+            const owner = swipe.history ? sidebar : document.body;
+            owner.style.setProperty(key, `${duration}ms ${easing}`);
             // CSS captures the timing when the transition starts. A tap in
             // the other direction already has its own timing in that frame.
             if (clearing[key]) cancelAnimationFrame(clearing[key]);
             clearing[key] = requestAnimationFrame(() => {
               clearing[key] = requestAnimationFrame(() => {
-                sidebar.style.removeProperty(key);
+                owner.style.removeProperty(key);
                 delete clearing[key];
               });
             });
@@ -1059,6 +1062,9 @@
             sidebar.classList.toggle("active", shouldOpen);
             sidebar.classList.toggle("collapsed", !shouldOpen);
           } else {
+            // Rewrapping the paragraphs above the reader can move the
+            // current line by several screens as the column changes width.
+            window.App.chatScroll?.holdLine?.();
             sidebar.classList.toggle("collapsed");
             sidebar.classList.remove("active");
             writeStored(
@@ -1076,15 +1082,15 @@
           if (byId("watchDashboard")?.hidden === false) {
             byId("viewSwitchConsensus")?.click();
           }
-          window.clearResponseBoxes?.({ silent: true, keepInput: true });
-          window.clearPreparedBookmarkShareResult?.();
-          window.App.state.set("currentEvidenceSources", [], "evidence");
-          window.App.state.set("consensusCitationMeta", null, "consensus");
-
-          // The new chat's own draft is in the field (composer-drafts.js).
           const input = byId("questionInput");
-          if (input) input.disabled = false;
           const enterHero = () => {
+            // Clearing the chat can replace the model row and restore a
+            // different draft. The glide starts before either changes size.
+            window.clearResponseBoxes?.({ silent: true, keepInput: true });
+            window.clearPreparedBookmarkShareResult?.();
+            window.App.state.set("currentEvidenceSources", [], "evidence");
+            window.App.state.set("consensusCitationMeta", null, "consensus");
+            if (input) input.disabled = false;
             document.body.classList.add("is-hero");
             window.syncHeroResponseAccess?.();
           };
@@ -1095,7 +1101,13 @@
 
           // The one behind a project's page (project-page.js) is no way to anywhere, and nobody began it.
           const unasked = window.App.projectPage?.laying?.();
-          if (usesOverlaySidebar() && !unasked) closeOverlaySidebar();
+          if (usesOverlaySidebar()) {
+            if (!unasked) closeOverlaySidebar();
+          } else if (input?.value) {
+            // A caret beyond the visible lines makes Chromium try to scroll
+            // while the field is moving. Fit a restored draft before focus.
+            window.App.resizeQuestionInput?.();
+          }
           input?.focus();
           if (!unasked) trackAppEvent("app_new_comparison");
         });
@@ -1191,6 +1203,12 @@
               const delta = y - state.lastY;
               state.lastY = y;
 
+              // Keeping a word in place during reflow is not a scroll
+              // gesture. It must not slide the navigation away.
+              if (source === window && body.classList.contains("chat-scroll-holding")) {
+                resetState(state, y);
+                return;
+              }
               if (!canAutoHide(source) || y <= topRevealDistance) {
                 state.direction = 0;
                 state.travel = 0;

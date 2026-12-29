@@ -51,13 +51,35 @@
   });
 
   const moods = [...scene.querySelectorAll(".ct-moods button")];
+  const pictures = [...scene.querySelectorAll(".ct-canvas img")];
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let fades = [];
+  function stopFades() {
+    for (const fade of fades) fade.cancel();
+    fades = [];
+  }
+  reduced.addEventListener("change", stopFades);
   for (const button of moods) {
     button.addEventListener("click", () => {
+      if (button.getAttribute("aria-pressed") === "true") return;
+      // Independent CSS reversals shorten only one part of a three-way
+      // dissolve. Start every layer from its painted share on the same clock.
+      const from = pictures.map(image => Number(getComputedStyle(image).opacity));
+      stopFades();
       for (const other of moods) other.setAttribute("aria-pressed", String(other === button));
-      for (const image of scene.querySelectorAll(".ct-canvas img")) {
-        if (image.dataset.mood === button.dataset.mood) image.removeAttribute("aria-hidden");
+      const style = getComputedStyle(scene);
+      const time = style.getPropertyValue("--dur-light").trim();
+      const duration = parseFloat(time) * (time.endsWith("ms") ? 1 : 1000);
+      const easing = style.getPropertyValue("--ease-standard").trim();
+      pictures.forEach((image, i) => {
+        const selected = image.dataset.mood === button.dataset.mood;
+        if (selected) image.removeAttribute("aria-hidden");
         else image.setAttribute("aria-hidden", "true");
-      }
+        const opacity = Number(selected);
+        if (from[i] !== opacity && image.animate && !reduced.matches && duration) {
+          fades.push(image.animate([{ opacity: from[i] }, { opacity }], { duration, easing }));
+        }
+      });
     });
   }
 

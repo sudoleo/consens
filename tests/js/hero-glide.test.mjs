@@ -23,6 +23,21 @@ describe("leaving the start screen", () => {
     expect(box.getBoundingClientRect).toHaveBeenCalled();
   });
 
+  it("uses only the last destination when two crossings precede the next paint", () => {
+    const { window, box, body } = shell("is-hero");
+    const pending = new Set();
+    window.requestAnimationFrame = fn => { pending.add(fn); return fn; };
+    window.cancelAnimationFrame = fn => pending.delete(fn);
+    window.App.resizeQuestionInput = vi.fn();
+    window.exitHeroMode();
+    window.App.glideComposer(() => body.classList.add("is-hero"));
+    for (const draw of pending) draw();
+    expect(window.App.resizeQuestionInput).toHaveBeenCalledTimes(1);
+    expect(box.getBoundingClientRect).toHaveBeenCalledTimes(2);
+    expect(box.animate).not.toHaveBeenCalled();
+    expect(body.className).toBe("is-hero");
+  });
+
   // A read there forces the layout of the thread that is being drawn.
   it("reads nothing where a thread stands already", () => {
     const { window, box, body } = shell("direct-comparison-active");

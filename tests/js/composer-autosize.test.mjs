@@ -155,6 +155,25 @@ describe('composer autosize', () => {
     app.dom.window.close();
   });
 
+  it('keeps the draft at its measured width while the field glides out of a narrower chat', () => {
+    const widths = [];
+    const app = boot({ measure: width => { widths.push(width); return width < 345 ? 96 : 74; } });
+    app.type('A saved draft');
+    app.tick();
+    app.document.body.classList.add('composer-gliding');
+    for (const width of [310, 329, 344, 350]) {
+      app.geometry(width);
+      app.tick();
+      expect(app.field.style.height).toBe('74px');
+    }
+    expect(widths).toEqual([350]);
+    app.document.body.classList.remove('composer-gliding');
+    app.geometry(320);
+    app.tick();
+    expect(app.field.style.height).toBe('96px');
+    app.dom.window.close();
+  });
+
   it('shares one measurement across early startup, app init, typing and a width change', () => {
     let measured = 0;
     const app = boot({ measure: () => { measured++; return 52; } });

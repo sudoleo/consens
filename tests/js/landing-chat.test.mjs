@@ -60,6 +60,33 @@ function page({ reduced = false, saveData = false, hash = "", ready = true, phon
 }
 
 describe("landing movie", () => {
+  it("tracks presented video frames only while the seek bar can be seen", () => {
+    for (const phone of [false, true]) {
+      const { window, document, videos: [movie], view, settle } = page({ phone });
+      const callbacks = new Set();
+      movie.requestVideoFrameCallback = fn => { callbacks.add(fn); return fn; };
+      movie.cancelVideoFrameCallback = fn => callbacks.delete(fn);
+      view(.9);
+      settle();
+      movie.dispatchEvent(new window.Event("loadedmetadata"));
+      movie.dispatchEvent(new window.Event("playing"));
+      expect(callbacks.size).toBe(phone ? 0 : 1);
+      if (!phone) {
+        const [present] = callbacks;
+        callbacks.delete(present);
+        movie.currentTime = 13;
+        present();
+        const slider = document.querySelector("input");
+        expect(slider.style.getPropertyValue("--progress")).toBe("0.25");
+        expect(slider.valueAsNumber).toBe(13);
+        expect(callbacks.size).toBe(1);
+      }
+      view(0);
+      expect(callbacks.size).toBe(0);
+      window.close();
+    }
+  });
+
   it("avoids loading on a fast scroll and respects an explicit pause", () => {
     const { videos: [movie], view, settle } = page();
     view(.8);

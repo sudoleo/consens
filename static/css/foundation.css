@@ -444,6 +444,8 @@ html.is-held {
   .thread-watch-fold-button::after,
   .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display::after,
   .chat-input-container .attach-menu .attach-menu-item[aria-haspopup] .attach-menu-value::after,
+  .attach-menu-toggle-icon,
+  .chat-input-container .attach-menu .attach-menu-mode[aria-pressed="true"] .attach-menu-check,
   .lp-link::after,
   .answer-reader-context summary::after,
   .answer-reader-chevron,
