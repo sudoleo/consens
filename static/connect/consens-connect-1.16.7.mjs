@@ -3824,6 +3824,19 @@ function placeAttachment(folder, file, source) {
     return name;
   }
 }
+function generated(dir, entries2) {
+  if (entries2.some((entry3) => entry3.name === ".git" && entry3.isFile())) return true;
+  switch (path6.basename(dir).toLowerCase()) {
+    case "checks":
+      return entries2.some((entry3) => entry3.isDirectory() && /\.xcresult$/i.test(entry3.name));
+    case "test-results":
+      return entries2.some((entry3) => entry3.name === ".last-run.json" && entry3.isFile());
+    case "playwright-report":
+      return entries2.some((entry3) => entry3.name === "index.html" && entry3.isFile());
+    default:
+      return false;
+  }
+}
 function snapshot(folder, shown) {
   const files = /* @__PURE__ */ new Map();
   let left2 = MAX_ENTRIES;
@@ -3835,13 +3848,15 @@ function snapshot(folder, shown) {
     } catch {
       return;
     }
+    if (depth2 && generated(dir, entries2)) return;
     const engine = made(entries2.map(({ name }) => name));
+    const children = [];
     for (const entry3 of entries2) {
       left2 -= 1;
       if (left2 < 0) return;
       if (entry3.name.startsWith(".") || SKIP.has(entry3.name) || engine.again.has(entry3.name)) continue;
       const full2 = path6.join(dir, entry3.name);
-      if (entry3.isDirectory() && depth2 < MAX_DEPTH) visit(full2, depth2 + 1);
+      if (entry3.isDirectory() && depth2 < MAX_DEPTH && !/\.xcresult$/i.test(entry3.name)) children.push(full2);
       if (!entry3.isFile()) continue;
       try {
         const stat = fs7.lstatSync(full2);
@@ -3851,13 +3866,21 @@ function snapshot(folder, shown) {
       } catch {
       }
     }
+    for (const child of children) {
+      if (left2 <= 0) break;
+      visit(child, depth2 + 1);
+    }
   };
   visit(folder, 0);
   return files;
 }
 function changedFiles(folder, before, shown) {
   const after = snapshot(folder, shown);
-  return [...after.keys()].filter((name) => after.get(name) !== before.get(name)).sort();
+  const root = [], nested = [];
+  for (const [name, mark2] of after) {
+    if (mark2 !== before.get(name)) (name.includes(path6.sep) ? nested : root).push(name);
+  }
+  return root.sort().concat(nested.sort());
 }
 function takeResult(folder, name) {
   if (!within2(name)) return null;
@@ -3881,7 +3904,7 @@ var SKILL_CHARS = 1e3;
 var SKILLS_CHARS = 24e3;
 var RULES_BYTES = 32 * 1024;
 var WHERE = {
-  own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths (pictures in your text aside) or repeat the file contents. Files over 5 MB stay on the person's computer.",
+  own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. SVG, PNG, JPEG, GIF and WebP have inline previews. Do not link to local paths (pictures in your text aside) or repeat the file contents. Files over 5 MB stay on the person's computer.",
   folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed and can take changes to these files back there; what else a command did stays.",
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder and can take changes to these files back there; what else a command did stays."
 };
@@ -3937,7 +3960,7 @@ function whereOf({ access, helper, project, copy: copy2, chats, coordinates }) {
   }
   if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}${others}`;
   const shared = "You share the working folder with that model and with its other helpers, who may be at work in it now.";
-  return access === "own" ? `${shared} Files that are created or changed there are shown to the person below that model's answer.` : `${WHERE[access]} ${shared}`;
+  return access === "own" ? shared : `${WHERE[access]} ${shared}`;
 }
 var RUNS = {
   "": "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
@@ -3985,7 +4008,7 @@ function projectRules(folder) {
     }
   });
 }
-function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", coordinates = "", chats = [], reads: reads2 = [], pictures = "", copies = false, skills = [], provider: provider2 = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", collects = access === "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", coordinates = "", chats = [], reads: reads2 = [], pictures = "", copies = false, skills = [], provider: provider2 = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, memory } = profile2;
   const timezone = zoneOf(profile2.timezone);
   const day2 = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -3998,7 +4021,13 @@ function instructions({ profile: profile2 = {}, commands, auto = false, model, l
     ...side ? [SIDE] : access === "read" ? [
       HERE,
       `You share the working folder with the other model. You have read-only access. Inspect files with ${CATALOG[provider2].reads}. You can search the web. You cannot edit files, run commands or message other helpers. Report findings to the model that asked you.`
-    ] : [HERE, whereOf({ access, helper, project, copy: copy2, chats, coordinates }), runs(access, commands, auto), access === "folder" || access === "own" && provider2 === "gemini" ? auto && WEB_AUTO[provider2] || WEB[provider2] : ""],
+    ] : [
+      HERE,
+      whereOf({ access, helper, project, copy: copy2, chats, coordinates }),
+      collects ? "The app automatically attaches new and changed files from this chat folder below the answer. Put requested files at the top level. Keep temporary scripts, test logs, build output and scratch checkouts in .consens-tmp/ inside the working folder. Its contents stay on the computer and are never attached automatically." : "",
+      runs(access, commands, auto),
+      access === "folder" || access === "own" && provider2 === "gemini" ? auto && WEB_AUTO[provider2] || WEB[provider2] : ""
+    ],
     listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads2.length ? `What the person attached lies outside the working folder, for reading only: ${reads2.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads2.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
@@ -9278,7 +9307,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.16.6";
+var VERSION = "1.16.7";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -23897,6 +23926,7 @@ function seenThrough(chat, provider2, position) {
   const record3 = chat.sessions?.[provider2];
   return record3 ? { ...chat, sessions: { ...chat.sessions, [provider2]: { ...record3, seen: position } } } : chat;
 }
+var chatFolder = (place3, chat) => !(place3.path && !chat.coordinates || chat.copy);
 var sender = ({ chat, title, state, code: code2 }, { kind, text: text6 } = {}) => ({ id: chat, title, ...state ? { state } : {}, ...code2 ? { code: code2 } : {}, ...kind === "task" ? { task: true } : {}, ...text6 ? { text: text6 } : {} });
 var LETTERS_SHOWN = 3e4;
 var shownOf = (text6, room) => text6.length > room ? `${text6.slice(0, room).toWellFormed()} […]` : text6;
@@ -24782,7 +24812,7 @@ var Runs = class {
     if (run2.side) return "";
     const chat = this.store.get(run2.chat), owner = this.owner(run2.chat);
     const files = [...missed2.files.filter((file) => !left(owner, file)), ...run2.turn.attachments || []];
-    const theirs = Boolean(run2.place.path && !chat.coordinates || chat.copy);
+    const theirs = !chatFolder(run2.place, chat);
     const desk = theirs && (files.length || run2.cloud) ? this.workspace(this.owner(run2.chat).id) : folder;
     const news = files.filter((file) => this.put(run2, desk, file));
     if (!run2.looked || news.length) {
@@ -25027,6 +25057,7 @@ var Runs = class {
           model,
           label: turn.agent_settings.label,
           access,
+          collects: chatFolder(place3, chat),
           rules: place3.path ? projectRules(desk || folder) : [],
           coordinates: desk,
           helper: Boolean(run2.parent && !run2.parent.one.own),

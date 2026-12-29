@@ -4541,6 +4541,23 @@ Tests: `tests/connect/simulator.test.mjs`, `tests/js/simulator-view.test.mjs`; m
 `node tests/connect/simulator.real.mjs [Gerät]` und `tests/e2e/test_connect_simulator_real.py` (`CONSENS_TEST_SIMULATOR=<UDID>`
 nimmt ein vorhandenes Gerät, sonst legt der Test eines an und löscht es wieder). Beide nach einem neuen Xcode laufen lassen.
 
+### Dateien unter der Antwort
+
+Im eigenen Chatordner hängt `Runs.collect` bis zu 20 neue oder geänderte Dateien von je höchstens 5 MiB
+automatisch an. Das gilt auch bei Zugriff auf den ganzen Rechner. Dateien direkt im Chatordner haben
+Vorrang vor Unterordnern. Innerhalb beider Gruppen entscheidet der Pfad in alphabetischer Reihenfolge.
+Für weitere oder größere Dateien nennt die Antwort den Speicherort auf dem Rechner.
+
+`instructions.mjs` verweist für vorübergehende Skripte und Protokolle auf `.consens-tmp/`.
+`workspace.mjs snapshot` überspringt versteckte Einträge, eingebundene Git-Arbeitskopien mit
+einer `.git`-Datei, Xcode-Testpakete (`*.xcresult`), `checks` mit einem solchen Paket und die
+Playwright-Ordner `test-results` mit `.last-run.json` und `playwright-report` mit `index.html`.
+Diese Auswahl betrifft nur das automatische Anhängen. Die [Änderungsliste](#geänderte-dateien)
+und das Zurücknehmen arbeiten unabhängig davon.
+
+Ab vier Dateizeilen öffnet „Dateien (Anzahl)“ die Liste. Bilder, HTML-Seiten und Dokumentkarten
+bleiben separat sichtbar. Das gilt auch für bereits gespeicherte Antworten.
+
 ### Bilder in der Antwort
 
 Die KI nennt ein Bild dort, wo es hingehört, und es steht dort: `![was es zeigt](shots/a.png)`, eine Datei,

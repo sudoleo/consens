@@ -244,6 +244,47 @@ def test_chatgpt_files_in_the_answer_and_saved_chat(browser, phase4_server, view
         context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE])
+def test_many_files_take_one_line_until_opened(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        pick(page, SOL)
+        ask(page, "Gib mir die Tabellen einzeln.")
+        body = page.evaluate("window.__asked[0].body")
+        chat = body["chat_id"]
+        answer = turn(1, body["question"], "Hier sind die Tabellen.", client_request_id=body["client_request_id"])
+        computer.turns[chat] = [answer]
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        files = [{"id": f"{i:032x}", "name": f"Tabelle-{i}.csv", "kind": "vm_file", "mime": "text/csv",
+                  "status": "ready", "turn_id": answer["id"], "size": 4} for i in range(1, 21)]
+        page.route(base, lambda route: _json(route, {"files": files}))
+        page.route(base + "/*", lambda route: route.fulfill(body="1,2\n", content_type="text/csv"))
+        frame(page, "accepted", chat_id=chat, turn_id=answer["id"])
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
+              bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        summary = page.locator("#agentAnswer .agent-files-list > summary")
+        rows = page.locator("#agentAnswer .agent-file-row")
+        expect(summary).to_have_text("Dateien (20)")
+        expect(summary).to_be_in_viewport()
+        expect(rows).to_have_count(0)
+        shot(page, f"dateien-zu-{suffix(view)}")
+        summary.press("Enter")
+        expect(rows).to_have_count(20)
+        expect(rows.last).to_contain_text("Tabelle-20.csv")
+        with page.expect_download(timeout=5000) as download:
+            rows.last.locator(".agent-files-icon-btn").click()
+        assert download.value.suggested_filename == "Tabelle-20.csv"
+        summary.click()
+        expect(rows.first).to_be_hidden()
+        summary.click()
+        expect(rows).to_have_count(20)
+        expect(rows.first).to_be_visible()
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("interrupted", [False, True])
 def test_show_it_here_reuses_the_existing_picture_from_this_chat(browser, phase4_server, interrupted):
     chat = "a" * 32

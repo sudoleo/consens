@@ -105,6 +105,29 @@ test("results: plain changed files only", posix, (t) => {
   assert.equal(String(takeResult(folder, path.join("sub", "new.txt"))), "new");
 });
 
+test("linked worktrees and test output stay on disk without crowding requested files out of the answer", (t) => {
+  const folder = createWorkspace(path.join(tempDir(t), "consens"), "x");
+  const put = (name) => {
+    const full = path.join(folder, name);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, "x");
+  };
+  const before = snapshot(folder);
+  for (const name of [
+    ".consens-tmp/attempt.log", "repo/.git", "repo/src/main.js", "checks/ui.xcresult/Data/1",
+    "checks/before.png", "checks/browser.log", "run.xcresult/Info.plist", "test-results/.last-run.json",
+    "test-results/browser/trace.zip", "playwright-report/index.html", "playwright-report/data/trace.zip",
+  ]) put(name);
+  put("zipped.zip");
+  put("requested.log");
+  put("reports/checks/results.csv");
+  put("reports/test-results/chart.png");
+  assert.deepEqual(changedFiles(folder, before), [
+    "requested.log", "zipped.zip", path.join("reports", "checks", "results.csv"), path.join("reports", "test-results", "chart.png"),
+  ]);
+  assert.equal(String(takeResult(folder, "checks/browser.log")), "x");
+});
+
 test("what an engine makes for itself is no result, a finished build is", (t) => {
   const folder = createWorkspace(path.join(tempDir(t), "consens"), "x");
   const put = (...name) => { fs.mkdirSync(path.join(folder, ...name.slice(0, -1)), { recursive: true }); fs.writeFileSync(path.join(folder, ...name), "x"); };

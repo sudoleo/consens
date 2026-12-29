@@ -22,6 +22,8 @@ Only the latest completed answer can offer [[Allow and continue]] for access to 
 ## See, undo and bring back file changes {#plan-undo}
 words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen
 needs: own_plans
+In its own folder, a chat automatically offers up to 20 new or changed files per answer for download, each up to {{ plan_file_mb }} MB. Files at the top level come first. For four or more entries, tap [[Files]] to open the list. Temporary work in `.consens-tmp/` stays on the computer.
+
 Open the summary below an answer to see the files it changed, even for a single file or a conflict. Tap a file for the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
 
 If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.

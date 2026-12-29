@@ -15903,6 +15903,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
   `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
+- Im chateigenen Arbeitsordner erkennt `runs.mjs` mit `chatFolder` die automatische Dateiauswahl
+  auch bei vollem Rechnerzugriff. `workspace.mjs` überspringt bei `snapshot` technische Testordner und
+  eingebundene Git-Arbeitskopien. `changedFiles` stellt Dateien der obersten Ebene voran.
+  [Dateien unter der Antwort](connect.md#dateien-unter-der-antwort) und die Liste zum Zurücknehmen sind getrennt.
 - `runs.mjs` sichert beim manuellen Stopp den Stand vor dem Abbruchsignal.
   Ein endgültiger Stopp gilt auch während einer technischen Unterbrechung.
   `recover` prüft bei offenen Helfern die Kennungen von Helfer und Versuch in der
@@ -21120,6 +21124,9 @@ der Wiederverwendungs-Schlüssel).
 UI-Vertrag (2026-09-30, `agent-workspace.js` + `agent-workspace.css`). Jede Datei
 steht an der Nachricht oder Antwort, zu der sie gehört; es gibt keine chatweite
 Dateiliste unter der Antwort mehr:
+- `fileList` zeigt bis zu drei Dateizeilen direkt. Ab vier erzeugt es die Zeilen mit Vorschauen
+  beim Öffnen von „Dateien (Anzahl)“. `disclosure` merkt sich den Zustand je Chat und Antwort
+  über Aktualisierungen hinweg. Bilder, HTML-Seiten und Dokumentkarten stehen weiter separat.
 - `App.agentWorkspace.refresh(chatId, force)`: ohne `force` projiziert es nur die
   gecachte Liste neu (billig, darf bei jedem Render laufen, z. B. Turnwechsel).
   Chatwechsel oder `force` holen die Liste, gebündelt auf höchstens einen Request

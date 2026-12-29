@@ -31,6 +31,8 @@ In [[Compare]] only the name of an attached file is kept, not the file.
 words: create document, export PDF, Word erstellen, Excel erstellen, Präsentation, PowerPoint, Tabelle erzeugen, download result, website bauen, HTML, Dokument erstellen, generate file, game, Spiel, mach mir ein PDF, als Word-Datei, make a spreadsheet, Brief als Dokument, Excel-Tabelle erstellen, slides for a talk, Datei bekommen, Lebenslauf als PDF, resume, website erstellen, give me a file, presentation
 Just ask: a PDF or Word document, and with the workspace also Excel files, slides, a web page or a small game. The result stands under the answer with [[Download]] and a preview. Asking for a change makes a new version. Older versions can still be opened. If you remove the newest document version, the agent can continue from the latest complete version left. The removed number stays unused.
 
+With four or more files in the list, tap [[Files]] below the answer to see their names and open or download each one. Pictures and web pages still appear in the answer.
+
 A web page made by the agent runs right under the answer, without access to the network. For something bigger that really runs, the agent uses the workspace.
 
 ## Look at a file beside the chat {#file-preview}

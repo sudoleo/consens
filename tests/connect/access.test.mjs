@@ -443,6 +443,7 @@ test("a thread of ChatGPT that was told the memory does not go on above the chat
   assert.equal((await send(chat, "second", "own")).session, id, "on its own level it goes on");
   const raised = await send(chat, "third", "all");
   assert.equal(raised.session, "");
+  assert.match(raised.instructions, /automatically attaches.*\.consens-tmp/);
   assert.ok(raised.text.includes("Person: first") && raised.text.includes("Person: second") && !raised.instructions.includes("I like tea"));
   app.runs.closeWarm();
   const later = await send(chat, "fourth", "all");
@@ -882,6 +883,7 @@ test("this program puts nothing into a folder of the person's own: attachments l
   assert.equal(path.dirname(desk), fs.realpathSync(app.paths.files));
   const [name] = fs.readdirSync(desk);
   assert.equal(fs.readFileSync(path.join(desk, name), "utf8"), "hello");
+  assert.doesNotMatch(asked.instructions, /automatically attaches|\.consens-tmp/);
   assert.ok(asked.text.includes(`[Attached files in ${desk}: ${name}]`) && asked.instructions.includes(desk));
   assert.deepEqual((await ask("and again")).reads, [desk]);
 

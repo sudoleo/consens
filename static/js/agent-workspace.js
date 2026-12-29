@@ -100,7 +100,7 @@
   // visit, where a temporary chat's stay (it leaves nothing in the browser).
   const PAGE_HEIGHTS_KEY = 'agentPageHeights', PAGE_HEIGHTS_KEPT = 60, PAGE_WIDTH_SLACK = 24;
   const pageHeightsNow = new Map();
-  const openState = { versions: new Set() };
+  const expanded = new Set();
   let confirmKey = '';
 
   function node(tag, className, text) {
@@ -423,6 +423,20 @@
   function versionMeta(version) {
     return version.parent ? `Version ${version.number} · revised from version ${version.parent}` : `Version ${version.number}`;
   }
+  function disclosure(className, key, label, fill) {
+    const details = node('details', `agent-file-fold ${className}`);
+    details.append(node('summary', '', label));
+    details.open = expanded.has(key);
+    if (details.open) fill?.(details);
+    details.addEventListener('toggle', () => {
+      if (!details.isConnected) return;
+      if (details.open) {
+        expanded.add(key);
+        if (details.childElementCount === 1) fill?.(details);
+      } else expanded.delete(key);
+    });
+    return details;
+  }
   // A document is one quiet row in the flow of its answer (no box, no green
   // badge, no hint): its mark, its title and, on the right, the formats to
   // download. Under the title only what changes a decision: a later
@@ -478,11 +492,7 @@
     }
     const earlier = versions.slice(1);
     if (earlier.length) {
-      const details = node('details', 'agent-doc-earlier');
-      const openKey = `${scope}:${group.id}`;
-      details.open = openState.versions.has(openKey);
-      details.addEventListener('toggle', () => { if (details.open) openState.versions.add(openKey); else openState.versions.delete(openKey); });
-      details.append(node('summary', '', `Earlier versions (${earlier.length})`));
+      const details = disclosure('agent-doc-earlier', `${scope}:${group.id}`, `Earlier versions (${earlier.length})`);
       for (const version of earlier) {
         const rowKey = `${scope}:doc:${group.id}:${version.number}`;
         const row = node('div', 'agent-doc-version'); row.dataset.filesKey = rowKey;
@@ -551,6 +561,18 @@
       wrap.append(confirmation(key, `Remove ${file.name}? The agent can no longer use it in this chat.`, 'Remove file', [file]));
     }
     return wrap;
+  }
+  // Opening a long list is the first time its previews are needed.
+  function fileList(chatId, files, scope) {
+    const fill = list => {
+      for (const file of files) list.append(fileRow(chatId, file, scope));
+    };
+    if (files.length > 3) {
+      return disclosure('agent-files-list', `files:${chatId}:${files[0].turn_id}`, `${App.t('Files')} (${files.length})`, fill);
+    }
+    const list = node('div', 'agent-files-list');
+    fill(list);
+    return list;
   }
   function answerTail(body) {
     for (const slot of [body?._more, body?._missing?.host, body?._changedFiles?.box, body?._order?.node, body?._browser, body?._projects, body?._documents, body?._pages, body?._pictures]) {
@@ -1389,11 +1411,7 @@
     else for (const file of pages) { const card = pageCard(chatId, file, scope); card.sync(); own.push(card.figure); }
     const rows = [...shared.filter(file => !shown.includes(file) && !pages.includes(file)),
       ...files.filter(file => file.kind === 'mail_attachment' && file.turn_id === turnId)];
-    if (rows.length) {
-      const list = node('div', 'agent-files-list');
-      for (const file of rows) list.append(fileRow(chatId, file, scope));
-      own.push(list);
-    }
+    if (rows.length) own.push(fileList(chatId, rows, scope));
     if (body) fillDocuments(body, own); else box.append(...own);
   }
   function fillHistoryRow(row) {
@@ -1712,13 +1730,11 @@
     for (const file of shown) picture('', file);
     fillPictures(body, '', shown, 'demo', writing);
     const rows = files.filter(file => !shown.includes(file));
-    const list = node('div', 'agent-files-list');
-    for (const file of rows) list.append(fileRow('', file, 'demo'));
-    fillDocuments(body, rows.length ? [list] : []);
+    fillDocuments(body, rows.length ? [fileList('', rows, 'demo')] : []);
   }
 
   window.addEventListener('consensio:auth-state', () => {
-    reset(); chat = ''; owner = ''; beside.clear(); openState.versions.clear(); hideAll();
+    reset(); chat = ''; owner = ''; beside.clear(); expanded.clear(); hideAll();
   });
   App.agentWorkspace = { refresh, upload, request, button, download, openFile, openPreview, pageAddress, pageFrame,
     removeFile, renderTurnResources, besideFiles, pageView, notePictures, pictureTile, picturesFrom, pictureOnPage, arrived, demo };
