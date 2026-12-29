@@ -314,6 +314,32 @@ describe("the address of a chat", () => {
     }
   });
 
+  it("stays on the page before a project's when a step back only closes the drawer", async () => {
+    const ctx = load(), { window, document } = ctx, { chatAddress } = window.App;
+    await ctx.ready();
+    window.App.chatScroll = { closeMenu: () => document.getElementById("appSidebar").classList.remove("active") };
+    await window.openBookmark("b1");
+    await later(40);
+    window.history.pushState({ watchPage: 1, at: chatAddress.further() }, "", "/app/projects");
+    window.history.pushState({ watchPage: 2, up: true, at: chatAddress.further() }, "", "/app/project#p");
+    // Two of its chats, one after the other.
+    for (const id of ["b2", "b3"]) {
+      chatAddress.onward(id);
+      await window.openBookmark(id);
+      await later(40);
+      expect(ctx.at()).toBe(`/app#chat=${id}`);
+      await ctx.go(-1);
+      expect(ctx.at()).toBe("/app/project#p");
+    }
+    await ctx.go(-1);
+    document.getElementById("appSidebar").classList.add("active");
+    await ctx.go(-1);
+    await later(40);
+    expect([ctx.at(), document.querySelector(".sidebar.active")]).toEqual(["/app/projects", null]);
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+  });
+
   it("opens a chat in a tab of its own with the middle button", () => {
     const ctx = load();
     ctx.document.querySelector(".bookmark p").dispatchEvent(new ctx.window.MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));

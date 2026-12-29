@@ -65,7 +65,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         connectAccess: { next: () => state.next, along: calls.along, blank: calls.blank, inside() {}, chip() {} },
         // The card of a question is order-asks.js's; here it says which one it follows.
         orderAsks: { follow(task, told) { calls.follow(task.id); calls.told = told; return { close: calls.closed }; },
-          draw(host, reader, task) { host.hidden = !task.ready; if (task.ready && !host.firstElementChild) host.innerHTML = `<div class="agent-hold-card ${task.ready}"><div class="agent-hold-body"><div class="agent-hold-title">${task.asks}</div></div><button class="agent-ask-choice">Yes</button></div>`; } },
+          draw(host, reader, task, focus) { calls.focus = focus; host.hidden = !task.ready; if (task.ready && !host.firstElementChild) host.innerHTML = `<div class="agent-hold-card ${task.ready}"><div class="agent-hold-body"><div class="agent-hold-title">${task.asks}</div></div><button class="agent-ask-choice">Yes</button></div>`; } },
         agentActivity: { sentences: (text) => text.split(/(?<=[.!?]) /) }, agentWorkspace: { pictureTile: calls.tile },
         projectsPage: { dayOf: (time) => `day ${Math.round((NOW - time) / 86400000)}`, moving: () => state.moving === true },
         watch: { onward: calls.onward, openProjects: calls.back, openProject: calls.page }, planLater: { drop: calls.drop, button: () => null },
@@ -143,6 +143,8 @@ describe("the page of a project", () => {
     expect(calls.onward).toHaveBeenLastCalledWith(chat(1));
     document.querySelector(".order-ask-task").click();
     expect(calls.onward).toHaveBeenLastCalledWith(chat(2));
+    // The keyboard goes on at the top once a choice was pressed.
+    expect(calls.focus).toBe(document.getElementById("projectPageTitle"));
     // Answered here, it is out of the way before the computer says so, and it does not come back on its way out.
     expect(calls.follow).toHaveBeenCalledTimes(2);
     calls.told.answered("a2");
@@ -432,6 +434,21 @@ describe("the page of a project", () => {
     expect([calls.page.mock.lastCall[0], projects.all().length]).toEqual([OWN, 1]);
   });
 
+  it("follows no question for longer than somebody may come back to it", () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const { document, calls, draw, changed } = boot({ chats: [row(1, 1)], tasks: [task(1, "asking", { asks: "Run npm test?", ask: "a1", request: "r1", ready: "is-command" })] });
+    const page = document.getElementById("projectPage");
+    page.hidden = true;
+    changed("projects");
+    vi.advanceTimersByTime(59000);
+    expect(calls.closed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
+    expect(calls.closed).toHaveBeenCalledTimes(1);
+    page.hidden = false;
+    draw();
+    expect([calls.follow.mock.calls.length, read(document)]).toEqual([2, ["? Run npm test? | Chat 1"]]);
+  });
+
   it("keeps no row of an account that signed out", () => {
     const { window, document, draw } = boot({ chats: [row(1, 1, { coordinates: true }), row(2, 1)], tasks: [task(2, "running")] });
     expect(read(document)).toHaveLength(2);
@@ -502,9 +519,27 @@ describe("a new project", () => {
     const { window, document, projects, calls } = start();
     document.getElementById("questionInput").value = "Plan three days in Lisbon";
     expect(window.App.projectPage.show()).toBe(true);
-    const [made] = projects.all();
-    expect([made.name, projects.armed(), decodeURIComponent(window.location.hash.slice(1))]).toEqual(["Plan three days in Lisbon", made.id, made.id]);
+    const made = projects.armed();
+    expect([projects.nameOf(made), decodeURIComponent(window.location.hash.slice(1))]).toEqual(["Plan three days in Lisbon", made]);
     expect(calls.onward).toHaveBeenCalledWith("");
+  });
+
+  it("begins once more where its message did not go out", async () => {
+    const { window, document, projects, draw, changed } = start();
+    await projects.renew([], { placed: {} });
+    document.getElementById("questionInput").value = "Plan three days in Lisbon";
+    window.App.projectPage.show();
+    projects.disarm();
+    changed("project");
+    draw();
+    expect([projects.all(), window.location.hash, document.getElementById("projectPageEmpty").hidden, document.getElementById("projectPageStart").hidden]).toEqual([[], "", true, false]);
+  });
+
+  it("is called as its chat by a file without words", () => {
+    const { window, projects } = start();
+    window.App.attachments = { messageText: () => "report.pdf" };
+    window.App.projectPage.show();
+    expect(projects.nameOf(projects.armed())).toBe("report.pdf");
   });
 
   it("is the folder where one was chosen", () => {
@@ -517,9 +552,10 @@ describe("a new project", () => {
   it("asks a guest to sign in first, and leaves nothing behind when it is left without a word", () => {
     const guest = start();
     guest.window.auth.currentUser = null;
+    guest.window.App.composerInvite = { forProject: vi.fn() };
     guest.document.getElementById("questionInput").value = "Plan three days in Lisbon";
     guest.window.App.projectPage.show();
-    expect(guest.projects.all()).toEqual([]);
+    expect([guest.projects.all(), guest.window.App.composerInvite.forProject.mock.calls.length]).toEqual([[], 1]);
     const { document, projects, changed } = start();
     document.getElementById("projectPage").hidden = true;
     changed("projects");

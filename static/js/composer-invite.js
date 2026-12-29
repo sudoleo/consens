@@ -31,6 +31,7 @@
 
   let source = "typed";
   let afterLogin = false;
+  let intoProject = false;   // it was asked on the page of a new project
   let autoSendScheduled = false;
   let filesOffer = null;
 
@@ -66,7 +67,8 @@
     // is not a guest's to choose (temporary-chat.js): the switch comes with
     // the account.
     const mode = App.userSettings?.get?.("run_mode");
-    writePending({ at: Date.now(), source, text, ...(mode ? { mode } : {}) });
+    writePending({ at: Date.now(), source, text, ...(mode ? { mode } : {}), ...(intoProject ? { project: true } : {}) });
+    intoProject = false;
     track("app_guest_send", { source });
     App.openAuthModal?.("register", document.getElementById("sendButton"), "composer", { lead: GUEST_SEND_LEAD });
     return true;
@@ -154,6 +156,7 @@
       if (App.reloadingAfterSignIn || document.hidden || !sendable(pending) || !window.userCanAskQuestions?.()) return;
       source = pending.source || "typed";
       afterLogin = true;
+      if (pending.project) App.chatProjects?.begin(pending.text);
       // A send that stopped before its "ask" (a limit, a refusal) must not
       // pass its marks on to the next question.
       Promise.resolve(window.sendQuestion?.()).finally(() => {
@@ -270,7 +273,7 @@
   // A guest's Send already has an owner, including while the account's
   // models are still loading. early-send.js must leave that question to it.
   const waitingAfterLogin = () => autoSendScheduled || Boolean(readPending());
-  App.composerInvite = { ask, began: name => { source = name; }, sendAsGuest, afterAccessUpdate,
+  App.composerInvite = { forProject: () => { intoProject = true; }, ask, began: name => { source = name; }, sendAsGuest, afterAccessUpdate,
     takeAskContext, forgetPending, waitingAfterLogin, wantFiles, signInOpened };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

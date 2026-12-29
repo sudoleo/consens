@@ -286,10 +286,10 @@ describe("a chat's row in the iPhone app", () => {
     expect(tray()).toBeNull();
   });
 
-  it("keeps a finger on a project's row from sending the page away", () => {
+  it("keeps a finger on a heading of the list from sending the page away", () => {
     const { window, document, point, tray } = history();
-    document.getElementById("bookmarksContainer").insertAdjacentHTML("afterbegin", '<div class="chat-project"><button>P</button></div>');
-    const at = document.querySelector(".chat-project > button");
+    document.getElementById("bookmarksContainer").insertAdjacentHTML("afterbegin", '<div class="chat-list-heading"><h3>Today</h3></div>');
+    const at = document.querySelector(".chat-list-heading > h3");
     expect(window.App.nativeListSwipe.takes(at)).toBe(true);
     point("pointerdown", at, 300);
     point("pointermove", at, 180);

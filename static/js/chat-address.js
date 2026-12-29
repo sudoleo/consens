@@ -30,6 +30,7 @@
 //                     only begins: a step after that page, not in its place
 //   leftForPage()     opens the chat a project's page was opened from, true
 //                     where another one was only laid behind that page
+//   further()         where the entry of a page stands that is opened now
 //   afterSignIn(id)   a chat asked for while nobody is signed in (a tap on a
 //                     notification): it opens once somebody is
 // =====================================================================
@@ -74,6 +75,8 @@
   const link = inChat() && /^#chat=([\w-]{1,200})&question=([a-f0-9]{32})$/.exec(window.location.hash);
   // The first entry is counted too, so that a step back to it is known as one.
   let here = Number(window.history.state?.chatStep) || 0;
+  // The same with the pages in between, which are no steps from chat to chat.
+  let at = Number(window.history.state?.at) || 0;
   if (link) write(link[1], true);
   if (inChat()) count(here);
   const session = App.expectedSession?.();
@@ -96,7 +99,8 @@
   // the chat behind a page that was loaded at its own address) gets its step.
   function count(step) {
     if (window.history.state?.chatStep !== undefined) return;
-    try { window.history.replaceState({ ...window.history.state, chatStep: step }, ""); } catch (_) { /* see write */ }
+    at += step === here ? 0 : 1;
+    try { window.history.replaceState({ ...window.history.state, chatStep: step, at }, ""); } catch (_) { /* see write */ }
   }
 
   function write(id, replace) {
@@ -104,16 +108,21 @@
     const step = Number(window.history.state?.chatStep) || 0;
     try {
       if (replace) window.history.replaceState({ ...window.history.state, chatStep: step }, "", url);
-      else window.history.pushState({ chatStep: step + 1 }, "", url);
+      else window.history.pushState({ chatStep: step + 1, at: further() }, "", url);
     } catch (_) { /* without a History API the chats still open */ }
     here = replace ? step : step + 1;
+  }
+
+  function further() {
+    at += 1;
+    return at;
   }
 
   let begins = -1;   // the step of an entry whose chat has no address yet
   function onward(id) {
     // The entry of a page has no step of its own.
     here += 1;
-    try { window.history.pushState({ chatStep: here }, "", PATH + (id ? PREFIX + id : "")); } catch (_) { /* see write */ }
+    try { window.history.pushState({ chatStep: here, at: further() }, "", PATH + (id ? PREFIX + id : "")); } catch (_) { /* see write */ }
     known = id;
     comesBack = false;
     settled = true;
@@ -181,6 +190,8 @@
   }
 
   window.addEventListener("popstate", event => {
+    const from = at;
+    if (event.state?.at !== undefined) ({ at } = event.state);
     if (undone) { undone = false; return; }
     // An address typed by hand is an entry of its own after this one, and the
     // same address again takes its place. There is no step to undo.
@@ -206,7 +217,7 @@
     expected = "";
     if (id !== known && by && closeTop()) {
       undone = true;
-      window.history.go(-by);
+      window.history.go(from - at || -by);
       return;
     }
     // Back from Watches or Tasks to the entry it was opened from: what is on
@@ -350,5 +361,5 @@
     sync(options);
   }
 
-  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, onward, leftForPage, openTab, afterSignIn, returning: (on = true) => { comesBack = on; } });
+  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, onward, leftForPage, further, openTab, afterSignIn, returning: (on = true) => { comesBack = on; } });
 })();

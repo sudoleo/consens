@@ -1126,6 +1126,10 @@
           "note": "App.planTasks: tasks the user's own plan does at set times on their computer: who and where in the sheet (watch-composer.js), the card an AI prepared (agent-watch.js), run, pause, change and delete for watch-dashboard.js. After plan-schedules.js, which it subscribes to at load; the others at runtime."
         },
         {
+          "file": "static/js/watch-telegram.js",
+          "note": "App.watchUi, Telegram: the pairing of the account with the bot. After watch.js, before watch-dashboard.js, whose panel Notifications shows it."
+        },
+        {
           "file": "static/js/watch-dashboard.js",
           "note": "Renders /app/watches, the page Scheduled: the field to start a Watch, what wants the reader, everything that runs on a schedule by its next time (Watches and plan-schedules.js), a panel per entry, Notifications, the archive. Uses App.watchUi (api, Telegram) and App.watchComposer; watch.js calls App.watchDashboard.render and compose at view time."
         }

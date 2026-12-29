@@ -965,6 +965,43 @@ describe("App.connectOutbox without network", () => {
     expect(mac.asked.map(body => Boolean(body.recover_only))).toEqual([true, false]);
   });
 
+  it.each([["at consens", plain, "p_new"], ["on the computer", (text, more) => message(text, { device: "mac", ...more }), undefined]])("keeps the project it begins, over a reload too, until that stands: %s", async (_, write, named) => {
+    const base = database(), mac = Object.assign(computer(), { net: false }), project_id = "p_new", stands = new Set();
+    // chat-projects.js: what it knows, what it was told to bring back, and where a chat was put.
+    const projects = page => { page.made = []; page.told = []; page.window.App.chatProjects = {
+      sketch: id => (id === project_id && !stands.has(id) ? { id, name: "Lisbon", created_at: "now" } : null), awaited: list => page.told.push(list.map(one => one.name)),
+      made: async id => { page.made.push(id); stands.add(id); return id; }, unsaved: id => !stands.has(id), join: (chat, id) => page.made.push(`${id} has ${chat ? "a chat" : ""}`) }; return page; };
+    const sent = write("Three days in Lisbon", { project_id });
+    if (sent.body) sent.body.project_id = project_id;
+    const first = projects(boot(base, mac));
+    expect(await first.outbox.put("", sent)).toBe(true);
+    expect([first.outbox.begins(project_id), first.told.at(-1)]).toEqual([true, ["Lisbon"]]);
+    const second = projects(boot(base, mac));
+    second.window.dispatchEvent(new second.window.CustomEvent("consensio:auth-state"));
+    await vi.waitFor(() => expect(second.told.at(-1)).toEqual(["Lisbon"]));
+    Object.assign(mac, { net: true, online: true });
+    second.window.dispatchEvent(new second.window.Event("online"));
+    second.tell();
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
+    expect([second.made[0], mac.begun[0].project_id, second.made.includes(`${project_id} has a chat`)]).toEqual([project_id, named, !named]);
+    await vi.waitFor(() => expect(second.outbox.begins(project_id)).toBe(false));
+  });
+
+  it("goes out as a chat of its own where its project was deleted", async () => {
+    const base = database(), mac = Object.assign(computer(), { net: false }), page = boot(base, mac), text = plain("Three days in Lisbon", { project_id: "p_new" });
+    let there = true;
+    page.window.App.chatProjects = { sketch: id => ({ id, name: "Lisbon", created_at: "now" }), awaited() {}, made: async id => (there ? id : null), unsaved: () => there };
+    text.body.project_id = "p_new";
+    await page.outbox.put("", text);
+    there = false;
+    await page.outbox.apart("p_new");
+    expect(page.outbox.begins("p_new")).toBe(false);
+    mac.net = true;
+    page.window.dispatchEvent(new page.window.Event("online"));
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
+    expect(mac.begun[0]).not.toHaveProperty("project_id");
+  });
+
   it("asks consens first for what may have arrived, in the same words", async () => {
     for (const there of [true, false]) {
       const mac = away(), page = boot(database(), mac);
@@ -1056,7 +1093,7 @@ describe("App.connectOutbox when the session ends while it sends", () => {
       const { window: w, seen } = page, { connect } = w.App;
       bus.push({ onmessage: ({ data }) => heard.push(data) });
       seen.open = cases[at][0];
-      Object.assign(w.App, { chatProjects: { join: (...what) => heard.push(what) } });
+      Object.assign(w.App, { chatProjects: { sketch: () => null, awaited() {}, join: (...what) => heard.push(what) } });
       await page.outbox.put(...cases[at]);
       // Every way out waits at `step` until it is let go.
       let go = null;

@@ -47,11 +47,12 @@ def test_the_row_of_the_field_has_room_for_the_folder_and_the_model(browser, pha
         page.evaluate("() => { window.__refuse = { status: 409, code: 'copies_full', error: 'x' }; }")
         page.locator("#sendButton").click()
         expect(page.locator("#agentPlanCard")).to_be_visible()
-        expect(page.locator(".composer-lead > #composerAccess")).to_be_visible()
-        row = page.evaluate(ROW, [".composer-lead > button", ".composer-models .model-picker-display", ".composer-reviewers", "#sendButton"])
+        expect(page.locator(".app-mobile-header > #composerAccess")).to_be_visible()
         shot(page, f"schmal-feld-{place}-{view[0]}")
-        assert row["over"] == [], row
-        assert row["right"] <= view[0], row
+        for parts in ([".composer-lead > button", ".composer-models .model-picker-display", ".composer-reviewers", "#sendButton"], [".app-mobile-header > button"]):
+            row = page.evaluate(ROW, parts)
+            assert row["over"] == [], row
+            assert row["right"] <= view[0], row
         assert page.locator(".composer-models .model-picker-display-text:visible").first.bounding_box()["width"] >= 40, "the model keeps its name"
     finally:
         context.close()

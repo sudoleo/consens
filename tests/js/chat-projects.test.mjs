@@ -144,6 +144,44 @@ describe("a project that begins with a message", () => {
     expect(window.fetch).not.toHaveBeenCalled();
   });
 
+  it("stays as long as its message waits for the connection, also over a reload, and is over when that is taken back", async () => {
+    const { window, chatProjects } = await boot([], { projects: [] });
+    signedIn(window);
+    const waiting = new Set();
+    window.App.connectOutbox = { begins: id => waiting.has(id), apart: vi.fn() };
+    const id = chatProjects.begin(title), sketch = chatProjects.sketch(id);
+    expect([chatProjects.all(), sketch.name]).toEqual([[], chatProjects.nameOf(id)]);
+    waiting.add(id);
+    chatProjects.awaited([sketch]);
+    chatProjects.disarm();
+    expect(chatProjects.all().map(project => project.id)).toEqual([id]);
+    const reloaded = await boot([], { projects: [] }), again = reloaded.chatProjects;
+    reloaded.window.App.connectOutbox = window.App.connectOutbox;
+    again.awaited([sketch]);
+    expect([again.about(id).name, again.unsaved(id)]).toEqual([sketch.name, true]);
+    // The list of the account does not know it yet, and once it does, it is an ordinary one.
+    again.renew([]);
+    expect(again.known(id)).toBe(true);
+    again.renew([{ id, name: "Birthday song" }]);
+    expect([again.about(id).name, again.unsaved(id), again.sketch(id)]).toEqual(["Birthday song", false, null]);
+    waiting.clear();
+    chatProjects.awaited([]);
+    expect(chatProjects.known(id)).toBe(false);
+  });
+
+  it("takes its message along nowhere once it is deleted without consens having heard of it", async () => {
+    const { window, chatProjects } = await boot([], { projects: [] });
+    signedIn(window, async () => { throw new TypeError("Failed to fetch"); });
+    window.App.connectOutbox = { begins: () => true, apart: vi.fn() };
+    const id = chatProjects.begin(title);
+    expect(await chatProjects.made(id)).toBe(id);
+    chatProjects.disarm();
+    chatProjects.remove(id);
+    await chatProjects.settle();
+    expect([chatProjects.known(id), await chatProjects.made(id), window.App.connectOutbox.apart.mock.calls]).toEqual([false, null, [[id]]]);
+    expect(window.App.showPopup).not.toHaveBeenCalled();
+  });
+
   it("lets the message go out as a chat of its own where the project cannot be made", async () => {
     const { window, chatProjects } = await boot([], { projects: [] });
     signedIn(window, async () => ({ ok: false, status: 409, json: async () => ({ error: "You can keep up to 100 projects." }) }));

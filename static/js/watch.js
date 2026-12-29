@@ -2,9 +2,9 @@
 // Watch runs the Agent on a schedule (agent_watches.py):
 // watch-sheet.js starts one, watch-dashboard.js renders the page, agent-watch.js
 // is the card under an answer. This file keeps the page's route and view
-// switch, the Watch pill under an Agent answer, the sign-in hand-off and the
-// Telegram pairing. Classic script: exports window.openWatchDashboard,
-// window.App.watch and window.App.watchUi.
+// switch, the Watch pill under an Agent answer and the sign-in hand-off.
+// Classic script: exports window.openWatchDashboard, window.App.watch and
+// window.App.watchUi.
 (function () {
   // What a guest asked for before signing in (the sign-in reloads the page):
   // the sheet opens again with it afterwards.
@@ -62,13 +62,6 @@
       throw window.App.httpError(response, data);
     }
     return data;
-  }
-
-  async function loadTelegramState(force) {
-    if (watchState.telegram && !force) return watchState.telegram;
-    const data = await api("GET", "/api/my/telegram");
-    watchState.setTelegram(data.telegram || { configured: false, connected: false });
-    return watchState.telegram;
   }
 
   function normalizeWatchLimits(rawLimits, watches) {
@@ -148,127 +141,6 @@
   }
 
   // ------------------------------------------------------------------
-  // Telegram pairing: one pairing at a time for the whole page. It
-  // waits as long as the link is valid (10 min), checks at once when the
-  // reader comes back from Telegram and never asks for a reload. Every
-  // surface that offers it (the page's Delivery) listens.
-  // ------------------------------------------------------------------
-  const TELEGRAM_LINK_MS = 10 * 60 * 1000;
-  const telegramListeners = new Set();
-  let telegramPairing = null;
-
-  function telegramStatus() {
-    return telegramPairing ? telegramPairing.state : "idle";
-  }
-
-  function onTelegramStatus(listener) {
-    telegramListeners.add(listener);
-    return () => telegramListeners.delete(listener);
-  }
-
-  function emitTelegram(state, detail) {
-    telegramListeners.forEach(listener => {
-      try { listener(state, detail); } catch (_) { /* a closed surface */ }
-    });
-  }
-
-  function cancelTelegramPairing() {
-    if (!telegramPairing) return;
-    telegramPairing.stop();
-    telegramPairing = null;
-    emitTelegram("idle");
-  }
-
-  async function connectTelegram(onConnected) {
-    if (telegramPairing) return null;
-    let pendingWindow = null;
-    let stopped = false;
-    let timer = null;
-    // One ask at a time: a return to the page while one is under way starts
-    // no second chain of asks. A throttle's wait holds for that return too.
-    let asking = false;
-    let quietUntil = 0;
-    const startedAt = Date.now();
-    const pairing = {
-      state: "waiting",
-      stop() {
-        stopped = true;
-        clearTimeout(timer);
-        window.removeEventListener("focus", checkSoon);
-        document.removeEventListener("visibilitychange", onVisible);
-      }
-    };
-    telegramPairing = pairing;
-    emitTelegram("waiting");
-    function finish(state, detail) {
-      if (telegramPairing !== pairing) return;
-      pairing.stop();
-      telegramPairing = null;
-      emitTelegram(state, detail);
-    }
-    async function check() {
-      if (stopped || asking) return;
-      asking = true;
-      let wait = 0;
-      try {
-        const state = await loadTelegramState(true);
-        if (stopped) return;
-        if (state.connected) {
-          finish("connected", state);
-          onConnected?.(state);
-          return;
-        }
-      } catch (error) {
-        // Throttled: asking sooner would only be refused again.
-        if (Number(error?.status) === 429) wait = Math.max(5, Number(error.retryAfter) || 0) * 1000;
-      } finally {
-        asking = false;
-      }
-      if (stopped) return;
-      quietUntil = wait ? Date.now() + wait : 0;
-      clearTimeout(timer);
-      const waited = Date.now() - startedAt;
-      if (waited >= TELEGRAM_LINK_MS) {
-        finish("expired");
-        return;
-      }
-      // Quick at first (the reader is in Telegram right now), then calmer;
-      // coming back to the page asks at once (checkSoon). The steps stay
-      // well under the limit of GET /api/my/telegram (20 a minute).
-      timer = setTimeout(check, Math.max(wait, waited < 40000 ? 4000 : waited < 120000 ? 5000 : 15000));
-    }
-    function checkSoon() {
-      if (stopped || asking) return;
-      clearTimeout(timer);
-      timer = setTimeout(check, Math.max(250, quietUntil - Date.now()));
-    }
-    function onVisible() {
-      if (document.visibilityState === "visible") checkSoon();
-    }
-    try {
-      // The iPhone app has no tabs: it hands the link to iOS, which opens
-      // Telegram, once the server has made it.
-      const native = window.App?.native?.can("open-external");
-      pendingWindow = native ? null : window.open("about:blank", "_blank");
-      if (pendingWindow) pendingWindow.opener = null;
-      const data = await api("POST", "/api/my/telegram/link", {});
-      if (stopped) {
-        try { pendingWindow?.close(); } catch (_) { /* ignored */ }
-        return null;
-      }
-      if (native) await window.App.native.openExternal(data.url);
-      else if (pendingWindow) pendingWindow.location = data.url;
-      else window.location.href = data.url;
-      window.addEventListener("focus", checkSoon);
-      document.addEventListener("visibilitychange", onVisible);
-      timer = setTimeout(check, 4000);
-    } catch (error) {
-      try { pendingWindow?.close(); } catch (_) { /* ignored */ }
-      finish("failed", error);
-    }
-    return pairing;
-  }
-
   // A block that changes its height grows or shrinks over --dur-state from
   // where it was instead of in one frame. `hold` keeps the old height
   // while the reader types in a field below it; the block settles once the
@@ -644,12 +516,12 @@
     // iPhone tabs share one history entry. A queued browser Back would
     // otherwise undo a second tap on Watches after returning to Chat.
     if (nativeTabs()) window.history.replaceState(null, "", path);
-    else if (name === "project" && pageOfPath() === "projects") window.history.pushState({ watchPage: steps && steps + 1, up: true }, "", path);
+    else if (name === "project" && pageOfPath() === "projects") window.history.pushState({ watchPage: steps && steps + 1, up: true, at: window.App.chatAddress?.further() }, "", path);
     // One page after the other is one step away from the chat, not two.
     else if (pageOfPath()) window.history.replaceState(window.history.state, "", path);
     else {
       window.App.chatAddress?.returning(false);
-      window.history.pushState({ watchPage: 1 }, "", path);
+      window.history.pushState({ watchPage: 1, at: window.App.chatAddress?.further() }, "", path);
     }
   }
 
@@ -696,7 +568,7 @@
       enterPath("project", id && `#${encodeURIComponent(id)}`);
       setView("project");
       window.App.projectPage?.render();
-      if (focus) document.getElementById("projectPageTitle")?.focus({ preventScroll: true });
+      if (focus) document.getElementById(id ? "projectPageTitle" : "projectPageNewTitle")?.focus({ preventScroll: true });
     });
   }
 
@@ -920,7 +792,7 @@
     const { page } = dashEls();
     watchState.resetSession();
     window.App.agentWatch?.resetSession?.();
-    cancelTelegramPairing();
+    window.App.watchUi.cancelTelegramPairing?.();
     const quota = document.getElementById("watchUsageDisplay");
     if (quota) quota.textContent = "";
     answerButtons.forEach(syncWatchPill);
@@ -949,16 +821,12 @@
     // Share in its "…" menu it opened unseen behind the page.
     leave: () => { if (openPage()) closeWatchDashboard({ animate: false, restoreScroll: false }); }
   });
-  // Shared with watch-dashboard.js (the API, the archive's list, Telegram),
+  // Shared with watch-dashboard.js (the API, the archive's list), watch-telegram.js (the API),
   // watch-sheet.js (the sign-in hand-off) and firebase.js (smoothHeight).
   window.App.watchUi = {
     api: api,
     receiveWatchList: receiveWatchList,
     requestWatchList: requestWatchList,
-    connectTelegram: connectTelegram,
-    cancelTelegramPairing: cancelTelegramPairing,
-    onTelegramStatus: onTelegramStatus,
-    telegramStatus: telegramStatus,
     requireAccount: requireAccount,
     onWatchPagePath: onWatchPagePath,
     smoothHeight: smoothHeight

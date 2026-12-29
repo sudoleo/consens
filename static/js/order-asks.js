@@ -67,7 +67,8 @@
     opened.load();
     return opened;
   }
-  const show = (at, from, { plan }) => App.connectHold.draw(at, from, { provider: App.connect.PROVIDERS[plan]?.name || "Agent" });
+  // `focus`: where the keyboard goes on once a choice on the card was pressed.
+  const show = (at, from, { plan }, focus = null) => App.connectHold.draw(at, from, { provider: App.connect.PROVIDERS[plan]?.name || "Agent", focus });
 
   // It goes as the chat's own does, and only then comes the next one.
   function leave() {

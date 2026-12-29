@@ -1380,7 +1380,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gilt sofort, der Chat des Ladens kommt dann nicht mehr; ebenso, was schon vor
   der Anmeldung gewählt wird. Liegt etwas über dem
   Chat, schließt Zurück erst das und nimmt den Schritt
-  zurück (`history.state.chatStep` zählt die Schritte), auch die eigenen Fenster
+  zurück (`history.state.chatStep` zählt die Schritte von Chat zu Chat, `at` auch die Seiten dazwischen, `further()`), auch die eigenen Fenster
   „Erinnerung bearbeiten“ und „Gmail & Kalender“ (`OWN_WINDOWS`, über deren Escape). Beim Laden meldet es den
   Chat der Registry schon vor dem ersten Bild als „öffnend“; `app-bootstrap.js`
   malt dann den Thread mit Platzhaltern statt der Startseite, und das Feld bekommt
@@ -5821,10 +5821,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Blatt damit von selbst. „Your question waits for you.“ steht nur, wenn eine Frage wartet.
   Gerendert wird die Seite von `watch-dashboard.js`; `watch.js` stellt dafür
   `window.App.watchUi` bereit (`api` mit Session-Epoch, Fehler aus
-  `App.httpError`; `requestWatchList`/`receiveWatchList`, Telegram-Kopplung,
+  `App.httpError`; `requestWatchList`/`receiveWatchList`,
   `requireAccount`, `onWatchPagePath`, `smoothHeight` für den Login-Dialog in
   `firebase.js`) und ruft `window.App.watchDashboard.render()`.
-  **Telegram-Kopplung** (J19): eine Kopplung pro Seite (`connectTelegram`,
+  **Telegram-Kopplung** (J19, `watch-telegram.js`, kommt mit der Seite): eine Kopplung pro Seite (`connectTelegram`,
   `onTelegramStatus`, `cancelTelegramPairing`), „Waiting for Telegram…“ +
   Cancel, prüft bis zum Ablauf des Links (10 min, mit wachsenden Pausen) und
   sofort bei Rückkehr in den Tab, nie mit „refresh this page“.
@@ -11475,7 +11475,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   **Ein eigenes Projekt beginnt mit einer Nachricht**, im Feld der Seite „New project“ (unten): `begin(words)` legt es mit einer
   Kennung aus dem Browser an und lässt es nur auf dieser Seite stehen (`unsaved`), `made(id)` schickt `POST /projects {id, name, auto}`, bevor `agent-chat.js`
   oder `connect-outbox.js` die Nachricht senden. Dieselbe Kennung legt kein zweites an. Lehnt consens das Projekt ab, geht die Nachricht als eigener Chat hinaus. Wer vorher umkehrt,
-  hinterlässt nichts. Sein Name ist der Anfang der Nachricht, bis sein erster Chat einen Titel hat (`auto`, `nameByTitle()`,
+  hinterlässt nichts; auf der Seite beginnt es dann noch einmal von vorn (`history.state.begins`). Wartet die Nachricht auf das Netz, bleibt das Projekt: Die Outbox trägt es im Eintrag
+  (`begins`, aus `sketch(id)`) und bringt es mit `awaited(list)` nach einem Neuladen und in anderen Tabs zurück; nimmt man die Nachricht zurück, ist es weg, löscht man das Projekt, geht sie als eigener Chat hinaus (`apart(id)`).
+  Ein Gast meldet sich beim Senden an, danach beginnt dieselbe Frage das Projekt (`composerInvite.forProject()`). Sein Name ist der Anfang der Nachricht, bis sein erster Chat einen Titel hat (`auto`, `nameByTitle()`,
   `PATCH /projects/{id} {name, auto: true}`); einen Namen des Nutzers überschreibt der Server damit nie (`chat_projects.rename`).
   Ist dort ein Ordner gewählt, ist dieser Ordner das Projekt.
   **Neuer Chat in einem Projekt:** `arm(id)` merkt das Projekt vor (`body.project-armed`, Begrüßung `.hero-greeting-project` mit

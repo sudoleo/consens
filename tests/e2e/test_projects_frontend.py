@@ -207,6 +207,36 @@ def test_a_new_project_has_its_field_where_the_words_are(browser, phase4_server,
 
 
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-hell"])
+def test_a_project_begun_without_a_connection_is_there_and_gone_when_its_words_are_taken_back(browser, phase4_server, name):
+    context, page = scene(browser, phase4_server, name)
+    waiting = page.locator(".agent-queue-item.is-outbox")
+    try:
+        overview(page)
+        pick(page, OPUS)
+        press(page, page.locator("#projectsPageNew"))
+        page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+        context.set_offline(True)
+        page.locator("#questionInput").fill("Drei Tage Lissabon planen")
+        press(page, page.locator("#sendButton"))
+        expect(waiting).to_be_visible()
+        page.go_back()
+        expect(page.locator("#projectPageTitle")).to_have_text("Drei Tage Lissabon planen")
+        page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+        expect(waiting).to_be_visible()
+        snap(page, f"projekt-ohne-netz-{name}")
+        press(page, page.locator("#projectPageBack"))
+        expect(page.locator("#projectsPage")).to_be_visible()
+        assert "Drei Tage Lissabon planen" in names(page)
+        into(page, "Drei Tage Lissabon planen")
+        press(page, waiting.get_by_role("button").last)
+        expect(waiting).to_have_count(0)
+        press(page, page.locator("#projectPageBack"))
+        expect(page.locator("#projectsPage .project-tile", has_text="Drei Tage Lissabon planen")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("name", ["schmal-hell", "handy-hell"])
 def test_whoever_compares_begins_a_project_with_the_agent(browser, phase4_server, name):
     """Compare knows no projects: the choice stays, and rests as long as a chat begins in one."""
     context, page = scene(browser, phase4_server, name)

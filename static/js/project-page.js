@@ -28,6 +28,8 @@
   const BLOCKS = 3;
   // As many as a computer takes in one request (connect/api.mjs).
   const MOST_STOPPED = 200;
+  // The questions on the page are followed that much longer once it is left, so that the way back finds them drawn.
+  const READ_ON_MS = 60000;
   const projects = App.chatProjects;
   const node = id => document.getElementById(id);
   const element = (tag, className) => Object.assign(document.createElement(tag), { className });
@@ -57,6 +59,7 @@
   let frame = 0;
   let asked = "";
   let stepped = null;
+  let resting = 0;
 
   function idOfPath() {
     try { return decodeURIComponent(window.location.hash.slice(1)); } catch (_) { return ""; }
@@ -155,7 +158,7 @@
     card.why.hidden = !card.why.textContent;
     follow(card, item);
     if (card.reader) {
-      App.orderAsks.draw(card.host, card.reader, item.task);
+      App.orderAsks.draw(card.host, card.reader, item.task, node("projectPageTitle"));
       // A yes to a command says nothing of what it is for.
       const at = card.host.firstElementChild;
       if (at && !at._way) {
@@ -174,6 +177,13 @@
       }
     } else if (!card.host.hidden) card.host.hidden = true;
     card.plain.hidden = !card.host.hidden;
+  }
+  function rest() {
+    for (const card of cards.values()) {
+      card.reader?.close();
+      Object.assign(card, { reader: null, key: "" });
+      Object.assign(card.host, { hidden: true, _hold: null }).replaceChildren();
+    }
   }
   function dropCard(key, card) {
     cards.delete(key);
@@ -383,7 +393,13 @@
     if (!isOpen()) return;
     const now = idOfPath();
     if (now !== id) { id = now; unfolded = more = false; found = null; clear(); }
-    const project = id ? projects.about(id) : null, missing = Boolean(id) && !project && known();
+    const project = id ? projects.about(id) : null;
+    // Its message did not go out: back on the page the project begins once more.
+    if (id && !project && known() && window.history.state?.begins) {
+      window.history.replaceState({ ...window.history.state, begins: false }, "", window.location.pathname);
+      id = "";
+    }
+    const missing = Boolean(id) && !project && known();
     node("projectPageStart").hidden = Boolean(id);
     node("projectPageEmpty").hidden = !missing;
     node("projectPageInner").hidden = !project;
@@ -440,11 +456,11 @@
     if (!ours(found?.main)) return false;
     const chat = shown();
     carry();
-    // A guest is asked to sign in first.
     if (!id && window.auth?.currentUser) {
-      const made = projects.begin(words());
-      window.history.replaceState(window.history.state, "", `${window.location.pathname}#${encodeURIComponent(made)}`);
-    }
+      // Called as its chat will be, also by a file or a passage without words.
+      const said = App.quote?.compose?.(words()) ?? words(), made = projects.begin((App.lineNotes?.brief(said) ?? said).trim() || App.attachments?.messageText?.());
+      window.history.replaceState({ ...window.history.state, begins: true }, "", `${window.location.pathname}#${encodeURIComponent(made)}`);
+    } else if (!id) App.composerInvite?.forProject();
     laid = null;
     App.watch.onward(chat);
     return true;
@@ -484,6 +500,8 @@
   function gone() {
     if (isOpen() || App.projectsPage?.moving()) return;
     document.body.classList.remove("is-project-laid", "is-project-new");
+    clearTimeout(resting);
+    resting = setTimeout(() => { if (!isOpen()) rest(); }, READ_ON_MS);
     App.connectAccess?.chip();
     App.agentChat?.renderShell?.();
     // The new chat was only for the page.
@@ -526,7 +544,7 @@
       stop: found?.busy ? stopAll : null });
   });
   window.addEventListener("consensio:projects", () => schedule());
-  window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) laid = null; schedule(); });
+  window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) { laid = null; clear(); } schedule(); });
   window.addEventListener("consensio:view-changed", event => {
     tried = "";
     if (event.detail?.page === "project") { render(); return; }

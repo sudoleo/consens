@@ -14,7 +14,7 @@
 //
 // A project begins with the first message of its first chat. Until that goes
 // out it is nowhere but on this page (`unsaved`), so whoever turns back leaves
-// nothing behind. Its name is the beginning of that message until the chat has
+// nothing behind. A message that waits for the connection keeps it. Its name is the beginning of that message until the chat has
 // its title, and the person's as soon as they give it one.
 //
 // A deleted project takes none of its chats along.
@@ -46,7 +46,8 @@
 //   standing(id)         how one chat stands itself, without what it gave to others
 //   isNews(id)           the end of this task is not said by the chat that gave it
 //   known(id), nameOf(id), heard()   heard: consens has named the projects
-//   bring(id), hasChats(id)   all chats of the project whose page is open, and whether they are here
+//   bring(id), hasChats(id), onPage(id)   all chats of the project whose page is open, whether they are here, and
+//                        whether that page was the last one open
 //   hasInstructions(id), setInstructions(id, on), request(method, path, body),
 //   lost(id, error)      for project-instructions.js; lost: the server no
 //                        longer has the project, so it goes here too
@@ -63,6 +64,8 @@
 //   fixes()              the next new chat works where its project does
 //   startNew(), begin(words)     a new chat that begins a project, and the project its first message begins: the
 //                        folder chosen for it, or one of its own; returns its id
+//   sketch(id), awaited(list)    what a waiting first message keeps of the project it begins, null for one that
+//                        stands; and all that such messages begin now (connect-outbox.js)
 //   unsaved(id), made(id)     it is nowhere but here yet; it stands at consens now: resolves with its id, or null
 //                        where it cannot or is gone
 //   about(id), chatsOf(id)       one of either kind {id, name, hint, folder}, and its chats, the last used first
@@ -148,9 +151,10 @@
     project.instructions = on;
     sync();
   }
-  const inRun = id => (App.runRegistry?.list?.() || []).some(run => run.config?.projectId === id);
+  // Its first message went out or waits for the connection.
+  const started = id => (App.runRegistry?.list?.() || []).some(run => run.config?.projectId === id) || App.connectOutbox?.begins(id) === true;
   function ordered() {
-    return projects.filter(project => !pendingDeletes.has(project.id) && (!unsaved.has(project.id) || project.id === armedId || inRun(project.id))).reverse();
+    return projects.filter(project => !pendingDeletes.has(project.id) && (!unsaved.has(project.id) || started(project.id))).reverse();
   }
 
   // ---- Both kinds, and how they stand --------------------------------------
@@ -402,10 +406,16 @@
     return request;
   }
 
+  // Its first message can have gone out in another tab.
+  function named(list) {
+    const there = clean(list);
+    for (const { id } of there) unsaved.delete(id);
+    return there;
+  }
   // The first page brings the projects.
   // `kept`: the projects as this browser saw them last, before anybody can ask.
   function adopt(list, { kept = false, placed: chats = null } = {}) {
-    projects = [...clean(list), ...projects.filter(project => unsaved.has(project.id))];
+    projects = [...named(list), ...projects.filter(project => unsaved.has(project.id))];
     offered = true;
     // As this browser kept it: a project's newest chat may not be in the list yet.
     if (kept) list?.forEach(project => { if (Number(project?.used)) used.set(project.id, Number(project.used)); });
@@ -428,8 +438,8 @@
     renewed = changing ? list : null;
     if (changing) return;
     const before = JSON.stringify(projects);
-    const own = projects.filter(project => unsaved.has(project.id));
-    projects = [...clean(list).filter(project => !unsaved.has(project.id) && (find(project.id) || !pendingDeletes.has(project.id)))
+    const there = named(list), own = projects.filter(project => unsaved.has(project.id));
+    projects = [...there.filter(project => find(project.id) || !pendingDeletes.has(project.id))
       .map(project => { const has = find(project.id) || {}; delete has.auto; return Object.assign(has, project); }), ...own];
     if (JSON.stringify(projects) === before) return;
     sync();
@@ -566,6 +576,29 @@
     sync();
     return project.id;
   }
+  // Its message did not go out, or was taken back: nothing began.
+  function letGo(id) {
+    if (unsaved.get(id) !== null || id === armedId || started(id)) return false;
+    unsaved.delete(id);
+    projects = projects.filter(project => project.id !== id);
+    used.delete(id);
+    return true;
+  }
+  function sketch(id) {
+    const project = unsaved.has(id) && find(id);
+    return project ? { id, name: project.name, created_at: project.created_at } : null;
+  }
+  // Also what was written before a reload, or in another tab.
+  function awaited(list) {
+    const come = clean(list).filter(project => !find(project.id));
+    for (const project of come) {
+      projects.push({ ...project, auto: true });
+      loaded.add(project.id);
+      unsaved.set(project.id, null);
+    }
+    const left = [...unsaved.keys()].filter(letGo);
+    if (come.length || left.length) sync();
+  }
   // Its message goes out in any case: where consens refuses the project, as a chat of its own.
   function made(id) {
     if (!id || !unsaved.has(id)) return Promise.resolve(id && (known(id) || !heard) ? id : null);
@@ -575,7 +608,7 @@
       sync();
       return id;
     }).catch(error => {
-      if (!unsaved.has(id)) return id;
+      if (!unsaved.has(id)) return known(id) ? id : null;
       unsaved.set(id, null);
       // Without an answer nothing else gets through either, and the message sent again asks for it once more.
       if (error.stale || !error.status) return id;
@@ -788,16 +821,20 @@
   async function send(id, entry) {
     const members = membersOf(id);
     const chats = [...placed].filter(([, project]) => project === id);
+    const begun = unsaved.get(id);
     members.forEach(meta => { meta.project_id = null; });
     chats.forEach(([chat]) => placed.delete(chat));
     projects = projects.filter(project => project.id !== id);
+    unsaved.delete(id);
     pendingDeletes.delete(id);
     sync();
+    App.connectOutbox?.apart(id);
     try {
-      await unsaved.get(id);
+      await begun;
       await call("DELETE", `/projects/${encodeURIComponent(id)}`);
     } catch (error) {
-      if (error.stale || gone(error)) return;
+      // One that consens never confirmed is most likely not there either.
+      if (error.stale || gone(error) || (begun !== undefined && !error.status)) return;
       console.warn("Project delete failed:", error);
       projects.push(entry.project);
       chats.forEach(([chat]) => placed.set(chat, id));
@@ -884,8 +921,7 @@
     if (!armedId && !armedLead && !armedFolder) return;
     const left = armedId;
     armedId = armedLead = armedFolder = null;
-    // Its message did not go out: nothing began.
-    if (unsaved.get(left) === null && !inRun(left)) { unsaved.delete(left); projects = projects.filter(project => project.id !== left); used.delete(left); }
+    letGo(left);
     document.body.classList.remove("project-armed");
     syncHero();
     sync();
@@ -952,10 +988,10 @@
   }
 
   App.chatProjects = Object.freeze({
-    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, all, known, nameOf, stateOf, standing, isNews: id => Boolean(rowOf(id)) && newsOf(rowOf(id)) !== "", bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, isNews: id => Boolean(rowOf(id)) && newsOf(rowOf(id)) !== "", bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
     choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
-    menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, unsaved: id => unsaved.has(id),
+    menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.
     fixes: () => Boolean(armedId || armedLead || armedFolder), settle: settleDeletes, reset, icons: ICONS,
   });

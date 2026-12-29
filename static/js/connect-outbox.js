@@ -46,6 +46,8 @@
 //   draw(waiting)         the row (agent-chat.js renderQueue)
 //   drop(bookmark)        its chat was deleted here
 //   gone(chatId)          its chat is no longer on the computer
+//   begins(projectId)     a first message waits that begins this project
+//   apart(projectId)      the project was deleted: that message goes out as a chat of its own
 //   moved(chatId, entry)  the conversation goes on in the chat `entry`
 // =====================================================================
 (function () {
@@ -116,8 +118,9 @@
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (isNew(id) || connect.chat(id)) : item.body)).map(([id, item]) => [id,
       { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, locked: item.locked, stopped: item.stopped || "",
         plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
-        moved: item.moved || "", mover: item.mover || "", moved_at: item.moved_at || 0,
+        project: item.begins || null, moved: item.moved || "", mover: item.mover || "", moved_at: item.moved_at || 0,
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
+    App.chatProjects?.awaited([...rows.values()].map(row => row.project).filter(Boolean));
     if (had || rows.size) redraw();
   }
 
@@ -176,7 +179,9 @@
     // One with an id was sent as a run of its own already.
     const more = !chatId && !message.id && begunHere && begunHere.at === view() && rowOf(begunHere.key);
     chatId ||= more ? begunHere.key : `${NEW}:${crypto.randomUUID()}`;
-    const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [],
+    // A project begins with its first message, and waits with it.
+    const begins = App.chatProjects?.sketch(message.project_id) || null;
+    const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [], ...(begins ? { begins } : {}),
       ...(message.fileIds ? { sums: await connect.sums(message.fileIds) } : {}) };
     let stale = null, apart = false;
     const stored = holds(whose) && await store.change(chatId, old => {
@@ -384,7 +389,9 @@
         if (late(item) || !(await mine({}))) return await leave();
       }
       // Written down before its project had come into being, or the project is gone by now.
-      if (extra.project_id && !(await still(App.chatProjects?.made?.(extra.project_id)))) delete extra.project_id;
+      const project_id = plan ? item.begins?.id : extra.project_id;
+      if (project_id && !(await still(App.chatProjects?.made?.(project_id)))) { delete extra.project_id; item.project_id = null; }
+      else if (item.begins && !App.chatProjects.unsaved(project_id) && !(await mine({ begins: null }))) return await leave();
       const fresh = !chat;
       if (fresh) {
         if (!(await mine({}))) return await leave();
@@ -505,6 +512,11 @@
       if (matches(item)) await change(id, old => (matches(old) ? null : undefined), whose);
     }
   }
+
+  async function apart(project) {
+    for (const [id, row] of [...rows]) if (row.project?.id === project) await change(id, old => (old.begins?.id === project ? { ...old, begins: null } : undefined));
+  }
+  const begins = project => holds(owner) && [...rows.values()].some(row => row.project?.id === project);
 
   // Its chat is no longer there. The words are the user's: they go on in a new
   // one, unless it was the user who has just deleted that chat here.
@@ -665,5 +677,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop });
+  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop, begins, apart });
 })();
