@@ -75,7 +75,8 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     page.locator('.bookmark-menu.is-project-picker [role="menuitemradio"]', has_text='Thesis').click()
     expect(page.locator('#projectPageTitle')).to_have_text('Thesis')
     expect(other).to_be_visible()
-    page.locator('#projectPageDone').click()
+    # Nothing else is open there, so what is over is not folded.
+    expect(page.locator('#projectPageDone')).to_have_attribute('aria-expanded', 'true')
     page.locator('#projectPageOver .tasks-open').click()
     project = page.locator('.chat-project')
     expect(project.locator('.chat-project-name')).to_have_text('Thesis')
