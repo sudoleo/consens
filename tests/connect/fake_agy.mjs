@@ -217,7 +217,9 @@ async function work(asked) {
     return "cancelled";
   }
   write(said.length ? said.join(" ") : "hello", asked.includes("pause") && fake.late ? "m0" : undefined);
-  return asked.includes("declined") ? "refusal" : asked.includes("cut") ? "max_tokens" : "end_turn";
+  // A quoted path can contain a stop instruction, even in a random temporary directory.
+  const instructions = asked.replace(/`[^`]*`/g, "");
+  return instructions.includes("declined") ? "refusal" : instructions.includes("cut") ? "max_tokens" : "end_turn";
 }
 
 const DO = {

@@ -433,7 +433,7 @@ test("what leads out of the folder counts as outside, however it is written", po
 test("its own notes, what was attached and what lies in the folder it reads and writes unasked", posix, async (t) => {
   const fake = program(t, "agy"), attached = tempDir(t);
   const session = gemini(t, fake, { reads: [attached] });
-  for (const wish of [`slip \`${path.join(fake.dir, "gemini", "antigravity-cli", "brain", "c1", "plan.md")}\``, `read \`${path.join(attached, "a.pdf")}\``, "read `src/a.js`"]) assert.equal((await session.ask(wish, collect(), { hold: asking() })).k, "done", wish);
+  for (const wish of [`slip \`${path.join(fake.dir, "gemini", "antigravity-cli", "brain", "c1", "plan.md")}\``, `read \`${path.join(attached, "cut.pdf")}\``, "read `src/a.js`"]) assert.equal((await session.ask(wish, collect(), { hold: asking() })).k, "done", wish);
   assert.equal((await session.ask(`slip \`${path.join(fake.dir, "gemini", "antigravity-cli", "settings.json")}\``, collect(), { hold: asking() })).code, "session_uncertain", "not its own rules");
 });
 
