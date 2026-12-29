@@ -1516,7 +1516,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
-too_large | disk_full | folder_gone | copy_incomplete | review_unreadable | hold_timeout |
+too_large | disk_full | folder_gone | copy_large | copy_incomplete | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
