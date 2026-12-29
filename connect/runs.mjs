@@ -505,6 +505,8 @@ export class Runs {
       const full = !run.side && !this.slots.left(busy.length, active.length - busy.length);
       run.ahead = full && !this.asked(run) && this.attended(run);
       if (full && !this.asked(run) && !run.ahead) continue;
+      // What is kept ready for later in other chats makes room for it.
+      if (run.ahead) for (const chat of [...this.ready.keys()]) if (chat !== run.chat) this.closeReady(chat);
       // The line can be long; what was true when the question came may not be any more.
       const refusal = this.refused(run.provider, run.turn.agent_settings.model);
       if (refusal) this.end(run, { k: "failed", code: refusal });

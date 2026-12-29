@@ -24245,6 +24245,9 @@ var Runs = class {
       const full2 = !run2.side && !this.slots.left(busy.length, active.length - busy.length);
       run2.ahead = full2 && !this.asked(run2) && this.attended(run2);
       if (full2 && !this.asked(run2) && !run2.ahead) continue;
+      if (run2.ahead) {
+        for (const chat of [...this.ready.keys()]) if (chat !== run2.chat) this.closeReady(chat);
+      }
       const refusal3 = this.refused(run2.provider, run2.turn.agent_settings.model);
       if (refusal3) this.end(run2, { k: "failed", code: refusal3 });
       else this.begin(run2);
