@@ -795,6 +795,8 @@
   "Open in Finder": "Im Finder öffnen",
   "Open in Explorer": "Im Explorer öffnen",
   "Close panel": "Leiste schließen",
+  "Show the helpers beside the chat": "Helfer neben dem Chat zeigen",
+  "Show the helpers over the message field": "Helfer über dem Eingabefeld zeigen",
   "Show the plan beside the chat": "Plan neben dem Chat zeigen",
   "Show the plan over the message field": "Plan über dem Eingabefeld zeigen",
   "Helpers": "Helfer",

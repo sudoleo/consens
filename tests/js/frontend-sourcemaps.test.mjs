@@ -37,7 +37,7 @@ describe("frontend source maps", () => {
     expect(() => decodeVlq("g")).toThrow();
   });
 
-  it("maps a minified concatenation back onto the original files", async () => {
+  it.each([true, false])("maps a minified concatenation to the original files (keepNames=%s)", async keepNames => {
     // CRLF and a template literal with a real newline: both shift lines.
     const files = [
       { file: "static/js/first.js", content: "function alpha(value) {\r\n  return value + 1;\r\n}\r\n" },
@@ -45,7 +45,7 @@ describe("frontend source maps", () => {
     ];
     const source = files.map(({ file, content }) => `/* ${file} */\n${content}\n;`).join("\n");
     const result = await esbuild.transform(source, {
-      minify: true, keepNames: true, target: "es2020", legalComments: "none",
+      minify: true, keepNames, target: "es2020", legalComments: "none",
       sourcemap: "external", sourcefile: "app.concat.js", sourcesContent: false,
     });
     const map = remapConcatenated(JSON.parse(result.map), concatenationLayout(files), "app.x.js");

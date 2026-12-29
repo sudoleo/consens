@@ -3,10 +3,40 @@
 // (plan-bar.js) and its helpers (helper-bar.js) stand there: among the live
 // lines of the chat they went up with every message that came in and slid down
 // again. A list opens on that click alone and stays as it was left for as long
-// as the tab lives.
+// as the tab lives. Either line can stand in the panel beside the chat instead:
+// the button for that and the kept choice are here too.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
+  const FRAME = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/>';
+  const BESIDE = `${FRAME}<path d="M9.75 2.75v10.5"/></svg>`, OVER_FIELD = `${FRAME}<path d="M1.75 9.25h12.5"/></svg>`;
+  // From here on a panel stands beside the chat, not over it.
+  const wideQuery = window.matchMedia?.("(min-width: 1200px)");
+
+  // The quiet button that moves a line: `beside` the chat, or back over the field.
+  function mover(beside, label, move) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "bar-move";
+    button.innerHTML = beside ? BESIDE : OVER_FIELD;
+    button.title = App.t(label);
+    button.setAttribute("aria-label", App.t(label));
+    button.addEventListener("click", () => move(beside));
+    return button;
+  }
+
+  // Where one of the lines stands, kept in this browser under `kept`.
+  function choice(kept) {
+    let beside = false;
+    try { beside = localStorage.getItem(kept) === "on"; } catch (_) { /* over the field then */ }
+    return {
+      get beside() { return beside; },
+      set beside(value) {
+        beside = value;
+        try { localStorage.setItem(kept, value ? "on" : "off"); } catch (_) { /* for this page then */ }
+      },
+    };
+  }
 
   // `host`: the element in the field. `id`: the list's. `kept`: under which
   // name it is remembered whether the list is open. `label` names the list,
@@ -135,5 +165,7 @@
     };
   }
 
-  App.fieldBar = Object.freeze({ create });
+  App.fieldBar = Object.freeze({ create, mover, choice,
+    wide: () => !wideQuery || wideQuery.matches,
+    onWide: run => wideQuery?.addEventListener?.("change", run) });
 })();

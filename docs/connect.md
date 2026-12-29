@@ -6334,10 +6334,10 @@ darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
 Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem
-Eingabefeld hierher geschoben hat (`plan-bar.js`), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
+Eingabefeld hierher geschoben hat (`plan-bar.js`), die Helfer der laufenden Antwort und zugeklappt die
+früheren, [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
 und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
-Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser), die Helfer
-der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
+Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser). **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 **Ein Klick auf einen Helfer im Chat öffnet ihn ab 1200 px hier.** War die Leiste zu, steht er
@@ -6345,6 +6345,13 @@ allein darin: breiter, ohne „Zurück“, und Kreuz oder Escape schließen die 
 Fenster (`#helperDialog`) bleibt für schmalere Seiten, neben dem Cloud-Rechner oder einer
 Nebenfrage und für eine von mehreren Antworten in Spalten, die eine Leiste zusammendrücken würde.
 Den Browser öffnet eine Antwort nie von selbst über einen Helfer, den gerade jemand liest.
+
+**Während einer Antwort stehen ihre Helfer an einem Ort:** über dem Eingabefeld oder hier. Ab
+1200 px schiebt sie ein leiser Knopf in der Zeile über dem Feld hierher, derselbe am Abschnitt
+zurück; die Wahl gilt je Browser und unabhängig vom Plan. Ist der Abschnitt nicht zu sehen (Leiste
+zu, eine Ebene tiefer, von einer Datei oder Nebenfrage verdeckt, Fenster schmaler), stehen sie über
+dem Feld. Liegt die Leiste über dem Chat, führt sie die Helfer trotzdem auf, denn dann verdeckt sie
+das Feld. Ausgeblendete fertige Helfer rücken hier zu den früheren.
 
 - `GET /agent/chats/{chat}/folder` → `{here, branch}`: ob der Ordner noch da ist und auf
   welchem Branch er steht (`.git/HEAD`, gelesen ohne git; leer ohne Repository). Gefragt

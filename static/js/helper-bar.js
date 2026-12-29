@@ -2,6 +2,11 @@
 // "Helpers"), in one place for as long as it goes on: a line at the top of the
 // message field (field-bar.js). A click opens the list over the line, a row in
 // it the helper (connect-helpers.js).
+// A quiet button puts them into the panel beside the chat instead, where its
+// own section of helpers has them (connect-panel.js), another one there back
+// over the field. The choice is the browser's, apart from the plan's. Where that
+// section can't be seen (panel closed, one level down, covered, over the chat on
+// a narrow window) they are over the field.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -29,9 +34,15 @@
   status.setAttribute("aria-atomic", "true");
   document.getElementById("helperBar")?.before(status);
 
-  let parts = null;
-  // The run on the page: { key, device, away, signature, helpers }
+  const CLOSE = '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></svg>';
+  const choice = App.fieldBar.choice("consensio.helpersBeside");
+
+  let parts = null, side = null;
+  // The run on the page: { key, device, away, signature, helpers, finished }, or
+  // { key, signature, hidden } once the finished ones were put away.
   let now = null;
+  // How many helpers the line over the field has, 0 while it is not there.
+  let stands = 0;
   // Keep the choice across chat switches, but never hide a new assignment.
   const dismissed = new Map();
 
@@ -50,18 +61,9 @@
     for (const node of [words, doing, time]) node.dataset.i18nSkip = "";
     const bar = App.fieldBar.create(host, { id: "helperBarList", kept: "consensio.helperBar", label: "Helpers", rows,
       line: [marks, element("span", "helper-bar-copy", [words, mood, doing]), time] });
-    const dismiss = element("button", "helper-bar-dismiss");
-    dismiss.type = "button";
-    dismiss.title = App.t("Hide finished helpers");
-    dismiss.setAttribute("aria-label", dismiss.title);
-    dismiss.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></svg>';
-    dismiss.addEventListener("click", () => {
-      if (!now?.finished) return;
-      dismissed.set(now.key, now.finished);
-      now = { key: now.key, signature: now.signature };
-      leave(true);
-    });
-    host.append(element("div", "helper-bar-controls", [bar.line, dismiss]));
+    const dismiss = dismisser("helper-bar-dismiss");
+    const away = App.fieldBar.mover(true, "Show the helpers beside the chat", move);
+    host.append(element("div", "helper-bar-controls", [bar.line, away, dismiss]));
     // The list precedes its button. Tab from the button would skip it.
     bar.line.addEventListener("click", event => {
       if (bar.open && !event.detail) {
@@ -69,8 +71,98 @@
         (asking || rows.querySelector("button"))?.focus();
       }
     });
-    return parts = { host, bar, rows, marks, words, sign, doing, time, dismiss };
+    return parts = { host, bar, rows, marks, words, sign, doing, time, dismiss, away };
   }
+  function dismisser(className) {
+    const button = element("button", className);
+    button.type = "button";
+    button.title = App.t("Hide finished helpers");
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = CLOSE;
+    button.addEventListener("click", () => {
+      if (!now?.finished) return;
+      dismissed.set(now.key, now.finished);
+      now = { key: now.key, signature: now.signature, hidden: true };
+      put(true);
+    });
+    return button;
+  }
+
+  // --- Where they stand --------------------------------------------------------------
+
+  // Its rows are the panel's own; only the two buttons at their head are from here.
+  function drawSide() {
+    const place = document.querySelector("#connectPanel .helpers-slot");
+    if (!place) return;
+    side ||= { back: App.fieldBar.mover(false, "Show the helpers over the message field", move), dismiss: dismisser("bar-move") };
+    if (side.back.parentNode !== place) place.replaceChildren(side.dismiss, side.back);
+    if (!now.finished && document.activeElement === side.dismiss) side.back.focus({ preventScroll: true });
+    side.dismiss.hidden = !now.finished;
+    place.hidden = false;
+  }
+  function clearSide() {
+    const place = side?.back.parentNode;
+    if (!place || place.hidden) return;
+    // Escape and Tab go on from the panel, not from the top of the page.
+    if (place.contains(document.activeElement)) place.closest("#connectPanel")?.focus({ preventScroll: true });
+    place.hidden = true;
+  }
+  function move(value) {
+    choice.beside = value;
+    if (value && App.connectPanel?.room?.() !== "beside") App.connectPanel?.open?.();
+    put(true);
+    (value ? side?.back : parts?.away)?.focus({ preventScroll: true });
+  }
+
+  // For the panel: it has no second list of those that stand over the field.
+  function where(key) {
+    if (!now || now.key !== key) return "";
+    if (now.hidden) return "hidden";
+    return now.helpers ? (choice.beside ? "beside" : "field") : "";
+  }
+  let told = "";
+  function tell() {
+    const state = JSON.stringify([now?.key, where(now?.key), App.fieldBar.wide()]);
+    if (state === told) return;
+    told = state;
+    App.connectPanel?.helpersMoved?.();
+  }
+
+  // `same`: the run was on the page before, so the line may glide.
+  function put(same) {
+    const shown = now?.helpers, room = App.connectPanel?.room?.() || "";
+    const beside = Boolean(shown) && choice.beside && room === "beside";
+    if (shown) questions(shown, now.device, now.away);
+    else { waiting.clear(); say(status, ""); }
+    if (beside) drawSide(); else clearSide();
+    if (!shown || beside) {
+      clearTimeout(waits);
+      if (stands || !same) parts?.bar.leave(!same);
+      stands = 0;
+      tell();
+      return;
+    }
+    const stood = same && stands, still = parts.away.hidden === !room;
+    stands = shown.length;
+    parts.away.hidden = !room;
+    parts.host.classList.toggle("can-move", Boolean(room));
+    if (stood && (!parts.bar.open || stood === stands)) draw(now);
+    else parts.bar.show(() => draw(now), { still: !same });
+    if (!still) App.nativeChat?.sync?.();
+    tell();
+  }
+
+  // The panel came, went, or shows something else. follow() of another chat comes first.
+  let asked = false;
+  function settle() {
+    if (asked || !now?.helpers) return;
+    asked = true;
+    queueMicrotask(() => {
+      asked = false;
+      if (now?.helpers) put(true);
+    });
+  }
+  App.fieldBar.onWide(settle);
 
   // --- What it says ----------------------------------------------------------------
 
@@ -133,6 +225,7 @@
 
   function draw({ helpers, device, away, finished }) {
     parts.dismiss.hidden = !finished;
+    parts.host.classList.toggle("can-dismiss", Boolean(finished));
     const makers = [...new Map(helpers.map(helper => [`${helper.plan} ${helper.family}`, helper]))].slice(0, MAKERS);
     const key = makers.map(([maker]) => maker).join("|");
     if (parts.marks.dataset.makers !== key) {
@@ -140,7 +233,6 @@
       parts.marks.replaceChildren(...makers.map(([, helper]) => element("span", "helper-mark", App.connectHelpers.mark(helper.plan, helper.family))));
     }
     say(parts.words, sentence(helpers, away));
-    questions(helpers, device, away);
     const mood = helpers.some(helper => helper.waiting) && !away ? "asking"
       : helpers.some(works) ? "" : helpers.every(helper => helper.state === "done") ? "done" : "failed";
     App.connectHelpers.sign(parts.sign, mood);
@@ -159,8 +251,8 @@
     const same = Boolean(spec) && now?.key === spec.key;
     if (!raw.length) {
       if (spec && !spec.running) dismissed.delete(spec.key);
-      if (now?.helpers || !same) leave(same);
       now = spec ? { key: spec.key } : null;
+      put(same);
       return;
     }
     const away = spec.away === true, signature = JSON.stringify([away, spec.device, raw.map(item => item.helpers)]);
@@ -169,31 +261,23 @@
     if (!helpers.length || !build()) return;
     const finished = !helpers.some(works) && JSON.stringify(helpers.map(({ id, request, state }) => [id, request, state]));
     if (finished && dismissed.get(spec.key) === finished) {
-      if (now?.helpers) leave(same);
-      now = { key: spec.key, signature };
+      now = { key: spec.key, signature, hidden: true };
+      put(same);
       return;
     }
     dismissed.delete(spec.key);
-    const stood = same && now.helpers;
     if (!same) { said.clear(); spoke = 0; waiting.clear(); say(status, ""); }
     now = { key: spec.key, device: spec.device, away, signature, helpers, finished };
-    if (stood && (!parts.bar.open || stood.length === helpers.length)) { draw(now); return; }
-    parts.bar.show(() => draw(now), { still: !same });
-  }
-
-  function leave(glides) {
-    waiting.clear();
-    say(status, "");
-    clearTimeout(waits);
-    parts?.bar.leave(!glides);
+    put(same);
   }
 
   function visibleRows() {
-    if (!now?.helpers || parts.host.hidden || parts.host.inert) return null;
+    // Where the line can be moved the page draws it, with the button for that.
+    if (!now?.helpers || !parts || parts.host.hidden || parts.host.inert || !parts.away.hidden) return null;
     const { bar, words, doing, time, sign, rows, dismiss } = parts;
     return { open: bar.open, toggle: bar.line, dismiss: now.finished ? dismiss : null,
       words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
   }
 
-  App.helperBar = Object.freeze({ follow, visibleRows });
+  App.helperBar = Object.freeze({ follow, settle, where, visibleRows });
 })();

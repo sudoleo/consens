@@ -770,6 +770,8 @@ def test_pings_go_on_while_the_database_hangs(server, monkeypatch):
 
 def test_a_provider_closes_while_the_database_hangs(server, monkeypatch):
     back, reading = threading.Event(), threading.Event()
+    # Trigger the read even on a runner whose monotonic clock has not reached the refresh interval.
+    monkeypatch.setattr(router_module, "AHEAD_SECONDS", 0)
     monkeypatch.setattr(router_module, "refresh_account_status", lambda uid: reading.set() or back.wait(10))
     computer = server.connected()
     try:

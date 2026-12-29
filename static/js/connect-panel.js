@@ -229,6 +229,9 @@
     const said = element("span", "connect-panel-done"), segments = element("div", "agent-sidebar-segments");
     segments.setAttribute("aria-hidden", "true");
     const list = App.connectHelpers.create(), old = App.connectHelpers.create();
+    // The buttons of the running ones come from helper-bar.js.
+    const tools = element("span", "helpers-slot");
+    tools.hidden = true;
     const earlier = element("details", "connect-panel-earlier", [element("summary", "connect-panel-fold", [element("span", ""), element("span", "chevron")]), old]);
     earlier.querySelector(".chevron").setAttribute("aria-hidden", "true");
     const files = element("div", ""), made = element("details", "connect-panel-made", [element("summary", "connect-panel-fold", [element("h3", "", ["Files"]), element("span", "chevron")]), files]);
@@ -238,8 +241,8 @@
     made.addEventListener("toggle", () => {
       try { if (made.open) localStorage.removeItem(FILES_KEY); else localStorage.setItem(FILES_KEY, "folded"); } catch (_) { /* this page remembers it */ }
     });
-    const team = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said]), segments, list, earlier]);
-    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, plan, running, where, work, made, team])]);
+    const team = element("section", "connect-panel-block connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said, tools]), segments, list, earlier]);
+    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, plan, team, running, where, work, made])]);
     const second = header(under);
     second.prepend(turnBack);
     const body = element("div", "connect-panel-scroll");
@@ -277,16 +280,23 @@
       },
     });
     wideQuery?.addEventListener?.("change", place);
-    // A file or a side chat that opens over a helper takes its place.
-    if (typeof MutationObserver === "function") {
-      let covered = stands(OVER);
-      new MutationObserver(() => {
-        if (!window.document?.body) return;
-        const before = covered;
-        covered = stands(OVER);
-        if (covered && !before && opened && alone) shut();
-      }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-    }
+  }
+  // A file or a side chat that opens over a helper takes its place.
+  if (typeof MutationObserver === "function") {
+    let covered = stands(OVER);
+    new MutationObserver(() => {
+      if (!window.document?.body) return;
+      const before = covered;
+      covered = stands(OVER);
+      if (covered && !before && opened && alone) shut();
+      if (covered !== before) App.helperBar?.settle();
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  }
+  // For the running helpers (helper-bar.js): "beside" while their section can be
+  // seen beside the chat, "free" where a click could bring it there, else "".
+  function room() {
+    if (!now || !wide() || stands(OVER)) return "";
+    return opened && !alone && !below ? "beside" : "free";
   }
 
   function keys(event) {
@@ -410,6 +420,7 @@
     App.browserPages?.button(now.chat, kind);
     App.simulatorPages?.button(now.chat, kind);
     if (!alone) parts.turnBack.focus({ preventScroll: true });
+    App.helperBar?.settle();
     return parts.body;
   }
 
@@ -428,6 +439,7 @@
     App.browserPages?.button(now?.chat || "", "");
     App.simulatorPages?.button(now?.chat || "", "");
     leave();
+    App.helperBar?.settle();
   }
 
   // `still`: nobody asked to go back, the chat went or the panel closes.
@@ -468,6 +480,7 @@
     document.body.classList.toggle("is-helper-beside", on);
     if (parts) parts.turnBack.hidden = on;
     App.planBar?.settle();
+    App.helperBar?.settle();
   }
   function settle() {
     if (!fading) return;
@@ -622,10 +635,27 @@
     if (parts.files === host) parts.made.hidden = !host.childElementCount;
   }
 
+  // The finished ones the user put away: among the earlier ones, after the run too.
+  let folded = null;
+  const order = helper => `${helper.id} ${helper.request || ""}`;
+  function foldTeam(view) {
+    const place = App.helperBar?.where?.(view.key) || "";
+    if (place) folded = place === "hidden" ? new Set(view.latest.helpers.map(order)) : null;
+    return place;
+  }
+  function helpersMoved() {
+    if (!now) return;
+    if (opened && parts) drawTeam(now);
+    else foldTeam(now);
+  }
   function drawTeam(view) {
-    const { helpers } = view.latest;
+    const all = view.latest.helpers, place = foldTeam(view);
+    const away = Boolean(folded) && all.length > 0 && all.every(helper => !works(helper) && folded.has(order(helper)));
+    // Over the field beside this panel they need no second list; over the chat it hides the field.
+    const helpers = away || (place === "field" && wide()) ? [] : all;
     const before = App.connectHelpers.once(view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers))
-      .filter(({ id }) => !helpers.some(helper => helper.id === id));
+      .filter(({ id }) => !all.some(helper => helper.id === id));
+    if (away) before.unshift(...all);
     parts.team.hidden = !helpers.length && !before.length;
     const done = helpers.filter(helper => helper.state === "done").length;
     say(parts.said, helpers.length ? App.t("{done} of {total} done", { done, total: helpers.length }) : "");
@@ -641,7 +671,7 @@
     parts.earlier.hidden = !before.length;
     say(parts.earlier.querySelector("summary > span"), App.t("Earlier"));
     // With nobody at work now the ones before are all there is.
-    if (!parts.earlier.dataset.asked) parts.earlier.open = !helpers.length;
+    if (!parts.earlier.dataset.asked) parts.earlier.open = !all.length;
   }
 
   function draw() {
@@ -737,6 +767,6 @@
     draw();
   }
 
-  App.connectPanel = Object.freeze({ follow, openQuestion, open: openHere, take, back, shut, enter, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  App.connectPanel = Object.freeze({ follow, openQuestion, open: openHere, take, back, shut, enter, room, helpersMoved, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

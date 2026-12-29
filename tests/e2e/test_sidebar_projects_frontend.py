@@ -116,15 +116,24 @@ def snap(page, name):
     page.screenshot(path=f"{folder}/{name}.png", **clip)
 
 
+def row_shot(page, name):
+    """The sidebar as a picture in the folder ROW_SHOTS, if one is given."""
+    folder = os.environ.get("ROW_SHOTS")
+    if folder:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        page.wait_for_timeout(400)
+        page.locator("#appSidebar").screenshot(path=str(Path(folder) / f"chatzeilen-{name}.png"))
+
+
 VIEWS = {"schmal-hell": ((1440, 900, "light"), 260), "schmal-dunkel": ((1440, 900, "dark"), 0), "breit-hell": ((1440, 900, "light"), 380),
          "klein-hell": ((320, 640, "light"), 0), "handy-hell": ((390, 844, "light"), 0), "handy-dunkel": ((390, 844, "dark"), 0)}
 
 
-def scene(browser, server, name="schmal-dunkel", computer=None, *, app=None):
+def scene(browser, server, name="schmal-dunkel", computer=None, *, app=None, working=(AT_WORK,)):
     """`app` is the view of the iPhone app, whose own bar opens the list as History."""
     view, width = (app, 0) if app else VIEWS[name]
     computer = computer or Scene()
-    work = [task(int(row["id"], 16), row["title"], provider=row["provider"], since=_iso(minutes=-3)) for row in computer.chats if row["title"] == AT_WORK]
+    work = [task(int(row["id"], 16), row["title"], provider=row["provider"], since=_iso(minutes=-3)) for row in computer.chats if row["title"] in working]
     before = f"window.__firstTasks = {json.dumps(work)};{TASKS}" + (f"localStorage.setItem('sidebar_width', '{width}');" if width else "")
     def island(page):
         page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 59, "bottom": 34}})
@@ -159,25 +168,52 @@ MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmar
     surface: getComputedStyle(row).backgroundColor, lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)) }; })"""
 
 
-def check_mixed_rows(rows, phone):
-    assert {bool(row["place"]) for row in rows} == {True, False}
+def check_rows(rows, phone):
+    """All rows have the same height. A quiet title and plan share the middle."""
+    assert {row["box"]["height"] for row in rows} == {58 if phone else 50}, [(row["words"], row["box"]["height"]) for row in rows]
+    def middle(box):
+        return box["top"] + box["height"] / 2
     for row in rows:
         title, plan = row["name"], row["plan"]
-        if row["place"]:
-            assert row["box"]["height"] == (58 if phone else 50), row
-            assert row["art"] and abs(row["begins"] - title["left"]) <= .5, row
+        if row["place"] or row["state"] or row["ring"]:
             assert title["top"] + title["height"] <= plan["top"] + 1, row
         else:
-            assert row["box"]["height"] == (46 if phone else 36), row
-            assert not row["art"] and title["right"] <= plan["left"], row
-            assert abs(title["top"] + title["height"] / 2 - plan["top"] - plan["height"] / 2) <= .5, row
+            assert abs(middle(title) - middle(row["box"])) < 1 and abs(middle(title) - middle(plan)) < 1, row
+            assert title["right"] < plan["left"], row
+        assert bool(row["art"]) == bool(row["place"]), row
+        if row["place"]:
+            assert abs(row["begins"] - title["left"]) <= .5, row
+
+
+def check_mixed_rows(rows, phone):
+    assert {bool(row["place"]) for row in rows} == {True, False}
+    check_rows(rows, phone)
+
+
+@pytest.mark.parametrize("name", ["schmal-hell", "handy-hell"])
+def test_running_chats_keep_their_ring_and_time_in_place_with_and_without_a_folder(browser, phase4_server, name):
+    titles = (AT_WORK, "Balkonkraftwerk ausrechnen")
+    context, page = scene(browser, phase4_server, name, working=titles)
+    try:
+        row_shot(page, "arbeitet-" + name)
+        rows = [row for row in page.evaluate(MEASURE) if row["words"] in titles]
+        assert len(rows) == 2 and {bool(row["place"]) for row in rows} == {True, False}
+        assert len({row["box"]["height"] for row in rows}) == 1
+        for row in rows:
+            ring, plan = row["ring"], row["plan"]
+            assert ring and row["state"] == "3 Min.", row
+            assert row["name"]["right"] < ring["left"] and abs(ring["right"] - plan["right"]) < 1, row
+            assert ring["top"] + ring["height"] <= plan["top"], row
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("name", VIEWS)
-def test_only_chats_with_a_project_have_a_second_line(browser, phase4_server, name):
+def test_every_chat_row_has_the_same_height_with_or_without_a_project(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name)
     try:
         snap(page, f"liste-{name}")
+        row_shot(page, name)
         rows = page.evaluate(MEASURE)
         said = {row["words"]: row["place"] for row in rows}
         assert [said[title] for title in (HERE, AT_WORK, "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", ""]
@@ -185,6 +221,16 @@ def test_only_chats_with_a_project_have_a_second_line(browser, phase4_server, na
         assert "Vier Tage Lissabon" not in said
         expect(page.locator(".project-row", has_text="Portugal im Mai")).to_have_count(1)
         check_mixed_rows(rows, page.viewport_size["width"] < 700)
+        # A project's row is as high, and so is a chat before chat-about.js has written its second line.
+        assert set(page.locator("#bookmarksContainer > .project-row:visible").evaluate_all("rows => rows.map(row => row.offsetHeight)")) == {rows[0]["box"]["height"]}
+        bare = page.evaluate("""() => { const row = [...document.querySelectorAll('#bookmarksContainer > .bookmark')].find(node => node.getClientRects().length);
+          const at = () => [row.offsetHeight, row.querySelector('p').getBoundingClientRect().top - row.getBoundingClientRect().top];
+          const parts = [...row.querySelectorAll(':scope > :is(.chat-about, .chat-sign)')], whole = at();
+          parts.forEach(node => { node.style.display = 'none'; });
+          const without = at();
+          parts.forEach(node => { node.style.display = ''; });
+          return [whole, without]; }""")
+        assert bare[0] == bare[1], bare
         for part in ("left", "right"):
             assert len({row["box"][part] for row in rows}) == 1, [(row["words"], row["box"]) for row in rows]
         assert {row["lines"] for row in rows} == {1}
@@ -223,16 +269,16 @@ def test_the_pointer_brings_the_tools_and_moves_nothing(browser, phase4_server, 
 
 
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-dunkel"])
-def test_without_a_project_every_chat_is_one_line(browser, phase4_server, name):
+def test_without_any_project_the_rows_keep_their_height(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name, Scene("leer"))
     try:
         # The entry stays: it leads to where the first one begins.
         expect(page.locator("#sidebarProjects")).to_be_visible()
         rows = page.evaluate(MEASURE)
-        assert {row["box"]["height"] for row in rows} == {46 if page.viewport_size["width"] < 700 else 36}
+        assert not any(row["place"] for row in rows)
+        check_rows(rows, page.viewport_size["width"] < 700)
         # Two of them were answered by a plan: then each says by whom.
         assert len({round(row["plan"]["left"], 1) for row in rows}) == 1
-        assert all(row["name"]["right"] <= row["plan"]["left"] for row in rows)
         snap(page, f"leer-{name}")
     finally:
         context.close()

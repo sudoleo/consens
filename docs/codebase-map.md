@@ -11835,20 +11835,18 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Aufgabe, gehört zu keinem Projekt und bleibt eine gewöhnliche Zeile, die den Ordner nennt.
   **Die Zeile eines Chats** (`static/js/chat-about.js`, `App.chatAbout.dress(row, place)`; Aussehen `shell.css` „The
   chats“) zeigt den Titel, am Ende den Ring, solange der Chat arbeitet
-  (`.chat-sign.spinner`). Nur mit Projekt steht darunter (`.chat-about`) links das Projekt mit Icon
+  (`.chat-sign.spinner`). Darunter steht links bei zugeordneten Chats der Projekt- oder Ordnername mit Icon
   (`.folder-art`, `.chat-place`). Rechts das Zeichen des Abos, das zuletzt antwortete
   (`.chat-plan`), davor den Status (`.chat-state`) mit Laufzeit, „Needs you“, „Failed“ oder „Waiting“.
-  Fragt der Chat oder ist er fehlgeschlagen, steht am Ende ein Punkt. Bei einzeiligen Chats ersetzt er
-  das Wort, das Vorleseprogramme weiter ausgeben. Ist der Chat fertig, tritt an die Stelle des Rings der
+  Fragt der Chat oder ist er fehlgeschlagen, steht am Ende ein Punkt. Ist der Chat fertig, tritt an die Stelle des Rings der
   grüne Haken der Helfer, bis er geöffnet wird
   (`.chat-sign[data-state="done"]`, vorgelesen als „Done, not opened yet“). Auf Touch-Geräten steht dort schon der
   Haken zum Erledigen (`inbox.css`); er ist so lange grün. War ein Abo (`limit_reached`) oder das eigene Kontingent
   aufgebraucht, steht dort ein „!“ (`data-state="spent"`) und darunter „Limit reached“ statt „Failed“. Ungelesenes und was jemanden braucht hat außerdem einen
   kräftigeren Titel. Icons sind im Ruhezustand grau und
   farbig bei offenen, arbeitenden, wartenden und berührten Chats.
-  Chats ohne Projekt zeigen Stand und Abo neben dem Titel (`.bookmark.is-short`). Mit Projekt steht dessen Name darunter.
-  `chat-list.js` reserviert die zweite Zeile schon beim Start aus dem lokalen
-  Speicher nur für Projektchats, auch bevor `chat-about.js` geladen ist.
+  Jede Chatzeile reserviert auch beim Laden aus dem lokalen Speicher dieselbe Höhe für Titel und
+  zweite Zeile (`.chat-about`). Bei ruhenden Chats ohne Projekt stehen Titel und Abo gemeinsam in der Mitte (`.is-quiet`).
   Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
   **Ein Projektchat steht für seine Aufgaben,** wo er selbst eine Zeile hat (angeheftet, in der Suche, in „All chats“). Was er verteilt hat, lässt „All chats“ weg (`connectTasks.partOf(meta)`, `App.inbox.chats`). Seine Zeile sagt, wie alles zusammen steht (`connectTasks.whole`): „Needs you“, wenn eine Aufgabe fragt oder abbrach und noch niemand in ihrem Chat war, sonst der Ring und statt der Uhr „2 of 4 done“, bis alles vorbei ist. Ist eine Aufgabe offen, ist die Zeile ihres Projekts
   markiert (`.is-around`). Eigene Zeilen haben Aufgaben nur in der Suche (`dress(…, {apart})`) und angeheftet. „Tasks“ und die Projektseite nennen sie immer.
@@ -16933,6 +16931,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Sind keine Helfer mehr aktiv oder in der Warteschlange, blendet ein separater Knopf die
   Leiste für diese Aufträge aus. Das gilt beim Chatwechsel weiter. Neue oder wieder aktive
   Aufträge zeigen die Leiste erneut. Der Verlauf behält die Ergebnisse.
+  Der Knopf `.bar-move` schiebt sie ab 1200 px in den Helferabschnitt von `#connectPanel`
+  (`localStorage` `consensio.helpersBeside`, unabhängig vom Plan). Die Zeilen dort zeichnet
+  `connect-panel.js drawTeam`, `helper-bar.js` setzt nur Rückweg und Ausblenden in `.helpers-slot`.
+  `connectPanel.room()` sagt, ob der Abschnitt zu sehen ist (`beside`), ein Klick ihn zeigen könnte
+  (`free`) oder nicht (`""`); jeder Wechsel ruft `helperBar.settle()`. Umgekehrt fragt die Leiste
+  `helperBar.where(key)` (`field`, `beside`, `hidden`) und wird über `connectPanel.helpersMoved()`
+  neu gezeichnet, damit neben dem Chat keine zweite Liste steht. Wo der Knopf angeboten wird, gibt
+  `visibleRows()` `null` zurück, und die Seite zeichnet die Zeile auch in der iPad-App selbst.
   „Detailed progress“ ergänzt, was einer gerade tut. Mit Rückfrage oder Tastatur ist die Liste niedriger.
   Bei offener Helferliste wechselt das Eingabefeld auf dem Handy ohne
   Höhenanimation zwischen einer und mehreren Zeilen.
@@ -16950,7 +16956,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   je Sitzung, das Gleiten und `chatScroll.letGo`. Die volle Zeile trägt den
   Abstand zur nächsten als eigenen Außenabstand. So können Plan und Helfer
   auch gleichzeitig verschwinden. Bis zum Ende des Zuklappens bleibt der
-  sichtbare Teil der Liste erhalten und ist `inert`.
+  sichtbare Teil der Liste erhalten und ist `inert`. `mover` (der Knopf neben den Chat und zurück),
+  `choice` (die gemerkte Wahl) und `wide`/`onWide` (ab 1200 px) gelten für beide Zeilen.
 - `plan-bar.js` (`App.planBar.follow({key, events, running, waiting})`, `null` ohne Lauf): der Plan des
   sichtbaren Laufs in `#planBar`, über `#helperBar`: der Schritt in Arbeit mit „1 / 3“, ein Klick zeigt
   alle. Gilt für den eigenen Agenten, die Abo-Chats und die Demo (`static/demo.js`). Zwischen den
@@ -17073,7 +17080,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:
   `tests/connect/{delegate,teamwork,consens_helpers,cloud}.test.mjs`, `tests/js/connect-cloud.test.mjs`,
   `tests/js/connect-helpers.test.mjs`, `tests/js/connect-mention.test.mjs`,
-  `tests/js/agent-helpers-activity.test.mjs`, `tests/js/helper-bar.test.mjs`,
+  `tests/js/agent-helpers-activity.test.mjs`, `tests/js/helper-bar.test.mjs`, `tests/js/connect-panel.test.mjs`, `tests/e2e/test_connect_helpers_beside.py`,
   `tests/e2e/test_connect_helpers_frontend.py`, `tests/e2e/test_connect_helper_bar.py`,
   `tests/e2e/test_connect_cloud_frontend.py`;
   mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
@@ -20673,7 +20680,9 @@ zählen nicht):
 - **Script-Ladereihenfolge für `/app` steht in `static/js/bundles.json`.**
   Seit 2026-08-17 listet `templates/index.html` die Dateien nicht mehr selbst;
   es rendert die Tags aus `app/core/assets.py`, das dieselbe `bundles.json`
-  liest wie der Build (`scripts/build_frontend.mjs`, `npm run build`). Ein neues
+  liest wie der Build (`scripts/build_frontend.mjs`, `npm run build`). Die Gruppe `app` kürzt lokale
+  Funktionsnamen ohne `keepNames`. Globale Namen und veröffentlichte Eigenschaften bleiben erhalten.
+  Für die Zuordnung zu Quellen gibt es Source Maps. Ein neues
   Skript wird **nur dort** eingetragen. Reihenfolge-Zwänge stehen als `note`
   neben der jeweiligen Datei. `app-init.js`/`app-dom-events.js` sind aus dem
   `</body>` in die deferred `app`-Gruppe gewandert — deferred Skripte laufen

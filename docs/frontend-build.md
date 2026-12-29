@@ -91,8 +91,13 @@ nach. Zwischen zwei Dateien steht ein `;` als ASI-Schutz.
 `firebase.js` und `demo.js` sind echte ES-Module und werden einzeln gebündelt
 (Firebase-SDK bleibt externer CDN-Import). Beide veröffentlichen ihre Funktionen
 über explizite Eigenschaftsnamen. Deshalb darf esbuild interne Funktionsnamen
-kürzen. Die klassischen Gruppen behalten `keepNames`, damit etwa die Namen von
-Timer-Funktionen erhalten bleiben.
+kürzen. Auch die klassische Gruppe `app` benötigt die ursprünglichen Namen
+lokaler Funktionen zur Laufzeit nicht. Sie kommt ohne `keepNames` aus, damit
+esbuild beim Erzeugen von Funktionen im Chat keine zusätzlichen
+`Object.defineProperty`-Aufrufe einfügt. Globale Namen und veröffentlichte
+Eigenschaften bleiben erhalten. Die übrigen klassischen Gruppen behalten
+`keepNames`. Die Zuordnung von Fehlern zur Quelldatei wird für beide
+Varianten geprüft.
 Der Build schreibt klassische Skripte und Module als UTF-8. Die App deklariert
 dieselbe Kodierung im HTML. So brauchen häufige Satzzeichen in Meldungen weniger
 Bytes. Der Größentest zählt die tatsächlichen Dateibytes vor der Kompression.

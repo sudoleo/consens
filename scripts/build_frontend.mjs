@@ -88,10 +88,12 @@ async function buildClassicGroup(group) {
 
   // No `format` and no `bundle`: esbuild then treats the input as a classic
   // script and leaves top-level names alone, which is what keeps the window.*
-  // contracts working. keepNames guards code that reads fn.name.
+  // contracts working. The app uses those names and explicit properties.
+  // Restoring each local callback's Function.name would run defineProperty
+  // even for callbacks created on each turn or animation frame.
   const result = await esbuild.transform(source, {
     minify: true,
-    keepNames: true,
+    keepNames: group.name !== "app",
     charset: "utf8",
     target: TARGET,
     legalComments: "none",
