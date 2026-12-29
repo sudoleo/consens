@@ -26,6 +26,8 @@
 //                     is on screen counts, not the address it comes back to.
 //                     returning(false): a page was opened before that step
 //                     arrived, which a browser may drop for the new entry
+//   leftForPage()     opens the chat a project's page was opened from, true
+//                     where another one was only laid behind that page
 //   afterSignIn(id)   a chat asked for while nobody is signed in (a tap on a
 //                     notification): it opens once somebody is
 // =====================================================================
@@ -153,6 +155,17 @@
     return false;
   }
 
+  // Behind a project's page stands its own chat, which nobody chose (project-page.js): back from the page leads to the
+  // chat it was opened from, with the address that one has.
+  function leftForPage() {
+    const before = App.projectPage?.before?.() ?? null;
+    if (before === null || before === shown()) return false;
+    known = read() || "";
+    if (!before) toStart();
+    else window.openBookmark?.(before, { quiet: true });
+    return true;
+  }
+
   window.addEventListener("popstate", event => {
     if (undone) { undone = false; return; }
     // An address typed by hand is an entry of its own after this one, and the
@@ -161,7 +174,7 @@
     if (typed) count(read() === known ? here : here + 1);
     const step = Number(window.history.state?.chatStep) || 0;
     const by = typed || !inChat() ? 0 : step - here;
-    if (comesBack) { comesBack = false; here = step; sync(); return; }
+    if (comesBack) { comesBack = false; here = step; if (!inChat() || !leftForPage()) sync(); return; }
     const id = inChat() ? read() : null;
     if (id === null) {
       if (inChat()) here = step;
@@ -185,6 +198,7 @@
     // Back from Watches or Tasks to the entry it was opened from: what is on
     // screen counts, which may have got its address only meanwhile.
     if (!by && !typed) {
+      if (leftForPage()) return;
       stands = registry().intent();
       sync({ replace: true });
       return;
@@ -322,5 +336,5 @@
     sync(options);
   }
 
-  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, openTab, afterSignIn, returning: (on = true) => { comesBack = on; } });
+  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, leftForPage, openTab, afterSignIn, returning: (on = true) => { comesBack = on; } });
 })();

@@ -159,7 +159,7 @@
     holdingSpace = false;
     let target = null;
     let next = "";
-    if (question && !document.body.classList.contains("is-hero") && column.getClientRects().length) {
+    if (question && !document.body.classList.contains("is-hero") && !document.body.classList.contains("is-watch-view") && column.getClientRects().length) {
       const bounds = column.getBoundingClientRect();
       // The keyboard and the column change in one layout (setRoom).
       const laid = document.body.classList.contains("keyboard-room")

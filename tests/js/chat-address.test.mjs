@@ -294,6 +294,26 @@ describe("the address of a chat", () => {
     expect(ctx.shown()).toBe("b1");
   });
 
+  it.each([["the browser's way back", false], ["the page's own", true]])("leads from a project's page to the chat it was opened from, by %s", async (_, own) => {
+    const ctx = load();
+    const { window, registry } = ctx;
+    await ctx.ready();
+    // Back from a page that laid nothing, or whose chat somebody chose: what is on screen counts.
+    for (const [from, laid] of [["b1", true], ["", true], ["b1", false]]) {
+      if (from) await window.openBookmark(from); else ctx.document.getElementById("newRunButton").click();
+      await later();
+      window.history.pushState({ watchPage: true }, "", "/app/project#p");
+      // project-page.js, whose word ends with the next choice.
+      await window.openBookmark("b3", { quiet: true, unasked: true });
+      const intent = registry.intent();
+      window.App.projectPage = { before: () => (laid && registry.intent() === intent ? from : null) };
+      if (own) window.App.chatAddress.returning();
+      window.history.back();
+      await later(40);
+      expect([ctx.at(), ctx.shown()]).toEqual(laid ? [from ? `/app#chat=${from}` : "/app", from] : ["/app#chat=b3", "b3"]);
+    }
+  });
+
   it("opens a chat in a tab of its own with the middle button", () => {
     const ctx = load();
     ctx.document.querySelector(".bookmark p").dispatchEvent(new ctx.window.MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));

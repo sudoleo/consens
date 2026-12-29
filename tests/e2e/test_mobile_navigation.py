@@ -701,6 +701,7 @@ def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_with
         reader_screenshot(page, 'native-thread')
         page.locator('#toggleSidebarButton').tap()
         page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
+        page.route('**/projects/p_aaaaaaaaaaaa/bookmarks', lambda route: route.fulfill(json={'bookmarks': []}))
         page.evaluate("""async () => {
             await App.chatProjects.adopt([{id:'p_aaaaaaaaaaaa',name:'Pelikan Test'}]);
             App.chatList.sync();
@@ -711,6 +712,11 @@ def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_with
         entry.tap()
         sheet = page.locator('.bookmark-menu.is-project-picker')
         sheet.get_by_role('menuitemradio', name='Pelikan Test').tap()
+        # Its page comes to the front. Nothing is in it yet, so the list behind it has its row with its options.
+        expect(page.locator('#projectPageTitle')).to_have_text('Pelikan Test')
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().right <= 0")
+        page.locator('#toggleSidebarButton').tap()
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
         head = page.locator('.chat-project')
         expect(head).to_be_visible()
         for tool in ('.chat-project-new', '.bookmark-menu-button'):

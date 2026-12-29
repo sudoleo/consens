@@ -656,7 +656,7 @@ html[data-tint-chat-search] ::highlight(chat-search) { background-color: var(--s
   }
 }
 
-.sidebar .bookmark.is-active {
+.sidebar .bookmark:is(.is-active, .is-around) {
   background: var(--selected);
   color: var(--ink);
 }
@@ -4430,7 +4430,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   @media (hover: hover) and (pointer: fine) {
     .sidebar .bookmark:hover { background: var(--drawer-tint); }
   }
-  .sidebar .bookmark.is-active { background: var(--drawer-tint-strong); }
+  .sidebar .bookmark:is(.is-active, .is-around) { background: var(--drawer-tint-strong); }
   .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
     right: 2px !important; min-width: 40px; height: 40px; max-height: none;
     border-radius: var(--radius-xs); opacity: 1; color: var(--ink-3);
@@ -4556,11 +4556,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   .sidebar :is(.chat-project, .chat-project-empty) { font-size: var(--font-size-sm); }
-  .sidebar .bookmark.is-active { background: var(--sidebar-active); }
-  body.is-watch-view .sidebar .bookmark.is-active { background: transparent; color: var(--sidebar-label); }
+  .sidebar .bookmark:is(.is-active, .is-around) { background: var(--sidebar-active); }
+  body.is-watch-view .sidebar .bookmark:is(.is-active, .is-around) { background: transparent; color: var(--sidebar-label); }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar :is(.bookmark, .chat-project):hover:not(.is-active),
-    body.is-watch-view .sidebar .bookmark.is-active:hover { background: var(--hover); color: var(--ink); }
+    .sidebar :is(.bookmark, .chat-project):hover:not(.is-active, .is-around),
+    body.is-watch-view .sidebar .bookmark:is(.is-active, .is-around):hover { background: var(--hover); color: var(--ink); }
   }
   .chat-list-heading {
     margin-block: 20px 4px;
@@ -4652,12 +4652,15 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .sidebar .chat-sign { color: var(--ink); }
 .chat-sign > svg { display: block; width: 16px; height: 16px; margin: -1.5px; fill: none; stroke: var(--agree); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chat-sign[data-state="spent"] > svg { stroke: var(--ink); }
+.chat-sign > i { display: block; width: 7px; height: 7px; margin: 3px; border-radius: 50%; background: var(--ink); }
 .chat-sign[hidden] { display: none; }
 /* One line where the project says nothing (chat-list.js). */
 .is-short > .bookmark { min-height: 36px; }
 .sidebar .is-short > .bookmark > p { grid-column: 1; }
 .is-short > .bookmark > .chat-about { grid-area: 1 / 2; }
 .is-short > .bookmark > .chat-about > :is(.folder-art, .chat-place) { display: none; }
+/* The dot at the end of the line says it: a word would take the name's room. A screen reader keeps the word. */
+.is-short > .bookmark:is([data-task="asking"], [data-task="failed"]:not([data-spent])) > .chat-about > .chat-state { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .is-plain > .bookmark > .chat-about > .chat-plan { display: none; }
 /* Beside the name the seconds have their room from the first one on, so that it stands still. */
 .is-short > .bookmark[data-task="running"] > .chat-about > .chat-state { box-sizing: border-box; min-width: calc(6.5ch + 8px); text-align: right; }
@@ -4697,7 +4700,11 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
   color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: var(--row-line); cursor: pointer;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-.chat-project-back { flex: none; display: grid; width: 16px; height: 16px; margin-left: -3px; color: var(--ink-3); }
+.chat-project-back {
+  position: relative; z-index: 1; flex: none; display: grid; box-sizing: border-box; width: 28px; height: 28px; margin: 0 -6px 0 -9px; padding: 6px;
+  border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-3); cursor: pointer;
+}
+.chat-project-back:focus-visible { outline: var(--focus-ring); }
 .chat-project-back svg, .chat-project-glyph {
   width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
@@ -4726,7 +4733,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .sidebar .chat-project > .bookmark-menu-button { opacity: 1; color: var(--ink-3); }
 @media (hover: hover) and (pointer: fine) {
   .chat-project:hover { background: var(--hover); }
-  .chat-project:hover > .chat-project-back, .chat-project-new:hover, .sidebar .chat-project > .bookmark-menu-button:hover { color: var(--ink); }
+  .chat-project-back:hover, .chat-project-new:hover, .sidebar .chat-project > .bookmark-menu-button:hover { color: var(--ink); }
 }
 .chat-project-empty {
   display: block; box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 0 var(--row-pad); border: 0; border-radius: var(--radius-xs);
@@ -4738,6 +4745,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
   .sidebar :is(.chat-project, .chat-project-empty) { min-height: 44px; border-radius: var(--radius-sm); }
   .chat-project { padding-right: 92px; }
   .chat-project-new { right: 44px; width: 44px; height: 44px; margin-top: -22px; }
+  .chat-project-back { width: 44px; height: 44px; margin: 0 -14px 0 -17px; padding: 14px; }
 }
 
 /* The icon of a project takes the place of its folder, in whatever shape it has. */

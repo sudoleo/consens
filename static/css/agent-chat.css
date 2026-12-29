@@ -2167,14 +2167,24 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* A Watch's scheduled run in the chat (thread-history.js): one quiet line
    above its task, which the Watch sent, not the user, with its time. */
 .thread-watch-run { margin: 0 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
-/* Another chat wrote it (agent-activity.js chatLink): the same quiet line, and a
-   click opens that chat. */
+/* What another chat sent (agent-activity.js letterLine): a line at the answer's edge, in the look of a line of the
+   work, and behind it the words. The bubble is the user's own. */
+:is(.thread-ask, .thread-history-question).is-letter { align-items: stretch; }
+:is(.thread-ask, .thread-history-question).is-letter > :is(.thread-ask-bubble, .message-attachments) { display: none; }
+.is-letter > .thread-watch-run { display: grid; gap: 6px; margin: 0; font-size: inherit; }
+.chat-letter { min-width: 0; font-variant-numeric: tabular-nums; }
+.chat-letter > summary { max-width: 100%; }
+.chat-letter > summary > span { min-width: 0; overflow-wrap: anywhere; }
+.chat-letter[data-failed] > summary > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: var(--space-2); border-radius: 50%; background: var(--ink); vertical-align: 1px; }
+.chat-letter > .agent-vm-fold-list { padding-bottom: var(--space-3); }
+/* Several under each other: each to its own finger. */
+@media (pointer: coarse) { .chat-letter:not(:only-child) > summary { align-items: center; min-height: 44px; } }
+.agent-user-message.agent-user-message.is-letter { align-self: stretch; width: auto; max-width: none; margin-inline: 0; padding: 0; border-radius: 0; background: none; }
 .chat-letter-link {
   display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); line-height: 1.4;
   text-align: start; overflow-wrap: anywhere; cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) { .chat-letter-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
-.thread-watch-run > .chat-letter-link { text-align: end; }
 @media (pointer: coarse) { .chat-letter-link { padding-block: 8px; } }
 /* A run whose task the chat already shows (syncThread): only that line,
    centred like a messenger's notice; its words stand once, further up. */

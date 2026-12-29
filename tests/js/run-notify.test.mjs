@@ -540,4 +540,39 @@ describe("questions only", () => {
     expect(app.notify.questionsOnly()).toBe(true);
     expect(app.notify.enabled()).toBe(false);
   });
+
+  // docs/connect.md "Koordinierender Chat": the order is told of once, as a whole.
+  it("does not tell of each task of an order, only of one that needs somebody", () => {
+    const tasks = { list: ["a", "b", "c"].map(id => ({ id, request: id, state: "running" })) };
+    const app = boot({ permission: "granted", tasks });
+    tasks.changed();
+    app.hide();
+    tasks.list = tasks.list.map((task, i) => ({ ...task, quiet: true, state: ["done", "failed", "asking"][i] }));
+    tasks.changed();
+    expect(app.calls.notes).toHaveLength(2);
+    app.calls.notes.forEach(note => note.onclick());
+    expect(app.calls.opened).toEqual(["b", "c"]);
+  });
+
+  it("does not tell of an answer that only divided the work up", () => {
+    const tasks = { list: [{ id: "task", request: "t", state: "running" }] };
+    const app = boot({ permission: "granted", tasks });
+    app.window.App.connectTasks.get = id => tasks.list.find(task => task.id === id) || null;
+    app.window.bookmarksData = [{ id: "task", task: { by: "b_order", serves: ["turn"] } }];
+    app.hide();
+    for (const [run, turn] of [["order", "turn"], ["later", "other"]]) {
+      app.run(run, "running");
+      app.run(run, "running").consensus = { completedTurn: { id: turn } };
+      app.window.bookmarksData[0].task.by = `b_${run}`;
+      app.run(run, "succeeded");
+    }
+    // The second one had nothing at work of its own.
+    expect(app.calls.notes.map(note => note.tag)).toHaveLength(1);
+    // It goes on where another one broke off: its order is that one's.
+    app.window.bookmarksData = [{ id: "b_again", order: "turn" }, { id: "task", task: { by: "b_again", serves: ["turn"] } }];
+    app.run("again", "running");
+    app.run("again", "running").consensus = { completedTurn: { id: "went-on" } };
+    app.run("again", "succeeded");
+    expect(app.calls.notes).toHaveLength(1);
+  });
 });

@@ -234,6 +234,39 @@ describe("folders on the user's computers", () => {
     expect(seen()).toEqual(["Umzug", "p"]);
   });
 
+  // docs/connect.md "Koordinierender Chat".
+  it("has one entry for a project chat and what it gave to others, whose tasks stay in the project and in a search", async () => {
+    const lead = plan(1), chats = [{ id: lead, timestamp: NOW }, { id: plan(2), timestamp: NOW - 1000, task: { by: lead } }, { id: plan(3), timestamp: NOW - 2000, task: { by: lead, taken: true } }, { id: plan(4), timestamp: NOW - 3000, task: { by: plan(9) } }];
+    const { window, document, look, seen } = await shelf(chats, { projects: Object.fromEntries(chats.map((chat) => [chat.id, inFolder(WEB, "web")])), inbox: true });
+    window.App.connectTasks.partOf = (meta) => (meta?.task && !meta.task.taken ? meta.task.by : "");
+    const { sync } = window.App.chatList, row = (id) => document.querySelector(`[data-id="${id}"]`);
+    sync();
+    // One the person took over has its own place, and so has one whose project chat is not in the list.
+    expect(seen()).toEqual(["Today", lead, plan(3), plan(4)]);
+    // Opened from there, it is the entry of the project chat that is marked.
+    row(plan(2)).classList.add("is-active");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(row(lead).classList.contains("is-around")).toBe(true);
+    row(plan(2)).classList.remove("is-active");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(row(lead).classList.contains("is-around")).toBe(false);
+    look(`${MAC}/${WEB}`);
+    expect(seen()).toEqual(["web", lead, plan(2), plan(3), plan(4)]);
+    window.App.chatProjects.look(null);
+    const search = document.getElementById("chatSearch");
+    search.value = "x";
+    sync();
+    expect(seen()).toContain(plan(2));
+    search.value = "";
+    sync();
+    expect(seen()).not.toContain(plan(2));
+    // Without the project chat nothing stands for it any more.
+    row(lead).remove();
+    sync();
+    expect(seen()).toContain(plan(2));
+    window.close();
+  });
+
   it("follows the computer's availability when the only chat is in For you", async () => {
     const chat = { id: plan(1), timestamp: NOW };
     const { window, look, document } = await shelf([chat], { projects: { [chat.id]: inFolder(WEB, "web") }, inbox: true });

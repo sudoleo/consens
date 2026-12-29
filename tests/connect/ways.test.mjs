@@ -70,6 +70,7 @@ const OPEN = {
   "DELETE /planned/:id": "takes away",
   "POST /agent/chats/:id/requests/:id/stop": "ends",
   "POST /agent/chats/:id/requests/:id/start": "lets a question that was asked already begin without waiting for memory",
+  "POST /chats/stop": "ends",
   "POST /load": "the size of what the page lists anyway; the names of other programs need a signature (relief.test.mjs)",
   "POST /load/free": "ends what is there again as soon as it is needed",
   "POST /agent/chats/:id/requests/:id/notes/:id/now": "knows only notes that had a signature",

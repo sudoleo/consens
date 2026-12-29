@@ -1093,9 +1093,11 @@
           window.App?.setAppTitle?.();
           window.App?.setThreadQuestion?.("");
 
-          if (usesOverlaySidebar()) closeOverlaySidebar();
+          // The one behind a project's page (project-page.js) is no way to anywhere, and nobody began it.
+          const unasked = window.App.projectPage?.laying?.();
+          if (usesOverlaySidebar() && !unasked) closeOverlaySidebar();
           input?.focus();
-          trackAppEvent("app_new_comparison");
+          if (!unasked) trackAppEvent("app_new_comparison");
         });
 
         // Fenstergröße prüfen – im Overlay-Modus (<=1099px) Sidebar einklappen.

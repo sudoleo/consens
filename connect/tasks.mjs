@@ -70,6 +70,12 @@ export function helping(turn) {
 /** Whether an answer or one of its helpers waits for the person. */
 export const waits = (run) => Boolean(run.holds?.open || run.helpers?.some(({ helper }) => helper.waiting));
 
+/** The open question of the AI in its own words, so that a list can say what it is about. */
+const askedOf = (run) => {
+  const { hold, request } = run.holds?.open || {};
+  return { ...(hold ? { ask: hold.id } : {}), ...(request?.question ? { asks: String(request.question).slice(0, 300).toWellFormed() } : {}) };
+};
+
 /** Whether an answer waits for room. One of several models does nothing itself: it waits as long as all of them do. */
 const inLine = (run) => run.queued || Boolean(run.several && run.helpers.every(({ helper }) => helper.state === "queued"));
 
@@ -157,10 +163,10 @@ export class Tasks {
       const questions = (run.helpers || []).map(({ helper }) => helper.question_key).filter(Boolean);
       return {
         ...shared, state: inLine(run) ? "queued" : "running", ...(short ? { short } : {}), request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
-        since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(run.said ? { said: run.said } : {}), ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
+        since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(run.said ? { said: run.said } : {}), ...(waits(run) ? { waiting: true } : {}), ...askedOf(run), ...helping(run.turn),
         ...(questions.length ? { questions } : {}),
         // Which folder of the person's it works in itself, not in a copy of it: whoever begins there meanwhile can choose a copy.
-        ...(run.place?.path && !run.several && !run.side && !chat.twin && !chat.apart ? { works_in: run.place.id } : {}),
+        ...(run.place?.path && !run.several && !run.side && !chat.twin && !chat.apart && !chat.coordinates ? { works_in: run.place.id } : {}),
       };
     }
     const later = this.later?.of(id);
@@ -168,7 +174,7 @@ export class Tasks {
     if (later) return { ...shared, ...later.shown, state: "failed", label: chat.model_label, turn: later.turn, gist: "", code: "limit_reached", resets_at: iso(later.at / 1000), later: iso(later.at / 1000), ended_at: chat.updated_at };
     if (!chat.unseen) return null;
     const { helpers, plans } = chat.unseen;
-    return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ...(chat.unseen.lapsed ? { lapsed: chat.unseen.lapsed } : {}), ...(chat.unseen.planned ? { planned: true } : {}), ended_at: chat.updated_at };
+    return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ...(chat.unseen.lapsed ? { lapsed: chat.unseen.lapsed } : {}), ...(chat.unseen.planned ? { planned: true } : {}), ...(chat.unseen.quiet ? { quiet: true } : {}), ended_at: chat.updated_at };
   }
 
   all() {
@@ -226,13 +232,13 @@ export class Tasks {
         follower.strain = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const rows = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        const listed = new Set(follower.rows);
         follower.rows.clear();
         const suggested = [...follower.suggested].map((id) => this.suggested.get(id)).filter(Boolean);
         follower.suggested.clear();
-        const change = { tasks: [], gone: [], ...(suggested.length ? { suggested } : {}), ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}), ...(strain ? { strain: this.strain } : {}) };
+        const change = { tasks: [], gone: [], ...(suggested.length ? { suggested } : {}), ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(strain ? { strain: this.strain } : {}) };
         for (const id of ids) {
-          const task = this.describe(id);
+          const task = this.describe(id), before = sent.get(id);
           if (!task) {
             sent.delete(id);
             change.gone.push(id);
@@ -242,8 +248,11 @@ export class Tasks {
             (change.steps ||= []).push({ id, step: task.step || null, ...(task.said !== words.get(id) ? { said: task.said } : {}) });
             words.set(id, task.said);
           } else change.tasks.push(task);
+          // How a task of a project chat ended stands in its entry, also once it was read (coordinate.mjs).
+          if (sent.get(id) !== before && this.store.known(id)?.started_by) listed.add(id);
         }
-        yield frame(change);
+        const rows = [...listed].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        yield frame({ ...change, ...(rows.length ? { rows } : {}) });
       }
     } finally {
       this.followers.delete(follower);

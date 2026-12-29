@@ -235,7 +235,10 @@ export class Reviews {
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
     const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { wish, stopped });
     const saved = this.save({ ...turn, agent_review: ended });
-    if (!pass) this.runs.plans?.reviewed(saved);
+    if (!pass) {
+      this.runs.plans?.reviewed(saved);
+      this.runs.coordination?.ended({ chat: saved.chat_id });
+    }
     if (pass) this.follow(saved, { request: review.request_id, provider: turn.provider, model: "", effort: "", ground, wish }, (run) => this.mended(run, pass));
     return saved;
   }
@@ -445,6 +448,7 @@ export class Reviews {
     runs.onChange();
     // Its memory is free again.
     runs.next();
+    runs.coordination?.ended(run);
     runs.log("review_ended", { chat: run.chat, provider: run.provider, code: failed?.code || run.turn.agent_review.audit.feedback?.skipped || "ok", ms: Date.now() - run.startedAt });
   }
 }

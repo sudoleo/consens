@@ -88,7 +88,7 @@ def test_a_project_holds_chats_from_consens_and_from_the_computer(browser, phase
         look(page, MOVE)
         expect(inside).to_have_text([SAVED[0]["title"], "Mietvertrag prüfen"])
         shot(page, f"projekt-{suffix(view)}")
-        page.locator(".chat-project-toggle").click()
+        page.locator(".chat-project-back").click()
         expect(row(page, COSTS)).to_be_visible()
         # The menu of a chat on the computer offers what every other one has.
         row(page, COSTS).locator(".bookmark-menu-button").dispatch_event("click", {"detail": 1})
@@ -219,7 +219,7 @@ def test_the_chats_of_computers_never_reached_are_named_once(browser, phase4_ser
         # Nor does a project hold what is missing.
         look(page, MOVE)
         expect(note).to_have_text(both)
-        page.locator(".chat-project-toggle").click()
+        page.locator(".chat-project-back").click()
         # One came: its chats stand in the list, the line names the other.
         shelf.devices[0]["online"] = True
         page.evaluate("() => App.connect.load({ force: true })")

@@ -124,6 +124,8 @@ def _fixed() -> dict[str, str]:
         "helpers_most": _source(connect + "helpers.mjs", "MOST_WANTED"),
         "helpers": _source(connect + "helpers.mjs", "MOST_HELPERS"),
         "several": _source(connect + "several.mjs", "MOST_ANSWERS"),
+        "project_chat_starts": _source(connect + "coordinate.mjs", "MOST_STARTED"),
+        "project_chat_wakes": _source(connect + "coordinate.mjs", "MOST_WOKEN"),
         "copies": _source(connect + "projects.mjs", "MOST_TWINS"),
         "copy_files": _source(connect + "project.mjs", "MAX_FILES"),
         "planned": _source(connect + "planned.mjs", "MOST_PLANNED"),

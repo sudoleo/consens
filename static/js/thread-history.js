@@ -379,7 +379,9 @@
     const at = rest ? rest.turns.findIndex(turn => String(turn.turn_id || "") === turnId) : -1;
     // With one before it, for whoever asks what led to it.
     if (at >= 0) build(rest.turns.length - Math.max(0, at - 1));
-    return Boolean(document.querySelector(`#threadHistory > [data-turn-id="${CSS.escape(turnId)}"]`));
+    const node = document.querySelector(`#threadHistory > [data-turn-id="${CSS.escape(turnId)}"]`);
+    if (node?.hasAttribute("data-order-folded")) window.App.orderTasks.reveal(node);
+    return Boolean(node);
   }
   // The same for a turn that may have to be loaded; every one without an id.
   // Rejects when that failed.
@@ -925,8 +927,9 @@
     },
 
     // The quiet line above a run's message: the Watch sent it, not the user,
-    // at this time ("Scheduled Watch run · 08:00"), or the agent of another
-    // chat did ("From the chat “Release” · 08:00"), which a click opens. The live question
+    // at this time ("Scheduled Watch run · 08:00"). What another chat sent
+    // ("“Release” is done · 08:00") is that line alone: a click opens the
+    // words (agent-activity.js letterLine), for the bubble is the user's. The live question
     // (#threadAsk) gets it too (agent-chat.js), with every projection of the
     // run; it then puts the chat's days in order again (syncThread).
     markWatchRun(question, turnData) {
@@ -947,8 +950,16 @@
       question.classList.toggle("is-watch-run", scheduled);
       const clock = clockOf(sentAt);
       const chats = run?.chats || [];
-      const from = title => window.App.t(clock ? "From the chat “{title}” · {time}" : "From the chat “{title}”", { title: title || window.App.t("(untitled)"), time: clock });
-      const words = chats.length ? chats.map(({ title }) => from(title)).join(", ") : scheduled && clock
+      question.classList.toggle("is-letter", chats.length > 0);
+      // The live question is the same element in every chat: what was folded there (order-tasks.js) was another letter.
+      if (live && JSON.stringify(question._letters || []) !== JSON.stringify(chats)) {
+        question.removeAttribute("data-order-close");
+        label?.removeAttribute("data-order-folded");
+      }
+      question._letters = chats;
+      question._spoken = Boolean(turnData?.agent_activity?.some(item => item.from_user));
+      if (chats.length) window.App.orderTasks?.arrange();
+      const words = chats.length ? chats.map(chat => window.App.agentActivity.cameFrom(chat, clock)).join(", ") : scheduled && clock
         ? window.App.t(run.checks ? "Sent by itself · {time}" : run.plan ? "Scheduled run · {time}" : "Scheduled Watch run · {time}", { time: clock })
         : window.App.t(run?.checks ? "Sent by itself" : run?.plan ? "Scheduled run" : "Scheduled Watch run");
       // Screen readers hear it by its heading ("Your message" otherwise).
@@ -957,16 +968,19 @@
       if (!scheduled) label?.remove();
       else {
         if (!label) {
-          label = createElement("p");
+          label = createElement("div");
           label.className = "thread-watch-run";
           label.setAttribute("data-i18n-skip", "");
           question.insertBefore(label, question.querySelector(".thread-ask-bubble"));
         }
-        // The heading says the same, but only this leads to the chat it came from.
+        // The heading says the same, but only this opens what came.
         if (chats.length) label.removeAttribute("aria-hidden");
         else label.setAttribute("aria-hidden", "true");
-        if (chats.length) label.replaceChildren(...chats.map(chat => window.App.agentActivity.chatLink(from(chat.title), chat)));
-        else label.textContent = words;
+        if (chats.length) {
+          const text = question.querySelector("[data-question]")?.dataset.question || "";
+          const open = [...label.children].map(line => line.open);
+          label.replaceChildren(...chats.map((chat, index) => Object.assign(window.App.agentActivity.letterLine(chat, text, clock), { open: open[index] === true })));
+        } else label.textContent = words;
       }
       if (live) this.syncThread();
     },
@@ -980,6 +994,8 @@
     // * In a chat where a Watch ran, the first message of each day is led by
     //   the day (.thread-day). A day whose first item is a folded line of
     //   quiet runs has it on that line. A chat without a Watch has none.
+    //   Where only other chats wrote, it takes a second day: the first line
+    //   that comes back must not push the chat down that is being read.
     syncThread() {
       const history = document.getElementById("threadHistory");
       const ask = document.getElementById("threadAsk");
@@ -995,14 +1011,17 @@
       const seen = new Set();
       for (const item of items) {
         if (item.fold) continue;
-        const text = item.host.querySelector("[data-question]")?.dataset.question || "";
+        const text = item.host.classList.contains("is-letter") ? "" : item.host.querySelector("[data-question]")?.dataset.question || "";
         item.host.classList.toggle("is-watch-repeat",
           item.host.classList.contains("is-watch-run") && Boolean(text) && seen.has(text));
         if (text) seen.add(text);
       }
       history?.querySelectorAll(".thread-day").forEach(node => node.remove());
       ask?.querySelectorAll(":scope > .thread-day").forEach(node => node.remove());
-      if (!items.some(item => item.host.classList.contains("is-watch-run"))) return;
+      const runs = items.filter(item => item.host.classList.contains("is-watch-run"));
+      if (!runs.length) return;
+      const days = new Set(items.filter(item => item.at !== null).map(item => dayStart(item.at)));
+      if (days.size < 2 && runs.every(item => item.host.classList.contains("is-letter"))) return;
       let previous = null;
       for (const item of items) {
         // A folded run is under its line; a message without a time belongs

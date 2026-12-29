@@ -121,7 +121,7 @@
   }
 
   function routeFamily(path) {
-    if (["/", "/app", "/app/watches", "/app/tasks", "/app/usage", "/app/chats", "/admin", "/admin/benchmark"].includes(path)) return path;
+    if (["/", "/app", "/app/watches", "/app/tasks", "/app/usage", "/app/chats", "/app/project", "/admin", "/admin/benchmark"].includes(path)) return path;
     if (path.startsWith("/s/")) return "/s/{share_id}";
     if (path.startsWith("/topics/")) return "/topics/{slug}";
     if (path.startsWith("/app/")) return "/app/{view}";

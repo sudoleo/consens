@@ -553,7 +553,7 @@
     return wrap;
   }
   function answerTail(body) {
-    for (const slot of [body?._more, body?._missing?.host, body?._changedFiles?.box, body?._browser, body?._projects, body?._documents, body?._pages, body?._pictures]) {
+    for (const slot of [body?._more, body?._missing?.host, body?._changedFiles?.box, body?._order?.node, body?._browser, body?._projects, body?._documents, body?._pages, body?._pictures]) {
       if (slot?.isConnected && slot.parentNode === body.parentNode && !slot.hidden) return slot;
     }
     return body;
@@ -1029,6 +1029,7 @@
   // own: among the answers' they would be in the way. Only what the page has.
   const PICTURES = '.agent-vm-picture, .message-attachments .attachment-chip';
   function picturesFrom(node) {
+    if (node._among) return node._among(node._picture.fileId);
     const step = node.classList.contains('is-step');
     const set = step ? node.closest('.agent-note-pictures, .agent-activity-content') : document;
     const gallery = [], known = new Set();
@@ -1061,8 +1062,11 @@
   function pageView({ id, width, height }, title) {
     const chatId = chatOnScreen();
     if (!chatId) return null;
-    const figure = pictureCard(chatId, { id, name: `${title || 'Page'}.jpg`, mime: 'image/jpeg', kind: 'page_view', width, height }, 'step');
-    figure.querySelector('.agent-vm-picture-tools').remove();
+    return stepPicture(chatId, { id, name: `${title || 'Page'}.jpg`, mime: 'image/jpeg', kind: 'page_view', width, height });
+  }
+  function stepPicture(chatId, file) {
+    const figure = pictureCard(chatId, file, 'step');
+    figure.querySelector('.agent-vm-picture-tools')?.remove();
     figure.querySelector('figcaption').remove();
     figure.classList.add('is-step');
     return figure;
@@ -1078,14 +1082,17 @@
     for (const { id, width, height, title } of pictures.slice(row.childElementCount)) {
       const file = data?.files?.find(one => one.id === id)
         || { id, name: 'picture', kind: 'vm_file', width, height, origin: { caption: title } };
-      const figure = pictureCard(chatId, file, 'step');
-      figure.querySelector('.agent-vm-picture-tools')?.remove();
-      figure.querySelector('figcaption').remove();
-      figure.classList.add('is-step');
-      row.append(figure);
+      row.append(stepPicture(chatId, file));
     }
     row.classList.toggle('is-row', markRow([...row.children]));
     return row;
+  }
+  // One of another chat's pictures, small, to page through with `among` (order-tasks.js), which has those of `all`.
+  function pictureTile(chatId, { id, width, height, title, svg }, among, all) {
+    for (const one of all) beside.set(one.id, chatId);
+    const figure = stepPicture(chatId, { id, name: 'picture', kind: 'vm_file', mime: svg ? 'image/svg+xml' : 'image/png', width, height, origin: { caption: title }, ...(svg ? { picture: 'svg' } : {}) });
+    figure._among = among;
+    return figure;
   }
   // The address a frame loads a shared page from, and how long a load under
   // it finds the page (routers/agent_files.py open_page). A frame cannot
@@ -1684,6 +1691,6 @@
     reset(); chat = ''; owner = ''; beside.clear(); openState.versions.clear(); hideAll();
   });
   App.agentWorkspace = { refresh, upload, request, button, download, openFile, openPreview, pageAddress, pageFrame,
-    removeFile, renderTurnResources, besideFiles, pageView, notePictures, picturesFrom, pictureOnPage, arrived, demo };
+    removeFile, renderTurnResources, besideFiles, pageView, notePictures, pictureTile, picturesFrom, pictureOnPage, arrived, demo };
   App.answerTail = answerTail;
 })(window, document);

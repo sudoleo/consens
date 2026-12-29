@@ -236,19 +236,40 @@ it("what another helper wrote stands under its name in the history of the one th
 describe("chats of one project that write to each other", () => {
   const chat = { id: "pc_x_1", title: "<b>Release</b>" };
 
-  it("a message of another chat stands in the live lines and in the history under that chat's name, which opens it", () => {
+  const open = async (line) => { line.open = true; await new Promise((resolve) => setTimeout(resolve)); return [...line._list.children].map((node) => node.textContent); };
+
+  it("a message of another chat is one line where it came in, live and in the history, with the words and the way there behind it", async () => {
     const { host, events, receive, show, activity } = setup();
-    receive({ version: 1, kind: "progress", id: "m1/note-abc", text: "Port 8085 is taken.", from_agent: true, from_chat: chat });
-    show();
-    const said = host.querySelector(".agent-user-message"), by = said.querySelector("button.agent-user-message-by");
-    expect([by.textContent, said.querySelector(".agent-user-message-text").textContent]).toEqual(["From the chat “<b>Release</b>”", "Port 8085 is taken."]);
     const window = host.ownerDocument.defaultView;
     window.openBookmark = vi.fn();
-    by.click();
+    receive({ version: 1, kind: "progress", id: "m1/note-abc", text: "Port 8085 is taken.", from_agent: true, from_chat: chat });
+    show();
+    const live = host.querySelector(".agent-user-message.is-letter");
+    expect(live.textContent).toBe("From the chat “<b>Release</b>”");
+    expect(await open(live.querySelector(".chat-letter"))).toEqual(["Port 8085 is taken.", "Open “<b>Release</b>”"]);
+    live.querySelector("button").click();
     expect(window.openBookmark).toHaveBeenCalledWith("pc_x_1");
-    expect(host.querySelector(".agent-activity-content .agent-user-note-who").textContent).toBe("From the chat “<b>Release</b>”");
+    expect(host.querySelector(".agent-activity-content .chat-letter > summary").textContent).toBe("From the chat “<b>Release</b>”");
     activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: {} });
-    expect(host.querySelector(".agent-user-message-by").textContent).toBe("From the chat “<b>Release</b>”");
+    expect(host.querySelector(".agent-user-message.is-letter > .chat-letter > summary").textContent).toBe("From the chat “<b>Release</b>”");
+  });
+
+  it("how an answer there ended is said in the line, and only what went wrong has a mark", async () => {
+    const { host, activity } = setup();
+    const window = host.ownerDocument.defaultView;
+    window.injectMarkdown = (node, text) => { node.innerHTML = `<h3>${text}</h3>`; };
+    const said = (more) => { const line = activity.letterLine({ ...chat, title: "Release", ...more }, "The whole answer", "10:00"); return [line._label.textContent, line.hasAttribute("data-failed")]; };
+    expect([{ state: "done" }, { state: "failed", code: "provider_error" }, { state: "failed", code: "limit_reached" }, { state: "stopped" }, { task: true }, {}].map(said)).toEqual([
+      ["“Release” is done · 10:00", false], ["“Release” failed · 10:00", true], ["“Release” reached its limit · 10:00", true],
+      ["“Release” was stopped · 10:00", false], ["Task from “Release” · 10:00", false], ["From the chat “Release” · 10:00", false]]);
+    // A result comes with that answer, as it reads there.
+    const line = activity.letterLine({ ...chat, state: "done", text: "Two prices" }, "The whole letter");
+    host.append(line);
+    await open(line);
+    expect([line.querySelector(".markdown-content > h3").textContent, line.querySelectorAll("button").length]).toEqual(["Two prices", 1]);
+    const empty = activity.letterLine({ ...chat, title: "Release", state: "failed" }, "");
+    host.append(empty);
+    expect(await open(empty)).toEqual(["Open “Release”"]);
   });
 
   it("what this chat wrote is one line of the history with the words behind it", () => {

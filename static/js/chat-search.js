@@ -140,6 +140,10 @@
     App.followup?.stand?.(hit.turn_id);
     const turn = document.querySelector(`.thread-history-turn[data-turn-id="${CSS.escape(hit.turn_id)}"]`);
     const question = hit.place === "question";
+    // What another chat sent stands folded (thread-history.js markWatchRun).
+    const letter = question && (turn || document.getElementById("threadAsk"))?.querySelector(".chat-letter")?.parentNode;
+    if (letter) App.orderTasks?.reveal(letter);
+    if (letter) { for (const line of letter.children) line.open = true; return [letter]; }
     // Not in the history: the chat's newest message, on the live surface.
     const nodes = turn ? [turn.querySelector(question ? ".thread-history-question-text" : ".thread-history-answer-body")]
       : question ? [document.querySelector("#threadAsk .thread-ask-text")]

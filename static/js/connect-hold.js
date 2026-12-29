@@ -41,7 +41,8 @@
 
   const actions = (...buttons) => element("div", "agent-hold-actions", buttons.filter(Boolean));
 
-  // `focus`: where the keyboard goes on once the card it was in is gone.
+  // `focus`: where the keyboard goes on once the card it was in is gone. `reader.own`: it asks as a chat of its own
+  // (order-asks.js), so what is allowed for good holds there and not in the chat on the page.
   function draw(host, reader, { provider = "", focus = null } = {}) {
     const hold = open(reader);
     const held = host.contains(document.activeElement);
@@ -64,8 +65,9 @@
         node.addEventListener("click", () => { host._pressed = node; run(); });
         return node;
       };
-      host.replaceChildren(App.connectAccess[hold.access ? "card" : "question"](hold, { shell, status, actions, button, provider, device: reader.device,
-        decide: (action, more) => decide(reader, action, more, asked, request) }));
+      const answer = (action, more) => decide(reader, action, more, asked, request);
+      host.replaceChildren(hold.halt ? App.agentChat.haltCard(hold, { shell, decide: answer })
+        : App.connectAccess[hold.access ? "card" : "question"](hold, { shell, status, actions, button, provider, device: reader.device, decide: answer, elsewhere: Boolean(reader.own) }));
       host.hidden = false;
       App.holdGuard.settle(host);
       if (held) focus?.focus({ preventScroll: true });
@@ -93,8 +95,9 @@
     if (!hold || reader.deciding || reader.helper.request !== request || !App.holdGuard.same(App.holdGuard.seen(hold), seen)) return false;
     // A resumed helper may repeat even the same card under a different request.
     const mine = () => reader.helper.request === request && open(reader) === hold;
-    // Full auto is the chat's, not that of the one beside it who asks. It is on the page now; later another one may be.
-    const main = action === "auto" ? App.agentChat.openChat() : "";
+    // Full auto is a chat's: of the one that asks, or where a helper does, of the one it works for. That one is on the
+    // page now; later another one may be.
+    const main = action !== "auto" ? "" : reader.own ? reader.chat : App.agentChat.openChat();
     const sign = hold.proof === true && action !== "deny";
     const tried = Boolean(reader.trouble);
     Object.assign(reader, { deciding: action, trouble: "" });
@@ -111,7 +114,7 @@
         }
       }
       if (action === "auto") {
-        const wrong = await App.connectAccess.autoAt(reader.device, main);
+        const wrong = await App.connectAccess.autoAt(reader.device, main, ...(reader.own ? [reader.own.plan] : []));
         if (!mine()) return wrong === "";
         reader.deciding = "";
         if (wrong === "") reader.decided(hold.id); else if (wrong) reader.trouble = wrong;
