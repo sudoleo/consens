@@ -59,6 +59,7 @@ describe('what reviewers say about a file', () => {
 
   it('is there as soon as such a file opens', async () => {
     const { box } = boot({ notes: says('1', 'Wrong') });
+    box().querySelector('.file-fold').click();
     box().querySelector('button.changed-files-file').click();
     await settle();
     expect(box().querySelectorAll('.line-mark')).toHaveLength(1);
@@ -66,10 +67,13 @@ describe('what reviewers say about a file', () => {
 });
 
 describe('the list', () => {
-  it('shows an uncertain file even when folded or handed over, with the original diff index and no undo of its own', async () => {
+  it('summarizes an uncertain file while folded and opens it first, with the original diff index and no undo of its own', async () => {
     const shared = file('shared.js', { unsure: true, kind: 'added' });
     const { given, rows, draw, box } = boot({ files: [file('mine.js', { undo: true }), shared], undo: vi.fn() });
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(0);
+    expect(box().querySelector('.changed-files-standing').textContent).toBe('Authorship unclear');
+    box().querySelector('.file-fold').click();
+    expect(rows()).toHaveLength(2);
     expect(rows()[0].querySelector('.changed-files-kind').textContent).toBe('Authorship unclear');
     rows()[0].querySelector('button').click();
     await settle();
@@ -82,6 +86,7 @@ describe('the list', () => {
 
   it('shows a path as text, never as markup', () => {
     const { box } = boot({ files: [file('x/<img src=x onerror=alert(1)>.js')] });
+    box().querySelector('.file-fold').click();
     expect(box().querySelector('img')).toBe(null);
     expect(box().querySelector('.changed-files-base').textContent).toBe('<img src=x onerror=alert(1)>.js');
   });
@@ -116,6 +121,7 @@ describe('the list', () => {
 
   it('stays the same node while the answer is drawn again, and goes with it', () => {
     const { box, draw } = boot();
+    box().querySelector('.file-fold').click();
     const first = box(), row = first.querySelector('.changed-files-item');
     draw({});
     expect(box()).toBe(first);
@@ -132,8 +138,8 @@ describe('a file in which something of the user is gone', () => {
   it('comes first with its own lines, also from behind the button', async () => {
     const files = [...Array.from({ length: 30 }, (_, n) => file(`${n}`)), file('mine.js', { replaced: true, own })];
     const { box, given, rows, line } = boot({ files });
-    // The closed line does not hide it.
-    expect([rows().map(row => row.querySelector('.changed-files-base').textContent), line().getAttribute('aria-expanded')]).toEqual([['mine.js'], 'false']);
+    expect(line().textContent).toContain('Another change was replaced');
+    expect([rows().map(row => row.querySelector('.changed-files-base').textContent), line().getAttribute('aria-expanded')]).toEqual([[], 'false']);
     line().click();
     expect(rows()).toHaveLength(12);
     expect(rows().slice(0, 2).map(row => [row.querySelector('.changed-files-base').textContent, words(row)])).toEqual([['mine.js', 'Another change was replaced'], ['0', undefined]]);
@@ -149,6 +155,7 @@ describe('a file in which something of the user is gone', () => {
   it('gives the version back whole, also where there are no lines, and says when that fails', async () => {
     const give = vi.fn().mockResolvedValueOnce().mockRejectedValue(new Error('x'));
     const { box, given } = boot({ files: [file('bild.png', { added: 0, removed: 0, lines: false, replaced: true, own })], own: give });
+    box().querySelector('.file-fold').click();
     const row = box().querySelector('button.changed-files-file');
     row.click();
     await settle();
@@ -167,6 +174,7 @@ describe('a file in which something of the user is gone', () => {
 
   it('still says so once the computer has no lines of it anymore', async () => {
     const { box } = boot({ files: [file('a.js', { replaced: true, own }), file('b.js', { replaced: true })], lines: vi.fn(async () => null) });
+    box().querySelector('.file-fold').click();
     for (const row of box().querySelectorAll('button.changed-files-file')) { row.click(); await settle(); }
     const [a, b] = box().querySelectorAll('.changed-files-item');
     expect([words(a), Boolean(a.querySelector('.changed-files-own button')), a.classList.contains('is-open')]).toEqual(['Another change was replaced', true, true]);
@@ -179,6 +187,7 @@ describe('the way back', () => {
     const undo = vi.fn();
     const { box, given } = boot({ files: [file('a.js', { undo: true }), file('b.js', { undo: true })], undo });
     const button = () => box().querySelector('.changed-files-turn');
+    box().querySelector('.file-fold').click();
     undo.mockImplementationOnce(async () => { given.files[0].back = true; return { stays: { 'b.js': 'Why' }, said: '' }; }).mockImplementationOnce(async () => ({ said: 'Not reachable' }));
     button().click();
     await settle();
@@ -196,7 +205,7 @@ describe('the line', () => {
     const { box, line, rows } = boot({ files: two, undo: vi.fn() });
     const under = () => ctx.document.getElementById(line().getAttribute('aria-controls'));
     expect([line().textContent, rows().length, line().getAttribute('aria-expanded'), under().hidden]).toEqual(['2 files changed+4−2', 0, 'false', true]);
-    expect(box().querySelector('.changed-files-turn').hidden, 'the way back needs no open list').toBe(false);
+    expect(box().querySelector('.changed-files-turn').hidden).toBe(true);
     line().click();
     expect([rows().length, line().getAttribute('aria-expanded'), under().contains(rows()[0]), under().hidden]).toEqual([2, 'true', true, false]);
     line().click();
@@ -215,11 +224,16 @@ describe('the line', () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it('is the file itself when there is only one', async () => {
-    const { box, line } = boot({ files: [file('src/a.js', { undo: true })], undo: vi.fn() });
-    expect([line(), box().querySelector('h4').textContent, box().querySelector('h4').className]).toEqual([null, '1 file changed', 'changed-files-title visually-hidden']);
-    const [row, back, ...others] = box().querySelectorAll('button');
-    expect([row.querySelector('.changed-files-base').textContent, back.textContent, others.length]).toEqual(['a.js', 'Take back', 0]);
+  it('keeps even a single filename and the undo button folded until requested', async () => {
+    const { box, line, rows } = boot({ files: [file('src/a.js', { undo: true })], undo: vi.fn() });
+    expect(line().getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toHaveLength(0);
+    const back = box().querySelector('.changed-files-turn');
+    expect(back.hidden).toBe(true);
+    line().click();
+    expect(back.hidden).toBe(false);
+    const row = rows()[0].querySelector('button');
+    expect(row.querySelector('.changed-files-base').textContent).toBe('a.js');
     row.click();
     await settle();
     expect(row.getAttribute('aria-expanded')).toBe('true');
@@ -227,13 +241,16 @@ describe('the line', () => {
     expect(box().querySelector('.changed-files-turn')).toBe(back);
   });
 
-  it('says closed what went back and shows what did not', async () => {
+  it('summarizes undo while folded and keeps the reason in the details', async () => {
     const files = two.map(one => ({ ...one }));
     const { box, line, rows } = boot({ files, undo: async () => { files[0].back = true; return { stays: { 'b.js': 'Why' } }; } });
+    line().click();
     box().querySelector('.changed-files-turn').click();
     await settle();
+    line().click();
     expect([line().getAttribute('aria-expanded'), box().querySelector('.changed-files-standing').textContent]).toEqual(['false', '1 taken back']);
-    expect(rows().map(row => row.textContent)).toEqual(['b.jsNew+2−1Why']);
+    expect(rows()).toHaveLength(0);
+    expect(box().querySelector('.changed-files-stays').textContent).toBe('Why');
     line().click();
     expect(rows().map(row => row.querySelector('.changed-files-base').textContent)).toEqual(['a.js', 'b.js']);
   });
@@ -261,6 +278,7 @@ describe('what the click had to say', () => {
     const { d, box } = boot({ files: [file('a.js', { undo: true })], undo: async () => ({ said: 'Not reachable' }) });
     const w = ctx.window, toast = w.App.toast = vi.fn();
     if (field) d.body.insertAdjacentHTML('beforeend', '<div class="input-section"></div>');
+    box().querySelector('.file-fold').click();
     w.Element.prototype.getBoundingClientRect = function () { return this.matches('.input-section') ? { top: field, height: 90 } : { bottom, height: 20 }; };
     box().querySelector('.changed-files-turn').click();
     await settle();
@@ -320,6 +338,7 @@ describe('a summary of files', () => {
 describe('a difference', () => {
   it('is fetched once and numbered as the file is now', async () => {
     const { box, given } = boot();
+    box().querySelector('.file-fold').click();
     const row = box().querySelector('button.changed-files-file');
     row.click();
     await settle();
@@ -335,6 +354,7 @@ describe('a difference', () => {
 
   it('says why it does not come', async () => {
     const { box } = boot({ lines: vi.fn(async () => { throw new Error('x'); }) });
+    box().querySelector('.file-fold').click();
     box().querySelector('button.changed-files-file').click();
     await settle();
     expect(box().querySelector('.changed-files-words').textContent).toBe('Trouble');
@@ -344,9 +364,9 @@ describe('a difference', () => {
 describe('a file without a view', () => {
   it('is its name and nothing to press', () => {
     const { box } = boot({ files: [file('film.mov', { added: 0, removed: 0, lines: false })] });
-    // Alone it is the line itself, which has to say what happened.
+    box().querySelector('.file-fold').click();
     expect(box().querySelector('.changed-files-item').textContent).toBe('film.movChanged');
-    expect(box().querySelector('button')).toBe(null);
+    expect(box().querySelector('.changed-files-item button')).toBe(null);
   });
 
   it('becomes that when the view is gone by the time it is asked for, and leaves the others open', async () => {
@@ -369,6 +389,7 @@ describe('a file without a view', () => {
 
   it.each([[['644', '755'], 'Can be run now'], [['755', '644'], 'Can’t be run anymore'], [['644', '600'], 'Permissions changed']])('says what new rights mean (%j)', (rights, words) => {
     const { box } = boot({ files: [file('run.sh', { added: 0, removed: 0, lines: false, rights })] });
+    box().querySelector('.file-fold').click();
     expect(box().querySelector('.changed-files-kind').textContent).toBe(words);
   });
 });

@@ -4118,7 +4118,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   /* The menu mark is bare, as on the desktop: no raised circle, no ring, no shadow - a framed icon button
      breaks the house rule. Once something scrolls beneath, the header's
      ground fade (::before) carries it, not a backing of its own. */
-  .app-mobile-header .sidebar-toggle {
+  .app-mobile-header :is(.sidebar-toggle, #chatProjectBack) {
     position: relative;
     width: 44px;
     height: 44px;
@@ -4131,7 +4131,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     box-shadow: none;
   }
 
-  .app-mobile-header .sidebar-toggle:focus-visible {
+  #chatProjectBack:not([hidden]) { display: grid; place-items: center; }
+  #chatProjectBack svg { width: 22px; height: 22px; }
+  #chatProjectBack span { display: none; }
+
+  .app-mobile-header :is(.sidebar-toggle, #chatProjectBack):focus-visible {
     outline: var(--focus-ring);
     outline-offset: -3px;
   }
@@ -4508,6 +4512,8 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   body.is-watch-view .app-mobile-header > #viewSwitch { display: none; }
 
   /* Keep the same way back on the page even when the sidebar is collapsed. */
+  #chatProjectBack { order: 1; }
+  body:not(.is-watch-view) #chatProjectBack:not([hidden]),
   body.is-watch-view .watch-back-to-chat {
     display: inline-flex; align-items: center; gap: 8px;
     height: 36px; margin-left: 14px; padding: 0 10px;
@@ -4515,10 +4521,10 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     color: var(--ink-2); cursor: pointer;
     font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
   }
-  .watch-back-to-chat svg { width: 18px; height: 18px; }
-  .watch-back-to-chat:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  .app-back svg { width: 18px; height: 18px; }
+  .app-back:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
   @media (hover: hover) and (pointer: fine) {
-    body.is-watch-view .watch-back-to-chat:hover { color: var(--ink); background: var(--hover); }
+    body:not(.is-watch-view) #chatProjectBack:hover, body.is-watch-view .watch-back-to-chat:hover { color: var(--ink); background: var(--hover); }
   }
 
   #viewSwitchWatches > svg { display: none; }
@@ -4901,7 +4907,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     padding-inline: max(9px, env(safe-area-inset-left, 0px)) max(9px, env(safe-area-inset-right, 0px));
   }
   .app-mobile-header .nav-menu-icon { width: 26px; height: 26px; }
-  .app-mobile-header :is(.sidebar-toggle, .mobile-new-run, .consensus-actions-toggle):active {
+  .app-mobile-header :is(.sidebar-toggle, #chatProjectBack, .mobile-new-run, .consensus-actions-toggle):active {
     background: var(--raise);
   }
   .app-mobile-header .app-mobile-title {

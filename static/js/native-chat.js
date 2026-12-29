@@ -122,6 +122,10 @@
       ...available("attachUploadOption", "paperclip"), ...available("attachDriveOption", "externaldrive"),
     ];
     if (files.length) items.push({ section: true, children: files });
+    if (App.agentChat?.canQueue?.()) items.push({
+      title: App.t("Send after this response"), symbol: "clock", identity: ["queue", App.runRegistry.visible().runId],
+      run: () => App.agentChat.steer({ afterAnswer: true }),
+    });
     items.push(...available("agentGoogleMenuOption", "envelope"));
     items.push(...available("attachMcpOption", "wrench.and.screwdriver"));
     if (document.body.classList.contains("viewer-has-workspace")) items.push(...available("attachWorkspaceOption", "desktopcomputer"));

@@ -134,20 +134,21 @@ def test_the_line_says_closed_what_somebody_has_to_know(browser, phase4_server, 
     try:
         line, rows = box.locator(".file-fold"), box.locator(".changed-files-item:visible")
         expect(line).to_have_attribute("aria-expanded", "false")
-        expect(rows).to_have_count(1)
-        expect(rows).to_contain_text("Andere Änderung ersetzt")
+        expect(rows).to_have_count(0)
+        expect(line).to_contain_text("Andere Änderung ersetzt")
+        expect(box.locator(".changed-files-turn")).to_be_hidden()
         fits(page)
         picture(page, "6-zu-mit-hinweis", view)
-        # Taken back while it is closed: what stayed shows itself, the line keeps its place.
+        unfold(box)
         top = line.bounding_box()["y"]
         box.locator(".changed-files-turn").click()
-        expect(rows).to_have_count(1)
-        expect(rows).to_contain_text("Sie wurde seitdem noch einmal geändert und bleibt deshalb, wie sie ist.")
+        expect(rows.locator(".changed-files-stays")).to_contain_text("Sie wurde seitdem noch einmal geändert und bleibt deshalb, wie sie ist.")
         if view[0] > 640:
             expect(box.locator(".changed-files-standing")).to_have_text("2 zurückgenommen")
-        assert line.bounding_box()["y"] == top, "nothing above the list moves"
         fits(page)
         line.focus()
+        page.keyboard.press("Enter")
+        expect(rows).to_have_count(0)
         page.keyboard.press("Enter")
         expect(rows).to_have_count(3)
         expect(line).to_have_attribute("aria-expanded", "true")
@@ -182,6 +183,7 @@ def test_it_waits_for_the_answer_that_works_there(browser, phase4_server, view):
     context, page, station, box = opened(browser, phase4_server, view)
     station.refuse["undo"] = {"status": 409, "code": "folder_busy", "chat": "b" * 32, "title": "Preise anpassen"}
     try:
+        unfold(box)
         box.locator(".changed-files-turn").click()
         expect(box.locator(".changed-files-note")).to_have_text("„Preise anpassen“ arbeitet noch in diesem Ordner. Versuch es danach noch einmal.")
         expect(box.locator(".changed-files-turn")).to_have_text("Zurücknehmen")
@@ -197,6 +199,7 @@ def test_it_waits_for_the_answer_that_works_there(browser, phase4_server, view):
 def test_a_browser_nobody_allowed_is_allowed_first(browser, phase4_server):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, (1440, 900, "light"))
     try:
+        unfold(box)
         station.known = ""
         page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
         box.locator(".changed-files-turn").click()

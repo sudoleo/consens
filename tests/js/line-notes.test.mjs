@@ -20,6 +20,7 @@ async function boot({ desk = true, touch = false } = {}) {
   const { lineNotes: notes, quote } = w.App;
   const view = { key: "chat:turn", files: [{ path: "src/app.js", kind: "changed", added: 2, removed: 2, lines: true }], more: 0, trouble: () => "", lines: async () => ({ from: "10 10", lines: LINES }) };
   w.App.changedFiles.draw(d.getElementById("answer"), view);
+  d.querySelector(".file-fold").click();
   const flip = async () => { d.querySelector(".changed-files-file").click(); await new Promise(done => setTimeout(done)); };
   await flip();
   const rows = () => [...d.querySelectorAll(".file-diff-line")];
@@ -502,6 +503,7 @@ describe("in the message", () => {
     const { w, d, notes } = await boot();
     const long = { ...{ key: "c:long", more: 0, trouble: () => "" }, files: [{ path: "x", kind: "added", added: 60, removed: 0, lines: true }], lines: async () => ({ from: 1, lines: Array.from({ length: 60 }, (_, n) => ["+", n ? `${n}` : "y".repeat(5000)]) }) };
     w.App.changedFiles.draw(d.getElementById("answer"), long);
+    d.querySelector(".file-fold").click();
     d.querySelector(".changed-files-file").click();
     await new Promise(done => setTimeout(done));
     const rows = [...d.querySelectorAll(".file-diff-line")];

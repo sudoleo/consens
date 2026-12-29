@@ -10966,6 +10966,8 @@ Turn und lehnt mit 409 ab. Jede Nachricht hat ihre Kennung vor dem Senden
 (`noteId`, geht als `note_id` mit): `delivered` erkennt sie daran im
 Lese-Ereignis `…/note-<id>`, auch wenn die Antwort auf den POST ausblieb; nach dem Fixieren der Antwort,
 `readsMessages`, geht sie nach dem Lauf als nächste Nachricht raus).
+Im Plus-Menü bietet `canQueue()` bei einer sendbaren Nachricht ohne offene Rückfrage „Nach dieser Antwort senden“ an.
+`steer({ afterAnswer: true })` hält sie mit `tried` aus den laufenden Notizen heraus, auch nach einer Bearbeitung und beim Wiederherstellen. Erst `flushQueue` verschickt sie samt Anhängen. Bei der Auswahl im iPhone-Menü wird der laufende Chat erneut geprüft.
 Der Browser vergibt vor dem POST eine `note_id` (12 Hex-Zeichen), damit auch
 eine vor der HTTP-Bestätigung eintreffende Aktivität die Nachricht eindeutig
 zuordnet. Ohne ID vergibt der Server sie. `AgentSessionStore.add_user_note`
@@ -11083,10 +11085,11 @@ pausiert. Text und Zitate im Feld bleiben beim Fortsetzen unberührt.
 
 Auch in einer laufenden Agent-Antwort macht ein frischer Anhang aus „Stop“ wieder „Send“. `app-init.js` aktualisiert bei
 `consensio:attachments-change` die Web- und iPhone-Taste. `agent-chat.js` ermittelt in `freshFiles`, was diese Nachricht mitnimmt.
-`attachments.syncQueued` blendet die reservierten Kacheln bis zum Empfang oder Zurückziehen aus. Bei `note_images`
+`attachments.syncQueued` blendet die reservierten Kacheln bis zum Empfang oder Zurückziehen aus. Sie belegen keinen der zwei Plätze der nächsten Nachricht.
+Mehrere vorgemerkte Bildnachrichten mit eigenen Datei-IDs gehen über `pauseMessages` und `resumeMessages` einzeln in Reihenfolge hinaus, solange der Chat offen ist und die vorherige Antwort erfolgreich war. Bei `note_images`
 überträgt `sendPictures` die Bilder einzeln über Connect und reicht die Kennungen gemeinsam mit dem Text weiter
 ([Bildnachrichten](connect.md#bildnachrichten)). Die Quittung `from_user` entfernt nur die zugehörigen Entwurfsdateien.
-Ohne Unterstützung wartet die ganze Nachricht auf das Ende der Antwort.
+Fehlt die Fähigkeit beim Senden, aktualisiert die Seite zuerst die Rechnerliste. Bei älterem Connect wartet die ganze Nachricht mit einem Update-Hinweis auf das Ende der Antwort.
 
 `messageFiles` trennt in der gemeinsamen Dateiablage die reservierten Kennungen
 der pausierten Nachrichten von den Dateien des aktuellen Entwurfs. `steer` zieht
@@ -11893,7 +11896,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   führt `native-chat.js` dessen Textrevision lokal nach. Erst beim Wechsel zurück zur nativen Ansicht braucht UIKit den
   aktuellen Entwurf. Kontowechsel und native Diktatsteuerung bleiben unmittelbar sichtbar.
   Schließt jemand die leere Eingabe, bleibt die Projektseite offen. Bei einer verspäteten Auswahl aus dem Hintergrund prüft `openChosenBookmark` die Herkunft über `fromProject`.
-  Der iPhone-Knopf „Updates“ und der Rückweg aus dem Chat stellen die gemerkte Position der Projektseite wieder her.
+  „Zurück zum Projekt“ oben links im Projektchat (gleicher Pfeil wie „Zurück zum Chat“, auf schmalen Bildschirmen ohne sichtbaren Text) (`chat.project` auf dem iPhone und `#chatProjectBack` im Web auf Desktop und Handy) führt über `chatProjects.homeOf` und `openProject(…, { restore: true })` zur gemerkten Position der Projektseite. Auch angeheftete Chats behalten die Zuordnung. `arrange` baut sie mit der Projektliste auf.
   Beim Öffnen wartet das Feld eines eigenen Projekts auf die fehlende Chatliste. Sobald sie da ist, prüft die Seite
   die Adresse erneut und zeichnet das Feld direkt. Der hinterlegte Chat holt auf Touchgeräten keinen Fokus.
   Beim Senden überspringt `app-core.js` auf dem Weg zum nativen Chat die Animation des Webfelds zum Startbildschirm.
@@ -15765,12 +15768,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und den Suchort gebunden. Bei mehreren Klicks öffnet nur die letzte angeforderte Datei,
   solange der Zugriff noch besteht. Verspätete Fehler älterer Aufrufe bleiben aus.
   `connect-files.js` nutzt dieselbe Suche für das `@` im Eingabefeld.
-- `changed-files-gate.js` (`App.changedFiles.draw(anchor, view)`) hält die Beschriftung der
-  Dateien für die Seitenleiste bereit. Erst eine Antwort mit Änderungen braucht die Gruppe
+- `changed-files-gate.js` (`App.changedFiles.draw(anchor, view)`) hält die Pfadbeschriftung für Git bereit.
+  Die Aufbereitung der Liste (`App.changedFileRows.forTurn`), die Gründe für Änderungen (`App.fileDiff.why`) und die Vorschau laden mit der Gruppe
   `project-files` mit `file-diff.js` und `changed-files.js` (`App.changedFileRows.draw`).
   Pro Antwort zählt beim Eintreffen nur die letzte Ansicht des gleichen Kontos am selben
   Platz. Ohne Netz kann man das Laden an der Antwort erneut versuchen. Geänderte Dateien stehen als
-  eine Zeile, die ihre Zeilen öffnet, eine einzelne Datei als diese Zeile selbst; was offen ist, merkt
+  eine geschlossene Zusammenfassung, auch für eine einzelne Datei. Sie öffnet Dateien und Aktionen zusammen. Den Zustand merkt
   sich die Seite je `view.key`. Die Überschrift für weitere Änderungen im Ordner
   (`.changed-files.is-beside`) bricht neben dem Pfeil um, damit die Abgrenzung zur Arbeit der KI
   auch am Handy lesbar bleibt. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
@@ -16891,7 +16894,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Ansicht verwirft den ausstehenden Aufruf. Bei einem Ladefehler geht der Fokus zurück
   auf die Schaltfläche. `draw(host,
   spec)` zeichnet nur, was es bekommt; mit `fold` steht die Liste zugeklappt in einer Zeile, und
-  Dateien, zu denen jemand etwas entscheiden muss, bleiben darunter sichtbar. `follow(host, {chat,
+  auch Konflikte, Knöpfe und die Hinweise zur Kopie werden erst beim Öffnen sichtbar. `follow(host, {chat,
   bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
   `bring` „Ins Projekt übernehmen“ an und lässt die Liste mit `apart` offen, wo sie der ganze Inhalt ist.
   Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
@@ -16904,12 +16907,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
   Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
-- Bei einem weiteren Schreiber im selben Ordner desselben Rechners wählt `connect-access.js ownCopy`
-  für eine manuell gesendete Nachricht automatisch die Kopie. `setCopy` im Ordnermenü hat Vorrang.
-  `going` merkt die Kopie zum tatsächlichen Sendezeitpunkt für diesen Chat vor, ebenso
-  `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis
-  `connect.js startChat` mit `began(chat)` den Chat nennt und dessen erste Nachricht hinausgeht (`sent`). `agent-chat.js send` macht daraus `own_copy`,
-  `connect-outbox.js` hebt es mit der wartenden Nachricht auf.
+- `connect-access.js autoWorkspace` lässt für normale Nachrichten mit Ordner den Rechner entscheiden
+  (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
+  Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Diese Kopien nutzen wie Aufgaben
+  `Coordination.fresh/bring/recover` und `Projects.deliver`. Solange die Übernahme aussteht, liefert
+  `GET …/changes` nur den Status `delivery` und eine leere Liste. `connect-copy.js` fragt mit wachsendem Abstand nach.
+  Ältere Programme reihen die Arbeit im Original ein. Die Menüliste ist eine Prognose. Eine ausdrückliche
+  Wahl hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
 - `connect-warm.js` (`App.connectWarm.take`): sagt dem Rechner beim ersten Zeichen, wohin die
   Nachricht geht (`POST /chats/warm`), damit das Programm des Abos beim Senden schon offen ist.
   `connect.js` `startChat` nimmt mit `take(device)` die Kennung des dabei angelegten Chats.

@@ -35,6 +35,8 @@ function shop(manifest, bytes) {
 test("the files in static/connect match the sources", () => {
   const { status, stderr } = spawnSync(process.execPath, ["scripts/build_connect.mjs", "--check"], { encoding: "utf8" });
   assert.equal(status, 0, stderr);
+  const manifest = JSON.parse(fs.readFileSync("static/connect/manifest.json"));
+  assert.ok(trusted(manifest), "Existing installations must be able to verify the shipped version.");
 });
 
 test("the desktop bundle starts on its own with the requested version", async () => {

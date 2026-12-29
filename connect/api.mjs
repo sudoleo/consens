@@ -542,11 +542,16 @@ export class Api {
     if (!side && body.project?.auto === false && this.runs.auto(id)) {
       return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
     }
-    // The chat is to work in a copy of the project from now on (projects.mjs).
-    const apart = body.own_copy === true && !current.twin;
-    // A branch asks for its own copy with its first message. A failed attempt needs a fresh choice.
+    // Only the computer sees competing writers from every phone and tab at
+    // admission. An existing or explicitly requested copy keeps its contract.
+    const automatic = body.auto_workspace === true && !right && !side && place.path && !current.twin && !current.apart
+      && !current.temporary && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1
+      && this.runs.atWork(place.path) && !this.runs.projects.full;
+    const apart = automatic ? "automatic" : body.own_copy === true && !current.twin;
+    // A branch and an automatic copy keep their destination if copying
+    // was interrupted. Only a manual copy needs another explicit request.
     const branch = current.moved?.branch && current.moved.after === current.turn_count;
-    if (current.apart && !current.twin && !apart && !branch && place.path) return refuse(409, "copy_incomplete", "", { recoverable: false });
+    if (current.apart && current.apart !== "automatic" && !current.twin && !apart && !branch && place.path) return refuse(409, "copy_incomplete", "", { recoverable: false });
     if (apart && !place.path) return refuse(422, "invalid_request");
     // The one that coordinates a project is that from its first message on, and works beside the folder (coordinate.mjs).
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
@@ -845,6 +850,12 @@ export class Api {
 
   /** What a chat changed in its copy of the project and the project does not have (projects.mjs). */
   async lacking(_request, id) {
+    // While an automatic transfer waits, a full tree comparison would race
+    // the transfer and could offer a second, manual write of the same files.
+    const chat = this.store.get(id);
+    if (chat?.apart === "automatic" && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
+      return json(200, { own: true, files: [], left: 0, delivery: chat.brought?.state === "waits" ? "waits" : "pending" });
+    }
     return json(200, await this.runs.projects.changes(id));
   }
 

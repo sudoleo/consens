@@ -10,17 +10,12 @@
 .changed-files.is-beside:first-child { margin: 0; }
 /* The sentence explains whose changes these are. Leave room for the rotating arrow. */
 .changed-files.is-beside .changed-files-title { flex-shrink: 1; white-space: normal; }
-.changed-files-standing { flex: none; color: var(--ink-3); font-size: 12.5px; }
+.changed-files-standing { flex: 0 1 auto; min-width: 0; white-space: normal; color: var(--ink-3); font-size: 12.5px; }
 .changed-files-standing:empty { display: none; }
 .changed-files [aria-busy="true"] { opacity: 0.55; cursor: progress; }
 :is(.changed-files-mark, .changed-files-more) { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .changed-files .changed-files-list { margin: 0; padding: 2px 0 4px; list-style: none; }
 .changed-files .changed-files-item { margin: 0; }
-/* A single file: the row is the line, its mark opens the difference beside the name. */
-.changed-files-item.is-only { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; }
-.changed-files-item.is-only > :not(.changed-files-file, .changed-files-turn) { grid-column: 1 / -1; min-width: 0; }
-.changed-files-item.is-only .changed-files-name { flex: 0 1 auto; }
-.changed-files-item.is-only .file-diff-stat { min-width: 0; }
 .changed-files-file {
   display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 34px; padding: 0; border: 0;
   background: transparent; color: var(--ink); font: inherit; text-align: left;

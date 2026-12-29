@@ -419,7 +419,7 @@
         },
         {
           "file": "static/js/changed-files-gate.js",
-          "note": "App.changedFiles: exact path labels for Git before project-files loads, the words for the panel and the latest list each answer needs once project-files arrives."
+          "note": "App.changedFiles: exact path labels for Git before project-files loads and the latest list each answer needs once project-files arrives."
         },
         {
           "file": "static/js/connect-access.js",
@@ -1531,7 +1531,7 @@
         },
         {
           "file": "static/js/file-diff.js",
-          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
+          "note": "App.fileDiff: the mark, the reason for a change, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
         },
         {
           "file": "static/js/changed-files.js",

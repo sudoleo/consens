@@ -39,7 +39,7 @@ async function boot({ own = false, knows = 1, pictures = false, remove = async (
           calls.push([method, path, options.body ? JSON.parse(options.body) : null]);
           return method === "DELETE" ? remove(path) : post(path);
         }
-        const data = path === "/agent/connect" ? { enabled: true, devices: [{ id: DEVICE, name: "Mac", platform: "macos", online: true, chats: knows, note_images: pictures,
+        const data = path === "/agent/connect" ? { enabled: true, devices: [{ id: DEVICE, name: "Mac", platform: "macos", online: true, chats: knows, note_images: typeof pictures === "function" ? pictures() : pictures,
           providers: { claude: { state: "ready", models: [{ id: "m1", label: "M1", efforts: [], default: true }], usage: [] } } }] }
           : path.endsWith("/chats") ? { chat: { id: CHAT } }
             : path === "/agent/models" ? { default_model_id: "x", models: [{ id: "x", label: "X", provider: "gemini", reasoning_efforts: ["default"] }] } : {};
@@ -81,6 +81,22 @@ async function boot({ own = false, knows = 1, pictures = false, remove = async (
   }
   return { w, d, calls, field, queue, context, say, button, ended, read, edit, sending, words: () => context.metadata.queue.map(item => item.text), deletes: () => calls.filter(([method]) => method === "DELETE") };
 }
+
+it("keeps an explicitly queued message out of live notes, even after an edit, and sends it once at the end", async () => {
+  const { w, field, calls, queue, edit, ended } = await boot();
+  expect(w.App.agentChat.canQueue()).toBe(false);
+  field.value = "Next";
+  expect(w.App.agentChat.canQueue()).toBe(true);
+  await w.App.agentChat.steer({ afterAnswer: true });
+  expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sends after this response");
+  edit("Later");
+  const [{ queue: [stored] }] = JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"));
+  expect(stored).toMatchObject({ text: "Later", afterAnswer: true });
+  expect(calls).toEqual([]);
+  await ended();
+  await vi.waitFor(() => expect(w.sendQuestion).toHaveBeenCalledTimes(1));
+  expect(field.value).toBe("Later");
+});
 
 it("reviews a paste in the waiting editor before saving and never attaches to the main draft", async () => {
   const { w, d, field, say, edit, words, calls } = await boot();
@@ -444,6 +460,16 @@ describe("a picture in a running chat", () => {
     const saved = JSON.parse(w.sessionStorage.getItem("consensio.pausedMessages.v1"));
     expect(saved.chats[0][1][0]).toMatchObject({ text: note.text, files: true });
     expect(w.sendQuestion).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a stale device list before sending a picture with text into the same answer", async () => {
+    let upgraded = false;
+    const { say, calls, uploads, context } = await setup({ pictures: () => upgraded });
+    upgraded = true;
+    await say("Use this one");
+    expect(uploads).toHaveLength(1);
+    expect(calls[0][2]).toMatchObject({ image_text: "Use this one", file_ids: [uploads[0].url.split("/").pop()] });
+    expect(context.metadata.queue[0].state).toBe("waiting");
   });
 
   it("binds the uploaded bytes to the note, and the receipt leaves a second identical picture alone", async () => {

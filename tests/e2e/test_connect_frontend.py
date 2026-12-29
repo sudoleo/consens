@@ -260,8 +260,8 @@ def shot(page, name):
 
 
 def unfold(place):
-    """Opens the lists of changed files in `place`; a single file is the line itself."""
-    place.locator(".file-fold, .is-only").first.wait_for()
+    """Opens the lists of changed files in `place`."""
+    place.locator(".file-fold").first.wait_for()
     closed = place.locator('.file-fold[aria-expanded="false"]:visible')
     while closed.count():
         closed.first.click()

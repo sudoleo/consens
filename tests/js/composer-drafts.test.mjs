@@ -752,6 +752,28 @@ describe("attachments of paused messages", () => {
     expect(app.files()).toEqual([]);
   });
 
+  it("leaves two slots for another message and sends three queued pictures in order with their own captions", async () => {
+    const app = await tab(database());
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    for (const name of ["first.png", "second.png", "third.png"]) {
+      expect(app.window.App.attachments.freeSlots()).toBe(2);
+      app.attach({ ...shot, name });
+      app.type(name);
+      await app.window.App.agentChat.steer({ afterAnswer: true });
+    }
+    expect(app.window.App.attachments.freeSlots()).toBe(2);
+    for (const [i, name] of ["first.png", "second.png", "third.png"].entries()) {
+      answer(app.runs[i]);
+      await vi.waitFor(() => expect(app.uploads[i]?.name).toBe(name));
+      app.uploads[i].store();
+      await vi.waitFor(() => expect(app.runs[i + 1]?.body.question).toBe(name));
+      expect(app.runs[i + 1].body.file_ids).toHaveLength(1);
+    }
+    expect(app.files()).toEqual([]);
+  });
+
   it("steering assigns only newly added files, including before the new run gets its chat id", async () => {
     const app = await stopWithFile();
     app.type("Unrelated");
