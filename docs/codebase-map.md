@@ -16585,7 +16585,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
   und `manifest.json`. Beide sind eingecheckt. Nach jeder Änderung an `connect/`
-  erzeugt `npm run build:connect` beide Dateien neu. Auch unter Windows muss das
+  erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
   Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert

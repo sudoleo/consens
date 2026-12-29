@@ -179,7 +179,7 @@ weit über die anderen hinauswächst, wird geteilt (`browser*.test.mjs`).
 `tests/connect/no_fsync.mjs` schaltet `fsync` ab, das nur gegen einen Stromausfall schützt und
 auf dem Mac ein Drittel der Zeit kostete, und nimmt Proxys aus der Umgebung. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
 und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
-build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
+build:connect` auf dem Rechner mit dem Signierschlüssel (siehe „Eine Fassung veröffentlichen“ in [connect.md](connect.md)). Die Prüfung des eingecheckten Programms erfordert nur den öffentlichen Schlüssel. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
 **Störläufe von Hand.** Zwei Generatoren würfeln aus einem Startwert eine wiederholbare Folge
 aus Nachrichten, langen Antworten mit Plan und Helfern, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,
