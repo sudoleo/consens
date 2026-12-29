@@ -275,7 +275,7 @@ describe("Copy under an Agent answer", () => {
 // gave its letters twice there, its MathML and its drawing, one per line.
 describe("the words of an answer with formulas", () => {
   it("copies each formula once, as its TeX", () => {
-    const app = loadScripts(["static/vendor/katex/0.19.0/dist/katex.min.js", "static/js/answer-copy.js"], {
+    const app = loadScripts(["static/vendor/katex/0.19.1/dist/katex.min.js", "static/js/answer-copy.js"], {
       before(window) { window.App = {}; },
     });
     const { window, document } = app;

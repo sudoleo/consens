@@ -621,10 +621,14 @@ def test_typing_into_the_collapsed_composer_keeps_the_cursor_in_the_field(app_pa
         "Und was bedeutet das fuer die zweite Jahreshaelfte, wenn die Modelle "
         "sich schon beim Jahr uneinig sind?"
     )
-    # The field measures once per frame, before it is painted
-    # (composer-autosize.js): read it as painted, not between the last key
-    # and that frame (at 17px "sind?" wraps with the very last keys).
-    app_page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
+    # The field measures once per frame (composer-autosize.js) and glides to
+    # its new height (composer.css). All of this text arrives within that one
+    # glide, so read the field where it comes to rest.
+    app_page.evaluate("""async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const input = document.getElementById("questionInput");
+      await Promise.all(input.getAnimations().map(glide => glide.finished.catch(() => {})));
+    }""")
 
     typed = app_page.evaluate(
         """() => {

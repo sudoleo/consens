@@ -1650,8 +1650,8 @@ class SharePageRouteTests(unittest.TestCase):
         body = response.text
         self.assertIn(r"\(F:\mathbb C^3\to\mathbb C^3\)", body)
         self.assertIn(r"\(\det(DF)=-2\)", body)
-        self.assertRegex(body, r'<script defer src="/static/vendor/katex/0\.19\.0/dist/katex\.min\.js\?v=[\w.-]+"')
-        self.assertRegex(body, r'<link rel="stylesheet" href="/static/vendor/katex/0\.19\.0/dist/katex\.min\.css\?v=')
+        self.assertRegex(body, r'<script defer src="/static/vendor/katex/0\.19\.1/dist/katex\.min\.js\?v=[\w.-]+"')
+        self.assertRegex(body, r'<link rel="stylesheet" href="/static/vendor/katex/0\.19\.1/dist/katex\.min\.css\?v=')
         self.assertNotIn("cdn.jsdelivr.net", body)
         self.assertRegex(body, r"/static/js/math-render\.js\?v=[\w.-]+")
         self.assertRegex(body, r'class="page-shell[^"]*" data-math-render')
@@ -1666,7 +1666,7 @@ class SharePageRouteTests(unittest.TestCase):
         body = response.text
         self.assertNotIn('<script defer src="/static/vendor/katex', body)
         self.assertNotIn('<link rel="stylesheet" href="/static/vendor/katex', body)
-        self.assertRegex(body, r'<meta name="katex-assets"\s+data-css="/static/vendor/katex/0\.19\.0/dist/katex\.min\.css\?v=')
+        self.assertRegex(body, r'<meta name="katex-assets"\s+data-css="/static/vendor/katex/0\.19\.1/dist/katex\.min\.css\?v=')
         self.assertRegex(body, r"/static/js/math-render\.js\?v=[\w.-]+")
 
     def test_a_shared_diagram_loads_the_script_that_draws_it(self):

@@ -8,8 +8,8 @@ function boot() {
   const app = loadScripts([
     "static/vendor/marked/12.0.2/marked.min.js",
     "static/vendor/dompurify/3.5.2/dist/purify.min.js",
-    "static/vendor/katex/0.19.0/dist/katex.min.js",
-    "static/vendor/katex/0.19.0/dist/contrib/auto-render.min.js",
+    "static/vendor/katex/0.19.1/dist/katex.min.js",
+    "static/vendor/katex/0.19.1/dist/contrib/auto-render.min.js",
     "static/js/math-render.js",
     "static/js/answer-shapes.js",
     "static/js/markdown-stream.js",

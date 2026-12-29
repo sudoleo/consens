@@ -4314,7 +4314,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     zeichnet und es beim Themenwechsel neu zeichnet (`img[data-svg-drawn]`);
     der Bildbetrachter (`attachment-viewer.js` `storedPicture`) zeichnet sie ebenso,
     als Zeichnung (`fitPicture(…, true)`), mit Download und Entfernen.
-  - **Mermaid** 12.3.0 liegt als ES-Module unter
+  - **Mermaid** 12.4.1 liegt als ES-Module unter
     `static/vendor/mermaid/<version>/dist/` und wird per `import()` geholt, wenn
     eine Antwort zum ersten Mal ein Diagramm enthält (Kern plus eine
     Diagrammart rund 230 KB komprimiert). Die ELK-Layout-Engine ist nicht
@@ -4354,6 +4354,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Seite (`inked()`, nachdem alles entfernt ist, was laden oder laufen
     könnte) und vergrößert den Rahmen darauf: Titel und Wörter neben einem
     Balken werden nie abgeschnitten.
+  - **Was im Bild steht, ist, was das Modell schrieb:** Mermaid verändert
+    manche Wörter ohne Fehler. Im Ablaufdiagramm verschwindet jedes `>` einer
+    Beschriftung („Preis >= 500“ wurde „Preis = 500“) und `#quot;` erscheint
+    als `&quot;`; eine Achse (`xychart`) schluckt Leerzeichen („NewYork“), eine
+    Mindmap alles vor einer Klammer. `draw()` übergibt solche Wörter deshalb
+    immer in Anführungszeichen, und Balken ohne eigenen Wertebereich stehen auf
+    null statt auf dem kleinsten Wert (`barsFromZero()`). Anderes lehnt Mermaid
+    ohne Anführungszeichen ab („Miete (kalt)“, „Mär“ auf einer Achse): Dann
+    zeichnet `draw()` noch einmal mit allen Beschriftungen in
+    Anführungszeichen, zuletzt den Text des Modells selbst (`readings()`).
+    Kopiert wird immer der Code des Modells. Quellen mit `@{ … }` bleiben
+    unangetastet, weil ein Anführungszeichen mehr das Ende der Daten
+    verschieben könnte, die `loadsImage()` prüft.
   - **Was ein Diagramm nicht darf:** `securityLevel: "strict"`; `LOCKED`
     (Mermaids `secure`) nimmt der `%%{init}%%`-Zeile und dem Front Matter
     Thema, eigene CSS, Schrift, HTML-Beschriftungen und Layout. Ein Block mit
@@ -4405,7 +4418,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Zählen (seit 2026-11-11):** `settled()` fragt nur der Stream einer
     laufenden Antwort; dort zählt ein Diagramm einmal als `app_diagram` mit
     `kind` (Mermaids Name der Art, nie ein Wort des Modells) und `outcome`
-    (`drawn`, `syntax`, `refused`, `load`), `docs/analytics.md`.
+    (`drawn`, `mended`, `syntax`, `refused`, `load`), `docs/analytics.md`.
   - **Scheitern:** Was Mermaid nicht lesen kann, bleibt der Codeblock des
     Modells (`.is-code`, mit Kopierknopf), ohne Fehlergrafik. Kam Mermaid
     selbst nicht an (Netz), versucht es ein späterer Blick nach `RETRY_MS`.
@@ -4445,7 +4458,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   neben dem Chat. Exponiert
   `window.ConsensusCode.{key,render,warm,languageFor,file}`. Wie bei Formeln und Diagrammen
   macht es die App, ohne Modellaufruf und ohne Zeile im Prompt.
-  - **highlight.js** 11.12.0 liegt als ein ES-Modul mit seinen 36 gängigen
+  - **highlight.js** 11.13.0 liegt als ein ES-Modul mit seinen 36 gängigen
     Sprachen unter `static/vendor/highlightjs/<version>/es/` (npm-Paket
     `@highlightjs/cdn-assets`, 44 KB komprimiert) und wird per `import()`
     geholt, wenn eine Antwort zum ersten Mal einen Block in einer benannten
@@ -15323,7 +15336,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Am Handy gehört das Feld dem Text: Der Knopf steht immer im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
-  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
+  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
+  Google kann nach der Browser-Anmeldung noch eine Bestätigung verlangen. `GeminiSignIn` öffnet die geprüfte
+  Google-Adresse lokal. Bei `signed_out` lässt `connect_state.providers_of` nur für Gemini auch
+  `verification_required`, `verification_pending`, `verification_closed`, `verification_expired` und `account_unnamed` durch.
+  Die Ansicht `verify` bietet die erneute Anmeldung und das Öffnen der Bestätigung über denselben signierten
+  `POST /providers/gemini/login` an (`{verify: true}` zum Öffnen, niemals eine Adresse). Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
   Der Start prüft den Aufruf und bewahrt ihn über die Anmeldung im Tab auf.
@@ -19053,9 +19071,18 @@ gestellte Rückfrage nicht als verspätet gilt; dessen gleiche Frage zählt nich
 `next_message` `same`/`edited`/`new` für die nächste Nachricht im Chat, denn
 der Stop legt die Worte zurück ins Feld, und `next_after_seconds`) und Prüfstatus, dazu
 gezählte Warnungen aus dem Render-Log (alle Konten, auch eigene; das Log kennt
-kein Konto, `server_warnings_scope` sagt das im JSON). `collect` gibt JSON aus und merkt sich
-den Stand in `pending.json`, `save` übernimmt ihn nach `state.json` (beides
-unter `.tasks/consens-chat-review/`, `scripts/task_state.py`). Der Task schreibt
+kein Konto, `server_warnings_scope` sagt das im JSON). `collect` gibt JSON in
+Teilen von höchstens 16.000 Bytes aus (`PART_BYTES`; Claude Code kürzt Ausgaben
+über 30.000 Zeichen), getrennt zwischen zwei Turns, nur ein übergroßer Turn an
+Zeilen oder mitten darin. Derselbe Befehl gibt den nächsten Teil aus, nach dem
+letzten wieder den ersten, und jede Ausgabe sagt, ob noch einer fehlt: So
+genügen die freigegebenen Befehle. Teile und Stand liegen in `pending.json`
+(nur für den Besitzer lesbar, enthält Gesprächsauszüge; ein über eine Stunde
+alter Bericht wird nicht fortgesetzt, sondern neu erhoben). `save` verweigert,
+bis jeder Teil ausgegeben ist, übernimmt den Stand dann nach `state.json` und
+löscht `pending.json` (beides unter `.tasks/consens-chat-review/`,
+`scripts/task_state.py`). Über 40 Turns (`MAX_TURNS`) zeigt ein Bericht die
+ältesten, der Rest bleibt für den nächsten Lauf (`turns_left_for_next_run`). Der Task schreibt
 daraus einen kurzen Bericht mit Vorschlägen, die Max bestätigen muss; beide
 Befehle sind in `.claude/settings.local.json` freigegeben. Weil Läufe
 geplanter Tasks in der Desktop-App still enden, pingt ein Task, der Max
@@ -20678,7 +20705,7 @@ PDFs … für Code natürlich auch“. `static/js/file-viewer.js` (`App.fileView
 - Beim Schließen gibt die Vorschau Fokus und Platz im Chat sofort zurück.
   Ihre eigene Breite, Seiten und Vorschaubilder bleiben bis zum Ende von
   `App.motion.leave` erhalten. Ein Kontowechsel leert sie sofort.
-- **Ein Format für Dokumente: PDF, gezeichnet im Browser.** pdf.js 6.4.299
+- **Ein Format für Dokumente: PDF, gezeichnet im Browser.** pdf.js 6.5.438
   (`pdfjs-dist`, vendort nach `static/vendor/pdfjs/<version>/` von
   `scripts/vendor_frontend.mjs`: `build/pdf.min.mjs`, der Worker, die
   Standardschriften für PDFs, die Helvetica/Times nur nennen, die CMaps für

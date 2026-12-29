@@ -128,7 +128,7 @@ def test_firebase_is_warmed_and_katex_waits_for_a_formula():
     assert 'rel="stylesheet" href="{{ asset_url(\'/static/vendor/katex' not in head
     assert '<meta name="katex-assets"' in head
     for name in ("katex.min.css", "katex.min.js", "contrib/auto-render.min.js"):
-        assert f"/static/vendor/katex/0.19.0/dist/{name}') }}}}\"" in head
+        assert f"/static/vendor/katex/0.19.1/dist/{name}') }}}}\"" in head
 
 
 def test_warming_compiles_the_shell_without_rendering_a_visitors_page(monkeypatch):

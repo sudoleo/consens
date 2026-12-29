@@ -13,9 +13,9 @@
     "js/analytics-opt-out.js",
     "vendor/marked/12.0.2/marked.min.js",
     "vendor/dompurify/3.5.2/dist/purify.min.js",
-    "vendor/katex/0.19.0/dist/katex.min.js",
-    "vendor/katex/0.19.0/dist/katex.min.css",
-    "vendor/katex/0.19.0/dist/contrib/auto-render.min.js"
+    "vendor/katex/0.19.1/dist/katex.min.js",
+    "vendor/katex/0.19.1/dist/katex.min.css",
+    "vendor/katex/0.19.1/dist/contrib/auto-render.min.js"
   ]);
 
   const TYPES = new Set(["resource_load_failed", "run_failed", "consensus_failed", "unhandled_error",

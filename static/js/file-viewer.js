@@ -32,7 +32,7 @@
   'use strict';
   const App = window.App = window.App || {};
   const { describe, countText, pageName, isOffice } = App.fileKinds;
-  const PDFJS_DIR = '/static/vendor/pdfjs/6.4.299/';
+  const PDFJS_DIR = '/static/vendor/pdfjs/6.5.438/';
   const DOCK_QUERY = '(min-width: 1100px)';
   // The rail of thumbnails needs a preview this wide, and narrows below RAIL_FULL.
   const RAIL_MIN = 520;

@@ -22,7 +22,10 @@ collect   every turn of an external account since the last saved run (the
           per account the share of its daily allowance it spent; plus counted
           server warnings of the same window.
           Users appear as pseudonyms (U + hash), never with e-mail or ID.
-save      stores how far collect got, so the next run starts there.
+          An agent's shell cuts a long output off, so it comes in parts: the
+          same command again prints the next one, and says so.
+save      stores how far collect got, so the next run starts there. It
+          refuses until collect has printed every part.
 """
 from __future__ import annotations
 
@@ -58,6 +61,12 @@ MAX_TURNS = 40
 QUESTION_CHARS = 700
 ANSWER_CHARS = 500
 JUDGE_TIMEOUT_SECONDS = 85
+# Claude Code keeps 30,000 characters of a command's output. In bytes and with
+# room for the libraries' warnings on stderr, which land in the same output.
+PART_BYTES = 16_000
+# How long collect goes on with a report it has begun. Longer than a run takes,
+# shorter than the time to the next one.
+REPORT_LIFETIME = timedelta(hours=1)
 
 
 def _env():
@@ -411,7 +420,84 @@ def render_warnings(start: datetime, end: datetime) -> dict:
         return {"unavailable": type(exc).__name__}
 
 
+def split_parts(text: str, limit: int = PART_BYTES) -> list:
+    """``text`` in pieces of at most ``limit`` bytes that joined give it back:
+    between two turns where possible, else between lines, else within one."""
+    def size(piece):
+        return len(piece.encode("utf-8"))
+
+    def units():
+        for turn in re.split(r"(?m)^(?=  \{$)", text):
+            if size(turn) <= limit:
+                yield turn
+                continue
+            for line in turn.splitlines(keepends=True):
+                if size(line) <= limit:
+                    yield line
+                else:
+                    step = limit // 4  # a character has at most 4 bytes
+                    yield from (line[i:i + step] for i in range(0, len(line), step))
+
+    parts, current, used = [], [], 0
+    for unit in units():
+        if current and used + size(unit) > limit:
+            parts.append("".join(current))
+            current, used = [], 0
+        current.append(unit)
+        used += size(unit)
+    return parts + ["".join(current)]
+
+
+def oldest_first(turns: list, newest):
+    """The turns this report shows and how far it reaches. Beyond MAX_TURNS the
+    later ones wait for the next run: save must not skip a turn nobody saw."""
+    shown = turns[:MAX_TURNS]
+    return [entry for _, entry in shown], shown[-1][0] if len(turns) > len(shown) else newest
+
+
+def begun_report(hours: int, now: datetime) -> dict | None:
+    """The report an earlier collect began and no save has closed yet."""
+    pending = task_state.load(PENDING_FILE)
+    if not pending.get("parts") or pending.get("hours") != hours:
+        return None
+    age = now - datetime.fromisoformat(pending["collected_at"])
+    return pending if age < REPORT_LIFETIME else None
+
+
+def store_report(pending: dict) -> None:
+    """It holds excerpts of conversations until save removes it: only the operator may read it."""
+    PENDING_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PENDING_FILE.touch(mode=0o600)
+    task_state.save(PENDING_FILE, pending)
+
+
+def print_part(pending: dict) -> None:
+    """The next part. After the last it begins again, so a run that finds a
+    report another one began still gets to see all of it."""
+    total, index = len(pending["parts"]), pending["next"]
+    name = f"report {pending['report']}"
+    print(f"=== {name}: part {index + 1} of {total} ===")
+    print(pending["parts"][index])
+    pending["printed"] = max(pending["printed"], index + 1)
+    pending["next"] = (index + 1) % total
+    if pending["printed"] < total:
+        print(f"=== {name} is NOT complete: run the same collect command again for part {index + 2} of {total}. "
+              "save refuses until then. ===")
+    elif total > 1:
+        print(f"=== {name}: all {total} parts are printed. If you have not seen each of them in this run, run the same "
+              f"collect command again (next: part {pending['next'] + 1}). Only then save. ===")
+    else:
+        print(f"=== {name} is complete. ===")
+    sys.stdout.flush()
+    store_report(pending)
+
+
 def cmd_collect(args) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    begun = begun_report(args.hours, datetime.now(timezone.utc))
+    if begun:
+        print_part(begun)
+        return 0
     _env()
     from app.core.security import db_firestore as db
     from google.cloud.firestore_v1.base_query import FieldFilter
@@ -484,14 +570,14 @@ def cmd_collect(args) -> int:
                 previous, previous_entry = turn, entry
                 turns.append((created_at, entry))
     turns.sort(key=lambda item: item[0])
-    shown = [entry for _, entry in turns][-MAX_TURNS:]
+    shown, newest = oldest_first(turns, newest)
     totals = [e["flow"]["total_seconds"] for e in shown if e["flow"].get("total_seconds") is not None]
     digest = {
         "window": {"from": local(since), "to": local(now)},
         "own_accounts_left_out": own,
         "external_users": len({e["user"] for _, e in turns}),
         "new_accounts_in_window": sum(1 for created, _ in accounts.values() if created >= since),
-        "turns": len(turns), "turns_shown": len(shown),
+        "turns": len(turns), "turns_shown": len(shown), "turns_left_for_next_run": len(turns) - len(shown),
         "failed_turns": sum(1 for _, e in turns if e["status"] == "failed"),
         "median_total_seconds": statistics.median(totals) if totals else None,
         "cost_usd": round(sum(e["flow"]["cost_usd"] for _, e in turns), 3),
@@ -504,16 +590,21 @@ def cmd_collect(args) -> int:
         "allowance_by_user": allowance,
         "turn_list": shown,
     }
-    sys.stdout.reconfigure(encoding="utf-8")
-    print(json.dumps(digest, ensure_ascii=False, indent=1, default=str))
-    task_state.save(PENDING_FILE, {"last_seen": max(newest, since).isoformat(), "collected_at": now.isoformat()})
+    text = json.dumps(digest, ensure_ascii=False, indent=1, default=str)
+    print_part({"last_seen": max(newest, since).isoformat(), "collected_at": now.isoformat(), "hours": args.hours,
+                "report": hashlib.sha256(now.isoformat().encode()).hexdigest()[:4],
+                "parts": split_parts(text), "printed": 0, "next": 0})
     return 0
 
 
 def cmd_save(_args) -> int:
     pending = task_state.load(PENDING_FILE)
-    if not pending.get("last_seen"):
+    if not pending.get("last_seen") or not pending.get("parts"):
         print("Nothing to save: run collect first.")
+        return 1
+    if pending["printed"] < len(pending["parts"]):
+        print(f"Not saved: collect printed {pending['printed']} of {len(pending['parts'])} parts. "
+              "Run the same collect command again until it says that all are printed.")
         return 1
     task_state.save(STATE_FILE, {"last_seen": pending["last_seen"], "saved_at": datetime.now(timezone.utc).isoformat()})
     PENDING_FILE.unlink(missing_ok=True)

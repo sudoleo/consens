@@ -2,7 +2,7 @@
 // (code-highlight.js `file`). In: { language, texts: [[part, …], …] }, a part
 // being whole lines. Out: the same lists with each part's markup, or null for
 // a language highlight.js does not know.
-import highlighter from "/static/vendor/highlightjs/11.12.0/es/highlight.min.js";
+import highlighter from "/static/vendor/highlightjs/11.13.0/es/highlight.min.js";
 
 // Every part gets markup of its own: a comment or string that runs on over
 // its end is closed there and opened again in the next.
