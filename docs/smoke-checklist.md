@@ -1084,8 +1084,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       „Collapse sidebar“ unter dem Finger; mit Tab am Desktop erscheint er.
 - [ ] Am Handy steht die Suche über der Chatliste. Einstellungen, Watches
       und „Neuer Chat“ bleiben unten erreichbar. Langes Drücken öffnet
-      die Chat- und Projektmenüs. Ein Tipp auf „Projekte“ startet einen
-      Entwurf. Auf dem Tablet und Desktop kehren die Aktionen an ihren Platz
+      das Menü eines Chats. Auf dem Tablet und Desktop kehren die Aktionen an ihren Platz
       zurück. Aus Watches führt „Neuer Chat“ zurück zum Eingabefeld.
 - [ ] In der iPhone-App läuft Text dezent hinter das Eingabefeld. Tabellen
       haben keine Exportzeile. Die Bildvorschau hält die Grafik frei und
@@ -2200,27 +2199,22 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nach einer fertigen Antwort öffnet „Models“ den Picker normal — es gibt
       keine Entscheidung mehr, die ihn sperren könnte.
 - [ ] Bookmarks laden/aufklappen, Chat-Suche filtert.
-- [ ] Projektseite (Rechner verbunden, Ordner erlaubt): „Projekte“ › Projekt öffnet sie; ein leeres zeigt nur seinen Namen und das
-      Feld. In einem neuen eigenen Projekt steht dort „Ordner wählen“, und Senden öffnet zuerst diese Wahl. Zwei Aufgaben auf einmal verteilen lassen: Beide stehen
-      sofort unter der Antwort, mit „0 von 2 fertig“ darüber, und auf der Seite unter dem Auftrag, eine Rückfrage zuerst mit „Braucht dich“.
-      Die Frage einer Aufgabe steht im Projektchat über dem Feld, mit ihrem Namen, und lässt sich dort beantworten; im Chat der Aufgabe ist sie dann auch weg.
+- [ ] Seite Projekte: Der Eintrag in der Seitenleiste öffnet sie ohne Menü. Gleich große Kacheln, zwei je Zeile am Handy, drei am Mac,
+      zuerst „Neues Projekt“. Nach unten blättern, ein Projekt öffnen, zurück (Knopf, Finger nach rechts, Zurück des Browsers): Sie steht an derselben Stelle.
+      Wechselt solange der Stand eines Projekts, ändert sich nur seine Kachel, keine tauscht den Platz. Ohne ein Projekt steht nur „Neues Projekt“ da.
+- [ ] Neues Projekt: am Mac das Feld unter dem Satz und mit Fokus, am Handy am Fuß und ohne Tastatur. Mit Worten im Feld zurück: Es gibt kein Projekt.
+      Absenden: Das Feld gleitet an seinen Platz im Chat, Überschrift und Satz blenden aus, nichts springt. Der Name ist erst der Anfang der Nachricht, dann der Titel des Chats; ein selbst gegebener bleibt.
+- [ ] Projektseite (Rechner verbunden, Ordner erlaubt): Zwei Aufgaben auf einmal verteilen lassen. Unter der Antwort und auf der Seite steht je eine Zeile, „Arbeitet an 2 Dingen“;
+      ein Tipp öffnet sie zu den Aufgaben. Eine Rückfrage steht ganz oben und lässt sich dort beantworten, im Projektchat auch über dem Feld; im Chat der Aufgabe ist sie dann weg.
       Der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst; ihr Ergebnis steht dort als eine Zeile, die sich aufklappen lässt, nicht als Blase.
-      Zeigt eine Aufgabe Bilder, stehen sie klein unter ihrer Zeile. Sind alle fertig, bleibt „2 Aufgaben fertig“ zum Aufklappen, darunter das Ergebnis, und das Handy meldet sich einmal.
-      In der Liste aller Chats steht nur der Projektchat, mit „1 von 2 fertig“; die Suche findet auch die Aufgaben.
-      Ein selbst begonnener Chat steht darunter bei „Eigene Chats“. „Alle anhalten“ im Menü
-      beendet alles, danach beginnt nichts von allein. Am Handy ebenso, samt Zurück über die Seitenleiste. Wer die Seite nur
+      Sind alle fertig, steht dort „2 Dinge fertig“, darunter das Ergebnis, auf der Projektseite ein Eintrag mit Bild, falls es eines gibt, und das Handy meldet sich einmal.
+      In der Liste aller Chats, unter „Alle Chats“ und in der Inbox steht nur der Projektchat; die Suche findet auch die Aufgaben.
+      „Alles stoppen“ im Menü beendet alles, danach beginnt nichts von allein. Wer die Seite nur
       ansieht und im Browser zurückgeht, steht wieder im Chat davor, und Modell und Ordner für neue Chats sind wie vorher.
-- [ ] iPhone-App, Projektseite: Die Tableiste steht darunter, das Feld darüber; „Verlauf“ führt zur Liste, „Chat“ zum Chat davor.
-- [ ] iPhone-App, „In Projekt verschieben“ › „Neues Projekt“: Das Feld „Projektname“ steht über der Tastatur, mit zwei wie mit
-      vielen Projekten.
-- [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
-      alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
-      Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts
-      rückt. „Projekt ausblenden“ an einem Ordner legt seine Chats unter ihr Datum, Rückgängig holt ihn
-      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, der Stift für einen neuen Chat nur am offenen Projekt.
-- [ ] iPhone-App, Tab „Verlauf“: jede Zeile einzeilig und gleich hoch, Zeichen links und rechts in je einer Spalte,
-      jedes Projekt einmal, die letzte Zeile über der Tableiste. Nach links ziehen zeigt bei einem Chat die
-      Knöpfe und lässt bei einem Projekt alles stehen.
+- [ ] Am Handy einen Ordner mit langem Namen wählen: Er steht im Kopf, das Feld gehört ganz dem Text, auch bei 320 px. In einem Projekt gibt es keine Wahl.
+- [ ] iPhone-App, Projekte: Die Tableiste steht darunter, das Feld darüber; „Verlauf“ führt zur Liste, „Chat“ zum Chat davor.
+- [ ] iPhone-App, Tab „Verlauf“: jede Zeile gleich hoch, Zeichen links und rechts in je einer Spalte,
+      die letzte Zeile über der Tableiste. Nach links ziehen zeigt die Knöpfe eines Chats.
 - [ ] Ein abgewiesener Bookmark-Save (Count-/Speicher-/Rate-Limit) zeigt genau
       eine verständliche Meldung, auch wenn sechs Modell-Merges parallel
       denselben Fehler erhalten; es entsteht keine Popup-Kaskade.

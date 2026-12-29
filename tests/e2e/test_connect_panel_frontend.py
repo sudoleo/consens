@@ -432,11 +432,14 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
 
         # A folder is a project, with its chats on its page.
         chats = page.locator("#projectPageEarlier .project-chat")
+        page.locator("#sidebarProjects").click()
         for name, count in (("website", 9), ("notizen", 1)):
-            page.evaluate("() => App.watch.openProjects()")
             page.locator("#projectsPage .project-tile", has_text=name).click()
             expect(page.locator("#projectPageTitle")).to_have_text(name)
             expect(chats).to_have_count(count)
+            if name == "website":
+                page.locator("#projectPageBack").click()
+                page.wait_for_function("() => !document.body.classList.contains('is-paging')")
         if phone:
             assert_tappable(page, "#projectPageBack, #projectPageMenu")
         begin_in = lambda name: page.evaluate("""name => { const folder = App.chatProjects.all().find(one => one.name === name).folder;

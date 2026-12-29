@@ -899,7 +899,7 @@
         },
         {
           "file": "static/js/order-tasks.js",
-          "note": "App.orderTasks: the tasks that came of a message in a project chat, under its answer (connect-access.js calls it), and which those are (project-page.js)."
+          "note": "App.orderTasks: one line for the tasks that came of a message in a project chat, under its answer (connect-access.js calls it)."
         },
         {
           "file": "static/js/order-asks.js",

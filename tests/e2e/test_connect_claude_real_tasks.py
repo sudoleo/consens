@@ -517,10 +517,7 @@ def test_the_instructions_of_a_project_are_followed(browser, world):
     httpx.put(f"{base}/projects/{project}/instructions", headers=headers, json={"instructions": "Alle Preise in Schweizer Franken. Wir reisen immer zu fünft."}).raise_for_status()
     page = start(browser, base)
     page.wait_for_function("id => App.chatProjects.known(id)", arg=project, timeout=20_000)
-    page.evaluate("id => App.chatProjects.look(id)", project)
-    row = page.locator(".chat-project")
-    row.locator(".bookmark-menu-button").click()
-    page.locator('.bookmark-menu-item[data-action="new"]').click()
+    page.evaluate("id => App.chatProjects.newChat(id)", project)
     page.wait_for_timeout(800)
     claude(page)
     question = "Ein Zimmer kostet 40 Euro pro Person. Was zahlen wir zusammen ungefähr? Schätz den Kurs, such nicht. Eine Zeile."
@@ -528,8 +525,7 @@ def test_the_instructions_of_a_project_are_followed(browser, world):
     picture(page, computer, "1-ohne-ordner")
     # With files of the computer within reach the person sees the instructions first.
     page.evaluate("() => App.connectAccess.choose('all', null, App.connect.devices()[0].id)")
-    row.locator(".bookmark-menu-button").click()
-    page.locator('.bookmark-menu-item[data-action="new"]').click()
+    page.evaluate("id => App.chatProjects.newChat(id)", project)
     page.wait_for_timeout(800)
     ask(page, question)
     dialog = page.locator("#appConfirmDialog[open]")

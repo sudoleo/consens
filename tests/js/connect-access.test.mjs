@@ -1064,6 +1064,14 @@ describe('reading what a computer sends', () => {
     expect(App.toast).toHaveBeenCalledWith({ message: 'Confirm it on Mac.' });
   });
 
+  it('says where a folder lies only where another has the same name', async () => {
+    const twin = { ...FOLDER, id: 'a00000000002', name: 'Website', place: 'Archiv' }, other = { ...FOLDER, id: 'a00000000003', name: 'notes' };
+    const { App } = await boot({ access: { most: 'folder', folders: [FOLDER, twin, other] } });
+    const { nativeRow, placeOf } = App.connectAccess;
+    expect(nativeRow().children.slice(0, 3).map(row => [row.title, row.detail])).toEqual([['website', 'Projekte'], ['Website', 'Archiv'], ['notes', '']]);
+    expect(placeOf([FOLDER, other], FOLDER)).toBe('');
+  });
+
   it('says where a chat works: an invitation before the first message, a fact after it', async () => {
     const fresh = await boot({ access: { most: 'folder' } });
     expect(fresh.App.connectAccess.shown()).toMatchObject({ words: 'Choose a folder', open: true });

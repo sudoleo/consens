@@ -31,11 +31,11 @@ def _agent(page):
     page.locator('#runModeControl [data-value="agent"]').click()
 
 
-# Every frame, where the field stands and what of the start of a new project is still there.
-WATCH = """() => { window.frames_ = []; const look = () => {
-  const at = document.querySelector('.input-section .chat-input-container').getBoundingClientRect();
-  window.frames_.push([Math.round(at.top), Math.round(at.bottom), Math.round(at.width)]);
-  if (window.frames_.length < 90) requestAnimationFrame(look); }; requestAnimationFrame(look); }"""
+# Where the field was drawn, frame by frame: read once the frame is painted, for its glide begins in the last moment before.
+WATCH = """() => { window.frames_ = []; const box = document.querySelector('.input-section .chat-input-container'), painted = new MessageChannel();
+  painted.port1.onmessage = () => { window.frames_.push(Math.round(box.getBoundingClientRect().bottom)); if (window.frames_.length < 90) requestAnimationFrame(look); };
+  const look = () => painted.port2.postMessage(0);
+  requestAnimationFrame(look); }"""
 
 
 def test_a_new_project_begins_with_a_message_and_is_nothing_before(journey):
@@ -73,11 +73,11 @@ def test_a_new_project_begins_with_a_message_and_is_nothing_before(journey):
     page.wait_for_function('q => App.runRegistry.list().some(r => r.question === q)', arg=question)
     expect(page.locator('#projectPage')).to_be_hidden()
     page.wait_for_function('() => window.frames_.length >= 90')
-    tops = [frame[1] for frame in page.evaluate('() => window.frames_')]
-    assert abs(tops[0] - (before['y'] + before['height'])) <= 2, tops[:4]
-    steps = [after - at for at, after in zip(tops, tops[1:])]
-    assert min(steps) >= -2, tops
-    assert max(steps) <= .6 * (tops[-1] - tops[0]), tops
+    feet = page.evaluate('() => window.frames_')
+    assert abs(feet[0] - (before['y'] + before['height'])) <= 2, feet[:4]
+    steps = [after - at for at, after in zip(feet, feet[1:])]
+    assert min(steps) >= -2, feet
+    assert max(steps) <= .6 * (feet[-1] - feet[0]), feet
     page.wait_for_function('q => App.runRegistry.list().some(r => r.question === q && r.status === "succeeded")', arg=question, timeout=180000)
     j.producer_finished()
     j.settled(bookmark=True)

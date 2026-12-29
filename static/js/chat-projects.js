@@ -43,7 +43,10 @@
 //   told()               the rows say how their chats stand: the entry of the sidebar and the pages follow
 //   all()                both kinds, {id, name, hint, folder}
 //   stateOf(id)          "needs" the person, "works", "done" and not seen yet, or ""
-//   known(id), nameOf(id)
+//   standing(id)         how one chat stands itself, without what it gave to others
+//   isNews(id)           the end of this task is not said by the chat that gave it
+//   known(id), nameOf(id), heard()   heard: consens has named the projects
+//   bring(id), hasChats(id)   all chats of the project whose page is open, and whether they are here
 //   hasInstructions(id), setInstructions(id, on), request(method, path, body),
 //   lost(id, error)      for project-instructions.js; lost: the server no
 //                        longer has the project, so it goes here too
@@ -57,10 +60,11 @@
 //   move(bookmarkIds, projectId, {keyboard})   one chat or several, in (an id)
 //                        or out (null), with Undo
 //   armed(), disarm()    the project a new chat starts in
+//   fixes()              the next new chat works where its project does
 //   startNew(), begin(words)     a new chat that begins a project, and the project its first message begins: the
 //                        folder chosen for it, or one of its own; returns its id
-//   made(id)             a project that begins stands at consens now; resolves with its id, or null where it cannot
-//                        or is gone
+//   unsaved(id), made(id)     it is nowhere but here yet; it stands at consens now: resolves with its id, or null
+//                        where it cannot or is gone
 //   about(id), chatsOf(id)       one of either kind {id, name, hint, folder}, and its chats, the last used first
 //   leadOf(id), canLead(id)      its project chat, the one that hands out tasks (docs/connect.md "Koordinierender
 //                        Chat"), or null; the computer on which one could begin, or null
@@ -173,7 +177,7 @@
   // How a chat stands itself, without the tasks it gave to others.
   function standing(id) {
     const row = rowOf(id), own = (row && App.chatAbout?.standing(row)) || { state: "" };
-    return own.alone || own;
+    return "alone" in own ? own.alone || { state: "" } : own;
   }
   function stateOf(id) {
     const states = (members.get(id) || []).map(newsOf);
@@ -823,7 +827,8 @@
     const name = document.getElementById("heroProjectName");
     const text = about(armedLead || armedId)?.name || "";
     if (name && name.textContent !== text) name.textContent = text;
-    // The field's words (agent-chat.js).
+    // Its mode and its field's words (agent-chat.js).
+    App.agentChat?.renderShell?.();
     App.agentChat?.syncComposer?.();
   }
 

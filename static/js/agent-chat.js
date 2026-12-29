@@ -602,8 +602,11 @@
   function guest() {
     return !window.auth?.currentUser && App.isGuest?.() === true;
   }
+  // A new chat of a project is one of the Agent: Compare knows no projects.
+  const beginsInProject = () => !chatFamily() && (canUse() || guest())
+    && (App.chatProjects?.fixes?.() === true || document.body.classList.contains("is-project-new"));
   function modeState() {
-    return { family: chatFamily() || (suggestedHere() ? "agent" : null), canUse: canUse(), pending: accessPending(), guest: guest() };
+    return { family: chatFamily() || (suggestedHere() || beginsInProject() ? "agent" : null), canUse: canUse(), pending: accessPending(), guest: guest() };
   }
   // Agent's look before its access is known: a session
   // app-bootstrap.js expects in Agent (html.agent-shell-expected) keeps

@@ -58,6 +58,15 @@ const signedIn = (window, answer = async () => ({ ok: true, json: async () => ({
 };
 const asked = window => window.fetch.mock.calls.map(([path, { method, body }]) => [method, path, ...(body ? [JSON.parse(body)] : [])]);
 
+it("says of a chat how it stands itself, not what its tasks ask", async () => {
+  const { window, chatProjects } = await boot([{ id: "lead", project_id: "p_aaaaaaaaaaaa", timestamp: ago(0) }, { id: "part", project_id: "p_aaaaaaaaaaaa", timestamp: ago(0), task: { by: "lead" } }], { projects: PROJECTS });
+  const asks = { state: "asking", asks: "Still in use?" };
+  for (const own of [undefined, { state: "done" }]) {
+    window.App.chatAbout = { ...window.App.chatAbout, standing: row => (row.dataset.id === "lead" ? { ...asks, alone: own } : asks) };
+    expect([chatProjects.standing("lead").state, chatProjects.standing("part").state]).toEqual([own?.state || "", "asking"]);
+  }
+});
+
 describe("the menu of a project", () => {
   const menuOf = (document, window, id, options) => {
     const button = document.getElementById("projectPageMenu");

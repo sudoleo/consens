@@ -2,7 +2,7 @@
 // sidebar (docs/connect.md, "Ordner sind Projekte"). A folder is there as soon
 // as a chat works in it. This module knows which folder a chat belongs to,
 // what a folder is called beside others, and what a new chat in it needs;
-// chat-about.js says it on the chat's row, chat-projects.js has it in its menu.
+// chat-about.js says it on the chat's row, projects-page.js has a tile for it.
 //
 // Which folder it is comes with the chat from its computer; until that
 // answers, from what this browser kept beside the chat (connect-chats.js), so

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import expect
-from test_connect_access import FOLDERS, WEBSITE, Station
+from test_connect_access import WEBSITE, Station
 from test_connect_frontend import CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, _json, device, frame, leaks, open_app, phase4_server, pick, shot, suffix  # noqa: F401
 from test_connect_tasks_frontend import TASKS, task
 
@@ -131,10 +131,12 @@ def test_a_new_chat_begins_in_the_folder_and_shows_the_instructions_once(browser
     try:
         pick(page, OPUS)
         page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
-        page.evaluate("id => App.chatProjects.arm(id)", MOVE)
+        page.evaluate("id => App.chatProjects.newChat(id)", MOVE)
         if view[0] < 700:
             page.evaluate("() => document.querySelector('.sidebar').classList.contains('active') && document.getElementById('toggleSidebarButton').click()")
-        expect(page.locator("#composerAccess")).to_have_text(FOLDERS[0]["name"])
+        # The folder is the project's: there is nothing to choose.
+        expect(page.locator("body")).to_have_class(re.compile("project-armed"))
+        expect(page.locator("#composerAccess")).to_have_count(0)
         page.locator("#questionInput").fill("Was fehlt noch?")
         page.locator("#sendButton").click()
         dialog = page.locator("#appConfirmDialog[open]")
@@ -159,7 +161,7 @@ def test_a_computer_that_knows_no_instructions_is_named_once(browser, phase4_ser
     try:
         pick(page, OPUS)
         page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
-        page.evaluate("id => App.chatProjects.arm(id)", MOVE)
+        page.evaluate("id => App.chatProjects.newChat(id)", MOVE)
         page.locator("#questionInput").fill("Was fehlt noch?")
         page.locator("#sendButton").click()
         page.wait_for_function("() => window.__asked?.length === 1")

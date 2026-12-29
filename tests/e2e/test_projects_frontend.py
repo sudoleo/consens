@@ -6,7 +6,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
-from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, choose, device, open_app, phase4_server  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, open_app, phase4_server, pick  # noqa: F401 - pytest finds the server here
 from test_ios_navigation import keyboard, state, tap
 from test_sidebar_projects_frontend import AT_WORK, LONG, SHOP, VIEWS, VM, Scene, chat, folder, scene, snap
 from test_touch_layers import lift, swipe
@@ -168,7 +168,7 @@ def test_a_new_project_has_its_field_where_the_words_are(browser, phase4_server,
     context, page = scene(browser, phase4_server, name)
     try:
         overview(page)
-        choose(page, OPUS)
+        pick(page, OPUS)
         press(page, page.locator("#projectsPageNew"))
         title, field = page.locator("#projectPageNewTitle"), page.locator(".input-section .chat-input-container")
         expect(title).to_have_text("Neues Projekt")
@@ -199,6 +199,31 @@ def test_a_new_project_has_its_field_where_the_words_are(browser, phase4_server,
         expect(page.locator("#projectsPage")).to_be_visible()
         assert names(page)[0] == "Neues Projekt" and len(names(page)) == 7
         assert not page.evaluate("() => App.chatProjects.armed() || document.body.classList.contains('is-project-new')")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("name", ["schmal-hell", "handy-hell"])
+def test_whoever_compares_begins_a_project_with_the_agent(browser, phase4_server, name):
+    """Compare knows no projects: the choice stays, and rests as long as a chat begins in one."""
+    context, page = scene(browser, phase4_server, name)
+    mode = lambda: page.evaluate("() => [App.runMode.preference(), App.runMode.effective(), document.body.classList.contains('direct-comparison-active')]")
+    try:
+        page.evaluate("() => App.runMode.set('compare')")
+        assert mode() == ["compare", "compare", True]
+        overview(page)
+        for where in ("Neues Projekt", "Portugal im Mai"):
+            press(page, page.locator("#projectsPage .project-tile", has_text=where))
+            expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Worum geht es?" if where == "Neues Projekt" else "Was soll passieren?")
+            page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+            assert mode() == ["compare", "agent", False]
+            snap(page, f"vergleich-{where.split()[0].lower()}-{name}")
+            press(page, page.locator("#projectPageBack"))
+            expect(page.locator("#projectPage")).to_be_hidden()
+            page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+        page.go_back()
+        expect(page.locator("#projectsPage")).to_be_hidden()
+        page.wait_for_function("() => App.runMode.effective() === 'compare' && document.body.classList.contains('direct-comparison-active')")
     finally:
         context.close()
 
@@ -302,7 +327,7 @@ def test_equal_names_say_what_tells_them_apart(browser, phase4_server):
         assert len([name for name in said if re.match(r"Portugal im Mai · Seit \d", name)]) == 2, said
         expect(chat(page, "Alte Fassung").locator(".chat-place")).to_have_text("consens · Archiv")
         # The same two in the choice of a folder.
-        choose(page, OPUS)
+        pick(page, OPUS)
         press(page, page.locator("#projectsPageNew"))
         press(page, page.locator("#composerAccess"))
         rows = page.locator("#connectPlaceMenu .place-row[data-key^='folder:']")

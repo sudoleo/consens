@@ -1,6 +1,6 @@
 """A project's instructions in Chromium against the real routes and the
 Firestore emulator (the journey harness of test_persisted_journeys.py): written
-from the project's menu, seen quietly in its chat, a sheet on a phone."""
+from the menu on the project's page, seen quietly in its chat, a sheet on a phone."""
 from pathlib import Path
 
 import pytest
@@ -38,14 +38,14 @@ def make_project(j, name, bookmarks=()):
 def reload(page):
     page.reload(wait_until='domcontentloaded')
     page.wait_for_function('() => window.__consensioAuthState?.known && App.chatProjects?.ordered().length')
-    page.evaluate('() => App.chatProjects.look(App.chatProjects.ordered()[0].id)')
     open_sidebar(page)
     page.wait_for_timeout(400)
 
 
 def project_menu(page, action):
-    row = page.locator('.chat-project')
-    row.locator('.bookmark-menu-button').click()
+    if page.locator('#projectPage').is_hidden():
+        page.evaluate('() => App.watch.openProject(App.chatProjects.ordered()[0].id)')
+    page.locator('#projectPageMenu').click()
     page.locator(f'.bookmark-menu-item[data-action="{action}"]').click()
 
 
@@ -59,8 +59,8 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
     glyph = page.locator('#projectInstructionsButton')
     expect(glyph).to_have_count(0)
 
-    row = page.locator('.chat-project')
-    row.locator('.bookmark-menu-button').click()
+    page.evaluate('() => App.watch.openProject(App.chatProjects.ordered()[0].id)')
+    page.locator('#projectPageMenu').click()
     page.wait_for_timeout(300)
     page.screenshot(path=str(SHOTS / 'project-instructions-menu.png'))
     page.locator('.bookmark-menu-item[data-action="instructions"]').click()
@@ -98,7 +98,6 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
     page.wait_for_timeout(200)
     page.screenshot(path=str(SHOTS / 'project-instructions-chat-dark.png'))
     dark(page, False)
-    page.locator('.chat-project-back').click()
     page.locator(f'.bookmark[data-id="{other}"] > p').click()
     expect(glyph).to_be_hidden()
 

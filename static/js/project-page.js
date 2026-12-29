@@ -387,7 +387,10 @@
     node("projectPageEmpty").hidden = !missing;
     node("projectPageInner").hidden = !project;
     node("projectPageMenu").hidden = !project;
-    document.body.classList.toggle("is-project-new", !id);
+    if (document.body.classList.contains("is-project-new") === Boolean(id)) {
+      document.body.classList.toggle("is-project-new", !id);
+      App.agentChat?.renderShell?.();
+    }
     if (missing) say(node("projectPageEmpty"), away() ? App.t("This project appears once {computer} is reachable.", { computer: away().name }) : App.t("This project isn’t here anymore."));
     if (id && !project) { asked = tried = ""; clear(); document.body.classList.remove("is-project-laid"); return; }
     if (!id) { lay(null); field(null); return; }
@@ -481,6 +484,7 @@
     if (isOpen() || App.projectsPage?.moving()) return;
     document.body.classList.remove("is-project-laid", "is-project-new");
     App.connectAccess?.chip();
+    App.agentChat?.renderShell?.();
     // The new chat was only for the page.
     if (!still() || laid.chat || laid.id === null) return;
     laid.id = null;

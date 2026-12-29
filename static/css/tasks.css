@@ -194,7 +194,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 /* On its way out (project-page.js fadeStart). */
 .project-start-left { position: fixed; z-index: 4; pointer-events: none; }
 .project-head { margin-bottom: 18px; }
-/* Its name as a field (chat-projects.js startRename). */
+/* Its name as a field (project-menu.js startRename). */
 .project-head.is-renaming > h1 { display: none; }
 .project-head > input.bookmark-rename-input, .project-head > input.bookmark-rename-input:focus {
   display: block; box-sizing: border-box; width: 100%; height: 1.267em; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: var(--ink);
