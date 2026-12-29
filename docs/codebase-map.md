@@ -4670,7 +4670,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   in einer darin verschachtelten `.consensus-answer-body`). Ungetickt zeigt
   ein Turn das Geschriebene (`[x]` angehakt); ab dem ersten Klick gilt die
   Liste. Klicks auf dieser Seite gewinnen über später gerenderte, ältere
-  Turn-Daten. Speichern: 600 ms nach dem letzten Klick die ganze Liste per
+  Turn-Daten. Eine Kopie behält die Turn-ID. Deshalb gehören Zustand und
+  Speichervorgang zum Paar aus Chat- und Turn-ID. Beim Öffnen übergibt
+  `static/firebase.js` die Ziel-ID vor der Umschaltung des sichtbaren Chats
+  auch an den später nachgeladenen Verlauf.
+  Speichern: 600 ms nach dem letzten Klick die ganze Liste per
   `PUT /chats/{chat}/turns/{turn}/task-checks` (eine Anfrage je Turn
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
@@ -5743,7 +5747,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seiten bis zum ersten erreichbaren Beitrag. Ist der Anfang bekannt, zeigt die
   Vorschau den Auftrag mit Nutzerergänzungen zur Bestätigung. Bei einer Lücke
   reserviert `fitting` Platz für den Auszug ohne Dateien und den jüngsten Austausch.
-  Erst `carry` übermittelt den gewählten Verlauf. Auf dem Rechner übernimmt
+  Erst `carry` übermittelt den gewählten Verlauf. Gelesene Nachträge stehen
+  über den Zitaten (`App.quote.join`). Bei laufender Gegenprüfung gilt die
+  fixierte Antwort als fertig. `carried_chats.py` begrenzt ihren Endzeitpunkt
+  auf das Intervall zwischen Frage und Übernahme. Auf dem Rechner übernimmt
   `connect/instructions.mjs` den Auszug auch beim schrittweisen Lesen der Historie. Wechselt nach der Rückkehr
   der Anbieter, zählt auch der lokale erste Auftrag mit seinen Nutzerergänzungen.
   Eine Seitengrenze direkt hinter der Übergabe verhindert die Rückkehr nicht.
@@ -5773,7 +5780,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chats auf dem Computer des Nutzers: `App.connectSearch.finder` (Text der Chats),
   `App.connectArchive` (erledigen, zurückholen, löschen, Archive lesen; trennt eine
   gemischte Auswahl nach Ort), `App.connectExport.file` (`later`: `chat-export`, erst nach dem Klick geladen; Markdown wie `chat_export.py`;
-  `tests/fixtures/chat_export.*` hält beide Fassungen gleich).
+  `tests/fixtures/chat_export.*` hält beide Fassungen gleich). Im Frageblock
+  folgen dem Zitat die gelesenen Nachträge. Der Server liest dafür nur
+  `agent_user_notes` der Nachricht mit, Connect nutzt die `from_user`-Einträge.
 - **`answer-copy.js`** (seit 2026-11-16) — `App.answerCopy`: Copy unter einer
   Agent-Antwort (`button(answerBody, {eligible})`, erste der Aktionen vor Watch
   und Teilen) und die eine Aufbereitung einer Antwort für die Zwischenablage
@@ -14058,7 +14067,11 @@ Tastatur (`--keyboard-inset`). Er öffnet nur per Klick, schließt
 mit dem Wechsel des Chats und gibt seinen Platz an Dateivorschau,
 Aktivitäts-Panel und Arbeitsplatz ab; der Antwort-Leser öffnet über ihm als
 Dialog. „Use in chat“ legt eine Antwort als Zitat ins Hauptfeld
-(`App.quote.whole`). In Chats des eigenen Abos laufen beide über den Computer des
+(`App.quote.whole`). Beim Wiederherstellen behält es das eigene Limit von
+5.000 Zeichen. Behalten kopiert die Unterhaltung und lässt den Seitenchat
+bis zum Ablauf unverändert. Nur wenn der Server nach Ablauf die Neuanlage
+bestätigt, ersetzt die laufende erste Frage die alten Einträge.
+In Chats des eigenen Abos laufen beide über den Computer des
 Nutzers (`App.connect.fetch`, `connect/beside.mjs`, `connect/branch.mjs`), sobald das
 Programm dort sie kennt (`App.connect.knows`); ein älteres bietet sie nicht an. Nach
 mehreren Antworten nebeneinander fehlt „Continue in a new chat“, bis eine gewählt ist

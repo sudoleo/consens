@@ -74,6 +74,22 @@ describe("App.quote", () => {
     expect(text.endsWith("…")).toBe(true);
   });
 
+  it("keeps a longer side answer across passage initialization and draft restoration", () => {
+    const answer = "a".repeat(1996) + " END";
+    ctx.quote.whole(answer, 5000);
+    ctx.quote.set(ctx.quote.snapshot());
+    const saved = JSON.parse(JSON.stringify(ctx.quote.snapshot()));
+    ctx.quote.clear();
+    ctx.quote.set(saved);
+    const message = ctx.quote.compose("When?");
+    expect(ctx.quote.split(message).quote).toBe(answer);
+    ctx.quote.set(ctx.quote.draft(message).quote);
+    expect(ctx.quote.compose("When?")).toBe(message);
+    ctx.quote.whole("b".repeat(5100), 5000);
+    ctx.quote.set(ctx.quote.snapshot());
+    expect(ctx.quote.text()).toBe("b".repeat(5000) + "…");
+  });
+
   it("puts the typed question first and the passage below it", () => {
     ctx.quote.set("Only 3 of 6 models cited a source.");
 

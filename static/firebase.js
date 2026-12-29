@@ -3381,7 +3381,7 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     // (thread-history.js renderStoredTurns).
     window.App?.followup?.renderStoredTurns?.(materialized.historyTurns.length
         ? materialized.historyTurns
-        : (bookmark?.previous_turn ? [bookmark.previous_turn] : []));
+        : (bookmark?.previous_turn ? [bookmark.previous_turn] : []), { chatId: bookmark?.chat_id || "" });
     // The chat's entry has the answer already while its reviewers still work,
     // and the transcript names the same message as running: who follows it
     // must know it for that one (agent-chat.js cameBefore).

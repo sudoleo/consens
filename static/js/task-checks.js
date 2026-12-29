@@ -21,8 +21,9 @@
   const MAX_ITEMS = 200;
   const SAVE_DELAY_MS = 600;
   const RETRY_DELAYS_MS = [2000, 8000];
-  // turnId -> { chatId, checked: Set | null, touched, dirty, timer, inflight, attempt }
+  // A branch keeps the original turn IDs, but has its own checklists.
   const turns = new Map();
+  const keyOf = el => JSON.stringify([el.dataset.taskChat || "", el.dataset.taskTurn]);
 
   function cleanList(value) {
     return [...new Set(value.filter(index => Number.isInteger(index) && index >= 0 && index < MAX_ITEMS))];
@@ -36,7 +37,7 @@
   }
 
   function apply(el) {
-    const state = turns.get(el?.dataset?.taskTurn || "");
+    const state = el?.dataset?.taskTurn && turns.get(keyOf(el));
     if (!state) return;
     boxesOf(el).forEach((box, index) => {
       box.disabled = false;
@@ -60,11 +61,12 @@
       return;
     }
     el.dataset.taskTurn = turn;
-    if (chatId) el.dataset.taskChat = String(chatId);
+    chatId = String(chatId || visibleChatId());
+    if (chatId) el.dataset.taskChat = chatId;
     else delete el.dataset.taskChat;
-    let state = turns.get(turn);
-    if (!state) turns.set(turn, state = { chatId: "", checked: null, touched: false, attempt: 0 });
-    if (chatId) state.chatId = String(chatId);
+    const key = keyOf(el);
+    let state = turns.get(key);
+    if (!state) turns.set(key, state = { chatId, turnId: turn, checked: null, touched: false, attempt: 0 });
     if (!state.touched && Array.isArray(checked)) state.checked = new Set(cleanList(checked));
     if (el.querySelector(".md-task-box")) apply(el);
   }
@@ -77,14 +79,12 @@
       || registry?.getSelectedConversationBasis?.({ includeHistory: false })?.chatId || "";
   }
 
-  function schedule(turnId, delay) {
-    const state = turns.get(turnId);
+  function schedule(state, delay) {
     clearTimeout(state.timer);
-    state.timer = setTimeout(() => { state.timer = null; save(turnId); }, delay);
+    state.timer = setTimeout(() => { state.timer = null; save(state); }, delay);
   }
 
-  function save(turnId, keepalive = false) {
-    const state = turns.get(turnId);
+  function save(state, keepalive = false) {
     // Ticks of a chat on the user's own computer stay in this page.
     if (App.connect?.chat?.(state?.chatId)) return;
     const user = window.auth?.currentUser;
@@ -94,7 +94,7 @@
     state.timer = null;
     state.dirty = false;
     const checked = [...state.checked].sort((a, b) => a - b);
-    const url = `/chats/${encodeURIComponent(state.chatId)}/turns/${encodeURIComponent(turnId)}/task-checks`;
+    const url = `/chats/${encodeURIComponent(state.chatId)}/turns/${encodeURIComponent(state.turnId)}/task-checks`;
     state.inflight = Promise.resolve(user.getIdToken()).then(token => fetch(url, {
       method: "PUT",
       headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
@@ -109,23 +109,24 @@
     }).catch(() => {
       if (state.attempt >= RETRY_DELAYS_MS.length) return;
       state.dirty = true;
-      schedule(turnId, RETRY_DELAYS_MS[state.attempt++]);
+      schedule(state, RETRY_DELAYS_MS[state.attempt++]);
     }).finally(() => {
       state.inflight = null;
-      if (state.dirty && !state.timer) schedule(turnId, SAVE_DELAY_MS);
+      if (state.dirty && !state.timer) schedule(state, SAVE_DELAY_MS);
     });
   }
 
   function flush() {
-    turns.forEach((state, turnId) => { if (state.dirty) save(turnId, true); });
+    turns.forEach(state => { if (state.dirty) save(state, true); });
   }
 
   document.addEventListener("click", event => {
     const box = event.target?.closest?.(".md-task-box");
     if (!box || box.disabled) return;
     const el = box.closest("[data-task-turn]");
-    const turnId = el?.dataset.taskTurn || "";
-    const state = turns.get(turnId);
+    if (!el) return;
+    if (!el.dataset.taskChat && visibleChatId()) scope(el, { turnId: el.dataset.taskTurn });
+    const state = turns.get(keyOf(el));
     const boxes = el ? boxesOf(el) : [];
     const index = boxes.indexOf(box);
     if (!state || index < 0 || index >= MAX_ITEMS) return;
@@ -141,8 +142,7 @@
     // up, every later tick of the turn failed once and was dropped unsaved,
     // its box still ticked.
     state.attempt = 0;
-    state.chatId = state.chatId || el.dataset.taskChat || visibleChatId();
-    schedule(turnId, SAVE_DELAY_MS);
+    schedule(state, SAVE_DELAY_MS);
   });
 
   // A tick right before the tab goes away still reaches the server.

@@ -19,7 +19,7 @@ If it says that the account could not be deleted, try again or write to contact@
 
 ## Get my data {#export-data}
 words: export, download all, Daten exportieren, backup, data portability, alles herunterladen, Auskunft, Datenauskunft, Chats sichern, alle meine Daten haben, give me all my data, Kopie von allem, alle Chats herunterladen, download everything, Datensicherung
-- A chat: chat menu → [[Download as Markdown]], one at a time.
+- A chat: chat menu → [[Download as Markdown]], one at a time. The file includes messages you added while the agent was answering and that it read. Work steps stay in the app.
 - The memory: [[Settings]] → [[Memory]] → [[Export]].
 - Files: [[Download]] in their menu.
 

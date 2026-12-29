@@ -27,6 +27,15 @@ describe("a chat on the user's computer as a file", () => {
     expect(boot().write(title, local)).toBe(read("chat_export.md"));
   });
 
+  it("exports the messages added by the user outside a quoted passage, without tool steps", () => {
+    const text = boot().write("Trip", [{ question: "Plan it" + format.typedMarker + "Train" + format.close,
+      agent_activity: [{ from_user: true, text: "Friday only" }, { kind: "tool", text: "Look up prices" },
+        { from_user: true, text: "Under €600" }], consensus: "Done" }, { question: "What time?", consensus: "10 am" }]);
+    expect(text).toContain("> Train\n\nFriday only\n\nUnder €600\n\n## Answer");
+    expect(text.match(/Friday only|What time\?/g)).toEqual(["Friday only", "What time?"]);
+    expect(text).not.toContain("Look up prices");
+  });
+
   it("reads every page of the chat, and rejects when the computer is away", async () => {
     const fetch = vi.fn(async url => ({ ok: true, status: 200, json: async () => (url.includes("cursor=n1") ? { turns: [local[1]] }
       : { turns: [local[0]], has_more: true, next_cursor: "n1" }) }));

@@ -99,6 +99,20 @@ def test_every_page_of_a_long_chat_is_in_it_but_not_the_running_message(store, m
     assert all("agent_activity" not in turn for turn in turns)
 
 
+def test_export_includes_read_additions_apart_from_the_quoted_passage_and_steps(store):  # noqa: F811
+    chat_id = store.create_chat(OWNER, execution_mode="agent")["id"]
+    answered(store, chat_id, "Plan it\n\nQuoted from the previous answer:\n“Train”", "Done",
+             agent_user_notes=["Friday only", "Under €600"], agent_activity=[
+                 {"from_user": True, "text": "Friday only"}, {"kind": "tool", "text": "Look up prices"}])
+    answered(store, chat_id, "What time?", "10 am")
+    turns = chat_export.load_turns(store, OWNER, chat_id)
+    assert all("agent_activity" not in turn for turn in turns)
+    text = chat_export.document("Trip", turns)
+    assert "> Train\n\nFriday only\n\nUnder €600\n\n## Answer" in text
+    assert text.count("Friday only") == text.count("What time?") == 1
+    assert "Look up prices" not in text
+
+
 def test_the_file_comes_in_the_readers_language_and_time_and_only_to_its_owner():
     database = FakeChatDatabase()
     _entry(database, responses={"consensus": "Take the train."}, consensus_model="OpenAI")

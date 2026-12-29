@@ -242,7 +242,7 @@
     const built = [], taken = [];
     while (rest.turns.length && built.length < count && (!built.length || performance.now() < until)) {
       taken.push(rest.turns.pop());
-      built.unshift(followup.buildHistoryTurn(taken.at(-1)));
+      built.unshift(followup.buildHistoryTurn(taken.at(-1), history.dataset.historyChat));
     }
     if (!built.length) return;
     stretch.after(...built.map(item => item.node));
@@ -569,7 +569,7 @@
 
     // One archived turn, built off the page. `attached()` runs what needs the
     // node in the document (its file row, the fold measurement).
-    buildHistoryTurn(turnData) {
+    buildHistoryTurn(turnData, chatId) {
       const turnId = String(turnData.turn_id || "").trim();
       const normalizedQuestion = window.App.normalizeQuestionText?.(turnData.question)
         ?? String(turnData.question).replace(/\s+/g, " ").trim();
@@ -655,7 +655,7 @@
       // Older answers with [S1] tags and Agent prose keep their citations.
       answerBody.dataset.sourceReferences = agentTurn || /\[S\d/i.test(turnData.consensus || '') ? 'legacy' : 'none';
       // Its checklists keep their ticks on the turn (task-checks.js).
-      window.App.taskChecks?.scope(answerBody, { turnId, checked: turnData.task_checks });
+      window.App.taskChecks?.scope(answerBody, { chatId, turnId, checked: turnData.task_checks });
       if (typeof window.injectMarkdown === "function") {
         window.injectMarkdown(answerBody, turnData.consensus,
           turnData.execution_mode === "agent" || turnData.mode === "Agent" ? [] : turnSources);
@@ -1125,14 +1125,26 @@
       const start = shown.length ? wanted.findIndex(turn => shown[0].dataset.turnId
         ? String(turn.turn_id || "").trim() === shown[0].dataset.turnId
         : this.turnKey(turn) === shown[0].dataset.turnKey) : -1;
-      const same = start >= 0;
+      // A branch can have the very same turns as the chat it was copied from.
+      const registry = window.App.runRegistry;
+      const chatId = options.chatId || registry?.visible?.()?.metadata?.chatId || registry?.visible?.()?.basis?.chatId
+        || registry?.getSelectedConversationIdentity?.()?.chatId || "";
+      const same = start >= 0 && (history.dataset.historyChat === chatId || options.moved);
+      history.dataset.historyChat = chatId;
       const adopts = wanted.some(turn => options.adopt?.owns?.(turn));
       const from = same ? start : adopts ? 0 : Math.max(0, wanted.length - initialCount(wanted));
       let kept = 0;
       while (same && kept < shown.length && from + kept < wanted.length
-          && shown[kept].dataset.turnKey === this.turnKey(wanted[from + kept])) kept += 1;
+          && shown[kept].dataset.turnKey === this.turnKey(wanted[from + kept])) {
+        // A handoff keeps the live answer and its plan card on screen.
+        if (options.moved) {
+          const body = shown[kept].querySelector("[data-task-turn]");
+          if (body) window.App.taskChecks?.scope(body, { chatId, turnId: body.dataset.taskTurn, checked: wanted[from + kept].task_checks });
+        }
+        kept += 1;
+      }
       const plan = wanted.slice(from + kept).map(turnData => options.adopt?.owns?.(turnData)
-        ? { turnData, adopt: true } : { turnData, built: this.buildHistoryTurn(turnData) });
+        ? { turnData, adopt: true } : { turnData, built: this.buildHistoryTurn(turnData, chatId) });
       const nodes = plan.map(item => item.adopt ? options.adopt.take(item.turnData) : item.built.node);
       const hooks = plan.filter(item => item.built).map(item => item.built.attached);
       if (same || !shown.length) {

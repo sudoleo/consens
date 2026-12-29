@@ -88,10 +88,13 @@
     // What the user added while it was being answered is no step of the work.
     const added = (Array.isArray(turn.agent_activity) ? turn.agent_activity : []).filter(item => item?.from_user && item.text).map(item => String(item.text));
     const names = turn.plan_chat || turn.answer_origin === "plan" ? App.planShare?.names(turn) : null;
-    const question = [String(turn.question), ...added].join("\n\n"), answer = String(turn.consensus || "");
+    // The quote marker must come after all of the user's own words.
+    const question = added.length ? App.quote.join([String(turn.question), ...added]) : String(turn.question);
+    const answer = String(turn.consensus || "");
+    const completed = turn.status === "completed" || (turn.status === "pending" && turn.agent_answer_fixed === true);
     if (Math.max(question.length, answer.length) > TEXT_CHARS - 10 || turn.sources?.length > 50) shortened.add(idOf(turn));
     return { id: idOf(turn), question: excerpt(question, TEXT_CHARS - 10), answer: tail(answer, TEXT_CHARS - 10),
-      status: turn.status === "completed" ? "completed" : "failed", label: String(label || "").slice(0, 80), model_id: String(settings.model_id || "").slice(0, 160),
+      status: completed ? "completed" : "failed", label: String(label || "").slice(0, 80), model_id: String(settings.model_id || "").slice(0, 160),
       ...(turn.created_at ? { created_at: String(turn.created_at) } : {}), ...(turn.completed_at ? { completed_at: String(turn.completed_at) } : {}),
       attachments: (turn.attachments || []).filter(file => HEX.test(file?.id)).slice(0, 10)
         .map(({ id, name, mime, size }) => ({ id, name: String(name || "file").slice(0, 200), mime: String(mime || "").slice(0, 100), size: Number(size) || 0 })),
@@ -534,9 +537,10 @@
     registry.update(context.runId, run => { run.historyTurns = run.historyTurns.map(turn => ({ ...turn, left_chat: turn.left_chat || basis.chatId })); });
     // Back in the chat it once left, that place is no seam any more.
     const home = turn => turn.carried?.chat === chatId || (same && idOf(turn) === same);
-    if (!context.historyTurns.some(home)) return;
-    registry.update(context.runId, run => { run.historyTurns = run.historyTurns.map(turn => (home(turn) ? { ...turn, carried: null } : turn)); });
-    if (registry.isVisible(context.runId)) App.followup?.renderStoredTurns?.(context.historyTurns);
+    if (context.historyTurns.some(home)) {
+      registry.update(context.runId, run => { run.historyTurns = run.historyTurns.map(turn => (home(turn) ? { ...turn, carried: null } : turn)); });
+    }
+    if (registry.isVisible(context.runId)) App.followup?.renderStoredTurns?.(context.historyTurns, { chatId, moved: true });
   }
 
   App.chatHandoff = Object.freeze({ prepare, carry });

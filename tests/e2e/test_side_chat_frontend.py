@@ -363,6 +363,18 @@ def test_side_chat_and_branch_on_the_real_server(browser, journey_server):
         expect(page.locator('#threadHistory .thread-history-question-text')).to_have_text('Plan three days in Rome')
         expect(page.locator('#threadAsk .thread-ask-text')).to_have_text('Which day is the longest?')
         _shot(page, 'side-chat-kept')
+        # A copied checklist must be saved on this chat despite its shared turn id.
+        kept = page.evaluate('App.runRegistry.getSelectedConversationIdentity().chatId')
+        first_turn = next(iter(main['children']['turns']))
+        answer = page.locator('#threadHistory .thread-history-answer-body')
+        expect(answer).to_have_attribute('data-task-chat', kept)
+        answer.evaluate("body => window.injectMarkdown(body, '- [ ] Reserve tickets', [])")
+        with page.expect_response('**/task-checks') as saved:
+            answer.locator('.md-task-box').click()
+        assert saved.value.ok and saved.value.url.endswith(f'/chats/{kept}/turns/{first_turn}/task-checks')
+        chats = app.control('state')['collections']['chats']
+        assert chats[kept]['children']['turns'][first_turn]['data']['task_checks'] == [0]
+        assert not chats[main_id]['children']['turns'][first_turn]['data'].get('task_checks')
         # The two chats share the first turn id. Its copy must not share the draft.
         source = page.evaluate('App.runRegistry.getSelectedConversationIdentity().bookmarkId')
         field = page.locator('#questionInput')
@@ -394,6 +406,20 @@ def test_side_chat_and_branch_on_the_real_server(browser, journey_server):
         page.locator('#sendButton').click()
         expect(page.locator('#threadHistory .thread-history-turn')).to_have_count(1)
         app.settled()
+        # Keeping copied the side chat. Its original has the same history before and after reload.
+        page.unroute('**/agent/chats/*/side')
+        for reload in (False, True):
+            if reload:
+                page.reload()
+                page.wait_for_function('uid => window.__consensioAuthState?.uid === uid', arg=app.uid)
+            page.evaluate('id => window.openBookmark(id)', main_bookmark)
+            expect(page.locator('#agentAnswerBody')).not_to_be_empty()
+            page.locator('#sideChatButton').click()
+            expect(panel.locator('.thread-history-question-text')).to_have_text('Which day is the longest?')
+        panel.locator('.side-chat-input').fill('How many hours?')
+        panel.locator('.side-chat-send').click()
+        expect(panel.locator('.side-chat-take')).to_have_count(2, timeout=20000)
+        assert len(app.settled()['collections']['chats'][created[0]]['children']['turns']) == 2
     finally: app.close()
 
 

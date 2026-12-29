@@ -94,11 +94,14 @@
   // One message as the draft it was: what set() takes, and the typed words.
   function draft(message, spoken = []) {
     const { typed, quote, items = quote, lines } = split(message);
+    const restored = typeof items === "string" && items.length > MAX_QUOTE_CHARS
+      ? [{ text: items, comment: "", whole: true }] : items;
     for (const item of Array.isArray(items) ? items : []) {
+      if (item.text.length > MAX_QUOTE_CHARS) item.whole = true;
       const heard = spoken.filter(piece => item.comment.includes(piece));
       if (heard.length) item.spoken = heard;
     }
-    return { text: typed, quote: lines ? { quote: items, lines } : items };
+    return { text: typed, quote: lines ? { quote: restored, lines } : restored };
   }
 
   // Several messages as one (connect-outbox.js). One after the other, only the
@@ -121,8 +124,8 @@
     // On a failed send restore the words and notes without DOM ranges
     // from a previous rendering of the answer.
     const items = Array.isArray(raw) ? raw : [{ text: raw }];
-    state.items = items.map(({ text, comment, asked, spoken }) => ({
-      text: normalize(text), comment: String(comment || ""), ...(asked ? { asked: true } : {}), ...(spoken ? { spoken } : {})
+    state.items = items.map(({ text, comment, asked, spoken, whole }) => ({
+      text: normalize(text, whole ? Infinity : MAX_QUOTE_CHARS), ...(whole ? { whole: true } : {}), comment: String(comment || ""), ...(asked ? { asked: true } : {}), ...(spoken ? { spoken } : {})
     })).filter(item => item.text);
     render();
     return state.text;
@@ -187,7 +190,7 @@
   function whole(raw, max) {
     const text = normalize(raw, max);
     if (!text) return;
-    const item = { text, comment: "" };
+    const item = { text, comment: "", ...(text.length > MAX_QUOTE_CHARS ? { whole: true } : {}) };
     state.items = window.App.passages?.enabled() ? [...state.items, item] : [item];
     render();
   }
@@ -203,8 +206,10 @@
     return lines.length ? { quote: passages(), lines } : passages();
   }
   function passages() {
-    if (state.items.length < 2 && !state.items[0]?.comment && !asked()) return state.text;
-    return state.items.map(({ text, comment, asked, spoken }) => ({ text, comment, ...(asked ? { asked } : {}), ...(spoken ? { spoken } : {}) }));
+    // Side answers and reviews have already been limited by their sender.
+    // Keep that distinction when the passage editor or a draft restores them.
+    if (state.items.length < 2 && !state.items[0]?.comment && !state.items[0]?.whole && !asked()) return state.text;
+    return state.items.map(({ text, comment, asked, spoken, whole }) => ({ text, comment, ...(whole ? { whole: true } : {}), ...(asked ? { asked } : {}), ...(spoken ? { spoken } : {}) }));
   }
   // What of the comments was dictated in the field (settle) and still stands there.
   const spoken = () => state.items.flatMap(item => item.spoken || []);

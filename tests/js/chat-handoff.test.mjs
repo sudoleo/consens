@@ -12,7 +12,7 @@ function boot({ answers = [], files = [], older = [], upload, download, target }
   let run = null;
   const say = (status, data, size = 1) => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data), blob: async () => new app.window.Blob(["x".repeat(size)]) });
   const moved = [], stored = [];
-  const app = loadScripts(["static/js/attachments.js", "static/js/chat-handoff.js"], {
+  const app = loadScripts(["static/js/attachments.js", "static/js/composer-quote.js", "static/js/chat-handoff.js"], {
     body: '<button id="attachTrigger"></button><div id="attachMenu"><button id="attachUploadOption"></button></div><input id="attachFileInput" type="file"><div id="attachmentBar"></div>',
     before(window) {
       window.crypto.randomUUID ??= () => crypto.randomUUID();
@@ -122,6 +122,24 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     const { carry, sent, context } = boot();
     await carry(context([turn(1, { agent_activity: [{ kind: "tool", name: "command", text: "ls" }, { kind: "progress", text: "In euros", from_user: true }, { kind: "progress", text: "Looking" }] })]));
     expect(sent[0].body.turns[0].question).toBe("Q1\n\nIn euros");
+  });
+
+  it("keeps additions outside a quotation, including a quotation without a question", async () => {
+    const { carry, sent, context, window } = boot();
+    const { frame, split } = window.App.quote;
+    await carry(context(["Plan it", ""].map((words, i) => turn(i + 1, {
+      question: frame(words, "Train"), agent_activity: [{ from_user: true, text: "Friday only" }],
+    }))));
+    expect(sent[0].body.turns.map(one => split(one.question))).toEqual([
+      { typed: "Plan it\n\nFriday only", quote: "Train" },
+      { typed: "Friday only", quote: "Train" },
+    ]);
+  });
+
+  it("keeps the finished answer while a review is pending and leaves a partial answer failed", async () => {
+    const { carry, sent, context } = boot();
+    await carry(context([turn(1, { status: "pending", agent_answer_fixed: true }), turn(2, { status: "failed" })]));
+    expect(sent[0].body.turns.map(one => one.status)).toEqual(["completed", "failed"]);
   });
 
   it("stands in the same project, and where it goes back to, the chat stays in its own", async () => {

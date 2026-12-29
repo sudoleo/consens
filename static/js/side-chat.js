@@ -234,7 +234,7 @@
         throw new DOMException("Not allowed on the computer", "AbortError");
       }
       if (over()) return;
-      if (first) entry.requestId = await firstRequest(state.id, entry.question);
+      if (entry.first) entry.requestId = await firstRequest(state.id, entry.question);
       if (over()) return;
       return run(state, entry, { ...body, chat_id: state.id, client_request_id: entry.requestId }, { throws: true });
     };
@@ -251,6 +251,15 @@
         if (over()) return;
         if (!opened?.chat_id || opened.created !== true) throw changedChat();
         setId(state, opened.chat_id);
+        entry.first = true;
+        if (state.entries.length > 1) {
+          for (const previous of state.entries) if (previous !== entry) release(previous);
+          state.entries = [entry];
+          if (state === view) {
+            draw();
+            App.toast?.({ message: t("The side chat expired. Your question starts a new one.") });
+          }
+        }
         await send();
       }
     } catch (error) { fail(state, entry, error); }
@@ -718,9 +727,8 @@
     if (!state?.id || running(state)) return;
     ui.keep.disabled = true;
     try {
+      // Keeping makes a copy. Only Start over replaces the original side chat.
       await App.chatBranch.start({ chatId: state.id, kept: true });
-      state.entries = [];
-      state.fresh = true;
     } catch (error) {
       App.toast?.({ message: App.userError(error, { fallback: "The chat couldn’t be kept. Try again." }), tone: "error" });
     } finally { controls(); }

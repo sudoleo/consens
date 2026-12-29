@@ -53,7 +53,7 @@ It cannot be shared publicly and has no Watch. How data is handled in general is
 words: side question, side chat, nebenbei fragen, Zwischenfrage, Nebenfrage, without interrupting, kurz was anderes, quick question, kurze Frage zwischendurch, etwas anderes fragen ohne zu stören, quick question meanwhile, ohne den Chat durcheinander zu bringen, nebenher
 [[Ask on the side]] at the top of a chat (or /side) opens a small window for questions about this chat, also while an answer is still being written. It knows the chat, but its questions stay out of it. They are gone a day after the last message.
 
-[[Use in chat]] takes something over, [[Keep as its own chat]] makes a normal chat of it, [[Start over]] empties it.
+[[Use in chat]] quotes up to 5,000 characters of the answer in your draft. [[Keep as its own chat]] makes a separate copy. You can still ask follow-up questions in the original side chat until it expires. [[Start over]] empties it.
 
 ## What the signs in the sidebar mean {#chat-states}
 words: status, dot, badge, icon, Punkt, Zeichen, working, waiting, unread, ungelesen, For you, Für dich, inbox, Posteingang, Kreis, Error, in line, bold, kleiner Punkt neben dem Chat, blauer Punkt, dot next to a chat, Symbol neben Gespräch, was bedeutet der Punkt, fett geschrieben, small circle, Kringel, Zeichen links, was will der von mir, läuft noch
