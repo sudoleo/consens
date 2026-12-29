@@ -206,7 +206,13 @@ test("a note counts as read when the provider says so, and one confirmed after t
   let finish;
   let confirm;
   drivers.claude.open = async () => ({
-    alive: true, stop() {}, close() {}, ask: () => new Promise((resolve) => { finish = resolve; }), note: () => new Promise((resolve) => { confirm = resolve; }),
+    alive: true, stop() {}, close() {},
+    async ask(_words, _emit, { begin }) {
+      // Only a dispatched question lets the provider accept a note directly.
+      const refused = await begin();
+      return refused || new Promise((resolve) => { finish = resolve; });
+    },
+    note: () => new Promise((resolve) => { confirm = resolve; }),
   });
   const asked = question(chat, "hi");
   const answer = server.request("POST", "/agent", asked);
