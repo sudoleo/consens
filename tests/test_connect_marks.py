@@ -95,6 +95,10 @@ QUOTES = [
 ]
 
 REPLIES = [
+    'Source: [2026 Report](https://example.org/year)\n' + reply(mark("330 m hoch")),
+    '{"marks":[],"summary":"OK"}\nSources:\n- [2026 Report](https://example.org/year)',
+    '{"marks":[]}\n- [2026 Report](https://example.org/year)\n{"marks":[',
+    '{"marks":[]} [', '{"marks":[]} {',
     'Review: []', 'Review: [null,{"marks":[]}]', 'Review: [] {"marks":[]}',
     reply(mark("abc def ghi", note="n")) + " See [1].",
     reply(mark("abc def ghi", note="n")) + " See {x}.",
@@ -147,6 +151,7 @@ def read(answer, text):
 
 
 SUMMARIES = [
+    '{"marks":[],"summary":"See [2026 Report](https://example.org/year)."}\nSources:\n- [2026 Report](https://example.org/year)',
     json.dumps({"marks": [], "summary": " Die Angaben zur\n Höhe stimmen. "}, ensure_ascii=False),
     json.dumps({"summary": "Eins 😀. " * 2600, "marks": []}, ensure_ascii=False),
     json.dumps({"marks": [], "summary": "Zwei Dinge:  \r\n\r\n\r\n\r\n- `a.js`: fehlt\n  - auch hier\n- der Rest stimmt\n"}, ensure_ascii=False),

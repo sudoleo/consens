@@ -273,6 +273,8 @@ def list_computers(request: Request):
             cloud = cloud_available(uid)
         said = line.providers if line is not None else row["providers"]
         # An open line passed the check with the version it has now.
+        if line is not None and line.version and connect_state.outdated(line.version, before=PROGRAM_VERSION):
+            row["available_version"] = PROGRAM_VERSION
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
                    version=line.version if line is not None else row["version"],
                    update_required=line is None and connect_state.outdated(row["version"]),

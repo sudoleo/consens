@@ -1,7 +1,7 @@
 // The page of one project (/app/project#<id>), a folder on the user's computer
 // or one of their own (chat-projects.js), and without an id the one on which a
 // project begins. From the top: what waits for the person, answered right
-// there; what is at work, with what it is doing right now; and the updates, the
+// there; tasks by status, including results already read; and the updates, the
 // newest first: what came of each chat, and what a task posted while it worked,
 // words or pictures (connect/chats_tool.mjs post_update). What an update holds
 // is up to the chats and to what the person asked them for; the page only says
@@ -30,6 +30,8 @@
   const App = window.App = window.App || {};
   // More than anybody reads at once.
   const SHOWN = 12;
+  const TASK_PREVIEW = 3;
+  const GROUPS = { working: "projectPageWork", waiting: "projectPageWait", finished: "projectPageDone", others: "projectPageOther" };
   // As many as a computer takes in one request (connect/api.mjs).
   const MOST_STOPPED = 200;
   // The questions on the page are followed that much longer once it is left, so that the way back finds them drawn.
@@ -50,6 +52,8 @@
 
   let id = null;                   // null until the page was open
   let more = false;                // all of what came before
+  let chosen = null;               // null follows live work, "" keeps the list folded
+  let expanded = "";
   let found = null;
   let drawn = "";                  // the project whose content stands on the page
   let tried = "";                  // for what a chat was laid behind the page last, so that one that does not come is asked for once
@@ -97,7 +101,8 @@
 
   // ---- What there is ---------------------------------------------------------------
 
-  // The chats of the project by what they need from the person, each in one place only.
+  // Reading clears the live notification. Only the worker's own entry knows
+  // whether it finished, stopped or failed after that.
   function lists() {
     const chats = projects.chatsOf(id).filter(chat => !App.connect.isTemporary(chat.id)), here = new Set(chats.map(chat => chat.id));
     const main = projects.leadOf(id);
@@ -105,9 +110,12 @@
       const own = projects.standing(chat.id), task = App.connectTasks.get(chat.id), title = chat.title || chat.query || "";
       // The inbox may be holding its rows still under a finger. The task
       // stream already knows about a worker that entered the queue.
+      const saved = chat.task?.state;
       const current = task?.state || own.state;
-      const state = [...WORKS, ...NEEDS, "done"].includes(current) ? current : "";
-      return { id: chat.id, title, state, own, task, lead: chat.id === main?.id, part: here.has(App.connectTasks.partOf(chat)), gist: App.connectTasks.gist(chat.id) || own.gist || chat.gist || "",
+      const waiting = ["queued", "later"].includes(saved);
+      const starting = saved === "running" && !current && App.taskRows.given(chat).state === "running";
+      const state = [...WORKS, ...NEEDS, "done"].includes(current) ? current : waiting || starting ? saved : "";
+      return { id: chat.id, title, state, own, task, worker: chat.task, lead: chat.id === main?.id, part: here.has(App.connectTasks.partOf(chat)), gist: App.connectTasks.gist(chat.id) || own.gist || chat.gist || "",
         plan: App.connect.author?.(chat.id) || task?.plan || "", pictures: chat.task?.pictures || [], updates: chat.task?.updates || [], time: Math.max(own.at || 0, App.connectTasks.endedAt(chat.id), App.chatList.toTime(chat.timestamp) || 0) };
     });
     const parts = items.filter(item => item.part), lead = items.find(item => item.lead);
@@ -119,9 +127,19 @@
     const busy = items.filter(item => works(item) && !(item.lead && divided && item.state === "running")), at = new Map(busy.map(item => [item.id, item]));
     const { running, queued } = App.taskRows.sorted(busy.map(item => ({ ...(item.task || { id: item.id, since: item.own.since || 0, ended: 0 }), state: item.state })));
     const stands = new Set([...asks, ...busy].map(item => item.id));
-    return { main, asks, working: running.map(task => at.get(task.id)), waiting: queued.map(task => at.get(task.id)),
+    const rest = items.filter(item => !stands.has(item.id)).sort((one, other) => other.time - one.time);
+    const finished = [], others = [];
+    for (const item of rest) {
+      if (item.lead || (!item.worker && item.state !== "done")) continue;
+      const result = item.state || item.worker?.state, done = result === "done";
+      const status = done ? "" : ["stopped", "failed"].includes(result) ? App.taskRows.word(item.worker) : App.t("Status unknown");
+      // A separate key keeps the result in Updates, with its pictures and unread mark.
+      (done ? finished : others).push({ ...item, key: `task ${item.id}`, state: done ? "finished" : "other",
+        said: status, gist: "", pictures: [] });
+    }
+    return { main, asks, working: running.map(task => at.get(task.id)), waiting: queued.map(task => at.get(task.id)), finished, others,
       busy: items.some(item => works(item) || item.state === "asking"),
-      latest: [...items.filter(item => !stands.has(item.id)).map(ended), ...items.flatMap(posted)].sort((one, other) => other.time - one.time) };
+      latest: [...rest.map(ended), ...items.flatMap(posted)].sort((one, other) => other.time - one.time) };
   }
   // The end of a chat shows its last picture, unless an update has shown it. A project chat that is still open here only
   // waits for its tasks: what stands there is what it said last.
@@ -235,7 +253,7 @@
 
   // ---- What is at work, and what came of the rest --------------------------------------
 
-  const entries = new Map();       // chat, or chat and update -> its row
+  const entries = new Map();       // chat, task result or individual update -> its row
   const keyFor = item => item.key || item.id;
   function makeEntry(item) {
     const row = element("li", "project-entry"), open = Object.assign(element("button", "project-entry-open"), { type: "button" });
@@ -254,7 +272,7 @@
     entries.set(keyFor(item), made);
     return made;
   }
-  const SIGNS = { running: "Working", queued: "Waiting", later: "Waiting", done: "Done, not opened yet" };
+  const SIGNS = { running: "Working", queued: "Waiting", later: "Waiting", finished: "Done", done: "Done, not opened yet" };
   const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
   const CLOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.2l2.1 1.3"/></svg>';
   const wordsNow = item => {
@@ -282,7 +300,7 @@
       const word = SIGNS[item.state] || "";
       made.sign.hidden = !word;
       made.sign.classList.toggle("spinner", item.state === "running");
-      made.sign.innerHTML = item.state === "done" ? TICK : ["queued", "later"].includes(item.state) ? CLOCK : "";
+      made.sign.innerHTML = ["done", "finished"].includes(item.state) ? TICK : ["queued", "later"].includes(item.state) ? CLOCK : "";
       if (word) { made.sign.setAttribute("role", "img"); made.sign.setAttribute("aria-label", App.t(word)); }
       else { made.sign.removeAttribute("role"); made.sign.removeAttribute("aria-label"); }
     }
@@ -307,14 +325,61 @@
     dressEntry(made, item);
     return made.node;
   });
-  function drawEntries({ working, waiting, latest }) {
-    const shown = more ? latest : latest.slice(0, SHOWN), wanted = new Set([...working, ...waiting, ...shown].map(keyFor));
+  function taskGroup() {
+    if (chosen && !found[chosen].length) chosen = null;
+    return chosen ?? (found.working.length ? "working" : found.waiting.length ? "waiting" : "");
+  }
+  // An account project knows which chats it lacks. A folder project can
+  // have tasks further down its computer's list without knowing their ids.
+  function hasOlder(project) {
+    const device = project?.folder?.device;
+    return App.connectChats?.hasMore?.(device) && (device || (projects.onPage(id) && projects.absent().length));
+  }
+  async function older(event) {
+    if (!found || !isOpen() || id !== idOfPath()) return;
+    const project = projects.about(id), which = id, account = window.auth?.currentUser;
+    if (!project) return;
+    const current = () => isOpen() && id === which && idOfPath() === which && window.auth?.currentUser === account;
+    const count = projects.chatsOf(id).length, button = event.currentTarget;
+    button.disabled = true;
+    say(button, App.t("Loading chats…"));
+    try {
+      // As in search, bound a single request to look further through unrelated chats.
+      for (let page = 0; page < 10 && current() && hasOlder(project); page += 1) {
+        const loaded = await App.connectChats.loadMore(project.folder?.device);
+        if (!loaded) {
+          if (current()) App.showPopup?.("This project’s chats couldn’t be loaded. Try again.");
+          break;
+        }
+        if (projects.chatsOf(which).length > count) break;
+      }
+    } finally {
+      button.disabled = false;
+      say(button, App.t("Look for older tasks"));
+      if (current()) schedule();
+    }
+  }
+  function drawEntries() {
+    const { latest } = found;
+    const group = taskGroup(), all = group ? found[group] : [];
+    const tasks = expanded === group ? all : all.slice(0, TASK_PREVIEW);
+    const shown = more ? latest : latest.slice(0, SHOWN), wanted = new Set([...tasks, ...shown].map(keyFor));
     for (const [key, made] of entries) if (!wanted.has(key)) { made.node.remove(); entries.delete(key); }
-    inOrder(node("projectPageWorking"), rowsOf(working));
-    inOrder(node("projectPageWaiting"), rowsOf(waiting));
+    const earlier = node("projectPageOlder"), any = Object.keys(GROUPS).some(key => found[key].length);
+    earlier.hidden = !hasOlder(projects.about(id));
+    node("projectPageTasks").hidden = !any && earlier.hidden;
+    node("projectPageTasks").querySelector(".project-counts").hidden = !any;
+    for (const [key, id] of Object.entries(GROUPS)) {
+      const button = node(id), list = node(button.getAttribute("aria-controls")), count = found[key].length;
+      say(button.querySelector("b"), String(count));
+      button.disabled = !count;
+      button.hidden = key === "others" && !count;
+      button.setAttribute("aria-expanded", String(key === group));
+      list.hidden = key !== group;
+      if (!list.hidden) inOrder(list, rowsOf(tasks));
+    }
+    node("projectPageAll").hidden = tasks.length === all.length;
     inOrder(node("projectPageLatest"), rowsOf(shown));
-    node("projectPageWork").hidden = !working.length;
-    node("projectPageWait").hidden = !waiting.length;
     node("projectPageRest").hidden = !shown.length;
     node("projectPageMore").hidden = shown.length === latest.length;
   }
@@ -488,6 +553,8 @@
   function turnTo(which) {
     id = which;
     more = false;
+    chosen = null;
+    expanded = "";
     found = null;
     clear();
   }
@@ -500,11 +567,11 @@
       || found.waiting.some(({ task }) => task?.device === device && task.short === "easy"));
     node("projectPageEasy").hidden = !easy || !App.computerLoad?.goEasy;
     found.device = device;
-    const next = JSON.stringify([found.asks, found.working, found.waiting, more ? found.latest : found.latest.slice(0, SHOWN)]
+    const next = JSON.stringify([found.asks, found[taskGroup()] || [], more ? found.latest : found.latest.slice(0, SHOWN)]
       .map(group => group.map(keyFor)));
     const update = () => {
       drawAsks(found.asks);
-      drawEntries(found);
+      drawEntries();
     };
     if (next === layout) update(); else shifting(update);
     layout = next;
@@ -659,7 +726,7 @@
   document.addEventListener("pointerdown", event => {
     dismissing = event.pointerType === "touch" && isOpen() && !words().trim()
       && document.activeElement === node("questionInput") && Boolean(event.target.closest?.("#projectPageInner"))
-      && !event.target.closest(".project-actions, .project-ask, .project-entry-start, .project-more");
+      && !event.target.closest(".project-actions, .project-counts, .project-ask, .project-entry-start, .project-more");
   }, true);
   node("projectPageInner")?.addEventListener("click", event => {
     if (!dismissing || !event.detail || !event.target.closest?.(".project-entry-open")) return;
@@ -684,7 +751,24 @@
         : { message: App.t("Go easy is off on {computer}.", { computer: App.connect.deviceName(device) }) });
     } finally { button.disabled = false; }
   });
-  node("projectPageMore")?.addEventListener("click", () => { more = true; drawEntries(found); });
+  for (const [key, button] of Object.entries(GROUPS)) {
+    node(button)?.addEventListener("click", () => {
+      if (!found || !isOpen() || id !== idOfPath()) return;
+      chosen = taskGroup() === key ? "" : key;
+      expanded = "";
+      drawEntries();
+    });
+  }
+  node("projectPageAll")?.addEventListener("click", () => {
+    if (!found || !isOpen() || id !== idOfPath()) return;
+    expanded = taskGroup();
+    if (!expanded) return;
+    drawEntries();
+    const button = node(GROUPS[expanded]);
+    node(button.getAttribute("aria-controls")).children[TASK_PREVIEW]?.querySelector("button")?.focus({ preventScroll: true });
+  });
+  node("projectPageOlder")?.addEventListener("click", older);
+  node("projectPageMore")?.addEventListener("click", () => { more = true; drawEntries(); });
   node("projectPageMenu")?.addEventListener("click", event => {
     const { folder } = projects.about(id) || {};
     App.projectMenu.open(event.currentTarget, id, { keyboard: event.detail === 0, chat: Boolean(found?.main),

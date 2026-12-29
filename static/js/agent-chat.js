@@ -799,7 +799,7 @@
       // Its Watch's finding counts as seen once its chat is open (agent-watch.js);
       // a scheduled run's message says the Watch sent it (thread-history.js).
       if (!own) App.agentWatch?.opened?.(basis.chatId);
-      App.followup?.markWatchRun?.(byId('threadAsk'), basis.currentTurn);
+      App.followup?.markWatchRun?.(byId('threadAsk'), basis.currentTurn, basis.chatId);
       // Not in a temporary chat: a share keeps a copy for 30 days.
       App.answerShare?.button?.(mainAnswerBody(), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
@@ -1415,7 +1415,7 @@
       return Boolean(pristine.ask && pristine.answer && panel && ask && !panel.hidden && !ask.hidden
         && panel.dataset.turnKey && panel.dataset.turnKey === App.followup?.turnKey?.(turn));
     },
-    take(turn) {
+    take(turn, chatId) {
       const panel = byId("agentAnswer"), ask = byId("threadAsk");
       const contract = new Set([pristine.ask, pristine.answer].flatMap(root => [root, ...root.querySelectorAll("[id]")]).map(el => el.id));
       // Its model icons stay with it (agent-delegation.js) and open its answers.
@@ -1474,7 +1474,7 @@
       });
       // A Watch's quiet run folds with its neighbours, as a rebuilt history's
       // does; its message keeps its line and time, the saved turn's.
-      App.followup.markWatchRun?.(ask, turn);
+      App.followup.markWatchRun?.(ask, turn, chatId);
       if (App.followup.quietWatchRun?.(turn)) node.classList.add("is-watch-quiet");
       node.append(ask, panel);
       return node;
@@ -1629,7 +1629,7 @@
     // A Watch the Agent prepared: its card under the completed answer that points to it.
     // The user's own message carries no "Scheduled Watch run" line. One that
     // was sent for them says so from the start: its run may wait for their word.
-    App.followup?.markWatchRun?.(byId('threadAsk'), state.completedTurn || context.metadata.watchRun || null);
+    App.followup?.markWatchRun?.(byId('threadAsk'), state.completedTurn || context.metadata.watchRun || null, context.metadata.chatId);
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.

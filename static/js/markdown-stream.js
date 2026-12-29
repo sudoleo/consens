@@ -101,6 +101,21 @@ function isInlineImageSource(src) {
   }
 }
 
+const LOCAL_IMAGE_ADDRESS = /^(?:file:|[a-z]:[/\\])/i;
+
+function protectedPictureHint() {
+  const message = "consens can’t show this image from a protected path. Folders such as .claude and .git can contain credentials or settings. You can attach a safe image directly in the chat.";
+  return window.App?.t ? window.App.t(message) : message;
+}
+
+function protectedPicturePath(src) {
+  if (!src || (!LOCAL_IMAGE_ADDRESS.test(src) && /^(?:[a-z][a-z0-9+.-]*:|[/\\]{2})/i.test(src))) return false;
+  try {
+    const path = decodeURIComponent(src.split(/[?#]/, 1)[0]).replace(/\p{Cf}/gu, "").normalize("NFKC").toUpperCase().toLowerCase();
+    return /(?:^|[/\\])\.(?:ssh|aws|gnupg|consens|claude|codex|kube|docker|git)(?:[/\\]|$)/.test(path);
+  } catch { return false; }
+}
+
 // Runs while the nodes still belong to DOMPurify's inert document: an <img>
 // starts loading as soon as it is adopted into the page, even detached.
 function neutralizeRemoteMedia(root) {
@@ -111,6 +126,13 @@ function neutralizeRemoteMedia(root) {
     if (isInlineImageSource(src)) return;
     const note = doc.createElement("span");
     note.className = "blocked-remote-image";
+    // Saved answers can still contain the original path. This is only
+    // display text. Connect decides what may be read (places.mjs, KEYS).
+    if (protectedPicturePath(src)) {
+      note.textContent = protectedPictureHint();
+      img.replaceWith(note);
+      return;
+    }
     const alt = (img.getAttribute("alt") || "").trim();
     note.textContent = alt ? `[Image not loaded: ${alt}]` : "[External image not loaded]";
     // A file name or a path of the agent's VM, never loadable here: an
@@ -248,7 +270,10 @@ function ensurePictureRefs(marked) {
   pictureReadyParsers.add(marked);
   marked.use({ renderer: {
     image(href) {
-      const match = PICTURE_REF.exec(String(href || "").trim());
+      const src = String(href || "").trim();
+      // DOMPurify removes file: and drive-letter sources before the media check.
+      if (LOCAL_IMAGE_ADDRESS.test(src) && protectedPicturePath(src)) return escapeHtml(protectedPictureHint());
+      const match = PICTURE_REF.exec(src);
       return match ? `<span class="md-picture" data-picture="${match[1]}"></span>` : false;
     }
   } });

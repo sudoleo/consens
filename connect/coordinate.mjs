@@ -44,7 +44,6 @@ import { nameOf } from "./names.mjs";
 import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { deriveTitle } from "./store.mjs";
-import { gistOf } from "./tasks.mjs";
 import { namedPictures } from "./worklog.mjs";
 
 export const MOST_STARTED = 20;
@@ -376,7 +375,7 @@ export class Coordination {
     const chat = this.store.known(id), known = this.store.known(to);
     if (!known || known.archived_at) return;
     this.letters.report({
-      to, from: { chat: id, title: chat.title, state: "done" }, right, timezone, text: chat.gist || gistOf(turn.assistant_response), answer: shortened(turn.assistant_response), report: Coordination.placeTold(chat),
+      to, from: { chat: id, title: chat.title, position: turn.position, turn_id: turn.id, state: "done" }, right, timezone, text: shortened(turn.assistant_response), report: Coordination.placeTold(chat),
     }).catch((error) => this.log("letters_failed", { chat: to, error: error.code || error.name }));
   }
 
@@ -391,7 +390,7 @@ export class Coordination {
     return [
       files ? `It worked in its own copy of the project, and the app has brought its changes into the project folder (${files} ${files === 1 ? "file" : "files"}).` : "It worked in its own copy of the project.",
       ...(pushed ? [`What it committed there it has pushed${branch ? ` (its branch is ${nameOf(branch)})` : ""}. The app does not write that into the project folder: it comes there with the next pull.`] : []),
-      ...(clash ? [`Not in the project, because the project has other changes at the same places since: ${names(clash)}. Ask that chat with \`message_chat\` to put both together. It is told what the project has, and the app brings the result over by itself.`] : []),
+      ...(clash ? [`Not in the project, because the project has other changes at the same places since: ${names(clash)}. Ask that chat with \`message_chat\` (kind=request) to put both together. It is told what the project has, and the app brings the result over by itself.`] : []),
       ...(asks ? [`Not in the project, because the person has to decide it in that chat: ${names(asks)}.`] : []),
     ].join(" ");
   }
@@ -428,8 +427,8 @@ export class Coordination {
     const cancelled = turn.error_code === "cancelled", latest = position === chat.turn_count;
     const state = cancelled ? "The person stopped its answer." : failed ? `Its answer broke off: ${FAILURES[turn.error_code] || "something went wrong."}` : "Its answer is complete.";
     this.letters.report({
-      to, from: { chat: id, title: chat.title, state: cancelled ? "stopped" : failed ? "failed" : "done", ...(failed && !cancelled ? { code: turn.error_code } : {}) }, right, timezone,
-      text: failed ? "" : (latest && chat.gist) || gistOf(turn.assistant_response), answer: shortened(turn.assistant_response), report: [
+      to, from: { chat: id, title: chat.title, position, turn_id: turn.id, state: cancelled ? "stopped" : failed ? "failed" : "done", ...(failed && !cancelled ? { code: turn.error_code } : {}) }, right, timezone,
+      text: shortened(turn.assistant_response), report: [
         [state, ...(latest ? [] : ["That chat has gone on since; `read_chat` returns what came of it."]), Coordination.placeTold(chat)].filter(Boolean).join(" "), Coordination.picturesTold(chat), this.tell(turn, position, RESULT_CHARS),
       ].filter(Boolean).join("\n\n"),
       // Found after a restart, it is as old as what had to end before it could be told.

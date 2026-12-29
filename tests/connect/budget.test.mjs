@@ -35,6 +35,20 @@ test("the first state stays below 12 KiB, and what failed is always in it", asyn
   assert.ok(data(value).tasks.some((task) => task.id === oldest.id));
 });
 
+test("the first state includes a deferred worker and its idle project chat exactly once", async () => {
+  const { chats, tasks } = busy({ ended: 0 });
+  const lead = { id: id(51), coordinates: true, title: "Main" };
+  chats.set(lead.id, lead);
+  chats.set(id(52), { id: id(52), started_by: { chat: lead.id }, title: "Later" });
+  chats.get(id(9)).started_by = { chat: lead.id };
+  tasks.later = { chats: [id(52)], of: chat => chat === id(52) ? { at: Date.now() + 1000 } : null };
+  const stream = tasks.follow();
+  const { rows } = data((await stream.next()).value);
+  assert.deepEqual(rows.map(row => row.id).sort(), [id(9), lead.id, id(52)]);
+  assert.equal(rows.find(row => row.id === id(52)).task.by, lead.id);
+  await stream.return();
+});
+
 test("eight tasks that take a step every two seconds stay below 2 KiB a second", async () => {
   const { running, tasks } = busy();
   const stream = tasks.follow();

@@ -261,6 +261,7 @@ def report(tmp_path, monkeypatch):
     prints the first part of a report as a fresh collect does."""
     from datetime import datetime, timezone
     from scripts import daily_chat_review as review
+    monkeypatch.setenv("CONSENS_CHAT_REVIEW_RUN_ID", "scheduled-A")
     monkeypatch.setattr(review, "STATE_FILE", tmp_path / "state.json")
     monkeypatch.setattr(review, "PENDING_FILE", tmp_path / "pending.json")
     monkeypatch.setattr(review.task_state.Path, "home", lambda: tmp_path / "home")
@@ -270,7 +271,7 @@ def report(tmp_path, monkeypatch):
     def begin(text, collected_at=None):
         review.print_part({"last_seen": "2026-12-29T04:52:51+00:00", "hours": 0, "report": "ab12",
                            "collected_at": (collected_at or datetime.now(timezone.utc)).isoformat(),
-                           "parts": review.split_parts(text), "printed": 0, "next": 0})
+                           "parts": review.split_parts(text)}, review.session_id())
 
     review.begin = begin
     yield review
@@ -325,7 +326,7 @@ def test_a_short_report_is_complete_at_once(report, capsys):
     assert report.main(["save"]) == 0
 
 
-def test_a_run_that_joins_a_begun_report_gets_the_first_part_after_the_last(report, capsys):
+def test_the_same_run_can_read_the_report_again_after_the_last_part(report, capsys):
     report.begin(digest_text(50))
     total = int(re.search(r"part 1 of (\d+)", capsys.readouterr().out).group(1))
     seen = []
@@ -335,11 +336,98 @@ def test_a_run_that_joins_a_begun_report_gets_the_first_part_after_the_last(repo
     assert seen == [*range(2, total + 1), 1]
 
 
+def test_each_run_must_receive_both_parts_itself(report, capsys, monkeypatch):
+    text = "a" * report.PART_BYTES + "\nb"
+    report.begin(text)
+    first = capsys.readouterr().out
+    assert "part 1 of 2" in first
+    monkeypatch.setenv("CONSENS_CHAT_REVIEW_RUN_ID", "scheduled-B")
+    assert report.main(["collect"]) == 0
+    assert capsys.readouterr().out == first
+    assert report.main(["save"]) == 1
+    assert "1 of 2" in capsys.readouterr().out
+    assert report.main(["collect"]) == 0
+    assert body(first) + body(capsys.readouterr().out) == text
+    monkeypatch.setenv("CONSENS_CHAT_REVIEW_RUN_ID", "scheduled-A")
+    assert report.main(["save"]) == 1
+    assert not report.STATE_FILE.exists()
+    monkeypatch.setenv("CONSENS_CHAT_REVIEW_RUN_ID", "scheduled-B")
+    assert report.main(["save"]) == 0
+    assert not report.PENDING_FILE.exists()
+
+
+def test_simultaneous_readers_keep_their_own_progress_and_only_one_save_wins(report, capsys):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    report.begin("a" * report.PART_BYTES + "\nb")
+    capsys.readouterr()
+    start = Barrier(2, timeout=5)
+
+    def call(command, reader):
+        start.wait()
+        return report.main([command, "--run-id", reader])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for index in (1, 2):
+            assert list(pool.map(call, ["collect"] * 2, ["B", "C"])) == [0, 0]
+            assert capsys.readouterr().out.count(f"part {index} of 2 ===") == 2
+        assert sorted(pool.map(call, ["save"] * 2, ["B", "C"])) == [0, 1]
+    assert not report.PENDING_FILE.exists()
+    assert json.loads(report.STATE_FILE.read_text())["last_seen"] == "2026-12-29T04:52:51+00:00"
+
+
+def test_anonymous_commands_share_no_progress_and_legacy_counts_are_not_proof(report, capsys, monkeypatch):
+    report.begin("a" * report.PART_BYTES + "\nb")
+    capsys.readouterr()
+    pending = json.loads(report.PENDING_FILE.read_text())
+    pending.pop("delivered")
+    report.task_state.save(report.PENDING_FILE, dict(pending, printed=2, next=1))
+    assert report.main(["save"]) == 1
+    monkeypatch.setattr(report, "session_id", lambda: "")
+    assert report.main(["collect"]) == 0
+    token = re.search(r"--run-id ([0-9a-f]{32})", capsys.readouterr().out).group(1)
+    assert report.main(["collect"]) == 0
+    second = capsys.readouterr().out
+    assert "part 1 of 2" in second and token not in second
+    assert report.main(["collect", "--run-id", token]) == 0
+    assert "part 2 of 2" in capsys.readouterr().out
+    assert report.main(["save"]) == 1
+    assert report.main(["save", "--run-id", token]) == 0
+
+
+@pytest.mark.parametrize("failure", ["write", "flush"])
+def test_failed_delivery_does_not_count_or_advance(report, monkeypatch, capsys, failure):
+    report.begin("a" * report.PART_BYTES + "\nb")
+    capsys.readouterr()
+    before = report.PENDING_FILE.read_bytes()
+
+    def fail():
+        raise BrokenPipeError
+
+    with monkeypatch.context() as patch:
+        # TextIOWrapper.reconfigure can flush before the first write.
+        patch.setattr(report.sys.stdout, "reconfigure", lambda **kwargs: None)
+        if failure == "write":
+            patch.setattr(report.sys.stdout, "write", lambda text: len(text) - 1)
+        else:
+            patch.setattr(report.sys.stdout, "flush", fail)
+        with pytest.raises(OSError):
+            report.main(["collect"])
+    assert ("part 2 of 2" in capsys.readouterr().out) == (failure == "flush")
+    assert report.PENDING_FILE.read_bytes() == before
+    assert report.main(["save"]) == 1
+    assert report.main(["collect"]) == 0
+    assert "part 2 of 2" in capsys.readouterr().out
+    assert report.main(["save"]) == 0
+
+
 def test_an_old_report_or_one_of_another_window_is_not_continued(report):
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
-    report.begin(digest_text(50), now - timedelta(hours=2))
+    report.begin(digest_text(1), now - timedelta(hours=2))
     assert report.begun_report(0, now) is None
+    assert report.main(["save"]) == 1
     report.begin(digest_text(50), now)
     assert report.begun_report(48, now) is None
     assert report.begun_report(0, now)

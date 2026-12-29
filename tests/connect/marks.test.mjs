@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { foreignReview } from "../../connect/foreign_review.mjs";
 import { placeMarks, readMarks, readSummary } from "../../connect/marks.mjs";
+import { ClaudeTurn } from "../../connect/providers/claude.mjs";
 import { readRound } from "../../connect/rounds.mjs";
 
 const { answers, cases, model, summaries } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
@@ -54,6 +55,36 @@ test("introductory words keep the whole list, including marks after the first", 
   assert.deepEqual(readMarks(`Review: [${JSON.stringify(mark)},${JSON.stringify(more)},] Done.`), [mark, more]);
   assert.deepEqual(readMarks(JSON.stringify({ marks: [null, mark] })), [mark]);
   assert.deepEqual(readMarks('{"marks":[]}'), []);
+});
+
+test("Claude's final text blocks can hold the report before the sources in result", () => {
+  const mark = { quote: "The tower opened in 1925.", kind: "doubtful", note: "Check the year." };
+  const report = JSON.stringify({ marks: [mark], summary: "Check the year." });
+  const sources = "\nSources:\n- [2026 Report](https://example.org/year)\n- [1](https://example.org/1)";
+  const answer = (result, review = true) => {
+    let done;
+    const turn = new ClaudeTurn({ review, workspace: "/chat", emit() {}, finish: event => { done = event; } });
+    const assistant = (...content) => turn.message({ type: "assistant", message: { id: "final", content } });
+    assistant({ type: "text", text: '{"marks":[]}' }, { type: "tool_use", id: "web", name: "WebSearch", input: {} });
+    assistant({ type: "thinking", thinking: '{"marks":[]}' }, { type: "text", text: report });
+    turn.message({ type: "assistant", parent_tool_use_id: "web", message: { content: [{ type: "text", text: '{"marks":[]}' }] } });
+    assistant({ type: "text", text: sources });
+    turn.message({ type: "result", subtype: "success", result });
+    return done.text;
+  };
+  for (const result of [sources, "", report + sources]) {
+    const text = answer(result);
+    assert.deepEqual(readMarks(text), [mark]);
+    assert.equal(readSummary(text), "Check the year.");
+  }
+  assert.equal(readMarks(answer('{"marks":[')), null);
+  assert.equal(answer(sources, false), sources);
+});
+
+test("quoted step numbers identify work only if the reviewer saw the step", () => {
+  const read = entry => readMarks(JSON.stringify({ marks: [{ entry, kind: "wrong", note: "Check the result." }] }), number => number === 3);
+  for (const entry of ["3", " #3 "]) assert.deepEqual(read(entry), [{ entry: 3, kind: "doubtful", note: "Check the result." }]);
+  for (const entry of ["#4", "3rd", "3.0", "3e0", true]) assert.equal(read(entry), null);
 });
 
 test("broken or competing verdicts cannot clear an answer", () => {

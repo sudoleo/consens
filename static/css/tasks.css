@@ -256,7 +256,38 @@ body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 .project-from-mark :is(img, svg, .model-mark) { display: block; width: 18px; height: 18px; }
 .project-from-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* What works and what came of the rest: a row says who, when and what, and a tap anywhere opens it. */
+/* Keep all counts in reach even when the open list is long. */
+.project-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-block: 8px 4px; }
+.project-counts button {
+  display: flex; flex-flow: row-reverse wrap; align-items: center; justify-content: center; gap: 2px 6px; min-height: 44px; padding: 5px;
+  border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink-2); cursor: pointer;
+  font: inherit; font-size: .9375rem; line-height: 1.35; overflow-wrap: anywhere;
+}
+.project-counts[hidden], .project-counts button[hidden] { display: none; }
+.project-counts b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.project-counts button:enabled { box-shadow: inset 0 0 0 1px var(--line); }
+.project-counts button:enabled span::after {
+  content: ""; display: inline-block; vertical-align: middle; width: 1em; height: 1em; margin-inline-start: 4px;
+  background: currentColor; -webkit-mask: var(--chevron-mask) center / contain no-repeat; mask: var(--chevron-mask) center / contain no-repeat;
+  transform: rotate(var(--chevron-turn, 0deg));
+}
+.project-counts button:disabled { cursor: default; color: var(--ink-3); }
+.project-counts button[aria-expanded="true"] { background: var(--raise); color: var(--ink); font-weight: 500; }
+.project-counts button[aria-expanded="true"] span::after { --chevron-turn: 180deg; }
+.project-counts button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .project-counts button:enabled:hover { background: var(--hover); } }
+#projectPageOther { grid-column: 1 / -1; }
+.project-tasks .project-entry-open { min-height: 44px; padding-block: 8px; }
+.project-tasks .project-entry-from { font-size: 1rem; }
+.project-tasks .project-from-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.project-tasks .project-entry-line { font-size: .875rem; }
+@media (max-width: 480px) {
+  .project-counts button { flex-direction: column-reverse; flex-wrap: nowrap; gap: 0; font-size: .875rem; }
+  .project-counts b { font-size: 1.0625rem; }
+  #projectPageOther { flex-direction: row; gap: 6px; }
+}
+
+/* A tap anywhere on a row opens its chat. */
 .project-group h2 { margin: 0 0 4px; color: var(--ink-3); font-size: .875rem; font-weight: 500; line-height: 1.43; letter-spacing: 0; text-align: left; }
 .project-entries { margin: 0; padding: 0; list-style: none; }
 .project-entry { position: relative; margin: 0 -12px; border-radius: var(--radius-md, 14px); }
@@ -270,7 +301,7 @@ body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 .project-entry-end { flex: none; display: flex; align-items: center; gap: 7px; color: var(--ink-3); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .project-entry-sign { flex: none; width: 14px; height: 14px; color: var(--ink-3); }
 .project-entry-sign.spinner { color: var(--ink); }
-.project-entry[data-state="done"] .project-entry-sign { width: 16px; height: 16px; color: var(--agree); }
+.project-entry:is([data-state="done"], [data-state="finished"]) .project-entry-sign { width: 16px; height: 16px; color: var(--agree); }
 .project-entry-sign[hidden] { display: none; }
 .project-entry-sign > svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .project-entry-line { position: relative; display: block; margin: 2px 0 0 26px; color: var(--ink-3); font-size: .9375rem; line-height: 1.4; }

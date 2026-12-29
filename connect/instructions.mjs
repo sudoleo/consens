@@ -9,7 +9,7 @@ import { listedAs } from "./listed.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { CATALOG } from "./providers/catalog.mjs";
-import { agentSender, asker, heardWords } from "./spoken.mjs";
+import { agentSender, asker, heardWords, noteText, questionText, reportSource } from "./spoken.mjs";
 import { withoutWork } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -34,7 +34,7 @@ const BESIDE = " The person can have the same browser beside the chat, live and 
 const SIMULATOR = "For iOS apps you have the simulator of this Mac: `run_in_simulator` builds an app, starts it there and shows it, `use_simulator` taps, types and looks. The person can have the same simulator beside the chat, live. Look at what you built before you say that it works.";
 
 /** A tool read alone does not guarantee a preview, even if the person requested one. */
-const PICTURES = (shows) => `The person sees a picture where you write \`![what it shows](path)\`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. Do not assume the person saw a picture just because a tool read it. ${shows ? "`show_pictures` puts pictures into the chat right away, between any two steps: that is the way when they are asked for while you work." : "When asked for pictures along the way, include the Markdown for each relevant picture alongside the call to inspect it."} For a requested photo from the web, save it locally first: a web address in image Markdown does not load.`;
+const PICTURES = (shows) => `The person sees a picture where you write \`![what it shows](path)\`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. Do not assume the person saw a picture just because a tool read it. ${shows ? "`show_pictures` puts pictures into the chat right away, between any two steps: that is the way when they are asked for while you work." : "When asked for pictures along the way, include the Markdown for each relevant picture alongside the call to inspect it."} Create new previews in an allowed folder outside protected directories such as .claude and .git. Never move or copy protected files to display them. For a requested photo from the web, save it locally first: a web address in image Markdown does not load.`;
 
 const ownPictures = (dir) => `A picture you make only to look at it or to show it belongs in ${dir}, not in the person's folder: save each picture directly in that existing directory with a distinct filename using a command. You may read and show it there. It is emptied later.`;
 
@@ -95,7 +95,7 @@ const FORGETS = {
 const CHATS = {
   search_chats: " `search_chats` finds the person's other chats, on this computer and at consens, however old, and `read_chat` returns what was said in one: what they speak of from before may stand there. It also says whether a reviewer read an answer and what came of it, with the chat_id \"this\" for the answers of this chat.",
   list_chats: " `list_chats` names those that work on this project now and says what each does.",
-  message_chat: " `message_chat` writes to the agent in another chat.",
+  message_chat: " `message_chat` writes to the agent in another chat. Use kind=info for status replies and updates, kind=request for work or questions. Never acknowledge an automatic report or an information-only message.",
   start_chat: " `start_chat` begins a new one with a task.",
   post_update: " `post_update` puts a word or a picture on the page where the person follows the tasks of this project.",
 };
@@ -124,7 +124,7 @@ function whereOf({ access, helper, project, copy, chats, coordinates }) {
 }
 
 const RUNS = {
-  "": "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
+  "": "Commands are turned off for this answer in consens. You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
   contained: "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries.",
   project: "Commands run in a sandbox: they can read and write the working folder. Reading the repository (git status, diff, log), tests and scripts work there and run at once. The first time a command wants an address on the internet, over http or https, the person is asked about it and may be away; other connections fail. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge, fetch and push always fail in it, as does everything that opens a port, tests with a server included. Only such a command needs `dangerouslyDisableSandbox`, and it needs it from the first try on: the app then puts it before the person, who has to allow it and may be away. The person knows nothing of a sandbox. Outside the sandbox `$TMPDIR` is another folder.",
   asks: "Every command is put before the person, who has to allow it and may be away. So use as few as possible, one clear command at a time, and never chain unrelated things together.",
@@ -142,6 +142,13 @@ function runs(access, commands, auto) {
   const mode = commands === true ? "contained" : commands || "";
   const where = access === "folder" && mode === "contained" ? "project" : mode;
   return (auto && RUNS_AUTO[where]) || RUNS[where];
+}
+
+/** Sent with the question because a provider may keep its opening instructions across turns. */
+export function copyNote(status) {
+  if (!status) return "";
+  const check = status === "changed" ? "The original project has changes and differs from this working copy." : "The working copy could not be fully compared with the original project.";
+  return `\n\n[consens: ${check} Before testing, check which version the task calls for. Report test results as applying only to the copy. If the current project is required, check the relevant differences and integrate them safely in this copy. Preserve work on both sides. Ask only if a real conflict needs the person's decision. Do not refresh, reset or overwrite either folder automatically.]`;
 }
 
 /** Where a thread keeps what it was told as it began, a change is said with the next question. `known`: what this program wrote down of the thread. */
@@ -220,6 +227,8 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
+    side ? "" : "If a path, worktree or command is blocked, explain what could not run, name the source when known (a specific project rule and its file, consens, the provider, the operating system or a decision by the person), and offer a permitted next step. A generic permission error alone does not identify the source. Never bypass a restriction or silently switch to another checkout.",
+    access === "folder" && !side ? "For file edits consens protects Git metadata and agent settings, including .claude and worktrees beneath it. If that blocks the intended checkout, propose a separate project copy or a permitted worktree outside .claude." : "",
     helper || side ? "" : PICTURES(shows),
     pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE : ""}` : "",
@@ -289,11 +298,13 @@ function wordsOf(turn, newest, remaining) {
   const room = transferred(turn) ? remaining - 12000 : HISTORY_CHARS;
   const shorten = newest || (transferred(turn) && turn.carried && room >= 8000
     && turn.question.length + turn.assistant_response.length > room);
-  const asked = heardWords(shorten ? cutText(turn.question, room / 2) : turn.question, turn.agent_settings?.dictated);
-  const notes = (turn.agent_activity || []).filter(item => (item.from_user || item.from_chat || item.from_agent) && item.text).map(item => {
-    const { text, dictated, from_chat: chat, from_agent: agent, from_helper: helper } = item;
+  const question = questionText(turn);
+  const asked = heardWords(shorten ? cutText(question, room / 2) : question, turn.agent_settings?.dictated);
+  const notes = (turn.agent_activity || []).filter(item => (item.from_user || item.from_chat || item.from_agent) && noteText(item)).map(item => {
+    const { dictated, from_chat: chat, from_agent: agent, from_helper: helper } = item;
     const sender = chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : agent ? agentSender(helper) : "Person";
-    return `${sender}, while it was being answered: ${heardWords(text, dictated)}`;
+    const data = chat?.info || chat?.state ? " (information only, no action or reply)" : "";
+    return `${sender}${data}${reportSource(chat)}, while it was being answered: ${heardWords(noteText(item), dictated)}`;
   });
   const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
   const answer = (shorten ? endOf(turn.assistant_response, Math.max(1, Math.floor(room / 2) - 2000 - added.length)) : turn.assistant_response) || "(no answer)";

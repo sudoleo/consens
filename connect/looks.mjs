@@ -62,6 +62,10 @@ const USED = "The person used the browser themselves since you last looked";
 const object = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
 /** Steps that only help to see. */
 const SEEING = new Set(["wait", "scroll", "size"]);
+// Only a whole address works without the previous tab as a base.
+const whole = (address) => typeof address === "string" && /^https?:\/\//i.test(address) && URL.canParse(address);
+// A fresh tab has no trustworthy marks, coordinates, dialog or focus.
+const safeAfterRestart = ({ do: action, ref }) => ["wait", "open", "size"].includes(action) || (action === "scroll" && ref === undefined);
 /** Whether `address` leads out onto the web, as far as that can be told from itself. */
 function onTheWeb(address) {
   try {
@@ -212,7 +216,6 @@ export class Looks {
     seat.calls += 1;
     const id = `page-${seat.calls}`;
     const what = wanted.shows ? { action: "show" } : this.words(screen, wanted.steps);
-    if (what.action === "open" && onTheWeb(wanted.steps[0].address)) what.url = wanted.steps[0].address;
     const show = (state, more = {}) => {
       if (run.over) return;
       const event = { k: "tool", id, name: "browse", state, ...what, ...more };
@@ -278,12 +281,15 @@ export class Looks {
     if (doing.length !== 1) return { action: doing.length ? "use" : "look" };
     const [{ do: action, ref, key, address, width, height }] = doing;
     // A website stands there by its name.
-    const target = ref ? nameIn(lines.find((line) => line.includes(`[${ref}]`)) || "") : { key, open: onTheWeb(address) ? "" : address, size: width && height && `${width} × ${height}` }[action];
+    if (action === "open" && onTheWeb(address)) return { action, url: address };
+    const target = ref ? nameIn(lines.find((line) => line.includes(`[${ref}]`)) || "") : { key, open: address, size: width && height && `${width} × ${height}` }[action];
     return { action: DO[action] ? action : "use", ...(typeof target === "string" && target ? { target: target.slice(0, 100).toWellFormed() } : {}) };
   }
 
   async see(run, screen, { acts, steps, from }, gone, has) {
-    const first = steps[0]?.do === "open" ? steps[0].address : screen.page?.now?.url || screen.address;
+    const start = steps.find((step) => step.do !== "wait");
+    const direct = start?.do === "open" && (start === steps[0] || whole(start.address));
+    const first = direct ? start.address : screen.page?.now?.url || screen.address;
     const web = onTheWeb(first);
     const up = await this.up(run, web ? null : gone);
     if (!web && !up.length && !screen.page?.now) return { text: "No page is open, and no project of this chat is running. `act_on_page` opens a public web page.", failed: true };
@@ -293,27 +299,28 @@ export class Looks {
     if (run.over) return { text: "This was cut off.", failed: true };
     const said = [];
     let error = "";
-    let done = 0;
-    const opens = !page.now && steps[0]?.do !== "open";
+    const opens = !page.now && !direct;
     // A place in the picture is another one once somebody has scrolled. A mark stays with what it names.
     const passed = Boolean(page.now) && steps[0]?.do !== "open" && (screen.touched || (screen.moved && steps.some(({ x, to_x: to }) => Number.isFinite(x) || Number.isFinite(to))));
     if (opens) ({ error } = await page.act([{ do: "open", ...(screen.address && (web || page.ours(screen.address)) ? { address: screen.address } : {}) }], gone));
     if (again && !error) said.push("The page was opened anew: what was typed, chosen or signed in there before is gone.");
-    if (acts && opens && !error) {
-      // Its marks belong to a page that is no longer there, places and typed words alike.
-      said.push("None of the steps was done, because no page was open. This is how it looks now.");
-    } else if (acts && passed) said.push(`${USED}, so none of the steps was done. This is how it looks now.`);
-    else {
-      if (screen.touched && !acts) said.push(`${USED}.`);
-      if (acts && !error) ({ done, error } = await page.act(steps, gone));
+    if (screen.touched && !acts) said.push(`${USED}.`);
+    if (error) said.push(error);
+    else if (acts && opens) said.push("None of the steps was done, because no page was open. This is how it looks now.");
+    else if (acts && passed) said.push(`${USED}, so none of the steps was done. This is how it looks now.`);
+    else if (acts) {
+      // Never skip over a step to reach a later open, or replay a prefix after partial success.
+      const fresh = !page.now && (screen.address || start !== steps[0]);
+      const stop = fresh ? steps.findIndex((step) => !safeAfterRestart(step)) : -1;
+      const allowed = stop < 0 ? steps : steps.slice(0, stop);
+      const { done, error: problem } = await page.act(allowed, gone);
+      if (problem) {
+        const failed = done < allowed.length ? `Step ${done + 1} (${String(steps[done]?.do).slice(0, 20)}) did not work: ` : "";
+        said.push(`${done} of ${steps.length} steps done. ${failed}${problem}`);
+      } else if (done < steps.length) {
+        said.push(`${done} of ${steps.length} steps done. Check the new page below before continuing with step ${done + 1}.`);
+      } else said.push(steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
     }
-    if (acts && !opens && !passed) {
-      if (!error) said.push(steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
-      else {
-        const failed = done < steps.length ? `Step ${done + 1} (${String(steps[done]?.do).slice(0, 20)}) did not work: ` : "";
-        said.push(`${done} of ${steps.length} steps done. ${failed}${error}`);
-      }
-    } else if (error) said.push(error);
     if (screen.taken) {
       await screen.calm(gone);
       if (run.over || gone.aborted) return { text: "This was cut off.", failed: true };

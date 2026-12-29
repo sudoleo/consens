@@ -17,6 +17,9 @@ On a wide window the small button at the right of that line ([[Show the helpers 
 
 Once all helpers have stopped working, tap × ([[Hide finished helpers]]) to hide the line. When a helper starts again, only the new group and anyone still working appear. Previous results stay in the steps of the finished answer, and in the panel under [[Earlier]].
 
-Ask for a reviewer and the level before the helper starts. Quick reads the answer and conversation. Normal also reads available commands and changes at the end. Thorough reads in stages and can send findings to the working helper or pause it for you. If the helper has already finished, only Quick and Normal are possible. A new round can have a reviewer of its own.
-
 Each uses the limit of the plan its model belongs to, so several at once use it up faster. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.
+
+## Choose a review level for a helper {#plan-helper-review}
+words: reviewer for a helper, live review, Quick, Normal, Thorough, Prüfer für Helfer, Prüfstufe, live mitlesen, Gründlich, Schnell, Prüfer anhalten
+needs: own_plans
+Ask for a reviewer and the level before the helper starts. Quick reads the answer and conversation. Normal also reads available commands and changes at the end. Thorough reads in stages and can send findings to the working helper or pause it for you. If the helper has already finished, only Quick and Normal are possible. A new round can have a reviewer of its own. The agent gets the result of the check and can tell whether a live round finished in time. A reviewer uses the limit of its own plan. This applies to helpers and reviewers on your own plans.

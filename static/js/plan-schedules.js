@@ -85,7 +85,7 @@
   function readOwn(raw) {
     const task = readTask(raw);
     const plan = App.connect.planOf(raw?.model_id);
-    if (task?.source !== "consens" || !plan || !/^[0-9a-f]{32}$/.test(raw.id)) return null;
+    if (task?.source !== "consens" || !plan || typeof raw.enabled !== "boolean" || !/^[0-9a-f]{32}$/.test(raw.id)) return null;
     const { id = "", access = "own" } = raw.project || {};
     const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);
     return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
@@ -164,12 +164,35 @@
       own.askingOwn = null;
       own.ownFailed = !Array.isArray(raw?.tasks);
       // A click that was answered meanwhile knows more than this list.
-      if (own.ownFailed || changes !== (own.changes || 0)) return;
+      if (own.ownFailed || changes !== (own.changes || 0)) return false;
       own.readAt = Date.now();
       Object.assign(own, { ownAt: own.readAt, zone: text(raw.zone, 80), own: list(raw.tasks).map(readOwn).filter(Boolean) });
       keep();
+      return true;
     })();
     return own.askingOwn;
+  }
+
+  // Reading a report only needs its own computer, never the schedules of other apps.
+  async function loadOwn(id, { force = false } = {}) {
+    restore();
+    const device = deviceOf(id);
+    if (!uid || !App.connect.allowed().length || !device?.online || !device.plans || uid !== App.connect.user()) return false;
+    const fresh = await readOwnOf(device, force);
+    changed();
+    return force ? fresh === true : fresh !== false;
+  }
+
+  // The list kept across visits is for display only. An old chat can still have
+  // a report even after the task has moved to a different folder and chat.
+  function forRun({ device, chat }, id) {
+    const computer = deviceOf(device);
+    const own = lists.get(device);
+    if (uid !== App.connect.user() || !computer?.online || !computer.plans || !own?.readAt || own.ownFailed) return null;
+    const matches = own.own.filter(task => task.id === id);
+    const [task] = matches;
+    return matches.length === 1 && task.chat === chat && allowed(task.plan) && !task.over && !task.off
+      && App.planTasks.repeats(task.when) ? { ...task, device } : null;
   }
 
   // What the program answered to a click (plan-tasks.js).
@@ -492,7 +515,7 @@
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, twiceText, moved, closedText, placeOf, rhythmText, modelText, put, drop, forget, again,
+  App.planSchedules = Object.freeze({ load, loadOwn, forRun, soon, items, notes, running, attention, look, line, ownRun, checkText, about, twiceText, moved, closedText, placeOf, rhythmText, modelText, put, drop, forget, again,
     // The time zone a computer's clock goes by, once it said so.
     zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

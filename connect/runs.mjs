@@ -28,7 +28,7 @@ import { guideText, keeps, markOf } from "./guide.mjs";
 import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { autoNote, history, instructions, projectRules, withHistory } from "./instructions.mjs";
+import { autoNote, copyNote, history, instructions, projectRules, withHistory } from "./instructions.mjs";
 import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
@@ -47,7 +47,7 @@ import { Standing } from "./standing.mjs";
 import { Tasks, gistOf, helping, saidIn, stepOf } from "./tasks.mjs";
 import { Shown } from "./shown.mjs";
 import { Toolbox } from "./toolbox.mjs";
-import { keptFiles } from "./text.mjs";
+import { keptFiles, say } from "./text.mjs";
 import { Undo, overlap } from "./undo.mjs";
 import { datedName, renamedNote } from "./folder_name.mjs";
 import { changedFiles, createWorkspace, folded, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
@@ -105,7 +105,7 @@ function seenThrough(chat, provider, position) {
 const chatFolder = (place, chat) => !((place.path && !chat.coordinates) || chat.copy);
 
 /** The other chat behind a letter, for the page: of one that came to its end also how (coordinate.mjs). */
-const sender = ({ chat, title, state, code }, { kind, text } = {}) => ({ id: chat, title, ...(state ? { state } : {}), ...(code ? { code } : {}), ...(kind === "task" ? { task: true } : {}), ...(text ? { text } : {}) });
+const sender = ({ chat, title, state, code, info, position, turn_id }, { kind, text } = {}) => ({ id: chat, title, ...(info ? { info } : {}), ...(state ? { state, ...(position ? { position, turn_id } : {}) } : {}), ...(code ? { code } : {}), ...(kind === "task" ? { task: true } : {}), ...(text ? { text } : {}) });
 /** So much of all letters together stands in the turn they began: as much as one can have (coordinate.mjs). The model had them whole. */
 const LETTERS_SHOWN = 30_000;
 const shownOf = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
@@ -522,8 +522,8 @@ export class Runs {
       for (const run of this.running.values()) {
         if (!run.queued || this.folderBusy(run)) continue;
         // One that waits for its provider would wait with all the memory of the world.
-        const short = !run.side && this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length) ? reason : "";
-        this.waitingFor(run, short);
+        run.providerFull = !run.side && !this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length);
+        this.waitingFor(run, run.side || run.providerFull ? "" : reason);
       }
       // A program kept ready for later gives way to a question that is here now.
       if (this.running.size > active.length && reason === "memory") this.closeWarm();
@@ -607,6 +607,12 @@ export class Runs {
     run.short = "";
     this.spared(run, true);
     run.startedAt = Date.now();
+    const pending = [...run.notes].filter(([, note]) => note.letter);
+    if (run.letters || pending.length) {
+      run.turn.agent_wait_seconds = Math.max(0, run.startedAt - Date.parse(run.turn.created_at)) / 1000;
+      for (const { id } of run.letters || []) this.letters?.receipt(id, "started_at");
+      for (const [id] of pending) this.letters?.receipt(id, "started_at");
+    }
     this.onBegin?.();
     run.heard = run.startedAt;
     if (!run.apart) this.slots.started();
@@ -698,7 +704,11 @@ export class Runs {
     const { apart, twin } = this.store.get(run.chat);
     if (run.side || !run.place.path) return "";
     // A single answer checks in folder(); several copy directly from Projects.where.
-    if (twin) return run.several && !this.projects.there(run.chat) ? "folder_gone" : "";
+    if (twin) {
+      if (run.several && !this.projects.there(run.chat)) return "folder_gone";
+      await this.checkProject(run, twin);
+      return "";
+    }
     if (!apart) return run.turn.agent_settings.project.copy ? "copy_incomplete" : "";
     if (run.unprompted && !run.later?.round && run.letters?.[0].kind !== "task") return "copy_incomplete";
     // Until everything is copied nobody may put the project back to how it was.
@@ -709,6 +719,24 @@ export class Runs {
     run.folder = "";
     if (!code) this.closeWarm(run.chat);
     return code;
+  }
+
+  /** A reused copy can miss changes even when there is nothing to bring over. */
+  async checkProject(run, twin) {
+    try {
+      const copy = this.projects.copies.get(twin.id);
+      const may = () => {
+        const current = this.store.get(run.chat)?.twin;
+        return current?.id === copy.id && current.folder === copy.folder && current.at === copy.made
+          && copy.project === run.place.path && this.may(run);
+      };
+      run.copyStatus = await this.projects.copies.projectChange(copy, may);
+    } catch (error) {
+      this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
+      run.copyStatus = "unchecked";
+    }
+    if (!run.copyStatus || run.stopping || run.over) return;
+    run.writer.activity("copy", "note", "progress", { text: say("copy." + run.copyStatus, this.known.value.language), noted_at: new Date().toISOString() });
   }
 
   /** What the answer changed in its folder, for the turn. */
@@ -1397,7 +1425,8 @@ export class Runs {
     const news = may && !words && !this.known.stale ? memoryNews(this.known.value, entry.told) : "";
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
-    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
+    const warning = copyNote(run.copyStatus || run.parent?.run.copyStatus);
+    const notes = `${helped}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     // The provider also limits the total text it inlines, in the order received.
     const carried = new Map(missed.files.filter((file) => file.placed).map((file) => [file.id, file]));
@@ -1448,6 +1477,10 @@ export class Runs {
       // processing receipts for notes and tools that were already read.
       if (run.stopping === "cancelled" && (event.k === "text" || event.k === "aside")) return;
       if (event.k === "session") return;
+      if (event.k === "blocked") {
+        if (!run.stopping) run.writer.activity("blocked-" + event.reason, "note", "progress", { text: say("block." + event.reason, this.known.value.language), noted_at: new Date().toISOString() });
+        return;
+      }
       const note = event.k === "note" ? this.delivered(run, event.id) : null;
       // This program's own words to the model are nobody's in the chat.
       if (note?.app) return;
@@ -1459,8 +1492,8 @@ export class Runs {
       if (works) this.underWay(run);
       run.writer.handle(received);
       if (note && !note.fromAgent) this.coordination?.added(run, note.text);
-      // In this order: a program that dies in between finds it in the turn (letters.mjs `wasRead`).
-      if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
+      // Save before removing it from the outbox so recovery can find it in the turn.
+      if (note?.letter && this.saveNow(run)) this.letters?.received(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works && dispatched) this.passOnEarly(run);
     }, {
@@ -1506,7 +1539,7 @@ export class Runs {
 
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place, reading = [], entry }) {
-    return { folder, pictures: entry?.pictures, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
+    return { folder, language: this.known.value.language, pictures: entry?.pictures, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
   }
 
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */
@@ -1610,7 +1643,7 @@ export class Runs {
     if (run.tells) run.entry.told = run.tells;
     this.saveNow(run);
     if (id) this.remember(run.chat, run.provider, { ...this.belongs(run), id, origin: run.origin, memory: run.entry.memory, seen: run.seen, begun: run.turn.position });
-    if (run.letters) this.letters?.read(...run.letters.map(({ id }) => id));
+    if (run.letters) this.letters?.received(...run.letters.map(({ id }) => id));
     this.naming?.begun(run);
   }
 
@@ -1922,6 +1955,9 @@ export class Runs {
   close(chat, turn, failure, context = null) {
     const now = new Date().toISOString();
     turn.updated_at = now;
+    if (turn.agent_settings.letters && turn.withheld && !turn.begun && turn.agent_wait_seconds === undefined) {
+      turn.agent_wait_seconds = Math.max(0, Date.parse(now) - Date.parse(turn.created_at)) / 1000;
+    }
     if (failure === null && context) turn.agent_context = context;
     delete turn.stopped;
     delete turn.named;
@@ -2230,12 +2266,24 @@ export class Runs {
     }
   }
 
-  /** What the provider program does not take yet it gets with the next sign of work. */
+  /** A rejected note can go through on the next provider event or after a short delay. */
   async deliver(run, id, note) {
+    clearTimeout(note.retry);
     note.early = false;
     const sent = await run.session.note(id, note.text).catch(() => false);
-    if (sent) this.given(run, note);
-    else note.early = true;
+    if (sent) {
+      this.letters?.receipt(id, "handed_at");
+      this.given(run, note);
+    } else if (!note.read && !run.over && !run.stopping) {
+      note.early = true;
+      // Some providers cannot take a note until the first turn id arrives.
+      // A long step may produce no further events to trigger passOnEarly.
+      note.delay = Math.min(15_000, (note.delay || 500) * 2);
+      note.retry = setTimeout(() => {
+        if (note.early && !note.read && !run.over && !run.stopping && !run.paused && run.session && run.sentAt
+            && this.letters?.kept.has(id)) this.deliver(run, id, note);
+      }, note.delay).unref();
+    }
   }
 
   /** The provider program has it. A model that waits for its helpers would read it only when all of them are over, so the waiting ends. */

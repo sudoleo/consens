@@ -270,7 +270,7 @@ test("from the code to the running program and away again, in the program as it 
   const project = path.join(path.dirname(paths.home), "Projekte", "mit Leerzeichen");
   fs.mkdirSync(project, { recursive: true });
   assert.match(spawnSync(process.execPath, [CLI, "folder", project], { env, encoding: "utf8" }).stdout, /Freigegeben: .*mit Leerzeichen/);
-  assert.match(spawnSync(process.execPath, [CLI, "folder", path.dirname(paths.home)], { env, encoding: "utf8" }).stdout, /kann consens nicht nehmen/);
+  assert.match(spawnSync(process.execPath, [CLI, "folder", path.dirname(paths.home)], { env, encoding: "utf8" }).stdout, /zum Schutz deiner Dateien.*Projektordner.*\.claude und \.git/);
   assert.match(spawnSync(process.execPath, [CLI, "asks"], { env, encoding: "utf8" }).stdout, /wartet nichts/);
 
   // A crash brings the program back through the service; here the supervisor reports it.

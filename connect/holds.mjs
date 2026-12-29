@@ -52,7 +52,7 @@ export class Holds {
    * `{cloud: {title, task}}`, an order for the person's cloud computer (cloud.mjs),
    * `{question, options, multiple}`, or `{halt, seconds}` of a reviewer. `stays`: the command
    * goes on after the answer, so each start of it needs a yes of its own.
-   * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
+   * Resolves to `{action, text?, picked?, reason?}`, where only "continue" is a yes.
    * `withdrawn` is a promise for the provider program taking it back.
    */
   ask(request, withdrawn) {
@@ -105,7 +105,7 @@ export class Holds {
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
-        entry.resolve({ action: "deny", text: "This command is too long to be shown to the person. Put it into a script in the working folder." });
+        entry.resolve({ action: "deny", reason: "long" });
         continue;
       }
       entry.hold = {

@@ -115,12 +115,11 @@ test("what is no picture of this chat stays a word of the text", (t) => {
   const { folder, make, put, files } = shelf(t);
   put("a.png");
   put("no.png", "not a picture, only called like one");
-  put(".git/x.png");
   const outside = path.join(tempDir(t), "out.png");
   fs.writeFileSync(outside, png(3, 3));
   if (process.platform !== "win32") fs.symlinkSync(outside, path.join(folder, "link.png"));
   const said = [
-    "![x](https://example.com/a.png)", "![x](//example.com/a.png)", "![x](data:image/png;base64,AAAA)", "![x](javascript:1)", "![x](gone.png)", "![x](no.png)", "![x](.git/x.png)", `![x](${outside})`, "![x](../out.png)", "![x](link.png)", "![x](.)",
+    "![x](https://example.com/a.png)", "![x](//example.com/a.png)", "![x](data:image/png;base64,AAAA)", "![x](javascript:1)", "![x](gone.png)", "![x](no.png)", "![x](link.png)", "![x](.)",
     "`![x](a.png)`", "```md\n![x](a.png)\n```", "- ~~~\n  ![x](a.png)\n  ~~~", "\\![x](a.png)", "![x] (a.png)", "![x", "[a](a.png)", "![x](picture:abcdefab)",
   ];
   for (const text of said) {
@@ -129,7 +128,41 @@ test("what is no picture of this chat stays a word of the text", (t) => {
     writer.end();
     assert.equal(turn.assistant_response, `${text}\n`, text);
   }
+  for (const target of [outside, "../out.png"]) {
+    const { turn, writer } = make();
+    writer.text(`![x](${target})`);
+    assert.match(turn.assistant_response, /outside the folders approved.*attach|außerhalb.*freigegebenen.*anhängen/);
+    assert.doesNotMatch(turn.assistant_response, /out\.png/);
+    assert.match(writer.pictures.show(target, "").why, /outside the folders approved.*attach/);
+  }
   assert.equal(files.length, 0);
+});
+
+test("protected pictures explain the restriction in text, updates and the tool without sharing a file or its path", t => {
+  const { make, files, put, about, folder } = shelf(t, { all: true });
+  about.language = "de";
+  const picture = put(".claude/worktrees/team/private.png");
+  put(".git/private.png");
+  put(".ssh/private.png");
+  const targets = [picture, pathToFileURL(picture).href, ".git/private.png", "%2Essh/private.png", ".claude/worktrees/absent/private.png"];
+  if (process.platform !== "win32") {
+    fs.symlinkSync(picture, path.join(folder, "link.png"));
+    targets.push("link.png");
+  }
+  for (const target of targets) {
+    const { turn, writer } = make();
+    for (const part of ["Before ![Photo](", target, ") after"]) writer.text(part);
+    assert.match(turn.assistant_response, /^Before consens .*geschützt.*\.claude.*anhängen\. after$/);
+    assert.doesNotMatch(turn.assistant_response, /private\.png|picture:|worktrees|!\[/);
+    const aside = writer.pictures.aside(`<img src="${target}" alt="Photo">`);
+    assert.match(aside.text, /geschützt.*anhängen/);
+    assert.deepEqual(aside.pictures, []);
+    assert.match(writer.pictures.show(target, "").why, /consens.*protected.*attach.*allowed.*Do not copy/);
+  }
+  assert.equal(files.length, 0);
+  put("shots/ok.png");
+  assert.ok(make().writer.pictures.show("shots/ok.png", "").picture);
+  assert.equal(files.length, 1);
 });
 
 test("with the whole computer a picture from anywhere is shown", (t) => {

@@ -24,11 +24,11 @@ export function calledTool(item) {
 }
 
 /** A note from the person belongs in the conversation. Neither it nor a
- * thought summary means the model acted on the previous interruption. */
+ * thought summary nor a copy warning means the model acted on the previous interruption. */
 export function withoutWork(turn) {
   return !turn.assistant_response?.trim() && !turn.agent_activity?.some(item =>
     calledTool(item) || item.kind === "hold" ||
-    (item.kind === "progress" && !item.from_user && !item.from_agent && item.summary_source !== "provider_summary"));
+    (item.kind === "progress" && item.step_id !== "copy" && !item.from_user && !item.from_agent && item.summary_source !== "provider_summary"));
 }
 
 /** A lost session after dispatch can hide work even before the first event arrives. */

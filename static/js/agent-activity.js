@@ -219,18 +219,18 @@
     return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
   }
   // Opens another chat of the same computer. Its title is somebody's words.
-  function chatLink(words, { id }) {
+  function chatLink(words, { id, turn_id: turnId }) {
     const link = document.createElement('button');
     Object.assign(link, { type: 'button', className: 'chat-letter-link', textContent: words });
     link.dataset.i18nSkip = '';
-    link.addEventListener('click', () => window.openBookmark?.(id));
+    link.addEventListener('click', () => turnId ? window.openBookmark?.(id, { turnId }) : window.openBookmark?.(id));
     return link;
   }
   // Whose words a message has that nobody typed: another chat's, or how an answer there ended. With `clock`, when.
-  function cameFrom({ title, state, code, task }, clock = '') {
+  function cameFrom({ title, state, code, task, info }, clock = '') {
     const words = App.t(state === 'done' ? '“{title}” is done' : state === 'stopped' ? '“{title}” was stopped'
       : state === 'failed' ? (['limit_reached', 'quota'].includes(code) ? '“{title}” reached its limit' : '“{title}” failed')
-        : task ? 'Task from “{title}”' : 'From the chat “{title}”', { title: title ? shortTitle(title) : App.t('(untitled)') });
+        : task ? 'Task from “{title}”' : info ? 'Information from “{title}”' : 'From the chat “{title}”', { title: title ? shortTitle(title) : App.t('(untitled)') });
     return clock ? `${words} · ${clock}` : words;
   }
   // Nobody typed it, so it has no bubble: one line, and behind it all of it and the way to that chat.
@@ -2384,7 +2384,10 @@
     fold._item = item;
     fold._label.dataset.i18nSkip = '';
     if (item.name === 'message_chat') {
-      fold._label.textContent = App.t(stepLabel(item));
+      const receipt = item.delivery;
+      const state = receipt?.delivered_at ? App.t('Delivered') : receipt?.handed_at ? App.t('Waiting for confirmation')
+        : receipt?.started_at ? App.t('Answer started') : receipt ? App.t('Queued for delivery') : '';
+      fold._label.textContent = [App.t(stepLabel(item)), state].filter(Boolean).join(' · ');
       if (fold.open) App.connectRounds.sent(fold._list, item);
       return;
     }

@@ -42,7 +42,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
     return { task: structuredClone(known) };
   });
   const model = (id, label) => ({ model_id: `plan:claude:${id}`, device_id: "d1", device, plan: "claude", label, reasoning_efforts: ["default"], available: true });
-  const { window } = loadScripts(["motion", "modal-dialog", "popover", "notices", "watch-state", "watch-fields", "watch-composer", "watch-sheet", "agent-watch", "plan-schedules", "plan-tasks", "watch-dashboard"].map(name => `static/js/${name}.js`), {
+  const { window } = loadScripts(["motion", "modal-dialog", "popover", "notices", "watch-state", "watch-fields", "watch-composer", "watch-sheet", "agent-watch", "watch-card", "plan-schedules", "plan-tasks", "watch-dashboard"].map(name => `static/js/${name}.js`), {
     body: SHELL,
     before(w) {
       w.scrollTo = () => {};

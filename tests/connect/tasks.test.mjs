@@ -2,9 +2,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { ChatTools } from "../../connect/chats_tool.mjs";
+import { Runs } from "../../connect/runs.mjs";
 import { Slots } from "../../connect/slots.mjs";
+import { ChatStore } from "../../connect/store.mjs";
 import { saidIn, stepOf, Tasks } from "../../connect/tasks.mjs";
-import { computer, frames, newChat, question, roomy, sleep, until } from "./helpers.mjs";
+import { computer, frames, newChat, question, roomy, sleep, tempDir, until } from "./helpers.mjs";
 
 const GB = 1024 ** 3;
 const last = (result) => result.frames.at(-1);
@@ -34,6 +37,61 @@ async function chats(server, count) {
   for (let i = 0; i < count; i += 1) made.push(await newChat(server));
   return made;
 }
+
+test("list_chats tells the project chat why each task waits as the available places change", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const project = { id: "p", access: "folder" };
+  const store = new ChatStore(tempDir());
+  for (const id of ["busy", "other", "folder", "worker", "provider", "comparison", "permission", "later"]) store.chats.set(id, { id, title: id, project, turn_count: 1 });
+  let free = 16 * GB;
+  const slots = new Slots({ total: 32 * GB, free: async () => free, now: () => 10_000 });
+  await slots.look();
+  slots.easy = true;
+  slots.ended("claude", "provider_busy", 2);
+  const runs = new Runs({ store, slots, access: {} });
+  const add = (chat, more = {}) => runs.running.set(chat, {
+    chat, provider: "chatgpt", turn: { position: 1, status: "pending", question: chat, agent_settings: {}, agent_activity: [] }, holds: {}, writer: { queued() {} },
+    startedAt: Date.now(), queued: true, unprompted: true, ...more,
+  });
+  add("busy", { queued: false, target: "project", provider: "claude" });
+  add("other", { queued: false });
+  add("folder", { target: "project" });
+  add("worker");
+  add("provider", { provider: "claude" });
+  add("comparison", { queued: false, apart: true, several: true, helpers: [{ helper: { id: "model", state: "queued" } }] });
+  add("model");
+  add("permission", { queued: false, step: { command: "secret" }, holds: { open: { hold: { access: { kind: "command", command: "secret" } } } } });
+  runs.later = { turnOf: (id) => id === "later" ? "pending" : "" };
+  const tools = new ChatTools(runs, { of: () => [] });
+  const lead = { chat: "lead", place: project, turn: { agent_activity: [] }, writer: { looked() {} } };
+  const list = () => {
+    runs.next();
+    return tools.list(lead, {}).parts[0];
+  };
+  const easy = list();
+  assert.match(easy, /"busy" .*\nState: at work since/);
+  assert.match(easy, /"folder" .*\nState: waits .*project folder/);
+  assert.match(easy, /"provider" .*\nState: waits .*provider/);
+  assert.match(easy, /"worker" .*\nState: waits .*Go easy on this computer/);
+  assert.match(easy, /"comparison" .*\nState: waits .*Go easy on this computer/);
+  assert.match(easy, /"permission" .*\nState: waits .*running a command/);
+  assert.doesNotMatch(easy, /secret/);
+  assert.match(easy, /"later" .*\nState: waits .*plan limit/);
+  const read = tools.read(lead, store.get("worker"), {}).parts[0];
+  assert.match(read, /Go easy on this computer/);
+  assert.doesNotMatch(read, /the model is thinking or writing/);
+  assert.equal(runs.tasks.describe("provider").short, undefined, "the page has no special action for a provider limit");
+  slots.easy = false;
+  free = GB;
+  await slots.look();
+  const tight = list();
+  assert.match(tight, /"worker" .*\nState: waits .*RAM/);
+  assert.match(tight, /"provider" .*\nState: waits .*provider/);
+  assert.match(tight, /"folder" .*\nState: waits .*project folder/);
+  runs.slots = roomy(2);
+  await runs.slots.look();
+  assert.match(list(), /"worker" .*\nState: waits .*free slot on this computer/);
+});
 
 test("a full test queue releases the next answer as soon as one finishes", async (t) => {
   const { server, app, drivers } = await computer(t, { slots: 8 });

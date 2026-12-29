@@ -38,6 +38,8 @@ Tasks waiting at the same time: Free {{ once_free }}, Plus {{ once_plus }}, Pro 
 words: edit watch, pause, resume, stop watch, Watch beenden, pausieren, ändern, fortsetzen, löschen, abbestellen, run now, jetzt ausführen, change schedule, Zeit ändern, Uhrzeit, Beobachtung stoppen, nicht mehr nachsehen, stop checking, Beobachtung ändern, turn off the watch, Beobachtung löschen, andere Uhrzeit, get it going again, nochmal laufen lassen
 [[Scheduled]] → tap the Watch: its last looks, goal and schedule (with a new result, the first tap opens its chat). There: [[Run now]], [[Pause]] / [[Resume]], [[Change]] beside the task, the goal and the schedule, email and Telegram for this Watch, [[Open chat]], [[End Watch]]. A one-time task has no pause. The card in the chat can end it, or resume it when it is paused. Ended ones stand under [[Ended]] at the bottom of the page.
 
+In the chat, use [[Pause schedule]] or [[Resume schedule]] next to the time of the latest visible report from a repeating Watch. This changes future runs. If the Watch has moved on to another chat, open that chat or go to [[Scheduled]].
+
 A look keeps the time zone in which the Watch was set up. If you change the task, goal or schedule during a look, its result still arrives. It cannot pause or end the updated Watch. Ending stops the looks. The chat and what was found stay. Deleting its chat ends the Watch.
 
 ## Email and Telegram messages {#watch-messages}
