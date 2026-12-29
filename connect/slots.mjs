@@ -1,17 +1,15 @@
 /**
- * How many answers may run at once. The computer decides, not the page: a
- * provider program at work takes 250 to 500 MB, and too many of them would
- * slow down what the person is doing. A provider that says it is overloaded
- * gets fewer at a time until it recovers. While the computer struggles
- * (strain.mjs) nothing is added to what works already; nothing of that is slowed.
- * Where the person wants the computer spared (easy.mjs), two at a time are enough.
+ * Answers and helpers share the memory available now. Only the person's
+ * choice to spare the computer (easy.mjs) limits their number. Memory
+ * pressure (strain.mjs) and provider overload can delay new starts.
  */
 import os from "node:os";
 
-import { freeMemory, pluggedIn } from "./resources.mjs";
+import { freeMemory } from "./resources.mjs";
 
 const GB = 1024 ** 3;
-const MOST = 8;
+/** Side questions and reviews bypass the answer queue and have independent budgets. */
+const MOST_AUXILIARY = 8;
 /** Always possible, whatever the memory says: macOS makes room for them. */
 export const FIRST = 2;
 const EACH = 0.6 * GB;
@@ -25,10 +23,10 @@ const SETTLES = 20_000;
 const EASY = { level: 0, calm: true };
 
 export class Slots {
-  constructor({ total = os.totalmem(), free = freeMemory, mains = pluggedIn, now = Date.now, ease = EASE } = {}) {
-    Object.assign(this, { free, mains, now, ease });
-    this.most = Math.min(MOST, Math.max(FIRST, Math.floor(total / (4 * GB))));
-    this.known = { at: 0, free: 0, mains: false };
+  constructor({ total = os.totalmem(), free = freeMemory, now = Date.now, ease = EASE } = {}) {
+    Object.assign(this, { free, now, ease });
+    this.auxiliary = Math.min(MOST_AUXILIARY, Math.max(FIRST, Math.floor(total / (4 * GB))));
+    this.known = { at: 0, free: 0 };
     /** Started since the memory was last looked at, so not yet to be seen in it. */
     this.fresh = 0;
     this.eased = {};
@@ -44,8 +42,8 @@ export class Slots {
 
   /** Looks at the computer. Never fails: what cannot be read counts as little. */
   look() {
-    this.looking ||= Promise.all([this.free().catch(() => 0), this.mains().catch(() => false)]).then(([free, mains]) => {
-      this.known = { at: this.now(), free, mains };
+    this.looking ||= this.free().catch(() => 0).then((free) => {
+      this.known = { at: this.now(), free };
       this.fresh = 0;
     }).finally(() => { this.looking = null; });
     return this.looking;
@@ -73,11 +71,7 @@ export class Slots {
   get holds() { return this.strain.level === 1 && this.strain.calm && this.now() - this.last >= SETTLES; }
 
   get allowed() {
-    return this.easy ? Math.min(FIRST, this.usually) : this.usually;
-  }
-
-  get usually() {
-    return this.known.mains ? this.most : Math.max(FIRST, Math.floor(this.most / 2));
+    return this.easy ? FIRST : Infinity;
   }
 
   get room() {

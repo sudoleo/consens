@@ -35,8 +35,8 @@ async function chats(server, count) {
   return made;
 }
 
-test("eight answers at once, the ninth waits and begins by itself", async (t) => {
-  const { server, app, drivers } = await computer(t);
+test("a full test queue releases the next answer as soon as one finishes", async (t) => {
+  const { server, app, drivers } = await computer(t, { slots: 8 });
   const all = await chats(server, 9);
   const asked = all.map((chat, index) => question(chat, index < 8 ? "hush" : "hi"));
   const answers = asked.map((body) => server.request("POST", "/agent", body));
@@ -283,28 +283,24 @@ test("a word to one in line that cannot be saved stays with the page", async (t)
   await Promise.all(answers.map((answer) => answer.finish()));
 });
 
-test("room depends on memory, mains and what the provider bears", async () => {
-  let free = 32 * GB;
-  let mains = true;
+test("room depends on current free memory and what the provider bears", async () => {
+  let free = 14 * GB;
   let now = 100_000;
-  const slots = new Slots({ total: 32 * GB, free: async () => free, mains: async () => mains, now: () => now });
+  const slots = new Slots({ total: 32 * GB, free: async () => free, now: () => now });
   assert.deepEqual([slots.left(0), slots.left(1), slots.left(2)], [2, 1, 0], "two at any time, more once the computer was looked at");
   await slots.look();
-  assert.deepEqual([slots.left(2), slots.left(8)], [6, 0]);
-  mains = false;
-  await slots.look();
-  assert.equal(slots.left(2), 2);
-  mains = true;
+  assert.deepEqual([slots.left(2), slots.left(8), slots.left(16)], [20, 20, 20]);
+  assert.equal(slots.reason(8), "");
   free = 3.3 * GB;
   await slots.look();
   assert.equal(slots.left(2), 2);
   slots.started();
   slots.started();
-  assert.deepEqual([slots.left(4), slots.tight(4), slots.tight(8)], [0, true, false]);
+  assert.deepEqual([slots.left(4), slots.tight(4), slots.tight(8)], [0, true, true]);
   now += 6000;
   assert.equal(slots.left(4), 0, "what was seen a while ago does not count");
-  assert.equal(new Slots({ total: 8 * GB }).most, 2);
-  assert.equal(new Slots({ total: 128 * GB }).most, 8);
+  assert.equal(new Slots({ total: 8 * GB }).auxiliary, 2);
+  assert.equal(new Slots({ total: 128 * GB }).auxiliary, 8);
 
   assert.ok(slots.takes("claude", 7));
   slots.ended("claude", "provider_busy", 6);

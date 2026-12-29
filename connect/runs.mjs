@@ -188,7 +188,7 @@ export class Runs {
 
   /** No review more. They take no place from an answer, so they have a limit of their own. */
   get full() {
-    return Boolean(this.shut) || [...this.running.values()].filter((run) => run.review).length >= this.slots.most;
+    return Boolean(this.shut) || [...this.running.values()].filter((run) => run.review).length >= this.slots.auxiliary;
   }
 
   get idle() {
@@ -504,7 +504,7 @@ export class Runs {
       const { active, busy } = this;
       // It is asked while others work, so it takes no place and has a limit of its own, as a review.
       if (run.side) {
-        if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.most) continue;
+        if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.auxiliary) continue;
       } else if (!this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length)) continue;
       const full = !run.side && !this.slots.left(busy.length, active.length - busy.length);
       run.ahead = full && !this.asked(run) && this.attended(run);
@@ -578,7 +578,7 @@ export class Runs {
     return true;
   }
 
-  /** Room can appear without anything here ending: the person closes a program, or plugs the computer in. */
+  /** Room can appear without anything here ending: the person closes a program or the provider recovers. */
   lookAgain() {
     if (this.looking || ![...this.running.values()].some((run) => run.queued)) return;
     this.looking = setTimeout(async () => {

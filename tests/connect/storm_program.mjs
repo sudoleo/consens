@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { App } from "../../connect/app.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
-import { Slots } from "../../connect/slots.mjs";
+import { roomy } from "./fake_slots.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
 const { STORM_BASE: base, CONSENS_HOME: home, STORM_PACE: pace = "4", STORM_SLOTS: slots = "4", STORM_KILL: kill = "", STORM_TOKEN: token = "", STORM_BROWSER: browser = "", STORM_PROJECT: project = "" } = process.env;
@@ -91,7 +91,7 @@ if (browser && project) {
   if (!app.access.shown("", {}).folders.length) await app.access.addFolder(project);
 }
 app.runs.mayWarm = async () => true;
-app.runs.slots = new Slots({ total: Number(slots) * 4 * 1024 ** 3, free: async () => 64 * 1024 ** 3, mains: async () => true });
+app.runs.slots = roomy(Number(slots));
 app.runs.known = { at: now(), value: {} };
 
 const state = () => ({

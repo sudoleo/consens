@@ -81,7 +81,11 @@ test("what tasks made is in the project once their answers are over, also in the
   await one.give([{ title: "Top", task: save({ "a.txt": lines({ 2: "two" }), "new.txt": "n\n" }) }, { title: "Bottom", task: save({ "a.txt": lines({ 18: "eighteen" }) }) }]);
   await one.quiet();
   assert.deepEqual([one.read("a.txt"), one.read("new.txt")], [lines({ 2: "two", 18: "eighteen" }), "n\n"]);
-  assert.match(one.reports().find((text) => text.includes('"Top"')), /has brought its changes into the project folder \(2 files\)/);
+  // The other task's report can wake the coordinator before Top delivers.
+  // In that case the one report says it waits, even after both files arrived.
+  const { state, files } = one.named("Top").brought;
+  assert.deepEqual({ state, files }, { state: "done", files: 2 });
+  assert.match(one.reports().find((text) => text.includes('"Top"')), /has brought its changes into the project folder \(2 files\)|brings its changes over by itself once that is over/);
   assert.match(drivers.claude.log.find(({ text }) => text.startsWith("[Task")).instructions, /brings the files you changed into the project folder by itself/);
 
   // What the person takes back stays back: from then on every change waits for their click.

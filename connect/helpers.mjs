@@ -30,10 +30,8 @@ import { MESSAGE_CHARS, Together } from "./together.mjs";
 /** In one answer, however many calls it makes, unless the person wants another number. */
 export const MOST_HELPERS = 4;
 /**
- * And whatever they want. At most eight answers are at work at once (slots.mjs),
- * so sixteen are two rounds; the texts of a call share RESULT_CHARS, a page and
- * its older versions read sixteen of an entry, and the entry goes out anew with
- * every step of a helper.
+ * The texts of a call share RESULT_CHARS. Older pages read sixteen helpers
+ * per entry, and the entry goes out anew with every step of a helper.
  */
 export const MOST_WANTED = 16;
 const TASK_CHARS = 200_000;

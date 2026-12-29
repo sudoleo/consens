@@ -376,10 +376,10 @@ test("Claude's own word for the call does not stand beside the program's entry",
 
 test("room while answers wait for their helpers", async () => {
   let free = 32 * GB;
-  const slots = new Slots({ total: 8 * GB, free: async () => free, mains: async () => true });
+  const slots = new Slots({ free: async () => free });
   assert.deepEqual([slots.left(0, 1), slots.left(0, 2), slots.left(1, 2)], [1, 1, 0], "before anybody looked: one, so that nobody waits for ever");
   await slots.look();
-  assert.deepEqual([slots.left(0, 2), slots.left(1, 2), slots.left(2, 1)], [2, 1, 0]);
+  assert.deepEqual([slots.left(0, 2), slots.left(1, 2), slots.left(2, 1)], [50, 50, 50]);
   free = GB;
   await slots.look();
   assert.deepEqual([slots.left(0, 2), slots.left(1, 1), slots.left(1, 2), slots.tight(1, 1)], [1, 0, 0, true]);
