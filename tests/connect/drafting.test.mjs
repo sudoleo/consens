@@ -118,6 +118,43 @@ test("words before a step leave the answer's place when they are said, not when 
   assert.equal(end.text, "I build it.");
 });
 
+for (const count of [0, 400]) {
+  test("a draft from the log cannot cut off the last words of a message at " + count + " activities", () => {
+    const { frames, turn, writer } = page();
+    turn.agent_activity = Array.from({ length: count }, (_, i) => ({ id: String(i), kind: "tool" }));
+    let end;
+    const run = new ChatGPTTurn({ workspace: "/chat", emit: (event) => writer.handle(event), finish: (event) => { end = event; }, thread: "", model: "m" });
+    const item = { type: "agentMessage", id: "m1", phase: "commentary" };
+    const before = "Das soll am Desktop ", last = "funktionieren.";
+    run.notification("item/started", { item });
+    run.notification("item/agentMessage/delta", { itemId: item.id, delta: before });
+    run.drafting({ begin: "ct1", kind: "code", name: "" });
+    run.drafting({ add: "ct1", piece: "await tools.exec_command(" });
+    run.notification("item/agentMessage/delta", { itemId: item.id, delta: last });
+    assert.equal(turn.assistant_response, before + last);
+    run.notification("item/completed", { item: { ...item, text: before + last } });
+    assert.equal(turn.assistant_response, "");
+    assert.deepEqual(frames.filter(frame => frame.kind === "progress").map(frame => frame.text), [before + last]);
+    assert.equal(frames.filter(frame => frame.clear_response).length, 1);
+    assert.equal(frames.at(-1).tool, "vm_exec");
+    run.notification("turn/completed", { turn: { status: "completed" } });
+    assert.equal(end.text, before + last);
+  });
+}
+
+test("two actual notes on a step keep their paragraph even beyond the saved activity limit", () => {
+  const { frames, turn, writer } = page();
+  turn.agent_activity = Array.from({ length: 400 }, (_, i) => ({ id: String(i), kind: "tool" }));
+  writer.aside("First.");
+  writer.aside("Next.");
+  assert.equal(frames.at(-1).text, "First.\n\nNext.");
+  assert.ok(!turn.agent_activity.some(event => event.kind === "progress"));
+  writer.acted = true;
+  writer.text("Another step.");
+  writer.aside("Another step.");
+  assert.equal(frames.at(-1).text, "Another step.");
+});
+
 test("Claude names the file while it writes it", () => {
   const { frames, writer } = page();
   const run = new ClaudeTurn({ workspace: "/chat", emit: (event) => writer.handle(event), finish: () => {} });

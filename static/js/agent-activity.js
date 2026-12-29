@@ -2817,16 +2817,19 @@
   // step folds into one line ("Ran 4 commands", detailed view), so a long run
   // neither grows the live lines down the screen nor makes the page jump with
   // their growing and folding. A step that waits on the reader never folds away.
-  function foldPast(paragraphs) {
+  function foldPast(paragraphs, writing) {
     // The step at work, not the "Thinking…" row that stands after it.
     const lastStep = paragraphs.findLastIndex(item => (item.kind === 'vm' || item.kind === 'step')
       && item.id !== 'current-status');
-    let start = lastStep;
-    while (start > 0 && ['progress', 'pictures'].includes(paragraphs[start - 1].kind) && !paragraphs[start - 1].quiet) start--;
+    // While the model writes, its next step can arrive with the last
+    // word or just after it. Use the same fold for all three frames.
+    const end = paragraphs.length - (paragraphs.at(-1)?.id === 'current-status' ? 1 : 0);
+    let start = writing || paragraphs[end - 1]?.kind === 'said' ? end : lastStep;
+    while (start > 0 && ['progress', 'said', 'pictures'].includes(paragraphs[start - 1].kind) && !paragraphs[start - 1].quiet) start--;
     const waits = paragraphs.findIndex(item => item.kind === 'review'
       || (item.kind === 'hold' && (item.item.state || 'waiting') === 'waiting'));
     const past = paragraphs.slice(0, waits >= 0 ? Math.min(start, waits) : start);
-    const steps = past.filter(item => !['progress', 'user', 'hold', 'pictures'].includes(item.kind));
+    const steps = past.filter(item => !['progress', 'said', 'user', 'hold', 'pictures'].includes(item.kind));
     if (steps.length < 2) return null;
     const commands = steps.filter(item => item.kind === 'vm' && item.item.name === 'vm_exec').length;
     const label = commands === steps.length ? (commands === 1 ? 'Ran 1 command' : `Ran ${commands} commands`)
@@ -2968,10 +2971,11 @@
   }
   // What the agent says beside a step, as its answer is written: words that
   // stood there as the answer's first ones stay the same to the pixel.
-  function writeWords(node, text) {
+  function writeWords(node, text, streamBody) {
     if (node._text === text) return;
     node._text = text;
     node.setAttribute('data-i18n-skip', '');
+    if (streamBody && App.streamReveal?.move?.(streamBody, node, text, App.agentChat?.sourcePills)) return;
     if (window.injectMarkdown) {
       window.injectMarkdown(node, text, []);
       App.agentChat?.sourcePills?.(node);
@@ -3046,7 +3050,7 @@
   function renderActivity(host, { events = [], usage = null, running = false, responding = false,
     status = "succeeded", truncated = false, finishReason = "", review = null, answerText = '', settings = null, elapsedMs = null,
     highlights = [], steering = null, reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
-    reviewLive = false, runId = '' } = {}) {
+    reviewLive = false, runId = '', streamBody = null } = {}) {
     if (!host) return;
     const fresh = !host._agentActivity;
     if (fresh) {
@@ -3284,8 +3288,11 @@
     // While the run is told, words that are being written may still turn out to
     // be one more thing said on the way: what was told stays over them until
     // the answer is known to be one.
-    const telling = calm && running && !(answering && (saving || reviewing || stands || review?.versions?.length))
-      && tells(view, events, tools, activeTool ? null : written, steering);
+    const provisional = running && !(answering && (saving || reviewing || stands || review?.versions?.length));
+    // Keep the steps above a live paragraph until we know whether
+    // these words lead to another step or complete the answer.
+    const writingSteps = !calm && provisional && answering && !!streamBody && tools.length > 0;
+    const telling = calm && provisional && tells(view, events, tools, activeTool ? null : written, steering);
     view.details.classList.toggle("is-answering", answering && (inlinePhase || telling) && !saving && !reviewing && !progressLabel);
     // A picture has its place between these lines and the answer's text
     // (agent-workspace.js madeSteps). A line over it would push it down and let
@@ -3309,8 +3316,13 @@
     pinPage(view, tools);
     // The step the agent is on, for the live view's line.
     if (running || finished) reportStep(view, running ? workspaceStep(tools, activeTool, heading, held) : null);
-    const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
+    // The detailed view keeps the same Markdown for words already read
+    // as the answer. Status events can age out before their notes do.
+    const spoken = !calm && running ? new Set(events.filter(e => e.kind === 'status' && e.clear_response).map(e => e.id)) : null;
+    const paragraphs = events.flatMap((item, at) => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
+      : spoken && item.text && isNote(item) && (spoken.has(item.step_id + '/retract') || view.previewNodes.get(item.id)?._text)
+      ? [{ id: item.id, text: item.text, kind: 'said', at }, ...picturesOf(item)]
       : isProgress.has(item)
       ? [...(item.text || item.from_chat ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}] : []), ...picturesOf(item)]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]
@@ -3331,7 +3343,7 @@
     // A waiting pause stands once in the timeline (its entry, with who paused
     // and why) and once on the card where the user decides; a status line
     // under it would say the same a third time.
-    if (running && !saving && !held && (!activeTool || waiting || reconnecting)) paragraphs.push({id:'current-status', text:heading, kind:'step', current:true, fade:Boolean(written)});
+    if (running && !saving && !held && (!activeTool || waiting || reconnecting) && !writingSteps) paragraphs.push({id:'current-status', text:heading, kind:'step', current:true, fade:Boolean(written)});
     // While the comparison models answer, the main model is silent: one quiet
     // line quotes their reasoning in turn (comparisonLine).
     const comparing = comparingModels || ['compare_models', 'check_text'].includes(activeTool?.name);
@@ -3385,9 +3397,9 @@
     for (const id of view.placed) if (!messages.some(message => message.id === id)) view.placed.delete(id);
     if (pictured) lines = lines.filter(item => !['calm-thought', 'calm-status', 'waiting', 'comparison-highlight'].includes(item.id));
     const standing = (answering || refining) && !held && !pictured && !telling && (reconnecting || waiting);
-    const firstWord = !view.answered && !telling && !standing && !pictured
+    const firstWord = (!view.answered || view.writingSteps) && !writingSteps && !telling && !standing && !pictured
       && (answering || (!running && Boolean(answerText?.trim())))
-      && !view.preview.hidden && !view.details.open && view.preview.childElementCount > 1;
+      && !view.preview.hidden && !view.details.open && view.preview.childElementCount > (view.writingSteps ? 0 : 1);
     const closes = (view.telling && !telling) || firstWord;
     view.telling = telling;
     if (telling || (calm && running && !answering)) lines = converse(view, lines, messages, answering);
@@ -3404,7 +3416,7 @@
         text: pace(view, 'calm-status', standingStep, STATUS_DWELL_MS) }];
     }
     view.standing = Boolean(standing);
-    const showPreview = standing || (running && lines.length > 0 && (telling || !answering));
+    const showPreview = standing || (running && lines.length > 0 && (telling || writingSteps || !answering));
     // A run that takes a while offers to say when it is done (run-notify.js),
     // at the end of the line of what it does now: before that line and
     // floated right, so its words make room and no line is added. Asked only
@@ -3415,7 +3427,8 @@
     if (notify) lines = [...lines.slice(0, current), { id: 'notify-offer', kind: 'offer', state: notify }, ...lines.slice(current)];
     let previewChanged = false;
     const previewIds = new Set();
-    const folded = showPreview && !standing && !calm ? foldPast(paragraphs) : null;
+    const folded = showPreview && !standing && !calm ? foldPast(paragraphs, writingSteps) : null;
+    const handoff = streamBody?.firstChild && !answerText && !view.details.open ? events.findLast(isNote) : null;
     const pastIds = new Set(folded?.past.map(item => item.id) || []);
     // Consecutive thoughts grow above the current status. An unchanged
     // prefix of plain paragraphs cannot move when a line joins below it.
@@ -3489,7 +3502,8 @@
         if (['review', 'vm', 'hold', 'start', 'offer', 'message', 'pictures', 'said', 'steps', 'letters', 'reports'].includes(item.kind)) {
           if (item.kind === 'said') {
             if (!p.className) p.className = 'agent-progress-update consensus-answer-body';
-            writeWords(p, item.text);
+            const take = handoff && !p._text && events[item.at] === handoff && wasAnswer(events, handoff);
+            writeWords(p, item.text, take && streamBody);
           }
           if (item.kind === 'pictures') updatePictures(p, item);
           if (item.kind === 'steps') updateSteps(p, item.items, textOnly, review);
@@ -3552,7 +3566,7 @@
       // neither a measurement nor a restart of the motion in progress.
       const single = lines.length === 1 && view.previewNodes.size === 1 && lines[0].fade
         && view.previewNodes.get(lines[0].id)?._fadeText === lines[0].text;
-      if (!appearing && (single || (telling && answering !== view.answered))) update();
+      if (!appearing && (single || handoff || ((telling || writingSteps) && answering !== view.answered))) update();
       else if (!appearing) settle(view, update, fixed);
       else {
         update();
@@ -3572,6 +3586,7 @@
     else if (answering || pictured) clearPreview(view);
     else hidePreview(view);
     view.answered = answering;
+    view.writingSteps = writingSteps;
     const ids = new Set();
     // The plan stands once in the history, where it was first made, with its
     // latest state, not one entry per change of the checklist ("Plan · 1 of

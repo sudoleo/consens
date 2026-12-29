@@ -959,7 +959,7 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & .agent-activity:not(.has-check-note) > summary .agent-inline-controls { margin-left: auto; }
     & .agent-activity > summary > .agent-history-models .agent-model-stack::after { inset: 0; }
     & .agent-answer > .consensus-answer-body, & .agent-progress-update, & .several-body, & .thread-history-answer-body { line-height: 1.43; }
-    & :is(.agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body) > p:not(:last-child) {
+    & :is(.agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .thread-history-answer-body) > p:not(:last-child) {
       margin-bottom: .76em;
     }
     /* A deliberate opt-out lives in Activity. Progress and failures

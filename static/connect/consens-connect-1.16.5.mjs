@@ -1565,6 +1565,7 @@ var Writer = class {
     this.acted = false;
     this.writing = false;
     this.step += 1;
+    this.liveNote = null;
     this.status("started", { status: "working", settings: this.settings, clear_response: !this.turn.assistant_response });
   }
   handle(event) {
@@ -1627,12 +1628,17 @@ var Writer = class {
     this.turn.assistant_response = "";
     this.writing = false;
     this.status("retract", { status: "working", clear_response: true });
-    const before = this.turn.agent_activity.find(({ id }) => id === `${this.id}/note`);
+    const before = this.liveNote || this.turn.agent_activity.find(({ id }) => id === `${this.id}/note`);
     const whole2 = before?.text ? `${before.text}
 
 ${text6}` : text6;
     const shown = [...before?.pictures || [], ...pictures];
-    this.activity(this.id, "note", "progress", { ...ended3 || before?.ended ? { ended: true } : {}, text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2, ...shown.length ? { pictures: shown } : {} });
+    this.liveNote = {
+      ...ended3 || before?.ended ? { ended: true } : {},
+      text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2,
+      ...shown.length ? { pictures: shown } : {}
+    };
+    this.activity(this.id, "note", "progress", this.liveNote);
   }
   /** A file of this answer is there: the page learns its size before the words that name it. */
   arrived(file) {
@@ -9271,7 +9277,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.16.4";
+var VERSION = "1.16.5";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -10918,7 +10924,10 @@ var ChatGPTTurn = class {
       finish(event);
     };
     this.answer = new Answer(emit);
-    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    this.drafts = new Drafts({ shown: (file) => shownPath(workspace, file), emit: (draft) => {
+      if (this.writing) this.pendingDraft = draft;
+      else emit(draft);
+    } });
     this.printing = new Printing({
       emit,
       // Of a command nobody was told about, or one that is over, the page has no step to write into.
@@ -10946,6 +10955,7 @@ var ChatGPTTurn = class {
     else if (method === "item/started" || method === "item/completed") this.item(params.item || {}, method === "item/completed");
     else if (method === "item/agentMessage/delta") {
       this.open = params.itemId;
+      this.writing = true;
       this.answer.add(params.delta);
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
@@ -11010,9 +11020,14 @@ var ChatGPTTurn = class {
         this.answer.add(item.text);
       }
       this.open = item.id;
+      this.writing = !completed;
       if (completed && item.phase === "commentary") {
         this.spoken = this.answer.text;
         this.answer.setAside();
+      }
+      if (completed && this.pendingDraft) {
+        this.emit(this.pendingDraft);
+        this.pendingDraft = null;
       }
       return;
     }
@@ -11035,10 +11050,8 @@ var ChatGPTTurn = class {
   }
   /** A piece of a call the model is still writing (drafting.mjs). */
   drafting({ begin: begin2, kind, name, add: add3, piece, end }) {
-    if (begin2) {
-      this.answer.setAside();
-      this.drafts.begin(begin2, kind, name);
-    } else if (add3) this.drafts.add(add3, piece);
+    if (begin2) this.drafts.begin(begin2, kind, name);
+    else if (add3) this.drafts.add(add3, piece);
     else if (end) this.drafts.end(end);
   }
   /** A search of the model's. It shows like one of the provider's own: what was searched for, each page that was opened, and the sources. Resolves to what the model reads, or null once nobody waits for it. */

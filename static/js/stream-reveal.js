@@ -21,7 +21,7 @@
 // so it has its own lead and the short end of the light.
 // The reader is already looking at a fixed answer. Replacements must
 // be readable in full on their very first frame, even in a long paragraph.
-// Exports: App.streamReveal { active, stream, settle, pending, rewrite, prepare, lit }.
+// Exports: App.streamReveal { active, stream, move, settle, pending, rewrite, prepare, lit }.
 // =====================================================================
 (() => {
   const App = window.App = window.App || {};
@@ -622,6 +622,33 @@
     }
   }
 
+  // A tool follows the first words. They keep their text nodes, highlights
+  // and clock in the progress row, including the last word still in flight.
+  // A correction, a different chat or a combined note needs its own render.
+  function move(body, row, text, decorate) {
+    const state = body?._streamReveal;
+    if (!state || state.settled || state.finish || foreign(state) || !body.firstChild || outside.has(body.lastElementChild)
+        || !text.startsWith(state.target.trimEnd()) || text.length - state.cut > JUMP_CHARS) return false;
+    row.append(...body.childNodes);
+    row._markdownStream = body._markdownStream;
+    delete body._markdownStream;
+    delete body._streamReveal;
+    body.classList.remove(REVEALING);
+    row._streamReveal = state;
+    row.classList.add(REVEALING);
+    state.body = row;
+    state.writes = row._markdownWrites;
+    state.target = text;
+    state.waiting = false;
+    state.paint = part => window.renderMarkdownStream(row, part, { decorate, plainWords: true });
+    state.finish = () => {
+      if (!foreign(state)) window.morphMarkdown(row, text, { decorate });
+    };
+    tracked.add(state);
+    schedule();
+    return true;
+  }
+
   // A short ending fits in the same span of illuminated text as the words
   // already on screen. Commit it with its actions, keeping the tint but
   // never hiding the last words under it. A line break in a short complete
@@ -821,5 +848,5 @@
     return result;
   }
 
-  App.streamReveal = { active, stream, settle, pending, rewrite, prepare, lit: element => litElements.has(element) };
+  App.streamReveal = { active, stream, move, settle, pending, rewrite, prepare, lit: element => litElements.has(element) };
 })();
