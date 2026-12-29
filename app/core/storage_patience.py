@@ -14,6 +14,8 @@ from google.api_core.gapic_v1.method import DEFAULT
 from google.api_core.retry import Retry, if_exception_type
 from google.cloud.firestore import Transaction
 
+from app.core import read_meter
+
 SENTENCE = "Our database isn’t responding right now. Try again in a moment."
 REQUEST_RETRY_SECONDS = 8.0
 # One attempt. Long enough for a large list, which counts as one call.
@@ -21,6 +23,8 @@ REQUEST_CALL_SECONDS = 20.0
 _READS = ("batch_get_documents", "run_query", "run_aggregation_query", "get_document", "list_documents", "list_collection_ids",
           "begin_transaction", "rollback")
 _WRITES = ("commit", "batch_write")
+# What Firestore bills as documents read.
+_BILLED = frozenset({"batch_get_documents", "run_query", "run_aggregation_query"})
 _READ_FAULTS = (exceptions.DeadlineExceeded, exceptions.InternalServerError, exceptions.ServiceUnavailable)
 # A commit that timed out may have landed, so it is not sent twice.
 _WRITE_FAULTS = (exceptions.ResourceExhausted, exceptions.ServiceUnavailable)
@@ -39,11 +43,12 @@ def awaited(value=True):
 
 
 def carried(job):
-    """``job`` for a thread pool, as awaited there as it is here."""
-    value = _awaited.get()
+    """``job`` for a thread pool, as awaited there as it is here, and its
+    reads counted for whoever asked."""
+    value, reader = _awaited.get(), read_meter.current()
 
     def run(*args, **kwargs):
-        with awaited(value):
+        with awaited(value), read_meter.source(reader):
             return job(*args, **kwargs)
     return run
 
@@ -64,7 +69,8 @@ def bound(client):
     for names, faults in ((_READS, _READ_FAULTS), (_WRITES, _WRITE_FAULTS)):
         retry_soon = Retry(initial=0.1, maximum=2.0, multiplier=1.6, predicate=if_exception_type(*faults), timeout=REQUEST_RETRY_SECONDS)
         for name in names:
-            setattr(api, name, _impatient(getattr(api, name), retry_soon))
+            call = _impatient(getattr(api, name), retry_soon)
+            setattr(api, name, _metered(name, call) if name in _BILLED else call)
     client.transaction = lambda **options: _Transaction(client, **options)
     return client
 
@@ -76,6 +82,12 @@ def _impatient(call, retry_soon):
             timeout = REQUEST_CALL_SECONDS if timeout is DEFAULT else timeout
         return call(*args, retry=retry, timeout=timeout, **kwargs)
     return limited
+
+
+def _metered(name, call):
+    def metered(request=None, **kwargs):
+        return read_meter.counted(name, request, call(request=request, **kwargs))
+    return metered
 
 
 def fault_of(error):
@@ -108,8 +120,9 @@ class StoragePatienceMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope.get("type") != "http" or str(scope.get("path") or "").startswith(("/admin", "/api/admin")):
+        if scope.get("type") not in {"http", "websocket"}:
             await self.app(scope, receive, send)
             return
-        with awaited():
+        waits = scope["type"] == "http" and not str(scope.get("path") or "").startswith(("/admin", "/api/admin"))
+        with awaited(waits), read_meter.source(scope):
             await self.app(scope, receive, send)

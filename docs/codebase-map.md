@@ -9277,7 +9277,13 @@ weiter versucht: in einer Anfrage rund 8 s (`StoragePatienceMiddleware`, nicht f
 `/admin`), sonst so lange wie der Client von sich aus (1–5 min). Ein Lauf im
 Hintergrund und der Erzeuger eines Streams sind keine Anfrage
 (`awaited(False)`). Wer in einer Anfrage in einen Thread-Pool liest, nimmt
-`carried(job)`, sonst wartet der Pool minutenlang. Steht hinter einem 5xx ein
+`carried(job)`, sonst wartet der Pool minutenlang.
+Durch dieselbe Stelle zählt `app/core/read_meter.py` jedes gelesene Dokument nach
+Verursacher (Route als Vorlage, Name des Hintergrunddienstes oder des
+Thread-Pools) und Sammlung, im Speicher dieses Prozesses, 48 Stunden lang. Zu
+sehen in `/admin` → Overview → „Database reads“ (`db_reads` in
+`GET /api/admin/overview`) und je Stunde sowie beim Beenden als Logzeile
+„Firestore reads hour=…“. Steht hinter einem 5xx ein
 Fehler der Datenbank und nennt die Route nur ein Kürzel („Error loading …“),
 setzt `sentence_for` in `main.py` unseren Satz ein.
 Seit 2026-10-15 (Audit A15) haben Ablehnungen, die sich unverändert wiederholen
@@ -13997,7 +14003,8 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
 - **Revocation-Entscheidung:** seltene sensible Grenzen (`/confirm-registration`,
   `/delete_account`, sämtliche Admin-Endpunkte) verwenden den live prüfenden
   `check_revoked=True`-Pfad. Normale App-Requests prüfen das signierte ID-Token
-  plus den allgemeinen `account_deletion_jobs`-Tombstone mit 30-s-Cache, damit
+  plus den allgemeinen `account_deletion_jobs`-Tombstone mit 10-min-Cache (eine Löschung in diesem
+  Prozess gilt sofort, Schreibvorgänge lesen den Tombstone in ihrer Transaktion), damit
   nicht jeder Fan-out einen Firebase-Revocation-Read auslöst. Pending Jobs sperren
   ohne Ablauf; completed Jobs bleiben mindestens zwei Stunden (länger als ein
   ID-Token) gesperrt. Logout beendet nur lokale Firebase-/Cookie-Sessions und
@@ -14105,13 +14112,14 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   `window.isUserPro` / `window.isUserPlus` (`app-state.js`,
   `App.normalizeTier`).
 - **Tier-Flags sind gecacht**: `get_user_tier`/`is_user_pro`/`is_user_admin`
-  teilen sich einen TTL-Cache (60s, `security.py::_tier_cache`) über das
+  teilen sich einen TTL-Cache (5 min, `security.py::_tier_cache`) über das
   `users/{uid}`-Dokument — ein Firestore-Read statt zwei pro Aufrufstelle.
   Firestore-Ausfälle werden als `TierStatusUnavailable` statt als Free-/Nicht-
   Admin-Status behandelt und von User-/Chat-/Admin-Grenzen als 503 abgebildet.
   Fehler werden nicht gecacht; `/delete_account` und jede Admin-Tier-Änderung
-  invalidieren via `invalidate_tier_cache(uid)`. Ein separates Early-Tier
-  existiert nicht mehr.
+  invalidieren via `invalidate_tier_cache(uid)` und gelten sofort. Was direkt in der
+  Firestore-Konsole geändert wird (`role`), gilt nach höchstens 5 min. Ein
+  separates Early-Tier existiert nicht mehr.
 - **Stufe setzen (Admin):** `app/services/account_tier.py` ist die einzige
   Schreibstelle für `users/{uid}.tier`. `GET /api/admin/account-tier?identifier=`
   schlägt per UID **oder** E-Mail nach, `PUT /api/admin/account-tier`
@@ -14556,7 +14564,7 @@ genannte Chat wird an seinem Dokument geprüft. Lesevorgänge je Suche, gemessen
 mit `tests/test_account_chats.py::test_what_a_search_reads` an kurzen Chats
 (dazu bis zu 60 lose Teile; ein Paket fasst rund 100 bis 400 Chats):
 
-| Chats im Konto | erste Suche, einmalig | danach | innerhalb von 10 Minuten |
+| Chats im Konto | erste Suche, einmalig | danach | innerhalb von 60 Minuten |
 |---|---|---|---|
 | 200 | ~800 | ~15 | ~12 |
 | 1.000 | ~4.000 | ~22 | ~12 |
@@ -15295,14 +15303,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - Je Leitung laufen Empfang, `_ping`, `_watch` (Schalter) und `_keep` (Datenbank)
   getrennt, damit eine langsame Firestore weder Antworten noch Pings noch das
   Abschalten aufhält. `_keep` arbeitet auf vier eigenen Threads, liest den
-  Löschstatus benutzter Konten vor Ablauf des 30-s-Caches nach
+  Löschstatus benutzter Konten eine Minute vor Ablauf des 10-min-Caches nach
   (`security.refresh_account_status`) und schreibt höchstens einmal je Minute und
   Rechner; ein neues `usage_at` allein löst keinen Schreibvorgang aus
   (`connect_state.same_news`), sondern geht mit dem nächsten mit. Eine Anfrage bei
   benutzter Leitung kostet so keinen Firestore-Read vor `req`, und eine offene
-  Live-Antwort hält keinen Thread.
+  Live-Antwort hält keinen Thread. Alle 10 min (`RECHECK_SECONDS`) prüft `_keep`
+  Gerät und Konto neu (drei Reads). Ein verbundener, benutzter Computer kostet so
+  rund 36 Reads je Stunde (6 Löschstatus, 12 Stufe, 18 Prüfung).
 - `/connect/profile` prüft und liest nebeneinander. Eine offene Leitung, deren
-  Prüfung jünger als 60 s ist, steht für Gerät und Konto ein; Trennen und
+  Prüfung jünger als 11 min ist, steht für Gerät und Konto ein; Trennen und
   Kontolöschung entfernen die Leitung unter dem Hub-Lock sofort aus der
   Suche nach Gerät und Token, auch wenn der WebSocket noch auf das Senden
   von `bye` wartet. Der Schalter wird immer gefragt.

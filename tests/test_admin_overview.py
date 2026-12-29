@@ -88,7 +88,9 @@ def test_the_overview_answers_with_the_days_and_what_needs_the_admin_or_says_it_
     with admin[0], admin[1], admin[2], patch.object(metrics, "recent_days", return_value=days), \
          patch.object(ops_snapshot, "read_attention", return_value=counts) as read, \
          patch.object(ops_snapshot, "snapshot") as cached:
-        assert client.get("/api/admin/overview").json() == {"agent_days": days, "attention": [
+        told = client.get("/api/admin/overview").json()
+        assert set(told.pop("db_reads")) == {"since", "total", "hours", "rows"}
+        assert told == {"agent_days": days, "attention": [
             {"kind": "reported_pages", "count": 2}, {"kind": "seo_pulse_failed", "count": 1}]}
     read.assert_called_once()
     cached.assert_not_called()

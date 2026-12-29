@@ -308,7 +308,12 @@ class TierStatusUnavailable(Exception):
     pass
 
 
-AUTH_TOMBSTONE_CACHE_TTL_SECONDS = 30
+# Every request and every open line of a computer asks this, so an account in
+# use costs one read per TTL. One process serves the app and says itself when a
+# deletion begins or ends (account_deletion.py); only what another one does, as
+# during a deploy, waits for the TTL. Writes never go by it: they read the job
+# in their transaction (persistence_guard.ensure_account_write_allowed).
+AUTH_TOMBSTONE_CACHE_TTL_SECONDS = 600
 _auth_tombstone_cache = TTLCache(maxsize=4096, ttl=AUTH_TOMBSTONE_CACHE_TTL_SECONDS)
 _auth_tombstone_cache_lock = threading.Lock()
 
@@ -408,11 +413,15 @@ def extract_id_token(request: Request, data: dict) -> Optional[str]:
 # Ohne Cache waeren is_user_pro/is_user_admin pro Aufruf je ein Firestore-Get;
 # ein Frage-Fan-out summierte sich auf 15+ Reads. Ein gemeinsamer Fetch des
 # users/{uid}-Dokuments liefert beide Flags, der TTL-Cache haelt sie kurz
-# (60s), damit manuell vergebene Pro-/Admin-Tags schnell greifen. Fehler werden
-# NICHT gecacht (naechster Aufruf versucht Firestore erneut).
-TIER_CACHE_TTL_SECONDS = 60
+# (fuenf Minuten). Was die App selbst aendert (account_tier.py, ai_consent.py,
+# Kontoloeschung), verwirft den Eintrag und gilt sofort; auf die TTL wartet nur,
+# was direkt in der Firestore-Konsole geaendert wird, etwa ``role``. Fehler
+# werden NICHT gecacht (naechster Aufruf versucht Firestore erneut).
+TIER_CACHE_TTL_SECONDS = 300
 _tier_cache = TTLCache(maxsize=4096, ttl=TIER_CACHE_TTL_SECONDS)
 _tier_cache_lock = threading.Lock()
+# Zaehlt Verwerfungen: was davor gelesen wurde, darf danach nicht hinein.
+_tier_changes = 0
 
 _TIER_FLAGS_DEFAULT = {"tier": TIER_FREE, "pro": False, "admin": False}
 
@@ -456,6 +465,7 @@ def _compute_tier_flags(data: dict) -> dict:
 def _get_tier_flags(uid: str) -> dict:
     with _tier_cache_lock:
         flags = _tier_cache.get(uid)
+        seen = _tier_changes
     if flags is not None:
         return flags
     try:
@@ -466,13 +476,16 @@ def _get_tier_flags(uid: str) -> dict:
         raise TierStatusUnavailable("Account tier is temporarily unavailable") from exc
     flags = _compute_tier_flags(data or {})
     with _tier_cache_lock:
-        _tier_cache[uid] = flags
+        if seen == _tier_changes:
+            _tier_cache[uid] = flags
     return flags
 
 
 def invalidate_tier_cache(uid: str) -> None:
     """Cache-Eintrag verwerfen, z.B. nach /delete_account."""
+    global _tier_changes
     with _tier_cache_lock:
+        _tier_changes += 1
         _tier_cache.pop(uid, None)
 
 
