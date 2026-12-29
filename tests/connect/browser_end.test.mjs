@@ -29,7 +29,8 @@ test("a browser that dies in the middle of a step ends the call, leaves nothing,
   assert.equal(page.now, null);
   assert.equal(fs.existsSync(profile), false);
   await until(() => !pids.some(lives));
-  if (process.platform !== "win32") assert.deepEqual(await strays({ tmp: profile }), []);
+  // Chromium may have spawned another helper after getProcessInfo.
+  if (process.platform !== "win32") await until(async () => !(await strays({ tmp: profile })).length);
   const next = new Page({ projects: () => [place.project], address: async () => place.project, outside: async () => "" });
   await next.open(browser);
   assert.deepEqual(await next.act([{ do: "open" }]), { done: 1, error: "" });

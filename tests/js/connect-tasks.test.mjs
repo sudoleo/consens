@@ -298,6 +298,16 @@ describe("App.connectTasks", () => {
     expect(tasks.get(chat(2)).state).toBe("done");
   });
 
+  it("shows a corrected preview even after the answer was read", async () => {
+    const { tasks, streams, window } = boot();
+    await settle();
+    window.App.connect.readEntry = () => ({ id: chat(1) });
+    streams[0].say({ tasks: [said(1, "done", { gist: "Draft" })] });
+    streams[0].say({ gone: [HEX(1)] });
+    streams[0].say({ rows: [{ id: HEX(1), gist: "Finished" }] });
+    expect(tasks.gist(chat(1))).toBe("Finished");
+  });
+
   it("keeps the chat behind the page of its project up to date, but calls nothing there seen", async () => {
     const { tasks, streams, state, window, document } = boot({ shown: chat(1) });
     const refresh = window.App.bookmarkUi.refresh = vi.fn();

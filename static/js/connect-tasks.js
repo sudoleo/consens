@@ -130,7 +130,10 @@
     // Named, pinned or settled on another page. An older program does not say so.
     for (const raw of Array.isArray(data.rows) ? data.rows : []) {
       const entry = App.connect.readEntry(raw, device);
-      if (entry) App.bookmarkUi?.changed?.(entry);
+      if (!entry) continue;
+      // A correction can arrive after this answer left the unread tasks.
+      if (typeof raw.gist === "string" && gists.get(entry.id)) gists.set(entry.id, text(raw.gist));
+      App.bookmarkUi?.changed?.(entry);
     }
     for (const raw of Array.isArray(data.tasks) ? data.tasks : []) {
       const task = readTask(raw, device, line.offset);

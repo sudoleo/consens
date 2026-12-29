@@ -182,10 +182,16 @@ test("what comes back replaces the answer also when somebody else is signed in b
   all.drivers.claude.mends = "pause";
   await all.server.ask("POST", "/agent", question(chat, "hi", wish()));
   await until(() => asks(all, "claude", "mend"));
+  const stream = all.app.runs.tasks.follow();
+  t.after(() => stream.leave());
+  await stream.next();
   all.app.providers.who.claude = "another one";
   all.drivers.claude.mends = "";
   const { agent_review: review, assistant_response: text } = await settled(all, chat);
   assert.deepEqual([text, review.answer_version, review.audit.feedback.skipped], ["Hello from the real plan.", 2, undefined]);
+  assert.equal(all.app.store.get(chat).gist, text);
+  const event = JSON.parse((await stream.next()).value.split("data: ")[1]);
+  assert.equal(event.rows.find((row) => row.id === chat).gist, text);
 });
 
 test("what was stopped or taken away meanwhile does not replace the answer", async (t) => {

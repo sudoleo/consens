@@ -6,6 +6,7 @@
  */
 import path from "node:path";
 
+import { gistOf } from "./tasks.mjs";
 import { groundOf } from "./gate.mjs";
 import { FAILURES, hashOf, iso, publicReview } from "./frames.mjs";
 import { placeMarks, readMarks, readSummary } from "./marks.mjs";
@@ -314,8 +315,9 @@ export class Reviews {
     try {
       const { text, review } = await this.mender.mend(run, run.turn, run.turn.agent_review, pass, () => authorRequest(run.turn, this.before(run.turn), run.log));
       if (run.over) return;
+      const corrected = text !== run.turn.assistant_response;
       Object.assign(run.turn, { assistant_response: text, agent_review: review });
-      this.end(run);
+      this.end(run, corrected);
     } finally {
       release();
     }
@@ -419,7 +421,7 @@ export class Reviews {
   }
 
   /** Read again, because the changes of the answer may have been taken back meanwhile. */
-  keep(run) {
+  keep(run, corrected = false) {
     const { store, log } = this.runs;
     const chat = store.get(run.chat);
     if (!chat) return;
@@ -428,18 +430,22 @@ export class Reviews {
       kept = { ...store.findTurn(run.chat, run.turn.id) || run.turn, assistant_response: run.turn.assistant_response, agent_review: run.turn.agent_review };
     } catch { /* unreadable: what is known here takes its place */ }
     // Kept in memory and written once there is room, like the end of an answer.
-    const error = store.keep(chat, kept);
+    // A check can finish after a different answer took the top spot.
+    const gist = corrected && chat.turns.at(-1) === kept.id && chat.turn_count === kept.position
+      ? gistOf(kept.assistant_response) : chat.gist;
+    const error = store.keep(gist === chat.gist ? chat : { ...chat, gist }, kept);
+    if (gist !== chat.gist) this.runs.tasks.listed(run.chat);
     if (error) log("save_failed", { chat: run.chat, error: error.code || error.name });
   }
 
-  end(run) {
+  end(run, corrected = false) {
     if (run.over) return;
     run.over = true;
     // However it ends, nothing of the work outlives the check.
     run.log = null;
     run.watch = null;
     const { runs } = this;
-    this.keep(run);
+    this.keep(run, corrected);
     const { failure: failed } = run.turn.agent_review.audit.reviewers.length === 1 ? run.turn.agent_review.audit.reviewers[0] : {};
     run.live.record(failed ? "error" : "final", { ...failed, ...this.frame(run) });
     runs.running.delete(this.key(run.turn));

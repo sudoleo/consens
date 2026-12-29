@@ -1,6 +1,7 @@
 /** What each level hands to the provider programs, and what never goes along with it. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -226,11 +227,20 @@ test("with a chat only our own record goes from the place where Claude Code keep
 
 test("a locked command finds the Mac's own git at once, and cannot say which one that is", { skip: process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec") || spawnSync("/usr/bin/git", ["--version"]).status !== 0 }, () => {
   const { sandbox } = claude("folder", "contained").settings;
+  assert.deepEqual(toolsCache("linux"), []);
+  const tmp = fs.realpathSync(os.tmpdir());
+  // A runner can supply its own TMPDIR. No read exception belongs there.
+  if (!tmp.startsWith("/private/var/folders/")) {
+    assert.deepEqual(toolsCache(), []);
+    const file = path.join(tmp, "xcrun_db");
+    assert.ok(!sandbox.filesystem.allowRead.includes(file));
+    assert.ok(!sandbox.filesystem.allowWrite.includes(file));
+    return;
+  }
   const [cache] = toolsCache();
   assert.ok(cache.startsWith("/private/var/folders/") && sandbox.filesystem.allowRead.includes(cache));
   assert.ok(!sandbox.filesystem.allowWrite.some((dir) => cache.startsWith(dir)));
   const git = (more) => spawnSync("/usr/bin/sandbox-exec", ["-p", `(version 1)(allow default)(deny file-read* file-write* (subpath "/private/var/folders"))${more}`, "/usr/bin/git", "--version"], { encoding: "utf8", cwd: "/" });
   assert.match(git("").stderr, /couldn't create cache file/, "the trouble is there without it");
   assert.equal(git(`(allow file-read* (subpath "${cache}"))`).stderr, "");
-  assert.deepEqual(toolsCache("linux"), []);
 });

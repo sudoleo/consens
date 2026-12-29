@@ -11727,8 +11727,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Beim Öffnen zeichnet allein der Listener von `project-page.js` auf `consensio:view-changed` die Seite. Beim direkten Wechsel
   zwischen zwei Projekten bleibt die Ansicht dieselbe und `watch.js` ruft `render()` auf. Reine Schritt- und Uhrmeldungen
   ändern die Statuszeilen nicht. Die Übersicht gruppiert gleiche Namen vor der Datumsanzeige.
-  Sie liest die Schrift nur bei neuen oder geänderten Namen und beim Laden der Schrift. Ein `ResizeObserver` prüft
-  die Worttrennung nach dem Layout.
+  WebKit kann bei `measureText` das Layout berechnen. Die Übersicht misst deshalb vor dem Einfügen der Kacheln
+  alle Namen mit neuer Schrift oder geändertem Text, gleiche Wortteile pro Durchgang einmal.
+  Ein `ResizeObserver` prüft die Worttrennung nach dem Layout.
   Auf dem iPhone gleitet das Feld mit der Seite hinein, ohne danach erneut einzublenden. Solange WebKit das Feld zeigt,
   führt `native-chat.js` dessen Textrevision lokal nach. Erst beim Wechsel zurück zur nativen Ansicht braucht UIKit den
   aktuellen Entwurf. Kontowechsel und native Diktatsteuerung bleiben unmittelbar sichtbar.
@@ -15146,6 +15147,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect/review.mjs` führt sie, `connect/mend.mjs` lässt das antwortende Abo einmal
   nachbessern, `connect/corrections.mjs` hält dafür die Regeln aus
   `agent_review_feedback.py` (gemeinsamer Maßstab `tests/fixtures/connect_corrections.json`).
+  Ändert die Nachbesserung die letzte Antwort, speichert `Reviews.keep` auch deren Kurztext
+  (`gistOf`) und meldet ihn über `tasks.listed` an offene Projektseiten. Ältere Antworten ändern den Kurztext nicht.
   Vor jeder Anfrage von Prüfung, Runde, Verbessern und Weitermachen fragt `connect/gate.mjs`
   alles, was sich geändert haben kann (Stopp, Recht, Ordner, Freigabe, Konto, Limit), vor dem
   Ersetzen der Antwort dasselbe ohne Konto und Limit. Gefragt wird auch,

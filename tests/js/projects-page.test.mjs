@@ -13,12 +13,13 @@ const HOUR = 3600000, DAY = 24 * HOUR;
 const index = readFileSync("templates/index.html", "utf8");
 const cut = (id) => index.slice(index.indexOf(`<main id="${id}"`), index.indexOf("</main>", index.indexOf(`<main id="${id}"`)) + 7);
 
-function boot(list, { phone = false, reduced = false } = {}) {
+function boot(list, { phone = false, reduced = false, measureText } = {}) {
   const calls = { open: vi.fn(), back: vi.fn(), gone: vi.fn() };
   const state = { list, phone };
   const { window, document } = loadScripts(["static/js/app-core.js", "static/js/projects-page.js"], {
     body: `${cut("projectsPage")}${cut("projectPage")}<div class="input-section"></div>`,
     before(win) {
+      if (measureText) win.HTMLCanvasElement.prototype.getContext = () => ({ measureText: word => measureText(word, win.document) });
       win.Date.now = () => NOW;
       win.requestAnimationFrame = (run) => win.setTimeout(run, 0);
       win.matchMedia = () => ({ matches: state.phone, addEventListener() {} });
@@ -64,6 +65,17 @@ describe("the page Projects", () => {
     expect(unobserve).toHaveBeenCalledOnce();
     expect(observe).toHaveBeenCalledTimes(2);
     expect(width).not.toHaveBeenCalled();
+  });
+
+  it("measures shared words once and finishes measuring before attaching the first tile", () => {
+    const measureText = vi.fn((word, doc) => {
+      expect(doc.querySelector(".project-tile:not(.is-new)")).toBeNull();
+      return { width: word.length * 18 };
+    });
+    const { document, page } = boot([project("Trip North"), project("Trip South-East")], { measureText });
+    page.render();
+    expect(measureText.mock.calls.map(([word]) => word)).toEqual(["Trip", "North", "South-", "East"]);
+    expect([...document.querySelectorAll(".project-tile:not(.is-new) .project-tile-name")].map(title => title.style.getPropertyValue("--widest"))).toEqual(["5.00", "6.00"]);
   });
 
   it("says a name and one word on each, what needs the person first, then what is at work, then what was used last", () => {
