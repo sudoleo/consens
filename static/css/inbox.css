@@ -12,34 +12,34 @@ html.is-inbox #sidebarTasks { display: none; }
 
 /* --- The settled chats a search finds ------------------------------------------ */
 .sidebar .inbox-old {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; align-content: center;
-  box-sizing: border-box; min-height: 36px; margin: 0 0 2px; padding: 0 var(--row-pad); border-radius: var(--radius-xs);
-  color: var(--ink-3); cursor: pointer; font-size: var(--font-size-sm); line-height: 20px; -webkit-user-select: none; user-select: none;
+  position: relative; display: grid; grid-template: var(--row-line) var(--row-about) / minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; align-content: center;
+  box-sizing: border-box; min-height: var(--row-height); margin: 0 0 2px; padding: 0 var(--row-pad); border-radius: var(--radius-xs);
+  color: var(--ink-3); cursor: pointer; font-size: var(--font-size-sm); line-height: var(--row-line); -webkit-user-select: none; user-select: none;
 }
-.sidebar .inbox-old > p { grid-area: 1 / 1; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.inbox-end { grid-area: 1 / 2; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sidebar .inbox-old.has-hit { min-height: 54px; }
-.inbox-old > .bookmark-hit { grid-area: 2 / 1 / auto / -1; display: block; margin-top: 2px; white-space: nowrap; text-overflow: ellipsis; line-height: 16px; }
+.sidebar .inbox-old > p { grid-area: 1 / 1 / auto / -1; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.inbox-end { grid-area: 2 / 2; font-size: var(--font-size-xs); line-height: var(--row-about); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The words a search found have the second line, and the day stands beside the name. */
+.sidebar .inbox-old.has-hit > p { grid-column: 1; }
+.inbox-old.has-hit > .inbox-end { grid-row: 1; }
+.inbox-old > .bookmark-hit { grid-area: 2 / 1 / auto / -1; display: block; margin: 0; white-space: nowrap; text-overflow: ellipsis; line-height: var(--row-about); }
 .sidebar .inbox-old:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) { .sidebar .inbox-old:hover { background: var(--hover); color: var(--ink); } }
 @media (max-width: 1099px) { .sidebar .inbox-old { border-radius: var(--radius-sm); } }
-@media (max-width: 640px) { .sidebar .inbox-old { min-height: 44px; font-size: var(--font-size-base); line-height: 22px; } }
+@media (max-width: 640px) { .sidebar .inbox-old { --row-line: 22px; font-size: var(--font-size-base); } .inbox-end { font-size: var(--font-size-ui); } }
 /* A finger cannot point at a row: the check stands where there is something to settle. */
 @media (hover: none) {
-  /* Leave room for the check after the last item on the title line. */
-  .sidebar .bookmark:not(.is-short, [data-spent])[data-inbox="you"][data-settles]:not([data-task="asking"]) > p { padding-right: 36px; }
-  .sidebar .bookmark.is-short[data-inbox="you"][data-settles]:not([data-task="asking"], [data-spent]) > .chat-about { margin-right: 36px; }
+  /* The check has the end of the name's line; the plan's mark stays below it. */
+  .sidebar .bookmark:not([data-spent])[data-inbox="you"][data-settles]:not([data-task="asking"]) > p { margin-right: 36px; }
   .sidebar .bookmark[data-inbox="you"][data-settles]:not([data-task="asking"]) > .bookmark-settle-button {
     position: absolute; inset: 0 0 0 auto !important; display: grid; place-items: center end; width: 48px; height: 100%; margin: 0; padding: 0 calc(var(--row-pad) - 3px) 0 0;
     border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-3);
   }
-  .sidebar .bookmark:not(.is-short)[data-inbox="you"]:not(.has-hit) > .bookmark-settle-button { padding-bottom: 20px; }
+  .sidebar .bookmark[data-inbox="you"][data-settles]:not(.has-hit, [data-task="asking"]) > .bookmark-settle-button { padding-bottom: calc(var(--row-about) + 2px); }
   /* Two checks side by side would say nothing: the one to settle with is green while the answer is unread. */
   .sidebar .bookmark[data-inbox="you"][data-settles][data-task="done"] > .bookmark-settle-button { color: var(--agree); }
   .sidebar .bookmark[data-inbox="you"][data-settles][data-task="done"] > .chat-sign { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   /* The "!" or the dot stands beside it, and the name ends before both. */
-  .sidebar .bookmark[data-inbox="you"][data-settles]:is([data-spent], [data-task="failed"]) > p { padding-right: 0; }
-  .sidebar .bookmark.is-short[data-inbox="you"][data-settles]:is([data-spent], [data-task="failed"]) > .chat-about { margin-right: 0; }
+  .sidebar .bookmark[data-inbox="you"][data-settles]:is([data-spent], [data-task="failed"]) > p { margin-right: 0; }
   .sidebar .bookmark[data-inbox="you"][data-settles]:is([data-spent], [data-task="failed"]) > .chat-sign { margin-right: 28px; }
   .bookmark-settle-button > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .sidebar .bookmark[data-inbox="you"] > .bookmark-settle-button:focus-visible { outline: var(--focus-ring); outline-offset: -6px; }
@@ -91,5 +91,4 @@ html.is-inbox #sidebarTasks { display: none; }
 @media (forced-colors: active) {
   .is-inbox .bookmark { --focus-ring: 2px dashed Highlight; }
   .bookmark.is-active > p { text-decoration: underline; }
-  .bookmark.is-short[data-task="asking"] > .chat-about { visibility: visible !important; margin-right: 32px; }
 }

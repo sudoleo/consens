@@ -106,15 +106,15 @@ describe("App.planBar", () => {
     const { window, document, bar, slot, follow, find } = boot();
     follow([made(OPEN)]);
     expect(slot.hidden).toBe(true);
-    find(".plan-move").click();
+    find(".bar-move").click();
     expect(window.App.connectPanel.open).toHaveBeenCalledOnce();
     expect([bar.hidden, slot.hidden]).toEqual([true, false]);
     expect([...slot.querySelectorAll("li")].map(step => step.textContent)).toEqual(WORDS);
-    expect(document.activeElement).toBe(slot.querySelector(".plan-move"));
+    expect(document.activeElement).toBe(slot.querySelector(".bar-move"));
     follow([made(["completed", "completed", "in_progress"])]);
     expect(slot.querySelector(".plan-bar-count").textContent).toBe("2 / 3");
     expect(bar.hidden).toBe(true);
-    slot.querySelector(".plan-move").click();
+    slot.querySelector(".bar-move").click();
     expect([bar.hidden, slot.hidden, slot.children.length]).toEqual([false, true, 0]);
     expect(find(".plan-bar-count").textContent).toBe("2 / 3");
     expect(window.localStorage.getItem("consensio.planBeside")).toBe("off");
@@ -144,10 +144,10 @@ describe("App.planBar", () => {
   it("offers no way there where no panel can stand beside the chat", () => {
     const narrow = boot({ wide: false });
     narrow.follow([made(OPEN)]);
-    expect(narrow.find(".plan-move").hidden).toBe(true);
+    expect(narrow.find(".bar-move").hidden).toBe(true);
     const none = boot();
     none.window.App.connectPanel.chat = () => "";
     none.follow([made(OPEN)]);
-    expect(none.find(".plan-move").hidden).toBe(true);
+    expect(none.find(".bar-move").hidden).toBe(true);
   });
 });

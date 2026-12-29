@@ -14,10 +14,10 @@ const HEX = (number) => number.toString(16).padStart(32, "0");
 const CHAT = `pc_${MAC}_${HEX(1)}`;
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function boot({ realHelpers = false, project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
+function boot({ realHelpers = false, bar = false, project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
-  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", ...(realHelpers ? ["static/js/connect-helpers.js"] : []), "static/js/connect-panel.js"], {
-    body: '<button id="connectPanelButton" hidden></button>',
+  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", ...(realHelpers ? ["static/js/connect-helpers.js"] : []), ...(bar ? ["static/js/field-bar.js", "static/js/helper-bar.js"] : []), "static/js/connect-panel.js"], {
+    body: '<button id="connectPanelButton" hidden></button><div id="helperBar" class="helper-bar" hidden></div><textarea id="questionInput"></textarea>',
     before(win) {
       win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });
       win.auth = { currentUser: { uid: "one" } };
@@ -539,5 +539,135 @@ describe("App.connectPanel", () => {
     follow({ running: true });
     expect(words()).not.toContain("Discard the copy");
     expect(words()).toContain("Works in a copy of its own");
+  });
+
+  describe("with the running helpers moved beside the chat", () => {
+    const KEPT = "consensio.helpersBeside";
+    function team(options = {}) {
+      const env = boot({ realHelpers: true, bar: true, ...options });
+      const { window, document } = env, { App } = window;
+      App.sideLane = () => App.helperBar.settle();
+      const raw = (number, state = "running", more = {}) => ({ id: HEX(number), request: `r${number}`, title: `Helper ${number}`, provider: "claude", state, ...more });
+      const run = (helpers, { running = true, past = [], key = "k", chat = CHAT } = {}) => {
+        const events = helpers.length ? [{ kind: "tool", id: "a/tool", name: "delegate", helpers }] : [];
+        env.follow({ chat, key, running, past: () => past, turn: running ? null : { id: "t1", agent_activity: events }, events });
+        App.helperBar.follow({ key, running, device: MAC, events });
+      };
+      const field = document.getElementById("helperBar");
+      const names = (list) => [...document.querySelectorAll(`.connect-panel-team > ${list} .helper-name`)].map((node) => node.textContent);
+      return { ...env, App, raw, run, field, now: () => names(".helper-rows"), before: () => names(".connect-panel-earlier"),
+        slot: () => document.querySelector(".helpers-slot"), there: () => field.querySelector(".bar-move"), back: () => document.querySelector(".helpers-slot [aria-label='Show the helpers over the message field']") };
+    }
+
+    it("moves them into its own section after the plan, with the earlier ones, and back", async () => {
+      const { window, document, raw, run, field, now, before, slot, there, back } = team();
+      const past = [{ id: "t0", agent_activity: [{ name: "delegate", helpers: [raw(9, "done")] }] }];
+      run([raw(1), raw(2)], { past });
+      expect([field.hidden, there().hidden, document.getElementById("connectPanel")]).toEqual([false, false, null]);
+      there().click();
+      await settle();
+      expect([field.hidden, now(), before()]).toEqual([true, ["Helper 1", "Helper 2"], ["Helper 9"]]);
+      expect(document.activeElement).toBe(back());
+      expect(window.localStorage.getItem(KEPT)).toBe("on");
+      const blocks = [...document.querySelector(".connect-panel-level .connect-panel-scroll").children];
+      expect(blocks[blocks.indexOf(document.querySelector(".plan-slot")) + 1]).toBe(document.querySelector(".connect-panel-team"));
+      expect(document.querySelectorAll(".connect-panel-team")).toHaveLength(1);
+      run([raw(1, "done"), raw(2)], { past });
+      expect([field.hidden, document.querySelector(".connect-panel-done").textContent]).toEqual([true, "1 of 2 done"]);
+      back().click();
+      await settle();
+      expect([field.hidden, slot().hidden, now(), before()]).toEqual([false, true, [], ["Helper 9"]]);
+      expect(document.activeElement).toBe(there());
+      expect(window.localStorage.getItem(KEPT)).toBe("off");
+    });
+
+    it("has them over the field whenever its section can't be seen", async () => {
+      const { window, document, App, raw, run, field, there, button } = team();
+      run([raw(1)]);
+      there().click();
+      await settle();
+      expect(field.hidden).toBe(true);
+      App.connectPanel.enter(null, { kind: "project", title: "Site" });
+      await settle();
+      expect(field.hidden).toBe(false);
+      App.connectPanel.back();
+      await settle();
+      expect(field.hidden).toBe(true);
+      document.body.classList.add("file-viewer-docked");
+      await settle();
+      expect([field.hidden, there().hidden]).toEqual([false, true]);
+      document.body.classList.remove("file-viewer-docked");
+      await settle();
+      expect(field.hidden).toBe(true);
+      App.connectPanel.shut();
+      await settle();
+      expect([field.hidden, window.localStorage.getItem(KEPT)]).toEqual([false, "on"]);
+      button.click();
+      await settle();
+      expect(field.hidden).toBe(true);
+    });
+
+    it("comes up from one level down when they are moved", async () => {
+      const { App, raw, run, field, there, now } = team();
+      run([raw(1)]);
+      App.connectPanel.open();
+      App.connectPanel.enter(null, { kind: "project", title: "Site" });
+      await settle();
+      there().click();
+      await settle();
+      expect([field.hidden, App.connectPanel.level(), now()]).toEqual([true, "", ["Helper 1"]]);
+    });
+
+    it("keeps them over the field on a narrow page, and lists them where it covers that", async () => {
+      const { raw, run, field, there, now, button } = team({ wide: false });
+      run([raw(1)]);
+      expect([field.hidden, there().hidden]).toEqual([false, true]);
+      button.click();
+      await settle();
+      expect([field.hidden, now()]).toEqual([false, ["Helper 1"]]);
+    });
+
+    it("still says that a helper asks", async () => {
+      const { document, raw, run, there, words } = team();
+      run([raw(1)]);
+      there().click();
+      await settle();
+      run([raw(1, "running", { waiting: true })]);
+      expect(document.getElementById("helperQuestionStatus").textContent).toBe("Helper 1 has a question");
+      expect(words()[0]).toBe("Helper 1 has a question");
+      expect(document.querySelector(".connect-panel-team .helper-sign").dataset.state).toBe("asking");
+    });
+
+    it("puts the finished ones away among the earlier ones, until one works again", async () => {
+      const { document, raw, run, field, there, now, before, slot } = team();
+      run([raw(1)]);
+      there().click();
+      await settle();
+      const hide = () => slot().querySelector("[aria-label='Hide finished helpers']");
+      expect(hide().hidden).toBe(true);
+      run([raw(1, "done")]);
+      expect(hide().hidden).toBe(false);
+      hide().focus();
+      hide().click();
+      expect([field.hidden, slot().hidden, now(), before()]).toEqual([true, true, [], ["Helper 1"]]);
+      expect(document.querySelector(".connect-panel-earlier").open).toBe(false);
+      expect(document.activeElement).toBe(document.getElementById("connectPanel"));
+      run([raw(1, "done"), raw(2)]);
+      expect([field.hidden, slot().hidden, now(), before()]).toEqual([true, false, ["Helper 1", "Helper 2"], []]);
+      run([raw(1, "done"), raw(2, "done")]);
+      hide().click();
+      run([raw(1, "done"), raw(2, "done")], { running: false });
+      expect([now(), before()]).toEqual([[], ["Helper 1", "Helper 2"]]);
+    });
+
+    it("keeps the list when the run ends, without the way back over the field", async () => {
+      const { document, raw, run, field, there, now, slot } = team();
+      run([raw(1)]);
+      there().click();
+      await settle();
+      run([raw(1, "done")], { running: false });
+      expect([field.hidden, slot().hidden, now()]).toEqual([true, true, ["Helper 1"]]);
+      expect(document.activeElement).toBe(document.getElementById("connectPanel"));
+    });
   });
 });

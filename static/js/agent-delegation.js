@@ -511,8 +511,8 @@
     else standing.delete(who);
     document.body.classList.toggle("agent-sidebar-open", standing.size > 0);
     document.body.classList.toggle("agent-sidebar-sheet", [...standing.values()].includes(true));
-    // The plan of the run can stand in it (plan-bar.js).
-    if (docked() !== before) App.planBar?.settle();
+    // The plan and the helpers of the run can stand in it (plan-bar.js, helper-bar.js).
+    if (docked() !== before) { App.planBar?.settle(); App.helperBar?.settle(); }
   };
   App.sideLane.docked = docked;
   function hide(manual = false) {

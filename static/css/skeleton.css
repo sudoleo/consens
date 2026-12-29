@@ -46,8 +46,11 @@
 .skeleton-bookmark {
   display: flex;
   align-items: center;
-  height: 31px;
-  padding: 0 8px;
+  box-sizing: border-box;
+  height: var(--row-height, 50px);
+  margin-bottom: 2px;
+  /* The bar stands where the row's name will. */
+  padding: 0 var(--row-pad, 10px) calc(var(--row-about, 16px) + 2px);
 }
 
 .skeleton-bookmark .skeleton { width: 83%; height: 10px; }
