@@ -88,6 +88,24 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
 }
 
 describe("conversation scroll", () => {
+  it("restores a reader clamped during a handover in the same chat only", () => {
+    const app = boot();
+    const chat = app.window.App.chatScroll;
+    app.saved("here");
+    app.scroll(438);
+    const restore = chat.preserveTurn();
+    app.show({ runId: "next", basis: { bookmarkId: "here" }, config: { executionMode: "agent" } });
+    app.scroll(357);
+    restore();
+    expect(app.window.scrollY).toBe(438);
+    const another = chat.preserveTurn();
+    app.saved("elsewhere");
+    app.scroll(80);
+    another();
+    expect(app.window.scrollY).toBe(80);
+    app.window.close();
+  });
+
   it.each(["desktop", "phone", "interrupted"])("measures a fresh projection after the editor clears on %s", view => {
     const app = boot({ desktop: view === "desktop", executing: true });
     const read = vi.spyOn(app.document.getElementById("threadAsk"), "getClientRects");

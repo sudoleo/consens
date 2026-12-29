@@ -135,6 +135,7 @@ def test_helpers_follow_the_native_field_and_only_open_current_rows(browser, pha
         assert [row["provider"] for row in tray["rows"]] == ["anthropic", "openai"]
         assert not command(page, "helper", key="b" * 32, index=1)
         assert not command(page, "helper", key="b" * 32, index=-1)
+        assert not command(page, "helper", key="b" * 32, index=-2)
         assert command(page, "helper", key="a" * 32, index=-1)
         page.wait_for_function("() => snapshots.at(-1).helpers.open")
         for height in [326, 202, 170, 321, 0]:
@@ -153,7 +154,10 @@ def test_helpers_follow_the_native_field_and_only_open_current_rows(browser, pha
         page.evaluate("team(two.slice().reverse())")
         assert not command(page, "helper", key="b" * 32, index=1)
         assert page.evaluate("presses") == [1]
-        page.evaluate("App.helperBar.follow(null)")
+        page.evaluate("team(two.map(h => ({...h, state:'done'})))")
+        page.wait_for_function("() => snapshots.at(-1).helpers?.dismiss === 'Fertige Helfer ausblenden'")
+        assert not command(page, "helper", key="a" * 32, index=-2)
+        assert command(page, "helper", key="b" * 32, index=-2)
         page.wait_for_function("() => !snapshots.at(-1).helpers")
         assert not command(page, "helper", key="b" * 32, index=0)
         expect(body).to_be_hidden()

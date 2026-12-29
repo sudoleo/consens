@@ -70,6 +70,15 @@
 .helper-bar-line > .chevron { --chevron-size: 12px; --chevron-turn: 180deg; justify-self: center; color: var(--ink-3); }
 .helper-bar-line[aria-expanded="true"] > .chevron { --chevron-turn: 0deg; }
 .helper-bar-line:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.helper-bar-controls { display: flex; align-items: stretch; }
+.helper-bar-controls > .helper-bar-line { min-width: 0; }
+.helper-bar-dismiss {
+  display: grid; place-items: center; flex: none; width: 38px; padding: 0;
+  color: var(--ink-3); background: transparent; border: 0; border-radius: 50%; cursor: pointer;
+}
+.helper-bar-dismiss[hidden] { display: none; }
+.helper-bar-dismiss svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
+.helper-bar-dismiss:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-bar-list {
   --fade-top: 0px; --fade-bottom: 0px;
   max-height: min(312px, 38dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
@@ -86,9 +95,11 @@
 .agent-hold:not([hidden]) ~ .chat-input-container .helper-bar-list, body.keyboard-open .helper-bar-list { max-height: 130px; }
 @media (hover: hover) and (pointer: fine) {
   .helper-bar-line:hover { background: var(--hover); }
+  .helper-bar-dismiss:hover { color: var(--ink); background: var(--hover); }
 }
 @media (pointer: coarse) {
   .helper-bar-line { height: 44px; }
+  .helper-bar-dismiss { width: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .helper-bar-line, .helper-bar-line > .chevron { transition: none; }

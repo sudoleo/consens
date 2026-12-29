@@ -41,6 +41,7 @@ def test_send_picture_while_answering(browser, phase4_server, live):
         assert command(page, "paste", files=[{"name": "Ansicht.png", "data": PNG, "mime": "image/png"}])
         expect(page.locator("#attachmentBar")).to_be_visible()
         page.wait_for_function("() => !App.attachments.isImporting() && snapshots.at(-1).blank === 'send'")
+        expect(page.locator("#attachmentProviderNotice")).to_have_count(0)
         assert not command(page, "stop", text="")
         assert command(page, "send", text="")
         expect(page.locator("#attachmentBar")).to_be_hidden()
@@ -92,6 +93,7 @@ def test_send_picture_while_answering(browser, phase4_server, live):
             assert not computer.notes and not computer.uploads
             page.locator("#agentQueue .agent-queue-remove").click()
             expect(page.locator("#attachmentBar")).to_be_visible()
+            expect(page.locator("#attachmentProviderNotice")).to_have_count(0)
             page.wait_for_function("() => snapshots.at(-1).blank === 'send'")
         assert page.evaluate("window.isRunActive()")
         assert not any(re.search(r"/stop$", path) for _, path in computer.calls)

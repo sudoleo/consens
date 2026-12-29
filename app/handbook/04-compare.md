@@ -13,7 +13,7 @@ A normal chat with reviewers gives one checked answer; [[Compare]] gives the ans
 words: include, exclude, leave out, Modelle auswählen, ausschließen, weglassen, hinzufügen, at least two, mindestens zwei, limit models, Grok statt DeepSeek, anderes Modell im Vergleich, wer beim Vergleich mitmacht, swap a model, add a model, welche antworten nebeneinander, Modell tauschen, one more model
 Tap the models at the message field: a preset, or [[Custom]] and then each model on or off; at least two, at most {{ compare_most }}. A changed choice counts from the next question. In a normal chat the same models are the reviewers.
 
-A model that takes no files at all is paused for a question with one and says so; one that only cannot see pictures still answers.
+In a comparison, a selected model that takes no files is paused for a question with an attachment. Only those selected models appear in the pause notice. It stays out of Agent chats, including restored drafts. A model that only cannot see pictures still answers.
 
 ## A model did not answer {#compare-failed}
 words: failed, no answer, skipped, cut off, output limit, Modell antwortet nicht, fehlt, übersprungen, abgeschnitten, incomplete, unavailable, ein Modell fehlt, eine Spalte leer, one column empty, one of them did not answer, Antwort von einem Modell fehlt, only two of three answered

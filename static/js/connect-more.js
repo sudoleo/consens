@@ -38,12 +38,15 @@
     const { device, turn } = at;
     waiting = "";
     if (!current(at)) return;
+    // The reader may have scrolled up while the computer was answering.
+    // Hiding the card can itself clamp the page to its new end.
+    const follow = App.chatScroll?.atEnd?.();
     await access.choose("all", null, device, { only: true });
     if (!current(at)) return;
     // Answered: the message that carries the yes stands in the chat from here on.
     away.add(turn);
     draw();
-    App.agentChat.act("continue");
+    App.agentChat.act("continue", { follow });
   }
 
   function draw() {

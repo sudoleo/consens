@@ -32,6 +32,8 @@
   let parts = null;
   // The run on the page: { key, device, away, signature, helpers }
   let now = null;
+  // Keep the choice across chat switches, but never hide a new assignment.
+  const dismissed = new Map();
 
   function build() {
     const host = document.getElementById("helperBar");
@@ -48,6 +50,18 @@
     for (const node of [words, doing, time]) node.dataset.i18nSkip = "";
     const bar = App.fieldBar.create(host, { id: "helperBarList", kept: "consensio.helperBar", label: "Helpers", rows,
       line: [marks, element("span", "helper-bar-copy", [words, mood, doing]), time] });
+    const dismiss = element("button", "helper-bar-dismiss");
+    dismiss.type = "button";
+    dismiss.title = App.t("Hide finished helpers");
+    dismiss.setAttribute("aria-label", dismiss.title);
+    dismiss.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></svg>';
+    dismiss.addEventListener("click", () => {
+      if (!now?.finished) return;
+      dismissed.set(now.key, now.finished);
+      now = { key: now.key, signature: now.signature };
+      leave(true);
+    });
+    host.append(element("div", "helper-bar-controls", [bar.line, dismiss]));
     // The list precedes its button. Tab from the button would skip it.
     bar.line.addEventListener("click", event => {
       if (bar.open && !event.detail) {
@@ -55,7 +69,7 @@
         (asking || rows.querySelector("button"))?.focus();
       }
     });
-    return parts = { host, bar, rows, marks, words, sign, doing, time };
+    return parts = { host, bar, rows, marks, words, sign, doing, time, dismiss };
   }
 
   // --- What it says ----------------------------------------------------------------
@@ -117,7 +131,8 @@
     waiting = new Map(asked.map(helper => [helper.id, helper.request]));
   }
 
-  function draw({ helpers, device, away }) {
+  function draw({ helpers, device, away, finished }) {
+    parts.dismiss.hidden = !finished;
     const makers = [...new Map(helpers.map(helper => [`${helper.plan} ${helper.family}`, helper]))].slice(0, MAKERS);
     const key = makers.map(([maker]) => maker).join("|");
     if (parts.marks.dataset.makers !== key) {
@@ -143,6 +158,7 @@
     const raw = spec?.running ? (spec.events || []).filter(item => item?.kind === "tool" && item.name === "delegate" && item.helpers?.length) : [];
     const same = Boolean(spec) && now?.key === spec.key;
     if (!raw.length) {
+      if (spec && !spec.running) dismissed.delete(spec.key);
       if (now?.helpers || !same) leave(same);
       now = spec ? { key: spec.key } : null;
       return;
@@ -151,9 +167,16 @@
     if (same && now.signature === signature) return;
     const helpers = App.connectHelpers.once(raw.flatMap(item => App.connectHelpers.read(item.helpers)));
     if (!helpers.length || !build()) return;
+    const finished = !helpers.some(works) && JSON.stringify(helpers.map(({ id, request, state }) => [id, request, state]));
+    if (finished && dismissed.get(spec.key) === finished) {
+      if (now?.helpers) leave(same);
+      now = { key: spec.key, signature };
+      return;
+    }
+    dismissed.delete(spec.key);
     const stood = same && now.helpers;
     if (!same) { said.clear(); spoke = 0; waiting.clear(); say(status, ""); }
-    now = { key: spec.key, device: spec.device, away, signature, helpers };
+    now = { key: spec.key, device: spec.device, away, signature, helpers, finished };
     if (stood && (!parts.bar.open || stood.length === helpers.length)) { draw(now); return; }
     parts.bar.show(() => draw(now), { still: !same });
   }
@@ -167,8 +190,9 @@
 
   function visibleRows() {
     if (!now?.helpers || parts.host.hidden || parts.host.inert) return null;
-    const { bar, words, doing, time, sign, rows } = parts;
-    return { open: bar.open, toggle: bar.line, words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
+    const { bar, words, doing, time, sign, rows, dismiss } = parts;
+    return { open: bar.open, toggle: bar.line, dismiss: now.finished ? dismiss : null,
+      words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
   }
 
   App.helperBar = Object.freeze({ follow, visibleRows });

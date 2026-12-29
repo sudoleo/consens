@@ -356,13 +356,18 @@
       title: text(name), detail: text(line), time: text(time), state: sign.dataset.state || "", status: sign.getAttribute("aria-label") || "",
     }));
     const next = { rows, height, gap, open: bar.open, summary: text(bar.words), detail: text(bar.doing), time: text(bar.time),
-      state: bar.sign.dataset.state || "" };
+      state: bar.sign.dataset.state || "", ...(bar.dismiss ? { dismiss: bar.dismiss.title } : {}) };
     return JSON.stringify(last?.helpers) === JSON.stringify(next) ? last.helpers : next;
   }
 
   function activateHelper({ key, index }) {
     const bar = last?.helpers && App.helperBar?.visibleRows?.();
     if (!bar || !key || !Number.isInteger(index)) return false;
+    if (index === -2) {
+      if (!last.helpers.dismiss || !bar.dismiss || bar.rows.at(-1)?.helper.id !== key) return false;
+      bar.dismiss.click();
+      return true;
+    }
     const toggle = index === -1;
     const row = bar.rows[toggle ? 0 : index];
     if (row?.helper.id !== key || (!toggle && !bar.open)) return false;

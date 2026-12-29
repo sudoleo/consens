@@ -1939,7 +1939,7 @@
   }
   // Shortcuts named by a composer notice or an answer error. Google actions
   // belong to agent-google.js and stay optional.
-  function runNoticeAction(action) {
+  function runNoticeAction(action, { follow } = {}) {
     if (action === 'compare') App.openModelPicker?.(byId('consensusModelDropdown'));
     else if (action === 'choose-model') {
       App.composer?.expand?.();
@@ -1951,7 +1951,7 @@
     else if (action === 'limits') App.usageLimit?.openLimits();
     else if (action === 'retry') retryFailed();
     else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
-    else if (action === 'continue') continueWork();
+    else if (action === 'continue') continueWork(follow);
     else if (action === 'later') App.planLater.order(openChat(), registry.getSelectedConversationBasis()?.turnId);
     else if (action === 'always-later') App.planLater.always(App.connect.chat(openChat())?.device, true);
     else if (action === 'not-later') App.planLater.drop(openChat());
@@ -2083,14 +2083,14 @@
     render();
   }
   const cutOff = () => registry.getSelectedConversationBasis()?.currentTurn?.agent_failure?.resumable === true;
-  function continueWork() {
+  function continueWork(follow) {
     const context = registry.visible();
     if (context && registry.isExecuting(context.runId)) return;
     const basis = registry.getSelectedConversationBasis();
     if (!basis?.chatId || basis.continuationUnavailable) return;
     // Work that broke off goes on with the calendar and mail its message had.
     return send(null, { retry: {
-      question: App.t("Continue."), resume: cutOff(), basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
+      question: App.t("Continue."), resume: cutOff(), follow, basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
       fileIds: [], attachmentMeta: [], googleSelection: cutOff() && basis.currentTurn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
     } });
   }
@@ -6024,6 +6024,7 @@
       registry.setStatus(context.runId, "running");
     };
     const originals = selected?.originals ?? originalsInTray();
+    const restoreReader = retry?.follow === false ? App.chatScroll?.preserveTurn?.() : null;
     if (registry.batch) registry.batch(begin); else begin();
     following = null;
     if (refused) {
@@ -6047,7 +6048,9 @@
       emptyField(input, originals);
     }
     App.composer?.collapse?.({ force: true });
-    if (!recovery && (!retry || retry.alone)) App.revealSentMessage?.(); // retry.alone: bringOver, a new message too
+    restoreReader?.();
+    // A grant at the end of the chat and bringing over files both start a new message.
+    if (!recovery && (!retry || retry.alone || retry.follow)) App.revealSentMessage?.();
     const files = context.attachments;
     // The other tab may have sent just one part of a combined follow-up.
     // Restore only the remaining words and the files selected for those words.
