@@ -683,7 +683,7 @@ describe("composer attachment tray", () => {
       field.getClientRects = () => [];
       window.App.attachments.openStored(PHOTO);
       expect(add(document).hidden).toBe(true);
-      await vi.waitFor(() => expect(document.querySelector(".attachment-viewer-actions")).not.toBeNull());
+      await vi.waitFor(() => expect(document.querySelector(".attachment-viewer-image")).not.toBeNull());
     });
   });
 

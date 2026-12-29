@@ -2698,6 +2698,7 @@
         const words = view.previewNodes.get(id) || view.kept.get(id) || document.createElement('div');
         words.className = 'agent-progress-update consensus-answer-body';
         writeWords(words, said, message.noted_at);
+        App.reactions?.paint(words, said, view.marks);
         view.kept.set(id, words);
         nodes.push(words);
         continue;
@@ -3049,9 +3050,12 @@
   }
   function renderActivity(host, { events = [], usage = null, running = false, responding = false,
     status = "succeeded", truncated = false, finishReason = "", review = null, answerText = '', settings = null, elapsedMs = null,
-    highlights = [], steering = null, reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
+    highlights = [], steering = null, reactions = null, reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
     reviewLive = false, runId = '', streamBody = null } = {}) {
     if (!host) return;
+    // A reaction stands at the words it is about, never as a message of its own.
+    const reacted = App.reactions?.split(events, reactions);
+    if (reacted) ({ events } = reacted);
     const fresh = !host._agentActivity;
     if (fresh) {
       const details = document.createElement("details");
@@ -3134,6 +3138,7 @@
       });
     }
     const view = host._agentActivity;
+    view.marks = reacted?.marks;
     clearTimeout(view.workTimer);
     view.wakeAfter = null;
     const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length || item.from_chat));
@@ -3504,6 +3509,7 @@
             if (!p.className) p.className = 'agent-progress-update consensus-answer-body';
             const take = handoff && !p._text && events[item.at] === handoff && wasAnswer(events, handoff);
             writeWords(p, item.text, item.noted_at, take && streamBody);
+            App.reactions?.paint(p, item.text, view.marks);
           }
           if (item.kind === 'pictures') updatePictures(p, item);
           if (item.kind === 'steps') updateSteps(p, item.items, textOnly, review);
@@ -3654,7 +3660,7 @@
         updateTool(node, item, textOnly, review);
       } else {
         const text = item.kind === 'progress' ? item.text : compact(item);
-        if (isNote(item)) writeWords(node, text, item.noted_at);
+        if (isNote(item)) { writeWords(node, text, item.noted_at); App.reactions?.paint(node, text, view.marks); }
         else if (node._text !== text || node.textContent !== window.App.t(text)) { node._text = text; node.textContent = text; }
         const name = item.kind === 'progress' ? 'Progress update' : item.summary_source === "excerpt" || item.format === "text" ? "Reasoning highlights" : "Reasoning summary";
         if (node._label !== name) { node._label = name; node.setAttribute("aria-label", name); }

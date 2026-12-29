@@ -396,6 +396,10 @@
           "file": "static/js/start-progress.js",
           "note": "App.startProgress: the bar and time left while the workspace starts. Before agent-activity.js and workspace-view.js, which build it."
         },
+        {
+          "file": "static/js/reactions.js",
+          "note": "App.reactions: 👍 👎 🤔 on what the agent says while it works. agent-activity.js draws the marks, agent-chat.js sends them, both at runtime. The bar to tap is the group reaction-bar."
+        },
         "static/js/agent-activity.js",
         {
           "file": "static/js/agent-live.js",
@@ -647,6 +651,12 @@
       "note": "The sweeps on checked sentences and corrections start in CSS. agent-review.js quietly loads their shared pause clock when a sweep first appears.",
       "provides": { "textBands": { "until": { "now": null, "watch": null } } },
       "files": ["static/js/text-bands.js"]
+    },
+    {
+      "name": "reaction-bar",
+      "note": "The bar with 👍 👎 🤔. reactions.js quietly loads it with the first words of a running agent that can be reacted to.",
+      "provides": { "reactionBar": { "until": { "painted": null } } },
+      "files": ["static/js/reaction-bar.js"]
     },
     {
       "name": "answer-reader",

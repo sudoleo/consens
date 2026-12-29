@@ -1,5 +1,11 @@
 {
   "Failed": "Fehlgeschlagen",
+  "React to this message": "Auf diese Nachricht reagieren",
+  "Looks right": "Passt",
+  "Wrong direction": "Falsche Richtung",
+  "Explain this": "Erklär mir das",
+  "The agent has already read your reaction.": "Der Agent hat deine Reaktion schon gelesen.",
+  "Your reaction didn’t arrive. Try again.": "Deine Reaktion kam nicht an. Versuch es noch einmal.",
   "Use the suggested message": "Vorschlag übernehmen",
   "Suggested next message: “{text}”": "Vorschlag für die nächste Nachricht: „{text}“",
   "Suggested next message: “{text}”. Press Tab to use it.": "Vorschlag für die nächste Nachricht: „{text}“. Mit Tab übernehmen.",

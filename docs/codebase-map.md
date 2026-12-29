@@ -4967,7 +4967,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
   Sichern (`App.saveFile`) und Weiteres; Präsentieren und Vollbild nicht.
 - **`image-zoom.js`** (`App.imageZoom`, seit 2026-11-02) — Zoomen in ein Bild
-  der Vorschau, ohne Knopfleiste. Bei einer Galerie passt `fitPicture` das gesamte Bild
+  der Vorschau, ohne Knopfleiste. Jedes gespeicherte Bild, auch ein einzelnes, steht
+  sofort in der Fassung aus dem Chat da (`pictureOnPage`) und wird scharf, sobald die
+  Datei da ist. Bei einer Galerie passt `fitPicture` das gesamte Bild
   direkt beim Öffnen, beim Blättern und beim Wechsel der Fenstergröße ein. Nur
   Einzelbilder können je nach Form vergrößert starten. Zwei Finger bzw. Trackpad (Strg+Rad, Safaris
   `gesture*`-Events) um den Punkt darunter, Doppeltipp/-klick schaltet
@@ -10950,6 +10952,21 @@ Elementnamen aus dem letzten `read`, `element_names`; Zitat des Prüfers
 `agent-activity.js` (`holdView`; eine wartende Pause steht einmal als Eintrag
 und faltet nie, ohne eigene Statuszeile darunter, seit 2026-10-29, UX-Audit C9),
 `tab-status.js` („Paused“).
+
+**Reaktionen auf Zwischenmeldungen** (`reactions.js`, `App.reactions`): 👍, 👎
+oder 🤔 an einem `.agent-progress-update` des laufenden Turns, mit der Maus als
+Leiste daneben, mit dem Finger nach langem Druck darüber und mit „Kopieren“.
+Die Leiste (`reaction-bar.js`) gehört nicht zum Start: `paint` holt die Gruppe
+`reaction-bar` still nach, sobald Wörter dastehen, auf die man reagieren kann.
+`agent-chat.js react` schickt sie als Notiz über `POST …/notes`, aber nie durch
+`metadata.queue`: Nach dem Lauf ginge sie dort als Frage hinaus. Der Text
+(`compose`) nennt die gemeinten Wörter und sagt dem Modell, was es tun soll.
+Daran erkennt ihn `read` wieder: `agent-activity.js` nimmt solche Notizen in
+`renderActivity` aus den Ereignissen (`split`) und setzt `data-reaction` an die
+Wörter (`paint`), auch nach dem Neuladen. Gespeichert wird nichts Eigenes, und
+Server wie Computer-Programm sehen eine gewöhnliche Nachricht.
+`metadata.reactions` hält, was diese Seite gerade getan hat; zurücknehmen geht
+über `DELETE …/notes/{id}`, solange sie ungelesen ist.
 
 **Nachsteuern während des Laufs** (wie in Claude Code; jeder Agent-Lauf seit
 2026-11-15, Details `docs/agent-mode.md` „Eingreifen“): Eine Nachricht, die
