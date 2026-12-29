@@ -812,8 +812,8 @@
           function opensFrom(event) {
             if (!phone?.matches || !usesOverlaySidebar() || sidebar.classList.contains("active")) return "";
             if (document.querySelector("dialog[open]") || window.App?.popover?.anyOpen?.()) return "";
-            // There it leads back to all projects (projects-page.js).
-            if (document.body.classList.contains("is-project-view")) return "";
+            // There it leads back to all projects, and from a chat of a project to that one (projects-page.js).
+            if (document.body.classList.contains("is-project-view") || window.App.projectsPage?.leadsHome()) return "";
             const target = event.target;
             if (!(target instanceof Element) || sidebar.contains(target)) return "";
             if (target.closest("input, textarea, select, [contenteditable='true'], .bookmark-menu, [data-popover]")) return "";

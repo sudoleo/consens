@@ -4,6 +4,7 @@ Only the words of the two plans (tests/connect/scripted.mjs) are written down
 here.
 """
 import json
+import re
 import time
 
 import pytest
@@ -22,11 +23,10 @@ COST = "Zeige die Versandkosten schon im Warenkorb an."
 PRIVACY = "Prüfe die Datenschutzseite auf veraltete Angaben."
 NEWS = "Repariere die Anmeldung zum Newsletter."
 PHOTOS = "Verkleinere die Produktfotos auf der Startseite."
-STARTED = "Ich habe vier Chats gestartet. Die Versandkosten entstehen in einer eigenen Kopie, damit sich die Änderungen nicht in die Quere kommen. Ich melde mich, sobald etwas fertig ist."
-SUMMARY = "Die Versandkosten stehen jetzt im Warenkorb, ab 50 € ist der Versand frei. Die Änderung liegt in einer eigenen Kopie und wartet darauf, dass du sie übernimmst."
-DONE = "Damit sind alle vier Aufgaben fertig. Die Versandkosten liegen noch in einer eigenen Kopie: Übernimm sie dort, wenn sie dir so gefallen."
+STARTED = "Ich habe vier Chats gestartet. Ich melde mich, sobald etwas fertig ist."
+SUMMARY = "Die Versandkosten stehen jetzt im Warenkorb, ab 50 € ist der Versand frei."
+DONE = "Damit sind alle vier Aufgaben fertig. Alles ist schon im Projekt."
 
-SHIPPING = "* Die Versandkosten stehen im Warenkorb | Ab 50 € ist der Versand frei."
 ROAST = "Schreib einen Text über unsere neue Röstung."
 READ = "Lies den Text zur neuen Röstung gegen."
 
@@ -41,9 +41,9 @@ def served(tmp_path):
     (script / "script.json").write_text(json.dumps({"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
         {"ask": LOOKED, "answer": "Der Shop besteht aus dem Warenkorb und den Produktseiten."},
         {"ask": WISH, "answer": STARTED, "uses": [
-            ["start_chat", {"title": "Versandkosten im Warenkorb", "task": COST, "own_copy": True, "model": "plan:claude:claude-opus-5.6"}],
+            ["start_chat", {"title": "Versandkosten im Warenkorb", "task": COST, "model": "plan:claude:claude-opus-5.6"}],
             ["start_chat", {"title": "Newsletter-Anmeldung reparieren", "task": NEWS}],
-            ["start_chat", {"title": "Datenschutzseite prüfen", "task": PRIVACY, "own_copy": True}],
+            ["start_chat", {"title": "Datenschutzseite prüfen", "task": PRIVACY}],
             ["start_chat", {"title": "Produktfotos verkleinern", "task": PHOTOS}]]},
         {"ask": COST, "answer": "Die Versandkosten stehen im Warenkorb. Ab 50 € ist der Versand frei.", "files": {"warenkorb.html": "<h1>Warenkorb</h1>\n<p>Versand: 4,90 €</p>\n"}},
         {"ask": NEWS, "answer": "Die Anmeldung zum Newsletter geht wieder.", "steps": [{"command": "npm test -- newsletter", "prints": "12 von 40 Tests…\n", "output": "✓ 40 Tests\n"}]},
@@ -52,8 +52,8 @@ def served(tmp_path):
         # What the project chat says to each result that comes back to it.
         {"ask": "Ab 50 € ist der Versand frei.", "answer": SUMMARY},
         {"ask": "Die Datenschutzseite ist auf dem neuesten Stand.", "answer": "Auch die Datenschutzseite ist fertig: Google Analytics steht dort nicht mehr."},
-        {"ask": "Die Anmeldung zum Newsletter geht wieder.", "answer": "Die Anmeldung zum Newsletter geht wieder, alle 40 Tests laufen durch."},
-        {"ask": "sind jetzt 70 % kleiner.", "answer": DONE},
+        {"ask": "Die Anmeldung zum Newsletter geht wieder.", "answer": DONE},
+        {"ask": "sind jetzt 70 % kleiner.", "answer": "Auch die Produktfotos sind verkleinert."},
         # An order of one task, whose result brings about another one.
         {"ask": ROAST, "answer": "Ich lasse den Text schreiben.", "uses": [["start_chat", {"title": "Text zur neuen Röstung", "task": "Beschreibe die neue Röstung."}]]},
         {"ask": "Beschreibe die neue Röstung.", "answer": "### Neue Röstung\n\nSie schmeckt nach **Kakao** und Nuss."},
@@ -63,6 +63,7 @@ def served(tmp_path):
     ]}), encoding="utf-8")
     with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
         computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop))
+        computer.shop = shop / "warenkorb.html"
         try:
             yield base, computer
         finally:
@@ -101,21 +102,26 @@ def to_projects(page):
     return page.locator("#projectsPage .project-tile")
 
 
-def to_project(page, name):
-    to_projects(page).filter(has_text=name).click()
-    expect(page.locator("#projectPageTitle")).to_have_text(name)
-    expect(page.locator("#projectPage")).to_be_visible()
+def begin_project(page, words):
+    """A new project that works in the shop's folder, begun with these words."""
+    to_projects(page).first.click()
+    expect(page.locator("#projectPageNewTitle")).to_be_visible()
+    # Where it works is chosen where every new chat has it, and not taken from the last one.
+    folder = page.locator("#composerAccess")
+    expect(folder).to_have_text("Ordner wählen")
+    page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+    folder.click()
+    page.locator("#connectPlaceMenu").get_by_text("roesterei-shop", exact=True).click()
+    expect(folder).to_have_text("roesterei-shop")
+    page.locator("#questionInput").fill(words)
 
 
-# The page of a project from top to bottom: what is asked, what is done, the line of what is at work with its tasks,
-# and the chats of before.
+# The page of a project from top to bottom: what is asked, what is at work, and the updates with the chat each is from.
 READ = """() => { const words = (at, part) => { const one = at.querySelector(part); return one && one.checkVisibility() ? one.textContent.trim() : ''; };
   const all = selector => [...document.querySelectorAll('#projectPage ' + selector)].filter(one => one.checkVisibility() && !one.classList.contains('is-leaving'));
   return [...all('.project-ask').map(one => '? ' + (words(one, '.project-ask-words') || words(one, '.agent-hold-title'))),
-    ...all('.project-news').map(one => '* ' + [words(one, '.project-news-open > span'), words(one, '.project-news-line')].filter(Boolean).join(' | ')),
-    ...all('.tasks-count').map(one => '~ ' + words(one, '.tasks-count-words')),
-    ...all('#projectPageTasks .tasks-row').map(one => '  ' + words(one, '.tasks-name') + ': ' + one.querySelector('.tasks-time').textContent),
-    ...all('.project-chat').map(one => words(one, '.project-chat-name') + ': ' + words(one, '.project-chat-day'))]; }"""
+    ...all('#projectPageWorking > .project-entry').map(one => '~ ' + words(one, '.project-from-name')),
+    ...all('#projectPageLatest > .project-entry').map(one => words(one, '.project-from-name') + ': ' + words(one, '.project-entry-words'))]; }"""
 
 
 def reads(page):
@@ -160,56 +166,46 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     ended(page, "Warenkorb und den Produktseiten")
     before, address = kept(page), page.evaluate("() => location.hash")
     assert address.startswith("#chat=")
-    to_project(page, "roesterei-shop")
-    comes(lambda: reads(page), [f"{LOOKED}: Heute"])
-    expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
-    expect(page.locator("#composerAccess")).to_have_count(0)
-    snap(page, f"projekt-1-anfang-{tag}")
-    # Looking at it has changed nothing: the way back leads to the chat before, and new chats begin as they did.
+    # A folder in which somebody works is no project yet. Looking changes nothing: new chats begin as they did.
+    expect(to_projects(page)).to_have_count(1)
     assert kept(page) == before
-    page.go_back()
-    expect(page.locator("#projectsPage")).to_be_visible()
     page.go_back()
     expect(page.locator("#projectsPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Warenkorb und den Produktseiten")
     assert page.url.endswith(address)
-    # The page at its own address, with the computers still to be heard.
-    page.go_forward()
-    page.go_forward()
-    page.reload(wait_until="domcontentloaded")
-    comes(lambda: reads(page), [f"{LOOKED}: Heute"])
-    expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?", timeout=30_000)
 
-    # The field of the page is that of a new chat of the project, and the first message makes it the project chat.
-    ask(page, WISH)
+    # The first message of a project that works in a folder begins its project chat.
+    begin_project(page, WISH)
+    snap(page, f"projekt-1-anfang-{tag}")
+    page.locator("#sendButton").click()
     expect(page.locator("#projectPage")).to_be_hidden()
     ended(page, "Ich habe vier Chats gestartet")
     # What came of the message is one line under the answer to it, which opens to the tasks.
-    comes(lambda: under(page), ["Arbeitet an 2 Dingen"])
-    ended(page, "Die Versandkosten stehen jetzt im Warenkorb")
+    comes(lambda: under(page), ["Arbeitet an einer Sache"])
     page.locator(".order-tasks .tasks-count").click()
-    at_work = ["Arbeitet an 2 Dingen", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Arbeitet", "Datenschutzseite prüfen: Braucht dich", "Produktfotos verkleinern: Wartet"]
+    at_work = ["Arbeitet an einer Sache", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Arbeitet", "Datenschutzseite prüfen: Braucht dich", "Produktfotos verkleinern: Fertig"]
     comes(lambda: under(page), at_work)
     # A result is one line. In a bubble stands what the person wrote.
-    until(lambda: len(letters(page)) == 1)
-    assert letters(page)[0].startswith("„Versandkosten im Warenkorb“ ist fertig · ")
+    until(lambda: len(letters(page)) == 2)
+    assert all("ist fertig" in line for line in letters(page))
     assert page.locator(".thread-ask-bubble:visible").all_inner_texts() == [WISH]
+    # Nobody has to take over what a task made in its own copy.
+    until(lambda: "Versand: 4,90 €" in computer.shop.read_text(encoding="utf-8"))
+    until(lambda: len([turn for turn in computer.turns() if turn.get("status") == "pending"]) == 2)
     page.wait_for_timeout(600)
     snap(page, f"projekt-2-verteilt-{tag}")
     stood = places(page)
 
-    # Its tile says that it needs the person, and the page asks and shows what came of the first task.
+    # Back leads to the project. It says what is asked, what is at work and what has happened, each with its chat.
     page.go_back()
-    expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
-    asked, cost = "? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", SHIPPING
-    comes(lambda: reads(page)[:3], [asked, cost, "~ Arbeitet an 2 Dingen"])
+    expect(page.locator("#projectPage")).to_be_visible()
+    asked, works = "? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Newsletter-Anmeldung reparieren"
+    cost, photos = "Versandkosten im Warenkorb: Die Versandkosten stehen im Warenkorb. Ab 50 € ist der Versand frei.", "Produktfotos verkleinern: Die Fotos auf der Startseite sind jetzt 70 % kleiner."
+    comes(lambda: reads(page)[:2], [asked, works])
+    assert {cost, photos} <= {*reads(page)} and not [line for line in reads(page) if LOOKED in line]
     snap(page, f"projekt-3-uebersicht-{tag}")
-    page.locator("#projectPageWork .tasks-count").click()
-    comes(lambda: reads(page)[3:5], ["  Newsletter-Anmeldung reparieren: Arbeitet", "  Produktfotos verkleinern: Wartet"])
-    page.wait_for_timeout(400)
-    snap(page, f"projekt-3-aufgeklappt-{tag}")
     tile = to_projects(page).nth(1)
-    expect(tile).to_have_accessible_name("roesterei-shop Braucht dich")
+    expect(tile).to_have_accessible_name(re.compile("Braucht dich$"))
     snap(page, f"projekt-3-kachel-{tag}")
     tile.click()
 
@@ -218,15 +214,17 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     expect(card).to_be_visible()
     card.get_by_role("button", name="Nein, entfernen").click()
     expect(page.locator("#projectPageAsks > *")).to_have_count(0)
-    comes(lambda: reads(page)[:3], ["* Die Datenschutzseite ist auf dem neuesten Stand", cost, "~ Arbeitet an 2 Dingen"])
+    privacy = "Datenschutzseite prüfen: Die Datenschutzseite ist auf dem neuesten Stand."
+    until(lambda: reads(page)[0] == works and privacy in reads(page))
     computer.let("step")
-    # All of them are over: the project chat says how it went, once.
-    done = "* Damit sind alle vier Aufgaben fertig | Die Versandkosten liegen noch in einer eigenen Kopie: Übernimm sie dort, wenn sie dir so gefallen."
-    comes(lambda: reads(page), [done, f"{LOOKED}: Heute"])
+    # All of them are over, and the project chat says how it went.
+    done = f"Projektchat: {DONE}"
+    comes(lambda: reads(page)[0], done)
+    assert len(reads(page)) == 5
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"projekt-4-fertig-{tag}")
 
-    page.locator(".project-news-open").click()
+    page.locator("#projectPageLatest .project-entry-open").first.click()
     expect(page.locator("#projectPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Damit sind alle vier Aufgaben fertig")
     # The line is still open from before.
@@ -241,45 +239,38 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     until(lambda: not letters(page))
     page.wait_for_timeout(500)
     snap(page, f"projekt-5-zusammengeklappt-{tag}")
-    # Looked at, it is one of the chats of before.
     page.go_back()
-    comes(lambda: [line[-7:] for line in reads(page)], [": Heute", ": Heute"])
+    comes(lambda: reads(page)[0], done)
     assert page.failures == []
     page.context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
-def test_a_new_project_in_a_folder_is_that_folder_and_stops_as_a_whole(browser, served, view):
+def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser, served, view):
     base, computer = served
     page, tag = begin(browser, base, view, None), suffix(view)
-    to_projects(page).first.click()
-    expect(page.locator("#projectPageNewTitle")).to_be_visible()
-    # Where it works is chosen where every new chat has it, and not taken from the last one.
-    folder = page.locator("#composerAccess")
-    expect(folder).to_have_text("Ordner wählen")
-    snap(page, f"neues-1-leer-{tag}")
-    folder.click()
-    page.locator("#connectPlaceMenu").get_by_text("roesterei-shop", exact=True).click()
-    expect(folder).to_have_text("roesterei-shop")
-    page.locator("#questionInput").fill(WISH)
+    begin_project(page, WISH)
     page.locator("#sendButton").click()
     ended(page, "Ich habe vier Chats gestartet")
     page.go_back()
-    expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
-    comes(lambda: [line for line in reads(page) if line[0] in "?~"], ["? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Arbeitet an 2 Dingen"])
+    expect(page.locator("#projectPage")).to_be_visible()
+    comes(lambda: [line for line in reads(page) if line[0] in "?~"], ["? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "~ Newsletter-Anmeldung reparieren"])
     page.locator("#projectPageMenu").click()
-    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Alles stoppen", "Projekt ausblenden"])
+    expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Umbenennen", "Anweisungen", "Alles stoppen", "Projekt löschen"])
     snap(page, f"neues-2-menue-{tag}")
     menu(page).locator('[data-action="stop"]').click()
-    # What was done before that stands there. What the project chat said when it handed them out is no result.
-    comes(lambda: [line for line in reads(page) if line[0] in "?~*"], [SHIPPING])
+    comes(lambda: [line for line in reads(page) if line[0] in "?~"], [])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"neues-3-gestoppt-{tag}")
-    # Nor does the project itself count as done, also after a reload.
+    # What the project chat said when it handed them out is no result: the project does not count as done, also after a reload.
     page.reload(wait_until="domcontentloaded")
-    expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop", timeout=30_000)
-    comes(lambda: [line for line in reads(page) if line[0] in "?~*"], [SHIPPING])
-    expect(to_projects(page).nth(1)).to_have_accessible_name("roesterei-shop Heute")
+    expect(page.locator("#projectPageLatest .project-entry").first).to_be_visible(timeout=30_000)
+    expect(to_projects(page).nth(1)).to_have_accessible_name(re.compile("Heute$"))
+    # The folder is only the place: another project can be begun in it.
+    begin_project(page, ROAST)
+    page.locator("#sendButton").click()
+    ended(page, "jemand liest ihn noch gegen")
+    expect(to_projects(page)).to_have_count(3)
     assert page.failures == []
     page.context.close()
 
@@ -293,7 +284,7 @@ def test_a_new_project_without_a_folder_is_ones_own_and_is_called_by_its_chat(br
     ended(page, "Warenkorb und den Produktseiten")
     page.go_back()
     expect(page.locator("#projectPageTitle")).to_have_text(LOOKED)
-    comes(lambda: reads(page), [f"{LOOKED}: Heute"])
+    comes(lambda: reads(page), [f"{LOOKED}: Der Shop besteht aus dem Warenkorb und den Produktseiten."])
     # Its address leads back to it, and there it gets the name the person wants.
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#projectPageTitle")).to_have_text(LOOKED, timeout=30_000)
@@ -315,9 +306,8 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     page, tag = begin(browser, base, view, None), suffix(view)
     ask(page, LOOKED)
     ended(page, "Warenkorb und den Produktseiten")
-    to_project(page, "roesterei-shop")
-    expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
-    ask(page, ROAST)
+    begin_project(page, ROAST)
+    page.locator("#sendButton").click()
     ended(page, "jemand liest ihn noch gegen")
     comes(lambda: under(page), ["Arbeitet an einer Sache"])
     page.locator(".order-tasks .tasks-count").click()

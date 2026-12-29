@@ -674,3 +674,28 @@ it('keeps the room of an older answer as well, and leaves the page where it is',
   expect(d.querySelector('.review-message').className).toBe('review-message keeps-room');
   expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
 });
+
+it('leaves the word of the reviewer to the line above the answer in a project chat, where the person opens it', async () => {
+  const saved = review({ status: 'succeeded', audit: found });
+  const it = await boot({ saved });
+  const holder = it.body.closest('.agent-answer'), line = Object.assign(it.d.createElement('details'), { className: 'agent-activity' });
+  const said = () => it.body.closest('body').querySelector('.review-message') !== null;
+  expect(said()).toBe(true);
+  holder.id = 'agentAnswer';
+  holder.prepend(line);
+  it.w.App.chatProjects = { handsOut: id => id === it.turn.plan_chat };
+  it.draw();
+  expect(said()).toBe(false);
+  line.open = true;
+  await vi.waitFor(() => expect(said()).toBe(true));
+  line.open = false;
+  await vi.waitFor(() => expect(said()).toBe(false));
+});
+
+it('offers no check of what a project chat says while its tasks work', async () => {
+  const it = await boot({ saved: undefined });
+  expect(it.button()).not.toBeNull();
+  it.turn.interim = true;
+  it.draw();
+  expect(it.button()).toBeNull();
+});

@@ -1,0 +1,173 @@
+/** What a task of a project chat makes goes from its own copy into the project by itself, and what it tells meanwhile goes to the project's page. */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { MOST_TWINS } from "../../connect/projects.mjs";
+import { granted, newChat, png, question, until } from "./helpers.mjs";
+
+const lines = (changed = {}) => Array.from({ length: 20 }, (_, i) => `${changed[i + 1] || `line ${i + 1}`}\n`).join("");
+const save = (files) => `save ${JSON.stringify(files)}`;
+/** The same, only that it takes a while. */
+const work = (steps, files, ...more) => `use ${JSON.stringify([["work", { steps, files }], ...more])}`;
+const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: folder, stdio: "pipe" }).toString().trim();
+
+async function setup(t, { files = {}, prepare = () => {}, ...options } = {}) {
+  const made = await granted(t, { letters: { settles: 0, again: 30 }, ...options });
+  const { app, server, browser, folder, project, drivers } = made;
+  for (const [name, text] of Object.entries({ "a.txt": lines(), ...files })) fs.writeFileSync(path.join(project, name), text);
+  prepare(project);
+  const say = (chat, text, more = {}) => browser.send(server, "POST /agent", question(chat, text, { project: { id: folder, access: "all" }, ...more }));
+  const main = await newChat(server);
+  await say(main, "coordinate", { coordinates: true, ...options.first });
+  const use = (tools, more) => say(main, `use ${JSON.stringify(tools)}`, more);
+  const give = (tasks, more) => use(tasks.map((task) => ["start_chat", task]), more);
+  const named = (title) => [...app.store.chats.values()].find((chat) => chat.started_by && chat.title === title);
+  const quiet = () => until(() => !app.runs.running.size && !app.letters.waking.size && !app.letters.timers.size && !app.coordination.bringing.size && !app.coordination.timers.size);
+  const reports = () => drivers.claude.log.map(({ text }) => text).filter((text) => text.startsWith("[Written by the app"));
+  const read = (name, root = project) => { try { return fs.readFileSync(path.join(root, name), "utf8"); } catch { return null; } };
+  return { ...made, main, say, use, give, named, quiet, reports, read };
+}
+
+test("what tasks made is in the project once their answers are over, also in the same file, and can be taken back", async (t) => {
+  const one = await setup(t);
+  const { app, drivers } = one;
+  await one.give([{ title: "Top", task: save({ "a.txt": lines({ 2: "two" }), "new.txt": "n\n" }) }, { title: "Bottom", task: save({ "a.txt": lines({ 18: "eighteen" }) }) }]);
+  await one.quiet();
+  assert.deepEqual([one.read("a.txt"), one.read("new.txt")], [lines({ 2: "two", 18: "eighteen" }), "n\n"]);
+  assert.match(one.reports().find((text) => text.includes('"Top"')), /has brought its changes into the project folder \(2 files\)/);
+  assert.match(drivers.claude.log.find(({ text }) => text.startsWith("[Task")).instructions, /brings the files you changed into the project folder by itself/);
+
+  // What the person takes back stays back: from then on every change waits for their click.
+  const { id, takes } = one.named("Top");
+  const { json } = await one.browser.at(one.server, { access: "all", id: one.folder }).ask("POST", `/agent/chats/${id}/copy/back`, { take: takes.at(-1).id });
+  assert.ok(json.files.length);
+  assert.equal(one.read("new.txt"), null);
+  await one.say(id, save({ "new.txt": "again\n" }));
+  await one.quiet();
+  assert.equal(one.read("new.txt"), null);
+  assert.equal(app.store.get(id).by_hand, true);
+});
+
+test("where both changed the same place the project keeps what it has, until the task has put the two together", async (t) => {
+  const one = await setup(t);
+  await one.give([{ title: "Mine", task: work(40, { "a.txt": lines({ 2: "mine" }), "b.txt": "b\n" }) }]);
+  await until(() => one.named("Mine")?.twin);
+  fs.writeFileSync(path.join(one.project, "a.txt"), lines({ 2: "theirs" }));
+  await one.quiet();
+  assert.deepEqual([one.read("a.txt"), one.read("b.txt")], [lines({ 2: "theirs" }), "b\n"]);
+  assert.match(one.reports().at(-1), /\(1 file\)\..*other changes at the same places since: a\.txt\. Ask that chat with `message_chat`/);
+  await one.use([["message_chat", { chat_id: one.named("Mine").id, message: save({ "a.txt": lines({ 2: "theirs and mine" }) }) }]]);
+  await one.quiet();
+  assert.equal(one.read("a.txt"), lines({ 2: "theirs and mine" }));
+  assert.match(one.reports().at(-1), /has brought its changes into the project folder \(1 file\)/);
+
+  // What the project has would be gone: that is for the person.
+  await one.give([{ title: "Other", task: work(40, { "a.txt": lines({ 5: "mine" }) }) }]);
+  await until(() => one.named("Other")?.twin);
+  const now = lines({ 5: "theirs", 2: "theirs and mine" });
+  fs.writeFileSync(path.join(one.project, "a.txt"), now);
+  await one.quiet();
+  await one.use([["message_chat", { chat_id: one.named("Other").id, message: save({ "a.txt": lines({ 5: "only mine", 2: "theirs and mine" }) }) }]]);
+  await one.quiet();
+  assert.equal(one.read("a.txt"), now);
+  assert.match(one.reports().at(-1), /because the person has to decide it in that chat: a\.txt/);
+});
+
+test("somebody at work in the project folder holds up neither the task nor its result, and the changes follow by themselves", async (t) => {
+  const one = await setup(t);
+  const other = await newChat(one.server), at = one.say(other, "steps hush");
+  await until(() => one.app.runs.running.get(other)?.begun);
+  await one.give([{ title: "Task", task: save({ "b.txt": "b\n" }) }]);
+  await until(() => one.reports().length);
+  assert.match(one.reports()[0], /brings its changes over by itself once that is over/);
+  assert.equal(one.read("b.txt"), null);
+  one.app.runs.stop(other, one.app.runs.running.get(other).request);
+  await at;
+  await one.quiet();
+  assert.equal(one.read("b.txt"), "b\n");
+  assert.equal(one.reports().length, 1, "that it is there now needs no word");
+});
+
+test("half of an answer goes nowhere", async (t) => {
+  const one = await setup(t);
+  await one.give([{ title: "Task", task: work(1, { "b.txt": "b\n" }, ["work", { steps: 100_000 }]) }]);
+  const { id } = one.named("Task");
+  await until(() => one.app.store.get(id).twin && one.read("b.txt", one.app.store.get(id).twin.folder));
+  one.app.runs.stop(id, one.app.runs.running.get(id).request);
+  await one.quiet();
+  assert.equal(one.read("b.txt"), null);
+});
+
+test("what a task has pushed comes through Git, and only the rest is written into the project", async (t) => {
+  const far = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "far-"));
+  t.after(() => fs.rmSync(far, { recursive: true, force: true }));
+  const one = await setup(t, { prepare: (project) => {
+    git(far, "init", "--bare", "-b", "main");
+    git(project, "init", "-b", "main");
+    git(project, "add", "-A");
+    git(project, "commit", "-m", "one");
+    git(project, "remote", "add", "origin", far);
+    git(project, "push", "origin", "main");
+    git(project, "fetch", "origin");
+    // Something of the person's that Git does not know.
+    fs.writeFileSync(path.join(project, "notes.txt"), "mine\n");
+  } });
+  await one.give([{ title: "Task", task: "slow" }]);
+  await until(() => one.named("Task")?.twin);
+  const { folder } = one.named("Task").twin;
+  fs.writeFileSync(path.join(folder, "a.txt"), lines({ 2: "pushed" }));
+  git(folder, "commit", "-am", "two");
+  git(folder, "push", "origin", "main");
+  fs.writeFileSync(path.join(folder, "left.txt"), "left\n");
+  await one.quiet();
+  assert.deepEqual([one.read("a.txt"), one.read("left.txt")], [lines(), "left\n"]);
+  assert.match(one.reports().at(-1), /\(1 file\)\..*it has pushed \(its branch is main\)/);
+});
+
+test("an old copy the project has all of makes room for the next one, and without room the task works in the project folder", async (t) => {
+  const one = await setup(t);
+  await one.give([{ title: "Old", task: save({ "b.txt": "b\n" }) }]);
+  await one.quiet();
+  const { id, twin } = one.named("Old");
+  const fill = async (count) => { for (let i = 0; i < count; i += 1) one.app.store.save({ ...one.app.store.get(one.main), coordinates: undefined, orders: undefined, spree: undefined, id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none", at: "" } }); };
+  await fill(MOST_TWINS - 1);
+  await one.give([{ title: "New", task: "work" }]);
+  await one.quiet();
+  assert.deepEqual([one.app.store.get(id).twin, fs.existsSync(twin.folder), Boolean(one.named("New").twin)], [undefined, false, true]);
+  await one.say(id, "and now?");
+  assert.match(one.drivers.claude.log.at(-1).text, /copy of the project was cleared away/);
+  await fill(MOST_TWINS);
+  const said = await one.give([{ title: "Third", task: "work" }]);
+  assert.match(said.frames.at(-1).data.response, /"Third"/);
+  await one.quiet();
+  assert.equal(one.named("Third").twin, undefined);
+});
+
+test("a task posts updates with pictures, and only a task can", async (t) => {
+  const one = await setup(t);
+  fs.writeFileSync(path.join(one.project, "cart.png"), png(400, 300));
+  await one.give([{ title: "Task", task: `use ${JSON.stringify([["post_update", { text: "The cart stands.", pictures: ["cart.png", "none.png"] }], ["post_update", { text: "" }]])}` }]);
+  await one.quiet();
+  const row = (await one.server.ask("GET", "/bookmarks")).json.bookmarks.find(({ title }) => title === "Task").task;
+  assert.deepEqual(row.updates.map(({ text, pictures }) => [text, pictures]), [["The cart stands.", [row.pictures[0].id]]]);
+  assert.ok(Date.parse(row.updates[0].at));
+  const { json: { turns } } = await one.server.ask("GET", `/bookmarks/${one.named("Task").id}/conversation`);
+  assert.match(turns[0].assistant_response, /Posted\. Not shown: none\.png: There is no such file/);
+  assert.match(turns[0].assistant_response, /Nothing was posted/);
+  const said = await one.use([["post_update", { text: "Me too." }]]);
+  assert.match(said.frames.at(-1).data.response, /REFUSED|no such tool|Unknown tool/i);
+});
+
+test("a reviewer reads what came of the tasks, not that they are at work", async (t) => {
+  const one = await setup(t);
+  const check = { source: "other", model_id: "plan:chatgpt:gpt-test", reasoning_effort: "default" };
+  await one.give([{ title: "Task", task: "slow" }], { check });
+  await one.quiet();
+  const { json: { turns } } = await one.server.ask("GET", `/bookmarks/${one.main}/conversation`);
+  assert.deepEqual([turns[1].interim, turns[1].agent_review], [true, undefined]);
+  assert.equal(turns.at(-1).agent_settings.from_chats[0].title, "Task");
+  assert.deepEqual([turns.at(-1).interim, turns.at(-1).agent_review?.source], [undefined, "plan"]);
+});

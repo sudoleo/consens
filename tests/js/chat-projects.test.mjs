@@ -18,7 +18,7 @@ const DAY = 864e5;
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
 async function boot(bookmarks, { projects = [] } = {}) {
-  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/project-menu.js", "static/js/chat-about.js"], {
+  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/project-rows.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/project-menu.js", "static/js/chat-about.js"], {
     body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden><span class="sidebar-tasks-sign"></span></button><div class="project-head"><h1 id="projectPageTitle" tabindex="-1">Thesis</h1></div><button id="projectPageMenu"></button><input id="chatSearch" value=""><div id="bookmarksContainer">${bookmarks
       .map((meta) => `<div class="bookmark" data-id="${meta.id}"><p>${meta.id}</p><button class="bookmark-menu-button"></button></div>`)
       .join("")}<button id="bookmarksLoadMore"></button></div>`,
@@ -134,6 +134,15 @@ describe("a project that begins with a message", () => {
     expect(asked(window)[0][2]).toMatchObject({ id, auto: true });
   });
 
+  it("is not called after a task that ended before its first chat", async () => {
+    const [{ id }] = PROJECTS, chat = (name, days, more) => ({ id: name, project_id: id, title: `Called ${name}`, title_source: "generated", timestamp: ago(days), ...more });
+    const { window } = await boot([chat("lead", 0), chat("part", 1, { task: { by: "lead" } })], { projects: [] });
+    signedIn(window, async () => ({ ok: true, json: async () => ({ project: { id, name: "Called lead" } }) }));
+    await window.App.chatProjects.adopt([{ ...PROJECTS[0], auto: true }]);
+    window.App.chatList.sync();
+    await vi.waitFor(() => expect(asked(window)).toContainEqual(["PATCH", `/projects/${id}`, { name: "Called lead", auto: true }]));
+  });
+
   it("is gone without a trace when its message is not sent", async () => {
     const { window, document, chatProjects } = await boot([], { projects: [] });
     signedIn(window);
@@ -203,9 +212,9 @@ describe("projects in the chat list", () => {
     { id: "p", timestamp: ago(40), pinned: true, pinned_at: ago(1) },
   ];
 
-  it("has every chat once, by its date, and says on each which project it stands in", async () => {
+  it("has one row for a project by its last chat, and a pinned chat keeps its own", async () => {
     const { document } = await boot(CHATS, { projects: PROJECTS });
-    expect(layout(document)).toEqual(["Pinned", "m1", "p", "Today", "a", "Yesterday", "t2", "Previous 7 days", "t1", "bookmarksLoadMore"]);
+    expect(layout(document)).toEqual(["Pinned", "m1", "p", "Today", "a", "Yesterday", "Thesis", "bookmarksLoadMore"]);
     expect(["a", "t1", "m1"].map(id => placeOf(document, id))).toEqual(["", "Thesis", "Move"]);
     expect(document.querySelector('[data-id="t1"]').classList.contains("in-project")).toBe(true);
     const list = document.getElementById("bookmarksContainer");

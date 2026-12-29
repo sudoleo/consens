@@ -98,22 +98,31 @@ export async function geminiPermission({ kind, input, cwd, title, files, own, op
 
 const MOST_FIELDS = 4;
 
-/** The fields of a form that can be answered here, each with its fixed answers, or null when one of them wants anything else. */
+/** `agy` puts a field for words of the person's own beside each of its questions. */
+const OTHER = "_other";
+
+/** The fields of a form that can be answered here, each with its fixed answers, or null when one of them wants anything else. `other` takes an answer in the person's own words. */
 function fieldsOf(form) {
-  const fields = Object.entries(form?.properties || {}).map(([name, field]) => {
+  const given = form?.properties || {}, required = Array.isArray(form?.required) ? form.required : [];
+  const besides = (name) => name.endsWith(OTHER) && name.slice(0, -OTHER.length) in given && given[name]?.type === "string" && !required.includes(name);
+  const fields = Object.entries(given).filter(([name]) => !besides(name)).map(([name, field]) => {
     const multiple = field?.type === "array", offered = multiple ? field.items : field;
     const choices = [offered?.oneOf, offered?.anyOf, Array.isArray(offered?.enum) && offered.enum.map((value) => ({ const: value }))].find(Array.isArray) || [];
-    return { name, multiple, question: field?.description || field?.title, choices: choices.filter((one) => typeof one?.const === "string").slice(0, 10) };
+    return { name, other: besides(name + OTHER) ? name + OTHER : "", multiple, question: field?.description || field?.title, choices: choices.filter((one) => typeof one?.const === "string").slice(0, 10) };
   });
-  const answerable = fields.length > 0 && fields.length <= MOST_FIELDS && fields.every(({ choices }) => choices.length) && (Array.isArray(form.required) ? form.required : []).every((name) => fields.some((field) => field.name === name));
+  const answerable = fields.length > 0 && fields.length <= MOST_FIELDS && fields.every(({ choices }) => choices.length) && required.every((name) => fields.some((field) => field.name === name));
   return answerable ? fields : null;
 }
 
 /** A question of `agy`'s with fixed answers, which comes as a form. One that cannot be answered as a whole asks nobody anything. */
 export async function geminiQuestion({ message, requestedSchema: form }, { hold, withdrawn, tell }) {
   const content = {};
-  for (const { name, multiple, question, choices } of fieldsOf(form) || []) {
+  for (const { name, other, multiple, question, choices } of fieldsOf(form) || []) {
     const said = await hold({ question: String(question || message || ""), options: choices.map((one) => ({ label: String(one.title || one.const), description: String(one.description || "") })), multiple }, withdrawn);
+    if (said.action === "steer" && said.text && other) {
+      content[other] = said.text;
+      continue;
+    }
     if (said.action !== "choose") {
       if (said.text) tell(`The person's answer: ${said.text}`);
       return { action: "decline" };

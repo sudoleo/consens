@@ -1059,8 +1059,9 @@ es wollte: Kein Chat wird von selbst zum Projektchat, und nur er hat `start_chat
 
 | Werkzeug | |
 |---|---|
-| `start_chat` `{title, task, model?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
+| `start_chat` `{title, task, model?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur, wenn die Aufgabe im Ordner selbst laufen muss. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
 | `message_chat`, `read_chat`, `list_chats` | wie in [jedem anderen Chat](#chats-schreiben-sich). Schreibt der Projektchat, kommt auch das Ergebnis dieser Antwort von selbst |
+| `post_update` `{text, pictures?}` | nur für die begonnenen Chats: ein Satz und bis zu vier Bilder für die Seite des Projekts, siehe „Updates“ |
 
 **Ein begonnener Chat ist ein gewöhnlicher Chat des Nutzers.** Er steht in derselben Liste, hat dieselbe Warteschlange für den
 Ordner, dieselben Rückfragen, denselben Prüfer (`check` des Projektchats) und dieselben Projekt-Anweisungen (`guide`). Der
@@ -1068,8 +1069,24 @@ Nutzer liest mit, schreibt dort, stoppt ihn. Er selbst beginnt keine weiteren.
 
 **Der Projektchat ändert im Ordner nichts.** Er liest das Projekt und arbeitet in seinem eigenen Ordner (`projectOf`, `placeOf`,
 `reads`), ohne Browser, laufende Projekte, Simulator oder Full Auto für die eigene Arbeit. Deshalb belegt er den Ordner nicht und kann antworten, während andere
-arbeiten. Chats im Ordner arbeiten nacheinander; mit `own_copy` beginnt ein Chat sofort in
-[eigener Kopie](#ein-chat-in-eigener-kopie), und was er ändert, übernimmt der Nutzer dort. Zwei Chats schreiben so nie in dieselbe Datei.
+arbeiten.
+
+**Jede Aufgabe arbeitet sofort, in ihrer [eigenen Kopie](#ein-chat-in-eigener-kopie).** Niemand wartet auf den Ordner. Ist ihre Antwort fertig und geprüft,
+bringt das Programm die Änderungen von selbst ins Projekt (`Coordination.bring`, `Projects.deliver`), eine Aufgabe nach der anderen und erst danach kommt ihr
+Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state, files, clash?, asks?, pushed?, branch?}` am Chat).
+- Arbeitet gerade jemand im Ordner selbst, steht `state: "waits"` da: Der Bericht geht schon hinaus, und die Änderungen folgen, sobald der Ordner frei ist.
+- Haben beide Seiten dieselbe Stelle geändert, bleibt das Projekt, wie es ist (`clash`). Der Bericht bittet den Projektchat, die Aufgabe beides in ihrer Kopie
+  zusammenführen zu lassen; danach geht das Ergebnis hinüber. Den Nutzer fragt erst, was dabei etwas aus dem Projekt entfernen würde, und was geschützt ist (`asks`).
+- Was die Aufgabe selbst committet und gepusht hat, kommt über Git ins Projekt und wird nicht zusätzlich hineingeschrieben (`pushed`).
+- Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
+- Sind alle 24 Plätze für Kopien belegt, weicht die älteste einer Aufgabe, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
+
+**Updates.** Die Seite des Projekts zeigt, was geschieht. Von selbst steht dort das Ergebnis jeder Aufgabe. Will der Nutzer mehr, sagt er es dem Projektchat in seinen Worten („ich will Bild-Updates aus jeder Session“):
+Der gibt es mit der Aufgabe weiter, auch an laufende mit `message_chat`, und die Aufgabe schickt unterwegs `post_update`. Text (400 Zeichen) und Kennungen der Bilder stehen an ihrem Eintrag
+(`task.updates: [{id, at, text, pictures?}]`, die letzten 12, `posted`); die Bilder selbst sind Dateien ihres Chats wie jedes gezeigte Bild. Bei consens steht nichts davon.
+
+**Zwischenstände werden nicht geprüft.** Was der Projektchat sagt, solange noch etwas von ihm Verteiltes arbeitet, trägt `interim: true` am Turn und bekommt keinen Prüfer (`checks.mjs interim`). Geprüft werden die Aufgaben und das
+Ergebnis am Ende. Wie die Seite das zeigt: [codebase-map.md](codebase-map.md), „Projektseite“.
 
 **Nie mehr Rechte.** Ein begonnener Chat bekommt Stufe und Full Auto des Projektchats, nie mehr. Wird dem Projektchat etwas
 genommen, auch durch eine Nachricht mit weniger Zugriff, verlieren es auch seine Chats (`Runs.within`), selbst wenn eine laufende Antwort sich dort
@@ -1115,7 +1132,7 @@ auch nicht durch eine Nachricht, die gerade unterwegs war (`Letters.halt`), oder
 fragt oder weitergehen lässt, kann den Projektchat wieder wecken.
 Stoppt der Nutzer dagegen nur die Antwort des Projektchats, arbeiten seine Chats weiter und wecken ihn mit ihrem Ergebnis.
 
-**Einordnen.** In einem Ordner gehört der neue Chat von selbst zum Projekt. Liegt der Projektchat in einem eigenen
+**Einordnen.** Der neue Chat gehört von selbst zum Projekt. Liegt der Projektchat in einem eigenen
 [Projekt von consens](#projekte-von-consens), schickt das Programm `beside {chat, of}` und wiederholt es bei jeder neuen Leitung,
 bis der Server mit `beside {chat}` bestätigt (`started_by.placed`). Steht der Projektchat in keinem Projekt, sieht der Server nach
 20 s noch einmal nach: Bei einem neuen sagt die Seite erst kurz nach seinem Beginn, wohin er gehört. Der Server legt den Chat neben den anderen
@@ -1128,7 +1145,7 @@ eine feste Wahl von einer freien unterscheiden kann. Heute gilt: der Wunsch, son
 **Rückfragen** einer Aufgabe stehen auch im Projektchat und auf der Seite des Projekts und lassen sich dort beantworten: Der Eintrag in `GET /tasks` nennt die offene Frage (`ask`, ihre Kennung), die Seite holt sie aus dem Chat der Aufgabe und schickt
 die Antwort dorthin, mit demselben Schutz (`shown`, `revision`, Unterschrift). Für den Projektchat selbst ändert das nichts: Er sieht die Frage nicht und kann sie nicht beantworten.
 
-Tests: `tests/connect/coordinate.test.mjs`, im Browser `tests/e2e/test_project_page_real.py`, `test_project_tasks_real.py`. Die Seite dazu:
+Tests: `tests/connect/coordinate.test.mjs`, `brought.test.mjs`, im Browser `tests/e2e/test_project_page_real.py`, `test_project_tasks_real.py`, `test_project_feed_frontend.py`. Die Seite dazu:
 [codebase-map.md](codebase-map.md), „Projektseite“.
 
 ### Modelle von consens als Helfer
@@ -1656,7 +1673,9 @@ sagt. Wie viel Prozent frei sind, taugt dafür nicht: Ein Mac nennt 48 % frei un
 Fremde Programme und laufende Antworten rührt das nie an.
 
 **Neues wartet, Laufendes läuft** (`slots.mjs`). Solange der Rechner kämpft, beginnt keine weitere Antwort; bleibt es ruhig
-knapp, alle 20 s eine. Wer allein ist, wartet nie. Wartende tragen `short: "memory"`, und der Nutzer kann mit „Trotzdem
+knapp, alle 20 s eine. Wer allein ist, wartet nie. Eine Frage, die der Nutzer gerade selbst gestellt hat
+(`Runs.attended`), beginnt trotz knappem Speicher sofort, immer nur eine auf einmal; das gilt nicht für Aufträge,
+Helfer, mehrere Modelle zugleich, bei kritischem Druck oder wenn der Rechner geschont wird. Wartende tragen `short: "memory"`, und der Nutzer kann mit „Trotzdem
 starten“ vorziehen: `POST /agent/chats/{chat}/requests/{request}/start`, auch für alle Helfer dieser Antwort.
 
 **Zwei schwere Befehle zugleich** sind der häufigste Grund für einen Absturz. Läuft der Speicher gerade voll und arbeitet
@@ -2601,13 +2620,14 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
 ### Ein Chat in eigener Kopie
 
 Zwei Chats im selben Ordner können einander überschreiben. Auf Wunsch arbeitet ein Chat deshalb in
-einer Kopie, die ihm allein gehört (`connect/projects.mjs`, dieselben Kopien wie oben).
+einer Kopie, die ihm allein gehört (`connect/projects.mjs`, dieselben Kopien wie oben). Die Aufgaben eines
+[Projektchats](#koordinierender-chat) tun das immer, und ihre Änderungen gehen ohne Klick ins Projekt; alles hier gilt auch für sie.
 
 **Beginnen.** `POST /agent` mit `own_copy: true`. Das gilt ab dieser Nachricht für den ganzen Chat, seine
 Helfer und [mehrere Modelle](#mehrere-modelle-zugleich), die von dieser Kopie ausgehen; noch einmal
 gesendet ändert es nichts. Kopiert wird vor der Antwort, der Chat trägt solange `apart`, danach `twin`.
 `project` hat dann `copy: true`. Der eigene Ordner des Chats bleibt der Platz für Anhänge.
-- 422 ohne Projekt. 409 `copies_full` (12 Chats mit eigener Kopie) und `disk_full` (unter 1 GB frei) vor
+- 422 ohne Projekt. 409 `copies_full` (24 Chats mit eigener Kopie) und `disk_full` (unter 1 GB frei) vor
   der Frage; `copy_large` (über 40.000 Dateien), `disk_full` oder `folder_gone` als Ende der Antwort,
   wenn es sich erst beim Kopieren zeigt. Nach einem Fehler oder Neustart bleibt `apart` erhalten.
   Ohne fertige Kopie lehnt der Rechner weitere Nachrichten im Projekt mit 409 `copy_incomplete`
@@ -2643,7 +2663,8 @@ zusammenführen lassen.
   die letzte: 404 `undo_gone`. Jeder Klick wartet auf den davor.
 - **An derselben Stelle geändert:** Zu jeder Nachricht hört das Modell des Chats, welche Dateien das
   betrifft, und darf für diese Antwort das Projekt lesen, nicht beschreiben (`Projects.clashes`). Es führt
-  beide in der Kopie zusammen. Für eine Datei, an der es nachweislich gearbeitet hat, gilt danach die
+  beide in der Kopie zusammen. Für eine Datei, an der es nachweislich gearbeitet hat (bei einer Aufgabe eines Projektchats: die danach
+  anders ist, denn zusammengeführt wird oft mit einem Befehl, der keine Datei nennt), gilt danach die
   Fassung des Projekts von eben als bekannt (`merged`), und sie lässt sich übernehmen wie jede andere.
   Fehlt darin etwas, was das Projekt hat, trägt sie `replaces: true`, und die Seite sagt es vorher.
   Ändert sich das Projekt dort noch einmal, ist es wieder ein `clash`.
@@ -2697,7 +2718,8 @@ selbst bei gleichen Dateien eine Git-Warnung aus. Das gilt auch bei unklarem Git
 In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an
 einem Stand etwas geändert, warnt es auch dann vor möglichem Verlust.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
-den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm eine solche Kopie nie.
+den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm nur die Kopie einer Aufgabe eines Projektchats, von der
+das Projekt nachweislich alles hat, und nur, wenn der Platz für eine neue gebraucht wird.
 
 **Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
 (`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
@@ -2719,7 +2741,7 @@ beim Senden noch nicht kannte.
   `replaces`). Nach dem Übernehmen gibt es „Übernahme zurücknehmen“ (`connect-copy.js`). Hat ein anderes Fenster die
   Kopie verworfen, sagt die Seite das beim nächsten Klick und die Liste geht.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
-  sichtbare Nachricht. Das geschieht nie von selbst.
+  sichtbare Nachricht. Von selbst geschieht das nur bei den Aufgaben eines Projektchats.
 - Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
 - Ein temporärer Chat hat den Eintrag „Kopie verwerfen“ in der Leiste nicht; seine Kopie geht mit ihm.
 
@@ -2984,6 +3006,7 @@ gezeichnet.
   die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
 - **Fehlt `summary`** (ältere Programme, ein Modell, das das Feld auslässt), zählt die Seite die
   Marken: „2 Anmerkungen zu dieser Antwort.“ Eine Prüfung scheitert nie an diesem Feld.
+- **Im [Projektchat](#koordinierender-chat)** steht die Nachricht nur, solange die Zeile über der Antwort offen ist („geprüft von Claude · keine Einwände“): Dort spricht sonst nur eine Stimme.
 - **Bei consens** prüfen mehrere: Jeder fertige Prüfer spricht mit eigenem Namen in derselben
   Nachricht.
 - **Weiter geht es mit einem Klick:** „Feedback an {provider} geben“ sendet die Worte des
@@ -5442,7 +5465,12 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   selbst wie bei den beiden anderen. Dateien im Ordner des Chats gehen von selbst, außer denen, die spätere
   Antworten oder git steuern; Befehle und das Öffnen von Seiten kommen vor den Nutzer; Verschieben und alles,
   was consens nicht kennt, wird abgelehnt. Ein Schritt gilt nach dem, was er tut, nicht nach seinem Namen
-  (`kindOf`): Ein Befehl, der sich wie ein Werkzeug von consens nennt, ist ein Befehl. Zum Ja für einen Befehl
+  (`kindOf`): Ein Befehl, der sich wie ein Werkzeug von consens nennt, ist ein Befehl. Die Werkzeuge von consens
+  erkennt es am `name` des Schritts, den seit 1.6.5 `agy` selbst setzt (`namedTool`): `mcp_consens_…`, oder
+  `call_mcp_tool` mit `ServerName: consens`, was `agy` als `execute` meldet, obwohl kein Befehl läuft. Damit das
+  Modell sie sofort kennt und nicht erst in Dateien nachliest, trägt jedes die Marke `antigravity/alwaysLoad`
+  (`toolbox.mjs`). Liest `agy` doch nach, zeigt die Antwort das nicht. Seine Liste (`update_steps`) wird der Plan der
+  Antwort, eine Rückfrage (`ask_question`) die Karte; ein Wort in eigenen Worten geht ins Feld `…_other`. Zum Ja für einen Befehl
   gehört sein Ordner (`Cwd`): Liegt er außerhalb, steht das auf der Karte, und ein „Immer“ gilt nur für ihn.
 - **Welche Dateien ein Schritt nennt** (`filesOf`), sagt der Name eines Feldes (`Path`, `Files` …). Beim Lesen und
   bei unbekannten Schritten zählt auch jeder Wert, der von sich aus an einen Ort führt (`placesOf`); beim Schreiben
@@ -5545,6 +5573,12 @@ unterwegs, Stoppen, Lesen außerhalb, ein Werkzeug von consens und eine Prüfung
 in `agy.jsonl` jede Zeile zwischen Connect und `agy` ohne Adressen und Schlüssel. Nach ihr wird `fake_agy.mjs`
 angeglichen. Dass der Ablauf selbst stimmt, prüft `tests/connect/gemini_trial.test.mjs` am nachgestellten `agy`.
 
+**Ohne Konto und ohne Kosten** geht `node tests/connect/gemini_offline.mjs` in einer halben Minute (nur auf dem Mac): das
+installierte `agy` gegen ein gespieltes Modell, abgeschottet von Netz, Schlüsselbund und fremden Dateien. Es wechselt in einem
+Chat von Claude zu Gemini, zu ChatGPT und zurück und lässt Gemini jedes seiner Werkzeuge einmal benutzen. `agy` aktualisiert sich
+selbst und meldet seine Schritte dann manchmal anders; endet eine Antwort von Gemini mit `policy_broken`, zeigt dieser
+Lauf zuerst, welcher Schritt es ist (`--keep` behält den Mitschnitt).
+
 Dabei anzusehen:
 
 - ob „Anmelden“ in consens bis zum Ende durchläuft, auch mit einem Konto ohne Berechtigung und danach mit einem anderen
@@ -5553,7 +5587,7 @@ Dabei anzusehen:
 - welche Modelle und Denkstufen kommen und wie ein leeres Limit heißt
 - ob ein Hinweis während der Arbeit in der laufenden Antwort ankommt und wann er als gelesen gilt
 - welchen Namen ein neuer Chat bekommt
-- ob das Modell die Werkzeuge von consens von selbst findet, denn `agy` lädt sie erst auf Bedarf
+- ob das Modell die Werkzeuge von consens von selbst benutzt
 - was in einer Erlaubnisfrage steht: Titel, `kind` und `rawInput` je Werkzeug, besonders bei der Websuche, den
   Werkzeugen von consens, Schritten mit mehreren Dateien, `manage_task`, Helfern und Rückfragen (`ask_question`)
 - ob ein abgelehnter Schritt wirklich unterbleibt und wie er endet
@@ -5887,7 +5921,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   baut sie selbst.
 - Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum und ohne Zeichen des Anbieters:
   Man sucht einen Chat nach seinem Thema, und welches Abo antwortet, sagt der Chat selbst. Chats, die in
-  einem Ordner des Nutzers arbeiten, nennen ihn als ihr Projekt ([Ordner sind Projekte](#ordner-sind-projekte)).
+  einem Ordner des Nutzers arbeiten, nennen ihn als ihr Projekt ([Projekte in einem Ordner](#projekte-in-einem-ordner)).
   Der Browser merkt sich pro Konto die Reihenfolge nach dem Verschieben. Angeheftetes steht oben. Ob ein Chat läuft, wartet oder fertig ist, sagt
   seine Zeile selbst; er bleibt dabei unter seinem Datum. Nur eine neue
   Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Der Browser merkt
@@ -6067,7 +6101,7 @@ zu 100 Projekt-Chats über die neuesten 50 hinaus. Ist die Seite eines Projekts 
 `connect-chats.js` in den Listen der Rechner nach ihm, je Chat einmal.
 
 **Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, in das ihn der Nutzer oder sein
-[Projektchat](#koordinierender-chat) gelegt hat, sonst im [Projekt seines Ordners](#ordner-sind-projekte). Ein eigenes Projekt hat keinen
+[Projektchat](#koordinierender-chat) gelegt hat, sonst im [Projekt in seinem Ordner](#projekte-in-einem-ordner). Ein eigenes Projekt hat keinen
 eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
 dem der neueste Abo-Chat des Projekts arbeitet (`connect-access.js along`). Zu wählen gibt es dort nichts, deshalb fehlt der Knopf (`chatProjects.fixes()`).
 Mehr Zugriff als dieser Chat bekommt er dadurch nie.
@@ -6095,11 +6129,12 @@ geschieht, wenn Chats in ein Projekt kommen oder es verlassen, wenn Anweisungen 
 „Einmal zeigen“ gilt auch hier: Beim Verschieben fragt die Seite, sonst läuft die Aufgabe mit den alten
 Worten weiter, bis jemand die neuen gesehen hat.
 
-### Ordner sind Projekte
+### Projekte in einem Ordner
 
-Ein Ordner auf einem verbundenen Rechner ist ein Projekt, sobald ein Chat in ihm
-arbeitet: Sein Name und sein Icon stehen auf der Zeile jedes seiner Chats, und auf der Seite „Projekte“ hat er seine Kachel
-zwischen den selbst angelegten. Für den Nutzer ist beides dasselbe. Auf dem Rechner ändert die Liste nie etwas, und bei consens steht von einem Ordner nichts.
+Ein Ordner auf einem verbundenen Rechner ist kein Projekt, sondern der Ort, an dem eines arbeitet. „Neues Projekt“ legt immer ein
+[Projekt von consens](#projekte-von-consens) an; ist dort ein Ordner gewählt, wird sein erster Chat der [Projektchat](#koordinierender-chat) und arbeitet darin. So kann ein Ordner mehrere Projekte haben.
+Ein Projektchat, der in keinem solchen Projekt liegt, hat das Projekt seines Ordners: er und was er verteilt hat, mit einer Kachel zwischen den anderen. Für den Nutzer ist beides dasselbe.
+Alles andere, was im Ordner arbeitet, auch jeder Lauf einer geplanten Aufgabe, gehört zu keinem Projekt und nennt auf seiner Zeile nur den Ordner mit Namen und Icon. Auf dem Rechner ändert die Liste nie etwas, und bei consens steht von einem Ordner nichts.
 
 - **Was ein Ordner ist.** Rechner und Kennung des Ordners. Eigene [Kopien](#ein-chat-in-eigener-kopie)
   tragen dieselbe Kennung und zählen zum selben Projekt. Der eigene Ordner eines Chats (`access: own`)
@@ -6107,10 +6142,10 @@ zwischen den selbst angelegten. Für den Nutzer ist beides dasselbe. Auf dem Rec
 - **Gleiche Namen.** Nur dann steht beim Namen ein leiser Zusatz: der Rechner, wenn ein anderer
   Rechner oder ein eigenes Projekt so heißt, der übergeordnete Ordner bei zweien auf einem Rechner.
 - **Menü** auf seiner Seite: wo er liegt, „Neuer Chat“, „Alles stoppen“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
-  Rechner gehören. Ausgeblendet fehlt der Ordner unter den Projekten, bis dort ein neuer Chat beginnt; seine
-  Chats bleiben in der Liste und nennen ihn weiter.
+  Rechner gehören. Ausgeblendet fehlt es unter den Projekten, bis dort eine neue Aufgabe beginnt; seine
+  Chats stehen so lange einzeln in der Liste und nennen den Ordner weiter.
 - **Verschieben.** Ein begonnener Chat behält seinen Ordner (`project_fixed`), deshalb bietet „In Projekt
-  verschieben“ nur eigene Projekte an. Von dort zurück kommt er in das Projekt seines Ordners.
+  verschieben“ nur eigene Projekte an. Von dort zurück steht er wieder für sich, oder im Projekt seines Ordners, wenn er dazugehört.
 - **Rechner aus.** Name, Logo-Platz und Chats kommen aus dem, was der Browser behielt, blass und an ihrem Platz.
   Erst mit dem Entfernen des Rechners geht der Ordner.
 

@@ -1,17 +1,20 @@
-// App.connectFolders: the folders on the user's computers as projects of the
-// sidebar (docs/connect.md, "Ordner sind Projekte"). A folder is there as soon
-// as a chat works in it. This module knows which folder a chat belongs to,
-// what a folder is called beside others, and what a new chat in it needs;
-// chat-about.js says it on the chat's row, projects-page.js has a tile for it.
+// App.connectFolders: the folders on the user's computers in which chats work,
+// and the projects that were begun in them (docs/connect.md, "Projekte in
+// einem Ordner"). A folder is only the place: a project is there as soon as it
+// has a project chat in it, and it holds that chat and what it gave to others.
+// This module knows which folder a chat works in, what a folder is called
+// beside others, and what a new chat in it needs; chat-about.js says it on the
+// chat's row, projects-page.js has a tile for a project.
 //
 // Which folder it is comes with the chat from its computer; until that
 // answers, from what this browser kept beside the chat (connect-chats.js), so
 // no chat changes its place once the computer is there.
 //
 //   ofRow(row), of(chat)   { key, id, name, device, place } or null
-//   projects(rows, taken)  the folders these rows work in, as projects:
+//   places(rows, taken)    the folders these rows work in:
 //                          { id: key, name, hint, folder, rows }. `taken`: names
 //                          the account's own projects have
+//   projects(places, metas)  those with a project, `rows` only what belongs to it
 //   start(folder)          a new chat with this folder picked
 //   pick(device)           a model of this computer's plans for the next message
 //   takeOut(key, rows), bringBack(key)
@@ -78,19 +81,13 @@
 
   const timeOf = row => Number(row.dataset.listTime) || 0;
 
-  function projects(rows, taken = []) {
+  function places(rows, taken = []) {
     const found = new Map();
     for (const row of rows) {
       const folder = ofRow(row);
       if (!folder) continue;
       if (!found.has(folder.key)) found.set(folder.key, { id: folder.key, name: folder.name, hint: "", folder, rows: [] });
       found.get(folder.key).rows.push(row);
-    }
-    for (const [key, project] of found) {
-      const gone = out.get(key);
-      if (!gone) continue;
-      if (project.rows.some(row => timeOf(row) > gone.at && !gone.chats.includes(row.dataset.id))) { out.delete(key); saveOut(); }
-      else found.delete(key);
     }
     const list = [...found.values()], lower = name => name.toLowerCase();
     twins = new Set();
@@ -102,6 +99,19 @@
       project.hint = [elsewhere && App.connect.deviceName(folder.device), twins.has(id) && folder.place].filter(Boolean).join(" · ");
     }
     return list;
+  }
+
+  // A chat that only works in the folder, a planned run among them, is no part of the project.
+  function projects(list, metas) {
+    const leads = row => metas.get(row.dataset.id)?.coordinates === true, belongs = row => leads(row) || Boolean(metas.get(row.dataset.id)?.task);
+    return list.filter(place => place.rows.some(leads)).map(place => ({ ...place, rows: place.rows.filter(belongs) })).filter(project => {
+      const gone = out.get(project.id);
+      if (!gone) return true;
+      if (!project.rows.some(row => timeOf(row) > gone.at && !gone.chats.includes(row.dataset.id))) return false;
+      out.delete(project.id);
+      saveOut();
+      return true;
+    });
   }
 
   function takeOut(key, rows) {
@@ -133,6 +143,6 @@
     else App.connectAccess?.choose("folder", { id, name }, device);
   }
 
-  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, projects, start, pick, takeOut, bringBack, decorate,
+  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, places, projects, start, pick, takeOut, bringBack, decorate,
     clear() { App.folderIcons?.clear(); kept.clear(); out.clear(); saveOut(); App.chatProjects?.forgetFolders(); } });
 })();

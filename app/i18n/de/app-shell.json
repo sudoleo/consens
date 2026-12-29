@@ -600,6 +600,7 @@
   "<0>Notify me when it’s done</0> <1>Tells you when a message is answered or waits for you.</1>": "<0>Benachrichtigungen</0> <1>Meldet sich, wenn eine Nachricht beantwortet ist oder auf dich wartet.</1>",
   "No reviewer chosen: nobody checks the agent’s work. Choose them here.": "Kein Prüfer gewählt: Niemand prüft die Arbeit des Agenten. Hier wählst du sie.",
   "Projects": "Projekte",
+  "Updates": "Updates",
   "New project": "Neues Projekt",
   "Project name": "Projektname",
   "Move to project": "In Projekt verschieben",

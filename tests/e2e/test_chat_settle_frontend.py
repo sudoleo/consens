@@ -19,7 +19,7 @@ PLAIN = [f"Allein {number}" for number in range(1, 7)]
 
 
 class Desk(Shelf):
-    """Chats in a project, in a folder of the computer and on their own, there and at consens."""
+    """Chats in a project, which have no rows of their own, in a folder of the computer and on their own, there and at consens."""
 
     def __init__(self):
         rows = [chat_row(number, title, provider="claude", timestamp=_iso(minutes=-number), **(FOLDER if title in FILES else {}))
@@ -84,7 +84,7 @@ def notice(page):
     return page.locator("#appToasts .toast.is-shown, #appToasts > .is-shown")
 
 
-@pytest.mark.parametrize("title, below", [(PROJECT[0], PROJECT[1]), (FILES[1], FILES[2]), (PLAIN[1], PLAIN[2])], ids=["projekt", "ordner", "allein"])
+@pytest.mark.parametrize("title, below", [(FILES[1], FILES[2]), (PLAIN[1], PLAIN[2])], ids=["ordner", "allein"])
 def test_one_click_settles_a_chat_and_undo_brings_it_back(browser, phase4_server, title, below):
     context, page, computer = desk(browser, phase4_server)
     try:
@@ -115,7 +115,7 @@ def test_one_click_settles_a_chat_and_undo_brings_it_back(browser, phase4_server
         context.close()
 
 
-@pytest.mark.parametrize("first", [PROJECT[0], FILES[0], PLAIN[0]], ids=["projekt", "ordner", "allein"])
+@pytest.mark.parametrize("first", [FILES[0], PLAIN[0]], ids=["ordner", "allein"])
 def test_three_in_a_row_without_moving_the_pointer(browser, phase4_server, first):
     context, page, computer = desk(browser, phase4_server)
     try:
@@ -138,7 +138,7 @@ def test_three_in_a_row_without_moving_the_pointer(browser, phase4_server, first
         context.close()
 
 
-@pytest.mark.parametrize("title", [FILES[1], FILES[-1], PROJECT[1], PLAIN[0]], ids=["ordner", "ordner-ende", "projekt", "allein"])
+@pytest.mark.parametrize("title", [FILES[1], FILES[-1], PLAIN[0]], ids=["ordner", "ordner-ende", "allein"])
 def test_the_list_closes_in_one_motion_and_opens_again(browser, phase4_server, title):
     context, page, _ = desk(browser, phase4_server)
     below = PLAIN[1]
@@ -225,13 +225,13 @@ def test_the_keyboard_goes_on_to_the_next_row(browser, phase4_server):
 def test_the_name_gives_way_without_wrapping_anew(browser, phase4_server, view):
     context, page, _ = desk(browser, phase4_server, view)
     try:
-        for title in (LONG, PROJECT[1], PLAIN[2]):
+        for title in (LONG, FILES[2], PLAIN[2]):
             row(page, title).scroll_into_view_if_needed()
             before = row(page, title).bounding_box(), row(page, title).locator("> p").bounding_box()
             point(page, title)
             page.wait_for_timeout(200)
             assert (row(page, title).bounding_box(), row(page, title).locator("> p").bounding_box()) == before
-            shot(page, f"erledigen-{[LONG, PROJECT[1], PLAIN[2]].index(title)}-{suffix(view)}")
+            shot(page, f"erledigen-{[LONG, FILES[2], PLAIN[2]].index(title)}-{suffix(view)}")
     finally:
         context.close()
 

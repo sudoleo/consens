@@ -416,7 +416,7 @@ def test_chats_of_both_kinds_are_settled_together(browser, phase4_server, view):
         row(page, SAVED[1]["id"]).locator("> p").click()
         bar = page.locator(".chat-select-bar")
         expect(bar.locator(".chat-select-count")).to_contain_text("2")
-        expect(bar.locator('[data-action="move"]')).to_be_enabled()
+        expect(bar.locator('[data-action="move"]'), "there is no project to move them to").to_have_count(0)
         page.wait_for_timeout(300)
         shot(page, f"auswahl-{suffix(view)}")
         bar.locator('[data-action="settle"]').click()

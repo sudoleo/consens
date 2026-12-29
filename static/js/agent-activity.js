@@ -88,6 +88,8 @@
     message_chat: ['Message', 'Writing to another chat…', 'Wrote to another chat'],
     // A chat of its own for a task of the project (connect/coordinate.mjs).
     start_chat: ['Chat', 'Starting a chat…', 'Started a chat'],
+    // What a task says to the person on the page of its project.
+    post_update: ['Update', 'Posting an update…', 'Posted an update'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // Why there is no picture, a fact about the call and never a reproach.

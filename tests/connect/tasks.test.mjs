@@ -315,16 +315,16 @@ test("room depends on memory, mains and what the provider bears", async () => {
   assert.ok(slots.takes("claude", 7));
 });
 
-test("a program kept ready gives way to a question that waits for memory", async (t) => {
+test("a program kept ready gives way to a question while memory is short, and one of them begins all the same", async (t) => {
   const { server, app } = await computer(t);
-  const all = await chats(server, 4);
+  const all = await chats(server, 5);
   await server.ask("POST", "/agent", question(all[0], "hi"));
   assert.equal(app.runs.ready.size, 1);
   app.runs.slots = roomy(8);
   app.runs.slots.free = async () => 1 * GB;
   const answers = all.slice(1).map((chat) => server.request("POST", "/agent", question(chat, "slow")));
-  await until(() => answers[2].text().includes("queued"));
-  assert.equal(app.runs.ready.size, 0);
+  await until(() => app.runs.busy.length === 3 && all.some((chat) => app.runs.running.get(chat)?.short === "memory"));
+  assert.equal(app.runs.ready.has(all[0]), false);
   await Promise.all(answers.map((answer) => answer.finish()));
 });
 
