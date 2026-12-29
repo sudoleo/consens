@@ -52,7 +52,13 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         dialog = page.locator("#attachmentViewerModal")
         canvas = dialog.locator("canvas")
         button = lambda name: dialog.get_by_role("button", name=name, exact=True)
-        button("Arrow").tap()
+
+        def choose(tool):
+            # The click follows the touch on its own: a touch on the picture before it still meets the old tool.
+            button(tool).tap()
+            expect(button(tool)).to_have_attribute("aria-pressed", "true")
+
+        choose("Arrow")
         for control in dialog.locator(".picture-markup-controls button").all():
             box = control.bounding_box()
             assert box["height"] >= 44 and box["width"] >= 44
@@ -66,7 +72,7 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         _touch(cdp, page, [((x - 80, y - 45), (x, y + 45))])
         expect(button("Undo")).to_be_enabled()
         before = page.evaluate("getAttachmentsPayload()[0].data")
-        button("Text").tap()
+        choose("Text")
         page.touchscreen.tap(x + 75, y - 45)
         expect(dialog.locator("input")).to_be_focused()
         page.keyboard.type("Here")
@@ -74,7 +80,7 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         button("Done").tap()
         marked = page.evaluate("getAttachmentsPayload()[0].data")
         assert marked != before
-        button("Arrow").tap()
+        choose("Arrow")
         page.touchscreen.tap(x + 60, y + 40)
         button("Undo").tap()
         assert page.evaluate("getAttachmentsPayload()[0].data") == marked
@@ -100,15 +106,15 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         button("Undo").tap()
         assert base64.b64decode(page.evaluate("getAttachmentsPayload()[0].data")) == original
         # Setting a label changes the toolbar height and can shift the fitted image.
-        button("Text").tap()
+        choose("Text")
         edge = canvas.bounding_box()
         page.touchscreen.tap(edge["x"] + edge["width"] / 2, edge["y"] + 2)
         expect(dialog.locator("input")).to_be_focused()
         page.keyboard.press("Escape")
         expect(button("Text")).to_be_visible()
-        button("Arrow").tap()
+        choose("Arrow")
         _touch(cdp, page, [((x - 40, y - 22.5), (x, y + 22.5))])
-        button("Text").tap()
+        choose("Text")
         page.touchscreen.tap(x + 37.5, y - 22.5)
         expect(dialog.locator("input")).to_be_focused()
         page.keyboard.type("Here")

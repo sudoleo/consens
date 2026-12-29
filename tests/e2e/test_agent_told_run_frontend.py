@@ -232,7 +232,15 @@ def test_a_stopped_run_keeps_what_was_said(browser, phase4_server, width, dark):
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'canceled'")
         page.wait_for_timeout(700)
         _snapshot(page, f"agent-told-stopped-{name}")
-        said = page.locator(".agent-activity[open] .agent-activity-content > .is-said:visible")
+        # The way there folds away; what the agent said last stands in the answer's place.
+        history = page.locator("#agentAnswer .agent-activity").first
+        expect(history).not_to_have_attribute("open", "")
+        expect(page.locator("#agentAnswer .agent-user-messages > :visible")).to_have_text([FOUND])
+        # Opened, everything that was said is there, each once.
+        history.locator("summary").first.click()
+        said = history.locator(".agent-activity-content > .is-said:visible")
         expect(said).to_have_text([PLAN.replace("**", ""), FOUND])
+        expect(page.locator("#agentAnswer .agent-user-messages > :visible")).to_have_count(0)
+        _snapshot(page, f"agent-told-stopped-open-{name}")
     finally:
         context.close()
