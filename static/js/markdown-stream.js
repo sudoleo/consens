@@ -1012,6 +1012,9 @@ function morphNode(live, next) {
   }
   if (live.matches(KEPT_NODES)) return;
   for (const attribute of Array.from(live.attributes)) {
+    // The light belongs to the letters on screen. Removing it here makes
+    // the browser restyle every lit list item twice for each new word.
+    if (attribute.name === "data-lit" && window.App?.streamReveal?.lit?.(live)) continue;
     if (!next.hasAttribute(attribute.name)) live.removeAttribute(attribute.name);
   }
   for (const attribute of Array.from(next.attributes)) {
@@ -1193,12 +1196,13 @@ function nextStreamBlockEnd(text, from) {
     } else if (opensMath(line.trim())) {
       math = true;
     } else if (!line.trim() && sawContent && !boxes) {
-      // Blank line: a boundary only when the next line is complete and starts
-      // a new top-level block rather than continuing a list or quote.
+      // A letter at the left edge already rules out a continued list,
+      // quote or gallery. Commit the preceding block (often a large table)
+      // now, instead of parsing it again with every word of the next line.
       let next = newline + 1;
       while (next < text.length && text[next] === "\n") next += 1;
       const nextEnd = text.indexOf("\n", next);
-      if (nextEnd === -1) return -1;
+      if (nextEnd === -1) return /^\p{L}/u.test(text.slice(next)) ? next : -1;
       const follows = text.slice(next, nextEnd);
       if (!LIST_OR_INDENT.test(follows) && !(pictures && PICTURE_LINE.test(follows))) return next;
     } else {
@@ -1687,9 +1691,33 @@ function pendingSections(text) {
   return box;
 }
 
+// A list stays a single Markdown block however many items it has. A
+// space and plain words after its final word can extend that text node
+// directly. Any punctuation, line break, unfinished mark or custom
+// decoration still goes through the full tail parser and sanitizer.
+function extendListWords(el, state, md) {
+  const list = el.lastElementChild;
+  if (!list || !["OL", "UL"].includes(list.tagName) || !state.tail.includes(list)) return false;
+  // A checkbox's accessible name grows with the words of its item.
+  if (list.classList.contains("md-task-list")) return false;
+  const item = list.lastElementChild;
+  const leaf = item?.lastChild;
+  if (item?.tagName !== "LI" || leaf?.nodeType !== Node.TEXT_NODE || !/\p{L}$/u.test(leaf.data)) return false;
+  const previous = state.md;
+  if (!previous?.endsWith(leaf.data) || !md.startsWith(previous)
+      || state.tailText !== previous.slice(state.committed) + "\u0000") return false;
+  const extra = md.slice(previous.length);
+  if (!/^(?: [\p{L}\p{N}][\p{L}\p{N}\p{M}]*)+$/u.test(extra)) return false;
+  leaf.appendData(extra);
+  state.tailText = md.slice(state.committed) + "\u0000";
+  state.md = md;
+  noteMarkdownWrite(el, null);
+  return true;
+}
+
 // Renders `md` into `el`, reusing the blocks of the previous call when `md`
 // only grew. Returns the number of characters that were parsed.
-function renderMarkdownStream(el, md, { decorate } = {}) {
+function renderMarkdownStream(el, md, { decorate, plainWords = !decorate } = {}) {
   if (!el.hasAttribute("data-i18n-skip")) el.setAttribute("data-i18n-skip", "");
   md = String(md || "");
   let state = el._markdownStream;
@@ -1700,6 +1728,8 @@ function renderMarkdownStream(el, md, { decorate } = {}) {
     state = el._markdownStream = { committedText: "", committed: 0, tail: [], tailText: "", nodeCount: 0,
       starts: [], decided: new Map() };
   }
+  if (plainWords && state.decorate === decorate && extendListWords(el, state, md)) return 0;
+  state.decorate = decorate;
   let parsed = 0;
   // These boundaries are absolute offsets in this chunk. A backlog can
   // contain hundreds of paragraphs before a heading or diagram. Look ahead
@@ -1761,6 +1791,9 @@ function renderMarkdownStream(el, md, { decorate } = {}) {
     syncTaskBoxes(el);
   }
   state.nodeCount = el.childNodes.length;
+  // Streaming animation can be enabled in the middle of this answer.
+  // The reveal continues after the words that already stand.
+  state.md = md;
   return parsed;
 }
 

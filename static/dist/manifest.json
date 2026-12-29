@@ -1,5 +1,5 @@
 {
-  "sources": "51c56ad9742b",
+  "sources": "935487281540",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -116,6 +116,7 @@
     "static/js/agent-mcp.js",
     "static/js/agent-memory.js",
     "static/js/agent-mode.js",
+    "static/js/agent-review-panels.js",
     "static/js/agent-review.js",
     "static/js/agent-settings.js",
     "static/js/agent-sign-ins.js",
@@ -830,7 +831,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.3215fcec34b0.js",
+      "src": "/static/dist/app.66d65e574fbb.js",
       "module": false,
       "defer": true
     }
@@ -842,8 +843,8 @@
     },
     {
       "name": "answer-reader",
-      "src": "/static/dist/later-answer-reader.20a2aea243ad.js",
-      "style": "/static/dist/later-answer-reader.e582dd595da0.css"
+      "src": "/static/dist/later-answer-reader.8a30ccbfe72a.js",
+      "style": "/static/dist/later-answer-reader.bc5455badb46.css"
     },
     {
       "name": "diagrams",
@@ -1075,7 +1076,7 @@
     },
     {
       "name": "side-chat",
-      "src": "/static/dist/later-side-chat.7eb630dd1ef5.js"
+      "src": "/static/dist/later-side-chat.f039f6ef5643.js"
     },
     {
       "name": "handoff",
@@ -1083,7 +1084,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.0773ef25f578.css",
+    "app": "/static/dist/app.18416cfbb61f.css",
     "home": "/static/dist/home.8e56c90e5de8.css",
     "landing": "/static/dist/landing.7c097afabf8d.css",
     "public": "/static/dist/public.ce7c1f5cc526.css"
@@ -1091,7 +1092,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "64d31fc35f2b",
+      "hash": "9c67d1fac4a7",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1218,10 +1219,10 @@
     }
   },
   "previous_assets": [
+    "app.0773ef25f578.css",
     "app.e9e95c1323d7.css",
-    "app.61fce10dff8a.css",
+    "app.3215fcec34b0.js",
     "app.e1836157ca81.js",
-    "app.dae158e09144.js",
     "auth.ed8ffcc0f8ec.js",
     "auth.ea3d4379c2aa.js",
     "demo.148b634e6806.js",
@@ -1236,8 +1237,9 @@
     "landing.adafb97e0115.css",
     "later-account-line.fed0ad0f0a0a.js",
     "later-account-line.fcaacbb67f37.js",
+    "later-answer-reader.e582dd595da0.css",
     "later-answer-reader.fcd601825bf1.css",
-    "later-answer-reader.49b74306f82d.css",
+    "later-answer-reader.20a2aea243ad.js",
     "later-answer-reader.2cab46a2976a.js",
     "later-chat-archive.185d301e5de9.js",
     "later-chat-archive.de4e53535706.js",
@@ -1339,8 +1341,8 @@
     "later-share.8d0c22894e97.css",
     "later-share.3bc21fd58033.js",
     "later-share.9c9c54fc317a.js",
+    "later-side-chat.7eb630dd1ef5.js",
     "later-side-chat.52f9462bb33e.js",
-    "later-side-chat.2dbe02653afa.js",
     "later-sidebar-drafts.6fa45417c4f7.css",
     "later-sidebar-drafts.147e4ef48ad6.js",
     "later-tasks.b0a33fa103b5.css",

@@ -21,13 +21,16 @@
   // tap set off. However late that frame comes, it draws one frame's travel:
   // counted from the tap, 60ms of rendering were over half of the way.
   const FIRST_FRAME_MS = 16;
-  // A busy WebKit page can miss the rest of the ride. Resume at the
-  // last observed cadence: a fixed 16 ms would double a ProMotion step.
-  let nativeFrameMs = FIRST_FRAME_MS;
-  function nativeStep(elapsed) {
-    if (elapsed == null || elapsed > 50) return nativeFrameMs;
-    if (elapsed > 0 && elapsed <= 34) nativeFrameMs = elapsed;
-    return elapsed;
+  // After a busy frame resume at the observed cadence. A fixed 16 ms
+  // would double the step on a 120 Hz screen.
+  let frameMs = 0;
+  function frameStep(elapsed) {
+    if (elapsed == null || elapsed > 34) return frameMs || FIRST_FRAME_MS;
+    // One missed refresh looks like a switch from 60 to 30 Hz. Give
+    // this frame the old pace and follow the new one if it persists.
+    const step = frameMs && elapsed > frameMs * 1.5 ? frameMs : elapsed;
+    if (elapsed >= 4) frameMs = elapsed;
+    return step;
   }
   let onTap = false;
   // "head": the current question to the top; "end": the end of the thread;
@@ -256,6 +259,7 @@
   function cancelFrame() {
     if (glide?.rides) abandoned = window.performance.now();
     glide = null;
+    trail = null;
     if (frame) window.cancelAnimationFrame(frame);
     if (settleTimer) window.clearTimeout(settleTimer);
     settleTimer = frame = 0; started = null;
@@ -354,8 +358,9 @@
   }
   // Catch up over a few frames so new lines glide in. A row or card that
   // arrives just after the answer belongs to it too.
-  const ATTACH_EASE_MS = 90, ATTACH_TAIL_MS = 1500;
-  let attached = null, attachFrame = 0, attachLast = 0, attachTimer = 0, attachY = 0;
+  const FOLLOW_MS = 48, ATTACH_TAIL_MS = 1500;
+  let attached = null, attachFrame = 0, attachTimer = 0, attachY = 0;
+  let trail = null;
   function working() {
     return Boolean(context?.runId && App.runRegistry?.isExecuting?.(context.runId));
   }
@@ -367,6 +372,7 @@
   function detach() {
     if (!attached) return;
     attached = null;
+    trail = null;
     if (attachFrame) window.cancelAnimationFrame(attachFrame);
     if (attachTimer) window.clearTimeout(attachTimer);
     attachFrame = attachTimer = 0;
@@ -374,15 +380,26 @@
   }
   function attach(kind) {
     draggedUp = false;
-    attached = kind; attachLast = 0; attachY = window.scrollY;
+    attached = kind; attachY = window.scrollY;
     document.body.classList.add("chat-scroll-attached");
     follow();
   }
   function follow() {
     if (attached && !attachFrame) attachFrame = window.requestAnimationFrame(followStep);
   }
-  function catchUp(gap, elapsed) {
-    return Math.max(1, gap * (1 - Math.exp(-elapsed / ATTACH_EASE_MS)));
+  // Critical damping starts a new line from rest and carries velocity
+  // across further lines. Integrate exactly in time, retaining subpixels
+  // even where the browser rounds each scroll to a whole pixel.
+  function catchUp(y, end, now) {
+    if (!trail || Math.abs(trail.y - y) > 1) trail = { y, speed: 0, at: null };
+    const elapsed = frameStep(trail.at === null ? null : now - trail.at);
+    const gap = end - trail.y;
+    const drift = gap / FOLLOW_MS - trail.speed;
+    const decay = Math.exp(-elapsed / FOLLOW_MS);
+    trail.speed = (trail.speed + drift * elapsed / FOLLOW_MS) * decay;
+    trail.y = Math.min(end, end - (gap + drift * elapsed) * decay);
+    trail.at = now;
+    return trail.y;
   }
   function followStep(now) {
     attachFrame = 0;
@@ -400,15 +417,14 @@
         if (!working()) { detach(); syncButton(); }
       }, ATTACH_TAIL_MS);
     }
-    const end = maxTop(), y = window.scrollY, gap = end - y;
-    if (gap > .5) {
-      const gapMs = attachLast ? now - attachLast : null;
-      const elapsed = nativeChat() ? nativeStep(gapMs) : Math.min(50, gapMs ?? FIRST_FRAME_MS);
-      const step = motion.matches ? gap : catchUp(gap, elapsed);
-      write(Math.min(end, Math.ceil(y + step)));
-    }
-    attachLast = gap > .5 ? now : 0;
-    if (gap > .5) attachFrame = window.requestAnimationFrame(followStep);
+    const end = maxTop(), y = window.scrollY;
+    if (end - y <= .5) { trail = null; return; }
+    const next = motion.matches ? end : catchUp(y, end, now);
+    const scale = Math.max(1, window.devicePixelRatio || 1);
+    const top = end - next <= .5 ? end : Math.round(next * scale) / scale;
+    if (top > y) write(top);
+    if (top < end) attachFrame = window.requestAnimationFrame(followStep);
+    else trail = null;
   }
   // A rewrite can change the number of lines above the reader. Pin the
   // first block they can still see, even when the answer spans many screens.
@@ -607,18 +623,16 @@
       if (end !== null && destination !== null) goal = limit - (end - destination);
     }
     const native = nativeChat();
-    if (native && jump !== "latest" && !onTap && started !== null) {
+    if (jump !== "latest" && !onTap && started !== null) {
       const elapsed = now - started - previousProgress * travel;
-      started += elapsed - nativeStep(elapsed);
+      started += elapsed - frameStep(elapsed);
     }
     // Send has a deadline, streaming does not. Let its destination
     // follow new lines at the same pace as after landing, even when
     // a whole paragraph arrives in the very last frame.
-    if (jump === "end" && native && !motion.matches) {
-      if (destination !== null && goal > destination) {
-        const elapsed = Math.min(50, now - started - previousProgress * travel);
-        goal = Math.min(goal, destination + catchUp(goal - destination, elapsed));
-      }
+    if (jump === "end" && !motion.matches) {
+      if (destination !== null && goal > destination) goal = catchUp(destination, goal, now);
+      else trail = null;
       destination = goal;
     }
     const target = Math.min(goal, limit);
@@ -641,18 +655,11 @@
       onTap = false;
     }
     const progress = Math.min(1, Math.max(0, now - started) / travel);
-    if (native) {
-      // A late answer can move the destination mid-flight. Ease from
-      // the position already on screen, so the new distance is spread
-      // across the remaining frames instead of added in a single jump.
-      const current = previousProgress ? y : from;
-      const step = 1 - Math.pow((1 - progress) / (1 - previousProgress), 2);
-      previousProgress = progress;
-      write(Math.round(current + (target - current) * step));
-    } else {
-      const eased = 1 - Math.pow(1 - progress, 3);
-      write(Math.round(from + (target - from) * eased));
-    }
+    // Ease a moving destination from the position already on screen.
+    const current = previousProgress ? y : from;
+    const share = 1 - Math.pow((1 - progress) / (1 - previousProgress), native ? 2 : 3);
+    previousProgress = progress;
+    write(Math.round(current + (target - current) * share));
     if (progress < 1) frame = window.requestAnimationFrame(step);
     else finish();
   }
@@ -743,7 +750,7 @@
     detach();
     App.composerKeyboard?.anchor?.();
     jump = kind;
-    nativeFrameMs = FIRST_FRAME_MS;
+    frameMs = 0;
     destination = null;
     onTap = false;
     const sending = kind !== "latest", layer = App.motion?.ms("layer") ?? 320;
@@ -884,7 +891,7 @@
   function takesOver(event) {
     const { type, target } = event;
     if (type === "wheel") return event.deltaY < 0 && !event.ctrlKey && !scrollsInside(target);
-    if (type === "pointerdown") return event.pointerType !== "touch" && opens(target);
+    if (type === "pointerdown" || type === "click") return event.pointerType !== "touch" && opens(target);
     if (inField(target)) return !target.closest(".input-section") && Boolean(container()?.contains(target));
     if (["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey)) return true;
     return (event.key === "Enter" || event.key === " ") && opens(target);
@@ -895,6 +902,9 @@
   let touched = null;
   function interrupt(event) {
     const { type, target } = event;
+    // Assistive activation can come without a pointer or a key. The
+    // history should open under the reader, even during the last follow.
+    if (type === "click" && (event.detail || !opens(target))) return;
     if (target?.closest?.(".chat-scroll-latest, dialog[open]:not(.is-docked)")) return;
     if (holdFrame && type !== "keydown") letLineGo();
     if (type === "touchstart" || takesOver(event)) joins = null;
@@ -911,7 +921,7 @@
     if (type === "keydown" && ["ArrowDown", "PageDown", "End", " "].includes(event.key) && !event.shiftKey
         && !inField(target)) goesDown();
   }
-  ["wheel", "touchstart", "pointerdown", "keydown"].forEach(name => {
+  ["wheel", "touchstart", "pointerdown", "keydown", "click"].forEach(name => {
     window.addEventListener(name, interrupt, { passive: true, capture: true });
   });
   window.addEventListener("touchmove", () => { downAt = window.performance.now(); }, { passive: true, capture: true });

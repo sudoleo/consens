@@ -49,6 +49,8 @@ The line above an answer says in plain words what is going on: searching, readin
 
 [[Settings]] → [[Agent]] → [[Detailed progress]] shows each thought, command and output as it comes, instead of one quiet line.
 
+The current step stays visible until the first words of the answer appear. Earlier steps fold into the line above the answer. You can reopen them even while they are folding away. If you have the list open on screen, it stays open.
+
 ## Write while the agent is working {#write-while-working}
 words: interrupt, steer, add information, queue, unterbrechen, dazwischen schreiben, nachreichen, Nachricht hinterher, warten, Warteschlange, correction while running, send now, sofort senden, noch was vergessen zu sagen, während er schreibt, mittendrin ergänzen, während er arbeitet, add something while it works, second message, zweite Nachricht schicken, change direction mid-way, läuft noch, reingrätschen
 Just write and send: the message reaches the agent before its next step, and it goes on with it. [[Send now]] (⌘Enter, Ctrl+Enter) stops the current step and hands the message over at once. A message with files, or one sent when the answer is almost done, waits and goes out after the answer.

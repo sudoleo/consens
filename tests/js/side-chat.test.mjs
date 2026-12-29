@@ -146,6 +146,40 @@ describe("side chat (side-chat.js)", () => {
     if (!sent) expect(document.querySelector(".side-chat-problem").textContent).toContain("Stopped.");
   });
 
+  it("hands over to the first words once and keeps a step delivered in a text frame", async () => {
+    const { window, document, streams, ask, open } = boot();
+    await open();
+    await ask("Why?");
+    const { emit } = streams[0];
+    const frames = [];
+    window.requestAnimationFrame = fn => frames.push(fn);
+    const activity = window.App.agentActivity;
+    activity.render.mockClear();
+    activity.wrote = vi.fn();
+    const body = document.querySelector(".thread-history-answer-body");
+    emit("delta", { text: "First" });
+    emit("delta", { text: " word." });
+    expect(frames).toHaveLength(1);
+    frames.shift()();
+    expect(activity.render).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      answerText: "First word.", streamBody: body,
+    }));
+    emit("delta", { text: " More." });
+    frames.shift()();
+    expect(activity.wrote).toHaveBeenCalledWith(expect.anything(), "First word. More.");
+    expect(activity.render).toHaveBeenCalledTimes(1);
+    emit("delta", { text: " Last." });
+    emit("activity", { id: "p", kind: "progress", text: "Reading." });
+    frames.shift()();
+    expect(activity.render).toHaveBeenCalledTimes(2);
+    expect(activity.render.mock.calls.at(-1)[1].events[0].id).toBe("p");
+    expect(body.textContent).toBe("First word. More. Last.");
+    emit("reset", { text: "" });
+    frames.shift()();
+    expect(activity.render.mock.calls.at(-1)[1].responding).toBe(false);
+    expect(body.textContent).toBe("");
+  });
+
   it("creates its chat with the first question and draws the answer, then its review", async () => {
     const { window, document, calls, streams, ask, open } = boot();
     await open({ quote: "Two days" });

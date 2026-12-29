@@ -630,7 +630,10 @@
   }
   function shellInputs() {
     const context = registry.visible();
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    // The saved view only owns the shell when no run is visible. Copying
+    // its answer and work log for every delta also redrew the controls a
+    // second time when this run became the basis of the next message.
+    const basis = context ? null : registry.getSelectedConversationBasis({ includeHistory: false });
     const picked = catalogStatus === 'ready' ? selection() : null;
     return JSON.stringify([selectedMode(), App.runMode?.preference?.(), canUse(), guest(), window.auth?.currentUser?.uid || '', App.authState?.generation,
       Boolean(window.__consensioAuthState?.known),
@@ -715,7 +718,7 @@
     if (modeChanged) requestAnimationFrame(() => App.resizeQuestionInput?.());
     const panel = byId("agentAnswer");
     const context = registry.visible();
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    const basis = context ? null : registry.getSelectedConversationBasis({ includeHistory: false });
     if (!agent || !context) {
       const history = byId("threadHistory");
       if (history) delete history.dataset.agentHistory;
@@ -905,7 +908,7 @@
     if (body.dataset.renderMode !== mode) body.dataset.renderMode = mode;
     const reveal = App.streamReveal?.active() ? App.streamReveal : null;
     if (mode === 'stream') {
-      const paint = shown => window.renderMarkdownStream(body, shown, { decorate: streamSourcePills });
+      const paint = shown => window.renderMarkdownStream(body, shown, { decorate: streamSourcePills, plainWords: true });
       if (reveal) reveal.stream(body, text, paint);
       else paint(text);
     } else if (window.morphMarkdown) {
@@ -1525,6 +1528,7 @@
     // for every 100 ms of streamed answer cost 120 ms a frame at 150 steps
     // on a slowed phone.
     const answer = state.text || state.streamText || "";
+    const answerBody = mainAnswerBody();
     const answerReview = state.completedTurn?.agent_review || context.metadata.agentReview;
     const answerKey = `${Boolean(answer)}:${Boolean(answer.trim())}:${
       answerReview?.versions?.some(version => version?.text === answer) ? 1 : 0}`;
@@ -1542,13 +1546,14 @@
         ?? Math.max(0, (context.finishedAt || Date.now()) - context.startedAt),
       events: state.completedTurn?.agent_activity || context.metadata.agentActivity || [],
       usage: state.completedTurn?.agent_usage || context.metadata.agentUsage, running: registry.isExecuting(context.runId),
-      responding: Boolean(state.text || state.streamText),
+      responding: Boolean(answer.trim()),
       // A failed run whose turn was saved has ended well for the registry.
       status: !running && state.completedTurn?.status === 'failed' ? App.agentActivity.endOf(state.completedTurn) : running ? context.status : App.agentActivity?.outcome(context),
       truncated: state.completedTurn?.agent_reasoning_truncated,
       finishReason: state.completedTurn?.agent_finish_reason,
       review: state.completedTurn?.agent_review || context.metadata.agentReview,
-      answerText: state.text || state.streamText || '',
+      answerText: answer,
+      streamBody: running && !several && !state.text && !settled ? answerBody : null,
       settings: state.completedTurn?.agent_settings || context.metadata.agentSettings,
       highlights: running ? App.agentDelegation?.liveHighlights?.(context.metadata.chatId, context.metadata.agentTurnId) : [],
       steering: running ? steeringOf(context) : { keys: context.metadata.noteKeys },
@@ -1564,7 +1569,6 @@
     // streams they are only cleared once, when this run takes over the view.
     // A checked answer shows its marks at once, even while the run still
     // finishes: waiting for the end of the run made them appear late.
-    const answerBody = mainAnswerBody();
     const liveReview = context.metadata.agentReview;
     const shownText = state.text || state.streamText || '';
     const fixed = running && Boolean(shownText.trim()) && Boolean(liveReview?.versions?.length);
@@ -1725,16 +1729,20 @@
     const conversation = { runId: context.runId, auth: context.auth, bookmarkId: context.bookmark.id,
       chatId: data.chat_id, turnId: data.turn_id };
     window.acceptPersistedConsensusBookmark?.(data.bookmark_meta, conversation);
-    if (registry.isExecuting(context.runId)) registry.setStatus(context.runId, 'succeeded');
-    else {
-      // Only an explicit server-confirmed recovery may replace terminal state.
-      registry.update(context.runId, run => { run.status = 'succeeded'; run.error = null; run.finishedAt = Date.now(); });
-    }
-    registry.setCompletedBasis(context.runId, {
-      ...conversation, executionMode: "agent", question: context.question, consensus: data.response,
-      currentTurn: turn, historyTurns: context.historyTurns, title: context.bookmark.title,
-      // The next message stays in the temporary chat (temporary-chat.js).
-      temporary: context.config.temporary === true || data.temporary === true,
+    // The answer and the basis for the next message belong to one
+    // frame. Keep both registry events, with one layout for their result.
+    registry.batch(() => {
+      if (registry.isExecuting(context.runId)) registry.setStatus(context.runId, 'succeeded');
+      else {
+        // Only an explicit server-confirmed recovery may replace terminal state.
+        registry.update(context.runId, run => { run.status = 'succeeded'; run.error = null; run.finishedAt = Date.now(); });
+      }
+      registry.setCompletedBasis(context.runId, {
+        ...conversation, executionMode: "agent", question: context.question, consensus: data.response,
+        currentTurn: turn, historyTurns: context.historyTurns, title: context.bookmark.title,
+        // The next message stays in the temporary chat (temporary-chat.js).
+        temporary: context.config.temporary === true || data.temporary === true,
+      });
     });
     const late = context.metadata.lateReview;
     if (late) {
@@ -4838,10 +4846,16 @@
     } finally {
       context.controllers.query = null;
       settlePending(context);
-      flushQueue(context);
-      if (registry.isAuthCurrent(context)) registry.renderVisible();
+      finishQueue(context);
       await settleAccount(context);
     }
+  }
+  function finishQueue(context) {
+    flushQueue(context);
+    // A visible success has just been projected with its saved basis.
+    // The queue and the hold update their own rows in flushQueue.
+    if (context.status === "succeeded" && registry.isVisible(context.runId)) return;
+    if (registry.isAuthCurrent(context)) registry.renderVisible();
   }
   // What the run cost: read again from the allowance of consens, or, for the
   // user's own plan, from their computer.
@@ -5066,8 +5080,9 @@
         if (!registry.isExecuting(context.runId) || !registry.isAuthCurrent(context)) return;
         const text = typeof event.text === "string" ? event.text : "";
         if (!text) return;
-        const opening = !context.consensus.streamText && !context.consensus.text;
+        const opening = !context.consensus.text && !context.consensus.streamText.trimStart();
         context.consensus.streamText += text;
+        if (opening && !text.trim()) return;
         // The reveal already owns the animation frame. Don't make its
         // first word wait another one, or project a pending status twice.
         if (opening && registry.isVisible(context.runId)) {
@@ -6047,8 +6062,7 @@
       if (context.status === "failed") askedInVain(context);
       restoreUnsentDraft(context);
       markedUploads.delete(context);
-      flushQueue(context);
-      if (registry.isAuthCurrent(context)) registry.renderVisible();
+      finishQueue(context);
       if (context.metadata.takenElsewhere) goAlong(context);
       if (context.metadata.requestSent || own) await settleAccount(context);
     }

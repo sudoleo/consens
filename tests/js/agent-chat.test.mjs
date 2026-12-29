@@ -1547,6 +1547,45 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it('keeps the last status until the renderer has the first word, even if it arrives on a later frame', async () => {
+    const { window, document } = boot();
+    const activity = window.App.agentActivity;
+    const host = document.getElementById('agentAnswerActivity');
+    const body = document.getElementById('agentAnswerBody');
+    const spec = { running: true, streamBody: body, events: [] };
+    activity.render(host, spec);
+    const preview = host.querySelector('.agent-progress');
+    const line = preview.firstElementChild;
+    activity.render(host, { ...spec, responding: true, answerText: '**' });
+    await Promise.resolve();
+    expect(preview.hidden).toBe(false);
+    expect(preview.firstElementChild).toBe(line);
+    expect(line.textContent).toBeTruthy();
+    body.dataset.markdown = '**Monday** is ';
+    body.innerHTML = '<p><strong>Monday</strong></p>';
+    await Promise.resolve();
+    expect(preview.hidden).toBe(true);
+    expect(host.querySelector('details').classList.contains('is-answering')).toBe(true);
+    expect(host._agentActivity.spec.answerText).toBe(body.dataset.markdown);
+    expect(host._agentActivity.firstWord).toBeNull();
+  });
+
+  it.each(['reset', 'dispose'])('ignores a late first word after %s', async mode => {
+    const { window, document } = boot();
+    const activity = window.App.agentActivity;
+    const host = document.getElementById('agentAnswerActivity');
+    const body = document.getElementById('agentAnswerBody');
+    activity.render(host, { running: true, streamBody: body, responding: true, answerText: '**' });
+    if (mode === 'reset') activity.render(host, { running: true });
+    else activity.dispose(host);
+    const preview = host.querySelector('.agent-progress');
+    const before = preview.textContent;
+    body.textContent = 'Other chat';
+    await Promise.resolve();
+    expect(preview.hidden).toBe(false);
+    expect(preview.textContent).toBe(before);
+  });
+
   // A new run's first render happens inside the click on Send.
   it('shows the first live line without asking for the layout', () => {
     const { window, document, dom } = boot();
@@ -1751,12 +1790,15 @@ describe("single-model agent chat", () => {
     activity.receive(events, {version:1, id:'r1', kind:'reasoning', format:'text', append:true,
       text:'\nA second thought follows now.'});
     activity.render(host, {events, running:true});
-    const fadeOut = animations.filter(item => item.effect.target === line && item.frames[1]?.opacity === 0).at(-1);
+    const fadeOut = animations.filter(item => item.effect.target === line && item.frames[1]?.opacity < 1).at(-1);
     expect(fadeOut).toBeTruthy();
+    expect(fadeOut.frames[1].opacity).toBeGreaterThan(0);
     activity.render(host, {events, running:false, status:'cancelled'});
     const exit = animations.filter(item => item.effect.target === preview && item.frames[1]?.height === '0px').at(-1);
     expect(exit).toBeTruthy();
     fadeOut.finish();
+    const fadeIn = animations.filter(item => item.effect.target === line && item.frames[1]?.opacity === 1).at(-1);
+    expect(fadeIn.frames[0].opacity).toBe(fadeOut.frames[1].opacity);
     exit.finish();
     expect(preview.hidden).toBe(true);
     expect(preview.childElementCount).toBe(0);
@@ -5253,7 +5295,7 @@ describe("single-model agent chat", () => {
     expect(pickers).not.toHaveBeenCalled();
     expect(full).not.toHaveBeenCalled();
     expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(d.getElementById('agentAnswerBody'), 'First part. More. Even more. Last.',
-      { decorate: expect.any(Function) });
+      { decorate: expect.any(Function), plainWords: true });
     expect(w.App.agentReview.render).not.toHaveBeenCalled();
     resolve({ ok: true, data: { response: 'Final answer.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),
       turn: { id: 'b'.repeat(32), consensus: 'Final answer.', execution_mode: 'agent' }, bookmark_meta: { id: 'saved' } } });
@@ -5332,7 +5374,7 @@ describe("single-model agent chat", () => {
     frames.shift()(32);
     expect(body.textContent).toBe('First part. More. Last.');
     expect(wrote).toHaveBeenLastCalledWith(d.getElementById('agentAnswerActivity'), 'First part. More. Last.');
-    expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(body, 'First part. More. Last.', { decorate: expect.any(Function) });
+    expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(body, 'First part. More. Last.', { decorate: expect.any(Function), plainWords: true });
     // The fixed text (the review holds it as its version) is rendered in full,
     // into the nodes on screen, while the reviewers still check it.
     const version = { id: 1, text: 'First part. More. Last.', hash: 'h' };
@@ -5366,14 +5408,16 @@ describe("single-model agent chat", () => {
       await vi.waitFor(() => expect(handlers).toBeDefined());
       const body = d.getElementById('agentAnswerBody');
       const projections = vi.spyOn(w.App.agentChat, 'project');
+      handlers.delta.append('\n');
+      expect(projections).not.toHaveBeenCalled();
       handlers.delta.append('First words.');
-      expect(body.textContent).toBe('First words.');
+      expect(body.textContent).toBe('\nFirst words.');
       expect(frames).toHaveLength(0);
       expect(projections).toHaveBeenCalledTimes(1);
       handlers.delta.append(' More.');
       expect(frames).toHaveLength(1);
       frames.shift()(16);
-      expect(body.textContent).toBe('First words. More.');
+      expect(body.textContent).toBe('\nFirst words. More.');
       expect(projections).toHaveBeenCalledTimes(1);
       // Already painted. Even after the 100 ms fallback no second projection.
       await vi.advanceTimersByTimeAsync(150);
@@ -5381,11 +5425,16 @@ describe("single-model agent chat", () => {
       // Simulate a throttled frame. The fallback still presents the batch.
       handlers.delta.append(' Last.');
       await vi.advanceTimersByTimeAsync(100);
-      expect(body.textContent).toBe('First words. More. Last.');
+      expect(body.textContent).toBe('\nFirst words. More. Last.');
       expect(projections).toHaveBeenCalledTimes(2);
+      w.App.renderComposerMode = vi.fn();
       resolve({ ok: true, data: { response: 'First words. More. Last.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),
         turn: { id: 'b'.repeat(32), consensus: 'First words. More. Last.', execution_mode: 'agent' }, bookmark_meta: { id: 'saved' } } });
       await pending;
+      // The completed answer and its follow-up basis reach the DOM together.
+      expect(projections).toHaveBeenCalledTimes(3);
+      expect(w.App.renderComposerMode).toHaveBeenCalledOnce();
+      expect(w.App.runRegistry.getSelectedConversationBasis().consensus).toBe('First words. More. Last.');
       dom.window.close();
     } finally {
       vi.useRealTimers();
@@ -5414,7 +5463,7 @@ describe("single-model agent chat", () => {
     expect(reveal.stream).toHaveBeenLastCalledWith(body, 'First part. More.', expect.any(Function));
     expect(w.renderMarkdownStream).not.toHaveBeenCalled();
     reveal.stream.mock.lastCall[2]('First part.');
-    expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(body, 'First part.', { decorate: expect.any(Function) });
+    expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(body, 'First part.', { decorate: expect.any(Function), plainWords: true });
     // Its letters come into view one by one: the body itself does not fade in.
     expect(w.App.agentActivity.reveal).not.toHaveBeenCalledWith(body, expect.anything());
     resolve({ ok: true, data: { response: 'First part. More.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),

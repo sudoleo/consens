@@ -31,11 +31,12 @@ function boot({ highlights = true, reduced = false, streaming, visibility } = {}
     },
   });
   const { window, document } = loaded;
+  const tick = ms => {
+    clock += ms;
+    frames.splice(0).forEach(frame => frame(clock));
+  };
   const run = ms => {
-    for (let spent = 0; spent < ms; spent += 16) {
-      clock += 16;
-      frames.splice(0).forEach(frame => frame(clock));
-    }
+    for (let spent = 0; spent < ms; spent += 16) tick(16);
   };
   const el = document.getElementById("answer");
   const painted = [];
@@ -43,7 +44,7 @@ function boot({ highlights = true, reduced = false, streaming, visibility } = {}
   const unseen = () => [...window.CSS.highlights.entries()]
     .filter(([name]) => name.endsWith("-0")).reduce((sum, [, ranges]) => sum + ranges.size, 0);
   const lit = () => [...window.CSS.highlights.values()].reduce((sum, ranges) => sum + ranges.size, 0);
-  return { ...loaded, reveal: window.App.streamReveal, el, painted, paint, run, unseen, lit };
+  return { ...loaded, reveal: window.App.streamReveal, el, painted, paint, run, tick, frames, unseen, lit };
 }
 
 const ANSWER = "Yes. For most adults, a brisk 30-minute walk on most days lowers blood pressure by a small "
@@ -170,6 +171,20 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(unseen()).toBe(0);
   });
 
+  it("limits the light to the newest words when a whole table appears", () => {
+    const { el, reveal, paint, tick } = boot();
+    const table = "| Route | Price |\n|---|---:|\n" + "| North to south | 25 |\n".repeat(36);
+    reveal.stream(el, "Fares.\n\n" + table + "\nThese are estimates. ", paint);
+    let active = 0;
+    for (let frame = 0; frame < 70; frame++) {
+      tick(16);
+      active = Math.max(active, el.querySelectorAll("tr [data-lit]").length);
+    }
+    expect(el.querySelectorAll("td")).toHaveLength(72);
+    expect(active).toBeLessThan(12);
+    expect(el.querySelectorAll("[data-lit]")).toHaveLength(0);
+  });
+
   it("indexes only the growing end after a long answer catches up", () => {
     const { window, el, reveal, paint, run, lit } = boot();
     const prefix = "A paragraph with **important** points.\n\n".repeat(50);
@@ -217,6 +232,40 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(app.reveal.active()).toBe(false);
     app.window.App.userSettings.set("raw_display", false);
     expect(app.reveal.active()).toBe(true);
+  });
+
+  it("finishes a pending answer and its actions immediately when motion is disabled", () => {
+    const { window, reveal, el, paint, run, lit } = boot({ streaming: true });
+    const finish = vi.fn(() => window.morphMarkdown(el, ANSWER));
+    reveal.stream(el, ANSWER, paint);
+    reveal.settle(el, ANSWER, finish);
+    expect(reveal.pending(el)).toBe(true);
+    window.App.userSettings.set("stream_animation", false);
+    expect(finish).toHaveBeenCalledOnce();
+    expect(reveal.pending(el)).toBe(false);
+    expect(lit()).toBe(0);
+    expect(el.textContent.trim()).toBe(ANSWER);
+    expect(el.classList.contains("is-stream-revealing")).toBe(false);
+    run(1000);
+    expect(finish).toHaveBeenCalledOnce();
+  });
+
+  it("does not erase or light old words again when the reader toggles animation during a stream", () => {
+    const { window, reveal, el, paint, painted, run, lit } = boot({ streaming: true });
+    reveal.stream(el, "The first part", paint);
+    window.App.userSettings.set("stream_animation", false);
+    expect(el.textContent.trim()).toBe("The first part");
+    expect(lit()).toBe(0);
+    const before = "The first part of the an";
+    paint(before);
+    const node = el.querySelector("p").firstChild;
+    window.App.userSettings.set("stream_animation", true);
+    const length = painted.length;
+    reveal.stream(el, before + "swer is here.", paint);
+    expect(el.textContent).toContain(before);
+    run(1000);
+    expect(el.querySelector("p").firstChild).toBe(node);
+    expect(painted.slice(length).every(text => text.startsWith(before))).toBe(true);
   });
 
   // Letter animations is the start screen's clouds: an account that has them
@@ -275,6 +324,13 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(mark.painted.at(-1)).toBe("**Walk");
   });
 
+  it("keeps leading whitespace for Markdown without delaying the first complete word", () => {
+    const { el, reveal, paint, painted } = boot();
+    reveal.stream(el, "\n\n  **Monday** is best. ", paint);
+    expect(painted.at(-1)).toBe("\n\n  **Monday**");
+    expect(el.querySelector("strong")?.textContent).toBe("Monday");
+  });
+
   it("paints a bundle that arrived at once word by word, never half a word", () => {
     const { reveal, el, painted, paint, run } = boot();
     reveal.stream(el, ANSWER, paint);
@@ -290,6 +346,43 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(el.textContent.trim()).toBe(ANSWER);
   });
 
+  it("keeps a late bundle at reading pace across refresh rates after a pause", () => {
+    const readings = [30, 60, 120].map(hz => {
+      const { reveal, el, paint, painted, tick } = boot();
+      const first = "The answer.";
+      reveal.stream(el, first, paint);
+      for (let i = 0; i < hz; i++) tick(1000 / hz);
+      expect(painted.at(-1)).toBe(first);
+      reveal.stream(el, first + (" Here is the rest of the answer in one delivery.").repeat(14), paint);
+      const sizes = [];
+      for (let frame = 1; frame <= hz; frame++) {
+        tick(1000 / hz);
+        const shown = painted.at(-1).length;
+        if (frame === 1) expect(shown - first.length).toBeLessThan(20);
+        if (frame % (hz / 5) === 0) sizes.push(shown);
+      }
+      return sizes;
+    });
+    for (let index = 0; index < readings[0].length; index++) {
+      const shown = readings.map(sample => sample[index]);
+      expect(Math.max(...shown) - Math.min(...shown), String(shown)).toBeLessThan(18);
+    }
+  });
+
+  it("does not squeeze missing frames into the next visible bundle", () => {
+    function after(gap) {
+      const { reveal, el, paint, painted, tick, dom } = boot();
+      reveal.stream(el, ANSWER.repeat(5), paint);
+      for (let n = 0; n < 8; n++) tick(1000 / 60);
+      tick(gap);
+      const size = painted.at(-1).length;
+      dom.window.close();
+      return size;
+    }
+    const regular = after(1000 / 60);
+    for (const gap of [33.3, 49.9, 50, 196]) expect(after(gap), String(gap)).toBe(regular);
+  });
+
   it("lets a word the stream cut in two wait for its rest, and stand once the stream pauses", () => {
     const { reveal, el, painted, paint, run } = boot();
     reveal.stream(el, "Walking lowers blood pres", paint);
@@ -300,6 +393,37 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(painted.at(-1)).toBe("Walking lowers blood pressure a");
     run(400);
     expect(painted.at(-1)).toBe("Walking lowers blood pressure a lit");
+  });
+
+  it.each([
+    "明天的列车将在上午九点出发，抵达目的地前还需要换乘一次。",
+    "予定を確認してから明日の列車に乗ります。",
+    "วันนี้เราจะไปเที่ยวด้วยกันที่กรุงเทพมหานคร",
+  ])("paces text without spaces before the stream pauses (%s)", sentence => {
+    const { reveal, el, painted, paint, run } = boot();
+    let text = "";
+    for (const letter of sentence) {
+      text += letter;
+      reveal.stream(el, text, paint);
+      run(32);
+    }
+    expect(painted.filter(Boolean).length).toBeGreaterThan(3);
+    expect(el.textContent.length).toBeGreaterThan(sentence.length / 2);
+    run(500);
+    expect(el.textContent.trim()).toBe(sentence);
+    for (const prefix of painted) expect(sentence.startsWith(prefix)).toBe(true);
+  });
+
+  it("parks a heading until its words arrive without leaving a frame loop running", () => {
+    const { reveal, el, paint, run, frames } = boot();
+    reveal.stream(el, "A thought.\n\n### ", paint);
+    run(1500);
+    expect(frames).toHaveLength(0);
+    expect(el.querySelector("h3")).toBeNull();
+    reveal.stream(el, "A thought.\n\n### Why this matters\n", paint);
+    run(1500);
+    expect(el.querySelector("h3").textContent).toBe("Why this matters");
+    expect(frames).toHaveLength(0);
   });
 
   it("shows a bullet or heading only together with its first word", () => {
@@ -336,6 +460,34 @@ describe("stream-reveal: the pace of a streamed answer", () => {
 });
 
 describe("stream-reveal: the fixed answer", () => {
+  it("uses the current frame when a reply ends before the opening word has appeared", () => {
+    for (const pause of [0, 320]) for (const text of ["**Monday**", "**Monday** is best. " + ANSWER]) {
+      const { window, reveal, el, paint, run, unseen } = boot();
+      reveal.stream(el, "**", paint);
+      run(pause);
+      expect(el.textContent).toBe("");
+      const render = vi.fn(() => window.morphMarkdown(el, text));
+      reveal.settle(el, text, render);
+      expect(el.querySelector("strong")?.textContent).toBe("Monday");
+      expect(unseen()).toBe(0);
+      expect(reveal.pending(el)).toBe(text.length > 45);
+      run(3000);
+      expect(render).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("keeps a Chinese paragraph paced across punctuation when the answer is already fixed", () => {
+    const { window, reveal, el, paint, painted, run } = boot();
+    const text = "**北京**的列车将在上午九点出发，抵达目的地前还需要换乘一次。".repeat(12);
+    reveal.stream(el, text, paint);
+    reveal.settle(el, text, () => window.morphMarkdown(el, text));
+    run(1200);
+    const advances = painted.map((part, i) => part.length - (painted[i - 1]?.length || 0));
+    expect(Math.max(...advances)).toBeLessThan(60);
+    expect(el.querySelectorAll("strong")).toHaveLength(12);
+    expect(reveal.pending(el)).toBe(false);
+  });
+
   it.each([false, true])("commits short endings immediately and keeps every letter visible (native %s)", native => {
     const { document, window, reveal, el, paint, run, unseen, lit } = boot();
     if (native) document.documentElement.classList.add("native-chat");
@@ -567,7 +719,7 @@ describe("stream-reveal: the light", () => {
 
   // The rules name the lit elements only (highlight-scope.test.mjs): one without
   // the mark would show its letters at once, one left with it costs for good.
-  it("marks the elements of lit letters in each frame, also after a render took the mark off, and no others", () => {
+  it("marks only the elements of lit letters in each frame", () => {
     const { window, document, reveal, el, paint, run, lit } = boot();
     const holders = () => new Set([...window.CSS.highlights.values()].flatMap(ranges => [...ranges])
       .map(range => range.startContainer.parentElement));
@@ -584,6 +736,44 @@ describe("stream-reveal: the light", () => {
     run(4000);
     expect(lit()).toBe(0);
     expect(document.querySelectorAll("[data-lit]")).toHaveLength(0);
+  });
+
+  it("keeps the light on an unchanged list item across Markdown paints without restyling it", () => {
+    const { window, reveal, el, paint, painted, run } = boot();
+    reveal.stream(el, "1. **One** ", paint);
+    run(32);
+    const first = el.querySelector("li strong");
+    expect(first.hasAttribute("data-lit")).toBe(true);
+    const observer = new window.MutationObserver(() => {});
+    observer.observe(first, { attributeFilter: ["data-lit"] });
+    reveal.stream(el, "1. **One** more word\n2. Two more words\n", paint);
+    run(96);
+    expect(painted.at(-1)).toContain("more");
+    expect(el.querySelector("li strong")).toBe(first);
+    expect(first.hasAttribute("data-lit")).toBe(true);
+    expect(observer.takeRecords()).toHaveLength(0);
+    run(1000);
+    expect(observer.takeRecords()).toHaveLength(1);
+    expect(first.hasAttribute("data-lit")).toBe(false);
+    observer.disconnect();
+  });
+
+  it("lights a composed character and a joined emoji in one shade per glyph", () => {
+    const { window, reveal, el, paint, run, lit } = boot();
+    const word = "Me\u0301tro👩🏽‍🚀";
+    reveal.stream(el, word + " ", paint);
+    const edges = new Set([0, ...Array.from(new Intl.Segmenter().segment(word + " "), part => part.index + part.segment.length)]);
+    expect(el.querySelector("p").textContent).toBe(word);
+    expect(lit()).toBeGreaterThan(0);
+    for (let frame = 0; frame < 20; frame += 1) {
+      for (const ranges of window.CSS.highlights.values()) {
+        for (const range of ranges) {
+          expect(edges.has(range.startOffset)).toBe(true);
+          expect(edges.has(range.endOffset), range.startContainer.data + " at " + range.endOffset).toBe(true);
+        }
+      }
+      run(16);
+    }
   });
 
   it("starts legibly, then brings the next letters into view one after another and releases the highlights", () => {
@@ -652,8 +842,10 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
       && !/[{;]\s*color:/.test(rule))).toBe(true);
     const first = steps(window);
     expect(first.has(1)).toBe(true);
+    const range = [...window.CSS.highlights.values()].find(ranges => ranges.size).values().next().value;
     run(544);
     expect(steps(window)).toEqual(first);
+    expect([...window.CSS.highlights.values()].some(ranges => ranges.has(range))).toBe(true);
     run(480);
     expect([...steps(window).keys()][0]).toBeGreaterThan(1);
     expect(lit()).toBeGreaterThan(0);

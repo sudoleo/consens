@@ -79,6 +79,51 @@ describe("incremental streamed Markdown", () => {
     expect(el.innerHTML).toBe(full.innerHTML);
   });
 
+  it("adds plain words to the last list item without parsing the preceding items again", () => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    const prefix = "1. **Start.** Find the ticket.\n2. **Continue.** Check";
+    window.renderMarkdownStream(el, prefix);
+    const text = el.querySelector("li:last-child").lastChild;
+    const before = el._markdownWrites;
+    for (const tail of [" the", " the frühere", " the frühere Verbindung 2"]) {
+      expect(window.renderMarkdownStream(el, prefix + tail)).toBe(0);
+      expect(el.querySelector("li:last-child").lastChild).toBe(text);
+      const expected = document.createElement("div");
+      window.renderMarkdownStream(expected, prefix + tail);
+      expect(el.innerHTML).toBe(expected.innerHTML);
+    }
+    expect(el._markdownWrites).toBe(before + 3);
+    const more = prefix + " the frühere Verbindung 2. [Read more](https://example.org).\n3. **End.** Done.";
+    expect(window.renderMarkdownStream(el, more)).toBeGreaterThan(0);
+    expect(el.querySelector("a").textContent).toBe("Read more");
+    expect(el.querySelectorAll("li")).toHaveLength(3);
+  });
+
+  it("rechecks markup, unfinished marks and arbitrary decorators on list growth", () => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    const decorate = root => root.querySelector("li").setAttribute("title", root.textContent.trim());
+    window.renderMarkdownStream(el, "- One", { decorate });
+    window.renderMarkdownStream(el, "- One word", { decorate });
+    expect(el.querySelector("li").title).toBe("One word");
+    for (const [before, after] of [
+      ["- One", " <img src='https://example.org/a'>"],
+      ["- **One", " two"],
+      ["- One [a link", " in brackets"],
+      ["- One", " [two](https://example.org)"],
+      ["- One", "\n- Two"],
+      ["- [ ] Buy", " the tickets"],
+    ]) {
+      window.renderMarkdownStream(el, before);
+      window.renderMarkdownStream(el, before + after);
+      const expected = document.createElement("div");
+      window.renderMarkdownStream(expected, before + after);
+      expect(el.innerHTML).toBe(expected.innerHTML);
+      expect(el.querySelector("img")).toBeNull();
+    }
+  });
+
   it("shows an opened bold span as bold before its closing asterisks arrive", () => {
     const { window, document } = boot();
     const el = document.createElement("div");
@@ -187,6 +232,23 @@ describe("incremental streamed Markdown", () => {
     expect(el.firstElementChild).toBe(first);
     expect(el.querySelector("a")).toBe(link);
     expect(window.isPlainMarkdown(el, text)).toBe(true);
+  });
+
+  it("commits a table at the first word of the next paragraph and parses only that paragraph as it grows", () => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    const table = "| Route | Cost |\n|---|---:|\n" + "| North to south | 25 |\n".repeat(36) + "\n";
+    window.renderMarkdownStream(el, table);
+    window.renderMarkdownStream(el, table + "Über");
+    const first = el.querySelector("td");
+    expect(first?.textContent).toBe("North to south");
+    for (const tail of ["Über den", "Über den Preis", "Über den Preis entscheiden"]) {
+      expect(window.renderMarkdownStream(el, table + tail)).toBe(tail.length);
+      expect(el.querySelector("td")).toBe(first);
+      const full = document.createElement("div");
+      window.injectMarkdown(full, table + tail, []);
+      expect(el.innerHTML).toBe(full.innerHTML);
+    }
   });
 
   it("never morphs a claim mark into another element, so its listeners go with it", () => {

@@ -288,36 +288,40 @@ function sourceRefAriaLabel(entries) {
     : window.App.t("Source: {label}", { label });
 }
 
-// (Re)builds the pill's content in place. Keeping the element lets a focused
-// or hovered pill survive streamed re-renders.
+// The final sources often only bring a title or a new number. Keep the
+// focused pill and its decoded icon (or the globe after a failed load).
 function fillSourceRef(el, refs, options = {}) {
   const entries = sourceRefEntries(refs);
   if (!entries.length) return el;
   const first = entries[0];
   const label = sourceRefLabel(first);
   const href = getSafeSourceHref(first.src);
-  el.replaceChildren();
-  el.append(createSourceRefIcon(first.src));
-  const text = document.createElement("span");
-  text.className = "src-ref-label";
-  text.textContent = label;
-  el.append(text);
-  if (entries.length > 1) {
-    const more = document.createElement("span");
-    more.className = "src-ref-more";
-    more.textContent = `+${entries.length - 1}`;
-    el.append(more);
+  if (el.sourceGroup?.length !== entries.length || el.getAttribute("href") !== href
+      || el.children[1]?.textContent !== label) {
+    const text = document.createElement("span");
+    text.className = "src-ref-label";
+    text.textContent = label;
+    el.replaceChildren(createSourceRefIcon(first.src), text);
+    if (entries.length > 1) {
+      const more = document.createElement("span");
+      more.className = "src-ref-more";
+      more.textContent = `+${entries.length - 1}`;
+      el.append(more);
+    }
   }
+  const set = (name, value) => {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  };
   const compact = options.compact ?? el.classList.contains("is-compact");
   el.classList.toggle("is-compact", Boolean(compact));
   el.classList.toggle("is-group", entries.length > 1);
-  el.dataset.sourceNumber = first.number ? String(first.number) : "";
-  if (entries.length > 1) el.dataset.sourceNumbers = entries.map(entry => entry.number || entry.token).join(" ");
+  set("data-source-number", first.number ? String(first.number) : "");
+  if (entries.length > 1) set("data-source-numbers", entries.map(entry => entry.number || entry.token).join(" "));
   else delete el.dataset.sourceNumbers;
   // The styled teaser also opens on keyboard focus. A title would produce a
   // second browser tooltip after a long hover.
   el.removeAttribute("title");
-  el.setAttribute("aria-label", sourceRefAriaLabel(entries));
+  set("aria-label", sourceRefAriaLabel(entries));
   // Die Nummer allein ist keine Identitaet: ein archivierter Turn nummeriert
   // seine EIGENE Quellenliste, waehrend window.currentEvidenceSources schon
   // dem naechsten Lauf gehoert. Der Teaser liest deshalb die aufgeloesten
@@ -325,9 +329,9 @@ function fillSourceRef(el, refs, options = {}) {
   el.sourceData = first.src || null;
   el.sourceGroup = entries;
   if (href && el.tagName === "A") {
-    el.href = href;
-    el.target = "_blank";
-    el.rel = "noopener noreferrer";
+    set("href", href);
+    set("target", "_blank");
+    set("rel", "noopener noreferrer");
   }
   return el;
 }
@@ -430,6 +434,8 @@ function mergeAdjacentSourceRefs(containerEl) {
 // (consensus-insights.js wrapFlatRange) puts the text around a link into
 // spans of its own, so the bracket of "([WSJ](url))" is often no sibling.
 function textBeside(node, forward) {
+  const beside = forward ? node.nextSibling : node.previousSibling;
+  if (node.parentElement && beside?.nodeType === Node.TEXT_NODE && beside.nodeValue) return beside;
   const block = node.parentElement?.closest("p, li, td, th, dt, dd, blockquote, h1, h2, h3, h4, h5, h6")
     || node.parentElement;
   if (!block) return null;

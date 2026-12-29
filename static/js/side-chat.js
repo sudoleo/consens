@@ -286,7 +286,7 @@
         paint(entry);
       },
       reset(event) { if (lives()) { entry.text = String(event.text || ""); paint(entry); } },
-      delta(event) { if (lives() && event.text) { entry.text += event.text; paint(entry); } },
+      delta(event) { if (lives() && event.text) { entry.text += event.text; paint(entry, true); } },
       review(event) {
         entry.review = event.review;
         if (entry.state === "done" && entry.turn) reviewed(entry, { ...entry.turn, agent_review: event.review }, false);
@@ -446,22 +446,29 @@
     return line;
   }
   function drawActivity(entry) {
+    entry.activityChanged = false;
     App.agentActivity?.render(entry.activity, { events: entry.events, running: true, status: "running",
-      responding: Boolean(entry.text), answerText: entry.text, settings: entry.settings || null,
+      responding: Boolean(entry.text.trim()), answerText: entry.text, streamBody: entry.body, settings: entry.settings || null,
       elapsedMs: Math.max(0, Date.now() - entry.startedAt), runId: entry.requestId });
   }
-  // The stream brings words far more often than a frame shows them.
-  function paint(entry) {
+  // A step can arrive in the same frame as more words. Only the step,
+  // a reset or the beginning of the answer needs the whole activity.
+  function paint(entry, wordsOnly = false) {
+    if (!wordsOnly) entry.activityChanged = true;
     if (entry.frame || !entry.body?.isConnected) return;
     entry.frame = requestAnimationFrame(() => {
       entry.frame = 0;
       if (entry.state !== "running" || !entry.body?.isConnected) return;
-      drawActivity(entry);
-      if ((entry.body.dataset.markdown || "") === entry.text) return;
       const { body, text } = entry;
-      body.dataset.markdown = text;
-      if (App.streamReveal?.active?.()) App.streamReveal.stream(body, text, shown => window.renderMarkdownStream(body, shown));
-      else write(body, text);
+      const previous = body.dataset.markdown || "";
+      if (previous !== text) {
+        if (App.streamReveal?.active?.()) {
+          body.dataset.markdown = text;
+          App.streamReveal.stream(body, text, shown => window.renderMarkdownStream(body, shown));
+        } else write(body, text);
+      }
+      if (entry.activityChanged || !previous.trim()) drawActivity(entry);
+      else if (previous !== text) App.agentActivity?.wrote?.(entry.activity, text);
     });
   }
 
