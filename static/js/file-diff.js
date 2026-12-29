@@ -88,7 +88,7 @@
       open = !open;
       line.setAttribute("aria-expanded", String(open));
       flipped(open);
-      if (App.disclosure) App.disclosure.panel(body, open, show, { partial: true });
+      if (App.disclosure) App.disclosure.panel(body, open, show);
       else show(open);
     });
     return line;
@@ -141,5 +141,22 @@
     return box;
   }
 
-  App.fileDiff = Object.freeze({ typeOf, mark, summary, stat, draw, fold });
+  const PARTIAL = "This folder is too large to check every file.";
+  // Only its rights are different: what that means for the user.
+  function rights([before, after] = []) {
+    const runs = value => /[1357]/.test(value || "");
+    return !after ? "" : runs(after) && !runs(before) ? "Can be run now" : runs(before) && !runs(after) ? "Can’t be run anymore" : "Permissions changed";
+  }
+
+  // What a row says that neither its kind nor its lines do, "" for nothing.
+  function why(file, notes) {
+    if (file.back) return "Taken back";
+    if (file.replaced) return "Another change was replaced";
+    if (file.unsure) return "Authorship unclear";
+    if (notes?.has(file.path)) return "Note";
+    if (file.kind !== "changed" || file.added || file.removed) return "";
+    return file.ends ? "Line endings changed" : rights(file.rights);
+  }
+
+  App.fileDiff = Object.freeze({ typeOf, mark, summary, stat, draw, fold, why, PARTIAL });
 })();

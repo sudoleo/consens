@@ -70,6 +70,7 @@
     const trigger = document.getElementById("attachTrigger");
     const menu = document.getElementById("attachMenu");
     const uploadOption = document.getElementById("attachUploadOption");
+    const queueOption = document.getElementById("attachQueueOption");
     const fileInput = document.getElementById("attachFileInput");
     const bar = document.getElementById("attachmentBar");
     const inputContainer = document.querySelector(".chat-input-container");
@@ -232,6 +233,7 @@
         // A sheet draws a hairline over a row that follows a row not
         // [hidden]; the workspace row is otherwise only gone by style.css
         // (.workspace-only) and would put one over the first row.
+        if (queueOption) queueOption.hidden = !window.App?.agentChat?.canQueue?.();
         const workspaceRow = document.getElementById("attachWorkspaceOption");
         if (workspaceRow) workspaceRow.hidden = !document.body.classList.contains("viewer-has-workspace");
         window.App?.popover?.opened(menu, { trigger: trigger });
@@ -351,8 +353,11 @@
     // camera and files first as soon as pictures are accepted.
     if (sources.photos && !sources.native) fileInput.accept = DOCUMENT_ACCEPT;
 
-    function freeSlots() {
-      return ATTACH_MAX_FILES - window.pendingAttachments.length - tray.reads;
+    function freeSlots(own = tray) {
+      // A sent photo stays recoverable until its receipt. It already belongs
+      // to another message and must not consume a slot in this draft.
+      const reserved = own === tray ? window.App.agentChat?.waitingAttachments?.() : null;
+      return ATTACH_MAX_FILES - filesOf(own).length + (reserved?.length || 0) - own.reads;
     }
 
     // source: "camera", "photos" or "files".
@@ -398,6 +403,10 @@
       if (current(owner) && filesOf(target)) addFiles(files, { source: telemetry, tray: target });
     }
 
+    queueOption?.addEventListener("click", function () {
+      setMenuOpen(false);
+      window.App.agentChat?.steer({ afterAnswer: true });
+    });
     uploadOption.addEventListener("click", function () { pick("files"); });
     cameraOption?.addEventListener("click", function () { pick("camera"); });
     photosOption?.addEventListener("click", function () { pick("photos"); });
@@ -1094,7 +1103,7 @@
           batch.missing.push({ index, name, reason: "empty" });
           return;
         }
-        if (!placeholder && list.length + own.reads >= ATTACH_MAX_FILES) {
+        if (!placeholder && freeSlots(own) <= 0) {
           // A pasted picture has no name of its own, only a place.
           batch.missing.push({ index, name: batch.names[index] || translated("File {n}", { n: index + 1 }), reason: "limit" });
           return;
@@ -1203,7 +1212,7 @@
       }
       const owner = importSession();
       const own = tray;
-      if (window.pendingAttachments.length + own.reads >= ATTACH_MAX_FILES) {
+      if (freeSlots(own) <= 0) {
         const name = String(item.name || "File");
         sayAttachmentProblem(missingMessage({ total: 1, names: [name], missing: [{ index: 0, name, reason: "limit" }] }));
         return false;

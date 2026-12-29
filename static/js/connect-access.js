@@ -297,12 +297,16 @@
     try { localStorage.setItem(DIRECT_KEY, JSON.stringify(kept)); } catch (_) { /* this page remembers it */ }
   }
 
-  // Automatic sends keep their agreed destination. Several models already
-  // get separate copies, and a coordinator only reads the project.
+  // The menu can predict a busy folder. Only the computer decides where a
+  // normal message actually starts, including when two tabs send together.
+  function autoWorkspace(id, chat, project) {
+    return Boolean(deviceOf(id)?.autoWorkspace && inFolder(project) && !connect.project(chat)?.copy
+      && !chosen(copies, id, chat) && !chosen(staying(), id, chat));
+  }
   function ownCopy(id, chat, project, automatic = true) {
     if (!deviceOf(id)?.copies || !inFolder(project)) return false;
     if (chosen(copies, id, chat)) return true;
-    if (!automatic || connect.project(chat)?.copy || chosen(staying(), id, chat)) return false;
+    if (!automatic || !autoWorkspace(id, chat, project)) return false;
     return (App.connectTasks?.all() || []).some(task =>
       task.id !== chat && task.device === id && task.worksIn === project.id);
   }
@@ -490,8 +494,7 @@
   // On its way. Not taken, the message keeps its level for the next try: a
   // chat that has not begun yet knows none of its own.
   function going(id, chat, project, copy = false) {
-    // A refused automatic copy must stay a copy on retry even if the
-    // competing writer finished in the meantime.
+    // An explicit copy must stay a copy on retry.
     if (copy) copies.add(chat);
     lane(id).checked = "";
     const has = connect.project(chat);
@@ -650,7 +653,7 @@
     const { device, chat } = at, own = lane(device);
     refresh(device);
     const has = chat ? connect.project(chat) : null, now = placed(at);
-    return { device, chat, own, now, has, granted: rank(own.most),
+    return { device, chat, own, now, has, granted: rank(own.most), automatic: autoWorkspace(device, chat, now),
       copy: deviceOf(device)?.copies && now.access === "folder" && !has?.copy
         && !(chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.()) ? ownCopy(device, chat, now) : null,
       auto: wouldAsk(device, now.access) || now.auto ? now.auto === true : null, autoNote: autoWords(planNow()) };
@@ -687,7 +690,7 @@
       disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
     const level = (name, access) => ({ title: t(name), identity: ["access", access], checked: now.access === access,
       ...(rank(access) > Math.max(0, granted) ? { detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
-    const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
+    const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), ...(at.automatic ? { detail: t("Connect chooses automatically and applies changes that don’t conflict.") } : {}), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
       ...(auto === null ? [] : [{ title: t("Full auto"), identity: ["access", "auto"], checked: auto, run: () => switchAuto(!auto, { say: true }) }])];
     const said = shown();
     return { title: t("Folder"), symbol: "folder", detail: said?.words, children: [
@@ -846,19 +849,6 @@
 
   // --- What an answer changed (changed-files.js) ------------------------------------------
 
-  // Which files the AI handed over: those stand in the answer already
-  // (agent-workspace.js). A computer names them without their folder, so of two
-  // with one name nobody knows which one it was.
-  function handedOver(turn) {
-    const nameIn = file => String(file.path || "").split("/").at(-1);
-    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(nameIn));
-    const names = turn.changes.files.map(nameIn);
-    return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
-  }
-
-  const GIVING = ["vm_share_file", "create_document", "revise_document"];
-  const gives = turn => (turn.agent_activity || []).some(item => GIVING.includes(item.name) && item.status === "succeeded");
-
   const unreached = (device, error) => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("That didn’t work. Try again."));
 
   // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
@@ -880,30 +870,11 @@
       else App.orderTasks?.under(body, turn);
     }
     if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
-    const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
-    const id = turn.id || turn.turn_id;
-    // What somebody else did in the folder meanwhile is none of the answer's work.
-    const listed = turn.changes.files, handed = handedOver(turn), its = listed.filter(file => !file.other), others = listed.filter(file => file.other);
-    const mine = [undefined, "own"].includes(turn.agent_settings?.project?.access);
-    // Who asked for a file has it in the answer: what else was written for it
-    // is a line to open. In a project the changed files are the result, and
-    // an older program does not say whether there is one.
-    const quiet = mine && turn.changes.project === false && gives(turn) && !its.some(file => file.replaced || file.unsure);
-    const files = quiet ? its.filter(file => !handed(file)) : its;
-    // "All" is what the list shows; the files in the answer stay.
-    const asked = request => (quiet && !request.paths ? { ...request, paths: files.filter(file => file.undo).map(file => file.path), all: true } : request);
-    const undo = files.some(file => file.undo) ? request => App.connectUndo.step(turn, asked(request)) : null;
-    // A new file in a project stands in the answer and lies in the folder: from there it can be taken back.
-    const there = undo && !mine ? null : handed;
-    const read = own ? index => connect.ask(own.device, "GET", `/chats/${own.chat}/turns/${id}/changes/${index}`) : index => App.connectUndo.lines(turn, index);
     // What the reviewers say about its files, with the same words as in the panel.
-    const key = `${turn.plan_chat || "workspace"}:${id}`, notes = App.connectGit?.of(turn);
+    const notes = App.connectGit?.of(turn);
     if (!notes && turn.agent_review?.audit?.process?.some(one => one.file) && App.later?.ready("connect-git") === false)
       App.later.load("connect-git", { quiet: true }).then(there => { if (there && body._changesOf === turn) changes(body, turn); });
-    const linesOf = from => index => read(listed.indexOf(from[index])).catch(error => { if (error?.code === "changes_gone") return null; throw error; });
-    App.changedFiles.draw(body, { key, ...turn.changes, files, quiet, there, undo, notes, others: { files: others, lines: linesOf(others) }, lines: linesOf(files),
-      own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
-      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own?.device, error)) });
+    App.changedFiles.draw(body, { turn, files: turn.changes.files, notes });
   }
 
   // --- Wiring -----------------------------------------------------------------------------
@@ -964,7 +935,7 @@
       const here = place();
       return here && { device: here.device, ...level(here.device, here.chat) };
     },
-    ownCopy, apart, placeOf, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
+    ownCopy, autoWorkspace, apart, placeOf, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,
     approve() { const here = place(); if (here) App.connectApprove?.open(here.device, { instead: true }); } });

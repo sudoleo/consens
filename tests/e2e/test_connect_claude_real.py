@@ -153,6 +153,7 @@ def test_a_change_is_checked_refined_committed_and_taken_back(browser, world, sh
     page.wait_for_timeout(1000)
     ended(page)
     assert "Preise mit Steuer" in (shop / "README.md").read_text(encoding="utf-8")
+    unfold(page.locator(".changed-files").last)
     page.locator(".changed-files", has_text="README.md").last.get_by_role("button", name="Zurücknehmen").click()
     page.wait_for_timeout(1500)
     picture(page, computer, "6-zurueck")

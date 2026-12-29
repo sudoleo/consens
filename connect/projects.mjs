@@ -20,8 +20,8 @@
  *
  * A chat of the person's that has a copy keeps its own folder for what they
  * attach, so its copy stands apart: `twin` is `{id, folder, at}`, and `apart`
- * says that they want one, also before it is there and when it could not be
- * made yet. `takes` is what was brought over and can still be taken back, the
+ * is true for explicit copies and "automatic" for competing writers, even
+ * before the folder exists. `takes` is what was brought over and can still be taken back, the
  * newest last, and `taking` the one that is being written. `by_hand`: the
  * person took something back, so nothing more goes over without their click.
  */

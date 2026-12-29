@@ -16,9 +16,6 @@
 
   // The lists somebody opened by their line, as long as the page is there.
   const opened = new Set();
-  // Closed, a list still shows the files the person has to know about.
-  const needsLook = file => Boolean(file.clash || file.replaces || file.open || file.stays);
-
   const words = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
   const number = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
   function element(tag, className, parts = []) {
@@ -50,6 +47,12 @@
     return files;
   }
 
+  // Only the preview is capped. A partial set of valid files has no reliable total.
+  function preview(raw) {
+    const files = read(raw);
+    return { files, total: files.length < MOST ? files.length : raw.length };
+  }
+
   // The panel and its columns are narrower than the page: how much room the
   // counts take is up to the list (project-changes.css).
   function stat(counts) {
@@ -73,7 +76,7 @@
   // changed it as well, `told` that the word stands on a phone too), title,
   // note (a line under them), action { label, run }, `foot` (what the caller
   // keeps up under them, also when there is no file), fold (the name of the list where it stands under an
-  // answer: one line that opens its rows, and a single file without a title is that line itself), and
+  // answer: one line opens the files, actions and footer together), and
   // marks(file, box), who puts what is said of its lines under them (connect-git.js), and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
@@ -99,39 +102,30 @@
     const words = title || App.fileDiff.summary(files, all);
     // A sum over part of the files would be wrong.
     const counts = all === files.length ? stat(total) : null;
-    const only = Boolean(fold && !title && !action && all === 1 && files.length === 1);
     const list = files.length ? element("ul", "agent-changes-list") : null;
-    const under = note ? [element("p", "agent-changes-why", [App.t(note)])] : [];
-    let head;
-    if (fold && !only && all) {
-      const nodes = new Map();
-      const body = element("div", "agent-changes-body", [...(list ? [list] : []), ...under]);
-      const line = App.fileDiff.fold([element("span", "agent-changes-title", [words]), ...(counts ? [counts] : [])], { body, open: opened.has(fold), fill(open) {
-        // Rows are made when somebody wants to see them.
-        const seen = files.filter(file => open || needsLook(file)), missing = seen.filter(file => !nodes.has(file));
-        for (const file of missing) nodes.set(file, item(own, file));
-        if (missing.length) list.replaceChildren(...files.filter(file => nodes.has(file)).map(file => nodes.get(file)));
-        for (const [file, node] of nodes) node.hidden = !open && !needsLook(file);
-        for (const node of under) node.hidden = !open;
-        return open || seen.length > 0;
+    const under = [...(list ? [list] : []), ...(note ? [element("p", "agent-changes-why", [App.t(note)])] : []), ...(foot ? [foot] : [])];
+    const head = element("div", "agent-changes-head");
+    const titleNode = element("span", "agent-changes-title", [words]);
+    const actionButton = action && button("connect-btn is-quiet is-small agent-changes-action", [App.t(action.label)], () => own.action?.run());
+    if (actionButton) actionButton.dataset.focus = "action";
+    if (fold) {
+      const body = element("div", "agent-changes-body", under);
+      const line = App.fileDiff.fold([titleNode, ...(counts ? [counts] : [])], { body, open: opened.has(fold), fill(open) {
+        if (open && list && !list.childElementCount) list.append(...files.map(file => item(own, file)));
+        if (actionButton) actionButton.hidden = !open;
+        head.classList.toggle("has-action", Boolean(action && open));
+        return open;
       }, flipped(open) { if (open) opened.add(fold); else opened.delete(fold); } });
       line.dataset.focus = "fold";
-      head = element("div", "agent-changes-head", [element("h4", "agent-changes-heading", [line])]);
-      under.splice(0, under.length);
-      under.push(body);
+      head.append(element("h4", "agent-changes-heading", [line]));
+      under.splice(0, under.length, body);
     } else {
-      head = element("div", "agent-changes-head", [element("h4", "agent-changes-title", [words]), ...(counts ? [counts] : [])]);
-      if (only) head.className = "agent-changes-head visually-hidden";
+      head.append(element("h4", "agent-changes-title", [words]), ...(counts ? [counts] : []));
+      head.classList.toggle("has-action", Boolean(action));
       list?.append(...files.map(file => item(own, file)));
-      if (list) under.unshift(list);
     }
-    if (action) {
-      const node = button("connect-btn is-quiet is-small agent-changes-action", [App.t(action.label)], () => own.action?.run());
-      node.dataset.focus = "action";
-      head.classList.add("has-action");
-      head.append(node);
-    }
-    host.replaceChildren(element("section", `agent-changes${only ? " is-only" : ""}`, [...(all ? [head] : []), ...under, ...(foot ? [foot] : [])]));
+    if (actionButton) head.append(actionButton);
+    host.replaceChildren(element("section", "agent-changes", [...(fold || all ? [head] : []), ...under]));
     if (held) [...host.querySelectorAll("[data-focus]")].find(node => node.dataset.focus === held)?.focus({ preventScroll: true });
   }
 
@@ -244,7 +238,7 @@
     };
     const given = (await ask("")).files;
     // The list ends somewhere, the number does not.
-    const files = read(given), total = files.length < MOST ? files.length : given.length;
+    const { files, total } = preview(given);
     if (host._follows !== current || (window.auth?.currentUser?.uid || null) !== uid) return;
     draw(host, { files, total, fold: apart ? "" : chat, look: file => ask("/look", { path: file.path }), ...(bring ? {
       title: total === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: total }),
@@ -263,8 +257,8 @@
       if (node.firstChild.textContent !== question) node.firstChild.textContent = question;
       node.firstChild.hidden = turns.length < 2;
       const { files, all, more, partial } = turn.changes, notes = App.connectGit?.of(turn);
-      draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file, notes), told: file.replaced === true || Boolean(notes?.has(file.path)) })),
-        total: files.length + more, note: partial ? App.changedFiles?.PARTIAL : "", marks: (file, box) => notes?.under(box, file.path),
+      draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.fileDiff.why(file, notes), told: file.replaced === true || Boolean(notes?.has(file.path)) })),
+        total: files.length + more, note: partial ? App.fileDiff.PARTIAL : "", marks: (file, box) => notes?.under(box, file.path),
         look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${all.findIndex(({ path }) => path === file.path)}`) });
       return node;
     });
@@ -278,5 +272,5 @@
     draw(host, null);
   }
 
-  App.projectChanges = Object.freeze({ read, draw, drawTurns, follow, clear });
+  App.projectChanges = Object.freeze({ read, preview, draw, drawTurns, follow, clear });
 })();

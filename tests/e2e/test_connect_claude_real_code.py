@@ -409,6 +409,7 @@ def test_several_claudes_answer_and_one_goes_on(browser, world, shop):
     missing = page.locator(".several-missing")
     expect(missing).to_contain_text("1 Datei noch nicht im Projekt", timeout=15_000)
     picture(page, computer, "4-gewaehlt")
+    unfold(missing)
     missing.get_by_role("button", name="Ins Projekt übernehmen").click()
     until(lambda: (shop / "src/currency.js").exists(), 60)
     page.wait_for_timeout(1500)

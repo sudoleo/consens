@@ -318,6 +318,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
         # The AI takes its own version of both, and says nothing of it.
         sends(page, "carry")
         box = page.locator(".changed-files:visible").last
+        unfold(box)
         row = box.locator(".changed-files-item", has_text="preis.txt")
         expect(row.locator(".changed-files-kind")).to_have_text("Andere Änderung ersetzt", timeout=20000)
         row.locator(".changed-files-file").click()
@@ -334,6 +335,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
         page.reload()
         desk.ready()
         page.locator(".sidebar .bookmark").first.click()
+        unfold(box)
         expect(row.locator(".changed-files-kind")).to_have_text("Andere Änderung ersetzt", timeout=20000)
         assert not desk.errors
     finally:

@@ -31,6 +31,50 @@ async function setup(t, { files = {}, prepare = () => {}, ...options } = {}) {
   return { ...made, main, say, use, give, named, quiet, reports, read };
 }
 
+test("Connect chooses the folder at admission, applies safe work after the other writer and never adopts an older copy", async (t) => {
+  const { app, server, say, read, project, quiet } = await setup(t);
+  const direct = await newChat(server), other = await newChat(server), manual = await newChat(server);
+  const running = say(direct, "steps hush", { auto_workspace: true });
+  await until(() => app.runs.running.get(direct)?.begun);
+  assert.equal(app.runs.running.get(direct).folder, project);
+  await say(other, save({ "a.txt": lines({ 2: "copy" }), "new.txt": "ok" }), { auto_workspace: true });
+  await until(() => app.store.get(other).brought?.state === "waits");
+  assert.notEqual(app.store.get(other).twin.folder, project);
+  const changes = () => server.ask("GET", `/agent/chats/${other}/changes`);
+  assert.equal((await changes()).json.delivery, "waits");
+  assert.equal(read("new.txt"), null);
+  fs.writeFileSync(path.join(project, "a.txt"), lines({ 2: "keep me" }));
+  app.runs.stop(direct, app.runs.running.get(direct).request);
+  await running;
+  await quiet();
+  assert.deepEqual([read("a.txt"), read("new.txt")], [lines({ 2: "keep me" }), "ok"]);
+  const result = (await changes()).json;
+  assert.equal(result.files[0].open, "clash");
+  assert.ok(result.taken.id);
+  await say(manual, save({ "old.txt": "manual" }), { own_copy: true });
+  await say(manual, "hello", { auto_workspace: true });
+  await quiet();
+  assert.equal(read("old.txt"), null);
+});
+
+test("an interrupted automatic copy is retried in isolation on the next message", async (t) => {
+  const { app, server, say, read, quiet, project } = await setup(t);
+  const writer = await newChat(server), other = await newChat(server);
+  const running = say(writer, "steps hush");
+  await until(() => app.runs.running.get(writer)?.begun);
+  const fail = t.mock.method(app.runs.projects.copies, "make", async () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); });
+  await say(other, "first", { auto_workspace: true });
+  assert.equal(app.store.get(other).twin, undefined);
+  fail.mock.restore();
+  await say(other, save({ "retried.txt": "ok" }));
+  assert.notEqual(app.store.get(other).twin.folder, project);
+  assert.equal(read("retried.txt"), null);
+  app.runs.stop(writer, app.runs.running.get(writer).request);
+  await running;
+  await quiet();
+  assert.equal(read("retried.txt"), "ok");
+});
+
 test("what tasks made is in the project once their answers are over, also in the same file, and can be taken back", async (t) => {
   const one = await setup(t);
   const { app, drivers } = one;
