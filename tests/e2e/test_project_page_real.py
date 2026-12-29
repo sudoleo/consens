@@ -26,6 +26,7 @@ STARTED = "Ich habe vier Chats gestartet. Die Versandkosten entstehen in einer e
 SUMMARY = "Die Versandkosten stehen jetzt im Warenkorb, ab 50 € ist der Versand frei. Die Änderung liegt in einer eigenen Kopie und wartet darauf, dass du sie übernimmst."
 DONE = "Damit sind alle vier Aufgaben fertig. Die Versandkosten liegen noch in einer eigenen Kopie: Übernimm sie dort, wenn sie dir so gefallen."
 
+SHIPPING = "* Die Versandkosten stehen im Warenkorb | Ab 50 € ist der Versand frei."
 ROAST = "Schreib einen Text über unsere neue Röstung."
 READ = "Lies den Text zur neuen Röstung gegen."
 
@@ -200,7 +201,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     # Its tile says that it needs the person, and the page asks and shows what came of the first task.
     page.go_back()
     expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
-    asked, cost = "? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", "* Die Versandkosten stehen im Warenkorb | Ab 50 € ist der Versand frei."
+    asked, cost = "? Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?", SHIPPING
     comes(lambda: reads(page)[:3], [asked, cost, "~ Arbeitet an 2 Dingen"])
     snap(page, f"projekt-3-uebersicht-{tag}")
     page.locator("#projectPageWork .tasks-count").click()
@@ -270,9 +271,15 @@ def test_a_new_project_in_a_folder_is_that_folder_and_stops_as_a_whole(browser, 
     expect(menu(page).locator(".bookmark-menu-item")).to_have_text(["Neuer Chat", "Alles stoppen", "Projekt ausblenden"])
     snap(page, f"neues-2-menue-{tag}")
     menu(page).locator('[data-action="stop"]').click()
-    comes(lambda: [line for line in reads(page) if line[0] in "?~"], [])
+    # What was done before that stands there. What the project chat said when it handed them out is no result.
+    comes(lambda: [line for line in reads(page) if line[0] in "?~*"], [SHIPPING])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"neues-3-gestoppt-{tag}")
+    # Nor does the project itself count as done, also after a reload.
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop", timeout=30_000)
+    comes(lambda: [line for line in reads(page) if line[0] in "?~*"], [SHIPPING])
+    expect(to_projects(page).nth(1)).to_have_accessible_name("roesterei-shop Heute")
     assert page.failures == []
     page.context.close()
 

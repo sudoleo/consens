@@ -233,10 +233,70 @@ def test_a_project_begun_without_a_connection_is_there_and_gone_when_its_words_a
         expect(page.locator("#projectsPage")).to_be_visible()
         assert "Drei Tage Lissabon planen" in names(page)
         into(page, "Drei Tage Lissabon planen")
-        press(page, waiting.get_by_role("button").last)
+        # Taken back to be changed, it is in the field over which it waited.
+        press(page, waiting.get_by_role("button").first)
         expect(waiting).to_have_count(0)
+        expect(page.locator("#questionInput")).to_have_value("Drei Tage Lissabon planen")
         press(page, page.locator("#projectPageBack"))
         expect(page.locator("#projectsPage .project-tile", has_text="Drei Tage Lissabon planen")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("name", ["schmal-hell", "handy-hell"])
+def test_words_stay_where_they_were_written(browser, phase4_server, name):
+    context, page = scene(browser, phase4_server, name, Scene("viele"))
+    field, drafts = page.locator("#questionInput"), page.locator("#chatDrafts")
+
+    def still():
+        page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+
+    def chats():
+        if name in PHONES:
+            page.locator("#toggleSidebarButton").tap()
+            page.wait_for_function("() => document.getElementById('appSidebar').getAnimations().length === 0")
+
+    try:
+        press(page, page.locator("#newRunButton"))
+        field.fill("Angefangen im neuen Chat")
+        chats()
+        overview(page)
+        into(page, "garten-app")
+        expect(field).to_be_visible()
+        expect(field).to_have_value("")
+        field.fill("Das Beet am Zaun")
+        press(page, page.locator("#projectPageBack"))
+        still()
+        press(page, page.locator("#projectsPageNew"))
+        still()
+        expect(field).to_have_value("")
+        field.fill("Drei Tage Lissabon planen")
+        press(page, page.locator("#projectPageBack"))
+        still()
+        into(page, "consens")
+        expect(field).to_have_value("")
+        press(page, page.locator("#projectPageBack"))
+        still()
+        into(page, "garten-app")
+        expect(field).to_have_value("Das Beet am Zaun")
+        snap(page, f"entwurf-im-projekt-{name}")
+        # The list names all three, and leads to each.
+        press(page, page.locator("#projectPageBack"))
+        still()
+        chats()
+        press(page, drafts.locator("summary"))
+        expect(drafts.locator("button")).to_have_count(3)
+        assert sorted(drafts.locator("button").all_text_contents()) == ["Neuer Chat", "Neues Projekt", "garten-app"]
+        press(page, drafts.get_by_role("button", name="Neues Projekt"))
+        still()
+        expect(page.locator("#projectPageNewTitle")).to_be_visible()
+        expect(field).to_have_value("Drei Tage Lissabon planen")
+        # As Firebase leaves it, so that the first frame knows whose drafts they are.
+        page.evaluate("""() => localStorage.setItem(`firebase:authUser:${document.querySelector('[data-firebase-api-key]').dataset.firebaseApiKey}:[DEFAULT]`,
+          JSON.stringify({ uid: App.authState.uid, emailVerified: true }))""")
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator("#projectPageNewTitle")).to_be_visible(timeout=30_000)
+        expect(field).to_have_value("Drei Tage Lissabon planen")
     finally:
         context.close()
 

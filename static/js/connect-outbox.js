@@ -230,11 +230,11 @@
 
   // Back into the field of its chat, of the one its conversation went on in, or
   // of a new one where the chat is gone.
-  function giveBack(id, item, { lost = false } = {}) {
+  function giveBack(id, item, { lost = false, here = false } = {}) {
     const { quote, text } = App.quote?.draft?.(item.text, item.spoken) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
-    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved || item.body?.bookmark_id || id, released: !item.moved && (lost || isNew(id)) } },
+    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved || item.body?.bookmark_id || id, released: !item.moved && (lost || isNew(id)), here } },
       { text: named ? "" : text, quote, spoken: item.spoken, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
   }
 
@@ -242,7 +242,7 @@
   async function edit(id, key) {
     const item = await change(id, old => (old.id !== key || old.tried || leased(old) ? undefined : null));
     if (!item) { load(); return; }
-    giveBack(id, item);
+    giveBack(id, item, { here: true });
     if (isNew(id) && item.own_copy) App.connectAccess?.setCopy(true, { device: item.device, chat: "" });
     if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
   }

@@ -1,7 +1,8 @@
 // The composer belongs to a chat: what is typed, quoted and attached for one
 // chat stays with it, is there again when it is opened again, and can neither
 // go out in another chat nor be lost by looking at one. "New chat" has a draft
-// of its own.
+// of its own, and so have the new chat of each project and the message with
+// which a project begins.
 //
 // Which chat the field belongs to is never kept here as a second truth: it
 // follows from the run registry (the chat that loads, the visible run, the
@@ -27,6 +28,8 @@
   // A new chat with the temporary switch on (temporary-chat.js): its text is
   // nobody else's, so it never becomes the draft of a chat that is kept.
   const TEMPORARY = "temporary";
+  // With the project's id: its new chat. Without one: a project that begins (chat-projects.js startsIn).
+  const PROJECT = "project:";
   const MAX_DRAFTS = 20;
   // Files wait in memory only (base64). Beyond this the drafts put aside
   // longest ago lose theirs.
@@ -63,6 +66,8 @@
   let beforeSecret = new WeakMap();
   // Runs whose words came back already.
   const returned = new WeakSet();
+  // A first message in a project -> the draft it was.
+  const began = new WeakMap();
   let stored = true;
   let saveTimer = 0;
 
@@ -90,8 +95,19 @@
     const temporary = run.config?.temporary === true;
     // A first message that was not sent has no row any more
     // (agent-chat.js releaseRunRow): its text is the new chat's again.
-    const key = run.bookmark.released ? (temporary ? TEMPORARY : NEW) : run.bookmark.id || run.runId;
+    // `here`: taken back by the person where it waited over the field.
+    const key = !run.bookmark.released ? run.bookmark.id || run.runId
+      : temporary ? TEMPORARY : run.bookmark.here && begins(owner) ? owner.key : homeOf(run);
     return { key, runId: run.runId, temporary };
+  }
+
+  // The new chat a first message was written in. The project it was to begin can stand there without it.
+  function homeOf(run) {
+    const from = began.get(run);
+    if (!from) return NEW;
+    const { projectId, planDevice, planProject } = run.config;
+    const id = from.slice(PROJECT.length) || projectId || (planProject?.id ? `${planDevice}/${planProject.id}` : "");
+    return id && App.chatProjects.about(id) ? PROJECT + id : from === PROJECT ? from : NEW;
   }
 
   function place() {
@@ -102,7 +118,9 @@
     if (run) return placeOf(run);
     const chosen = registry?.getSelectedConversationIdentity?.()?.bookmarkId;
     if (chosen) return { key: chosen };
-    return App.temporaryChat?.armed?.() ? { key: TEMPORARY, temporary: true } : { key: NEW };
+    if (App.temporaryChat?.armed?.()) return { key: TEMPORARY, temporary: true };
+    const project = App.chatProjects?.startsIn?.() ?? null;
+    return { key: project === null ? NEW : PROJECT + project };
   }
 
   // While the agent asks for a key, what is typed may be that key. A chat that
@@ -207,8 +225,9 @@
     // got its chat's name, or lost its row, keeps the field too.
     const sent = event?.detail?.type === "created" && event.detail.context?.metadata.unsent;
     if (sent) mcp = undefined;
+    if (sent && owner.key.startsWith(PROJECT)) began.set(event.detail.context, owner.key);
     const moved = sent
-      || (next.runId && next.runId === owner.runId) || (next.key !== owner.key && isNew(next) && isNew(owner));
+      || (next.runId && next.runId === owner.runId) || (next.key !== owner.key && isNew(next) && (isNew(owner) || (next.temporary && begins(owner))));
     if (next.key !== owner.key) {
       App.pasteGuard?.cancel();
       const draft = drafts.get(next.key);
@@ -245,6 +264,8 @@
 
   // The switch turned on or off over a new chat: the same field.
   const isNew = ({ key, runId }) => !runId && (key === NEW || key === TEMPORARY);
+  // No chat yet, in a project or in none.
+  const begins = place => isNew(place) || (!place.runId && place.key.startsWith(PROJECT));
 
   // The field can already hold ordinary words when the card arrives.
   // Snapshot once, before the card becomes visible, never on a replay.
@@ -283,7 +304,7 @@
     deletedElsewhere.clear();
     beforeSecret = new WeakMap();
     // Firebase clears the registry even on first confirming this same guest.
-    if (account || !isNew(owner) || App.authState?.known) App.pasteGuard?.cancel();
+    if (account || !begins(owner) || App.authState?.known) App.pasteGuard?.cancel();
     for (const key of [...drafts.keys()]) forgetDraft(key);
     App.attachments?.exchange?.(null);
     App.quote?.clear?.();
@@ -325,8 +346,8 @@
   const onServer = run => run.basis?.bookmarkId
     || (run.config?.executionMode === "agent" ? !run.metadata?.unsent : run.bookmark.uiReady);
 
-  // The chats a reload would not find: their drafts are the new chat's.
-  const lostKeys = runs => new Set(runs.filter(run => !onServer(run)).map(run => placeOf(run).key));
+  // The chats a reload would not find: their drafts are those of the new chat they began as.
+  const lostKeys = runs => new Map(runs.filter(run => !onServer(run)).map(run => [placeOf(run).key, homeOf(run)]));
 
   // Keep the original identities and expiry dates until the request leaves.
   // The upload payload is a copy and is cleared as soon as the upload ends.
@@ -340,7 +361,8 @@
     const lost = lostKeys(App.runRegistry?.list?.() || []);
     const all = new Map();
     const add = (key, some) => {
-      if (some?.length) all.set(lost.has(key) ? NEW : key, [...(all.get(lost.has(key) ? NEW : key) || []), ...some]);
+      const place = lost.get(key) || key;
+      if (some?.length) all.set(place, [...(all.get(place) || []), ...some]);
     };
     for (const run of App.runRegistry?.list?.() || []) {
       if (!run.metadata?.unsent || !App.runRegistry.isExecuting(run.runId)) {
@@ -385,7 +407,7 @@
     const lost = lostKeys(runs);
     const texts = new Map();
     const add = (key, text, quote, spoken) => {
-      const place = lost.has(key) ? NEW : key;
+      const place = lost.get(key) || key;
       const [before = "", quoted = "", heard = []] = texts.get(place) || [];
       if (text?.trim() || quote) texts.set(place, [text?.trim() ? join(before, text) : before,
         quoted && quote ? App.quote?.both(quoted, quote) || quoted : quoted || quote || "", text?.trim() && spoken ? [...heard, ...spoken] : heard]);
@@ -473,7 +495,7 @@
     if (!account) return false;
     App.deviceStore?.setAside?.(account);
     const { list } = words();
-    const chat = isNew(owner) || owner.temporary ? "" : owner.key;
+    const chat = begins(owner) || owner.temporary ? "" : owner.key;
     const kept = new Map(list.map(([key, text, , spoken]) => [key, { text, quote: "", spoken, files: [] }]));
     const at = key => kept.get(key) || kept.set(key, { text: "", quote: "", files: [] }).get(key);
     for (const [key, some] of files(account)) {
@@ -482,7 +504,7 @@
     }
     const lost = lostKeys(App.runRegistry?.list?.() || []);
     const quotes = [[owner, App.quote?.snapshot?.()], ...[...drafts].map(([key, draft]) => [{ key, temporary: draft.temporary }, draft.quote])];
-    for (const [{ key, temporary }, quote] of quotes) if (quote && !temporary) at(lost.has(key) ? NEW : key).quote ||= quote;
+    for (const [{ key, temporary }, quote] of quotes) if (quote && !temporary) at(lost.get(key) || key).quote ||= quote;
     const paused = App.agentChat?.pausedAside?.(account) || [];
     if (!kept.size && !chat && !paused.length) return false;
     const mine = aside = { uid: account, at: Date.now(), chat, paused, drafts: [...kept] };
@@ -502,7 +524,7 @@
       for (const file of draft.files) excludedFiles.add(file);
       keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, draft));
     }
-    if (typed().trim() || !isNew(owner)) return;
+    if (typed().trim() || !begins(owner)) return;
     const waiting = drafts.get(owner.key);
     drafts.delete(owner.key);
     if (waiting) put(waiting);
@@ -571,6 +593,20 @@
     } else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, back));
     save();
     return here;
+  }
+
+  // The project is gone, and not by the person who wrote for it here: into another new chat.
+  function leaveProject(id, to = null) {
+    const from = PROJECT + id, key = to === null ? NEW : PROJECT + to;
+    if (owner.key === from) owner = { key };
+    for (const place of owner.key === key ? [from, key] : [from]) {
+      const draft = drafts.get(place);
+      if (!draft) continue;
+      drafts.delete(place);
+      if (owner.key === key) put(merge(take(), draft));
+      else keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, draft));
+    }
+    save();
   }
 
   // What stands in the field moves on into another chat (agent-chat.js
@@ -657,6 +693,14 @@
     giveBack,
     beginSecret,
     discardSecret,
+    // Another new chat has the field (chat-projects.js).
+    follow: () => follow(),
+    leaveProject,
+    // The project in whose new chat the words of a message that was not sent are, "" for one that begins, else null.
+    projectOf(run) {
+      const { key } = placeOf(run);
+      return key.startsWith(PROJECT) ? key.slice(PROJECT.length) : null;
+    },
     lift,
     land,
     files,

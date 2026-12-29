@@ -2202,14 +2202,15 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Seite Projekte: Der Eintrag in der Seitenleiste öffnet sie ohne Menü. Gleich große Kacheln, zwei je Zeile am Handy, drei am Mac,
       zuerst „Neues Projekt“. Nach unten blättern, ein Projekt öffnen, zurück (Knopf, Finger nach rechts, Zurück des Browsers): Sie steht an derselben Stelle.
       Wechselt solange der Stand eines Projekts, ändert sich nur seine Kachel, keine tauscht den Platz. Ohne ein Projekt steht nur „Neues Projekt“ da.
-- [ ] Neues Projekt: am Mac das Feld unter dem Satz und mit Fokus, am Handy am Fuß und ohne Tastatur. Mit Worten im Feld zurück: Es gibt kein Projekt.
+- [ ] Neues Projekt: am Mac das Feld unter dem Satz und mit Fokus, am Handy am Fuß und ohne Tastatur. Mit Worten im Feld zurück: Es gibt kein Projekt,
+      und die Worte stehen nur dort wieder, weder in „Neuer Chat“ noch im Feld eines anderen Projekts.
       Absenden: Das Feld gleitet an seinen Platz im Chat, Überschrift und Satz blenden aus, nichts springt. Der Name ist erst der Anfang der Nachricht, dann der Titel des Chats; ein selbst gegebener bleibt.
 - [ ] Projektseite (Rechner verbunden, Ordner erlaubt): Zwei Aufgaben auf einmal verteilen lassen. Unter der Antwort und auf der Seite steht je eine Zeile, „Arbeitet an 2 Dingen“;
       ein Tipp öffnet sie zu den Aufgaben. Eine Rückfrage steht ganz oben und lässt sich dort beantworten, im Projektchat auch über dem Feld; im Chat der Aufgabe ist sie dann weg.
       Der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst; ihr Ergebnis steht dort als eine Zeile, die sich aufklappen lässt, nicht als Blase.
       Sind alle fertig, steht dort „2 Dinge fertig“, darunter das Ergebnis, auf der Projektseite ein Eintrag mit Bild, falls es eines gibt, und das Handy meldet sich einmal.
       In der Liste aller Chats, unter „Alle Chats“ und in der Inbox steht nur der Projektchat; die Suche findet auch die Aufgaben.
-      „Alles stoppen“ im Menü beendet alles, danach beginnt nichts von allein. Wer die Seite nur
+      „Alles stoppen“ im Menü beendet alles, danach beginnt nichts von allein, und nur was vorher fertig war, steht noch als fertig da. Wer die Seite nur
       ansieht und im Browser zurückgeht, steht wieder im Chat davor, und Modell und Ordner für neue Chats sind wie vorher.
 - [ ] Am Handy einen Ordner mit langem Namen wählen: Er steht im Kopf, das Feld gehört ganz dem Text, auch bei 320 px. In einem Projekt gibt es keine Wahl.
 - [ ] iPhone-App, Projekte: Die Tableiste steht darunter, das Feld darüber; „Verlauf“ führt zur Liste, „Chat“ zum Chat davor.

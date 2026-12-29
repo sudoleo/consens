@@ -181,6 +181,19 @@ describe("the page of a project", () => {
     expect(read(document)).toEqual(["Chat 1: day 0"]);
   });
 
+  it("calls nothing done that was stopped, but what was done before", () => {
+    const [early, late] = [{ timestamp: at(3) }, { timestamp: at(1) }];
+    const { document, state, draw, window, projects } = boot({ chats: [lead(2), given(2, 0, "done", early), given(3, 0, "stopped", late)],
+      tasks: [task(1, "done", { gist: "I started two chats." }), task(2, "done", { gist: "The cart shows the costs." })] });
+    expect(read(document)).toEqual(["* The cart shows the costs", "Chat 1: day 0"]);
+    expect(projects.stateOf(FOLDER)).toBe("");
+    // It goes on, and says how it went.
+    window.bookmarksData[0].timestamp = at(0);
+    state.tasks = [task(1, "done", { gist: "Both are ready." }), task(2, "done")];
+    draw();
+    expect([read(document), projects.stateOf(FOLDER)]).toEqual([["* Both are ready"], "done"]);
+  });
+
   it("asks once what a task asks, also while its project chat rests", () => {
     const { document, state, draw } = boot({ chats: [lead(1), given(2, 1, "asking")], tasks: [task(2, "asking", { asks: "Keep the old prices?" })] });
     expect(read(document)).toEqual(["? Keep the old prices?", "Chat 1: day 0"]);

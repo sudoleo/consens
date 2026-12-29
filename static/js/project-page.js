@@ -107,7 +107,7 @@
     const parts = items.filter(item => item.part), lead = items.find(item => item.id === main?.id), others = items.filter(item => !item.part);
     // While its tasks work, the project chat only waits for them, and says how it went once all of them are over.
     const divided = parts.some(works);
-    if (lead?.state === "done" && (divided || parts.some(needs))) lead.state = "";
+    if (lead?.state === "done" && (divided || parts.some(needs) || projects.halted(lead.id))) lead.state = "";
     const asks = [...items.filter(item => item.state === "asking").sort((one, other) => (one.own.since || 0) - (other.own.since || 0)),
       ...items.filter(item => item.state === "failed").sort((one, other) => (other.own.at || 0) - (one.own.at || 0))];
     const { running, queued } = App.taskRows.sorted(items.filter(item => works(item) && !(item === lead && divided)).map(item => item.row));

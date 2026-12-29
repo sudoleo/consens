@@ -3090,8 +3090,9 @@
     if (App.composerDrafts?.giveBack(context, { ...unpacked(queue), after })) {
       App.showPopup?.("Your waiting message is back in the field: the response ended before it could take it.");
     } else if (context.config.temporary) App.showPopup?.(message);
-    else App.toast?.({ message, action: { label: context.bookmark.released ? "New chat" : "Open chat", onAction: () => openChatOf(context) } });
+    else App.toast?.({ message, action: { label: !context.bookmark.released ? "Open chat" : beganIn(context) === null ? "New chat" : "Open project", onAction: () => openChatOf(context) } });
   }
+  const beganIn = context => App.composerDrafts?.projectOf?.(context) ?? null;
   // A request or a saved note only says that it was dictated, not which words.
   const spokenOf = ({ dictated, question, text = question }) => (dictated === true ? { spoken: App.quote?.authored?.(text) || [text] } : {});
   // A message that never arrived, found after a reload: its words are its
@@ -3108,7 +3109,8 @@
   }
   function openChatOf(context) {
     // A first message that was not sent has only its run, or not even that.
-    if (context.bookmark.released) byId("newRunButton")?.click();
+    if (context.bookmark.released && beganIn(context) !== null) App.chatProjects?.toDraft?.(beganIn(context));
+    else if (context.bookmark.released) byId("newRunButton")?.click();
     else if (context.metadata.unsent && !context.basis?.bookmarkId) {
       App.chatScroll?.closeMenu?.();
       App.watch?.leave?.();

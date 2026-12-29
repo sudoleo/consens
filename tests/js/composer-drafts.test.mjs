@@ -1547,6 +1547,144 @@ describe("the draft of a chat", () => {
   });
 });
 
+describe("the new chat of a project", () => {
+  async function start({ projects = ["Shop", "Lisbon"], scripts = [], ...options } = {}) {
+    const app = await boot({ scripts: ["static/js/temporary-chat.js", "static/js/chat-list.js", "static/js/chat-projects.js", ...scripts], ...options });
+    const { window, document, registry } = app, { chatProjects } = window.App;
+    const button = document.createElement("button");
+    button.id = "newRunButton";
+    button.addEventListener("click", () => registry.clearVisible());
+    document.body.append(button);
+    chatProjects.adopt(projects.map(name => ({ id: name, name })));
+    return { ...app, projects: chatProjects, fresh: () => button.click() };
+  }
+
+  it("has words, passages and files of its own, and so have the one of no project and a project that begins", async () => {
+    const app = await start();
+    const { projects, window } = app, holds = () => [app.input.value, app.files(), window.App.quote.text()];
+    app.type("Written in New chat");
+    projects.newChat("Shop");
+    expect(holds()).toEqual(["", [], ""]);
+    app.type("For the shop");
+    app.attach();
+    window.App.quote.set("Words from elsewhere");
+    projects.newChat("Lisbon");
+    expect(holds()).toEqual(["", [], ""]);
+    projects.startNew();
+    expect(holds()).toEqual(["", [], ""]);
+    app.type("Something new");
+    app.show("alpha");
+    expect(holds()).toEqual(["", [], ""]);
+    app.fresh();
+    expect(holds()).toEqual(["Written in New chat", [], ""]);
+    projects.newChat("Shop");
+    expect(holds()).toEqual(["For the shop", ["plan.txt"], "Words from elsewhere"]);
+    projects.startNew();
+    expect(holds()).toEqual(["Something new", [], ""]);
+    // The page of a project that is left.
+    projects.disarm();
+    expect(holds()).toEqual(["Written in New chat", [], ""]);
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "Written in New chat", "project:": "Something new", "project:Shop": "For the shop" });
+    const later = await start({ stored: window.sessionStorage.getItem(STORE) });
+    expect(later.window.App.composerDrafts.first()).toBe("Written in New chat");
+    later.projects.newChat("Shop");
+    expect(later.input.value).toBe("For the shop");
+  });
+
+  it("gets the message back that could not be sent", async () => {
+    const app = await start();
+    const { projects, registry, input } = app;
+    projects.newChat("Shop");
+    app.type("For the shop");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    // Until it has gone out, a reload finds it there.
+    app.leave();
+    expect(app.drafts()).toEqual({ "project:Shop": "For the shop" });
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(registry.list()[0].status).toBe("failed"));
+    await app.settle();
+    expect([input.value, app.window.App.composerDrafts.projectOf(registry.list()[0])]).toEqual(["For the shop", "Shop"]);
+    app.fresh();
+    expect(input.value).toBe("");
+    projects.newChat("Shop");
+    expect([input.value, app.files()]).toEqual(["For the shop", ["plan.txt"]]);
+  });
+
+  it("is that of the project a message began, as long as that is there", async () => {
+    const app = await start({ projects: [] });
+    const { projects, registry, input, window } = app, { fetch } = window;
+    window.fetch = (url, options) => (url === "/projects" ? Promise.reject(new TypeError("offline")) : fetch(url, options));
+    projects.startNew();
+    app.type("Plan three days in Lisbon");
+    app.attach();
+    const id = projects.begin(input.value);
+    window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(registry.list()[0].status).toBe("failed"));
+    await app.settle();
+    const [failed] = registry.list();
+    expect([input.value, window.App.composerDrafts.projectOf(failed)]).toEqual(["Plan three days in Lisbon", id]);
+    projects.newChat(id);
+    expect(input.value).toBe("Plan three days in Lisbon");
+    // Nothing of it is left, so the words begin one once more.
+    registry.update(failed.runId, run => { run.config = { ...run.config, projectId: null }; });
+    projects.disarm();
+    expect([projects.about(id), input.value]).toEqual([null, ""]);
+    projects.startNew();
+    expect(input.value).toBe("Plan three days in Lisbon");
+  });
+
+  it("leaves its words to New chat when another device deletes the project, and none when the person does", async () => {
+    const app = await start();
+    const { projects, input, window } = app;
+    projects.newChat("Shop");
+    app.type("For the shop");
+    projects.lost("Shop", { status: 404, code: "project_not_found" });
+    expect(input.value).toBe("For the shop");
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "For the shop" });
+    projects.newChat("Lisbon");
+    app.type("For the trip");
+    window.App.undoNotice = { show: ({ onExpire }) => ({ settle: onExpire }) };
+    projects.remove("Lisbon");
+    await projects.settle();
+    expect(input.value).toBe("For the shop");
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "For the shop" });
+    expect([...window.App.composerDrafts.marked()]).toEqual(["new"]);
+  });
+
+  it("stands among the drafts under the project's name, which leads to its words", async () => {
+    const app = await start({ scripts: ["static/js/sidebar-drafts.js"] });
+    const { projects, document, window } = app;
+    window.App.watch = { openProject: vi.fn() };
+    for (const [begin, words] of [[() => projects.newChat("Shop"), "For the shop"], [projects.startNew, "Something new"], [app.fresh, "In no project"]]) {
+      begin();
+      app.type(words);
+    }
+    await app.settle();
+    const entries = () => [...document.querySelectorAll("#chatDrafts button")];
+    expect(entries().map(button => button.textContent).sort()).toEqual(["New chat", "New project", "Shop"]);
+    expect(document.getElementById("chatDrafts").textContent).not.toMatch(/For the|Something/);
+    for (const name of ["Shop", "New project"]) entries().find(button => button.textContent === name).click();
+    expect(window.App.watch.openProject.mock.calls.map(([id]) => id)).toEqual(["Shop", ""]);
+  });
+
+  it("gives its words to the temporary chat it is turned into", async () => {
+    const app = await start();
+    app.projects.newChat("Shop");
+    app.type("Not for the shop after all");
+    app.window.App.temporaryChat.arm(true);
+    expect([app.input.value, app.projects.startsIn()]).toEqual(["Not for the shop after all", null]);
+    app.leave();
+    expect(app.drafts()).toEqual({});
+  });
+});
+
 describe("unsent input after a deletion elsewhere", () => {
   function gone(app, key = "alpha") {
     app.registry.clearVisible({ unasked: true });

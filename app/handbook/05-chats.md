@@ -63,7 +63,7 @@ While the page is in the background, the title of the browser tab says how the a
 
 ## Drafts {#drafts}
 words: unsent, Entwurf, draft lost, nicht gesendet, Text weg, unfinished message, angefangene Nachricht, Text verschwunden, getippt und weg, lost what I typed, angefangen zu schreiben, halbfertige Frage, noch nicht abgeschickt
-What is typed and not sent stays with its chat in this browser tab, also after a reload; the sidebar lists it under drafts. Closing the tab loses it, and drafts do not travel to other devices.
+What is typed and not sent stays with its chat in this browser tab, also after a reload; the sidebar lists it under drafts. The new chat of each project and a new project keep their own words too. Closing the tab loses it, and drafts do not travel to other devices.
 
 ## Notifications when an answer is done {#notifications}
 words: push, notify, sound, Benachrichtigung, Mitteilung, Meldung, Bescheid sagen, browser notification, keine Mitteilungen, blocked, notifications not working, only when needed, Bescheid wenn fertig, Bescheid wenn die Antwort da ist, tell me when done, Ton, Handy vibriert, sag Bescheid wenn du fertig bist, ping me when done, let me know when ready, push wenn fertig, Meldung am Handy, Bescheid geben, Benachrichtigungen ausschalten, turn off notifications, zu viele Meldungen, alert when ready

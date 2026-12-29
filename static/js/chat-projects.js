@@ -45,6 +45,7 @@
 //   stateOf(id)          "needs" the person, "works", "done" and not seen yet, or ""
 //   standing(id)         how one chat stands itself, without what it gave to others
 //   isNews(id)           the end of this task is not said by the chat that gave it
+//   halted(id)           this project chat has said nothing since one of its tasks was stopped
 //   known(id), nameOf(id), heard()   heard: consens has named the projects
 //   bring(id), hasChats(id), onPage(id)   all chats of the project whose page is open, whether they are here, and
 //                        whether that page was the last one open
@@ -61,6 +62,8 @@
 //   move(bookmarkIds, projectId, {keyboard})   one chat or several, in (an id)
 //                        or out (null), with Undo
 //   armed(), disarm()    the project a new chat starts in
+//   startsIn(), toDraft(id)   the project of whose new chat the field is, "" for one that begins, else null; and
+//                        the way to the words that wait there
 //   fixes()              the next new chat works where its project does
 //   startNew(), begin(words)     a new chat that begins a project, and the project its first message begins: the
 //                        folder chosen for it, or one of its own; returns its id
@@ -114,6 +117,8 @@
   let armedId = null;
   let armedLead = null;            // the same for the one that becomes the project chat
   let armedFolder = null;          // the same for a folder: nothing is said at consens, only its place stands fast
+  // Whose new chat has the field, "" for a project that begins: its words are no draft of another one (composer-drafts.js).
+  let startsIn = null;
   let following = null;
   let members = new Map();         // id -> the rows of its chats, as the list found them
   let offered = false;             // somebody is signed in, so the projects have their entry
@@ -170,13 +175,20 @@
   const all = () => [...ordered(), ...folders.values()].map(project => about(project.id)).filter(Boolean);
 
   const NEEDS = ["asking", "failed"], WORKS = ["running", "queued", "later"];
+  const giverOf = id => App.connectTasks?.partOf?.(metaOf(id)) || "";
+  // One of its tasks was stopped after its last word: what it said before is no result of theirs, and nothing more comes.
+  function halted(id) {
+    const meta = metaOf(id), time = entry => App.chatList?.toTime?.(entry.timestamp) || 0;
+    return meta?.coordinates === true && (window.bookmarksData || []).some(part => part?.task?.state === "stopped" && giverOf(part.id) === id && time(part) > time(meta));
+  }
   // A task that is done is news only as long as others of the same chat are still at work: after that this chat says how
-  // it went.
+  // it went, unless it was stopped before it could.
   function newsOf(row) {
     const { state } = App.chatAbout?.standing(row) || {};
     if (state !== "done") return state || "";
-    const giver = App.connectTasks?.partOf?.(metaOf(row.dataset.id)), from = giver && rowOf(giver);
-    return !from || !["", "done"].includes(App.chatAbout.standing(from).state || "") ? state : "";
+    if (halted(row.dataset.id)) return "";
+    const giver = giverOf(row.dataset.id), from = giver && rowOf(giver);
+    return !from || halted(giver) || !["", "done"].includes(App.chatAbout.standing(from).state || "") ? state : "";
   }
   // How a chat stands itself, without the tasks it gave to others.
   function standing(id) {
@@ -184,7 +196,8 @@
     return "alone" in own ? own.alone || { state: "" } : own;
   }
   function stateOf(id) {
-    const states = (members.get(id) || []).map(newsOf);
+    // The project is not done with what was done before the rest was stopped.
+    const states = (members.get(id) || []).map(row => { const state = newsOf(row); return state === "done" && halted(giverOf(row.dataset.id)) ? "" : state; });
     return states.some(state => NEEDS.includes(state)) ? "needs" : states.some(state => WORKS.includes(state)) ? "works" : states.includes("done") ? "done" : "";
   }
 
@@ -361,6 +374,7 @@
   function forget(id) {
     projects = projects.filter(project => project.id !== id);
     used.delete(id);
+    App.composerDrafts?.leaveProject?.(id);
     if ([armedId, armedLead, armedFolder].includes(id)) disarm();
     sync();
   }
@@ -552,10 +566,11 @@
   }
 
   function startNew() {
-    disarm();
+    disarm("");
     pressNewChat();
     App.connectAccess?.blank?.();
     if (App.temporaryChat?.armed?.()) App.temporaryChat.arm?.(false);
+    takeField("");
   }
   // The first message goes out now. A folder chosen for it is the project; its chat becomes the project chat where the
   // folder has none.
@@ -582,6 +597,7 @@
     unsaved.delete(id);
     projects = projects.filter(project => project.id !== id);
     used.delete(id);
+    App.composerDrafts?.leaveProject?.(id, "");
     return true;
   }
   function sketch(id) {
@@ -832,6 +848,7 @@
     try {
       await begun;
       await call("DELETE", `/projects/${encodeURIComponent(id)}`);
+      App.composerDrafts?.drop?.(`project:${id}`);
     } catch (error) {
       // One that consens never confirmed is most likely not there either.
       if (error.stale || gone(error) || (begun !== undefined && !error.status)) return;
@@ -910,18 +927,25 @@
     document.body.classList.add("project-armed");
     const last = newestThere(id);
     if (last) App.connectAccess?.along(last); else App.connectAccess?.blank();
+    takeField(id);
     syncHero();
     sync();
   }
 
-  function disarm() {
+  function takeField(id) {
+    startsIn = id;
+    App.composerDrafts?.follow?.();
+  }
+  // `next`: whose new chat follows at once, so that no other draft comes into the field between.
+  function disarm(next = null) {
     // Also what a folder's page put in without such a mark.
     App.connectAccess?.along(null);
     App.agentChat?.suggest?.(null);
-    if (!armedId && !armedLead && !armedFolder) return;
-    const left = armedId;
+    const left = armedId, none = !armedId && !armedLead && !armedFolder;
     armedId = armedLead = armedFolder = null;
-    letGo(left);
+    if (!none) letGo(left);
+    takeField(next);
+    if (none) return;
     document.body.classList.remove("project-armed");
     syncHero();
     sync();
@@ -932,20 +956,24 @@
     try { press(); } finally { quietNewChat = false; }
   }
   function newChatIn(id, { only = false } = {}) {
-    disarm();
     const folder = folders.get(id);
+    disarm(folder || known(id) ? id : null);
     if (folder) {
       pressNewChat(() => App.connectFolders.start(folder.folder, { only }));
       armedFolder = id;
+      takeField(id);
       App.connect?.changed?.();
       syncHero();
       sync();
       return;
     }
-    if (!known(id)) return;
+    if (!known(id)) { takeField(null); return; }
     pressNewChat();
     arm(id);
   }
+
+  // Where the words for its new chat stand: on its page, unless its project chat has the field there.
+  const toDraft = (id, options) => (id && leadOf(id) ? newChatIn(id) : App.watch?.openProject?.(id, options));
 
   // The sidebar's own "New chat" begins in no project.
   document.addEventListener("click", event => {
@@ -988,9 +1016,9 @@
   }
 
   App.chatProjects = Object.freeze({
-    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, isNews: id => Boolean(rowOf(id)) && newsOf(rowOf(id)) !== "", bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, halted, isNews: id => Boolean(rowOf(id)) && newsOf(rowOf(id)) !== "", bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
-    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
+    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.
     fixes: () => Boolean(armedId || armedLead || armedFolder), settle: settleDeletes, reset, icons: ICONS,

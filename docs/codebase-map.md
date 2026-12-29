@@ -1460,6 +1460,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
   Zitat und Dateien gegen den Entwurf des nächsten Chats, schon beim Klick.
+  Der neue Chat eines Projekts hat einen eigenen Entwurf (`project:<id>`), „New
+  project“ auch (`project:`). Welcher das ist, sagt `chatProjects.startsIn()`,
+  das jeden Wechsel mit `follow()` meldet. Eine erste Nachricht, die nicht
+  hinausging, kehrt dorthin zurück, wo sie geschrieben wurde (`homeOf`), und
+  `projectOf(run)` nennt das Projekt. Fällt ein begonnenes Projekt weg, gehen
+  seine Worte an „New project“, bei einem anderswo gelöschten an „Neuer Chat“
+  (`leaveProject`); löscht die Person es hier, gehen sie mit (`drop`).
   `guardSend` merkt sich Konto, Chat, Text, Zitat und die ausgewählten Dateiobjekte.
   Nach Einwilligung oder Projektwahl braucht ein geänderter Entwurf einen erneuten
   Sendevorgang. Auch ein gleichnamiger Ersatz zählt als andere Datei. Während
@@ -1493,7 +1500,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, uidNow, prefilled, untouched, secretAsked, giveBack, beginSecret, discardSecret, lift, land, files, addFiles, discardFiles, current, marked, save, setAside, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, uidNow, prefilled, untouched, secretAsked, giveBack, beginSecret, discardSecret, follow, leaveProject, projectOf, lift, land, files, addFiles, discardFiles, current, marked, save, setAside, forget, drop, waiting, mcp, setMcp}`:
   `discardSecret(context)` verwirft bei Ablehnung und Ende der Schlüsselabfrage
   auch die währenddessen ins Nachrichtenfeld getippten Worte im zugehörigen
   Chat, selbst wenn er im Hintergrund ist. Zitate und Dateien bleiben erhalten.
@@ -11487,7 +11494,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `sidebar-drafts`, `App.sidebarDrafts.draw`), das nach dem Laden den aktuellen
   Stand erneut abfragt. Vor `#bookmarksContainer` öffnet `#chatDrafts` über den
   vorhandenen Titel geladene Chats
-  sowie „Neuer Chat“ über `#newRunButton`. Die Übersicht entfällt bei Suche
+  sowie „Neuer Chat“ über `#newRunButton` und den neuen Chat eines Projekts unter
+  dessen Namen (`chatProjects.toDraft`: seine Seite). Die Übersicht entfällt bei Suche
   oder Mehrfachauswahl. Entfernte und ausgeblendete Zeilen bleiben draußen.
   Eine Wiedervorlage verbirgt auch den Entwurfszugang bis zum Termin oder zur
   Aufhebung. Der Entwurf bleibt in seinem Chat. Die Übersicht enthält weder
@@ -11591,7 +11599,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   - **Was jemanden braucht** (`#projectPageAsks`): die Frage selbst, mit denselben Karten und Knöpfen wie im Chat beantwortbar (`App.orderAsks.follow` und `draw`, wer zuerst fragte, zuerst). Über einer Freigabe steht der Name der
     Aufgabe, denn ein Befehl sagt nicht, wofür er ist. Was kein Knopf beantwortet, Fehler und eine Frage, deren Rechner noch lädt, stehen in Worten da und führen in den Chat (`.project-ask-plain`).
   - **Fertig und noch nicht gesehen** (`#projectPageNews`, höchstens drei, `BLOCKS`): das letzte Bild, der erste Satz der Antwort als Titel, der Rest als eine leise Zeile. Der Projektchat steht dabei für alles, was er verteilt hat:
-    Er ist fertig, wenn keine Aufgabe mehr arbeitet oder fragt, und zeigt deren Bilder.
+    Er ist fertig, wenn keine Aufgabe mehr arbeitet oder fragt, und zeigt deren Bilder. Wurde nach seinem letzten Wort eine gestoppt (`chatProjects.halted`, aus `task.state` und den Zeiten der Einträge),
+    ist dieses Wort kein Ergebnis: Dann steht nur da, was vorher fertig wurde, und die Kachel sagt nicht „Done“.
   - **Was arbeitet** (`#projectPageWork`): eine Zeile, „Working on 3 things“ (`App.taskRows.counter` und `tally`), die sich zu den Aufgaben öffnet; dort steht auch Stop.
   - **Frühere Chats** (`#projectPageEarlier`): Name und Tag, 30 und dann „Show more“.
   Das Menü hält alles, was man mit einem Projekt tun kann: wo der Ordner liegt, neuer Chat (nur wo das Feld einen Chat fortsetzt), Umbenennen (als Feld am Namen), Anweisungen, „Stop all“, solange etwas läuft, Löschen oder Ausblenden.
