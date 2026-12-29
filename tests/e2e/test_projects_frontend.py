@@ -11,7 +11,6 @@ from test_ios_navigation import keyboard, state, tap
 from test_sidebar_projects_frontend import AT_WORK, LONG, SHOP, VIEWS, VM, Scene, chat, folder, scene, snap
 from test_touch_layers import lift, swipe
 
-VIEWS.setdefault("klein-hell", ((320, 640, "light"), 0))
 PHONES = {"handy-hell", "handy-dunkel", "klein-hell"}
 
 
