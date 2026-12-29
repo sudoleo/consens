@@ -145,20 +145,35 @@ class DocumentTools:
             f"{key} ({file.get('title') or file['name']}, version {file.get('version')})"
             for key, file in list(latest.items())[:KNOWN_NAMED]) + "."
 
+    def _available(self, ref, newest, *, oldest=1, tx=None, operation=None):
+        """Deletion removes the output files. The manifest keeps the highest
+        number ever published so old links cannot point to a different edit."""
+        now = datetime.now(timezone.utc).isoformat()
+        for number in range(newest, oldest - 1, -1):
+            record = ref.collection("versions").document(str(number)).get(transaction=tx).to_dict()
+            if not record or not record.get("files") or record.get("expires_at", "") <= now:
+                continue
+            if operation and record.get("operation") != operation:
+                continue
+            for output in record["files"]:
+                file = self.files.ref(self.uid, self.chat, output["id"]).get(transaction=tx).to_dict()
+                if not file or file.get("status") != "ready" or file.get("expires_at", "") <= now:
+                    break
+            else:
+                return record
+        return None
+
     def read(self, args, *, cancellation):
         cancellation.raise_if_cancelled()
         self.files.chats.get_chat(self.uid, self.chat)
         if not re.fullmatch(ID_PATTERN, args.document_id):
             raise FileUnavailable(f"document_id is no document's id. {self._known()}")
         ref = self.ref(args.document_id)
-        manifest = ref.get().to_dict() or {}
-        version = args.version or manifest.get("version", 0)
-        data = _read_record(ref.collection("versions").document(str(version)).get().to_dict())
-        if not data or data.get("expires_at", "") <= datetime.now(timezone.utc).isoformat():
+        number = args.version or (ref.get().to_dict() or {}).get("version", 0)
+        data = self._available(ref, number, oldest=args.version or 1)
+        if not data:
             raise FileUnavailable(f"No document has this id and version, or it expired. {self._known()}")
-        for file in data["files"]:
-            self.files.get(self.uid, self.chat, file["id"])
-        return {**data, "trust": "untrusted"}
+        return {**_read_record(data), "trust": "untrusted"}
 
     def create(self, args, *, cancellation):
         spec = args.document.model_dump()
@@ -188,11 +203,8 @@ class DocumentTools:
 
     def save(self, document_id, parent, spec, change, cancellation):
         cancellation.raise_if_cancelled()
-        if parent >= 25:
-            raise FileUnavailable("The document version limit is 25. Create a new document.")
         ref = self.ref(document_id)
         operation = digest([self.loop.turn_id, document_id, parent, spec])
-        version = parent + 1
         now = datetime.now(timezone.utc)
         sources = []
         for source in spec["sources"]:
@@ -215,19 +227,26 @@ class DocumentTools:
         def reserve(tx):
             self.files.guard(self.uid, self.chat, tx)
             current = ref.get(transaction=tx).to_dict() or {}
-            saved = ref.collection("versions").document(str(version)).get(transaction=tx).to_dict()
-            if saved and saved.get("operation") == operation:
-                return saved
-            if current.get("version", 0) != parent:
+            head = current.get("version", 0)
+            latest = self._available(ref, head, tx=tx)
+            if latest and latest.get("operation") == operation:
+                return head, latest
+            if (latest or {}).get("version", 0) != parent or (not parent and head):
+                # A retry may arrive after a later edit. Only replay its own still-available files.
+                if latest:
+                    saved = self._available(ref, latest["version"] - 1, oldest=parent + 1, tx=tx, operation=operation)
+                    if saved:
+                        return head, saved
                 raise FileUnavailable("A newer document version exists. Read it before revising.")
+            if head >= 25:
+                raise FileUnavailable("The document version limit is 25. Create a new document.")
             if current.get("writing_until", "") > now.isoformat():
                 raise FileUnavailable("This document is currently being saved. Retry after completion.")
-            tx.set(ref, {**current, "id": document_id, "version": parent, "operation": operation,
+            tx.set(ref, {**current, "id": document_id, "version": head, "operation": operation,
                 "writing_until": (now + timedelta(minutes=2)).isoformat()})
-        saved = self.files.chats._transaction(reserve)
+            return head + 1, None
+        version, saved = self.files.chats._transaction(reserve)
         if saved:
-            for file in saved["files"]:
-                self.files.get(self.uid, self.chat, file["id"])
             return self.publish(saved)
         outputs = []
         try:
@@ -251,7 +270,7 @@ class DocumentTools:
             def commit(tx):
                 self.files.guard(self.uid, self.chat, tx)
                 current = ref.get(transaction=tx).to_dict() or {}
-                if current.get("operation") != operation or current.get("version", 0) != parent:
+                if current.get("operation") != operation or current.get("version", 0) != version - 1:
                     raise FileUnavailable("The document changed while saving. Read the latest version.")
                 # All reads precede writes, including file lifecycle checks.
                 states = [self.files.ref(self.uid, self.chat, file["id"]).get(transaction=tx).to_dict() for file in outputs]
@@ -271,7 +290,7 @@ class DocumentTools:
                     current = ref.get(transaction=tx).to_dict() or {}
                     if current.get("operation") == operation:
                         if parent:
-                            # Keep title/updated_at of the still-current parent; drop only the lease.
+                            # Release only the lease. A removed successor still owns its number.
                             tx.set(ref, {key: value for key, value in current.items()
                                          if key not in {"operation", "writing_until"}})
                         else:

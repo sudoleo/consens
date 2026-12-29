@@ -387,6 +387,10 @@ the private owner/chat-bound store and authenticated download route from PR 1.
 subprocess using python-docx and ReportLab, then reopens both formats. Versions
 live at `users/{uid}/chats/{chat}/documents/{id}/versions/{number}`; the parent
 manifest serializes revisions and publication requires both saved, verified files.
+Its counter keeps the highest published number. Reading by default and reserving
+an edit use the newest version with both outputs still available. A removed
+version is skipped, including when a later edit names the earlier parent.
+Each card, preview and removal prompt uses the title of that version.
 Each immutable version binds content hash, parent, turn, source-file hashes and
 comparison-answer hashes. The answer judges do not independently review these
 documents. The retention task removes expired version content after 30 days and
@@ -15409,6 +15413,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der Browser lädt die Bytes nur vom verbundenen Rechner. Beim Wechsel in
   den Verlauf bindet `liveTurn.take` die Dateizeile an ihre Turn-ID, damit
   später eintreffende Dateien bei der richtigen Antwort erscheinen.
+  Beim Öffnen des Verlaufs reservieren die Schritte den Bildplatz schon vor der
+  Chatwahl. `bindActivityPictures` verbindet sie mit dem Chat und der Dateiliste.
+  So kennen Vorschau und Download den Dateinamen und den SVG-Typ schon beim ersten Laden.
   Relative Bildverweise in einer Folgeantwort vergleicht `agent-workspace.js`
   mit dem zuletzt freigegebenen Bild desselben Pfades aus früheren Antworten
   dieses Chats. Der Browser lädt nur die Datei-ID des Rechners. Der

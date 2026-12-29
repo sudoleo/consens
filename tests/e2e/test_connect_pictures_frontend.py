@@ -185,6 +185,39 @@ def test_pictures_stand_where_the_words_put_them(browser, phase4_server, view):
         context.close()
 
 
+def test_pictures_and_page_views_from_earlier_steps_open_in_their_chat(browser, phase4_server):
+    chat = "a" * 32
+    computer = Computer(device(), turns={chat: []})
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        shown = Shown(page, context)
+        _, note = shown.add("a", "Entwurf", OLD, 410, 260)
+        _, view = shown.add("b", "Vorschau", NEW, 640, 480)
+        shown.files[-1]["kind"] = "page_view"
+        activity = [
+            {"id": "m1/note", "step_id": "m1", "version": 1, "kind": "progress", "text": "Mein Entwurf", "pictures": [note]},
+            {"id": "s1/tool", "step_id": "s1", "version": 1, "kind": "tool", "name": "browser", "status": "succeeded",
+             "action": "look", "title": "Vorschau", "view": view, "duration_ms": 400},
+        ]
+        computer.turns[chat] = [turn(1, "Zeig die Entwürfe.", "Fertig.", "claude", id=TURN, agent_activity=activity),
+                                turn(2, "Danke.", "Gerne.", "claude")]
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        history = page.locator("#threadHistory .agent-answer-activity").first
+        history.locator(":scope > details > summary").click()
+        pictures = history.locator(".agent-vm-picture.is-step")
+        expect(pictures).to_have_count(2)
+        for index, picture in enumerate([note, view]):
+            tile = pictures.nth(index)
+            tile.scroll_into_view_if_needed()
+            expect(tile).to_have_attribute("data-files-key", "step:file:" + picture["id"])
+            expect(tile.locator("img")).to_have_js_property("naturalWidth", picture["width"])
+            tile.locator(".agent-vm-picture-open").click()
+            expect(page.locator("#attachmentViewerBody .attachment-viewer-image")).to_have_js_property("naturalWidth", picture["width"])
+            page.keyboard.press("Escape")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
 def test_many_pictures_are_all_there(browser, phase4_server, view):
     chat = "a" * 32

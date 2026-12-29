@@ -47,6 +47,7 @@ def test_real_docx_pdf_version_and_saved_provenance(setup):
     revision = service(files, chat, "followup").revise(ReviseDocument(document_id=created["document_id"], version=1,
         sections=[1, {"heading": "Revised plan", "paragraphs": ["Contact vendor B on Monday."]}], change_summary="Revised section two"), cancellation=ProviderCancellation())
     assert revision["version"] == 2 and revision["parent_version"] == 1
+    assert docs.create(CreateDocument.model_validate(args), cancellation=ProviderCancellation()) == created
     latest = docs.read(ReadDocument(document_id=created["document_id"]), cancellation=ProviderCancellation())
     original = docs.read(ReadDocument(document_id=created["document_id"], version=1), cancellation=ProviderCancellation())
     assert original["content"]["sections"][1]["heading"] == "Action plan"
@@ -56,6 +57,26 @@ def test_real_docx_pdf_version_and_saved_provenance(setup):
     with pytest.raises(FileUnavailable, match="newer"):
         docs.revise(ReviseDocument(document_id=created["document_id"], version=1,
             sections=[1, {"heading": "Stale", "paragraphs": []}], change_summary="stale edit"), cancellation=ProviderCancellation())
+
+
+def test_removing_the_latest_version_exposes_its_parent_without_reusing_a_number(setup):
+    files, chat = setup
+    docs, stop = service(files, chat), ProviderCancellation()
+    key = docs.create(CreateDocument.model_validate(sample()), cancellation=stop)["document_id"]
+    second = docs.revise(ReviseDocument(document_id=key, version=1, title="Version two",
+                                         change_summary="Renamed"), cancellation=stop)
+    for output in second["files"]:
+        files.delete("owner", chat, output["id"])
+    assert docs.read(ReadDocument(document_id=key), cancellation=stop)["version"] == 1
+    with pytest.raises(FileUnavailable):
+        docs.read(ReadDocument(document_id=key, version=2), cancellation=stop)
+    request = ReviseDocument(document_id=key, version=1, title="Version three", change_summary="Renamed again")
+    third = docs.revise(request, cancellation=stop)
+    assert (third["version"], third["parent_version"]) == (3, 1)
+    assert docs.revise(request, cancellation=stop) == third
+    assert docs.read(ReadDocument(document_id=key), cancellation=stop)["content"]["title"] == "Version three"
+    with pytest.raises(FileUnavailable, match="newer"):
+        docs.revise(request.model_copy(update={"title": "Out of date"}), cancellation=stop)
 
 
 def test_one_revision_carries_every_change_and_keeps_what_it_does_not_name(setup):
