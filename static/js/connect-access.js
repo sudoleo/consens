@@ -96,6 +96,8 @@
   function read(raw) {
     return { icons: raw?.folder_icons === true, ahead: Number.isFinite(raw?.now) ? raw.now - Date.now() : 0, most: one(raw?.most, ["", ...ORDER]), asking: one(raw?.asking, ["", "access", "folder", "device", "tool"]),
       tools: App.connectTools?.read(raw?.tools) ?? null,
+      // Whether the program finds a chat's folder by itself: then nobody has to see the choice (tucked).
+      autoFolder: raw?.auto_folder === true,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
       // Whether the user has it spared (computer-load.js), likewise.
@@ -135,7 +137,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.autoFolder]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -197,15 +199,19 @@
     return { device: pick.device_id, chat: connect.chat(chat)?.device === pick.device_id ? chat : "" };
   }
 
-  // A chat keeps its own; a new one begins with the last one picked in this
-  // browser, at first with the whole computer, as far as the user allowed it there.
+  // An approved browser can let the agent locate a project. A folder chosen
+  // for one chat is no reason to put the next unrelated task there.
+  const finds = id => lane(id).autoFolder && lane(id).most === "all" && lane(id).key.state === "allowed";
   function level(id, chat = "") {
     if (chat) return picks.get(chat) || connect.project(chat) || OWN;
     const own = lane(id);
     if (once && "until" in once && once.until !== App.runRegistry?.intent()) once = null;
     // The folder of a project's last chat may be gone by now.
     const lost = once?.along && once.level.access === "folder" && own.status === "ready" && !own.folders.some(item => item.id === once.level.id && !item.gone);
-    const saved = once?.device === id && !lost ? once.level : apiece ? OWN : remembered()[id];
+    const previous = remembered()[id];
+    const automatic = finds(id) && previous?.access !== "own";
+    const saved = once?.device === id && !lost ? once.level
+      : lost ? OWN : automatic ? null : apiece ? OWN : previous;
     const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name), ...(startsAuto(id, saved) ? { auto: true } : {}) } : { access: "all", id: "", name: "" };
     if (own.status !== "ready") return saved ? wanted : OWN;
     if (rank(wanted.access) > rank(own.most)) return OWN;
@@ -297,18 +303,13 @@
     try { localStorage.setItem(DIRECT_KEY, JSON.stringify(kept)); } catch (_) { /* this page remembers it */ }
   }
 
-  // The menu can predict a busy folder. Only the computer decides where a
-  // normal message actually starts, including when two tabs send together.
+  // Only the computer sees all writers when two tabs send together.
   function autoWorkspace(id, chat, project) {
     return Boolean(deviceOf(id)?.autoWorkspace && inFolder(project) && !connect.project(chat)?.copy
       && !chosen(copies, id, chat) && !chosen(staying(), id, chat));
   }
-  function ownCopy(id, chat, project, automatic = true) {
-    if (!deviceOf(id)?.copies || !inFolder(project)) return false;
-    if (chosen(copies, id, chat)) return true;
-    if (!automatic || !autoWorkspace(id, chat, project)) return false;
-    return (App.connectTasks?.all() || []).some(task =>
-      task.id !== chat && task.device === id && task.worksIn === project.id);
+  function ownCopy(id, chat, project) {
+    return Boolean(deviceOf(id)?.copies && inFolder(project) && chosen(copies, id, chat));
   }
 
   const nameOf = own => (own.access === "own" ? t("No folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folders"));
@@ -327,7 +328,10 @@
     const has = chat ? connect.project(chat) || OWN : null;
     const next = { access, id: folder?.id || "", name: folder?.name || "" };
     if (access !== "folder" && has) Object.assign(next, { id: has.id, name: has.name });
-    if (!only) remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
+    if (!only && finds(id) && access === "folder") {
+      // A one-off choice, including the new chat opened from another chat's menu.
+      if (!has || next.id !== has.id) once = { device: id, level: { ...next, auto }, chat: "" };
+    } else if (!only) remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
     if (has?.auto) next.auto = true;
     if (has && access === "folder" && next.id !== has.id) {
       // A chat stays in the folder it began in.
@@ -359,7 +363,8 @@
   function like(chat) {
     const device = connect.chat(chat)?.device;
     const { access, id, name, auto } = connect.project(chat) || OWN;
-    once = device ? { device, level: { ...(access === "folder" ? { access, id, name } : { ...OWN, access }), ...(access === "folder" ? { auto: auto === true } : {}) }, chat: "" } : null;
+    const attached = access === "folder" || (device && access === "all" && id && finds(device));
+    once = device ? { device, level: { ...(attached ? { access, id, name } : { ...OWN, access }), ...(access === "folder" ? { auto: auto === true } : {}) }, chat: "" } : null;
     connect.changed();
   }
 
@@ -376,16 +381,17 @@
     if (once?.along && !once.chat) once = null;
     connect.changed();
   }
-  // A project begins: without a folder, until one is chosen for it.
+  // A new project has no prior folder. Approved computers can locate one.
   function blank() {
     once = null;
     apiece = true;
     connect.changed();
   }
   // The same in a folder the page of a project is about (connect-folders.js start).
-  function inside(device, { id, name }) {
+  function inside(device, { id, name, located }) {
     apiece = true;
-    once = { device, along: true, level: { access: "folder", id, name, auto: remembered()[device]?.auto }, chat: "" };
+    const access = located && finds(device) ? "all" : "folder";
+    once = { device, along: true, level: { access, id, name, auto: remembered()[device]?.auto }, chat: "" };
     connect.changed();
   }
 
@@ -518,10 +524,13 @@
     if (direct.has(chat)) direct.add(id);
   }
 
-  // The computer took a message on this level: it is the chat's now.
+  // A fast folder selection can reach this page before the acceptance of the original request.
   function sent(id, chat, project) {
     const name = lane(id).folders.find(item => item.id === project.id)?.name || connect.project(chat)?.name || "";
-    connect.learn(chat, { ...project, name, copy: connect.project(chat)?.copy });
+    const arrived = connect.project(chat);
+    if (!(project.access === "all" && !project.id && arrived?.access === "all" && arrived.id)) {
+      connect.learn(chat, { ...project, name, copy: arrived?.copy });
+    }
     if (once?.chat === chat) once = null;
     begins.delete(chat);
     const pick = picks.get(chat);
@@ -653,23 +662,33 @@
     const { device, chat } = at, own = lane(device);
     refresh(device);
     const has = chat ? connect.project(chat) : null, now = placed(at);
-    return { device, chat, own, now, has, granted: rank(own.most), automatic: autoWorkspace(device, chat, now),
-      copy: deviceOf(device)?.copies && now.access === "folder" && !has?.copy
+    return { device, chat, own, now, has, granted: rank(own.most),
+      copy: deviceOf(device)?.copies && !deviceOf(device).autoWorkspace && now.access === "folder" && !has?.copy
         && !(chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.()) ? ownCopy(device, chat, now) : null,
       auto: wouldAsk(device, now.access) || now.auto ? now.auto === true : null, autoNote: autoWords(planNow()) };
   }
 
-  // Where the next message works, in words. `open`: a new chat that has no folder yet, an invitation.
+  // The whole computer is open to the chat and its program finds the folder by itself. The choice then has no button of
+  // its own, only a row in the (+) menu; with any less access the button stays, for it says what the AI may not do.
+  function tucked(id, now) {
+    return now.access === "all" && finds(id);
+  }
+
+  // Where the next message works, in words. `open`: a new chat that has no folder yet, an invitation. `tucked`: said in
+  // the (+) menu alone.
   function shown() {
     const at = place();
     if (!at) return null;
     const { device, chat } = at, now = placed(at);
     // Not known yet: no word that the next moment takes back.
     if (chat ? !picks.has(chat) && !connect.project(chat) : !["ready", "failed"].includes(lane(device).status) && !remembered()[device]) return null;
+    // Nor a button that goes again as soon as the computer has said that it finds the folder.
+    if (now.access === "all" && deviceOf(device)?.online && ["idle", "loading"].includes(lane(device).status)) return null;
     const words = wordsOf(device, chat), folder = now.access !== "own" && now.name ? now.id : "";
     const open = now.access === "own" && !chat;
-    return { device, folder, open, sign: apart(device, chat) ? "copy" : now.access === "all" ? "all" : "folder",
-      words: open ? t("Choose a folder") : folder && now.access === "all" ? `${now.name} · ${words}` : words };
+    const hidden = tucked(device, now);
+    return { device, folder, open, tucked: hidden, sign: apart(device, chat) ? "copy" : now.access === "all" ? "all" : "folder",
+      words: hidden ? nameOf(now) : open ? t("Choose a folder") : folder && now.access === "all" ? `${now.name} · ${words}` : words };
   }
 
   // Where a folder lies, only where two of them have the same name.
@@ -690,7 +709,7 @@
       disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
     const level = (name, access) => ({ title: t(name), identity: ["access", access], checked: now.access === access,
       ...(rank(access) > Math.max(0, granted) ? { detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
-    const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), ...(at.automatic ? { detail: t("Connect chooses automatically and applies changes that don’t conflict.") } : {}), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
+    const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
       ...(auto === null ? [] : [{ title: t("Full auto"), identity: ["access", "auto"], checked: auto, run: () => switchAuto(!auto, { say: true }) }])];
     const said = shown();
     return { title: t("Folder"), symbol: "folder", detail: said?.words, children: [
@@ -712,14 +731,33 @@
     if (!small) return document.querySelector(chat ? ".app-top-actions" : ".composer-lead");
     return (!chat && document.body.classList.contains("is-project-new") && document.getElementById("projectPagePlace")) || header;
   }
+  // The row in the (+) menu, for as long as there is no button.
+  function entry(words) {
+    const row = document.getElementById("attachPlaceOption");
+    document.querySelector(".chat-input-container")?.classList.toggle("has-tucked-place", Boolean(words));
+    if (!row) return;
+    row.hidden = !words;
+    const value = row.querySelector(".attach-menu-value > span");
+    if (words && value.textContent !== words) value.textContent = words;
+  }
+  // What opens the menu: the button, or (+) while the choice is a row in there.
+  const door = () => document.getElementById("composerAccess") || (shown()?.tucked ? document.getElementById("attachTrigger") : null);
   function chip() {
     let button = document.getElementById("composerAccess");
     // In a project the place is the project's, and there is nothing to choose.
-    const at = shown(), chat = at && place().chat, now = !chat && App.chatProjects?.fixes() ? null : at, stand = home(now && chat, Boolean(now && !chat));
+    const at = shown(), chat = at && place().chat, works = !chat && App.chatProjects?.fixes() ? null : at, now = works?.tucked ? null : works, stand = home(now && chat, Boolean(now && !chat));
+    entry(works?.tucked ? works.words : "");
     document.querySelector(".chat-input-container")?.classList.toggle("has-access-picker",
       Boolean(now && stand?.matches(".composer-lead")));
-    App.composerStarters?.inFolder(Boolean(now?.folder));
-    if (!now || !stand) { button?.remove(); return; }
+    App.composerStarters?.inFolder(Boolean(works?.folder));
+    if (!now || !stand) {
+      // Its menu goes with it, and the keyboard goes on where the choice is now.
+      const held = button && works?.tucked && [button, document.getElementById("connectPlaceMenu")].some(node => node?.contains(document.activeElement));
+      if (button?.getAttribute("aria-expanded") === "true") App.connectPlace?.close();
+      button?.remove();
+      if (held) document.getElementById("attachTrigger")?.focus({ preventScroll: true });
+      return;
+    }
     if (!button) {
       button = given(el("button", "composer-access"));
       Object.assign(button, { type: "button", id: "composerAccess" });
@@ -752,7 +790,7 @@
 
   function open() {
     App.composer?.expand?.();
-    App.connectPlace?.open(document.getElementById("composerAccess"));
+    App.connectPlace?.open(door());
   }
 
   // --- A question of the program -----------------------------------------------------------
@@ -918,6 +956,11 @@
     });
   });
   phone?.addEventListener?.("change", chip);
+  // It opens in place of the (+) menu; the click goes no further, or it would count as one beside the new menu.
+  document.getElementById("attachPlaceOption")?.addEventListener("click", event => {
+    event.stopPropagation();
+    App.connectPlace?.open(document.getElementById("attachTrigger"));
+  });
   // One that was asked without network fails only after this event.
   window.addEventListener("online", () => {
     const here = place();

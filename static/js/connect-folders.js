@@ -47,14 +47,15 @@
     const listed = App.connectAccess?.of(device)?.folders?.find(item => item.id === own.id);
     // A renamed folder has its new name in every chat.
     const name = listed?.name || own.name;
-    return name ? { key: `${device}/${own.id}`, id: own.id, name, device, place: listed?.place || own.place || "" } : null;
+    return name ? { key: `${device}/${own.id}`, id: own.id, name, device, place: listed?.place || own.place || "",
+      ...(!listed && own.access === "all" ? { located: true } : {}) } : null;
   }
 
   function of(chat) {
     const device = App.connect?.chat?.(chat)?.device;
     if (!device) return null;
     const said = App.connect.project(chat);
-    const own = said ? (said.access !== "own" && said.id ? { ...kept.get(chat), id: said.id, name: said.name } : null) : kept.get(chat);
+    const own = said ? (said.access !== "own" && said.id ? { ...kept.get(chat), id: said.id, name: said.name, access: said.access } : null) : kept.get(chat);
     return own ? known(device, own) : null;
   }
 
@@ -135,11 +136,11 @@
     if (model) App.agentChat?.[only ? "suggest" : "choosePlan"]?.(model);
   }
 
-  function start({ device, id, name }, { only = false } = {}) {
+  function start({ device, id, name, located }, { only = false } = {}) {
     // Asked in the new chat: what is picked there is not what the open one has.
     document.getElementById("newRunButton")?.click();
     pick(device, { only });
-    if (only) App.connectAccess?.inside(device, { id, name });
+    if (only || located) App.connectAccess?.inside(device, { id, name, ...(located ? { located } : {}) });
     else App.connectAccess?.choose("folder", { id, name }, device);
   }
 

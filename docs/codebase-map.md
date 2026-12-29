@@ -15588,8 +15588,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und
   `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
-  Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, laufender Chat `.app-top-actions`.
-  Am Handy gehört das Feld dem Text: Der Knopf steht immer im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
+  Auf bestätigten Geräten mit `GET /access.auto_folder` und `all` zeigt nur das „+“-Menü den Zugriff
+  (`#attachPlaceOption` über `connect-access.js tucked`). Ordnername und Symbol stehen im Verlauf.
+  Bei älteren Programmen oder engerem Zugriff zieht der Knopf um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, laufender Chat `.app-top-actions`.
+  Auf dem Handy steht dieser Knopf dann im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
 - `App.connect.requirements()` nennt in Einstieg, Einrichtung und am Tageslimit die Bedingungen
   der freigeschalteten Anbieter aus `PROVIDERS[plan].requirement`. Die Modellauswahl zeigt sie
   je Anbieter, wenn kein konkreter Hinweis zum Verbinden vorliegt. Die Freigabe zur Nutzung
@@ -15642,7 +15644,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
   `GET /access` (nachgesehen wird, wenn jemand hinsieht, und von selbst nur, solange am
   Computer eine Frage der Seite offen ist (2 s) oder dieses Gerät dort wartet (10 s)), die Stufe der nächsten Nachricht (`forMessage`,
-  `level`: der Chat behält seine, ein neuer beginnt mit der zuletzt gewählten,
+  `level` behält die Stufe des Chats. Bei automatischer Suche übernimmt ein neuer unabhängiger Chat
+  keinen früheren Projektordner. Eine ausdrückliche Ordnerwahl gilt pro Chat. Der gespeicherte Standard liegt in
   `consensio.planAccess.v1`), wo gearbeitet wird (`shown` in Worten, `here` fürs Menü,
   `nativeRow` für die iPhone-App) samt Knopf `#composerAccess`, was vor dem Senden fehlt
   (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
@@ -16946,13 +16949,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
   Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
+- `connect/folder_tool.mjs` bietet `work_in_folder` für signierte, direkt gestellte Aufgaben mit `all`
+  und leerer Ordner-ID an. `Access.locate` erkennt eine explizite Freigabe wieder oder merkt die geprüfte
+  Identität nur für `all` in `located`. `run.target` reserviert das Ziel, bei Belegung macht `Projects.part`
+  die automatische Kopie. `Changes.begin` erfasst den Bestand vor Rückgabe. `shownPath` verwendet
+  `working()` als Bezug für Änderungen, auch wenn der Prozess noch im Ordner der Anhänge gestartet ist.
+  `Tasks.listed` meldet die Zuordnung an die Seiten. Beim nächsten Start zählt die neue `origin`.
 - `connect-access.js autoWorkspace` lässt für normale Nachrichten mit Ordner den Rechner entscheiden
   (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
   Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Diese Kopien nutzen wie Aufgaben
   `Coordination.fresh/bring/recover` und `Projects.deliver`. Solange die Übernahme aussteht, liefert
   `GET …/changes` nur den Status `delivery` und eine leere Liste. `connect-copy.js` fragt mit wachsendem Abstand nach.
-  Ältere Programme reihen die Arbeit im Original ein. Die Menüliste ist eine Prognose. Eine ausdrückliche
-  Wahl hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
+  Nur ältere Programme mit `copies: 1` zeigen die manuelle Wahl im Menü. Eine ausdrückliche
+  Wahl bei einer fehlgeschlagenen Kopie hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
 - `connect-warm.js` (`App.connectWarm.take`): sagt dem Rechner beim ersten Zeichen, wohin die
   Nachricht geht (`POST /chats/warm`), damit das Programm des Abos beim Senden schon offen ist.
   `connect.js` `startChat` nimmt mit `take(device)` die Kennung des dabei angelegten Chats.

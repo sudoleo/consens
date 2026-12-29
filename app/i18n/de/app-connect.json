@@ -879,7 +879,6 @@
   "Open PowerShell on {computer}, paste this and press Enter:": "Öffne auf {computer} die PowerShell, füg das ein und drück Enter:",
   "Open the Terminal app on {computer}, paste this and press Return:": "Öffne auf {computer} das Programm „Terminal“, füg das ein und drück die Eingabetaste:",
   "Open the Terminal app on {computer}, paste this and press Enter:": "Öffne auf {computer} das Programm „Terminal“, füg das ein und drück Enter:",
-  "Connect chooses automatically and applies changes that don’t conflict.": "Connect wählt automatisch und übernimmt Änderungen ohne Konflikte.",
   "The folder stays as it is until you take the changes over.": "Der Ordner bleibt, wie er ist, bis du die Änderungen übernimmst.",
   "A new, empty folder.": "Neuer, leerer Ordner.",
   "Works everywhere and doesn’t ask first.": "Arbeitet überall und fragt nicht vorher.",

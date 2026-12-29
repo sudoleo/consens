@@ -354,6 +354,7 @@ export class Helpers {
   async handOver(run, wanted, gone) {
     // A cloud order can arrive after the waiting calls were released.
     if (gone.aborted || run.stopping || run.over) return refused("The call ended.");
+    if (run.locating) return refused("Wait for work_in_folder before starting helpers.");
     if (run.paused) return refused("The work was paused.");
     run.came = true;
     run.calls += 1;

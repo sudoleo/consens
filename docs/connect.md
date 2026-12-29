@@ -3657,8 +3657,10 @@ zurück, was eine Antwort an Dateien im Ordner des Chats geändert hat
 [eigener Kopie](#ein-chat-in-eigener-kopie) geändert hat. Was ein Befehl sonst getan hat, können nur Git oder ein Backup
 zurückholen.
 
-Ein Chat arbeitet auf einer von drei Stufen. Neue Chats beginnen mit der zuletzt
-gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt ist.
+Ein Chat arbeitet auf einer von drei Stufen. Bei einem bestätigten Gerät mit automatischer Ordnersuche
+und freigegebenem „Ganzer Computer“ gilt die Ordnerwahl für diesen Chat. Neue, unabhängige Chats
+übernehmen keinen zuletzt benutzten Projektordner. „Ohne Ordner“, die Zuordnung eines Projekts und
+die Stufe laufender Chats bleiben wirksam. Ältere Programme verwenden die zuletzt gewählte Stufe.
 
 | `access` | Name | Darf |
 |---|---|---|
@@ -3668,18 +3670,12 @@ gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt is
 
 #### Wo ein Chat arbeitet
 
-Ein Knopf mit Ordnerzeichen sagt es und öffnet die Auswahl (`#composerAccess`, `connect-access.js`;
-das Menü zeichnet `connect-place.js`). Er steht nie im Modellmenü, denn wo gearbeitet wird und wer
-antwortet, sind zwei Fragen.
-
-- **Neuer Chat:** links am Feld neben dem „+“, am Handy unter der Begrüßung neben dem Abo. Ohne Ordner
-  steht dort „Ordner wählen“.
-- **Laufender Chat:** oben über dem Chat, am Handy unter dem Titel. Das Feld trägt nur, was für die
-  nächste Nachricht zählt: Prüfer, Modell, Senden.
-- **iPhone-App:** in der Zeile unter der Begrüßung und im „+“-Menü.
-
-Das Menü hat eine Ebene: die Ordner, „Anderen Ordner wählen“, „In eigener Kopie“, „Ohne Ordner“,
-„Ganzer Computer“. Fehlt dafür noch ein Ja am Computer, steht direkt unter der Zeile, was dort zu tun ist.
+Mit `auto_folder: true` in `GET /access` und erlaubtem Gerät auf Stufe `all` steht die Auswahl im
+„+“-Menü (`#attachPlaceOption`). Die Seitenleiste oder der Verlauf zeigt den Ordnernamen mit Symbol.
+Bei engeren Freigaben und älteren Programmen steht der Knopf `#composerAccess` in einem neuen Chat
+neben dem „+“, auf dem Handy und in laufenden Chats oben. Die iPhone-App behält ihr natives „+“-Menü.
+`connect-place.js` zeichnet die Ordner und die Auswahl der Stufen. Die Auswahl für eine eigene Kopie
+gibt es nur bei Programmen mit manueller Kopie (`copies: 1`). Bei `copies: 2` entscheidet der Rechner.
 
 **Wer entscheidet.** Die Stufe steht nur auf dem Computer
 (`accounts/<Konto>/access.json`, 0600). Erteilt wird sie dort, beim Verbinden oder
@@ -3999,11 +3995,22 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
 - Fehlt es, gilt `own`, solange der Chat auf `own` steht. Sonst 409
   `access_changed` mit dem Stand in `project`: Die Stufe steht in jeder unterschriebenen
   Nachricht, nie nur im Chat.
-- Der Ordner steht mit der ersten Nachricht fest. Ein anderer: 409 `project_fixed`,
-  die Seite beginnt dafür einen neuen Chat.
-- Ein Chat, der ohne Ordner begonnen hat, hat auch später keinen: `folder` ist dann 409
-  `folder_needed`, bei `POST /agent` und bei `PATCH …/access`. Die Seite bietet einen
-  neuen Chat mit Ordnerwahl an.
+- Einen bestehenden Ordner kann eine Anfrage nicht wechseln. Bei 409 `project_fixed` beginnt die Seite einen neuen Chat.
+- In einer signierten, persönlich gestarteten Antwort auf `all` ohne Ordner kann der Agent mit
+  `work_in_folder` einmalig den Arbeitsordner festlegen. Bei unklarer Zuordnung soll er nachfragen.
+  `folder_tool.mjs` prüft den realen lokalen Pfad, die Identität und die Freigabe und wartet vor dem
+  ersten Schreibzugriff auf die Bestandsaufnahme. Gleichzeitige Arbeit löst eine automatische Kopie aus.
+  Der laufende Prozess erhält den absoluten Arbeitsort samt Projektregeln. Pfadangaben für Änderungen
+  werden relativ zum Ziel ausgewertet, relative Zugriffe des Prozesses weiter vom Startort aus.
+  Die nächste Antwort startet direkt im Projekt oder seiner Kopie. Bestehende Anhänge bleiben im Chatordner.
+  Die Auswahl erscheint mit dem Listeneintrag. Der Browser erhält nur ID und Namen.
+- Das lokale Verzeichnis `located` in `access.json` merkt sich automatisch gefundene Ziele mit
+  Ordneridentität. Sie sind nur bei `all` erreichbar und geben auf Stufe `folder` keine zusätzlichen
+  Rechte. Eine manuelle Freigabe desselben Ordners am Rechner übernimmt seine ID. Entzogene Ordner
+  bleiben gesperrt. Eine vorhandene explizite Freigabe hat Vorrang.
+- Die engere Stufe `folder` setzt einen am Computer freigegebenen Ordner voraus.
+  Fehlt er, melden `POST /agent` und `PATCH …/access` den Fehler 409 `folder_needed`.
+  Die Seite bietet einen neuen Chat mit Ordnerwahl an.
 - Hochstufen geht nur, wenn jede Nachricht und Notiz in diesem Chat unterschrieben war,
   auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
   Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.

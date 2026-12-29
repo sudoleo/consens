@@ -75,7 +75,7 @@ const PROFILE_FRESH = 10 * 60_000;
 export const UNLINKED_LIMIT = 60 * 60_000;
 /** Without any sign of the provider program and without a command it waits for. Longer than any known silent thinking. */
 const SILENCE = 30 * 60_000;
-const TOOLS_OF_CODEX = "search_web";
+const TOOLS_OF_CODEX = "work_in_folder";
 /** An interrupted provider program is killed long before that. */
 export const STOP_LIMIT = 15_000;
 /** How long a program that was told to end may take before its folder is looked at anyway. */
@@ -239,7 +239,7 @@ export class Runs {
   mayWrite(id, folder) {
     const chat = this.store.get(id);
     if (!chat) return false;
-    return folder === this.placeOf(id) || ((chat.twin || chat.copy) && this.projects.reached(id) && folder === this.projects.project(id)) || (Boolean(chat.twin) && folder === this.projectOf(chat));
+    return (chat.project?.id && folder === chat.folder && this.made(folder)) || folder === this.placeOf(id) || ((chat.twin || chat.copy) && this.projects.reached(id) && folder === this.projects.project(id)) || (Boolean(chat.twin) && folder === this.projectOf(chat));
   }
 
   /** The chat whose answer works in this folder, above or below it right now, or null. A question to several models does so while it copies the folder. */
@@ -1272,8 +1272,10 @@ export class Runs {
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
     const raise = Boolean(run.raises && !run.parent && !run.planned && !desk && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
+    const locates = Boolean(access === "all" && !place.id && !run.parent && !run.unprompted && !run.side && !run.several && !desk &&
+      !chat.copy && !chat.started_by && !chat.twin && !chat.apart && (run.early ? run.early.signed : chat.signed));
     const chats = run.parent || run.side ? [] : chatTools(chat, place);
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, chats]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, locates, chats]);
     let entry = this.ready.get(chatId);
     const ready = entry?.key === key && entry.generation === generation && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
@@ -1290,7 +1292,7 @@ export class Runs {
       entry.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry = { key, who, generation, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: Boolean(desk), auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
+      entry = { key, who, generation, locates, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: Boolean(desk), auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || readOnly || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1319,7 +1321,7 @@ export class Runs {
       entry.opened = {
         chat: chatId, workspace: folder, reads, pictures: entry.pictures, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
-          profile, commands, auto, model, label: turn.agent_settings.label, access, collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk,
+          profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk,
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : (chat.started_by || chat.apart === "automatic") && !chat.by_hand ? "task" : "chat",
           reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), shows: Boolean(door && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
         }),
@@ -1459,7 +1461,7 @@ export class Runs {
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works && dispatched) this.passOnEarly(run);
     }, {
-      attachments: attached, begin, there: () => listening && !run.over && this.may(run),
+      attachments: attached, working: () => run.folder || folder, begin, there: () => listening && !run.over && this.may(run),
       hold: (request, withdrawn) => {
         if (!listening || run.over) return { action: "over" };
         run.came = true;

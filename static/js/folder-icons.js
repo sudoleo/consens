@@ -27,8 +27,11 @@
     const own = id && App.connectAccess?.of(device);
     const online = own && App.connect.devices?.().some(item => item.id === device && item.online);
     if (online && own.status === "idle") App.connectAccess.refresh(device);
+    // Automatically located projects have no separate folder grant. The signed request
+    // is checked against the computer's current permission and directory identity.
+    const listed = own && own.folders.find(folder => folder.id === id);
     const ok = online && own.icons && own.key.state === "allowed" && ["folder", "all"].includes(own.most)
-      && own.folders.some(folder => folder.id === id && !folder.gone) && /^[a-f0-9]{12}$/.test(id);
+      && (listed ? !listed.gone : own.autoFolder && own.most === "all") && /^[a-f0-9]{12}$/.test(id);
     const key = ok ? [App.connect.user(), device, id, dark()].join("/") : "";
     if ((requested.get(host) || "") === key) return;
     requested.set(host, key);

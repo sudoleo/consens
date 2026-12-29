@@ -344,13 +344,13 @@ const SHOWN_OTHERWISE = new Set(["update_steps", "ask_question"]);
 const ENDED = new Set(["done", "skipped", "failed"]);
 
 /** `manual`: where `agy` keeps what the tools of this program look like. It reads that before it calls one, which is part of the call. */
-function describe(tool, workspace, manual) {
+function describe(tool, workspace, manual, working) {
   const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES[tool.status] || "running";
   if (ownTool(tool) || SHOWN_OTHERWISE.has(tool.name)) return null;
   const files = filesOf(tool).map((file) => leads(workspace, file));
   if (kind === "read" && files.length && files.every((file) => file && lies(manual, file))) return null;
   if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? path.resolve(workspace, String(rawInput.Cwd)) : null, ...(wordsOf(tool) ? { output: wordsOf(tool) } : {}) };
-  const paths = filesOf(tool).map((file) => shownPath(workspace, file));
+  const paths = filesOf(tool).map((file) => shownPath(workspace, file, undefined, working));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
   if (kind === "read") return { name: "read", state, path: paths[0] || "" };
   if (kind === "search") return { name: "search", state, query: String(rawInput?.query || title || ""), sources: webSources(Array.isArray(rawOutput?.results) ? rawOutput.results : []) };
@@ -373,8 +373,8 @@ const PLACES = { thought: 0, words: 1, step: 2, nothing: 3 };
 
 /** One question answered by Gemini. */
 class GeminiTurn {
-  constructor({ workspace, manual, emit, finish, giveUp, patience, unknown }) {
-    Object.assign(this, { workspace, manual, emit, unknown });
+  constructor({ workspace, working, manual, emit, finish, giveUp, patience, unknown }) {
+    Object.assign(this, { workspace, working, manual, emit, unknown });
     this.answer = new Answer(emit);
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => { this.retries.over(); finish(event); };
@@ -479,7 +479,7 @@ class GeminiTurn {
     const step = this.known(change);
     if (["completed", "failed"].includes(step.status)) this.since.delete(step.toolCallId);
     else if (!this.since.has(step.toolCallId)) this.since.set(step.toolCallId, Date.now());
-    const tool = describe(step, this.workspace, this.manual);
+    const tool = describe(step, this.workspace, this.manual, this.working);
     if (tool) this.answer.tool(step.toolCallId, tool);
     if (step.name === "update_steps" && step.status === "completed" && Array.isArray(step.rawInput?.steps)) {
       this.emit({ k: "plan", items: planOf(step.rawInput.steps.map((entry) => ({ content: entry?.title, status: ENDED.has(entry?.status) ? "completed" : entry?.status }))) });
@@ -748,7 +748,7 @@ export class GeminiSession {
   }
 
   /** `begin` and `there` as in ClaudeSession.ask. */
-  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true } = {}) {
+  ask(question, emit, { attachments = [], hold, working, begin = () => null, there = () => true } = {}) {
     const { images, text } = attachmentsFor(attachments, { commands: !this.review });
     return new Promise((resolve) => {
       const finish = (event) => {
@@ -756,7 +756,7 @@ export class GeminiSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new GeminiTurn({ workspace: this.workspace, manual: path.join(this.dir, "antigravity-cli", "mcp"), emit, finish, unknown: this.unknown, patience: this.patience, giveUp: () => {
+      const turn = new GeminiTurn({ workspace: this.workspace, working, manual: path.join(this.dir, "antigravity-cli", "mcp"), emit, finish, unknown: this.unknown, patience: this.patience, giveUp: () => {
         if (this.turn !== turn) return;
         turn.unanswered = true;
         this.line.lines.kill();

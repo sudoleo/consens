@@ -112,12 +112,12 @@ const OWN_TOOL = /^mcp__consens__/;
 const BESIDE = "mcp__consens__update_memory";
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
-function toolInput(name, input, workspace) {
+function toolInput(name, input, workspace, working) {
   if (name === "Bash") return { command: String(input.command || ""), purpose: String(input.description || "") };
   if (name === "WebSearch") return { query: String(input.query || "") };
   if (name === "WebFetch") return { url: String(input.url || "") };
   // Paths leave this computer only relative to the chat's folder.
-  return { path: shownPath(workspace, input.file_path) };
+  return { path: shownPath(workspace, input.file_path, undefined, working) };
 }
 
 export const windowsFrom = (info) => Object.entries(info?.unifiedWindows || {})
@@ -209,8 +209,9 @@ function outputOf(words, result) {
 
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
-  constructor({ workspace, emit, finish, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
+  constructor({ workspace, working, emit, finish, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
     this.workspace = workspace;
+    this.working = working;
     Object.assign(this, { servers, tasks, unknown });
     tasks.fresh();
     this.emit = emit;
@@ -234,7 +235,7 @@ export class ClaudeTurn {
       this.retries.over();
       finish(event);
     };
-    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file, undefined, working) });
     this.waiting = new Map();
     this.model = "";
     this.session = "";
@@ -384,7 +385,7 @@ export class ClaudeTurn {
       if (OWN_TOOL.test(block.name) || TASK_TOOLS.includes(block.name)) continue;
       if (this.inspected && block.name === "Read" && block.input?.file_path) this.imageReads.set(block.id, block.input.file_path);
       const own = this.servers.split(block.name);
-      this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
+      this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace, this.working) });
     }
   }
 
@@ -693,7 +694,7 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, inspected, shows = false, command = "" } = {}) {
+  ask(text, emit, { hold, working, begin = () => null, there = () => true, hints, waits, inspected, shows = false, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -702,7 +703,7 @@ export class ClaudeSession {
         this.turn = null;
         resolve(context ? { ...event, context } : event);
       };
-      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
+      const turn = new ClaudeTurn({ workspace: this.workspace, working, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
       Object.assign(turn, { hold, there, hints, waits, inspected, shows });
       this.turn = turn;
       emit({ k: "status", state: "starting" });

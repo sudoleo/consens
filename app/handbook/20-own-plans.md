@@ -42,7 +42,9 @@ To change what is allowed: on the computer, click the consens icon in the menu b
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln
 needs: own_plans
-The folder button: beside the (+) of a new chat, on a phone and in a running chat at the top. It lists what is allowed on that computer: [[No folder]], the allowed folders, [[Whole computer]]. Another folder starts a new chat. A new chat begins with the last choice made in this browser; in a consens project, with the folder of its last chat, and nothing has to be chosen there; before any choice, with [[Whole computer]] if that was allowed there. If the folder is missing: on the computer's own browser → [[Choose a folder]] or [[Choose another folder]], then allow it in the window there; in the terminal `consens-connect folder <path>`. On a phone one can only pick from the list.
+With [[Whole computer]] on an approved device, describe the project. The agent can locate the working folder and keep it for this chat. If several folders fit, it asks. A general question needs no project. The sidebar or history shows the folder name and icon. A new unrelated chat starts without the previous project's folder.
+
+Open (+) → [[Folder]] to check or narrow access. With restricted access or an older Connect, use the folder button beside (+) or at the top. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.
 
