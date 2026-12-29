@@ -514,7 +514,7 @@
   // the line being read ran off as every paragraph above it broke anew. The
   // words at the upper third stay, or the end for whoever was there.
   const HOLD_MS = 600;
-  let holdFrame = 0;
+  let holdFrame = 0, holdUntil = 0;
   function readLine() {
     const column = container(), at = document.caretPositionFromPoint?.bind(document);
     const box = column?.getBoundingClientRect();
@@ -537,14 +537,17 @@
     document.body.classList.remove("chat-scroll-holding");
   }
   function holdLine(edge = null) {
-    if (holdFrame || !valid() || jump || attached || window.scrollY <= 0) return;
+    // Keep the original word through an entire drag or a quick reversal.
+    if (holdFrame) { holdUntil = window.performance.now() + HOLD_MS; return; }
+    if (!valid() || jump || attached || window.scrollY <= 0) return;
     const end = !edge && maxTop() - window.scrollY <= NEAR_END ? maxTop() - window.scrollY : null;
     // During a fold the text at the upper third can itself disappear.
     const line = edge ? () => edge.isConnected ? edge.getBoundingClientRect().top : null
       : end === null ? readLine() : null;
     const stood = line?.();
     if (end === null && stood == null) return;
-    const until = window.performance.now() + HOLD_MS, owner = context;
+    holdUntil = window.performance.now() + HOLD_MS;
+    const owner = context;
     let last = window.scrollY;
     document.body.classList.add("chat-scroll-holding");
     const hold = now => {
@@ -555,7 +558,7 @@
       const target = Math.max(0, Math.min(maxTop(), end === null ? window.scrollY + top - stood : maxTop() - end));
       if (Math.abs(target - window.scrollY) > .5) write(target);
       last = window.scrollY;
-      if (now < until) holdFrame = window.requestAnimationFrame(hold);
+      if (now < holdUntil) holdFrame = window.requestAnimationFrame(hold);
       else { letLineGo(); syncButton(); }
     };
     holdFrame = window.requestAnimationFrame(hold);

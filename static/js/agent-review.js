@@ -1862,7 +1862,16 @@
       }
       window.linkifyAgentSources?.(body, turnSources);
       markSources?.();
-      if (noted || markSources) App.textBands?.watch(body);
+      if (noted || markSources) {
+        // CSS already runs the sweep on performance.now(). Its observer
+        // takes over that same clock without restarting the letters.
+        if (App.later?.ready('text-bands') !== false) App.textBands?.watch(body);
+        else if (body.querySelector('.cx-claim.is-agent-checking, .agent-correction')) {
+          App.later.load('text-bands', { quiet: true }).then(ready => {
+            if (ready && body.isConnected) App.textBands.watch(body);
+          });
+        }
+      }
     });
     if (relight && App.streamReveal?.rewrite) App.streamReveal.rewrite(body, place, replacementWords);
     else place();

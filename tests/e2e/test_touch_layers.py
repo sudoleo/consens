@@ -127,6 +127,41 @@ def test_open_menu_holds_the_page_and_follows_the_finger(browser, phase4_server)
         context.close()
 
 
+def test_releasing_a_held_drawer_starts_at_rest_with_its_dim(browser, phase4_server):
+    context, page, _ = _reading_page(browser, phase4_server)
+    try:
+        sample = page.evaluate("""async () => {
+          const touch = (type, x, time) => {
+            const event = new PointerEvent('pointer' + type, {pointerType: 'touch', isPrimary: true,
+              pointerId: 7, clientX: x, clientY: 400, bubbles: true});
+            Object.defineProperty(event, 'timeStamp', {value: time});
+            document.body.dispatchEvent(event);
+          };
+          const drawer = document.getElementById('appSidebar');
+          const box = () => drawer.getBoundingClientRect();
+          touch('down', 5, 0);
+          touch('move', 147, 150);
+          await new Promise(requestAnimationFrame);
+          const start = box().right;
+          touch('up', 147, 420);
+          // The state of the dim follows the drawer in a mutation observer.
+          await Promise.resolve();
+          const slide = drawer.getAnimations().find(a => a.transitionProperty === 'transform');
+          const dim = document.getAnimations().find(a => a.effect.target === document.body &&
+            a.effect.pseudoElement === '::after' && a.transitionProperty === 'opacity');
+          for (const animation of [slide, dim]) {
+            animation.pause();
+            animation.currentTime = 1000 / 120;
+          }
+          return {step: box().right - start, edge: box().right / box().width,
+            dim: Number(getComputedStyle(document.body, '::after').opacity)};
+        }""")
+        assert 0 < sample["step"] < 5
+        assert sample["dim"] == pytest.approx(sample["edge"], abs=.005)
+    finally:
+        context.close()
+
+
 def test_the_menu_opens_by_hand_from_the_edge_or_across_the_thread(browser, phase4_server):
     """On a phone the menu also opens by hand (app-init.js bindDrawerSwipe):
     from the left edge it follows the finger with its dim, a clearly sideways

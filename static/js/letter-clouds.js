@@ -13,8 +13,8 @@
  * 3x), das fast nie neu gemalt wird, darüber ein winziger Nebel-Canvas (ein
  * Punkt je 10 px), den der Browser weich hochskaliert: Er deckt die Zeichen
  * in Seitenfarbe ab, wo keine stehen sollen, und trägt den Farbhauch. Ganz
- * oben die Sterne in einfacher Dichte. Pro Bild ändern sich nur Nebel und
- * Sterne. Ruhig 10 Bilder/s, zwischen denen der Tab schläft; nur während
+ * oben die Sterne in einfacher Dichte. Jedes Zeichen entsteht erst, wenn
+ * der Nebel es freigibt. Ruhig 10 Bilder/s, zwischen denen der Tab schläft, nur während
  * einer Welle im vollen Bildtakt; ein verdeckter Tab rechnet gar nicht.
  * Reduzierte Bewegung zeigt die ruhende Galaxie ohne Welle; die Einstellung
  * „Letter animations“ aus zeigt gar keine.
@@ -90,7 +90,7 @@
   let supported = false, mounted = false;
 
   let dpr = 1, cw = 7, rh = 13, W = 0, H = 0, cols = 0, rows = 0;
-  let chars = null, fw = 0, fh = 0, img = null, base = null, cvis = null, atlas = null;
+  let chars = null, painted = null, revealed = null, fw = 0, fh = 0, img = null, base = null, cvis = null, atlas = null;
   let noise = null, theme = "", calm = null, calmAt = -1e9;
   let active = false, raf = 0, timer = 0, lastCloud = -1e9, born = now(), stale = false;
   let paper = [255, 255, 255], ink = "#0a0a0a", tone = "light";
@@ -150,11 +150,32 @@
 
   function drawCell(k) {
     const i = k % cols, j = (k / cols) | 0;
-    g.clearRect(i * cw, j * rh, cw, rh);
+    if (painted[k]) g.clearRect(i * cw, j * rh, cw, rh);
+    painted[k] = 1;
     g.drawImage(atlas, chars[k] * cw, 0, cw, rh, i * cw, j * rh, cw, rh);
   }
-  function paintAll() {
-    const tk = readTheme();
+  function changeCell(k) {
+    chars[k] = (Math.random() * NCH) | 0;
+    if (painted[k]) drawCell(k);
+  }
+  // Solange der Nebel undurchsichtig ist, braucht es darunter keine
+  // Zeichen. Beim ersten Durchscheinen reicht sein Einfluss beim weichen
+  // Hochskalieren bis zur Mitte der Nachbarpunkte, auch bei einer Welle.
+  function revealLetters(pixels) {
+    const dx = FOG * dpr / cw, dy = FOG * dpr / rh;
+    for (let q = 0; q < revealed.length; q++) {
+      if (pixels[4 * q + 3] === 255 || revealed[q]) continue;
+      revealed[q] = 1;
+      const x = q % fw, y = (q / fw) | 0;
+      const left = Math.max(0, Math.floor((x - 0.5) * dx)), right = Math.min(cols, Math.ceil((x + 1.5) * dx));
+      const top = Math.max(0, Math.floor((y - 0.5) * dy)), bottom = Math.min(rows, Math.ceil((y + 1.5) * dy));
+      for (let j = top; j < bottom; j++) for (let i = left; i < right; i++) {
+        const k = j * cols + i;
+        if (!painted[k]) drawCell(k);
+      }
+    }
+  }
+  function prepare(tk) {
     theme = tk.bg + "|" + tk.ink;
     atlas = document.createElement("canvas");
     atlas.width = NCH * cw;
@@ -168,7 +189,8 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, gc.width, gc.height);
     g.globalAlpha = GLYPH_A;
-    for (let k = 0; k < chars.length; k++) drawCell(k);
+    painted = new Uint8Array(chars.length);
+    revealed = new Uint8Array(fw * fh);
     paper = rgbOf(tk.bg);
     ink = tk.ink;
     tone = 0.299 * paper[0] + 0.587 * paper[1] + 0.114 * paper[2] < 128 ? "dark" : "light";
@@ -222,7 +244,7 @@
     calmAt = -1e9;
     lastCloud = -1e9;
     mid = null;
-    paintAll();
+    prepare(readTheme());
     measureCalm(now());
     seedStars();
   }
@@ -354,9 +376,7 @@
     if (!still) {
       const n = Math.max(1, (chars.length * FLICKER * IDLE_MS / 1000) | 0);
       for (let s = 0; s < n; s++) {
-        const k = (Math.random() * chars.length) | 0;
-        chars[k] = (Math.random() * NCH) | 0;
-        drawCell(k);
+        changeCell((Math.random() * chars.length) | 0);
       }
     }
     return fade;
@@ -443,7 +463,7 @@
         // Unter der Wellenfront springen einzelne Zeichen um.
         if (a > 0.5 && Math.random() < 0.05) {
           const ci = (px * dpr / cw) | 0, k = cj + ci;
-          if (ci < cols && k < chars.length) { chars[k] = (Math.random() * NCH) | 0; drawCell(k); }
+          if (ci < cols && k < chars.length) changeCell(k);
         }
         const p = q * 4, vis = cvis[q] + a * (1 - cvis[q]);
         d[p] += a * glow[0];
@@ -452,6 +472,7 @@
         d[p + 3] = 255 - ((vis * 255) | 0);
       }
     }
+    revealLetters(d);
     f.putImageData(img, 0, 0);
     // Ruhig funkeln die Sterne so langsam, dass jedes zweite Bild reicht.
     if (act.length || (doClouds && (fade < 1 || reduced() || starTick++ % 2 === 0))) drawStars(t, fade, act);
@@ -488,16 +509,18 @@
   function themeCheck() {
     if (!active || !img) return;
     const tk = readTheme();
-    if (tk.bg + "|" + tk.ink !== theme) { paintAll(); lastCloud = -1e9; wake(); }
+    if (tk.bg + "|" + tk.ink !== theme) { prepare(tk); lastCloud = -1e9; wake(); }
   }
   function sync() {
     if (!supported) return;
     const want = wanted();
     if (want && !active) {
       active = true;
-      born = now();
+      // Wurde nur die laufende Ausblendung umgekehrt, steht das Bild
+      // noch da. Auch die langsame Einblendung läuft an dieser Stelle weiter.
+      if (!img) born = now();
       if (!noise) buildNoise();
-      if (!img || stale) resize(); else paintAll();
+      if (!img || stale) resize(); else themeCheck();
       lastCloud = -1e9;
       layer.classList.remove("is-off");
       wake();
@@ -521,7 +544,7 @@
     gc.width = gc.height = 0;
     fc.width = fc.height = 0;
     sc.width = sc.height = 0;
-    img = base = cvis = chars = atlas = stars = null;
+    img = base = cvis = chars = painted = revealed = atlas = stars = null;
     cols = rows = 0;
   }
 

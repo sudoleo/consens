@@ -48,27 +48,51 @@
     // `change` puts it as it stays; the glide there is only drawn over that.
     function settle(change, { still = false } = {}) {
       const from = host.hidden ? 0 : host.getBoundingClientRect().height;
+      const box = host.parentElement;
+      const shrinking = !from && !still && box?.matches(".chat-input-container.is-morphing");
+      const before = shrinking && box.getBoundingClientRect().height;
+      const style = from && getComputedStyle(host);
+      const gap = style ? parseFloat(style.marginBottom) || 0 : 0;
+      const opacity = style ? Number(style.opacity) : 0;
+      const hadList = from && !list.hidden;
       motion?.cancel();
       motion = null;
+      host.classList.remove("is-moving");
       leaving = false;
       host.inert = false;
+      list.inert = false;
       if (App.chatScroll?.letGo) App.chatScroll.letGo(host, change); else change();
       const to = host.hidden ? 0 : host.getBoundingClientRect().height;
       // UIKit needs the final height once, not every frame of a hidden list.
       const native = host.id === "helperBar" && document.documentElement.classList.contains("native-chat") && App.native?.can?.("chat-helpers");
       if (!still && !native && Math.abs(to - from) >= 1 && host.animate && !document.hidden && !App.motion?.reduced?.()) {
         const gone = host.hidden;
+        const space = gone ? 0 : parseFloat(getComputedStyle(host).marginBottom) || 0;
+        // A plan that arrives during the first send may already fit inside
+        // the shrinking field. Grow only by what it still needs, otherwise
+        // the field overshoots its final edge and bounces back.
+        const room = before ? Math.max(0, Math.min(1, 1 - (box.getBoundingClientRect().height - before) / (to + space))) : 0;
         leaving = gone;
         host.hidden = false;
         host.inert = gone;
         host.classList.add("is-moving");
-        const own = motion = host.animate([{ height: `${from}px`, opacity: from ? 1 : 0 }, { height: `${to}px`, opacity: to ? 1 : 0 }],
-          { duration: App.motion?.ms("state") ?? 200, easing: App.motion?.ease("out") || "ease-out" });
+        // The list remains visible behind the closing edge, but its hidden
+        // rows must no longer accept focus.
+        if (hadList && list.hidden) {
+          list.hidden = false;
+          list.inert = true;
+        }
+        const frame = (height, margin, alpha) => ({ height: `${height}px`, marginBottom: `${margin}px`, opacity: alpha });
+        const start = frame(from + to * room, gap + space * room, opacity);
+        const own = motion = host.animate([start, frame(to, space, gone ? 0 : 1)],
+          { duration: App.motion?.ms("state") ?? 200, easing: App.motion?.ease("out") || "ease-out", fill: "both" });
         own.onfinish = own.oncancel = () => {
-          if (motion && motion !== own) return;
-          host.classList.remove("is-moving");
-          if (!motion) return;
+          if (motion !== own) return;
           motion = null;
+          own.cancel();
+          host.classList.remove("is-moving");
+          list.hidden = !open;
+          list.inert = false;
           if (leaving) { leaving = false; host.inert = false; host.hidden = true; }
           App.nativeChat?.sync();
         };

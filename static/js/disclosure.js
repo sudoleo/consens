@@ -16,13 +16,23 @@
   "use strict";
   const App = window.App = window.App || {};
   const running = new WeakMap(); // details -> { motion, open } while it moves
+  const folded = new WeakMap();
 
-  function closedHeight(details, summary) {
-    const box = details.getBoundingClientRect();
+  function closedHeight(details, summary, box) {
+    // An open summary can have different padding or contain the entire
+    // expanded question. Remember its closed box, even across a reversal.
+    const rest = folded.get(summary);
+    if (rest && rest.width === box.width) return rest.height;
+    // A restored or rewrapped title needs its folded styles at this width.
+    // Removing 'open' for the measurement would send a native toggle event.
+    details.dataset.disclosing = "measure";
     const head = summary.getBoundingClientRect();
     const style = getComputedStyle(details);
-    return Math.max(0, head.bottom - box.top
-      + (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0));
+    const height = head.bottom - details.getBoundingClientRect().top
+      + (parseFloat(getComputedStyle(summary).marginBottom) || 0)
+      + (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+    delete details.dataset.disclosing;
+    return Math.max(0, height);
   }
 
   function stop(details) {
@@ -45,14 +55,16 @@
       details.open = open;
       return;
     }
-    const from = details.getBoundingClientRect().height;
+    const box = details.getBoundingClientRect();
+    const from = box.height;
+    if (!details.open && from) folded.set(summary, box);
     stop(details);
     let to;
     if (open) {
       details.open = true;
       to = details.getBoundingClientRect().height;
     } else {
-      to = closedHeight(details, summary);
+      to = closedHeight(details, summary, box);
     }
     if (Math.abs(to - from) < 1) {
       details.open = open;
@@ -70,7 +82,8 @@
       }
     );
     running.set(details, { motion, open });
-    motion.onfinish = () => {
+    motion.onfinish = motion.oncancel = () => {
+      if (running.get(details)?.motion !== motion) return;
       running.delete(details);
       details.classList.remove("is-disclosing");
       delete details.dataset.disclosing;
@@ -95,10 +108,22 @@
   // through the fold and reverse from its actual height on a second tap.
   // The button owns aria-expanded, which changes immediately.
   const panels = new WeakMap();
+  // Computed styles are live. Copy the insets before cancelling a fold:
+  // a partially closed panel can be shorter than its normal padding.
+  function panelFrame(element, height) {
+    const style = height && getComputedStyle(element);
+    return {
+      height: height + "px", opacity: style ? style.opacity : "0",
+      overflow: "hidden", boxSizing: "border-box", minHeight: "0",
+      paddingTop: style ? style.paddingTop : "0", paddingBottom: style ? style.paddingBottom : "0",
+      marginTop: style ? style.marginTop : "0", marginBottom: style ? style.marginBottom : "0",
+    };
+  }
+
   function panel(element, open, show = visible => { element.hidden = !visible; }, { partial = false } = {}) {
     const previous = panels.get(element);
     const from = element.getBoundingClientRect().height;
-    const opacity = from ? getComputedStyle(element).opacity : "0";
+    const start = panelFrame(element, from);
     previous?.cancel();
     panels.delete(element);
     delete element.dataset.disclosing;
@@ -118,19 +143,14 @@
       show(open);
       return;
     }
+    const end = panelFrame(element, to);
     if (partial && !open) {
       show(true);
       if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
     }
-    const style = getComputedStyle(element);
-    const frame = (height, alpha) => ({
-      height: height + "px", opacity: alpha, overflow: "hidden", boxSizing: "border-box", minHeight: "0",
-      paddingTop: height ? style.paddingTop : "0", paddingBottom: height ? style.paddingBottom : "0",
-      marginTop: height ? style.marginTop : "0", marginBottom: height ? style.marginBottom : "0",
-    });
     element.inert = !open && !partial;
     element.dataset.disclosing = open ? "open" : "close";
-    const animation = element.animate([frame(from, opacity), frame(to, to ? 1 : 0)], {
+    const animation = element.animate([start, end], {
       fill: "both",
       duration: App.motion?.ms?.("state") ?? 200,
       easing: App.motion?.ease?.(open ? "out" : "standard") ?? "ease",

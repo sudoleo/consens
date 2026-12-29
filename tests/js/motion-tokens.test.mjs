@@ -268,7 +268,7 @@ describe("reduce motion and the theme switch (C8, C10)", () => {
     expect(block).toMatch(/\.container,[\s\S]*transition: none !important;/);
   });
 
-  it("switches the theme with every transition off for that frame", () => {
+  it("only suppresses transitions started by the palette change", () => {
     const ctx = loadScripts(["static/js/motion.js"], {
       before(window) { window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }); },
     });
@@ -276,7 +276,11 @@ describe("reduce motion and the theme switch (C8, C10)", () => {
     let during = null;
     window.App.motion.switchTheme(() => { during = document.documentElement.classList.contains("is-theme-switching"); });
     expect(during).toBe(true);
-    expect(read("static/css/motion.css")).toMatch(/html\.is-theme-switching \*,[\s\S]*transition: none !important;/);
+    expect(document.documentElement.classList.contains("is-theme-switching")).toBe(false);
+    const rule = read("static/css/motion.css").match(/html\.is-theme-switching \*,[^{]*\{([^}]+)\}/)[1];
+    expect(rule).toContain("transition-duration: 0s !important;");
+    expect(rule).toContain("transition-delay: 0s !important;");
+    expect(rule).not.toMatch(/transition(?:-property)?:/);
     window.close();
   });
 });

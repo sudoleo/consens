@@ -398,10 +398,6 @@
           "note": "App.agentLive: polling fallback when a network buffers the Agent stream; read by agent-chat.js at send time."
         },
         "static/js/agent-delegation.js",
-        {
-          "file": "static/js/text-bands.js",
-          "note": "App.textBands: the bands that run through checked sentences and offered corrections rest where nobody sees them. agent-review.js registers them after each render."
-        },
         "static/js/agent-corrections.js",
         "static/js/agent-review.js",
         "static/js/agent-memory.js",
@@ -639,6 +635,12 @@
     }
   ],
   "later": [
+    {
+      "name": "text-bands",
+      "note": "The sweeps on checked sentences and corrections start in CSS. agent-review.js quietly loads their shared pause clock when a sweep first appears.",
+      "provides": { "textBands": { "until": { "now": null, "watch": null } } },
+      "files": ["static/js/text-bands.js"]
+    },
     {
       "name": "answer-reader",
       "note": "The reader for model answers, differences and sources. Opened by a click; a comparison on screen loads it by itself (answer-reader-gate.js).",

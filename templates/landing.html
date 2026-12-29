@@ -219,11 +219,11 @@
           {% include "partials/sunday_ride.html" %}
           {% set poster = '/static/landing/south-tyrol-' ~ film_language ~ '-' %}
           <section id="ct-picture" class="ct-piece ct-poster" aria-label="Picture example" inert>
-            <div class="ct-canvas">
+            <div class="ct-canvas"><div class="ct-blend">
               <img data-mood="evening" src="{{ asset_url(poster ~ 'evening.webp') }}" loading="lazy" decoding="async" width="1376" height="768" alt="A mountain road winds towards the evening sun.">
               <img data-mood="day" src="{{ asset_url(poster ~ 'day.webp') }}" loading="lazy" decoding="async" width="1376" height="768" alt="The same road by day under a blue sky." aria-hidden="true">
               <img data-mood="night" src="{{ asset_url(poster ~ 'night.webp') }}" loading="lazy" decoding="async" width="1376" height="768" alt="The same road at night under the stars." aria-hidden="true">
-            </div>
+            </div></div>
             <div class="ct-bar">
               <span>Change the picture</span>
               <div class="ct-moods" role="group" aria-label="Change the picture">
