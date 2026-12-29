@@ -51,6 +51,19 @@ describe("settling every old chat", () => {
     expect([none.said.asked, none.said.toasts]).toEqual([[], ["There are no old chats to settle."]]);
   });
 
+  it("only settles chats in the confirmation that are still eligible", async () => {
+    const approval = Promise.withResolvers();
+    const { window, said } = boot([{ id: "before", timestamp: ago(7) }, { id: "old", timestamp: ago(9) },
+      { id: "pinned-later", timestamp: ago(8) }], { agrees: approval.promise });
+    const tidy = window.App.chatTidy.open();
+    await vi.waitFor(() => expect(said.asked).toEqual(["Settle 2 old chats?"]));
+    window.Date.now = () => NOW + 10000;
+    window.bookmarksData[2].pinned = true;
+    approval.resolve(true);
+    await tidy;
+    expect(said.settled).toEqual([["old"]]);
+  });
+
   it("does not call a part of the list all of it", async () => {
     const { window, said } = boot([{ id: "old", timestamp: ago(8) }], { pages: [{ id: "older", timestamp: ago(400) }], loads: false });
     await window.App.chatTidy.open();

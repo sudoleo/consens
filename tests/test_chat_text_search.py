@@ -135,6 +135,33 @@ def client(api, monkeypatch):  # noqa: F811
     return http, saved
 
 
+def test_earlier_rename_finishing_last_keeps_the_later_title_everywhere(client, monkeypatch):
+    http, saved = client
+    chat_id, _ = chat(saved, ("First", "An answer"))
+    entry = saved.db.collection("users").document(UID).collection("bookmarks").document("b_one")
+    entry.set({"chat_id": chat_id, "query": "First", "mode": "Agent"})
+    index(saved, chat_id)
+    write = bookmark_routes.persistence_guard.write_bookmark
+
+    def rename(title):
+        response = http.patch("/bookmarks/b_one/title", headers=AUTH, json={"title": title})
+        assert response.status_code == 200
+        return response.json()["bookmark"]["title"]
+
+    def interleaved(**kwargs):
+        result = write(**kwargs)
+        if kwargs["patch"]["title"] == "Alpha":
+            assert rename("Beta") == "Beta"
+        return result
+
+    monkeypatch.setattr(bookmark_routes.persistence_guard, "write_bookmark", interleaved)
+    returned = rename("Alpha")
+    assert entry.get().to_dict()["title"] == "Beta"
+    assert saved.get_chat(UID, chat_id)["title"] == "Beta"
+    assert saved.db.documents[("users", UID, chat_text_search.COLLECTION, f"{chat_id}-0")]["title"] == "Beta"
+    assert returned == "Beta"
+
+
 def test_opening_an_older_chat_makes_it_searchable_once(client, monkeypatch):
     monkeypatch.setenv("CHAT_CURSOR_SECRET", "a-secret-for-this-test")
     http, saved = client

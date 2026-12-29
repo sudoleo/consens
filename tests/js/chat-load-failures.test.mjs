@@ -23,7 +23,8 @@ const page = status => ({ ok: false, status, json: async () => { throw new Synta
 describe("the chat list", () => {
   function list(responses) {
     const { window, document } = loadScripts(["static/js/request-deadline.js"], { body: '<div id="bookmarksContainer"></div>' });
-    window.App.chatList = { sync() {} };
+    window.bookmarksData = [];
+    window.App.chatList = { sync() {}, toTime: Date.parse };
     const calls = { error: 0, more: 0, popups: [] };
     window.App.showPopup = text => calls.popups.push(text);
     const fetch = vi.fn(async () => {
@@ -34,12 +35,25 @@ describe("the chat list", () => {
     const load = Function("window", "document", "fetch", "calls", "console", `
       const auth = {currentUser: {uid: 'user', getIdToken: async () => 'token'}};
       const authState = {generation: 1};
-      let bookmarksLoading = false, bookmarksLoadRequestId = 0, bookmarksNextCursor = null, keptBookmarks = null;
+      let bookmarksLoading = false, bookmarksLoadRequestId = 0, bookmarksNextCursor = null, bookmarksThrough = null, keptBookmarks = null;
       const isCurrentAuthenticatedUser = () => true;
       const restoreRegistryRunRows = () => {};
       const renderBookmarksLoadMore = () => { calls.more += 1; calls.cursor = bookmarksNextCursor; };
       const syncActiveBookmark = () => {};
-      const upsertBookmarkMeta = item => { const row = document.createElement('div'); row.className = 'bookmark'; row.textContent = item.id; document.getElementById('bookmarksContainer').append(row); };
+      const upsertBookmarkMeta = item => {
+        const previous = window.bookmarksData.findIndex(meta => meta.id === item.id);
+        if (previous !== -1) { window.bookmarksData[previous] = item; return; }
+        window.bookmarksData.push(item);
+        const row = document.createElement('div');
+        row.className = 'bookmark';
+        row.dataset.id = row.textContent = item.id;
+        document.getElementById('bookmarksContainer').append(row);
+      };
+      const bookmarksLoaded = true, bookmarkWriteAllowed = () => true, sessionUid = () => 'user';
+      const undoableBookmarkDeletes = new Set(), settlingBookmarks = new Set();
+      const noteBookmarkChange = () => {}, addListRows = appendBookmarkPage;
+      ${slice("async function pinBookmark(", "// Deleted on another page.")}
+      Object.assign(window, { pinBookmark, takeBookmarkChange });
       const renderBookmarksLoadError = container => { calls.error += 1; container.replaceChildren(); };
       ${slice("const ANSWER_MS", "// This module runs before the deferred app bundle")}
       ${slice("const BOOKMARK_MIN_NEW_ROWS", "async function loadBookmarkDetail(")}
@@ -48,6 +62,41 @@ describe("the chat list", () => {
     `)(window, document, fetch, calls, { error() {} });
     return { load, calls, document, fetch, window };
   }
+
+  const firstRows = Array.from({ length: 34 }, (_, index) => ({
+    id: String(index), timestamp: new Date(Date.UTC(2026, 9, 15, 0, 0, 35 - index)).toISOString(),
+  }));
+
+  it("restores the archived boundary row in a second tab before loading the page behind it", async () => {
+    const restored = { id: "at-cursor", timestamp: "2026-10-15T00:00:01.000Z" };
+    const { load, window } = list([
+      json(200, { bookmarks: firstRows, next_cursor: "page-2", page_through: restored.timestamp }),
+      json(200, { bookmarks: [{ id: "older", timestamp: "2026-10-15T00:00:00.000Z" }] }),
+    ]);
+    await load();
+    window.takeBookmarkChange(restored);
+    window.takeBookmarkChange({ id: "older", timestamp: "2026-10-15T00:00:00.000Z" });
+    expect(window.bookmarksData.at(-1).id).toBe("at-cursor");
+    await load({ append: true });
+    expect(window.bookmarksData.slice(34).map(row => row.id)).toEqual(["at-cursor", "older"]);
+  });
+
+  it("keeps a confirmed unpin when an older page arrives afterwards", async () => {
+    const pinned = { id: "pin", pinned: true };
+    const delayed = Promise.withResolvers();
+    const { load, window, fetch } = list([
+      json(200, { bookmarks: firstRows, pinned: [{ ...pinned }], next_cursor: "page-2" }),
+      delayed.promise, json(200, { bookmark: { id: "pin", pinned: false } }),
+    ]);
+    await load();
+    const next = load({ append: true });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await window.pinBookmark("pin", false);
+    delayed.resolve(json(200, { bookmarks: [pinned, { id: "other" }] }));
+    await next;
+    expect(window.bookmarksData.filter(item => item.id === "pin").map(item => item.pinned)).toEqual([false]);
+    expect(window.bookmarksData.at(-1).id).toBe("other");
+  });
 
   it("finishes a search started while the initial list is on its way", async () => {
     const first = Promise.withResolvers();
@@ -106,6 +155,21 @@ describe("the chat list", () => {
     expect(calls.error).toBe(0);
     expect(calls.popups).toEqual(["More chats couldn’t be loaded."]);
     expect(calls.cursor).toBe("page-2");
+  });
+
+  it("reports a partial list to the search that started it and retries only the missing page", async () => {
+    const rows = Array.from({ length: 35 }, (_, i) => ({ id: String(i) }));
+    const { load, window, fetch, calls } = list([
+      json(200, { bookmarks: rows, next_cursor: "page-2" }),
+      json(200, { bookmarks: [{ id: "older" }], next_cursor: "page-3" }),
+      json(503, {}),
+      json(200, { bookmarks: [{ id: "last" }] }),
+    ]);
+    expect(await load()).toBe(true);
+    expect(await window.loadAllBookmarkMetadata()).toBe(false);
+    expect(calls.cursor).toBe("page-3");
+    expect(await window.loadAllBookmarkMetadata()).toBe(true);
+    expect(fetch.mock.calls.slice(-2).map(([url]) => url)).toEqual(Array(2).fill("/bookmarks?limit=35&cursor=page-3"));
   });
 
   it("still says so when the first page fails", async () => {

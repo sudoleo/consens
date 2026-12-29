@@ -310,9 +310,9 @@ def test_the_chat_gets_the_generated_name_only_while_the_bookmark_still_carries_
         patch.object(bookmarks_router, "db_firestore", FakeFirestore(bookmark_ref)),
         patch.object(bookmarks_router, "_chat_store", return_value=store),
     ):
-        assert bookmarks_router._name_chat_as_generated("uid-1", chat_id, bookmark_ref, "Heat pump") is False
+        assert bookmarks_router._name_chat_if_current("uid-1", chat_id, bookmark_ref, "Heat pump", "generated") is False
         bookmark_ref.data.update({"title": "Heat pump", "title_source": "generated"})
-        assert bookmarks_router._name_chat_as_generated("uid-1", chat_id, bookmark_ref, "Heat pump") is True
+        assert bookmarks_router._name_chat_if_current("uid-1", chat_id, bookmark_ref, "Heat pump", "generated") is True
     assert store.ref.updates == [{"title": "Heat pump"}]
 
 

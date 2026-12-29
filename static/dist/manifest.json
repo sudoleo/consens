@@ -1,5 +1,5 @@
 {
-  "sources": "eb76d5d11f50",
+  "sources": "8987de236a7b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -805,7 +805,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.b3f5ad9149f9.js",
+      "src": "/static/dist/firebase.889da66fe618.js",
       "module": true,
       "defer": false
     },
@@ -817,7 +817,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f740a69c987a.js",
+      "src": "/static/dist/app.bc4c38c1ad19.js",
       "module": false,
       "defer": true
     }
@@ -883,7 +883,7 @@
     },
     {
       "name": "chats",
-      "src": "/static/dist/later-chats.3ee04e946a5b.js",
+      "src": "/static/dist/later-chats.b1c0cca14744.js",
       "style": "/static/dist/later-chats.4349805f9516.css"
     },
     {
@@ -898,7 +898,7 @@
     },
     {
       "name": "chat-tidy",
-      "src": "/static/dist/later-chat-tidy.5069a4b1ac14.js"
+      "src": "/static/dist/later-chat-tidy.d0140bc89490.js"
     },
     {
       "name": "tasks",
@@ -1193,14 +1193,14 @@
   "previous_assets": [
     "app.b9b2a391a6d8.css",
     "app.a65a8f43acb1.css",
+    "app.f740a69c987a.js",
     "app.f7b58cb28949.js",
-    "app.1f5854db2f2d.js",
     "auth.f9092ed61c29.js",
     "auth.ab3b20c45722.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
+    "firebase.b3f5ad9149f9.js",
     "firebase.bf8eb45aacda.js",
-    "firebase.58a421fc48e4.js",
     "head.e99ac9518e9c.js",
     "head.3245559f2ccd.js",
     "home.70438387c812.css",
@@ -1216,12 +1216,12 @@
     "later-chat-archive.de4e53535706.js",
     "later-chat-export.ae582b680804.js",
     "later-chat-export.a22635657c03.js",
+    "later-chat-tidy.5069a4b1ac14.js",
     "later-chat-tidy.3b515b6284c6.js",
-    "later-chat-tidy.ca9ec4d06a0b.js",
     "later-chats.2e05402c2dba.css",
     "later-chats.9a6a1158a8cf.css",
+    "later-chats.3ee04e946a5b.js",
     "later-chats.e7c55398d4c3.js",
-    "later-chats.3d5ce7adb655.js",
     "later-cloud.da58edf2a053.js",
     "later-cloud.46ec7802955e.js",
     "later-computer-load.61bab806df96.css",

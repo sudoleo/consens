@@ -7091,9 +7091,10 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   Nutzer gesetzter Name kommt über `PATCH /bookmarks/{id}/title` (`{title}`,
   `rename_bookmark`, schreibt erst das Bookmark, dann den Chat-Titel) und bleibt.
   Der generierte Name landet nur auf einem Bookmark ohne eigenen Namen
-  (Guard in derselben Transaktion) und danach nur dann auf dem Chat, wenn das
-  Bookmark ihn noch trägt (`_name_chat_as_generated`): ein Umbenennen während
-  der Titel-Erzeugung wird nie überschrieben. `requestBookmarkTitle` blendet
+  (Guard in derselben Transaktion). Sowohl bei der Generierung als auch beim
+  Umbenennen prüft `_name_chat_if_current` im selben Schreibvorgang wie den
+  Chat-Titel, ob Chat-ID, Quelle und Titel noch zum Bookmark passen. Auch der
+  Suchindex übernimmt nur den beim Schreiben noch gültigen Namen. `requestBookmarkTitle` blendet
   den Namen in Sidebar-Zeile, Run-Zeile und `bookmarksData` weich ein
   (`applyBookmarkTitle`); ältere Unterhaltungen bekommen ihn beim nächsten
   Turn. Liste, Saves und Löschen stoßen außerdem
@@ -7128,9 +7129,11 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   Die paginierte Liste hält nur kompakte Metadaten in `window.bookmarksData`;
   `GET /bookmarks` sortiert nach `timestamp` und Dokument-ID (absteigend, kein
   eigener Index) und gibt als `next_cursor` die Sortierwerte der letzten Zeile
-  aus (seit 2026-10-11): Wird dieses Bookmark gelöscht oder wandert es durch
-  einen neuen Agent-Turn nach oben, setzt „Load more“/die Suche trotzdem dort
-  fort, wo die Liste stand (vorher 400 „Bookmark cursor expired“).
+  aus. `page_through` nennt bei einer Folgeseite den Zeitstempel dieser Grenze
+  einschließlich ausgeblendeter erledigter Chats. So kann der Tab eine dort
+  wiederhergestellte Zeile sofort einordnen. Eine laufende Abfrage überspringt
+  zwischenzeitlich geänderte Zeilen. `loadAllBookmarkMetadata` meldet einen
+  Teilabruf der Suche als unvollständig, sodass sie den Cursor erneut laden kann.
   Vollinhalte kommen erst beim Öffnen über `GET /bookmarks/{id}` und nur das
   aktuell geöffnete Detail bleibt im Cache. Suche lädt bei Bedarf weitere
   Metadatenseiten, nicht deren Antworten. Saves reduzieren das serverseitige

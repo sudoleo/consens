@@ -12,7 +12,7 @@ One can also ask the agent: it looks through all chats of the account, however o
 ## All chats {#all-chats}
 words: overview, list, page, Liste aller Chats, Übersicht, History tab, alle anzeigen, komplette Liste, alle Unterhaltungen, every conversation, ganze Liste
 needs: inbox
-[[All chats]] in the sidebar lists every chat with search, also settled ones.
+[[All chats]] in the sidebar lists every chat with search, also settled ones. If the list only partly loaded, [[Try again]] continues the search from the missing page.
 
 ## Rename, pin, sort {#rename-pin}
 words: rename, title, name, pin, favorite, umbenennen, anheften, oben halten, Titel ändern, Reihenfolge, sortieren, anpinnen, drag, anderer Name für den Chat, oben festhalten, wichtiger Chat nach oben, keep at the top, Überschrift ändern, change the title, falscher Titel, Lieblingschat
@@ -32,7 +32,7 @@ words: archive, archivieren, done, erledigt, erledigen, Archiv, aufräumen, unar
 
 Settled chats are under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]] (account menu, on a phone [[Settings]] → [[Account]]){% if has.inbox %}; the search finds them too{% endif %}. [[Unarchive]] or simply a new question in it brings it back.
 
-[[Settle old chats]] (⌘K or Ctrl+K{% if has.inbox %}, also on the page [[All chats]]{% endif %}) settles every chat not used for a week, after [[Settle chats]]. Pinned and unread ones stay.{% if has.inbox %} [[Settle all]] above [[For you]] settles the finished chats listed there at once. Due reminders stay, even if an unread answer arrived.{% endif %}
+[[Settle old chats]] (⌘K or Ctrl+K{% if has.inbox %}, also on the page [[All chats]]{% endif %}) offers to settle chats not used for a week. [[Settle chats]] only settles chats counted in that confirmation that still qualify. Pinned and unread ones stay.{% if has.inbox %} [[Settle all]] above [[For you]] settles the finished chats listed there at once. Due reminders stay, even if an unread answer arrived.{% endif %}
 
 ## Snooze a chat {#snooze}
 words: remind later, reminder, wieder vorlegen, später erinnern, zurückstellen, Wiedervorlage, Erinnerung, schlummern, hide until, bis Montag ausblenden, erst nächste Woche wieder zeigen, brauche ich erst später, vorübergehend verschwinden, später wieder auftauchen, aus der Liste verschwinden bis, come back later, erst am Montag, for next week

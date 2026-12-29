@@ -172,7 +172,16 @@
     keep();
   }
 
-  const loadMore = () => Promise.all([...lists.keys()].map(id => load(id, { more: true })));
+  async function loadMore() {
+    const pages = [];
+    for (const [id, own] of lists) {
+      if (!own.cursor || !own.online) continue;
+      // Sidebar and search can ask for the same page at the same time.
+      own.more ||= load(id, { more: true }).finally(() => { own.more = null; });
+      pages.push(own.more);
+    }
+    return (await Promise.all(pages)).every(Boolean);
+  }
   const hasMore = () => [...lists.values()].some(own => own.cursor && own.online);
 
   // --- In the list (chat-list.js) ----------------------------------------------

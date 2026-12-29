@@ -90,7 +90,8 @@ describe("loading lifecycle", () => {
     const create = Function("window", "document", "fetch", `
       const auth = {currentUser: {uid: 'user', getIdToken: async () => 'token'}};
       const authState = {generation: 1};
-      let bookmarksLoading = false, bookmarksLoadRequestId = 0, bookmarksNextCursor = null, keptBookmarks = null;
+      let bookmarksLoading = false, bookmarksLoadRequestId = 0, bookmarksNextCursor = null, bookmarksThrough = null, keptBookmarks = null;
+      const bookmarksInChange = new Map();
       const isCurrentAuthenticatedUser = () => true;
       const restoreRegistryRunRows = () => {};
       const renderBookmarksLoadMore = () => {};

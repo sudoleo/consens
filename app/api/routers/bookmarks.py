@@ -576,6 +576,7 @@ def load_bookmarks(
             "status": "success",
             "bookmarks": bookmarks,
             "next_cursor": next_cursor,
+            "page_through": format_cursor_timestamp((page[-1].to_dict() or {}).get("timestamp")) if next_cursor else None,
             "has_more": has_more,
             "pinned": [],
             **({"settled": settled} if inbox else {}),
@@ -702,8 +703,7 @@ def name_bookmark(request: Request, bookmark_id: str):
 
     The browser asks after the first save of a conversation. The opening
     question (``title``, else ``query``) is named by one cheap structured
-    call; the result goes onto the chat first, which later Agent and
-    follow-up saves copy, then onto the bookmark. Any failure keeps the
+    call. The bookmark holds the name that the chat may copy. Any failure keeps the
     question as the name: this route never errors a saved run.
     """
     uid = _bookmark_uid(request)
@@ -752,15 +752,23 @@ def name_bookmark(request: Request, bookmark_id: str):
     except Exception as exc:
         logging.warning("Bookmark title write skipped category=%s", safe_exception(exc))
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
-    live_board.named(uid, bookmark_id, title)
-    chat_id = str(data.get("chat_id") or "")
+    return _publish_title(uid, doc_ref, bookmark)
+
+
+def _publish_title(uid: str, doc_ref, bookmark: dict) -> dict:
+    bookmark_id, title = doc_ref.id, bookmark["title"]
+    chat_id = str(bookmark.get("chat_id") or "")
     if CHAT_ID_RE.fullmatch(chat_id):
         try:
-            _name_chat_as_generated(uid, chat_id, doc_ref, title)
+            if not _name_chat_if_current(uid, chat_id, doc_ref, title, bookmark["title_source"]):
+                return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, _current_bookmark(doc_ref, bookmark))}
         except Exception as exc:
-            # A deleted chat keeps its bookmark name; nothing to repair.
+            # A deleted chat keeps its bookmark name.
             logging.warning("Chat title update skipped category=%s", safe_exception(exc))
-    chat_text_search.rename(db_firestore, uid, bookmark_id, chat_id if CHAT_ID_RE.fullmatch(chat_id) else "", title)
+    else:
+        chat_id = ""
+    live_board.named(uid, bookmark_id, title)
+    chat_text_search.rename(db_firestore, uid, bookmark_id, chat_id, title)
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
 
 
@@ -772,16 +780,14 @@ def _current_bookmark(doc_ref, fallback: dict) -> dict:
         return fallback
 
 
-def _name_chat_as_generated(uid: str, chat_id: str, doc_ref, title: str) -> bool:
-    """The generated name onto the chat -- in one transaction with a look at
-    the bookmark, so a rename that landed in between keeps its name on the
-    chat too (rename_bookmark writes the bookmark before the chat)."""
+def _name_chat_if_current(uid: str, chat_id: str, doc_ref, title: str, source: str) -> bool:
+    """A second rename can reach the bookmark before the first reaches the chat."""
     chat_ref = _chat_store()._chat_ref(uid, chat_id)
 
     def apply(transaction):
         snapshot = persistence_guard._get(doc_ref, transaction)
         current = (snapshot.to_dict() or {}) if snapshot.exists else {}
-        if current.get("title_source") != "generated" or current.get("title") != title:
+        if current.get("chat_id") != chat_id or current.get("title_source") != source or current.get("title") != title:
             return False
         if transaction is None:
             chat_ref.update({"title": title})
@@ -825,7 +831,6 @@ def rename_bookmark(request: Request, bookmark_id: str, payload: BookmarkRenameR
         raise HTTPException(status_code=500, detail="Error loading bookmark") from exc
     if not snap.exists:
         raise HTTPException(status_code=404, detail="Bookmark not found")
-    data = snap.to_dict() or {}
     try:
         bookmark = persistence_guard.write_bookmark(
             uid=uid, db=db_firestore, doc_ref=doc_ref,
@@ -838,17 +843,7 @@ def rename_bookmark(request: Request, bookmark_id: str, payload: BookmarkRenameR
     except Exception as exc:
         logging.error("Bookmark rename failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="The chat could not be renamed.") from exc
-    live_board.named(uid, bookmark_id, title)
-    # After the bookmark: a title request still running sees the user's name
-    # there and leaves the chat alone (name_bookmark).
-    chat_id = str(data.get("chat_id") or "")
-    if CHAT_ID_RE.fullmatch(chat_id):
-        try:
-            _chat_store()._chat_ref(uid, chat_id).update({"title": title})
-        except Exception as exc:
-            logging.warning("Chat rename skipped category=%s", safe_exception(exc))
-    chat_text_search.rename(db_firestore, uid, bookmark_id, chat_id if CHAT_ID_RE.fullmatch(chat_id) else "", title)
-    return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
+    return _publish_title(uid, doc_ref, bookmark)
 
 
 class BookmarkPinRequest(BaseModel):
