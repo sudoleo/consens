@@ -238,7 +238,7 @@ public enum Appearance: String, Codable, Sendable {
 /// the tab bar follows the resulting screen, including changes by swipe.
 public struct AppNavigation: Decodable, Equatable, Sendable {
     public enum Tab: String, CaseIterable, Decodable, Sendable {
-        case chat, history, watches, profile
+        case history, chat, watches, profile
     }
 
     public enum Language: String, Codable, Sendable {

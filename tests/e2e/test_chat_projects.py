@@ -191,8 +191,11 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     expect(other).to_be_visible()
     expect(row).to_be_hidden()
 
-    # Deleting the project keeps its chat in the list.
-    page.locator('#projectPageMenu').click()
+    # Deleting from the grid keeps the chat in the list, too.
+    page.locator('#projectPageBack').click()
+    tile = page.locator('#projectsPage .project-tiles > li', has_text='Thesis')
+    tile.locator('.project-options').click()
+    expect(page.locator('.bookmark-menu-item[data-action="delete"]')).to_have_text("Delete project")
     page.locator('.bookmark-menu-item[data-action="delete"]').click()
     expect(page.locator('#projectsPage .project-tile')).to_have_text(['New project'])
     expect(row).to_be_visible()

@@ -917,6 +917,7 @@
       "provides": {
         "orderTasks": { "waits": ["under"], "until": { "reveal": null, "arrange": null } },
         "tasksPage": { "waits": ["render"] },
+        "projectMenu": { "waits": ["open"] },
         "projectsPage": { "waits": ["render"], "until": { "anew": null, "moving": false, "slide": false, "leadsHome": false } },
         "projectPage": { "waits": ["render"], "until": { "target": null, "show": false, "leaves": null, "laying": false, "before": null } }
       },

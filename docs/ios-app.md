@@ -318,7 +318,9 @@ sucht sie im Fenster):
 
 ## Navigation in der App
 
-`ShellView` zeigt `AppTabBar` über der Seite. Eine sichtbare `AppNavigation`
+`ShellView` zeigt `AppTabBar` über der Seite. `AppNavigation.Tab.allCases` bestimmt die Reihenfolge
+für Tasten und Ziehen von links nach rechts. Auf „Verlauf“ folgen „Chat“, „Geplant“ und „Profil“.
+Die Startansicht bleibt „Chat“. Eine sichtbare `AppNavigation`
 zeigt die Leiste, `ready` macht sie bedienbar. Beim Laden eines anderen
 Dokuments verwirft `Shell` diesen Zustand mit `.committed`. Ein älterer
 Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
@@ -375,7 +377,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
-- **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften,
+- **Eine Projektzeile nach links ziehen** zeigt „Erledigt“. Weiterziehen und loslassen
+  nimmt den Eintrag aus dem Verlauf. Das Löschen eines Projekts bleibt im Menü.
+- **Eine Chatzeile im Verlauf nach links ziehen** zeigt daneben Anheften,
   Löschen und Erledigt (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
   dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
   demselben „Rückgängig“. Weit nach links gezogen bleibt nur Erledigt stehen

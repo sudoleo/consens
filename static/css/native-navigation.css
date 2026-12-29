@@ -303,8 +303,8 @@ html.native-app {
     margin-inline: -8px;
     & > .bookmarks-section { padding-inline: 8px; overflow-x: clip; }
   }
-  /* A chat's row pulled to the left (native-list-swipe.js). */
-  html.native-tabs-ready #appSidebar .bookmark[data-swipe] {
+  /* A history row pulled to the left (native-list-swipe.js). */
+  html.native-tabs-ready #appSidebar :is(.bookmark, .project-row)[data-swipe] {
     will-change: translate;
     @media (prefers-reduced-motion: no-preference) {
       &:is([data-swipe="rest"], [data-swipe="out"]) { transition: translate var(--dur-release) var(--ease-out); }
@@ -353,8 +353,8 @@ html.native-app {
       background: var(--dispute-bg);
       translate: calc(-1 * var(--swipe-slot) * var(--swipe-fold)) 0;
     }
-    & > [data-action="settle"] {
-      background: transparent;
+    & > [data-action="settle"] { background: transparent; }
+    & > [data-action="settle"]:not(:only-child) {
       translate: calc(-2 * var(--swipe-slot) * var(--swipe-fold)) 0;
     }
     & .swipe-menu-icon {

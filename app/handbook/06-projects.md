@@ -57,11 +57,11 @@ The agent, its helpers and the reviewers know it. The models of a comparison do 
 
 In a project with chats on the own computer, consens asks before the instructions go there, and again after they changed: [[Send along]] or [[Leave out]].
 
-## Rename, hide or delete a project {#manage-project}
-words: umbenennen, löschen, ausblenden, delete project, hide project, verstecken, remove, Projekt weg, rename, Ordner umbenennen, Ordner löschen, was passiert mit den Chats im Ordner, delete a folder, rename the folder, Ordner weg, sind die Unterhaltungen dann auch weg, Ordner wegmachen, folder name
-[[Projects]] → choose the project → “…” at the top of its page:
-- [[Rename]].
-- [[Delete project]]: removes the project and its instructions. The chats stay in the list, without the project; to delete them as well, select and delete them first. [[Undo]] is offered for a moment.
+## Settle, rename, hide or delete a project {#manage-project}
+words: Projekt erledigt, Projekt aus Verlauf nehmen, Projekt wieder anzeigen, settle project, umbenennen, löschen, ausblenden, delete project, hide project, verstecken, remove, Projekt weg, rename, Ordner umbenennen, Ordner löschen, was passiert mit den Chats im Ordner, delete a folder, rename the folder, Ordner weg, sind die Unterhaltungen dann auch weg, Ordner wegmachen, folder name
+In the list of chats, open “…” beside a project and choose [[Settle]]. On this device its row stays out of the list until new activity. Its chats and tasks stay in [[Projects]]. Use [[Undo]] or “…” on the project tile → [[Show in history]] to bring it back.
+
+Use [[Delete project]] in the same menu or at the top of the project page to remove the project and its instructions. Its chats stay. [[Undo]] is offered for a moment. For [[Rename]], open “…” at the top of the project page.
 
 A project chat in a folder that is in no project of its own makes the folder's project. It has [[Hide project]] instead: it disappears from [[Projects]] in this browser until a new task starts there; its chats stay in the list, and nothing happens to the folder.
 

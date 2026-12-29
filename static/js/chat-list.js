@@ -520,7 +520,7 @@
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     const list = document.getElementById("bookmarksContainer");
     if (!step || !list?.contains(event.target)) return;
-    const items = [...list.querySelectorAll(".bookmark, .inbox-old")]
+    const items = [...list.querySelectorAll(".bookmark, .project-row:not([hidden]) > .project-row-open, .inbox-old")]
       .filter(node => !isRow(node) || isReachable(node)).map(node => (isRow(node) ? controlOf(node) : node)).filter(Boolean);
     const at = items.indexOf(event.target);
     const next = at >= 0 && items[at + step];

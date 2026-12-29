@@ -3,7 +3,8 @@
 // The iPhone app's History: a chat's row pulled to the left shows Pin, Delete
 // and Settle beside it; pulled far to the left and let go, it does the one
 // marked `full` (Settle). All are the row's own menu actions (firebase.js,
-// App.chatRow), with the same Undo or question behind them. In a browser the
+// App.chatRow). A project has only Settle (App.projectRows), with the
+// same Undo as its menu. In a browser the
 // same finger closes the drawer (app-init.js), and nothing here runs.
 //
 // Exports App.nativeListSwipe { takes(target), close() }. app-init.js asks
@@ -16,7 +17,7 @@
   const root = document.documentElement;
   const SLOP = 10;
   const GAP = 8, SLOT = 44 + GAP;
-  const ROW = "#bookmarksContainer .bookmark[data-id]";
+  const ROW = "#bookmarksContainer :is(.bookmark[data-id], .project-row[data-project])";
   const BUSY = ".is-renaming, .is-pending, .is-deleting, .is-draft, .is-undo-pending";
   let drag = null;
   let open = null;
@@ -39,7 +40,7 @@
     // interpolates it would put the ring ahead of a row caught mid-return.
     view.tray.toggleAttribute("data-armed", view.armed);
     const pull = state === "out" && !view.armed ? 0 : (-view.offset - view.width) / (view.reach - view.width);
-    // Until all three buttons have come into view only the row moves.
+    // Until the tray has come into view only the row moves.
     if (pull === view.pull || (pull <= 0 && view.pull <= 0)) return;
     view.pull = pull;
     view.tray.style.setProperty("--swipe-pull", String(pull));
@@ -127,7 +128,9 @@
   }
 
   function show(row) {
-    const actions = App.chatRow?.actions(row.dataset.id, row.querySelector(":scope > .bookmark-menu-button")) || [];
+    const actions = row.dataset.project && App.projectRows?.isRow(row)
+      ? App.projectRows.swipe(row)
+      : App.chatRow?.actions(row.dataset.id, row.querySelector(":scope > .bookmark-menu-button")) || [];
     if (!actions.length) return false;
     // Measure the existing row before writing anything. Reading the new
     // tray's width here forces layout on the first frame of the swipe.

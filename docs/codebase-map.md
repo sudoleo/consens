@@ -1697,7 +1697,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gegebenen Auswahl-Impuls. Der letzte Tipp vor `DOMContentLoaded` wartet, solange keine Eingabe oder Ebene
   Vorrang hat. Solange `App.later.before` lädt, steht die bisherige Ansicht
   unter der neuen Tabmarkierung. Nur der letzte noch gültige Wechsel
-  darf sie ablösen. Chat, Verlauf, Watches und Profil teilen sich eine Seite,
+  darf sie ablösen. Verlauf, Chat, Watches und Profil teilen sich eine Seite,
   ihre Entwürfe und ihren Anmeldestatus. `watch.js` ersetzt beim Wechsel
   den Verlaufseintrag der App. Der Browser behält seinen Zurück-Weg.
   `native-glass.css` (nach allen Komponenten, vor `raw-display.css`) macht Blätter, Dialoge und Hinweise
@@ -1831,9 +1831,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
   Anheften, Löschen und Erledigt (`.bookmark-swipe`, `translate` direkt an der
-  Zeile). Weit gezogen (55 % der Zeile, mindestens 40 px über die offene
+  Zeile). Die Projektzeile bietet mit `App.projectRows.swipe` nur Erledigt an.
+  Weit gezogen (55 % der Zeile, mindestens 40 px über die offene
   Leiste hinaus, `data-armed`) und losgelassen tut sie
-  die Aktion mit `full` (Erledigt, nur wo `canSettle` ja sagt). Bei
+  die Aktion mit `full` (Erledigt, bei Chats nur wo `canSettle` ja sagt). Bei
   `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame.
   Die Gruppe `native-swipe-icons` lädt nach dem ersten Bild in
   `html.native-app` die Symbole und den Fortschrittsring
@@ -11697,6 +11698,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   dauerhaft „Project“ in der zweiten Zeile, auch mit eigenem Ordnersymbol. Daneben zählt die Zeile aktive und wartende Aufgaben getrennt oder zeigt „Needs you“ bzw. „Done“ (`chatProjects.stateOf`). Sie steht bei „For you“, solange etwas jemanden braucht oder neu ist, bei „Running“, solange
   etwas arbeitet, sonst nach dem Datum ihres letzten Chats, und führt auf die Projektseite. `chat-list.js` rechnet aus, welche Chats zu welchem Projekt gehören, gibt sie an `place()` und
   klappt ihre Zeilen weg (`is-folded`). Eine eigene Zeile behalten angeheftete Chats; die Suche und „All chats“ zeigen jeden Chat für sich.
+  Die Aktion „Erledigt“ im Menü der Projektzeile oder Kachel lässt die Projektseite, ihre Chats und Aufgaben bestehen.
+  `App.projectRows` merkt sich Zeitpunkt und Status pro Konto auf diesem Gerät (`consensio.settledProjects.v1.<uid>`).
+  Neue Aktivität, „Rückgängig“ oder „Wieder im Verlauf anzeigen“ auf der Kachel holen die Zeile zurück.
+  `App.projectMenu.open` lädt bei Bedarf die Gruppe `tasks`. Das Menü beider Übersichten nutzt dieselben Lösch- und Ausblendefunktionen wie die Projektseite.
   Projekte gibt es in zwei Arten, die gleich aussehen und sich gleich verhalten: die des Kontos (`app/services/chat_projects.py`) und die, die ein
   Projektchat in einem Ordner auf den Rechnern des Nutzers begann (`connect-folders.js projects()`, Schlüssel `<Rechner>/<Ordner>`, Regeln in
   [connect.md](connect.md#projekte-in-einem-ordner)). `static/js/chat-projects.js` (`App.chatProjects`) hält beide. Ein Ordner ist nur der Ort: Was sonst darin arbeitet, auch eine geplante

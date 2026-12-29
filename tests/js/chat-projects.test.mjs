@@ -68,11 +68,73 @@ it("says of a chat how it stands itself, not what its tasks ask", async () => {
 });
 
 describe("the menu of a project", () => {
+  it("settles only the project row on this device and lets Undo put it back", async () => {
+    const project = PROJECTS[0];
+    const { window, document, chatProjects } = await boot([{ id: "a", timestamp: NOW, project_id: project.id }], { projects: [project] });
+    signedIn(window);
+    let notice;
+    window.App.toast = info => { notice = info; };
+    const row = () => document.querySelector(".project-row");
+    const menu = row().querySelector(".project-options");
+    expect(menu.getAttribute("aria-label")).toBe("Project options: Thesis");
+    expect(menu.closest(".project-row-open")).toBeNull();
+    menu.click();
+    document.querySelector('[data-action="settle"]').click();
+    expect(row()).toBeNull();
+    expect(chatProjects.chatsOf(project.id).map(item => item.id)).toEqual(["a"]);
+    expect(window.fetch).not.toHaveBeenCalled();
+    const key = notice.key;
+    notice.action.onAction();
+    expect(row()).not.toBeNull();
+    expect(notice).toMatchObject({ key, message: "Project is back in history." });
+  });
+
+  it("restores settled projects for new activity and never transfers the choice to another account", async () => {
+    const { id } = PROJECTS[0];
+    const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
+    signedIn(window);
+    const { projectRows, chatList } = window.App;
+    projectRows.setSettled(id, true);
+    window.auth.currentUser.uid = "u2";
+    chatList.sync();
+    expect(document.querySelector(".project-row")).not.toBeNull();
+    window.auth.currentUser.uid = "u1";
+    chatList.sync();
+    expect(document.querySelector(".project-row")).toBeNull();
+    document.querySelector('.bookmark[data-id="a"]').dataset.sentAt = String(NOW + 60000);
+    chatList.sync();
+    expect(document.querySelector(".project-row")).not.toBeNull();
+    expect(projectRows.settled(id)).toBe(false);
+  });
+
+  it("does not settle a project after the swipe has outlived the account", async () => {
+    const { id } = PROJECTS[0];
+    const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
+    signedIn(window);
+    const [action] = window.App.projectRows.swipe(document.querySelector(".project-row"));
+    expect(action).toMatchObject({ action: "settle", full: true });
+    window.auth.currentUser.uid = "u2";
+    action.run();
+    expect(window.App.projectRows.settled(id)).toBe(false);
+    window.auth.currentUser.uid = "u1";
+    expect(window.App.projectRows.settled(id)).toBe(false);
+  });
+
   const menuOf = (document, window, id, options) => {
     const button = document.getElementById("projectPageMenu");
     window.App.projectMenu.open(button, id, options);
     return [...document.querySelectorAll(".bookmark-menu-item")];
   };
+
+  it("only offers to settle a project with an entry in history", async () => {
+    const { id } = PROJECTS[0];
+    const { window, document } = await boot([{ id: "pinned", project_id: id, pinned: true, timestamp: NOW }], { projects: PROJECTS });
+    for (const project of PROJECTS) {
+      const actions = menuOf(document, window, project.id, { overview: true });
+      expect(actions.map(item => item.dataset.action)).toEqual(["delete"]);
+      window.App.chatProjects.menus.close();
+    }
+  });
 
   it("holds everything that can be done with one, and what it cannot is not there", async () => {
     const { window, document } = await boot([], { projects: PROJECTS });

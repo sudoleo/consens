@@ -77,6 +77,7 @@
       App.watch.openProject(id, { focus: event.detail === 0 });
     });
     item.append(tile);
+    if (App.projectRows) item.append(App.projectRows.options(id));
     tiles.set(id, item);
     return item;
   }
@@ -122,6 +123,7 @@
   let watched = null;
   function dress(item, { name, hint, state, used }, wide) {
     const [title, more, word, sign] = item.firstChild.children;
+    if (App.projectRows) App.projectRows.label(item.lastElementChild, [name, hint].filter(Boolean).join(" · "));
     if (title.textContent !== name) {
       title.textContent = name;
       title.style.setProperty("--widest", wide || "");
