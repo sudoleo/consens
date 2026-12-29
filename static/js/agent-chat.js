@@ -1505,14 +1505,20 @@
       turnId: savedTurn ? savedTurn.id || savedTurn.turn_id : '', checked: savedTurn?.task_checks });
     const several = own && severalView(context, running);
     App.connectSeveral?.render(byId("agentAnswer"), several || null);
-    renderAnswer(several ? "" : state.text || state.streamText || "", failure ? failureNotice(failure,
-      state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "",
+    const answer = state.text || state.streamText || "";
+    const answerBody = mainAnswerBody();
+    const answerReview = state.completedTurn?.agent_review || context.metadata.agentReview;
+    // A retraction can be a hand-off to a progress note. Let the activity
+    // take the paragraph before clearing the old answer in this same frame.
+    const handoff = running && !several && !answer && !failure && answerBody?.firstChild
+      && answerBody.dataset.renderMode === "stream" && byId("agentAnswerActivity")?.dataset.turn === context.runId;
+    if (!handoff) renderAnswer(several ? "" : answer, failure ? failureNotice(failure,
+      answerReview, running ? "" : answer,
       { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id,
         device: planRun(context), unsent: Boolean(context.metadata.unsent),
         kept: Boolean(context.metadata.draftRestored && !context.metadata.threadOnly) })
       : (running ? "" : wrapUpNotice(state.completedTurn)),
-      { streaming: running && !state.text && !settled, owner: context.runId,
-        review: state.completedTurn?.agent_review || context.metadata.agentReview });
+      { streaming: running && !state.text && !settled, owner: context.runId, review: answerReview });
     // A finished turn is what the next message continues (setCompletedBasis).
     markLiveTurn(running ? null : state.completedTurn || context.metadata.stoppedTurn || null);
     // A message that never left (offline, refused before it started) is
@@ -1527,9 +1533,6 @@
     // holds. New words alone change neither: drawing the whole activity again
     // for every 100 ms of streamed answer cost 120 ms a frame at 150 steps
     // on a slowed phone.
-    const answer = state.text || state.streamText || "";
-    const answerBody = mainAnswerBody();
-    const answerReview = state.completedTurn?.agent_review || context.metadata.agentReview;
     const answerKey = `${Boolean(answer)}:${Boolean(answer.trim())}:${
       answerReview?.versions?.some(version => version?.text === answer) ? 1 : 0}`;
     const wordsOnly = paintOnly === context.runId && Boolean(activity?._agentActivity)
@@ -1565,6 +1568,7 @@
       reviewLive: running || following,
       runId: context.runId,
     });
+    if (handoff) renderAnswer("", "", { streaming: true, owner: context.runId, review: answerReview });
     // Evidence links and Copy belong to a finished answer. While the run
     // streams they are only cleared once, when this run takes over the view.
     // A checked answer shows its marks at once, even while the run still
@@ -5041,7 +5045,7 @@
     const paint = () => {
       paintFrame = 0;
       if (!registry.isExecuting(context.runId) || !registry.isVisible(context.runId)
-          || !registry.isAuthCurrent(context) || context.consensus.text) return;
+          || !registry.isAuthCurrent(context) || context.consensus.text || !context.consensus.streamText) return;
       const answer = mainAnswerBody();
       if (!answer) return;
       // A reset or a different visible run may have cleared the answer

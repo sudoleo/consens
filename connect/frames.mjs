@@ -225,6 +225,7 @@ export class Writer {
     this.acted = false;
     this.writing = false;
     this.step += 1;
+    this.liveNote = null;
     this.status("started", { status: "working", settings: this.settings, clear_response: !this.turn.assistant_response });
   }
 
@@ -294,10 +295,17 @@ export class Writer {
     this.writing = false;
     this.status("retract", { status: "working", clear_response: true });
     // Between two of them may lie only the task list, which begins no step: the first stays, the next stands under it.
-    const before = this.turn.agent_activity.find(({ id }) => id === `${this.id}/note`);
+    // Beyond MAX_ACTIVITY a note is only live. An update with the same
+    // id replaces it on screen, so keep this step's bounded text here too.
+    const before = this.liveNote || this.turn.agent_activity.find(({ id }) => id === `${this.id}/note`);
     const whole = before?.text ? `${before.text}\n\n${text}` : text;
     const shown = [...(before?.pictures || []), ...pictures];
-    this.activity(this.id, "note", "progress", { ...(ended || before?.ended ? { ended: true } : {}), text: whole.length > NOTE_CHARS ? `${whole.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole, ...(shown.length ? { pictures: shown } : {}) });
+    this.liveNote = {
+      ...(ended || before?.ended ? { ended: true } : {}),
+      text: whole.length > NOTE_CHARS ? `${whole.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole,
+      ...(shown.length ? { pictures: shown } : {}),
+    };
+    this.activity(this.id, "note", "progress", this.liveNote);
   }
 
   /** A file of this answer is there: the page learns its size before the words that name it. */

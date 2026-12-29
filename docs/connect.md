@@ -4955,6 +4955,11 @@ zusieht (nicht im gespeicherten Turn):
   Dateiname und Zeilenzahl.
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
+  Das separate Protokoll kann einen Werkzeugentwurf schon vor dem letzten
+  Wort melden. `ChatGPTTurn` gibt seinen jüngsten Status dann erst nach
+  dem Abschluss der Nachricht weiter. Der Entwurf selbst beendet keinen
+  Absatz. Mehrere echte Notizen zum selben Schritt bleiben durch einen
+  Absatz getrennt, auch wenn die gespeicherte Aktivitätsliste voll ist.
 
 **Die laufende Ausgabe eines Befehls** (`connect/printed.mjs`): Läuft ein Befehl länger, stehen in
 seinem aufgeklappten Schritt die letzten Zeilen, die er ausgegeben hat: dieselbe Aktivität noch
