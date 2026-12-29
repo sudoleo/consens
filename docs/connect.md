@@ -1664,7 +1664,9 @@ sagt. Wie viel Prozent frei sind, taugt dafür nicht: Ein Mac nennt 48 % frei un
 Fremde Programme und laufende Antworten rührt das nie an.
 
 **Neues wartet, Laufendes läuft** (`slots.mjs`). Solange der Rechner kämpft, beginnt keine weitere Antwort; bleibt es ruhig
-knapp, alle 20 s eine. Wer allein ist, wartet nie. Wartende tragen `short: "memory"`, und der Nutzer kann mit „Trotzdem
+knapp, alle 20 s eine. Wer allein ist, wartet nie. Eine Frage, die der Nutzer gerade selbst gestellt hat
+(`Runs.attended`), beginnt trotz knappem Speicher sofort, immer nur eine auf einmal; das gilt nicht für Aufträge,
+Helfer, mehrere Modelle zugleich, bei kritischem Druck oder wenn der Rechner geschont wird. Wartende tragen `short: "memory"`, und der Nutzer kann mit „Trotzdem
 starten“ vorziehen: `POST /agent/chats/{chat}/requests/{request}/start`, auch für alle Helfer dieser Antwort.
 
 **Zwei schwere Befehle zugleich** sind der häufigste Grund für einen Absturz. Läuft der Speicher gerade voll und arbeitet
@@ -5454,7 +5456,12 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   selbst wie bei den beiden anderen. Dateien im Ordner des Chats gehen von selbst, außer denen, die spätere
   Antworten oder git steuern; Befehle und das Öffnen von Seiten kommen vor den Nutzer; Verschieben und alles,
   was consens nicht kennt, wird abgelehnt. Ein Schritt gilt nach dem, was er tut, nicht nach seinem Namen
-  (`kindOf`): Ein Befehl, der sich wie ein Werkzeug von consens nennt, ist ein Befehl. Zum Ja für einen Befehl
+  (`kindOf`): Ein Befehl, der sich wie ein Werkzeug von consens nennt, ist ein Befehl. Die Werkzeuge von consens
+  erkennt es am `name` des Schritts, den seit 1.6.5 `agy` selbst setzt (`namedTool`): `mcp_consens_…`, oder
+  `call_mcp_tool` mit `ServerName: consens`, was `agy` als `execute` meldet, obwohl kein Befehl läuft. Damit das
+  Modell sie sofort kennt und nicht erst in Dateien nachliest, trägt jedes die Marke `antigravity/alwaysLoad`
+  (`toolbox.mjs`). Liest `agy` doch nach, zeigt die Antwort das nicht. Seine Liste (`update_steps`) wird der Plan der
+  Antwort, eine Rückfrage (`ask_question`) die Karte; ein Wort in eigenen Worten geht ins Feld `…_other`. Zum Ja für einen Befehl
   gehört sein Ordner (`Cwd`): Liegt er außerhalb, steht das auf der Karte, und ein „Immer“ gilt nur für ihn.
 - **Welche Dateien ein Schritt nennt** (`filesOf`), sagt der Name eines Feldes (`Path`, `Files` …). Beim Lesen und
   bei unbekannten Schritten zählt auch jeder Wert, der von sich aus an einen Ort führt (`placesOf`); beim Schreiben
@@ -5557,6 +5564,12 @@ unterwegs, Stoppen, Lesen außerhalb, ein Werkzeug von consens und eine Prüfung
 in `agy.jsonl` jede Zeile zwischen Connect und `agy` ohne Adressen und Schlüssel. Nach ihr wird `fake_agy.mjs`
 angeglichen. Dass der Ablauf selbst stimmt, prüft `tests/connect/gemini_trial.test.mjs` am nachgestellten `agy`.
 
+**Ohne Konto und ohne Kosten** geht `node tests/connect/gemini_offline.mjs` in einer halben Minute (nur auf dem Mac): das
+installierte `agy` gegen ein gespieltes Modell, abgeschottet von Netz, Schlüsselbund und fremden Dateien. Es wechselt in einem
+Chat von Claude zu Gemini, zu ChatGPT und zurück und lässt Gemini jedes seiner Werkzeuge einmal benutzen. `agy` aktualisiert sich
+selbst und meldet seine Schritte dann manchmal anders; endet eine Antwort von Gemini mit `policy_broken`, zeigt dieser
+Lauf zuerst, welcher Schritt es ist (`--keep` behält den Mitschnitt).
+
 Dabei anzusehen:
 
 - ob „Anmelden“ in consens bis zum Ende durchläuft, auch mit einem Konto ohne Berechtigung und danach mit einem anderen
@@ -5565,7 +5578,7 @@ Dabei anzusehen:
 - welche Modelle und Denkstufen kommen und wie ein leeres Limit heißt
 - ob ein Hinweis während der Arbeit in der laufenden Antwort ankommt und wann er als gelesen gilt
 - welchen Namen ein neuer Chat bekommt
-- ob das Modell die Werkzeuge von consens von selbst findet, denn `agy` lädt sie erst auf Bedarf
+- ob das Modell die Werkzeuge von consens von selbst benutzt
 - was in einer Erlaubnisfrage steht: Titel, `kind` und `rawInput` je Werkzeug, besonders bei der Websuche, den
   Werkzeugen von consens, Schritten mit mehreren Dateien, `manage_task`, Helfern und Rückfragen (`ask_question`)
 - ob ein abgelehnter Schritt wirklich unterbleibt und wie er endet

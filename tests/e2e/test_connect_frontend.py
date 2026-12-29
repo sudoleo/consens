@@ -1654,7 +1654,7 @@ CARDS = {
     "sandbox_unavailable": ("Die Antwort konnte nicht beginnen", ["Anderes Modell wählen"]),
     "update_required": ("Das consens-Programm ist veraltet", None),
     "disk_full": ("Auf deinem Mac ist kein Speicherplatz mehr frei", ["Noch einmal versuchen"]),
-    "session_uncertain": ("Die Sitzung bei ChatGPT ist verloren gegangen", ["Weitermachen", "Anderes Modell wählen"]),
+    "session_uncertain": ("Die Antwort von ChatGPT ist abgebrochen", ["Weitermachen", "Anderes Modell wählen"]),
     "interrupted": ("Die Antwort wurde unterbrochen", ["Weitermachen", "Anderes Modell wählen"]),
 }
 

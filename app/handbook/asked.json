@@ -3003,7 +3003,7 @@
  "plan-answer-failed": [
   "Die Antwort wurde zu lang",
   "Mittendrin abgebrochen, der Text hört einfach auf",
-  "lost the session",
+  "the answer broke off, was that saved",
   "Die Antwort wurde unterbrochen",
   "Claude weigert sich, das zu machen",
   "Dieses Modell gehört nicht mehr zu deinem Abo",

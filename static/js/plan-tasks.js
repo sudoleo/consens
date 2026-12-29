@@ -138,7 +138,7 @@
     if (run.state === "stopped") return t("You stopped it.");
     if (run.state === "needs") return t("It waits for your decision.");
     const WHY = {
-      session_uncertain: "The session was lost. Check what changed before you continue.",
+      session_uncertain: "The answer broke off. Check what changed before you continue.",
       limit_reached: run.resets ? "Your plan was used up until {time}." : "Your plan was used up.", signed_out: "{provider} was signed out on {computer}.", folder_gone: "Its folder was not there.",
       model_unavailable: "This model is no longer part of your plan.", interrupted: "consens on {computer} stopped while it was running.", disk_full: "{computer} has no space left.",
       not_eligible: "This plan can’t be used here.", hold_timeout: "Nobody decided whether the work goes on.",

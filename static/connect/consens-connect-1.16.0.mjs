@@ -1405,7 +1405,7 @@ var FAILURES = {
   cancelled: "This response was stopped.",
   hold_timeout: "Stopped, because nobody decided whether the work goes on.",
   interrupted: "The computer stopped while this answer was running.",
-  session_uncertain: "The provider lost the session. Some steps may have taken effect. Check the current state before repeating any step.",
+  session_uncertain: "The answer broke off. Some steps may have taken effect. Check the current state before repeating any step.",
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   folder_gone: "This folder cannot be used any more.",
@@ -6583,19 +6583,26 @@ async function geminiPermission({ kind, input, cwd, title, files, own: own2, opt
   return answer(said5.action === "continue");
 }
 var MOST_FIELDS = 4;
+var OTHER = "_other";
 function fieldsOf(form) {
-  const fields = Object.entries(form?.properties || {}).map(([name, field]) => {
+  const given2 = form?.properties || {}, required = Array.isArray(form?.required) ? form.required : [];
+  const besides3 = (name) => name.endsWith(OTHER) && name.slice(0, -OTHER.length) in given2 && given2[name]?.type === "string" && !required.includes(name);
+  const fields = Object.entries(given2).filter(([name]) => !besides3(name)).map(([name, field]) => {
     const multiple = field?.type === "array", offered = multiple ? field.items : field;
     const choices = [offered?.oneOf, offered?.anyOf, Array.isArray(offered?.enum) && offered.enum.map((value) => ({ const: value }))].find(Array.isArray) || [];
-    return { name, multiple, question: field?.description || field?.title, choices: choices.filter((one) => typeof one?.const === "string").slice(0, 10) };
+    return { name, other: besides3(name + OTHER) ? name + OTHER : "", multiple, question: field?.description || field?.title, choices: choices.filter((one) => typeof one?.const === "string").slice(0, 10) };
   });
-  const answerable = fields.length > 0 && fields.length <= MOST_FIELDS && fields.every(({ choices }) => choices.length) && (Array.isArray(form.required) ? form.required : []).every((name) => fields.some((field) => field.name === name));
+  const answerable = fields.length > 0 && fields.length <= MOST_FIELDS && fields.every(({ choices }) => choices.length) && required.every((name) => fields.some((field) => field.name === name));
   return answerable ? fields : null;
 }
 async function geminiQuestion({ message: message3, requestedSchema: form }, { hold, withdrawn, tell: tell2 }) {
   const content = {};
-  for (const { name, multiple, question, choices } of fieldsOf(form) || []) {
+  for (const { name, other, multiple, question, choices } of fieldsOf(form) || []) {
     const said5 = await hold({ question: String(question || message3 || ""), options: choices.map((one) => ({ label: String(one.title || one.const), description: String(one.description || "") })), multiple }, withdrawn);
+    if (said5.action === "steer" && said5.text && other) {
+      content[other] = said5.text;
+      continue;
+    }
     if (said5.action !== "choose") {
       if (said5.text) tell2(`The person's answer: ${said5.text}`);
       return { action: "decline" };
@@ -11783,14 +11790,21 @@ function leads(workspace, name) {
 var CHANGES = ["edit", "delete", "move"];
 var KNOWN = /* @__PURE__ */ new Set([...CHANGES, "read", "search", "execute", "fetch", "think"]);
 var addressOf = ({ rawInput }) => String(rawInput?.Url || rawInput?.url || "");
+var namedTool = ({ name, rawInput }) => {
+  if (name === "call_mcp_tool") return rawInput?.ServerName === "consens" ? String(rawInput.ToolName) : null;
+  return /^mcp_consens_(\w+)$/.exec(name || "")?.[1] ?? null;
+};
 function kindOf(step2) {
   if (step2.rawInput?.CommandLine !== void 0) return "execute";
+  if (namedTool(step2) !== null) return "other";
   if (CHANGES.includes(step2.kind)) return step2.kind;
   if (partsOf(step2, "diff").length) return "edit";
   return addressOf(step2) ? "fetch" : step2.kind || "other";
 }
 function ownTool(step2) {
-  if (kindOf(step2) !== "other" || filesOf(step2).length) return false;
+  if (kindOf(step2) !== "other") return false;
+  if (step2.name !== void 0) return OWN_TOOLS.includes(namedTool(step2));
+  if (filesOf(step2).length) return false;
   const { ServerName: server, ToolName: tool } = step2.rawInput || {};
   return OWN_TOOLS.includes(server === void 0 ? /^mcp_consens_(\w+)$/.exec(step2.title || "")?.[1] : server === "consens" && tool);
 }
@@ -11799,9 +11813,13 @@ var cwdOf = ({ rawInput }, workspace) => {
   return leads(workspace, given2) || path24.resolve(workspace, given2);
 };
 var meant = (step2, workspace) => JSON.stringify([kindOf(step2), step2.rawInput?.CommandLine, cwdOf(step2, workspace), addressOf(step2)]);
-function describe2(tool, workspace) {
+var SHOWN_OTHERWISE = /* @__PURE__ */ new Set(["update_steps", "ask_question"]);
+var ENDED = /* @__PURE__ */ new Set(["done", "skipped", "failed"]);
+function describe2(tool, workspace, manual) {
   const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES2[tool.status] || "running";
-  if (ownTool(tool)) return null;
+  if (ownTool(tool) || SHOWN_OTHERWISE.has(tool.name)) return null;
+  const files = filesOf(tool).map((file) => leads(workspace, file));
+  if (kind === "read" && files.length && files.every((file) => file && lies(manual, file))) return null;
   if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? path24.resolve(workspace, String(rawInput.Cwd)) : null, ...wordsOf3(tool) ? { output: wordsOf3(tool) } : {} };
   const paths = filesOf(tool).map((file) => shownPath(workspace, file));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
@@ -11817,8 +11835,8 @@ function wrote(step2) {
 var QUIET5 = /* @__PURE__ */ new Set(["user_message_chunk", "available_commands_update", "config_option_update", "notice", "subagent_update"]);
 var PLACES = { thought: 0, words: 1, step: 2, nothing: 3 };
 var GeminiTurn = class {
-  constructor({ workspace, emit, finish, giveUp, patience, unknown }) {
-    Object.assign(this, { workspace, emit, unknown });
+  constructor({ workspace, manual, emit, finish, giveUp, patience, unknown }) {
+    Object.assign(this, { workspace, manual, emit, unknown });
     this.answer = new Answer(emit);
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
@@ -11907,8 +11925,11 @@ var GeminiTurn = class {
     const step2 = this.known(change);
     if (["completed", "failed"].includes(step2.status)) this.since.delete(step2.toolCallId);
     else if (!this.since.has(step2.toolCallId)) this.since.set(step2.toolCallId, Date.now());
-    const tool = describe2(step2, this.workspace);
+    const tool = describe2(step2, this.workspace, this.manual);
     if (tool) this.answer.tool(step2.toolCallId, tool);
+    if (step2.name === "update_steps" && step2.status === "completed" && Array.isArray(step2.rawInput?.steps)) {
+      this.emit({ k: "plan", items: planOf(step2.rawInput.steps.map((entry3) => ({ content: entry3?.title, status: ENDED.has(entry3?.status) ? "completed" : entry3?.status }))) });
+    }
     if (tool?.name === "edit" && step2.status === "completed" && !this.written.has(step2.toolCallId)) {
       this.written.add(step2.toolCallId);
       this.emit({ k: "wrote", steps: wrote(step2) });
@@ -12035,7 +12056,7 @@ var GeminiSession = class {
         this.strayed(kindOf(step2));
         return;
       }
-      if (step2.status === "completed" && !KNOWN.has(kindOf(step2)) && !ownTool(step2)) this.unknown.heard("step", kindOf(step2));
+      if (step2.status === "completed" && !KNOWN.has(kindOf(step2)) && !ownTool(step2) && !SHOWN_OTHERWISE.has(step2.name)) this.unknown.heard("step", kindOf(step2));
       if (update.status === "failed" && !this.granted.has(step2.toolCallId) && !this.may(step2)) this.log("step_unasked", { provider: "gemini", kind: kindOf(step2) });
     }
     if (sessionId === this.thread) this.turn?.update(update);
@@ -12170,7 +12191,7 @@ var GeminiSession = class {
         this.turn = null;
         resolve(event);
       };
-      const turn = new GeminiTurn({ workspace: this.workspace, emit, finish, unknown: this.unknown, patience: this.patience, giveUp: () => {
+      const turn = new GeminiTurn({ workspace: this.workspace, manual: path24.join(this.dir, "antigravity-cli", "mcp"), emit, finish, unknown: this.unknown, patience: this.patience, giveUp: () => {
         if (this.turn !== turn) return;
         turn.unanswered = true;
         this.line.lines.kill();
@@ -20997,7 +21018,7 @@ var two = (value) => String(value).padStart(2, "0");
 var range2 = (from, to, step2 = 1) => Array.from({ length: Math.floor((to - from) / step2) + 1 }, (_, i) => from + i * step2);
 var sorted3 = (values) => [...new Set(values)].sort((a, b) => a - b);
 var rhythm = (every, more = {}) => ({ every, n: 1, times: [], days: [], dates: [], ...more });
-var OTHER = Object.freeze(rhythm("other"));
+var OTHER2 = Object.freeze(rhythm("other"));
 function part(text6, from, to, names5 = []) {
   const found = [];
   for (const piece of text6.toLowerCase().split(",")) {
@@ -21062,21 +21083,21 @@ function moved(rule2, by) {
   return { ...rule2, minutes, hours, days: sorted3(rule2.days.map((day2) => (day2 - 1 + shift + 7) % 7 + 1)) };
 }
 function describe3({ minutes, hours, dates, months, days }) {
-  if (months.length < 12 || dates.length && days.length) return OTHER;
+  if (months.length < 12 || dates.length && days.length) return OTHER2;
   const step2 = (values, size3) => values.length > 1 && size3 % values.length === 0 && values.every((value, i) => value === values[0] + i * (size3 / values.length)) ? size3 / values.length : 0;
   const often = step2(minutes, 60);
-  if (often && hours.length === 24) return dates.length ? OTHER : rhythm("minute", { n: often, days });
+  if (often && hours.length === 24) return dates.length ? OTHER2 : rhythm("minute", { n: often, days });
   if (minutes.length === 1) {
     const by = hours.length === 24 ? 1 : hours.length > MOST_TIMES ? step2(hours, 24) : 0;
-    if (by) return dates.length ? OTHER : rhythm("hour", { n: by, times: [`:${two(minutes[0])}`], days });
+    if (by) return dates.length ? OTHER2 : rhythm("hour", { n: by, times: [`:${two(minutes[0])}`], days });
   }
-  if (hours.length * minutes.length > MOST_TIMES) return OTHER;
+  if (hours.length * minutes.length > MOST_TIMES) return OTHER2;
   const times = hours.flatMap((hour) => minutes.map((minute) => `${two(hour)}:${two(minute)}`));
   if (days.length) return rhythm("week", { times, days });
   if (!dates.length) return rhythm("day", { times });
   const every = dates.length > 3 && dates[0] === 1 ? dates[1] - dates[0] : 0;
   if (every && dates.length === range2(1, 31, every).length && dates.every((date, i) => date === 1 + i * every)) return rhythm("day", { n: every, times });
-  return dates.length <= 3 ? rhythm("month", { times, dates }) : OTHER;
+  return dates.length <= 3 ? rhythm("month", { times, dates }) : OTHER2;
 }
 function nextOf({ minutes, hours, dates, months, days }, after, offsetAt = null) {
   const offset = offsetAt ? offsetAt(after) : -new Date(after).getTimezoneOffset();
@@ -21104,21 +21125,21 @@ function nextOf({ minutes, hours, dates, months, days }, after, offsetAt = null)
 function cron(text6, { now: now2, zone = "" }) {
   const [, named3, plain8] = /^\s*(?:CRON_TZ|TZ)=(\S+)\s+(.*)$/s.exec(String(text6 || "")) || [null, zone, text6];
   const rule2 = readCron(plain8);
-  if (!rule2) return { rhythm: OTHER, next: null, rule: null };
+  if (!rule2) return { rhythm: OTHER2, next: null, rule: null };
   if (!named3 || named3 === Intl.DateTimeFormat().resolvedOptions().timeZone) return { rhythm: describe3(rule2), next: nextOf(rule2, now2), rule: rule2 };
   const offset = offsetIn(named3);
   const difference2 = (at2) => -new Date(at2).getTimezoneOffset() - offset(at2);
-  if (!Number.isFinite(difference2(now2))) return { rhythm: OTHER, next: null, rule: null };
+  if (!Number.isFinite(difference2(now2))) return { rhythm: OTHER2, next: null, rule: null };
   const next = nextOf(rule2, now2, offset);
   const by = difference2(next ?? now2);
   const here = moved(rule2, by);
-  if (!here) return { rhythm: OTHER, next: null, rule: null };
+  if (!here) return { rhythm: OTHER2, next: null, rule: null };
   const stable = range2(0, 53).every((week) => difference2(now2 + week * 7 * DAY6 * MINUTE) === by);
   return { rhythm: describe3(here), next, rule: stable ? here : null };
 }
 var once = (at2) => rhythm("once", { times: Number.isFinite(at2) ? [new Date(at2).toISOString()] : [] });
 function rrule(text6, { now: now2 }) {
-  const none = { rhythm: OTHER, next: null, rule: null };
+  const none = { rhythm: OTHER2, next: null, rule: null };
   const line7 = String(text6 || "").split(/\r?\n/).find((one) => /FREQ=/i.test(one));
   if (!line7) return none;
   const rule2 = Object.fromEntries(line7.replace(/^RRULE:/i, "").split(";").map((one) => one.toUpperCase().split("=")).filter(([, value]) => value));
@@ -21143,7 +21164,7 @@ function rrule(text6, { now: now2 }) {
   const open4 = !hours.length || rule2.FREQ === "WEEKLY" && !days.length || rule2.FREQ === "MONTHLY" && !dates.length;
   const every = { DAILY: "day", WEEKLY: "week", MONTHLY: "month" }[rule2.FREQ];
   return {
-    rhythm: told7.every === "other" ? OTHER : { ...told7, ...open4 || n > 1 ? { every, n } : {} },
+    rhythm: told7.every === "other" ? OTHER2 : { ...told7, ...open4 || n > 1 ? { every, n } : {} },
     next: open4 || n > 1 ? null : nextOf(whole2, now2),
     rule: open4 || n > 1 ? null : whole2
   };
@@ -21221,7 +21242,7 @@ function nextOpen(task, after, when = task.order.when) {
   while (at2 !== null && claimed(task, at2)) at2 = nextTime(when, at2);
   return iso3(at2);
 }
-var rhythmOf = (when) => when.every === "once" ? once(Date.parse(when.at)) : describe3(ruleOf(when)) || OTHER;
+var rhythmOf = (when) => when.every === "once" ? once(Date.parse(when.at)) : describe3(ruleOf(when)) || OTHER2;
 var nameOf3 = (name, text6) => plainText(String(name || "").trim() || text6.trim().split("\n")[0], NAME_CHARS2);
 var OFTEN = ["hourly", "every_6_hours"];
 function readCheck(given2) {
@@ -23654,6 +23675,7 @@ data: ${JSON.stringify(value)}
 };
 
 // connect/toolbox.mjs
+var AT_ONCE3 = { _meta: { "antigravity/alwaysLoad": true } };
 var Toolbox = class {
   constructor(parts2, { log: log2 = () => {
   }, server = new ToolServer({ log: log2 }) } = {}) {
@@ -23678,7 +23700,8 @@ var Toolbox = class {
   }
   async open(entry3, call) {
     try {
-      return await this.server.open({ tools: () => this.tools(entry3), call });
+      const marked2 = entry3.provider === "gemini" ? AT_ONCE3 : {};
+      return await this.server.open({ tools: () => this.tools(entry3).map((tool) => ({ ...tool, ...marked2 })), call });
     } catch (error) {
       this.log("tool_failed", { error: error.code || error.name });
       return null;
@@ -24219,7 +24242,9 @@ var Runs = class {
       if (run2.side) {
         if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.most) continue;
       } else if (!this.slots.takes(run2.provider, busy.filter((one) => one.provider === run2.provider).length)) continue;
-      if (!run2.side && !this.asked(run2) && !this.slots.left(busy.length, active.length - busy.length)) continue;
+      const full2 = !run2.side && !this.slots.left(busy.length, active.length - busy.length);
+      run2.ahead = full2 && !this.asked(run2) && this.attended(run2);
+      if (full2 && !this.asked(run2) && !run2.ahead) continue;
       const refusal3 = this.refused(run2.provider, run2.turn.agent_settings.model);
       if (refusal3) this.end(run2, { k: "failed", code: refusal3 });
       else this.begin(run2);
@@ -24255,6 +24280,17 @@ var Runs = class {
   /** The person let it, or the answer it helps, begin although it would wait. */
   asked(run2) {
     return Boolean(run2.anyway || run2.parent?.run.anyway);
+  }
+  /**
+   * Whether somebody sits in front of it while only memory is short. One such
+   * question at a time begins all the same: one program more weighs less than a
+   * silent minute after a short question. Not once the computer is about to
+   * stand still, nor where the person wants it spared.
+   */
+  attended(run2) {
+    const { active, busy, slots } = this;
+    if (run2.parent || run2.unprompted || run2.several || slots.easy || slots.strain.level > 1 || busy.some((one) => one.ahead)) return false;
+    return slots.reason(busy.length, active.length - busy.length) === "memory";
   }
   /** The person does not want to wait for memory, or not this once to spare the computer. Returns whether there is such a question; one that has begun meanwhile is none to complain about. */
   beginAnyway(chatId, request) {
@@ -27405,7 +27441,7 @@ var ONE_FILE = 4e4;
 var LEAST2 = 2e3;
 var FILE_BYTES3 = 1024 * 1024;
 var MOST_LINES = 2e4;
-var AT_ONCE3 = 40;
+var AT_ONCE4 = 40;
 var ANSWERS_CHARS = 4e4;
 var ASKED_CHARS2 = 2e3;
 var SAID_CHARS = 1500;
@@ -27508,8 +27544,8 @@ ${repository2}`;
     const read4 = {}, left2 = [], part2 = [], changes = [];
     let room = ROOM3;
     const leave = (one, why) => left2.push({ path: one.path, why });
-    for (let at2 = 0; at2 < order.length; at2 += AT_ONCE3) {
-      const some = order.slice(at2, at2 + AT_ONCE3);
+    for (let at2 = 0; at2 < order.length; at2 += AT_ONCE4) {
+      const some = order.slice(at2, at2 + AT_ONCE4);
       const lines2 = room < LEAST2 ? /* @__PURE__ */ new Map() : await this.repository.changed(place3, repository2, some.filter((one) => one.lines && one.added + one.removed <= MOST_LINES), { into }).catch(() => null);
       for (const one of some) {
         const name = one.path;
@@ -37153,7 +37189,7 @@ var Schedules = class {
   cloudTask(trigger, found) {
     const now2 = this.clock();
     const at2 = moment2(trigger.run_once_at);
-    const told7 = at2 ? single2(at2, now2) : trigger.cron_expression ? cron(trigger.cron_expression, { now: now2, zone: "UTC" }) : { rhythm: { ...OTHER, every: "event" }, next: null };
+    const told7 = at2 ? single2(at2, now2) : trigger.cron_expression ? cron(trigger.cron_expression, { now: now2, zone: "UTC" }) : { rhythm: { ...OTHER2, every: "event" }, next: null };
     const runs4 = newestFirst(found.map((run2) => {
       const began = moment2(run2.created_at ?? run2.started_at ?? run2.fired_at);
       return began ? { at: iso4(began), due: null, state: stateOf3(run2.status), text: text5(run2.title), needs: "", url: claudeLink(run2.url ?? run2.link) || sessionLink(run2.id) } : null;

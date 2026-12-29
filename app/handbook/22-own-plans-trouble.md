@@ -55,7 +55,7 @@ words: session lost, interrupted, unterbrochen, declined, safeguards, busy, coul
 needs: own_plans
 - [[The answer got too long]]: the text stays; [[Continue]] picks up from there.
 - [[The answer was interrupted]]: the text stays, but it is unclear how far it got. Look at what changed, then [[Continue]].
-- [[{provider} lost the session]]: some steps may already have happened. Look at what changed before going on; nothing starts again by itself.
+- [[{provider}’s answer broke off]]: some steps may already have happened. Look at what changed before going on; nothing starts again by itself.
 - Busy, could not finish or could not start: wait a moment, [[Try again]], or another model.
 - [[{provider} declined to go on]]: the provider's own safeguards; they are sometimes wrong. Put it differently or take another model.
 - [[This model is no longer part of your plan.]]: choose another one.

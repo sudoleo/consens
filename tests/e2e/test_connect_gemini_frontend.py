@@ -356,7 +356,7 @@ def test_two_programs_that_are_missing_share_one_line(browser, phase4_server):  
 
 def test_a_stopped_message_names_gemini(browser, phase4_server):  # noqa: F811
     row = CHATS[0]["id"]
-    for code, title in (("signed_out", "Gemini ist abgemeldet"), ("limit_reached", "Dein Gemini-Abo ist aufgebraucht"), ("session_uncertain", "Die Sitzung bei Gemini ist verloren gegangen")):
+    for code, title in (("signed_out", "Gemini ist abgemeldet"), ("limit_reached", "Dein Gemini-Abo ist aufgebraucht"), ("session_uncertain", "Die Antwort von Gemini ist abgebrochen")):
         stopped = turn(7, "Fass die Nebenkosten zusammen", "", failure={"code": code, **({"resets_at": _iso(hours=2)} if code == "limit_reached" else {})})
         stopped["agent_settings"].update(model_id="plan:gemini:gemini-3.5-flash", label="Gemini 3.5 Flash", selection={"model_id": "plan:gemini:gemini-3.5-flash", "reasoning_effort": "medium"})
         context, page = open_app(browser, phase4_server, Computer(device(gemini=gemini()), chats=CHATS, turns={row: [stopped]}, access=ALL))

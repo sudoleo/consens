@@ -577,7 +577,7 @@ describe('the card of a message that stopped', () => {
   it('explains an uncertain result without offering to repeat the question', async () => {
     const { connect } = await boot();
     const view = card(connect, 'session_uncertain', { resumable: true });
-    expect(view.title).toBe('Claude lost the session');
+    expect(view.title).toBe('Claude’s answer broke off');
     expect(view.body).toMatch(/Check what changed/);
     expect(view.actions.map(item => item[0])).toEqual(['continue', 'choose-model']);
     expect(card(connect, 'session_uncertain').actions.map(item => item[0])).toEqual(['choose-model']);

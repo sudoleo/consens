@@ -4376,6 +4376,7 @@
    "Tasks from chatgpt.com can’t be shown here. Create them in consens and you’ll see their results here too.",
    "The Git commit changed again before the task could start.",
    "The Git commit changed again before this run began",
+   "The answer broke off. Check what changed before you continue.",
    "The answer got too long.",
    "The browser it was planned with is no longer allowed on {computer}. Resume it here if it is to go on.",
    "The folder {folder} isn’t allowed here yet. Choose it under “Folder” if the task needs it.",
@@ -4384,7 +4385,6 @@
    "The reviewer has 1 note.",
    "The reviewer has {count} notes.",
    "The safeguards of {provider} stopped the answer.",
-   "The session was lost. Check what changed before you continue.",
    "The task also runs without the check.",
    "The task was changed before this run could begin",
    "The task was changed before this run could begin.",
@@ -4654,9 +4654,9 @@
    "{provider} couldn’t finish this answer",
    "{provider} declined to go on",
    "{provider} is busy right now",
-   "{provider} lost the session",
    "{provider} stopped in the middle.",
-   "{provider} stopped in the middle. “Continue” picks up from there."
+   "{provider} stopped in the middle. “Continue” picks up from there.",
+   "{provider}’s answer broke off"
   ],
   "plan-access-problems": [
    "Allow it on {computer} once. Then send your message again.",

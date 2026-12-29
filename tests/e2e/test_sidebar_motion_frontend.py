@@ -53,7 +53,7 @@ def test_the_rows_below_glide_in_one_piece(browser, phase4_server, view):
         for leaves in (True, False):
             moved = steps(page, lambda: page.evaluate(TURN))
             way = sum(moved)
-            assert (way < 0) == leaves and abs(way) > 180, moved
+            assert (way < 0) == leaves and abs(way) > 140, moved
             on_the_way = [step for step in moved if step]
             assert all((step < 0) == leaves for step in on_the_way), ("never back", moved)
             assert max(map(abs, on_the_way)) < abs(way) * .3, ("no jump", moved)

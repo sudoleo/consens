@@ -733,7 +733,7 @@
         [["connect-update", "Show how"], ...again, other]);
     }
     if (code === "session_uncertain") {
-      return partial(t("{provider} lost the session", vars),
+      return partial(t("{provider}’s answer broke off", vars),
         t("Some steps may have already taken effect. Check what changed before you continue. Nothing restarts automatically."),
         [...(failure.resumable === true ? resume : []), other]);
     }

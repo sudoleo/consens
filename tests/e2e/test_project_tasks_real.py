@@ -51,6 +51,8 @@ def served(tmp_path, browser):
         {"ask": PHOTOS, "answer": "Zwölf Fotos sind gelöscht.", "asks": {"command": "rm -rf fotos/alt", "why": "Auf keiner Seite werden sie noch gezeigt."}},
         {"ask": LINKS, "answer": "Alle neun Links führen ans Ziel.", "asks": {"question": "Der Link zu Facebook geht nicht mehr. Soll er weg?", "options": ["Ja, weg damit", "Nein"]}},
         {"ask": MORE, "answer": "Mache ich."},
+        {"ask": "Zwölf Fotos sind gelöscht.", "answer": "Die alten Fotos sind weg."},
+        {"ask": "Alle neun Links führen ans Ziel.", "answer": "Im Fuß stimmen alle Links."},
         {"ask": "Der Warenkorb zeigt jetzt die Versandkosten.", "answer": DONE},
         {"ask": "Die Röstungen stehen auf der Startseite.", "answer": "Die Startseite ist fertig."},
         {"ask": "Die Datenschutzseite ist auf dem neuesten Stand.", "answer": "Google Analytics steht nicht mehr auf der Datenschutzseite."},
