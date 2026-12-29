@@ -1650,6 +1650,9 @@ test("a dialog during an AI click stays with its tab and its answer across recon
   const watcher = new Watcher(one);
   const page = await one.begin(false);
   await page.show([place.origin, `${place.origin}/other`], false);
+  // A shown page has answered, but its button need not be drawn yet, and a click by coordinates would hit nothing.
+  await until(() => value("!!document.querySelector('button')"));
+  await value("new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done(true))); })");
   one.run = { over: false };
   const action = page.act([{ do: "click", x: 20, y: 20, seconds: 5 }]);
   await until(() => watcher.state?.dialog);
