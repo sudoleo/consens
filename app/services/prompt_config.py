@@ -19,7 +19,8 @@ from app.services import persistence_guard
 from app.services.prompt_defaults import DEFAULT_PROMPTS
 from app.services import agent_delegation_config
 
-CACHE_SECONDS = 30
+# A save counts at once in the process that made it, the only one but during a deploy.
+CACHE_SECONDS = 300
 # /prepare returns the answer prompt to the browser for /ask_* (12k/32k caps).
 # Code prompts must stay below this, leaving room for the server-owned clock.
 MAX_PROMPT_CHARS = 10_000

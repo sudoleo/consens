@@ -66,6 +66,21 @@ test("another app's times are taken over only where they stay exactly the same",
 
 // Runs ------------------------------------------------------------------------
 
+test("a due task can start beside eight busy chats without anyone pressing Start anyway", async (t) => {
+  const { app, server, plan, go, settled } = await planner(t);
+  await plan();
+  const chats = [];
+  for (let i = 0; i < 8; i += 1) chats.push(await newChat(server));
+  const held = chats.map((chat) => server.request("POST", "/agent", question(chat, "hush")));
+  await until(() => app.runs.busy.length === 8 && app.runs.busy.every((run) => run.session));
+  go(MORNING);
+  const task = await settled("done");
+  assert.equal(task.runs[0].due, new Date(MORNING).toISOString());
+  assert.ok(chats.every((chat) => app.runs.running.has(chat)));
+  for (const chat of chats) app.runs.running.get(chat).session.hurried = true;
+  await Promise.all(held.map((answer) => answer.finish()));
+});
+
 test("a task runs at its time in a chat of its own, and the next time in the same one", async (t) => {
   const { server, plan, go, settled, only, drivers } = await planner(t);
   const made = await plan({ name: "Morning news" });

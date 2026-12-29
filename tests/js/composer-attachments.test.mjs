@@ -98,15 +98,41 @@ describe("composer attachment tray", () => {
     const { window, document } = boot();
     const label = document.body.appendChild(document.createElement("select"));
     label.id = "deepseekModel";
+    const box = document.body.appendChild(document.createElement("input"));
+    Object.assign(box, { type: "checkbox", id: "deepseekOn", checked: true });
+    window.App.setModelSelectionState = (_, selected) => { box.checked = selected; };
     window.App.modelPrefs = [{ label: "DeepSeek", checkId: "deepseekOn", selectId: "deepseekModel", handlesAttachments: false }];
     window.renderAttachmentChips();
     const note = document.getElementById("attachmentProviderNotice");
     expect(note.textContent).toContain("DeepSeek");
+    expect(box.checked).toBe(false);
     window.App.attachments.refreshCompatibility();
     expect(document.getElementById("attachmentProviderNotice")).toBe(note);
-    window.App.agentChat = { isSelected: () => true };
-    window.App.attachments.refreshCompatibility();
+    window.App.agentChat = { looksAgent: () => true, isSelected: () => false };
+    window.App.renderComposerMode();
     expect(document.getElementById("attachmentProviderNotice")).toBeNull();
+    expect(box.checked).toBe(true);
+    window.renderAttachmentChips();
+    expect(document.getElementById("attachmentProviderNotice")).toBeNull();
+    window.App.agentChat.looksAgent = () => false;
+    window.App.renderComposerMode();
+    expect(document.getElementById("attachmentProviderNotice").textContent).toContain("DeepSeek");
+  });
+
+  it("keeps an unselected comparison model unavailable without claiming it was paused", () => {
+    const { window, document } = boot();
+    const box = document.body.appendChild(document.createElement("input"));
+    box.type = "checkbox";
+    box.id = "deepseekOn";
+    window.App.modelPrefs = [{ label: "DeepSeek", checkId: box.id, handlesAttachments: false }];
+    window.renderAttachmentChips();
+    expect(box.disabled).toBe(true);
+    expect(box.hasAttribute("aria-describedby")).toBe(false);
+    expect(document.getElementById("attachmentProviderNotice")).toBeNull();
+    window.pendingAttachments = [];
+    window.renderAttachmentChips();
+    expect(box.disabled).toBe(false);
+    expect(box.checked).toBe(false);
   });
 
   it("hands sent files to the message, clears the draft and restores failed drafts in the visible composer", async () => {

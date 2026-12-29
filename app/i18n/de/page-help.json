@@ -55,7 +55,7 @@
   "An answer broke off": "Eine Antwort ist abgebrochen",
   "The answer was interrupted": "Die Antwort wurde unterbrochen",
   "Your computer is busy right now": "Dein Computer ist gerade ausgelastet",
-  "How many answers run at the same time depends on your computer. Another message starts by itself once one is finished.": "Wie viele Antworten gleichzeitig laufen, hängt von deinem Computer ab. Eine weitere Nachricht startet von selbst, sobald eine fertig ist.",
+  "There is no fixed limit on simultaneous answers. If memory is low or you choose to go easy on your computer, a waiting answer starts by itself when there is room.": "Für gleichzeitige Antworten gibt es keine feste Obergrenze. Wenn der Speicher knapp wird oder du den Rechner schonen möchtest, startet eine wartende Antwort von selbst, sobald wieder Platz ist.",
   "ChatGPT is busy or couldn’t finish the answer": "ChatGPT ist überlastet oder wurde nicht fertig",
   "This model isn’t available in your plan": "Dieses Modell gibt es in deinem Abo nicht",
   "Pick another one in the model menu.": "Wähle in der Modellauswahl ein anderes.",

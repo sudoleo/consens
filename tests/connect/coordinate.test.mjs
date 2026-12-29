@@ -203,7 +203,7 @@ test("easy mode keeps workers queued across reconnects and lets the person direc
   const one = await setup(t);
   const { app, server, main } = one;
   const gb = 1024 ** 3;
-  app.runs.slots = new Slots({ total: 32 * gb, free: async () => 16 * gb, mains: async () => true });
+  app.runs.slots = new Slots({ free: async () => 16 * gb });
   await app.runs.slots.look();
   app.goEasy(true);
   await one.give(["A", "B", "C", "D"].map((title) => ({ title, task: "steps hush" })));

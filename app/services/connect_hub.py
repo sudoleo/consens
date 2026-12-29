@@ -226,6 +226,7 @@ class Line:
         self.websocket, self.device = websocket, device
         self.loop = asyncio.get_running_loop()
         self.exchanges: dict[int, Exchange] = {}
+        self.version = ""
         self.providers: dict = {}
         # Whether its program knows consens' models as helpers (connect_helpers.py).
         self.helpers = False

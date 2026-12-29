@@ -81,6 +81,20 @@ test("the update stands in the saved chat as text between the steps", () => {
   assert.deepEqual([entry.kind, entry.summary_source], [plain.kind, plain.summary_source]);
 });
 
+test("a progress note keeps its first timestamp live and in history", () => {
+  const turn = { agent_activity: [] }, updates = [];
+  let now = Date.parse("2026-03-08T14:07:00Z");
+  const writer = new Writer({ turn, clock: () => now, record(_type, event) {
+    if (event.kind === "progress") updates.push(event.noted_at);
+  } });
+  writer.aside("One");
+  now += 60_000;
+  writer.aside("Two");
+  const first = "2026-03-08T14:07:00.000Z";
+  assert.deepEqual(updates, [first, first]);
+  assert.equal(turn.agent_activity.find(item => item.kind === "progress").noted_at, first);
+});
+
 test("updates with only the task list between them all stay", () => {
   const { message, turn } = chat();
   message(["thinking", "A."], ["thinking", "Teil eins steht."], ["tool", "TaskUpdate"]);

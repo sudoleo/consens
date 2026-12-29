@@ -30,7 +30,7 @@ from app.core.rate_limit import (
     RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, client_ip_key, limiter, rate_limit_message,
 )
 from app.core.security import (
-    AuthenticationUnavailable, TierStatusUnavailable, auth_unavailable_error, db_firestore, get_user_tier,
+    AUTH_TOMBSTONE_CACHE_TTL_SECONDS, AuthenticationUnavailable, TierStatusUnavailable, auth_unavailable_error, db_firestore, get_user_tier,
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
@@ -40,7 +40,7 @@ from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
 from app.services.connect_devices import (
-    DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
+    DEVICE_ID_RE, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
 from app.services.connect_chats import connect_chats
 from app.services.connect_cloud import CLOUD_MODEL, available as cloud_available, connect_cloud
@@ -91,17 +91,21 @@ HELLO_SECONDS = 10
 # whether the computer is still connected in Firestore (removed by another
 # process during a deploy).
 ACCESS_SECONDS = 5
-RECHECK_SECONDS = SEEN_WRITE_INTERVAL.total_seconds()
+# Three reads each time. Whoever is removed or deleted in this process loses
+# the line at once (hub.drop): this finds what another one did, and an account
+# disabled in Firebase.
+RECHECK_SECONDS = 600
 REFRESH_SECONDS = 10
 # Computers are let in one after the other: after a restart all of them come
 # back at once, and their checks must not slow down anybody's page. The longest
 # wait ends before the program gives up on a silent server (link.mjs HANDSHAKE).
 ADMIT_SECONDS, ADMIT_WAIT_SECONDS = 0.04, 12
-# How long an open line's last check also speaks for the computer's own requests.
-CHECKED_SECONDS = 60
-# While somebody uses a line, its account's status is read ahead of the 30 s
-# it is cached (security.AUTH_TOMBSTONE_CACHE_TTL_SECONDS).
-IN_USE_SECONDS, AHEAD_SECONDS = 600, 20
+# How long an open line's last check also speaks for the computer's own
+# requests: until the next one, with a minute for it. One that failed does not.
+CHECKED_SECONDS = RECHECK_SECONDS + 60
+# While somebody uses a line, its account's status is read again a minute
+# before it leaves the cache, so that no request waits for it.
+IN_USE_SECONDS, AHEAD_SECONDS = 600, AUTH_TOMBSTONE_CACHE_TTL_SECONDS - 60
 # Computers written to Firestore within the last minute. Whatever a program
 # says and however often it reconnects, it causes no more writes than this.
 _saved = TTLCache(maxsize=4096, ttl=60)
@@ -270,6 +274,7 @@ def list_computers(request: Request):
         said = line.providers if line is not None else row["providers"]
         # An open line passed the check with the version it has now.
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
+                   version=line.version if line is not None else row["version"],
                    update_required=line is None and connect_state.outdated(row["version"]),
                    providers={name: said[name] for name in providers if name in said},
                    **({"check": line.checks} if line is not None and line.checks else {}),
@@ -683,6 +688,7 @@ async def computer_line(websocket: WebSocket):
         await _refuse_line(websocket, "update_required" if protocol <= PROTOCOL else "protocol")
         return
     line = Line(websocket, device)
+    line.version = version
     line.checks = connect_state.checks_of(hello.get("check"))
     line.chats = connect_state.chats_of(hello.get("chats"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since

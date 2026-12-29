@@ -24,6 +24,7 @@ from app.core.rate_limit import (
     rate_limit_message,
 )
 import app.core.config as cfg
+from app.core import read_meter
 from app.core.observability import safe_exception
 from app.core.config import get_limits_config, load_models_from_db, normalize_limits_config
 from app.services import share_snapshots as snapshots
@@ -303,8 +304,9 @@ def admin_save_prompt_config(request: Request, data: AdminPromptConfigRequest):
 async def admin_get_overview(request: Request):
     """The admin's start page: the Agent's answers per day of the last two
     weeks and what needs the admin, the same list the iPhone widget shows
-    (ops_snapshot.read_attention), read now; the rest of the overview comes
-    from the other admin lists."""
+    (ops_snapshot.read_attention), read now, and who reads how much from the
+    database (read_meter.py); the rest of the overview comes from the other
+    admin lists."""
     await asyncio.to_thread(_require_admin, request, {})
 
     def read():
@@ -316,7 +318,7 @@ async def admin_get_overview(request: Request):
     except Exception as exc:
         logging.error("admin_get_overview failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=503, detail="The overview could not be loaded.") from None
-    return {"agent_days": days, "attention": attention}
+    return {"agent_days": days, "attention": attention, "db_reads": read_meter.snapshot()}
 
 
 class OpsTokenCreateRequest(BaseModel):
@@ -423,7 +425,7 @@ def _ops_reader(authorization: str | None) -> str:
         raise _ops_refusal(503, "unavailable", "consens.io cannot check the token right now.") from None
     _throttle("ops-token:" + identity.token_id, "ops_snapshot", OPS_SNAPSHOT_PER_TOKEN_PER_MINUTE)
     try:
-        # Asked on every use (cached for 60 s): a token outlives no role.
+        # Asked on every use (cached, security.TIER_CACHE_TTL_SECONDS): a token outlives no role.
         allowed = is_user_admin(identity.uid)
     except TierStatusUnavailable:
         raise _ops_refusal(503, "unavailable", "consens.io cannot check the account right now.") from None

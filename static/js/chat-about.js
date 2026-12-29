@@ -8,8 +8,7 @@
 // allowance or a plan was used up, and a dot where it asks or failed. An answer nobody has read and what needs
 // the person also have a stronger name (shell.css).
 //
-// A chat without a project fits on one line (is-short). Where no plan
-// has ever answered, none shows a mark (is-plain).
+// With no project or status the title and plan share the middle of the row. Where no plan has ever answered, none shows a mark (is-plain).
 //
 //   dress(row, place, { apart })  `place`: { name, hint, folder } or null (chat-list.js);
 //                      without it, the one the row had. `apart`: the tasks of a
@@ -113,7 +112,7 @@
     if ((row.dataset.task || "") !== own.state) {
       if (own.state) row.dataset.task = own.state; else delete row.dataset.task;
     }
-    row.classList.toggle("is-short", !place);
+    row.classList.toggle("is-quiet", !place && !own.state);
     decorate(row, art, place);
     say(name, place ? [place.name, place.hint].filter(Boolean).join(" · ") : "");
     if (parts.plan?.dataset.plan !== plan) {

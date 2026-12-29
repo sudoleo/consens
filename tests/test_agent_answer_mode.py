@@ -9,6 +9,7 @@ and retracting the answer text, memory and Watch replies, and limits. Their
 reviewers never start (agent_reviewers.py) unless a test asks for them.
 """
 from dataclasses import replace
+from datetime import datetime
 import json
 from types import SimpleNamespace
 
@@ -303,7 +304,11 @@ def test_a_short_preamble_never_shows_as_the_answer_but_stands_as_a_note(store):
     events = list(loop.run())
     assert deltas(events) == ANSWER and not retractions(events)
     assert script.notes_at_call == notes(events) == ["I'll compare the options."]
-    assert store.get_turn(UID, loop.chat_id, loop.turn_id)["consensus"] == ANSWER
+    saved = store.get_turn(UID, loop.chat_id, loop.turn_id)
+    assert saved["consensus"] == ANSWER
+    note = next(event for event in events if event.get("id", "").endswith("/note"))
+    assert datetime.fromisoformat(note["noted_at"]).tzinfo is not None
+    assert next(item for item in saved["agent_activity"] if item["id"] == note["id"])["noted_at"] == note["noted_at"]
 
 
 def test_held_text_waits_for_a_complete_tool_name_and_updates_only_when_it_changes(store):
@@ -319,6 +324,7 @@ def test_held_text_waits_for_a_complete_tool_name_and_updates_only_when_it_chang
     assert not list(loop._retract(value, note=True))
     value.text += " One column is missing."
     last, = loop._retract(value, note=True)
+    assert last["noted_at"] == first["noted_at"]
     assert last["id"] == first["id"] and notes(loop.completion.activity) == [value.text]
 
 

@@ -45,7 +45,6 @@ PAIRING_TTL = timedelta(minutes=10)
 MAX_DEVICES = 5
 MAX_OPEN_PAIRINGS = 3
 MAX_NAME_CHARS = 60
-SEEN_WRITE_INTERVAL = timedelta(minutes=5)
 PLATFORMS = ("mac", "linux", "windows")
 
 

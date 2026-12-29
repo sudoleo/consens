@@ -359,7 +359,7 @@ test("a review goes on without a line, ends with a closed plan and with its chat
   assert.ok(app.runs.idle && app.store.gone(third.chat));
 });
 
-test("a review takes no place from the answers, and there are never more reviews than the computer has places", async (t) => {
+test("reviews have a separate limit and take no place from the answers", async (t) => {
   const { server, app } = await computer(t, { slots: 2 });
   const chats = [await answered(server, "pause"), await answered(server, "pause"), await answered(server)];
   const reviews = chats.slice(0, 2).map(({ address }) => server.request("POST", address, click()));

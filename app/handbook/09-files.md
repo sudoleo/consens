@@ -31,6 +31,8 @@ In [[Compare]] only the name of an attached file is kept, not the file.
 words: create document, export PDF, Word erstellen, Excel erstellen, Präsentation, PowerPoint, Tabelle erzeugen, download result, website bauen, HTML, Dokument erstellen, generate file, game, Spiel, mach mir ein PDF, als Word-Datei, make a spreadsheet, Brief als Dokument, Excel-Tabelle erstellen, slides for a talk, Datei bekommen, Lebenslauf als PDF, resume, website erstellen, give me a file, presentation
 Just ask: a PDF or Word document, and with the workspace also Excel files, slides, a web page or a small game. The result stands under the answer with [[Download]] and a preview. Asking for a change makes a new version. Older versions can still be opened. If you remove the newest document version, the agent can continue from the latest complete version left. The removed number stays unused.
 
+With four or more files in the list, tap [[Files]] below the answer to see their names and open or download each one. Pictures and web pages still appear in the answer.
+
 A web page made by the agent runs right under the answer, without access to the network. For something bigger that really runs, the agent uses the workspace.
 
 ## Look at a file beside the chat {#file-preview}
@@ -52,7 +54,7 @@ Ask for it: “draw …”, “make a picture of …”, or attach a photo and s
 
 ## Pictures from the web in an answer {#web-pictures}
 words: photos, image search, Bildersuche, zeig mir ein Bild, Fotos zeigen, show picture, pictures of, Abbildungen, zeig mir wie das aussieht, show me what it looks like, echte Fotos, Bild von, real photos, wie sieht das aus, Bild lädt nicht
-Ask to be shown something and the agent looks for pictures on the web and puts them into the answer, with their source. If a picture does not load, check the connection and reload; after {{ file_days }} days it is gone. Not in chats with Google data. Tap a picture for a large view; several can be paged through.
+Ask to be shown something and the agent looks for pictures on the web and puts them into the answer, with their source. If a picture does not load, check the connection and reload; after {{ file_days }} days it is gone. Not in chats with Google data. Tap a picture to enlarge it. In a gallery, the whole picture fits on screen whether you open it directly or page through. Double-click or double-tap to zoom in or out.
 
 ## Draw on or point at a picture {#mark-picture}
 words: annotate, arrow, Pfeil, markieren im Bild, beschriften, label, zeigen, circle, einzeichnen, markup, im Foto zeigen was ich meine, point at something in a photo, Pfeil ins Bild, einkreisen, draw on the photo, Stelle im Bild zeigen, Screenshot markieren

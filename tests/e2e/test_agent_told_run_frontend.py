@@ -17,7 +17,10 @@ STREAM = """() => {
     events.set(event.id, event); emit('activity', event); };
   window.__run = {
     think: step => activity(step, 'thinks', 'status', { status: 'working', thinking: true }),
-    say: (step, text) => activity(step, 'note', 'progress', { text }),
+    say: (step, text, noted_at) => activity(step, 'note', 'progress', { text, noted_at }),
+    letter: step => activity(step, 'note-abc', 'progress', { text: 'Ready.', from_agent: true,
+        from_chat: { id: 'pc_x_1', title: 'Fehleranalyse' } }),
+    reason: (step, text) => activity(step, 'thinking', 'progress', { text, summary_source: 'provider_summary' }),
     // Words on their way to be the answer, until a step follows them.
     write: text => emit('delta', { text }),
     aside: (step, text) => { activity(step, 'retract', 'status', { status: 'working', clear_response: true }); activity(step, 'note', 'progress', { text }); },
@@ -108,6 +111,53 @@ def test_the_first_word_takes_the_place_of_a_single_status(browser, phase4_serve
         _run(page, "end", "**Monday** is best.")
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         assert abs(first.bounding_box()["y"] - top) < 1
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width,detail,steps", [(1280, False, 32), (1280, True, 1), (1280, True, 32), (390, True, 32), (390, False, 1)])
+def test_streamed_note_keeps_its_paragraph_and_last_words(browser, phase4_server, width, detail, steps):
+    context, page = _start(browser, phase4_server, width, False, height=844)
+    try:
+        page.evaluate("""([phone, detail, steps]) => {
+          if (phone) document.documentElement.classList.add('native-app', 'native-chat');
+          App.userSettings.set('detailed_progress', detail);
+          for (let i=0; i<steps; i++) {
+            __run.say(i, 'Der vorherige Bericht zu Schritt ' + i + '.');
+            __run.step(i, 'vm_exec', 'succeeded', {command:'test ' + i});
+          }
+          return document.fonts.ready.then(() => {});
+        }""", [width == 390, detail, steps])
+        text = ("Ich prüfe die **Formatierung**.\n\n" if steps > 1 else "") + (
+            "Ich prüfe noch einmal die **letzte Zeile** beim Wechsel von der laufenden Ausgabe zur fertigen Meldung "
+            "und messe, ob die Wörter dabei an ihrem Platz bleiben.")
+        _run(page, "write", text)
+        body = page.locator("#agentAnswerBody")
+        expect(body.locator("p").last).to_have_text(text.split("\n\n")[-1].replace("**", ""))
+        page.evaluate("""() => {
+          const body = document.querySelector('#agentAnswerBody');
+          window.__paragraph = body.lastElementChild;
+          window.__position = node => {
+            const p = node.lastElementChild, word = p.lastChild, range = document.createRange();
+            range.setStart(word, word.data.lastIndexOf('Platz bleiben.'));
+            range.setEnd(word, word.length);
+            const line = range.getBoundingClientRect(), box = p.getBoundingClientRect();
+            return [line.x, line.y + scrollY, box.width, box.height, box.y + scrollY];
+          };
+          window.__before = __position(body);
+        }""")
+        _run(page, "aside", steps, text)
+        expect(body).to_be_empty()
+        note = page.locator("#agentAnswerActivity > .agent-progress > .agent-progress-update").last
+        expect(note.locator("strong").last).to_have_text("letzte Zeile")
+        page.wait_for_function("() => !__paragraph.parentElement?._streamReveal")
+        expect(note.locator("p")).to_have_count(text.count("\n\n") + 1)
+        assert note.evaluate("node => node.lastElementChild === __paragraph")
+        before = page.evaluate("() => __before")
+        assert note.evaluate("node => __position(node)") == pytest.approx(before, abs=0.5)
+        _run(page, "step", steps, "vm_exec", "running", {"command": "next"})
+        expect(page.locator("#agentAnswerActivity .agent-activity-content")).to_contain_text("next")
+        assert note.evaluate("node => __position(node)") == pytest.approx(before, abs=0.5)
     finally:
         context.close()
 

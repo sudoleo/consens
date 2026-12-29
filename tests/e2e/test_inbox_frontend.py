@@ -153,7 +153,7 @@ def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_serv
     expect(page.locator("#sidebarChats")).to_be_visible()
     expect(page.locator("#sidebarTasks")).to_be_hidden()
     heights = page.evaluate("() => [...document.querySelectorAll('#bookmarksContainer .bookmark')].filter(row => row.getClientRects().length).map(row => row.offsetHeight)")
-    assert set(heights) == ({46} if view[0] < 700 else {36})
+    assert set(heights) == {58 if view[0] < 700 else 50}
     shot(page, f"inbox-{suffix(view)}")
     context.close()
 
@@ -319,6 +319,8 @@ def test_the_search_finds_the_earlier_and_the_settled_chats(browser, phase4_serv
     expect(page.locator("#bookmarksContainer .inbox-old")).to_have_count(2)
     assert shown(page) == {"Frühere Chats": ["Tram in München", "Stromtarif wechseln"]}
     expect(page.locator(".inbox-old", has_text="Stromtarif").locator("mark")).to_have_text("München")
+    # With the words found or without, as high as every other chat.
+    assert page.locator(".inbox-old").evaluate_all("rows => rows.map(row => row.offsetHeight)") == [50, 50]
     shot(page, "inbox-suche")
     page.locator("#chatSearch").fill("flug")
     expect(page.locator("#bookmarksContainer .inbox-old")).to_have_count(0)
@@ -452,10 +454,11 @@ def test_the_check_settles_with_a_finger(browser, phase4_server):
     check = flight.locator(".bookmark-settle-button").bounding_box()
     mark = flight.locator(".chat-plan").bounding_box()
     title = flight.locator(":scope > p").bounding_box()
-    # A projectless chat has a single line. Its mark must stay outside the tap target.
-    assert title["x"] + title["width"] <= mark["x"] and mark["x"] + mark["width"] <= check["x"] + 1
-    for box in (mark, check):
-        assert abs(box["y"] + box["height"] / 2 - title["y"] - title["height"] / 2) < 2, (title, box)
+    glyph = flight.locator(".bookmark-settle-button > svg").bounding_box()
+    # The check stands on the name's line, the mark of the plan below it at the same end.
+    assert title["x"] + title["width"] <= glyph["x"] and glyph["y"] + glyph["height"] <= mark["y"] + 1, (title, glyph, mark)
+    assert abs(glyph["y"] + glyph["height"] / 2 - title["y"] - title["height"] / 2) < 2, (title, glyph)
+    assert check["height"] >= 44 and check["width"] >= 44, check
     row(page, "Flüge").locator(".bookmark-settle-button").tap()
     expect(row(page, "Flüge")).to_have_count(0)
     assert computer.settles == [FLIGHT]
@@ -472,7 +475,7 @@ CIRCLES = """() => {
     // The circle is drawn from its middle.
     const middle = box.top + parseFloat(circle.top), half = parseFloat(circle.height) / 2;
     const marks = [...row.querySelectorAll('.chat-plan, .chat-sign.spinner, .chat-state:not(:empty), .bookmark-settle-button, .bookmark-menu-button')].filter(seen);
-    return { name: row.querySelector('p').textContent, short: row.classList.contains('is-short'), top: middle - half - box.top, bottom: middle + half,
+    return { name: row.querySelector('p').textContent, quiet: row.classList.contains('is-quiet'), place: row.querySelector('.chat-place').textContent, top: middle - half - box.top, bottom: middle + half,
              edge: box.right - parseFloat(circle.right), plan: marks.filter(node => node.matches('.chat-plan')).map(node => node.getBoundingClientRect().right),
              marks: marks.map(node => [node.className, node.getBoundingClientRect().top]) };
   });
@@ -489,11 +492,12 @@ def test_the_circle_of_a_selection_covers_no_mark(browser, phase4_server, view):
     page.wait_for_timeout(300)
     shot(page, f"inbox-auswahl-{suffix(view)}")
     rows = page.evaluate(CIRCLES)
-    assert len(rows) > 3 and {each["short"] for each in rows} == {True, False}
+    assert len(rows) > 3 and {bool(each["place"]) for each in rows} == {True, False}
     for each in rows:
         assert each["top"] >= 4, each
-        if each["short"]:
-            assert not each["marks"], each
+        if each["quiet"]:
+            # The selection circle occupies the mark's place in a centred row.
+            assert not each["marks"] and not each["place"], each
             continue
         assert each["plan"], each
         assert all(top >= each["bottom"] + 2 for _, top in each["marks"]), each

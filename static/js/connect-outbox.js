@@ -174,7 +174,7 @@
   //   on a plan   project, own_copy, for a new chat `device`
   //   at consens  body: the rest of what POST /agent gets
   //   a new chat  title, project_id, servers (its own tools), chat (made already)
-  async function put(chatId, message) {
+  async function put(chatId, message, { separate = false } = {}) {
     const whose = session();
     // One with an id was sent as a run of its own already.
     const more = !chatId && !message.id && begunHere && begunHere.at === view() && rowOf(begunHere.key);
@@ -183,10 +183,13 @@
     const begins = App.chatProjects?.sketch(message.project_id) || null;
     const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [], ...(begins ? { begins } : {}),
       ...(message.fileIds ? { sums: await connect.sums(message.fileIds) } : {}) };
-    let stale = null, apart = false;
+    let stale = null, apart = false, already = false;
     const stored = holds(whose) && await store.change(chatId, old => {
       if (!holds(whose)) return undefined;
       if (!old) return fresh;
+      // Another tab can have queued the same follow-up. Don't join it
+      // to itself or replace an unrelated draft in the background.
+      if (separate) { already = old.id === fresh.id; return undefined; }
       if (!old.tried && !leased(old) && (old.stopped || late(old))) { stale = old; return fresh; }
       // What may have arrived is asked for under its id and in its words.
       if (old.tried || leased(old) || fresh.tried) return undefined;
@@ -208,7 +211,7 @@
     });
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;
-    if (!stored) return apart ? null : false;
+    if (!stored) return already || (apart ? null : false);
     if (isNew(chatId)) {
       if (!message.id) begunHere = { key: chatId, at: view() };
       if (onPlan(fresh)) App.connectAccess?.waits(fresh.device);

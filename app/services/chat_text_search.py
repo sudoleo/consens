@@ -61,7 +61,8 @@ MAX_QUERY_CHARS = 200
 BEFORE_CHARS = 32
 AFTER_CHARS = 90
 # One process serves the app: what it writes and deletes it also changes here.
-CACHE_SECONDS = 600
+# Only what another one writes, as during a deploy, waits this long.
+CACHE_SECONDS = 3600
 CACHE_ACCOUNTS = 24
 CACHE_BYTES = 24 * 1024 * 1024
 

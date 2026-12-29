@@ -1,0 +1,133 @@
+"""The helpers of the running answer, moved from the message field into the
+panel beside the chat and back (docs/connect.md, "Die Leiste am Chat").
+HELPER_SHOTS names a folder for pictures of both places."""
+import os
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import DARK, DESKTOP, PHONE, frame, phase4_server, suffix  # noqa: F401 - pytest finds the server here
+from test_connect_helpers_frontend import ONE, helper, team, told
+from test_connect_panel_frontend import Desk, begin, calls_for_help, fits, level
+from test_connect_plan_frontend import plan
+
+THERE, BACK = "Helfer neben dem Chat zeigen", "Helfer über dem Eingabefeld zeigen"
+
+
+def picture(page, name):
+    folder = os.environ.get("HELPER_SHOTS")
+    if not folder:
+        return
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    page.mouse.move(2, 2)
+    page.wait_for_timeout(450)
+    page.screenshot(path=str(Path(folder) / f"{name}.png"))
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK], ids=suffix)
+def test_the_helpers_go_beside_the_chat_and_back(browser, phase4_server, view):
+    desk = Desk(helped=[helper(ONE, "Alte Verweise suchen", "claude", "done", gist="Drei Verweise führen ins Leere.")])
+    context, page = begin(browser, phase4_server, view, desk)
+    try:
+        helpers = team()[1:]
+        calls_for_help(page, helpers)
+        frame(page, "activity", **plan(2))
+        bar, panel = page.locator("#helperBar"), page.locator("#connectPanel")
+        section = panel.locator(".connect-panel-team")
+        rows = section.locator(":scope > .helper-rows .helper-row")
+        there, back = page.get_by_role("button", name=THERE), page.get_by_role("button", name=BACK)
+        expect(page.locator("#planBar")).to_be_visible()
+        bar.locator(".helper-bar-line").click()
+        expect(bar.locator(".helper-row")).to_have_count(3)
+        page.locator("#helperBar:not(.is-moving)").wait_for()
+        # The button covers neither the time nor the chevron.
+        move, time, chevron = there.bounding_box(), bar.locator(".helper-bar-line > .helper-time").bounding_box(), bar.locator(".helper-bar-line > .chevron").bounding_box()
+        assert time["x"] + time["width"] <= move["x"] and move["x"] + move["width"] <= chevron["x"] + 1
+        picture(page, f"helfer-vorher-{suffix(view)}")
+
+        there.click()
+        expect(rows).to_have_count(3)
+        expect(bar).to_be_hidden()
+        expect(back).to_be_focused()
+        # The plan has a choice of its own.
+        expect(page.locator("#planBar")).to_be_visible()
+        expect(section.get_by_text("Früher")).to_be_visible()
+        level(panel)
+        assert fits(page)
+        picture(page, f"helfer-nachher-{suffix(view)}")
+        page.get_by_role("button", name="Plan neben dem Chat zeigen").click()
+        expect(panel.locator(".plan-side")).to_be_visible()
+        level(panel)
+        assert panel.locator(".plan-side").bounding_box()["y"] < section.bounding_box()["y"] < panel.get_by_text("MacBook Pro").bounding_box()["y"]
+        picture(page, f"helfer-und-plan-nachher-{suffix(view)}")
+
+        # One level down the section is out of sight.
+        rows.filter(has_text="Oberfläche bauen").click()
+        expect(level(panel).locator("h2").first).to_have_text("Oberfläche bauen")
+        expect(bar).to_be_visible()
+        level(panel).get_by_role("button", name="Zurück").click()
+        expect(bar).to_be_hidden()
+        expect(rows.filter(has_text="Oberfläche bauen")).to_be_focused()
+        # So it is with the panel closed.
+        level(panel).get_by_role("button", name="Leiste schließen").click()
+        expect(bar).to_be_visible()
+        page.locator("#connectPanelButton").click()
+        expect(rows).to_have_count(3)
+        expect(bar).to_be_hidden()
+
+        back.click()
+        expect(bar).to_be_visible()
+        expect(there).to_be_focused()
+        expect(rows).to_have_count(0)
+        expect(panel.locator(".plan-side")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_beside_the_chat_a_question_and_the_finished_ones_stay_in_hand(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    try:
+        helpers = team()[2:]
+        calls_for_help(page, helpers)
+        page.get_by_role("button", name=THERE).click()
+        panel, bar = page.locator("#connectPanel"), page.locator("#helperBar")
+        expect(bar).to_be_hidden()
+        told(page, [{**helpers[0], "waiting": True}, helpers[1]])
+        expect(level(panel).locator(".connect-panel-row").first).to_have_text("Oberfläche bauen hat eine Frage")
+        expect(page.locator("#helperQuestionStatus")).to_have_text("Oberfläche bauen hat eine Frage")
+        hide = page.get_by_role("button", name="Fertige Helfer ausblenden")
+        expect(hide).to_have_count(0)
+        told(page, [{**one, "state": "done", "step": None, "ended_at": one["since"], "gist": "Fertig."} for one in helpers], "succeeded")
+        hide.click()
+        expect(page.get_by_role("button", name=BACK)).to_have_count(0)
+        expect(bar).to_be_hidden()
+        panel.get_by_text("Früher").click()
+        expect(panel.locator(".connect-panel-earlier .helper-row")).to_have_count(2)
+    finally:
+        context.close()
+
+
+def test_where_no_panel_fits_beside_the_chat_they_stay_over_the_field(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    try:
+        calls_for_help(page, team()[1:])
+        page.get_by_role("button", name=THERE).click()
+        bar = page.locator("#helperBar")
+        expect(bar).to_be_hidden()
+        page.set_viewport_size({"width": 1000, "height": 860})
+        expect(bar).to_be_visible()
+        expect(page.get_by_role("button", name=THERE)).to_have_count(0)
+        page.set_viewport_size({"width": 1280, "height": 860})
+        expect(bar).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_on_a_phone_there_is_no_button(browser, phase4_server):
+    context, page = begin(browser, phase4_server, PHONE, Desk())
+    try:
+        calls_for_help(page, team()[1:])
+        expect(page.locator("#helperBar")).to_be_visible()
+        expect(page.locator("#helperBar .bar-move")).to_be_hidden()
+    finally:
+        context.close()

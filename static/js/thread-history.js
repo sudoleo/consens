@@ -903,6 +903,7 @@
         answerBody.textContent = turnData.consensus;
       }
       answerBody.classList.add("thread-history-answer-body");
+      window.App.tooltip?.answerTime?.(answerBody, turnData.agent_answer_fixed_at || turnData.completed_at || turnData.failed_at);
       const claimsFallback = createElement("div");
       claimsFallback.className = "consensus-claims-fallback thread-history-claims-fallback";
       claimsFallback.hidden = true;

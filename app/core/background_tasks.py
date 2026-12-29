@@ -9,6 +9,7 @@ import logging
 import threading
 from typing import Awaitable, Callable
 
+from app.core import read_meter
 from app.core.error_context import server_error_report
 from app.core.observability import safe_exception
 
@@ -117,7 +118,8 @@ async def supervise_background_task(
             restart_count=restart_count,
         )
         try:
-            await factory()
+            with read_meter.source(name):
+                await factory()
             if not restart:
                 _update(name, state="completed", last_success_at=_now())
                 return

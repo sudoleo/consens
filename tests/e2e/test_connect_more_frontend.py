@@ -1,22 +1,73 @@
 """An AI that needs the whole computer asks for it in its chat
 (static/js/connect-more.js): one click and the same chat goes on."""
+import pytest
 from playwright.sync_api import expect
 from test_connect_access import FILES, FOLDERS, Station, changed, fits, open_saved, picture, start
-from test_connect_frontend import VIEWS, chat_row, phase4_server, turn  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import DARK, PHONE, VIEWS, chat_row, frame, phase4_server, turn  # noqa: F401 - pytest finds the server here
 
 REASON = "Deine Fotos liegen unter ~/Bilder, also außerhalb des Ordners dieses Chats."
 
 
-def asked_for(browser, server, view, **more):
+def asked_for(browser, server, view, *, history=False, **more):
     project = {**FOLDERS[0], "access": "folder", "keyed": True}
     row = chat_row(1, "Kontaktseite mit Fotos", provider="claude", project=project)
     answer = turn(1, "Nimm meine Urlaubsfotos dafür.", "Die Seite steht. An die Fotos komme ich noch nicht heran.", "claude",
                   changes=changed(), access_wanted={"access": "all", "reason": REASON})
     answer["agent_settings"]["project"] = project
+    if history:
+        answer["assistant_response"] = answer["consensus"] = ("Ein Abschnitt der Antwort.\n\n" * 36) + answer["consensus"]
     station = Station(chats=[row], turns={row["id"]: [answer]}, **more)
     context, page, _ = start(browser, server, view, station)
     open_saved(page, ".access-wanted")
     return context, page, station
+
+
+@pytest.mark.parametrize("view,reading", [(DARK, False), (PHONE, False), (DARK, True)])
+def test_allowing_access_follows_only_from_the_end(browser, phase4_server, view, reading):
+    context, page, station = asked_for(browser, phase4_server, view, history=True, most="folder" if reading else "all")
+    try:
+        page.locator(".chat-scroll-latest").click()
+        page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY <= 1")
+        page.locator(".access-wanted").get_by_role("button", name="Erlauben und weitermachen").click()
+        if reading:
+            expect(page.locator(".access-wanted [role=status]")).to_contain_text("MacBook Pro")
+            page.mouse.move(700, 310)
+            page.evaluate("document.addEventListener('scrollend', () => window.finishedWheel = true, {once:true})")
+            page.mouse.wheel(0, -800)
+            page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY > 700", timeout=3000)
+            page.wait_for_function("() => window.finishedWheel", timeout=3000)
+            # The live answer becomes a history entry. Measure the same line in the viewport.
+            before = page.evaluate("""() => {
+                window.readingLine = [...document.querySelectorAll('#agentAnswerBody p')].find(p => p.getBoundingClientRect().top > 100);
+                return readingLine.getBoundingClientRect().top;
+            }""")
+            station.most, station.asking = "all", ""
+        page.wait_for_function("() => window.__asked?.length", timeout=20_000)
+        frame(page, "accepted", chat_id=page.evaluate("window.__asked.at(-1).body.chat_id"), turn_id="d" * 32)
+        frame(page, "delta", text="Weiter geht es.\n\n" * 16 + "Letzte Zeile.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Letzte Zeile.")
+        if reading:
+            expect(page.locator(".chat-scroll-latest")).to_be_visible()
+            assert abs(page.evaluate("readingLine.getBoundingClientRect().top") - before) <= 1
+        else:
+            page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY <= 1", timeout=3000)
+            expect(page.locator(".chat-scroll-latest")).to_be_hidden()
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_sending_a_followup_removes_the_offer_from_history(browser, phase4_server, view):
+    context, page, _ = asked_for(browser, phase4_server, view)
+    try:
+        expect(page.locator(".access-wanted")).to_be_visible()
+        page.locator("#questionInput").fill("Bleib für die nächste Frage in diesem Ordner.")
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => (window.__asked || []).length > 0")
+        expect(page.locator(".access-wanted")).to_have_count(0)
+        assert page.evaluate("window.__asked.at(-1).body.project.access") == "folder"
+    finally:
+        context.close()
 
 
 @VIEWS

@@ -752,6 +752,41 @@ describe("attachments of paused messages", () => {
     expect(app.files()).toEqual([]);
   });
 
+  it.each(["text", "picture", "refused", "connect"])("sends a queued %s to its original chat while I write elsewhere", async variant => {
+    const own = variant === "connect";
+    const app = own ? await connectTab() : await tab(database());
+    const chat = own ? `pc_mac_${CHAT.alpha}` : CHAT.alpha;
+    const put = vi.fn(async () => variant !== "refused");
+    app.window.App.connectOutbox = { takes: () => false, put, waiting: () => [] };
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    if (variant !== "text") app.attach(shot);
+    app.type("Follow up");
+    await app.window.App.agentChat.steer({ afterAnswer: true });
+    expect(put).not.toHaveBeenCalled();
+    app.show("beta");
+    app.type("A private draft");
+    app.attach(other);
+    answer(app.runs[0], chat, own ? chat : "alpha");
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put).toHaveBeenCalledWith(chat, expect.objectContaining({
+      id: expect.stringMatching(/^queue-1-/), text: "Follow up",
+      ...(own ? { device: "mac", model_id: "plan:claude:m1" } : { body: expect.objectContaining({ bookmark_id: "alpha" }) }),
+      files: variant === "text" ? [] : [expect.objectContaining(shot)],
+    }), { separate: true });
+    expect(app.input.value).toBe("A private draft");
+    expect(app.files()).toHaveLength(1);
+    if (own) {
+      expect(put.mock.calls[0][1].body).toBeUndefined();
+      return;
+    }
+    app.show("alpha");
+    app.window.App.agentChat.syncComposer();
+    expect(app.files()).toHaveLength(variant === "refused" ? 1 : 0);
+    expect(Boolean(app.document.querySelector('#agentQueue [data-state="paused"]'))).toBe(variant === "refused");
+  });
+
   it("leaves two slots for another message and sends three queued pictures in order with their own captions", async () => {
     const app = await tab(database());
     app.type("First");

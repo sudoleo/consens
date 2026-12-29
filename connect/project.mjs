@@ -146,6 +146,17 @@ async function look(folder, { repositories = [], skipped, aside = new Set(), mar
 
 const heavy = (name) => HEAVY.has(name) || GIT.test(name);
 
+// A build may replace files that the initial copy already contained. Only
+// treat an output folder as such when the original project ignored the folder
+// itself. A rule for individual files (e.g. *.log) is not enough.
+function output(name, ignored, marks) {
+  if (Object.hasOwn(marks, "firebase.json") && /^(?:firebase|firestore)-debug\.log$/.test(name)) return ignored(name);
+  for (let dir = path.posix.dirname(name); dir !== "."; dir = path.posix.dirname(dir)) {
+    if (/^(?:build|\.build|test-results|playwright-report)$/.test(path.posix.basename(dir)) && ignored(dir, true)) return true;
+  }
+  return false;
+}
+
 /** Whole copies of the project that others work in. */
 const worktrees = (name) => name === path.join(".claude", "worktrees");
 
@@ -752,15 +763,18 @@ export class Copies {
           continue;
         }
       }
-      // One the project had from the start is changed like any other.
-      if (!base && ignored(name)) aside.push(one);
+      // Outputs stay protected against disposal, but aren't offered or
+      // automatically applied to the project. Real moves are matched below.
+      const generated = base && output(was, ignored, marks) && (was === name || output(name, ignored, marks));
+      if (generated || (!base && ignored(name))) aside.push(one);
       else found.push(one);
     }
     if (!this.ours(copy)) throw problem("copy_unknown");
     // Somebody took the project away, or put another one there, while it was compared.
     if (found.concat(both, past, aside).some(({ closed }) => !closed) && !open()) return this.changed(copy, () => false);
     // Under its old name the project had it, and would lose it with that.
-    const moved = aside.filter(({ mine }) => found.some((other) => other.mine === null && other.there?.mode !== undefined && same(other.there, mine)));
+    const deleted = found.filter(other => other.mine === null && other.there?.mode !== undefined);
+    const moved = aside.filter(({ mine }) => mine && deleted.some(other => same(other.there, mine)));
     found.push(...moved);
     found.sort((a, b) => (a.name < b.name ? -1 : 1));
     return { found, both, past, left: aside.length - moved.length, now, closed: !open() };
@@ -777,7 +791,7 @@ export class Copies {
     return hash.digest("hex").slice(0, 32);
   }
 
-  /** For the page and the agent. `left`: new files the project itself says are none of its own. */
+  /** For the page and the agent. `left`: ignored differences kept only in the copy. */
   async changes(id, may = always) {
     const copy = this.get(id);
     const { found, left } = await this.changed(copy, may);

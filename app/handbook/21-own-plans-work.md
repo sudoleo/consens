@@ -15,11 +15,15 @@ With [[Your folders]] and [[Full auto]] off, the AI asks before a command or add
 
 The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don’t allow]], and either [[Always allow in this chat]] for this command or [[Don’t ask again in this chat]], which switches [[Full auto]] on. One can also write what it should do instead. A question waits {{ ask_minutes }} minutes, then it counts as no.
 
+Only the latest completed answer can offer [[Allow and continue]] for access to the whole computer. Sending a follow-up closes that offer. Choose [[Not now]] to keep the current access.
+
 [[Full auto]] in the folder button switches the questions off for that chat: commands then run without asking and can reach files outside the folder. If the computer allows the whole computer, it is on in new folder chats until one switches it off; the last choice counts for new chats. It needs a device that is allowed on the computer.
 
 ## See, undo and bring back file changes {#plan-undo}
 words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen
 needs: own_plans
+In its own folder, a chat automatically offers up to 20 new or changed files per answer for download, each up to {{ plan_file_mb }} MB. Files at the top level come first. For four or more entries, tap [[Files]] to open the list. Temporary work in `.consens-tmp/` stays on the computer.
+
 Open the summary below an answer to see the files it changed, even for a single file or a conflict. Tap a file for the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
 
 If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.
@@ -30,6 +34,8 @@ needs: own_plans
 Connect chooses where to work when you send a message. If another chat is using the project folder, Connect can give this chat its own copy. After a successful answer, Connect applies changes without conflicts when the folder is free. Changes pushed to Git arrive through Git. Older versions can wait for the folder. The folder button shows [[{folder} · copy]] for a copy.
 
 If you explicitly choose [[In a copy of its own]], the changes stay separate. For this or an older copy, open the summary below the answer. [[Bring into the project]] copies the available changes into your project folder. If the project has changed at the same place, [[Have the AI combine them]]. [[Bring into the copy]] fetches what is new in the project, [[Take the files out of the project again]] undoes bringing them in. [[Discard the copy]] deletes the copy with everything that is only in it. Commits made in the copy stay there until they are pushed or merged.
+
+The list skips build and test output in folders the project already ignored, as well as ignored Firebase debug logs. These stay in the copy when changes go into the project.
 
 Up to {{ copies }} copies on a computer, projects of up to {{ copy_files }} files. If a copy is missing (for example on a disconnected drive), reconnect the drive or [[Create a new copy]].
 
@@ -119,7 +125,7 @@ Tapping the model at the message field shows [[This chat]] with how full it is f
 ## Several tasks at once, and going easy on the computer {#plan-load}
 words: slow computer, Computer langsam, memory, RAM, Arbeitsspeicher, lüfter, fan, battery, Akku, queue, in line, wartet, starts as soon as there is room, schonen, performance, Tasks page, Lüfter dreht hoch, laut, Laptop heiß, fan is loud, computer gets hot, Rechner lahm, drei Sachen parallel, wartet in der Schlange, slows my computer, Akku leer, everything is slow, ruckelt
 needs: own_plans
-How many answers run together depends on the memory of the computer (fewer on battery); the rest wait in line and start by themselves. The page [[Tasks]] shows what is running and what comes next; [[Start anyway]] lets one begin that waits only for memory or to spare the computer.
+Chats, helpers and scheduled tasks can run together as long as there is enough free memory, even on battery. You can have more than eight running at once. Open [[Tasks]] to see what is running and what is waiting. [[Start anyway]] lets a task begin if it is waiting for memory or because you chose to spare the computer.
 
 [[Go easy on this computer]] ([[Limits]] → the computer, or [[Settings]] → [[Connections]] → the computer) normally runs up to two answers together and spaces out heavy commands. A message you write to the project chat can use one extra place when there is enough memory. [[Start anyway]] lets the chosen answer and its heavy commands proceed while the setting stays on. Use [[Stop limiting parallel work]] on the project page or in a waiting chat to switch it off for the computer. Memory protection still applies. When memory gets tight, consens says so and shows what uses it; quitting a large program helps most. If one command uses far too much, consens ends just that command and the answer goes on.
 

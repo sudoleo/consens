@@ -71,6 +71,14 @@ input:checked+.slider:before {
   transition: opacity var(--dur-press) var(--ease-in);
 }
 
+.global-tooltip.is-answer-time {
+  padding: 2px 4px;
+  background: var(--ground);
+  color: var(--ink-3);
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+
 .global-tooltip.visible {
   opacity: 1;
   transition-duration: var(--dur-state);

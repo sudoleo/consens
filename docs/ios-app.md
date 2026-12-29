@@ -1189,10 +1189,10 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
 
 ## Mitteilungen
 
-Ist eine Antwort fertig, scheitert sie oder wartet sie auf den Nutzer, meldet
-es das iPhone, auch wenn die App geschlossen ist. Die Mitteilung kommt immer
-vom Server (`app/services/apns.py`, `app/api/routers/push.py`); die App macht
-selbst keine, deshalb erscheint keine doppelt.
+Das iPhone meldet Rückfragen und Fehler auch bei geschlossener App.
+Die Live-Anzeige zeigt den erfolgreichen Abschluss einer Antwort. Der Server
+filtert `done` für normale APNs-Mitteilungen in `app/services/push.py` aus
+(`_wants`). Die App erzeugt selbst keine Mitteilung.
 
 - **Schalter:** derselbe wie im Browser (**Profil › Agent ›
   Benachrichtigungen**, dazu das Angebot in der Live-Zeile nach 20 Sekunden).
@@ -1241,12 +1241,12 @@ selbst keine, deshalb erscheint keine doppelt.
   `aps-environment` selbst. Apple kennt einen Token nur in seiner Umgebung.
 
 ```json
-{"aps": {"alert": {"title": "consens.io", "loc-key": "push.done"},
+{"aps": {"alert": {"title": "consens.io", "loc-key": "push.waiting"},
          "sound": "default", "thread-id": "<chat>", "mutable-content": 1},
- "kind": "done", "chat": "<chat>"}
+ "kind": "waiting", "chat": "<chat>"}
 ```
 
-`kind` ist `done`, `waiting` oder `failed`. Die Sätze `push.done`,
+Bei Chat-Mitteilungen ist `kind` jetzt `waiting` oder `failed`. Die Sätze `push.done`,
 `push.waiting` und `push.failed` stehen in `Localizable.xcstrings`, gleich wie
 im Browser (`push_worker()`, `app/core/web_app.py`; `test_ios_strings.py`
 vergleicht sie). `apns-collapse-id` je Chat: Die nächste Mitteilung eines Chats

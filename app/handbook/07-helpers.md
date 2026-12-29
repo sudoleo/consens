@@ -9,8 +9,12 @@ The agent can give parts of a task to helpers when the person asks for it, for e
 They use the same daily allowance as the answer.
 
 ## Helpers in a chat on the own plan {#plan-helpers}
-words: helpers Claude, helpers ChatGPT, subagents Claude Code, Codex helper, Helfer eigenes Abo, stop helper, Helfer stoppen, write to helper, helper window, helper waiting, mehrere KIs gleichzeitig, Unteraufgaben, was machen die einzelnen, subtasks started, wo sehe ich die Helfer, helper stuck, background agents, spawned agents, Unteragenten
+words: helpers Claude, helpers ChatGPT, subagents Claude Code, Codex helper, Helfer eigenes Abo, stop helper, Helfer stoppen, write to helper, helper window, helper waiting, mehrere KIs gleichzeitig, Unteraufgaben, was machen die einzelnen, subtasks started, wo sehe ich die Helfer, helper stuck, background agents, spawned agents, Unteragenten, move helpers, helpers sidebar, Helfer verschieben, Helfer in die Seitenleiste, Helfer rechts anzeigen
 needs: own_plans
-In a chat on the own Claude or ChatGPT plan, asking for helpers starts up to {{ helpers }} per answer, or as many as the person names, at most {{ helpers_most }}. A line above the message field shows how many are working, done or waiting; it opens each one with what it was asked and what it does. There one can write to a helper, answer its question or stop it.
+In a chat on the own Claude or ChatGPT plan, asking for helpers starts up to {{ helpers }} per answer, or as many as the person names, at most {{ helpers_most }}. A line above the message field shows how many are working, done or waiting. Open it to see each task, write to a helper, answer its question or stop it.
+
+On a wide window the small button at the right of that line ([[Show the helpers beside the chat]]) moves them into the panel at the right, below the plan; [[Show the helpers over the message field]] brings them back. This browser remembers the choice, separately from the plan's. While the panel is closed or shows something else, they are above the message field.
+
+Once all helpers have stopped working, tap × ([[Hide finished helpers]]) to hide the line. It comes back if a helper starts again or a new one joins. Their results stay in the steps of the finished answer, and in the panel under [[Earlier]].
 
 Each uses the limit of the plan its model belongs to, so several at once use it up faster. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.

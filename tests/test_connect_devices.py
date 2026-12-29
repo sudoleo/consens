@@ -344,6 +344,19 @@ def test_reading_an_account_ahead_never_forgets_a_deletion_that_just_began(monke
     security.invalidate_auth_tombstone_cache("ahead")
 
 
+def test_a_computer_in_use_costs_few_reads_an_hour():
+    """Three clocks run on every open line, whatever it does. Each user has
+    them all day, so what they read decides how many users a day's reads carry."""
+    from app.api.routers import connect
+    from app.core import security
+    hour = 3600
+    reads = (hour / connect.AHEAD_SECONDS + hour / security.TIER_CACHE_TTL_SECONDS + 3 * hour / connect.RECHECK_SECONDS)
+    assert reads < 40
+    # No request may find the account's status gone, nor a line whose check is too old to speak for it.
+    assert connect.AHEAD_SECONDS + connect.ACCESS_SECONDS < security.AUTH_TOMBSTONE_CACHE_TTL_SECONDS
+    assert connect.RECHECK_SECONDS + connect.ACCESS_SECONDS < connect.CHECKED_SECONDS
+
+
 # --- what a computer says -------------------------------------------------------
 
 

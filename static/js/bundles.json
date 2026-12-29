@@ -290,7 +290,7 @@
         },
         {
           "file": "static/js/late-parts.js",
-          "note": "App.passageCheck, App.agentGithub and App.agentWorkLog until their files are there: they load them only where there is something to show."
+          "note": "App.passageCheck, App.agentGithub, App.agentSettings and App.agentWorkLog load their files only when there is something to show."
         },
         {
           "file": "static/js/answer-reader-gate.js",
@@ -519,15 +519,15 @@
         },
         {
           "file": "static/js/field-bar.js",
-          "note": "App.fieldBar: a line at the top of the message field with a list that a click opens over it. helper-bar.js and plan-bar.js build theirs with it; keeps the text in place with chat-scroll.js at runtime."
+          "note": "App.fieldBar: a line at the top of the message field with a list that a click opens over it. helper-bar.js and plan-bar.js build theirs with it, and the button that moves one beside the chat, at load; keeps the text in place with chat-scroll.js at runtime."
         },
         {
           "file": "static/js/helper-bar.js",
-          "note": "App.helperBar: the helpers of the run on the page, over the message field. agent-chat.js tells it the run; draws with field-bar.js and connect-helpers.js, all at runtime."
+          "note": "App.helperBar: the helpers of the run on the page, over the message field or in the panel beside the chat (connect-panel.js). agent-chat.js tells it the run; draws with field-bar.js and connect-helpers.js, all at runtime."
         },
         {
           "file": "static/js/plan-bar.js",
-          "note": "App.planBar: the plan of the run on the page, over the message field. agent-chat.js and the demo tell it the run; draws with field-bar.js and agent-activity.js, all at runtime."
+          "note": "App.planBar: the plan of the run on the page, over the message field or in the panel beside the chat. agent-chat.js and the demo tell it the run; draws with field-bar.js and agent-activity.js, all at runtime."
         },
         {
           "file": "static/js/connect-several.js",
@@ -564,10 +564,6 @@
         {
           "file": "static/js/plan-checker.js",
           "note": "App.planChecker: who checks the answers of the user's own plans, the words for it beside the model and in the model menu, and what a message carries of it. Needs App.connect at load; agent-mode.js and model-picker.js ask it at runtime."
-        },
-        {
-          "file": "static/js/agent-settings.js",
-          "note": "App.agentSettings: the settings-change card under an Agent answer. Uses App.userSettings, App.agentChat and App.activeConsensusPresetId (model-picker.js) at runtime; agent-chat.js renders it."
         },
         {
           "file": "static/js/far-turns.js",
@@ -747,6 +743,12 @@
           "note": "App.feedback: the Send feedback dialog (guest hint, inline status, POST /feedback). Uses App.modalDialog, window.auth and App.openAuthModal at call time."
         }
       ]
+    },
+    {
+      "name": "agent-settings",
+      "note": "The proposed settings under an answer (late-parts.js).",
+      "standIn": {"file": "static/js/late-parts.js", "names": ["agentSettings"]},
+      "files": ["static/js/agent-settings.js"]
     },
     {
       "name": "passage-check",

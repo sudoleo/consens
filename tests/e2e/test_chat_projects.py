@@ -127,7 +127,8 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     row = page.locator(f'.bookmark[data-id="{first["bookmark"]}"]')
     other = page.locator(f'.bookmark[data-id="{second["bookmark"]}"]')
     expect(entry).to_be_visible()
-    expect(row).to_contain_class('is-short')
+    expect(row.locator('.chat-place')).to_be_hidden()
+    height = row.bounding_box()['height']
     row.hover()
     row.locator('.bookmark-menu-button').click()
     page.locator('.bookmark-menu-item[data-action="move"]').click()
@@ -146,7 +147,6 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     expect(line.locator('.project-row-kind')).to_have_text('Project')
     expect(line.locator('.project-row-kind')).to_be_visible()
     expect(row).to_be_hidden()
-    expect(other).to_contain_class('is-short')
     expect(other.locator('.chat-place')).to_be_hidden()
     stored = j.control('state')['collections']
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id
@@ -179,6 +179,8 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     page.locator('#bookmarkSearchTrigger').click()
     page.locator('#chatSearch').fill('thesis')
     expect(row).to_be_visible()
+    # In its project the row is as high as it was without one.
+    assert row.bounding_box()['height'] == height
     expect(other).to_be_hidden()
 
     # In its only project a chat has the way out, and no other one to go to.

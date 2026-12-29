@@ -13,7 +13,7 @@ import { identityOf } from "../../connect/identity.mjs";
 import { dropTmp, locate, writeJson } from "../../connect/paths.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { realFolder } from "../../connect/places.mjs";
-import { Slots } from "../../connect/slots.mjs";
+import { roomy } from "./fake_slots.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
@@ -396,8 +396,7 @@ export function frames(text, { complete = false } = {}) {
   }).filter(Boolean);
 }
 
-/** A plugged-in computer with memory for `most` answers at once. */
-export const roomy = (most) => new Slots({ total: most * 4 * 1024 ** 3, free: async () => 64 * 1024 ** 3, mains: async () => true });
+export { roomy };
 
 /** Writes down a connection as `pair` does. Returns it as the program reads it. */
 export function connected(paths, more = {}) {
@@ -410,7 +409,7 @@ const NOBODY = tempDir();
 export const EASY = { read: async () => ({ total: 32 * 1024 ** 3, free: 16 * 1024 ** 3, warned: 1, swap: 0, load: 0 }) };
 
 /** `userHome` is never the one of whoever runs the tests: what they set up for Claude Code and Codex is none of a test's. */
-export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots = 8, userHome = NOBODY, ...options } = {}) {
+export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots, userHome = NOBODY, ...options } = {}) {
   const line = server || await FakeServer.open(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
   const drivers = { claude: new FakeDriver("claude", { pace }), chatgpt: new FakeDriver("chatgpt", { pace }) };

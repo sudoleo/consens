@@ -13,34 +13,18 @@
   const App = window.App = window.App || {};
   const LIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.2l1.7 1.7L8.8 5.6M12.5 7.3H20M4 16.2l1.7 1.7 3.1-3.3M12.5 16.3H20"/></svg>';
 
-  const KEPT = "consensio.planBeside";
-  const frame = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"/>';
-  const BESIDE = `${frame}<path d="M9.75 2.75v10.5"/></svg>`, OVER_FIELD = `${frame}<path d="M1.75 9.25h12.5"/></svg>`;
-  const wideQuery = window.matchMedia?.("(min-width: 1200px)");
-
+  const choice = App.fieldBar.choice("consensio.planBeside");
   let parts = null, side = null;
   // The run on the page: { key, shown }, `shown` its plan as it is drawn.
   let now = null;
   // How many steps the plan over the field has, 0 while it is not there.
   let stands = 0;
-  let beside = false;
-  try { beside = localStorage.getItem(KEPT) === "on"; } catch (_) { /* over the field then */ }
 
   function span(className, skip = false) {
     const node = document.createElement("span");
     node.className = className;
     if (skip) { node.translate = false; node.dataset.i18nSkip = ""; }
     return node;
-  }
-  function mover(glyph, label, value) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "plan-move";
-    button.innerHTML = glyph;
-    button.title = App.t(label);
-    button.setAttribute("aria-label", App.t(label));
-    button.addEventListener("click", () => move(value));
-    return button;
   }
 
   function build() {
@@ -51,7 +35,7 @@
     mark.innerHTML = LIST;
     mark.setAttribute("aria-hidden", "true");
     const bar = App.fieldBar.create(host, { id: "planBarList", kept: "consensio.planBar", label: "Plan", rows: plan.list, line: [mark, words, count] });
-    const away = mover(BESIDE, "Show the plan beside the chat", true);
+    const away = App.fieldBar.mover(true, "Show the plan beside the chat", move);
     host.append(away);
     return parts = { host, bar, plan, words, count, away };
   }
@@ -59,7 +43,7 @@
     if (side) return side;
     const root = document.createElement("section"), head = document.createElement("div"), title = document.createElement("h3");
     const plan = App.agentActivity.planList(), count = span("plan-bar-count", true);
-    const back = mover(OVER_FIELD, "Show the plan over the message field", false);
+    const back = App.fieldBar.mover(false, "Show the plan over the message field", move);
     root.className = "plan-side";
     head.className = "plan-side-head";
     title.id = "planSideTitle";
@@ -74,7 +58,7 @@
 
   // The panel of the chat on the page that has room for the plan.
   function home() {
-    if (wideQuery && !wideQuery.matches) return null;
+    if (!App.fieldBar.wide()) return null;
     if (App.connectPanel?.chat?.()) return App.connectPanel;
     return App.agentDelegation?.canOpen?.() ? App.agentDelegation : null;
   }
@@ -85,8 +69,7 @@
     return document.querySelector(who === "connect" ? "#connectPanel .plan-slot" : "#agentSidebar .plan-slot");
   }
   function move(value) {
-    beside = value;
-    try { localStorage.setItem(KEPT, value ? "on" : "off"); } catch (_) { /* for this page then */ }
+    choice.beside = value;
     if (value && !slot()) home()?.open();
     put(true);
     (value ? side?.back : parts?.away)?.focus({ preventScroll: true });
@@ -129,7 +112,7 @@
 
   // `same`: the run was on the page before, so the line may glide.
   function put(same) {
-    const shown = now?.shown, place = shown && beside ? slot() : null;
+    const shown = now?.shown, place = shown && choice.beside ? slot() : null;
     if (place) drawSide(place, shown);
     else clearSide();
     if (!shown || place) {
@@ -167,7 +150,7 @@
       if (now?.shown) put(true);
     });
   }
-  wideQuery?.addEventListener?.("change", settle);
+  App.fieldBar.onWide(settle);
 
   function visibleRows() {
     if (!stands || !parts || parts.host.hidden || parts.host.inert || !parts.away.hidden) return null;

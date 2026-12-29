@@ -1272,6 +1272,7 @@
   // Which turn the live surface shows, in the history's own key
   // (thread-history.js turnKey); only that turn can move up.
   function markLiveTurn(turn) {
+    App.tooltip?.answerTime?.(mainAnswerBody(), turn?.agent_answer_fixed_at || turn?.completed_at || turn?.failed_at);
     const panel = byId("agentAnswer");
     if (!panel) return;
     const key = turn && App.followup?.turnKey?.(turn);
@@ -1427,6 +1428,8 @@
       // run on screen: the turn in the history keeps its words, not these
       // buttons (a saved failure there reads as one, thread-history.js).
       panel.querySelector("#agentAnswerErrorActions")?.remove();
+      // The next request makes the offer to continue this answer obsolete.
+      App.connectMore?.under(panel.querySelector("#agentAnswerBody"), null);
       // What was still to come no longer does: a new message takes its place.
       const card = panel.querySelector("#agentPlanCard");
       if (card?._past) {
@@ -1505,14 +1508,20 @@
       turnId: savedTurn ? savedTurn.id || savedTurn.turn_id : '', checked: savedTurn?.task_checks });
     const several = own && severalView(context, running);
     App.connectSeveral?.render(byId("agentAnswer"), several || null);
-    renderAnswer(several ? "" : state.text || state.streamText || "", failure ? failureNotice(failure,
-      state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "",
+    const answer = state.text || state.streamText || "";
+    const answerBody = mainAnswerBody();
+    const answerReview = state.completedTurn?.agent_review || context.metadata.agentReview;
+    // A retraction can be a hand-off to a progress note. Let the activity
+    // take the paragraph before clearing the old answer in this same frame.
+    const handoff = running && !several && !answer && !failure && answerBody?.firstChild
+      && answerBody.dataset.renderMode === "stream" && byId("agentAnswerActivity")?.dataset.turn === context.runId;
+    if (!handoff) renderAnswer(several ? "" : answer, failure ? failureNotice(failure,
+      answerReview, running ? "" : answer,
       { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id,
         device: planRun(context), unsent: Boolean(context.metadata.unsent),
         kept: Boolean(context.metadata.draftRestored && !context.metadata.threadOnly) })
       : (running ? "" : wrapUpNotice(state.completedTurn)),
-      { streaming: running && !state.text && !settled, owner: context.runId,
-        review: state.completedTurn?.agent_review || context.metadata.agentReview });
+      { streaming: running && !state.text && !settled, owner: context.runId, review: answerReview });
     // A finished turn is what the next message continues (setCompletedBasis).
     markLiveTurn(running ? null : state.completedTurn || context.metadata.stoppedTurn || null);
     // A message that never left (offline, refused before it started) is
@@ -1527,9 +1536,6 @@
     // holds. New words alone change neither: drawing the whole activity again
     // for every 100 ms of streamed answer cost 120 ms a frame at 150 steps
     // on a slowed phone.
-    const answer = state.text || state.streamText || "";
-    const answerBody = mainAnswerBody();
-    const answerReview = state.completedTurn?.agent_review || context.metadata.agentReview;
     const answerKey = `${Boolean(answer)}:${Boolean(answer.trim())}:${
       answerReview?.versions?.some(version => version?.text === answer) ? 1 : 0}`;
     const wordsOnly = paintOnly === context.runId && Boolean(activity?._agentActivity)
@@ -1565,6 +1571,7 @@
       reviewLive: running || following,
       runId: context.runId,
     });
+    if (handoff) renderAnswer("", "", { streaming: true, owner: context.runId, review: answerReview });
     // Evidence links and Copy belong to a finished answer. While the run
     // streams they are only cleared once, when this run takes over the view.
     // A checked answer shows its marks at once, even while the run still
@@ -1932,7 +1939,7 @@
   }
   // Shortcuts named by a composer notice or an answer error. Google actions
   // belong to agent-google.js and stay optional.
-  function runNoticeAction(action) {
+  function runNoticeAction(action, { follow } = {}) {
     if (action === 'compare') App.openModelPicker?.(byId('consensusModelDropdown'));
     else if (action === 'choose-model') {
       App.composer?.expand?.();
@@ -1944,7 +1951,7 @@
     else if (action === 'limits') App.usageLimit?.openLimits();
     else if (action === 'retry') retryFailed();
     else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
-    else if (action === 'continue') continueWork();
+    else if (action === 'continue') continueWork(follow);
     else if (action === 'later') App.planLater.order(openChat(), registry.getSelectedConversationBasis()?.turnId);
     else if (action === 'always-later') App.planLater.always(App.connect.chat(openChat())?.device, true);
     else if (action === 'not-later') App.planLater.drop(openChat());
@@ -2076,14 +2083,14 @@
     render();
   }
   const cutOff = () => registry.getSelectedConversationBasis()?.currentTurn?.agent_failure?.resumable === true;
-  function continueWork() {
+  function continueWork(follow) {
     const context = registry.visible();
     if (context && registry.isExecuting(context.runId)) return;
     const basis = registry.getSelectedConversationBasis();
     if (!basis?.chatId || basis.continuationUnavailable) return;
     // Work that broke off goes on with the calendar and mail its message had.
     return send(null, { retry: {
-      question: App.t("Continue."), resume: cutOff(), basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
+      question: App.t("Continue."), resume: cutOff(), follow, basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
       fileIds: [], attachmentMeta: [], googleSelection: cutOff() && basis.currentTurn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
     } });
   }
@@ -2783,6 +2790,7 @@
       item.pictures = App.attachments?.messageMeta?.(available.payload);
       item.tried = false;
     }
+    rememberDestination(context, item, available?.payload || []);
     queueOf(context).push(item);
     persistQueue(context);
     if (files.length) {
@@ -3515,6 +3523,58 @@
           && items.some(item => item.bare)) App.showPopup?.(attachAgain);
     }, 0);
   }
+  // Switching chats changes the picker, the tray and the field. Only a
+  // message whose destination was known at Send can go without that UI.
+  const destinations = new WeakMap();
+  function rememberDestination(context, item, files) {
+    const { config, metadata } = context;
+    if (!canWait(context, files) || config.away || config.coordinates || config.temporary || !context.bookmark.id) return;
+    const pick = selection(), device = planRun(context);
+    if (!pick.model_id || pick.model_id !== config.agentSettings?.model_id || (device || "") !== (pick.device_id || "")) return;
+    const settings = { model_id: pick.model_id, reasoning_effort: byId("agentReasoningEffort")?.value || "default" };
+    const timezone = deviceTimezone();
+    if (device) {
+      if (App.connectSeveral?.on?.()) return;
+      destinations.set(item, { ...settings, timezone, files, device, project: config.planProject,
+        ...(config.ownCopy ? { own_copy: true } : {}), check: metadata.check });
+    } else {
+      if (isPlanId(pick.model_id) || App.agentGoogle?.selection?.() || App.agentGoogle?.consent?.()) return;
+      const comparisonModels = comparisonSelection();
+      if (!hasValidComparisonSelection(comparisonModels)) return;
+      const body = askBody({ bookmarkId: context.bookmark.id, settings, reviewerMode: App.words.reviewerSetting(), comparisonModels });
+      destinations.set(item, { ...settings, timezone, files, body });
+    }
+  }
+  function sendOffscreen(context, chat, queue) {
+    const [item] = queue;
+    const destination = destinations.get(item);
+    if (!destination || queue.length !== 1 || item.state !== "queued" || item.unsure || item.again
+        || !chat || context.bookmark.released || pausedFor(chat).length || sentNotes().has(item.noteId)
+        || (destination.device || "") !== planComputer(chat) || !App.connectOutbox?.put) return false;
+    const bookmark = context.bookmark.id;
+    const matches = file => item.files.includes(attachedNow([file], [file])[0]);
+    if (item.files) {
+      const tray = App.composerDrafts?.files?.().find(([key]) => key === bookmark)?.[1] || [];
+      const kept = tray.filter(matches);
+      if (kept.length !== item.files.length || destination.files.some((file, i) =>
+        file.data !== kept[i].data || file.name !== kept[i].name || item.files[i] !== attachedNow([kept[i]], [kept[i]])[0])) return false;
+    }
+    const id = followUpId(queue);
+    App.connectOutbox.put(chat, { ...destination, id, text: item.text, ...heard(item) }, { separate: true })
+      .catch(() => false).then(stored => {
+        if (!registry.isAuthCurrent(context) || context.bookmark.deleted) return;
+        if (!stored) {
+          pauseMessages(chat, queue, bookmark);
+          renderQueue();
+          return;
+        }
+        if (item.files) {
+          App.draftFiles?.skipDelivered?.(bookmark, new Set(item.files));
+          App.composerDrafts?.discardFiles?.(bookmark, matches);
+        }
+      });
+    return true;
+  }
   // The next paused message is released only by the successful turn that
   // took its predecessor, never by a hold decision, a retry or a replay.
   function flushQueue(context, reason = "") {
@@ -3567,6 +3627,8 @@
     const separate = chat && !context.config.temporary && reason !== "logout" && !pause && queue.some(item => item.files)
       && (queue.some(item => item.afterAnswer && item.files) || queuedFiles(queue).length > App.attachments?.maxFiles
         || (own && queue.filter(item => item.fileIds).length > 1));
+    if (!reason && !pause && !taken && !context.metadata.nextPaused && hasAnswered(context)
+        && !registry.onScreen(context.runId) && sendOffscreen(context, chat, queue)) return;
     const next = context.metadata.nextPaused || (separate && queue[0].noteId);
     delete context.metadata.nextPaused;
     if (next && hasAnswered(context) && !taken && reason !== "logout") {
@@ -3595,8 +3657,7 @@
     const { text, quote, spoken } = unpacked(queue);
     const input = window.document?.getElementById("questionInput");
     if (!input) return;
-    // Another chat is open now: its field and its mode are not this
-    // message's. It waits in its own chat, never sent from here.
+    // A message without a reliable destination goes back to its own draft.
     const elsewhere = () => returnWaiting(context, queue,
       App.t("Not sent: “{text}”. You had opened another chat before the response ended.", { text: queueStart(queue) }),
       context.metadata.draftRestored ? context.metadata.draftQuestion : "");
@@ -5112,7 +5173,7 @@
     const paint = () => {
       paintFrame = 0;
       if (!registry.isExecuting(context.runId) || !registry.isVisible(context.runId)
-          || !registry.isAuthCurrent(context) || context.consensus.text) return;
+          || !registry.isAuthCurrent(context) || context.consensus.text || !context.consensus.streamText) return;
       const answer = mainAnswerBody();
       if (!answer) return;
       // A reset or a different visible run may have cleared the answer
@@ -6013,6 +6074,7 @@
       registry.setStatus(context.runId, "running");
     };
     const originals = selected?.originals ?? originalsInTray();
+    const restoreReader = retry?.follow === false ? App.chatScroll?.preserveTurn?.() : null;
     if (registry.batch) registry.batch(begin); else begin();
     following = null;
     if (refused) {
@@ -6036,7 +6098,9 @@
       emptyField(input, originals);
     }
     App.composer?.collapse?.({ force: true });
-    if (!recovery && (!retry || retry.alone)) App.revealSentMessage?.(); // retry.alone: bringOver, a new message too
+    restoreReader?.();
+    // A grant at the end of the chat and bringing over files both start a new message.
+    if (!recovery && (!retry || retry.alone || retry.follow)) App.revealSentMessage?.();
     const files = context.attachments;
     // The other tab may have sent just one part of a combined follow-up.
     // Restore only the remaining words and the files selected for those words.

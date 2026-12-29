@@ -116,6 +116,15 @@ test("the pictures an answer makes on the way have a folder that commands write 
   assert.ok(!say({}).includes("belongs in") && !say({ pictures, helper: true }).includes("belongs in"));
 });
 
+test("automatic file sharing follows the working folder even with whole computer access", () => {
+  for (const options of [{}, { access: "all", collects: true }, { helper: true }]) {
+    assert.match(instructions(options), /automatically attaches.*\.consens-tmp\//);
+  }
+  for (const options of [{ access: "folder" }, { access: "all", collects: false }, { side: true }, { access: "read" }]) {
+    assert.doesNotMatch(instructions(options), /\.consens-tmp/);
+  }
+});
+
 test("Claude knows which commands run at once behind the lock and which have to be allowed", () => {
   const say = (access, commands) => instructions({ access, commands });
   const locked = say("folder", "contained");

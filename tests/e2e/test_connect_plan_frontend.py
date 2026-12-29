@@ -65,7 +65,7 @@ def test_on_a_phone_it_stays_over_the_field(browser, phase4_server):
         frame(page, "activity", **plan(2))
         page.locator("#planBar .helper-bar-line").click()
         expect(page.locator("#planBar li")).to_have_count(5)
-        expect(page.locator("#planBar .plan-move")).to_be_hidden()
+        expect(page.locator("#planBar .bar-move")).to_be_hidden()
         page.wait_for_timeout(350)
         shot(page, "plan-feld-handy")
     finally:

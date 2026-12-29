@@ -30,7 +30,7 @@ One project chat coordinates the work. It gives each task its own chat, sends in
 
 Tap [[Open project chat]] for the full conversation. Choose [[Back to project]] at the top left of a project chat to return to your place on the project page. On a phone, tap the left arrow there. This also works for pinned chats. Opening and closing the keyboard keeps you on the updates. Sending a message opens the project chat.
 
-Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions there or on the project page. The chat list groups tasks under the project and marks it with a dot when you are needed. Search finds individual tasks. Notifications tell you when someone needs you and when all tasks are done.
+Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions there or on the project page. The chat list groups tasks under the project and marks it with a dot when you are needed. Search finds individual tasks. Alerts tell you when someone needs you. The browser or the iPhone Live Activity shows when all tasks are done.
 
 The chats it starts can be stopped or written to and are never allowed more than the project chat. It reads the project folder but changes nothing there itself.
 

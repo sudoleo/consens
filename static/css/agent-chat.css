@@ -1125,7 +1125,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 @media (min-width: 641px) {
   .thread-ask-text, .thread-history-question-text { text-wrap: pretty; }
   .agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .thread-history-answer-body { line-height: 1.6; }
-  :is(.agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body) > p:not(:last-child) {
+  :is(.agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .thread-history-answer-body) > p:not(:last-child) {
     margin-bottom: .85em;
   }
   #agentAnswerBody:is(.is-stream-revealing, .is-marks-revealing) {
@@ -1629,7 +1629,7 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 }
 /* settle() appends fading copies after the live lines. Counting those
    absolute boxes would add a full gap to the page during the fade. */
-.agent-progress > :is(p, .agent-progress-step, .agent-progress-update, .agent-progress-steps, .agent-vm):nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: 0; }
+.agent-progress > :is(p, .agent-progress-step, .agent-progress-update, .agent-progress-steps, .agent-vm, .agent-vm-fold):nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: 0; }
 .agent-progress-step[hidden] { display: none; }
 .agent-progress[hidden], .agent-activity[open] ~ .agent-progress { display: none; }
 .agent-activity-tool strong { display: block; font-weight: 400; }
@@ -1856,7 +1856,9 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
    that line's coming nor its going moves anything. As the last one it shares
    that room with the lines' own to the answer under them. */
 .agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 40px auto; }
-.agent-progress > .agent-user-message:nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: calc(40px - var(--space-5)); }
+.agent-progress > .agent-user-message:where(:not(.is-letter)):nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: calc(40px - var(--space-5)); }
+/* Messages from other chats have no pending delivery status below them. */
+.agent-progress > .agent-user-message.is-letter { margin-block: 0 var(--space-2); }
 .agent-progress > .agent-user-message:has(+ .agent-user-message) { margin-bottom: 0; }
 .agent-progress > .agent-user-message + .agent-user-message { margin-top: var(--space-2); }
 .agent-user-message { position: relative; }

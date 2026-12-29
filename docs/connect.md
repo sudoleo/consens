@@ -1558,10 +1558,13 @@ nichts passt, samt allen Titeln. Die Frage wird weder gespeichert noch protokoll
 
 ## Viele Aufgaben gleichzeitig
 
-**Wie viele laufen, entscheidet der Rechner** (`connect/slots.mjs`), nicht die Seite:
-eine je 4 GB Arbeitsspeicher, mindestens 2, höchstens 8, auf Akku die Hälfte. Ab der
-dritten muss dafür gerade Speicher frei sein: 0,6 GB je Antwort, und 2 GB bleiben für
-die Programme des Nutzers. Kämpft der Rechner, gilt stattdessen
+**Antworten, geplante Läufe und Helfer teilen sich den freien Arbeitsspeicher** (`connect/slots.mjs`).
+Ohne [Rechner schonen](#rechner-schonen) gibt es dafür keine feste Zahl paralleler Plätze.
+Das gilt auch auf Akku. Ab dem dritten Lauf prüft Connect, ob weitere 0,6 GiB frei sind,
+und hält 2 GiB für andere Programme zurück. Starts seit der letzten Messung zählen mit.
+Nebenfragen und Prüfungen laufen unabhängig davon mit je einem eigenen Kontingent
+von einem Platz je 4 GiB eingebautem Speicher, mindestens zwei und höchstens acht.
+Kämpft der Rechner, gilt stattdessen
 [„Wenn der Rechner kämpft“](#wenn-der-rechner-kämpft). Meldet ein Anbieter `provider_busy`, halbiert
 Connect für bis zu zwei Minuten die Zahl der gleichzeitig zulässigen Antworten
 dieses Anbieters. Die Grenze liegt bei mindestens einer Antwort und steigt
@@ -2586,8 +2589,11 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   Nutzer sie übernehmen kann.
 - `unreadable` sind Verknüpfungen, Dateien mit einem zweiten Namen und solche, die niemand lesen
   darf.
-- Neue Dateien, die `.gitignore` nennt, werden nur gezählt (`left`); eine, die es im Projekt
-  schon gab, ist eine Änderung wie jede andere, auch wenn sie nur einen neuen Namen bekam.
+- Neue Dateien unter den ursprünglichen Ausschlussregeln des Projekts zählen nur zu `left`.
+  Das gilt auch für ersetzte und entfernte Dateien in bereits ignorierten Ausgabeordnern
+  (`build`, `.build`, `test-results`, `playwright-report`) und für ignorierte Firebase- und
+  Firestore-Debugprotokolle neben `firebase.json`. Sie bleiben beim Verwerfen geschützt.
+  Andere vorhandene Dateien und Umbenennungen aus dem Projekt bleiben sichtbar.
 - Große Dateien (über 1 MB) unterscheidet ihr Inhalt (SHA-256), gerechnet nur für die, die in der
   Kopie geändert wurden.
 - **Ein Lesefehler ist keine Löschung:** Nur „gibt es nicht“ heißt, dass eine Datei fehlt. Bei
@@ -4541,6 +4547,23 @@ Tests: `tests/connect/simulator.test.mjs`, `tests/js/simulator-view.test.mjs`; m
 `node tests/connect/simulator.real.mjs [Gerät]` und `tests/e2e/test_connect_simulator_real.py` (`CONSENS_TEST_SIMULATOR=<UDID>`
 nimmt ein vorhandenes Gerät, sonst legt der Test eines an und löscht es wieder). Beide nach einem neuen Xcode laufen lassen.
 
+### Dateien unter der Antwort
+
+Im eigenen Chatordner hängt `Runs.collect` bis zu 20 neue oder geänderte Dateien von je höchstens 5 MiB
+automatisch an. Das gilt auch bei Zugriff auf den ganzen Rechner. Dateien direkt im Chatordner haben
+Vorrang vor Unterordnern. Innerhalb beider Gruppen entscheidet der Pfad in alphabetischer Reihenfolge.
+Für weitere oder größere Dateien nennt die Antwort den Speicherort auf dem Rechner.
+
+`instructions.mjs` verweist für vorübergehende Skripte und Protokolle auf `.consens-tmp/`.
+`workspace.mjs snapshot` überspringt versteckte Einträge, eingebundene Git-Arbeitskopien mit
+einer `.git`-Datei, Xcode-Testpakete (`*.xcresult`), `checks` mit einem solchen Paket und die
+Playwright-Ordner `test-results` mit `.last-run.json` und `playwright-report` mit `index.html`.
+Diese Auswahl betrifft nur das automatische Anhängen. Die [Änderungsliste](#geänderte-dateien)
+und das Zurücknehmen arbeiten unabhängig davon.
+
+Ab vier Dateizeilen öffnet „Dateien (Anzahl)“ die Liste. Bilder, HTML-Seiten und Dokumentkarten
+bleiben separat sichtbar. Das gilt auch für bereits gespeicherte Antworten.
+
 ### Bilder in der Antwort
 
 Die KI nennt ein Bild dort, wo es hingehört, und es steht dort: `![was es zeigt](shots/a.png)`, eine Datei,
@@ -4958,6 +4981,14 @@ zusieht (nicht im gespeicherten Turn):
   Dateiname und Zeilenzahl.
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
+  Das separate Protokoll kann einen Werkzeugentwurf schon vor dem letzten
+  Wort melden. `ChatGPTTurn` gibt seinen jüngsten Status dann erst nach
+  dem Abschluss der Nachricht weiter. Der Entwurf selbst beendet keinen
+  Absatz. Mehrere echte Notizen zum selben Schritt bleiben durch einen
+  Absatz getrennt, auch wenn die gespeicherte Aktivitätsliste voll ist.
+  `Writer.aside`
+  setzt beim ersten Senden einer Notiz `noted_at` (ISO 8601 in UTC). Weitere Teile
+  derselben Notiz behalten den Wert, auch für die Zeit im gespeicherten Chat.
 
 **Die laufende Ausgabe eines Befehls** (`connect/printed.mjs`): Läuft ein Befehl länger, stehen in
 seinem aufgeklappten Schritt die letzten Zeilen, die er ausgegeben hat: dieselbe Aktivität noch
@@ -5270,8 +5301,8 @@ werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine E
   einander nicht schreiben. Der Wunsch gilt für den ganzen Chat, bis der Nutzer etwas anderes
   sagt: Er steht als `helping` in `chat.json` und als Tatsache hinter jeder weiteren Nachricht an das
   Modell, übersteht also Zusammenfassen, Neustart, Abzweigen und Anbieterwechsel.
-- **16 ist die feste Grenze.** `slots.mjs` lässt höchstens acht zugleich laufen, 16 sind also zwei
-  Runden. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
+- **Pro Antwort sind bis zu 16 Helfer möglich.** Sie können bei ausreichend freiem Speicher
+  gleichzeitig arbeiten. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
   jedem Schritt neu an die Seite, die auch in älteren Fassungen 16 davon liest.
 - **`message_helper` an einen Helfer, der fertig ist,** startet seine nächste Runde und kommt sofort
   zurück. Ausstehende Berichte kommen in Reihenfolge bis zur Textgrenze mit,
@@ -6303,10 +6334,10 @@ darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
 Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem
-Eingabefeld hierher geschoben hat (`plan-bar.js`), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
+Eingabefeld hierher geschoben hat (`plan-bar.js`), die Helfer der laufenden Antwort und zugeklappt die
+früheren, [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
 und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
-Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser), die Helfer
-der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
+Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser). **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 **Ein Klick auf einen Helfer im Chat öffnet ihn ab 1200 px hier.** War die Leiste zu, steht er
@@ -6314,6 +6345,13 @@ allein darin: breiter, ohne „Zurück“, und Kreuz oder Escape schließen die 
 Fenster (`#helperDialog`) bleibt für schmalere Seiten, neben dem Cloud-Rechner oder einer
 Nebenfrage und für eine von mehreren Antworten in Spalten, die eine Leiste zusammendrücken würde.
 Den Browser öffnet eine Antwort nie von selbst über einen Helfer, den gerade jemand liest.
+
+**Während einer Antwort stehen ihre Helfer an einem Ort:** über dem Eingabefeld oder hier. Ab
+1200 px schiebt sie ein leiser Knopf in der Zeile über dem Feld hierher, derselbe am Abschnitt
+zurück; die Wahl gilt je Browser und unabhängig vom Plan. Ist der Abschnitt nicht zu sehen (Leiste
+zu, eine Ebene tiefer, von einer Datei oder Nebenfrage verdeckt, Fenster schmaler), stehen sie über
+dem Feld. Liegt die Leiste über dem Chat, führt sie die Helfer trotzdem auf, denn dann verdeckt sie
+das Feld. Ausgeblendete fertige Helfer rücken hier zu den früheren.
 
 - `GET /agent/chats/{chat}/folder` → `{here, branch}`: ob der Ordner noch da ist und auf
   welchem Branch er steht (`.git/HEAD`, gelesen ohne git; leer ohne Repository). Gefragt

@@ -67,7 +67,7 @@ What is typed and not sent stays with its chat in this browser tab, also after a
 
 ## Notifications when an answer is done {#notifications}
 words: push, notify, sound, Benachrichtigung, Mitteilung, Meldung, Bescheid sagen, browser notification, keine Mitteilungen, blocked, notifications not working, only when needed, Bescheid wenn fertig, Bescheid wenn die Antwort da ist, tell me when done, Ton, Handy vibriert, sag Bescheid wenn du fertig bist, ping me when done, let me know when ready, push wenn fertig, Meldung am Handy, Bescheid geben, Benachrichtigungen ausschalten, turn off notifications, zu viele Meldungen, alert when ready
-[[Settings]] → [[Agent]] → [[Notifications]]. The browser asks once for permission. It then says when a message is answered or waits for a decision, also when the page is not in front. [[Only when a chat needs my input]] limits it to questions. While an answer runs, the app may also offer [[Notify me when it’s done]].
+[[Settings]] → [[Agent]] → [[Notifications]]. The browser asks once for permission. It then says when a message is answered or waits for a decision, also when the page is not in front. [[Only when a chat needs my input]] limits it to questions. While an answer runs, the browser may also offer [[Notify me when it’s done]]. In the iPhone app a finished answer appears in the Live Activity without a separate alert.
 
 It is set per browser and device, up to {{ push_devices }}. If nothing arrives: the browser or system may block it ([[Blocked in this browser’s site settings.]]); allow notifications for consens.io there. On an iPhone it needs the consens app or the page added to the home screen.
 
