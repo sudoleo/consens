@@ -7,8 +7,6 @@
   "use strict";
   const App = window.App = window.App || {};
   const TEXT_CHARS = 4000;
-  // As long as one can be (connect/chats_tool.mjs).
-  const LETTER_CHARS = 8000;
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
     node.append(...parts);
@@ -64,10 +62,13 @@
   // One message to another chat never changes.
   function sent(list, { chat, text }) {
     if (list.childElementCount) return;
-    const words = element("p", "agent-user-note agent-user-note-text", [String(text || "").slice(0, LETTER_CHARS)]);
+    const said = String(text || "");
+    // How an answer there ended comes with that answer.
+    const words = element(chat?.state ? "div" : "p", chat?.state ? "consensus-answer-body markdown-content" : "agent-user-note agent-user-note-text", chat?.state ? [] : [said]);
+    if (chat?.state && said) window.injectMarkdown(words, said, []);
     words.dataset.i18nSkip = "";
     words.translate = false;
-    list.append(words, ...(chat ? [App.agentActivity.chatLink(App.t("Open “{title}”", { title: chat.title || App.t("(untitled)") }), chat)] : []));
+    list.append(...(said ? [words] : []), ...(chat ? [App.agentActivity.chatLink(App.t("Open “{title}”", { title: chat.title || App.t("(untitled)") }), chat)] : []));
   }
 
   App.connectRounds = Object.freeze({ draw, clear, letters, sent });

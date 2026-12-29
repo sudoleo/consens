@@ -107,12 +107,14 @@ def test_a_chat_that_is_over_goes_on_with_what_another_one_writes(browser, serve
     snap(page, f"chats-1-geschrieben-{tag}")
     wrote.get_by_role("button", name=f"„{RELEASE}“ öffnen").click()
 
-    # There the message says whose it is, and nobody could take it for the person's.
+    # There one line says whose message it is, no bubble: nobody could take it for the person's.
     at(page, release)
     expect(page.locator("#agentAnswerBody")).to_contain_text("Damit fehlt nichts mehr", timeout=10_000)
-    link = page.locator(".chat-letter-link:visible", has_text=f"Aus dem Chat „{TESTS}“")
-    expect(link).to_have_count(1)
-    expect(page.locator("#threadAsk")).to_contain_text(GREEN)
+    letter = page.locator("#threadAsk .chat-letter:visible", has_text=f"Aus dem Chat „{TESTS}“")
+    expect(letter).to_have_count(1)
+    expect(page.locator("#threadAsk .thread-ask-bubble")).to_be_hidden()
+    letter.locator("summary").click()
+    expect(letter).to_contain_text(GREEN)
     expect(page.locator("#threadAsk")).not_to_contain_text("Message from another chat")
     snap(page, f"chats-2-angekommen-{tag}")
 
@@ -121,8 +123,9 @@ def test_a_chat_that_is_over_goes_on_with_what_another_one_writes(browser, serve
     page.wait_for_function("() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'", timeout=30_000)
     page.evaluate("id => window.openBookmark(id)", release)
     at(page, release)
-    expect(link).to_have_count(1)
-    link.click()
+    expect(letter).to_have_count(1)
+    letter.locator("summary").click()
+    letter.get_by_role("button", name=f"„{TESTS}“ öffnen").click()
     at(page, tests)
     expect(page.locator("#agentAnswerBody")).to_contain_text("weiß Bescheid")
     assert page.failures == []
@@ -152,8 +155,10 @@ def test_a_running_answer_reads_it_and_says_whose_it_is(browser, served, view):
     snap(page, f"chats-3-waehrend-{tag}")
     computer.let("step")
     ended(page, "Die App ist gebaut")
-    expect(page.get_by_text(f"Aus dem Chat „{NUMBER}“").locator("visible=true").first).to_be_visible()
-    expect(page.get_by_text(IS_NOW).locator("visible=true").first).to_be_visible()
+    letter = page.locator(".chat-letter:visible", has_text=f"Aus dem Chat „{NUMBER}“")
+    expect(letter).to_have_count(1)
+    letter.locator("summary").click()
+    expect(letter).to_contain_text(IS_NOW)
     snap(page, f"chats-4-gelesen-{tag}")
     # Read within that answer, so nothing begins afterwards.
     page.wait_for_timeout(1500)

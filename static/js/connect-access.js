@@ -65,7 +65,8 @@
   const picks = new Map();
   let last = {};
   // {device, level, chat, until}: a new chat that takes up another one's question (chat-branch.js) begins with that
-  // one's level, once; what other new chats begin with stays as it was picked.
+  // one's level, once; what other new chats begin with stays as it was picked. `asks`: without such a level the person
+  // has to choose, and what they picked for another chat is not put there.
   let once = null;
   // Chats that are to work in a copy of the project (a new one: the computer's id), and those whose person
   // wants to stay in the project although another chat works there.
@@ -205,7 +206,7 @@
     if (once && "until" in once && once.until !== App.runRegistry?.intent()) once = null;
     // The folder of a project's last chat may be gone by now.
     const lost = once?.along && own.status === "ready" && !own.folders.some(item => item.id === once.level.id && !item.gone);
-    const saved = once?.device === id && !lost ? once.level : remembered()[id];
+    const saved = once?.device === id && !lost ? once.level : once?.asks ? OWN : remembered()[id];
     const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name), ...(startsAuto(id, saved) ? { auto: true } : {}) } : { access: "all", id: "", name: "" };
     if (own.status !== "ready") return saved ? wanted : OWN;
     if (rank(wanted.access) > rank(own.most)) return OWN;
@@ -259,7 +260,7 @@
   // On a question, by the button that answers it with this. The next words that say what holds now are the chat's own.
   async function autoAt(device, chat, plan) {
     const wrong = await setAuto(true, { device, chat });
-    if (wrong === "") App.toast?.({ message: autoWords(plan || planNow()), action: { label: t("Undo"), onAction: () => setAuto(false, { device, chat }).then(words => { if (words) App.toast?.({ message: words, tone: "error" }); }) } });
+    if (wrong === "") App.toast?.({ message: autoWords(plan ?? planNow()), action: { label: t("Undo"), onAction: () => setAuto(false, { device, chat }).then(words => { if (words) App.toast?.({ message: words, tone: "error" }); }) } });
     return wrong;
   }
 
@@ -387,6 +388,17 @@
       Object.assign(once, { along: true, level: { ...once.level, auto: remembered()[once.device]?.auto } });
     }
     else if (once?.along && !once.chat) { once = null; connect.changed(); }
+  }
+  // A project chat works in the folder of the project (chat-projects.js startLead). Where none of its chats says which
+  // one that is, the last one picked would be that of another project.
+  function unsure(device) {
+    once = { ...(once?.along ? once : { device, along: true, level: OWN, chat: "" }), asks: true };
+    connect.changed();
+  }
+  // The same in a folder the page of a project is about (connect-folders.js start).
+  function inside(device, { id, name }) {
+    once = { device, along: true, level: { access: "folder", id, name, auto: remembered()[device]?.auto }, chat: "" };
+    connect.changed();
   }
 
   // Asks at the computer. What comes of it arrives with the next look (take).
@@ -769,7 +781,7 @@
 
   // `card` and `question` know no chat: several may stand at once (the chat's
   // own and a helper's), each with its own `hold` and `decide`.
-  function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device }) {
+  function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device, elsewhere = false }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
     given(title).append(...(access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
@@ -795,12 +807,12 @@
       body.append(order, el("p", "agent-hold-note", "It works at consens, apart from your own computer, and uses your daily allowance."));
     }
     const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
-    const yes = button(["network", "cloud"].includes(access.kind) ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
+    const yes = button(["network", "cloud"].includes(access.kind) ? (elsewhere ? "Allow for this task" : "Allow for this chat") : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
     // What goes on after the answer is asked about each time.
     if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
     // One quiet choice beside yes and no: everything from here on, or where that cannot be had, this command.
-    const always = hold.auto ? button("Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays
-      ? button("Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
+    const always = hold.auto ? button(elsewhere ? "Don’t ask again in this task" : "Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays
+      ? button(elsewhere ? "Always allow in this task" : "Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), App.seenOrder(actions(no, always, yes), "(max-width: 640px)"));
     return node;
@@ -876,6 +888,10 @@
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);
     if (!body || !App.changedFiles) return;
     body._changesOf = turn;
+    if (body._order || turn?.tasks || App.chatProjects?.handsOut?.(turn?.plan_chat)) {
+      if (App.later?.ready("tasks") === false) App.later.load("tasks", { quiet: true }).then(there => { if (there && body._changesOf === turn) App.orderTasks.under(body, turn); });
+      else App.orderTasks?.under(body, turn);
+    }
     if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
     const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
     const id = turn.id || turn.turn_id;
@@ -954,9 +970,13 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
-    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
+    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, unsure, inside, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
-    next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
+    // `asks`: it needs a folder that nobody has chosen.
+    next() {
+      const here = place(), now = here && level(here.device, here.chat);
+      return here && { device: here.device, ...now, ...(!here.chat && once?.asks && now.access === "own" ? { asks: true } : {}) };
+    },
     ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,

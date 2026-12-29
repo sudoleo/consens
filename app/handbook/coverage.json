@@ -240,7 +240,10 @@
   "chat menu select": "select-chats",
   "chat menu snooze": "snooze",
   "chat menu settle": "settle",
-  "chat menu delete": "delete-chat"
+  "chat menu delete": "delete-chat",
+  "projectPageChat": "project-chat",
+  "projectPageDone": "project-page",
+  "projectPageMenu": "project-page"
  },
  "texts": {
   "first-question": [
@@ -1253,6 +1256,7 @@
    "This step runs only with your OK.",
    "Two reviewers paused before a step",
    "Two reviewers paused the work",
+   "What should get done?",
    "You stopped the response",
    "Your reviewers are off, so only you decide.",
    "{count} other steps",
@@ -1618,8 +1622,9 @@
    "This couldn’t be loaded."
   ],
   "chat-states": [
-   "1 queued",
-   "1 waiting for you",
+   "1 needs you",
+   "1 waiting",
+   "1 working",
    "Back in your inbox",
    "Done, not opened yet",
    "Open inbox",
@@ -1700,10 +1705,21 @@
    "New chat in {name}",
    "New project",
    "Project name",
+   "Project options",
    "Project options: {name}",
    "That project no longer exists.",
    "Your projects hold 2,000 chats from your computers. Take some out first.",
-   "{name}. Back to all chats"
+   "{name}. Project page"
+  ],
+  "project-page": [
+   "1 done",
+   "This project appears once {computer} is reachable.",
+   "This project isn’t here anymore.",
+   "Your own chats"
+  ],
+  "project-chat": [
+   "{count} tasks done",
+   "“{title}” reached its limit"
   ],
   "move-to-project": [
    "Add to chat",
@@ -1716,6 +1732,7 @@
    "For every chat in {name}",
    "For example: Prices in euros. I drive a 1998 Golf.",
    "Instructions can have at most 8,000 characters.",
+   "Project chat",
    "Project instructions",
    "Send along",
    "Send the instructions of “{name}” along?",
@@ -2479,10 +2496,13 @@
    "Showed the app on port",
    "Showing the app on port",
    "Started a background process",
+   "Started a chat",
    "Started in the background",
    "Started the app anew",
+   "Started the chat “{title}”",
    "Started the project",
    "Starting a background process…",
+   "Starting a chat…",
    "Starting in the background",
    "Starting the app anew",
    "Starting the project…",
@@ -3458,6 +3478,7 @@
   ],
   "plan-access": [
    "Allow and continue",
+   "Allow for this task",
    "Chats on the whole computer then follow its instructions where they fit.",
    "Chats on the whole computer then start it and use it without asking.",
    "Choose a folder: it works only there and asks you before anything else. Whole computer: it may read and change anything and run commands, without asking.",
@@ -3681,6 +3702,7 @@
    "A device is waiting for your yes: {command} asks",
    "A question is waiting for you on {computer}.",
    "Always allow in this chat",
+   "Always allow in this task",
    "Approve steps from here:",
    "Approve steps from your phone:",
    "Asking for access to",
@@ -3689,6 +3711,7 @@
    "Commands run isolated in the chat's folder.",
    "Confirm in the consens app on this computer whether commands may run.",
    "Don’t ask again in this chat",
+   "Don’t ask again in this task",
    "Full auto",
    "Full auto couldn’t be changed. Try again.",
    "May the page {provider} has open load from {host}?",
@@ -4418,7 +4441,6 @@
    "This chat fills {share} of what the AI can take in at once."
   ],
   "plan-load": [
-   "1 running",
    "Browser of the AI",
    "Connect your computer in the settings to give it several tasks at once.",
    "Go easy on this computer",
@@ -5144,6 +5166,8 @@
   ],
   "static/js/chat-projects.js": [
    "projects",
+   "project-page",
+   "project-chat",
    "move-to-project",
    "manage-project",
    "project-instructions",
@@ -5750,7 +5774,21 @@
   "templates/terms.html": "the binding text, linked",
   "templates/topic.html": "a public page of the website",
   "templates/topics.html": "a public page of the website",
-  "templates/watch_share.html": "a page of the old Watches, described in old-watches"
+  "templates/watch_share.html": "a page of the old Watches, described in old-watches",
+  "static/js/order-asks.js": [
+   "project-chat"
+  ],
+  "static/js/order-tasks.js": [
+   "project-chat"
+  ],
+  "static/js/project-page.js": [
+   "project-page"
+  ],
+  "static/js/task-rows.js": [
+   "project-page",
+   "plan-load",
+   "plan-later"
+  ]
  },
  "untold": {
   "gemini_plan": [

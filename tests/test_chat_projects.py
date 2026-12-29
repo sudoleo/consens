@@ -267,6 +267,22 @@ def test_only_ids_of_chats_and_projects_that_are_there_are_kept():
     assert _filed(database) == {}
 
 
+def test_a_chat_that_another_one_began_stands_in_the_same_project():
+    database = FakeChatDatabase()
+    move, tax = _create(database, "Move"), _create(database, "Tax")
+    beside = lambda chat, other: chat_projects.place_beside(database, "uid-1", chat, other)  # noqa: E731
+    # Most projects are folders on the computer: of those nothing is kept here.
+    assert beside(TRIP, LEASE) is False
+    assert _filed(database) == {}
+    _file(database, [LEASE], move["id"])
+    assert beside(TRIP, LEASE) is True
+    assert _filed(database) == {LEASE: move["id"], TRIP: move["id"]}
+    # The user has put it elsewhere since.
+    _file(database, [TRIP], tax["id"])
+    beside(TRIP, LEASE)
+    assert _filed(database) == {LEASE: move["id"], TRIP: tax["id"]}
+
+
 def test_the_projects_hold_a_bounded_number_of_chats_of_computers():
     database = FakeChatDatabase()
     project = _create(database, "Move")

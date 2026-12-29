@@ -25,7 +25,7 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
 - [ ] **Windows-Kontrastdesign**. Im Modellmenü mit ↓ auf ein anderes
       Modell gehen. Das Häkchen bleibt bei der Auswahl. In der Inbox mit
       geöffnetem Chat die Zeile einer Rückfrage fokussieren und die Maus
-      darauf bewegen. Unterstreichung, gestrichelter Fokus und „Frage“
+      darauf bewegen. Unterstreichung, gestrichelter Fokus und der Stand der Zeile
       bleiben getrennt erkennbar. Eine Bildvorschau im Dialog öffnen,
       nach dem Neuzeichnen mit Escape, Tab und Escape den Rückweg prüfen.
 
@@ -2200,6 +2200,19 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nach einer fertigen Antwort öffnet „Models“ den Picker normal — es gibt
       keine Entscheidung mehr, die ihn sperren könnte.
 - [ ] Bookmarks laden/aufklappen, Chat-Suche filtert.
+- [ ] Projektseite (Rechner verbunden, Ordner erlaubt): „Projekte“ › Projekt öffnet sie; ein leeres zeigt nur seinen Namen und das
+      Feld. In einem neuen eigenen Projekt steht dort „Ordner wählen“, und Senden öffnet zuerst diese Wahl. Zwei Aufgaben auf einmal verteilen lassen: Beide stehen
+      sofort unter der Antwort, mit „0 von 2 fertig“ darüber, und auf der Seite unter dem Auftrag, eine Rückfrage zuerst mit „Braucht dich“.
+      Die Frage einer Aufgabe steht im Projektchat über dem Feld, mit ihrem Namen, und lässt sich dort beantworten; im Chat der Aufgabe ist sie dann auch weg.
+      Der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst; ihr Ergebnis steht dort als eine Zeile, die sich aufklappen lässt, nicht als Blase.
+      Zeigt eine Aufgabe Bilder, stehen sie klein unter ihrer Zeile. Sind alle fertig, bleibt „2 Aufgaben fertig“ zum Aufklappen, darunter das Ergebnis, und das Handy meldet sich einmal.
+      In der Liste aller Chats steht nur der Projektchat, mit „1 von 2 fertig“; die Suche findet auch die Aufgaben.
+      Ein selbst begonnener Chat steht darunter bei „Eigene Chats“. „Alle anhalten“ im Menü
+      beendet alles, danach beginnt nichts von allein. Am Handy ebenso, samt Zurück über die Seitenleiste. Wer die Seite nur
+      ansieht und im Browser zurückgeht, steht wieder im Chat davor, und Modell und Ordner für neue Chats sind wie vorher.
+- [ ] iPhone-App, Projektseite: Die Tableiste steht darunter, das Feld darüber; „Verlauf“ führt zur Liste, „Chat“ zum Chat davor.
+- [ ] iPhone-App, „In Projekt verschieben“ › „Neues Projekt“: Das Feld „Projektname“ steht über der Tastatur, mit zwei wie mit
+      vielen Projekten.
 - [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
       alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
       Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts

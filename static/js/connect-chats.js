@@ -45,6 +45,9 @@
     return folder ? { folder } : {};
   }
 
+  // A project chat with its orders, and what it gave to others (order-tasks.js).
+  const orders = ({ coordinates, orders: given, order, task }) => ({ ...(coordinates === true ? { coordinates, orders: given || [], order } : {}), ...(task ? { task: { ...task, pictures: undefined } } : {}) });
+
   function keep() {
     clearTimeout(writing);
     writing = setTimeout(() => {
@@ -55,7 +58,7 @@
         .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0))
         .filter((item, index) => index < KEPT || (item.project_id && filed++ < FILED))
         .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
-          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...folderOf(item.id) }));
+          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...orders(item), ...folderOf(item.id) }));
       try {
         if (chats.length || seen.size) localStorage.setItem(KEY, JSON.stringify({ uid, chats, seen: [...seen] }));
         else localStorage.removeItem(KEY);
@@ -75,7 +78,7 @@
     rows.forEach(item => { App.connect.setAuthor(item.id, item.plan); App.connectFolders?.keep(item.id, item.folder); });
     App.bookmarkUi?.addListRows?.(rows.map(item => ({ id: item.id, chat_id: item.id, title: item.title, query: item.title, title_source: "user",
       timestamp: item.time, mode: "Agent", execution_mode: "agent", project_id: null, pinned: Boolean(item.pinned),
-      pinned_at: typeof item.pinned === "string" ? item.pinned : null })));
+      pinned_at: typeof item.pinned === "string" ? item.pinned : null, ...orders(item) })));
     App.chatList?.sync?.();
   }
 

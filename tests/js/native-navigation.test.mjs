@@ -218,16 +218,16 @@ describe("a tap on the iPhone tab bar", () => {
 
   // The page Tasks opens from History and stands in the chat's place, also
   // over an open chat, where the Chat tab has no bar.
-  it("keeps the bar on Tasks and leads back to the list or to the chat", async () => {
+  it.each(["is-tasks-view", "is-project-view"])("keeps the bar on %s and leads back to the list or to the chat", async (view) => {
     const p = bar({ start: false });
     await p.settle();
     const { body } = p.document;
     const drawer = p.document.getElementById("appSidebar");
-    p.document.getElementById("viewSwitchConsensus").addEventListener("click", () => body.classList.remove("is-tasks-view"));
+    p.document.getElementById("viewSwitchConsensus").addEventListener("click", () => body.classList.remove(view));
     p.document.getElementById("toggleSidebarButton").click();
     await p.settle();
     drawer.classList.remove("active");
-    body.classList.add("is-tasks-view");
+    body.classList.add(view);
     await p.settle();
     expect(p.setNavigation.mock.calls.at(-1)[0]).toMatchObject({ tab: "history", visible: true });
     expect(p.window.App.nativeNavigation.chatInFront()).toBe(false);
@@ -235,7 +235,7 @@ describe("a tap on the iPhone tab bar", () => {
     expect(drawer.classList.contains("active")).toBe(true);
     expect(p.tap("chat")).toBe(true);
     expect(drawer.classList.contains("active")).toBe(false);
-    expect(body.classList.contains("is-tasks-view")).toBe(false);
+    expect(body.classList.contains(view)).toBe(false);
     await p.settle();
     expect(p.setNavigation.mock.calls.at(-1)[0]).toMatchObject({ tab: "chat", visible: false });
   });

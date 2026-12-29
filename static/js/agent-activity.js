@@ -86,6 +86,8 @@
     // One helper's work, read by a second model (connect/helper_review.mjs).
     review_helper: ['Review'],
     message_chat: ['Message', 'Writing to another chat…', 'Wrote to another chat'],
+    // A chat of its own for a task of the project (connect/coordinate.mjs).
+    start_chat: ['Chat', 'Starting a chat…', 'Started a chat'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // Why there is no picture, a fact about the call and never a reproach.
@@ -222,6 +224,24 @@
     link.addEventListener('click', () => window.openBookmark?.(id));
     return link;
   }
+  // Whose words a message has that nobody typed: another chat's, or how an answer there ended. With `clock`, when.
+  function cameFrom({ title, state, code, task }, clock = '') {
+    const words = App.t(state === 'done' ? '“{title}” is done' : state === 'stopped' ? '“{title}” was stopped'
+      : state === 'failed' ? (['limit_reached', 'quota'].includes(code) ? '“{title}” reached its limit' : '“{title}” failed')
+        : task ? 'Task from “{title}”' : 'From the chat “{title}”', { title: title ? shortTitle(title) : App.t('(untitled)') });
+    return clock ? `${words} · ${clock}` : words;
+  }
+  // Nobody typed it, so it has no bubble: one line, and behind it all of it and the way to that chat.
+  function letterLine(chat, text, clock) {
+    const fold = foldView();
+    fold.classList.add('chat-letter');
+    fold.toggleAttribute('data-failed', chat.state === 'failed');
+    fold._label.dataset.i18nSkip = '';
+    fold._label.textContent = cameFrom(chat, clock);
+    // One that did not get done has no words, and `text` can be those of the others with it.
+    fold.addEventListener('toggle', () => { if (fold.open) App.connectRounds.sent(fold._list, { chat, text: chat.text || (chat.state && chat.state !== 'done' ? '' : text) }); });
+    return fold;
+  }
   const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
@@ -262,8 +282,8 @@
     if (item.name === 'review_helper' && item.title && item.label && (running || succeeded)) {
       return App.t(running ? '{model} is checking “{title}”…' : '{model} checked “{title}”', { model: item.label, title: shortTitle(item.title) });
     }
-    if (item.chat?.title && succeeded && ['read_chat', 'message_chat'].includes(item.name)) {
-      return App.t(item.name === 'read_chat' ? 'Read the chat “{title}”' : 'Wrote to “{title}”', { title: shortTitle(item.chat.title) });
+    if (item.chat?.title && succeeded && ['read_chat', 'message_chat', 'start_chat'].includes(item.name)) {
+      return App.t(item.name === 'read_chat' ? 'Read the chat “{title}”' : item.name === 'start_chat' ? 'Started the chat “{title}”' : 'Wrote to “{title}”', { title: shortTitle(item.chat.title) });
     }
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
@@ -655,7 +675,7 @@
     let text = '';
     for (const node of preview.children) {
       // What stands under a message has its room from the start and moves nothing.
-      if (node.classList.contains('agent-user-message')) text += `message${node.querySelector('.agent-user-message-text').textContent}`;
+      if (node.classList.contains('agent-user-message')) text += `message${messageWords(node)}`;
       else if (!node.classList.contains('agent-progress-ghost')) text += `${node.className}${node.textContent}`;
     }
     return text;
@@ -2270,18 +2290,19 @@
   }
 
   function userNote(className, { text, from_agent: agent, from_helper: helper, from_chat: chat }) {
+    if (chat) return letterLine(chat, text);
     const p = document.createElement('p');
     p.className = className;
     const who = document.createElement('span');
     who.className = 'agent-user-note-who';
-    who.textContent = helper || (chat ? App.t('From the chat “{title}”', { title: shortTitle(chat.title || App.t('(untitled)')) }) : agent ? 'Agent' : 'You');
-    if (helper || chat) who.dataset.i18nSkip = '';
+    who.textContent = helper || (agent ? 'Agent' : 'You');
+    if (helper) who.dataset.i18nSkip = '';
     else if (!agent) p.dataset.own = '';
     const words = document.createElement('span');
     words.className = 'agent-user-note-text';
     words.dataset.i18nSkip = '';
     words.translate = false;
-    words.textContent = String(text || '').slice(0, chat ? 8000 : 4000);
+    words.textContent = String(text || '').slice(0, 4000);
     p.append(who, words);
     return p;
   }
@@ -2368,7 +2389,7 @@
         if (item === last || (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended))) found.set(item.id, { id: item.id, said: item.text, at });
         asked = false;
       }
-      if (item.kind !== 'progress' || !isAddressed(item) || !item.text) return;
+      if (item.kind !== 'progress' || !isAddressed(item) || !(item.text || item.from_chat)) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null });
       asked = Boolean(item.from_user);
@@ -2429,7 +2450,7 @@
         return button;
       }));
       node._menu = word('agent-user-message-menu', 'Message options', () => App.agentChat?.messageMenu?.(node,
-        node.querySelector('.agent-user-message-text').textContent,
+        messageWords(node),
         CHANGES.map(([name, , edit]) => [name.toLowerCase(), name, () => changeMessage(node, edit)])));
       node._menu.setAttribute('aria-label', 'Message options');
       node._menu.setAttribute('aria-haspopup', 'menu');
@@ -2450,9 +2471,16 @@
     motion(ghost, [{ opacity }, { opacity: 0 }], () => ghost.remove(), App.motion?.ms('state') ?? 200);
     return true;
   }
+  // What another chat sent is a line of its own (letterLine).
+  const messageWords = node => (node.querySelector('.agent-user-message-text') || node).textContent;
   function messageView(view, message) {
     let node = view.messages.get(message.id);
-    if (!node) {
+    if (!node && message.chat) {
+      node = document.createElement('div');
+      node.className = 'agent-user-message is-letter';
+      node.append(letterLine(message.chat, message.text));
+      view.messages.set(message.id, node);
+    } else if (!node) {
       node = document.createElement('div');
       node.className = 'agent-user-message';
       const words = document.createElement('p');
@@ -2462,12 +2490,11 @@
       words.translate = false;
       const parts = App.quote?.split?.(message.text);
       if (parts?.lines || parts?.quote) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
-      else words.textContent = String(message.text).slice(0, message.chat ? 8000 : 4000);
+      else words.textContent = String(message.text).slice(0, 4000);
       if (message.agent) {
-        const from = message.chat && App.t('From the chat “{title}”', { title: shortTitle(message.chat.title || App.t('(untitled)')) });
-        const by = from ? chatLink(from, message.chat) : document.createElement('span');
-        by.classList.add('agent-user-message-by');
-        if (!from) by.textContent = 'Agent';
+        const by = document.createElement('span');
+        by.className = 'agent-user-message-by';
+        by.textContent = 'Agent';
         node.append(by);
       }
       node.append(words);
@@ -3007,7 +3034,7 @@
     const view = host._agentActivity;
     clearTimeout(view.workTimer);
     view.wakeAfter = null;
-    const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length));
+    const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length || item.from_chat));
     // Reasoning stays beside the agent's notes: only a step's reasoning
     // that its own note repeats word for word stands back.
     const notes = new Map();
@@ -3187,7 +3214,7 @@
     const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
       : isProgress.has(item)
-      ? [...(item.text ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}] : []), ...picturesOf(item)]
+      ? [...(item.text || item.from_chat ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}] : []), ...picturesOf(item)]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]
         : isTool.has(item) && item.name === 'update_plan' ? []
         // A page opened for the user stands pinned above the lines (pinPage), not among them.
@@ -3438,7 +3465,7 @@
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
     const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
       && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item))
-      .flatMap(item => (isProgress.has(item) ? [...(item.text ? [item] : []), ...picturesOf(item)] : [item]));
+      .flatMap(item => (isProgress.has(item) ? [...(item.text || item.from_chat ? [item] : []), ...picturesOf(item)] : [item]));
     for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
@@ -3470,7 +3497,7 @@
         updateHold(node, item);
       } else if (item.kind === "tool" && vmTools.has(item.name)) {
         updateVm(node, item);
-      } else if (node.classList.contains('agent-user-note')) {
+      } else if (node.matches('.agent-user-note, .chat-letter')) {
         // The user's words, written once at creation.
       } else if (node.classList.contains('agent-plan')) {
         if (hasPlan(item)) updatePlan(node, item === firstPlan ? plan : item);
@@ -3594,5 +3621,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { chatLink, planOf, planList, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { chatLink, cameFrom, letterLine, planOf, planList, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();

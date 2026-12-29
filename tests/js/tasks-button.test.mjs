@@ -23,8 +23,8 @@ it("shows the waiting question first and never counts queued work as running", (
     expect(sign.classList.contains("is-waiting")).toBe(mark === "is-waiting");
   };
   check(["queued"], "1 wartet");
-  check(["asking", "running", "queued"], "1 wartet auf dich · 1 läuft · 1 wartet", "is-waiting");
-  check(["asking", "asking"], "2 warten auf dich", "is-waiting");
-  check(["running", "running", "queued", "queued"], "2 laufen · 2 warten", "spinner");
+  check(["asking", "running", "queued"], "1 braucht dich · 1 arbeitet · 1 wartet", "is-waiting");
+  check(["asking", "asking"], "2 brauchen dich", "is-waiting");
+  check(["running", "running", "queued", "queued"], "2 arbeiten · 2 warten", "spinner");
   check(["done", "failed", "later"], "");
 });

@@ -12,6 +12,7 @@ import { Changes } from "./changes.mjs";
 import { ChatTools } from "./chats_tool.mjs";
 import { CheckFixer } from "./check_fixer.mjs";
 import { Clock } from "./clock.mjs";
+import { Coordination } from "./coordinate.mjs";
 import { Easy } from "./easy.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
@@ -199,10 +200,17 @@ export class App {
     // One for the page and the AI: it learns from the store what changed, which tells only one.
     const search = new Search({ store: this.store });
     this.consensChats = new ConsensChats(device);
-    this.runs.toolbox.parts.push(new ChatTools(this.runs, this.letters, search, this.consensChats));
+    const chats = new ChatTools(this.runs, this.letters, search, this.consensChats);
+    this.runs.toolbox.parts.push(chats);
+    this.coordination = this.runs.coordination = new Coordination({
+      runs: this.runs, access: this.access, providers: this.providers, letters: this.letters, log, go: (chat, body, right) => this.api.asLater(chat, body, right), tell: (turn, position, most) => chats.told(turn, position, most),
+      file: (chat, of) => this.besides && this.link.send({ t: "beside", chat, of }),
+    });
+    this.runs.news.worth = (run) => this.coordination.worthTelling(run);
+    this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, search, install: (plan) => this.installProgram(plan, awake), signIn: () => this.providers.drivers.gemini?.signIn?.serve(this.providers), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: () => this.providers.drivers.gemini?.signIn?.serve(this.providers), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -217,6 +225,7 @@ export class App {
         refresh: () => this.providers.seen(),
         memory: () => { this.runs.outdated(); this.runs.refreshProfile(); },
         helper: (message) => this.runs.consens.heard(message),
+        beside: ({ chat }) => this.coordination.placed(chat),
       },
     });
     this.downSince = Date.now();
@@ -275,6 +284,7 @@ export class App {
     this.planned.recover();
     this.fixer.recover();
     this.letters.recover();
+    this.coordination.recover();
     this.clock.start();
   }
 
@@ -286,7 +296,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, live, browser }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, live, browser, beside }) {
     if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
@@ -301,6 +311,8 @@ export class App {
     this.handbook.able = handbook === true;
     this.consensChats.able = chats === true;
     this.looks.beside = browser === true;
+    /** Whether consens puts a chat beside the one that began it. */
+    this.besides = beside === true;
     this.runs.news.linked(news === true, planned === true);
     this.runs.standing.linked(live === true);
     this.downSince = 0;
@@ -313,6 +325,7 @@ export class App {
     if (this.memory.able) this.runs.outdated();
     this.runs.refreshProfile();
     this.planned.linked();
+    if (this.besides) this.coordination.linked();
     this.onWelcome({ version, minimum });
   }
 

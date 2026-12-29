@@ -85,7 +85,7 @@ describe("App.chatAbout", () => {
     const sign = () => row(CLAUDE).querySelector(":scope > .chat-sign");
     state.tasks[CLAUDE] = { state: "running", since: Date.now() - 3 * 60000 };
     dress(CLAUDE, null);
-    expect([row(CLAUDE).dataset.task, sign().classList.contains("spinner"), sign().getAttribute("aria-label")]).toEqual(["running", true, "Running"]);
+    expect([row(CLAUDE).dataset.task, sign().classList.contains("spinner"), sign().getAttribute("aria-label")]).toEqual(["running", true, "Working"]);
     expect(row(CLAUDE).querySelector(".chat-state").textContent).toBe("3m");
     state.tasks[CLAUDE] = { state: "done", words: "It is cheaper." };
     dress(CLAUDE);
@@ -102,17 +102,17 @@ describe("App.chatAbout", () => {
   it("says in a word what needs the person or waits", () => {
     const { state, dress, row } = boot({ inbox: true });
     const word = (standing) => { state.standing[OWN] = standing; dress(OWN, null); return [row(OWN).querySelector(".chat-state").textContent, row(OWN).querySelector(".chat-sign").hidden]; };
-    expect(word({ state: "asking", asks: "Which one?" })).toEqual(["Question", true]);
+    expect(word({ state: "asking", asks: "Which one?" })).toEqual(["Needs you", false]);
     expect(row(OWN).querySelector(".chat-about").title).toBe("Which one?");
-    expect(word({ state: "failed" })).toEqual(["Error", true]);
+    expect(word({ state: "failed" })).toEqual(["Failed", false]);
     // A used-up allowance or plan is no error, and has a sign of its own.
     expect(word({ state: "failed", spent: true })).toEqual(["Limit reached", false]);
     const sign = row(OWN).querySelector(".chat-sign");
     expect([sign.dataset.state, sign.querySelectorAll("svg").length, sign.hasAttribute("aria-label")]).toEqual(["spent", 1, false]);
     expect(word({ state: "failed", task: { code: "limit_reached", words: "Your Claude plan is used up." } })).toEqual(["Limit reached", false]);
     expect(row(OWN).querySelector(".chat-about").title).toBe("Your Claude plan is used up.");
-    expect(word({ state: "failed" })).toEqual(["Error", true]);
-    expect(word({ state: "queued" })).toEqual(["in line", true]);
+    expect(word({ state: "failed" })).toEqual(["Failed", false]);
+    expect(word({ state: "queued" })).toEqual(["Waiting", true]);
     expect(word({ state: "later", later: Date.now() })).toEqual(["14:00", true]);
     expect(word({ state: "later", later: Date.now() + 3 * 864e5 })).toEqual(["Mon", true]);
   });
@@ -131,5 +131,21 @@ describe("App.chatAbout", () => {
     row(OWN).querySelector(".run-entry-status").textContent = "Stopped";
     dress(OWN);
     expect([row(OWN).dataset.task, row(OWN).querySelector(".chat-state").textContent]).toEqual([undefined, "Stopped"]);
+  });
+
+  it("says how far an order is instead of how long it takes, unless its tasks stand beside it", () => {
+    const { state, dress, row, window } = boot();
+    state.tasks[CLAUDE] = { state: "running", since: Date.now() - 2 * 60000 };
+    window.App.connectTasks.whole = (id, own) => (id === CLAUDE ? { state: "running", since: own.since, progress: "2 of 4 done" } : own);
+    const words = () => row(CLAUDE).querySelector(".chat-state").textContent;
+    dress(CLAUDE, null);
+    expect(words()).toBe("2 of 4 done");
+    window.App.chatAbout.dress(row(CLAUDE), null, { apart: true });
+    expect(words()).toBe("2m");
+    // As the list left it, when only the time went on.
+    dress(CLAUDE);
+    expect(words()).toBe("2m");
+    window.App.chatAbout.dress(row(CLAUDE), null, { apart: false });
+    expect(words()).toBe("2 of 4 done");
   });
 });

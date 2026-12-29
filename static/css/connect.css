@@ -452,7 +452,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-menu:not([data-sheet]):has(.model-picker-checker-start) .model-picker-preset-option:not(:has(.model-picker-pro-badge)) .model-picker-preset-hint { display: none; }
 [data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { max-height: min(var(--sheet-max), 632px) !important; }
 @media (max-height: 700px) {
-  [data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { --sheet-max: calc(var(--sheet-room, 100dvh) - env(safe-area-inset-top, 0px) - 12px); }
+  [data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { --sheet-max: calc(var(--sheet-view) - env(safe-area-inset-top, 0px) - 12px); }
   [data-popover][data-sheet].has-rail:has(.model-picker-checker-start) .model-picker-panel .model-picker-plan-models .model-picker-option { min-height: 44px !important; padding-block: 6px !important; }
   [data-popover][data-sheet].has-rail:has(.model-picker-checker-start) .model-picker-plan-note { font-size: 14px; line-height: 1.4; }
 }

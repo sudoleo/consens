@@ -196,9 +196,14 @@
     const order = App.sidebarOrder;
     order?.begin();
     const raised = [];
+    const term = String(document.getElementById("chatSearch")?.value || "").trim().toLowerCase();
+    // What a project chat gave to others stands with its entry (connect-tasks.js partOf), as long as that one is here.
+    const here = new Set(rows.filter(row => !row.classList.contains("is-undo-pending")).map(row => row.dataset.id));
+    const isPart = row => here.has(App.connectTasks?.partOf?.(metas.get(row.dataset.id)));
     for (const row of rows) {
       const time = Number(row.dataset.listTime), sent = sentAt(row);
       if (sent <= time) continue;
+      if (isPart(row)) { row.dataset.listTime = String(sent); continue; }
       if (over) { held = true; continue; }
       row.dataset.listTime = String(sent);
       raised.push(row);
@@ -220,14 +225,13 @@
     App.chatProjects?.arrange?.([...projects.values()], members);
 
     const isPinned = row => metas.get(row.dataset.id)?.pinned === true;
-    const inbox = App.inbox?.on() ? App.inbox.sort(rows, metas, { still: over || typing() }) : null;
+    const inbox = App.inbox?.on() ? App.inbox.sort(rows, metas, { still: over || typing(), part: isPart }) : null;
     if (inbox?.held) {
       held = true;
       if (!over) { clearTimeout(retry); retry = setTimeout(sync, TYPING_MS); }
     }
     if (inbox?.moved.length) regrouped = true;
     waits = held;
-    const term = String(document.getElementById("chatSearch")?.value || "").trim().toLowerCase();
     // A search looks through every chat.
     const viewed = term ? null : projects.get(App.chatProjects?.viewed?.()) || null;
     const glide = regrouped ? App.sidebarGlide?.begin({ lifted: [...raised, ...(inbox?.moved || [])] }) : null;
@@ -236,8 +240,11 @@
     raised.forEach(row => order?.release(row.dataset.id));
 
     const visible = row => term || !inbox?.snoozed?.(row);
-    const shown = (viewed ? members.get(viewed.id).sort(byTime) : rows).filter(visible);
+    const shown = (viewed ? members.get(viewed.id).sort(byTime) : term ? rows : rows.filter(row => !isPart(row))).filter(visible);
     const inSight = new Set(shown);
+    // A task on the page has no row to mark: the entry it stands with is marked in its place.
+    const openRow = rows.find(row => row.classList.contains("is-active"));
+    const around = openRow && !inSight.has(openRow) && isPart(openRow) ? App.connectTasks?.partOf(metas.get(openRow.dataset.id)) : "";
     // One line per chat where the project says nothing, and no mark while consens.io answers all of them.
     setClass(container, "is-short", Boolean(viewed) || !projects.size);
     setClass(container, "is-plain", !rows.some(row => App.connect?.author?.(row.dataset.id)));
@@ -248,7 +255,8 @@
       if (group === "you" && window.matchMedia?.("(hover: none)").matches) App.chatSettle?.dress(row); // i18n-ignore
       setClass(row, "in-project", Boolean(accountProject(row)));
       setClass(row, "is-folded", !inSight.has(row));
-      App.chatAbout?.dress(row, viewed ? null : placeOf(row));
+      setClass(row, "is-around", Boolean(around) && row.dataset.id === around);
+      App.chatAbout?.dress(row, viewed ? null : placeOf(row), { apart: Boolean(viewed || term) });
     }
 
     const free = viewed ? [] : shown.filter(row => !inbox?.of(row));
@@ -264,7 +272,6 @@
     }
     for (const { group, rows } of dates) order?.sort(group.key, rows);
 
-    const openRow = rows.find(row => row.classList.contains("is-active"));
     const activeProject = openRow ? accountProject(openRow) : null;
     App.projectInstructions?.show(App.chatProjects?.armed?.() || activeProject);
 
@@ -380,8 +387,8 @@
     if (type !== "attributes" || target.parentElement?.id !== "bookmarksContainer" || !isRow(target)) return false;
     if (attributeName === "class") {
       // Only a project's chat says something to the page once it is open (its
-      // instructions). Merely selecting another shouldn't sort the whole list during the slide.
-      const still = !target.classList.contains("in-project") && sentAt(target) <= Number(target.dataset.listTime);
+      // instructions), and a task of a project chat to the row it stands with. Merely selecting another shouldn't sort the whole list during the slide.
+      const still = !target.matches(".in-project, .is-folded") && sentAt(target) <= Number(target.dataset.listTime);
       const grouping = classes => (classes || "").split(/\s+/).filter(name =>
         name && !(still && (name === "is-active" || name === "is-loading"))).join(" ");
       return grouping(oldValue) !== grouping(target.className);

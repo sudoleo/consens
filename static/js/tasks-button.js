@@ -38,9 +38,9 @@
     sign.classList.toggle("spinner", running > 0 && !asking);
     sign.classList.toggle("is-waiting", asking > 0);
     const words = [
-      asking && (asking === 1 ? App.t("1 waiting for you") : App.t("{count} waiting for you", { count: App.format.number(asking) })),
-      running && (running === 1 ? App.t("1 running") : App.t("{count} running", { count: App.format.number(running) })),
-      queued && (queued === 1 ? App.t("1 queued") : App.t("{count} queued", { count: App.format.number(queued) })),
+      asking && (asking === 1 ? App.t("1 needs you") : App.t("{count} need you", { count: App.format.number(asking) })),
+      running && (running === 1 ? App.t("1 working") : App.t("{count} working", { count: App.format.number(running) })),
+      queued && (queued === 1 ? App.t("1 waiting") : App.t("{count} waiting", { count: App.format.number(queued) })),
     ].filter(Boolean).join(" · ");
     const label = words ? App.t("Tasks, {status}", { status: words }) : App.t("Tasks");
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
@@ -55,6 +55,9 @@
       const button = document.getElementById("sidebarChats");
       if (chatsOpen()) button?.setAttribute("aria-current", "page");
       else button?.removeAttribute("aria-current");
+      const projects = document.getElementById("sidebarProjects");
+      if (document.body.classList.contains("is-project-view")) projects?.setAttribute("aria-current", "page");
+      else projects?.removeAttribute("aria-current");
     };
     chats();
     window.addEventListener("consensio:view-changed", () => {
@@ -62,6 +65,7 @@
       chats();
       if (chatsOpen()) App.chatsPage.render();
       // Drawn before the page fades in, not after it.
+      if (document.getElementById("projectPage")?.hidden === false) App.projectPage.render();
       if (isOpen()) App.tasksPage.render();
       else App.connectTasks.look();
     });

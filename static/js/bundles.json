@@ -876,20 +876,39 @@
     },
     {
       "name": "tasks",
-      "note": "The page Tasks. tasks-button.js has its way in, watch.js the route.",
+      "note": "The pages Tasks and Project. tasks-button.js has the way into the one, chat-projects.js into the other, watch.js the routes.",
       "opens": [
         "#sidebarTasks"
       ],
       "paths": [
-        "/app/tasks"
+        "/app/tasks",
+        "/app/project"
       ],
       "provides": {
-        "tasksPage": { "waits": ["render"] }
+        "orderTasks": { "waits": ["under"], "until": { "reveal": null, "arrange": null } },
+        "tasksPage": { "waits": ["render"] },
+        "projectPage": { "waits": ["render"], "until": { "show": false, "laying": false, "before": null } }
       },
       "files": [
         {
+          "file": "static/js/task-rows.js",
+          "note": "App.taskRows: the rows of chats in groups by how they stand, for the files after it. Uses App.connectTasks, App.connect, App.planLater and App.inbox."
+        },
+        {
+          "file": "static/js/order-tasks.js",
+          "note": "App.orderTasks: the tasks that came of a message in a project chat, under its answer (connect-access.js calls it), and which those are (project-page.js)."
+        },
+        {
+          "file": "static/js/order-asks.js",
+          "note": "App.orderAsks: what a task of the project chat on the page asks, over the message field, one at a time. Uses App.connectReader and App.connectHold; numbers its answers with App.composerKeys."
+        },
+        {
           "file": "static/js/tasks-page.js",
           "note": "App.tasksPage: draws App.connectTasks as one list on /app/tasks and follows its changes."
+        },
+        {
+          "file": "static/js/project-page.js",
+          "note": "App.projectPage: one line for each open chat of a project on /app/project#<id>, above the composer of its project chat (App.chatProjects.startLead), which it lays behind the page."
         }
       ]
     },

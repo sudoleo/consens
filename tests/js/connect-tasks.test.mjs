@@ -215,7 +215,9 @@ describe("App.connectTasks", () => {
     const { tasks, streams } = boot();
     await settle();
     streams[0].say({ all: true, tasks: [said(1, "running", { waiting: true }), said(2, "queued", { waiting: true })] });
-    expect(tasks.line(tasks.get(chat(1)))).toBe("Waiting for you");
+    expect(tasks.line(tasks.get(chat(1)))).toBe("Needs you");
+    streams[0].say({ tasks: [said(1, "running", { waiting: true, asks: "Do you still use Analytics?" })] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("Do you still use Analytics?");
   });
 
   it("takes only known fields, bounded, and nothing that is no task", async () => {
@@ -294,6 +296,44 @@ describe("App.connectTasks", () => {
     expect(tasks.get(chat(1))).toBeNull();
     expect(tasks.gist(chat(1))).toBe("Forty-two");
     expect(tasks.get(chat(2)).state).toBe("done");
+  });
+
+  it("keeps the chat behind the page of its project up to date, but calls nothing there seen", async () => {
+    const { tasks, streams, state, window, document } = boot({ shown: chat(1) });
+    const refresh = window.App.bookmarkUi.refresh = vi.fn();
+    await settle();
+    document.body.className = "is-watch-view";
+    streams[0].say({ all: true, tasks: [said(1, "running", { request: "own" })] });
+    expect(refresh).not.toHaveBeenCalled();
+    document.body.className = "is-watch-view is-project-view is-project-laid";
+    streams[0].say({ tasks: [said(1, "done", { request: "own", turn: "new" })] });
+    expect(refresh.mock.calls).toEqual([[chat(1)]]);
+    state.turn = "new";
+    tasks.look();
+    expect(state.request).not.toHaveBeenCalled();
+    expect(tasks.get(chat(1)).state).toBe("done");
+    document.body.className = "";
+    tasks.look();
+    expect(state.request.mock.calls).toEqual([["POST", `/connect/d/${MAC}/chats/${HEX(1)}/seen`, { turn: "new" }]]);
+  });
+
+  it("takes in what came while this page still wrote the answer before", async () => {
+    const run = { runId: "r", status: "running", requestIdentity: "first", bookmark: { id: chat(1), title: "Lead" }, config: { executionMode: "agent", planDevice: MAC }, metadata: {} };
+    const { streams, window } = boot({ runs: [run] });
+    window.App.runRegistry.visible = () => run;
+    const refresh = window.App.bookmarkUi.refresh = vi.fn();
+    const moves = () => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change"));
+    await settle();
+    moves();
+    // Woken again at once: the second answer is over before the page has the first.
+    streams[0].say({ all: true, tasks: [said(1, "running", { request: "second" })] });
+    streams[0].say({ tasks: [said(1, "done", { request: "second", turn: "two" })] });
+    expect(refresh).not.toHaveBeenCalled();
+    run.status = "completed";
+    run.consensus = { completedTurn: { turn_id: "one" } };
+    moves();
+    moves();
+    expect(refresh.mock.calls).toEqual([[chat(1)]]);
   });
 
   it("says how an answer begins in words, and never in the source of a picture or of data", async () => {
@@ -445,5 +485,59 @@ describe("App.connectTasks", () => {
     await settle();
     expect(tasks.get(chat(3)).state).toBe("failed");
     expect(window.App.showPopup).toHaveBeenCalledOnce();
+  });
+
+  // What a project chat gave to others stands with its entry (docs/connect.md "Koordinierender Chat").
+  describe("a project chat and its tasks", () => {
+    const LEAD = chat(9), ORDER = "o2";
+    const given = (number, more = {}) => ({ id: chat(number), title: `Task ${number}`, task: { by: LEAD, serves: [ORDER], begun: "2026-12-28T10:00:00Z", state: "", ...more } });
+
+    it("belong together until the person writes in the task or pins it", () => {
+      const { tasks } = boot();
+      expect([given(1), given(1, { taken: true }), { ...given(1), pinned: true }, { id: chat(2) }, undefined].map(tasks.partOf)).toEqual([LEAD, "", "", "", ""]);
+    });
+
+    it("stands for what its tasks need first, then for what is at work, and says how many are done", async () => {
+      const { tasks, streams, window } = boot();
+      window.App.t = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]);
+      await settle();
+      window.bookmarksData = [{ id: LEAD, coordinates: true, orders: [{ id: "o1" }, { id: ORDER }] }, given(1, { state: "done" }), given(2, { begun: "2026-12-28T10:01:00Z" }), given(3), given(4, { serves: ["o1"], state: "done" })];
+      const done = { state: "done", at: 5 };
+      expect(tasks.whole(LEAD, done)).toBe(done);
+      streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(2, "running"), said(3, "queued")] });
+      const since = Date.parse("2026-12-28T10:00:00Z");
+      // Its own answer has ended, the order goes on.
+      expect(tasks.whole(LEAD, done)).toEqual({ state: "running", at: since, since, asks: "", alone: done, progress: "1 of 3 done" });
+      streams[0].say({ tasks: [said(2, "done"), said(3, "running", { waiting: true, asks: "Which one?" })] });
+      expect(tasks.whole(LEAD, done)).toMatchObject({ state: "asking", asks: "Which one?", progress: "2 of 3 done" });
+      // What it asks itself, or that it broke off, comes first.
+      const own = { state: "asking" }, failed = { state: "failed" };
+      expect(tasks.whole(LEAD, own)).toBe(own);
+      expect(tasks.whole(LEAD, failed)).toMatchObject({ state: "asking" });
+      streams[0].say({ tasks: [said(3, "queued")] });
+      expect(tasks.whole(LEAD, failed)).toBe(failed);
+      expect(tasks.whole(LEAD, done).state).toBe("queued");
+      // The dot at the closed list means one that did not get done: its row has it until that chat was opened.
+      streams[0].say({ tasks: [said(2, "failed", { code: "provider_error" })] });
+      expect(tasks.whole(LEAD, done)).toMatchObject({ state: "failed", alone: done });
+    });
+
+    it("keeps the dot at the closed list for what is not said here already", async () => {
+      const { tasks, streams, window, document, state } = boot({ shown: LEAD });
+      const dot = () => document.getElementById("toggleSidebarButton").dataset.news;
+      window.bookmarksData = [{ id: LEAD, coordinates: true }, given(1), given(2)];
+      await settle();
+      // The project chat is open: what its task asks stands over the field there.
+      streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "running", { waiting: true })] });
+      expect(dot()).toBeUndefined();
+      state.shown = "";
+      tasks.tell();
+      expect(dot()).toBe("you");
+      // One that ended while the others go on is the project chat's to tell.
+      streams[0].say({ tasks: [said(1, "done", { quiet: true })] });
+      expect(dot()).toBeUndefined();
+      streams[0].say({ tasks: [said(2, "done")] });
+      expect(dot()).toBe("done");
+    });
   });
 });

@@ -1119,6 +1119,34 @@
   "upload files once for the whole project",
   "start a new category for work stuff"
  ],
+ "project-page": [
+  "Wo sehe ich, was in meinem Projekt gerade läuft?",
+  "Welche Aufgaben sind noch offen und welche erledigt?",
+  "Alles auf einmal stoppen",
+  "Was bedeutet „Braucht dich“ neben einem Chat?",
+  "Fertige Gespräche im Projekt wieder anzeigen",
+  "Unten auf der Seite ist kein Eingabefeld",
+  "Wo liegt der Ordner zu diesem Projekt?",
+  "overview of everything in a project",
+  "which chats are waiting for me in this folder",
+  "stop everything in the project at once",
+  "see finished chats of a project",
+  "status of my tasks at a glance"
+ ],
+ "project-chat": [
+  "Kann eine KI meine Aufgaben auf mehrere Chats verteilen?",
+  "Ein Gespräch, das die anderen steuert",
+  "Mehrere Sachen gleichzeitig abarbeiten lassen und am Ende eine Zusammenfassung bekommen",
+  "Warum startet er keine weiteren Chats mehr?",
+  "Dürfen die gestarteten Chats mehr als der Hauptchat?",
+  "Wie hole ich die Ergebnisse der einzelnen Aufgaben zusammen?",
+  "Statt des Koordinators kam ein normaler Chat",
+  "split a big job into parallel chats",
+  "one chat that manages the others",
+  "does it report back when a task is finished",
+  "how many chats can the coordinator start",
+  "stop the coordinator but keep the tasks running"
+ ],
  "move-to-project": [
   "Diese Unterhaltung in einen anderen Ordner packen",
   "Chat aus dem Projekt wieder rausnehmen",

@@ -19,7 +19,7 @@ export class ShowTool {
     if (this.runs.store.get(entry.chat)?.side_of) return [];
     return [{
       name: NAME,
-      description: "Shows the person pictures in the chat right now, while you go on working. They stand there under your last words and stay. Takes picture files you may read (PNG, JPEG, WebP, GIF, SVG) and pictures this chat already has (`picture:…`). A picture on the web has to be saved as a file first. You hear for each one whether it is there.",
+      description: "Shows the person pictures in the chat right now, while you go on working. They stand there under your last words and stay. Takes picture files you may read (PNG, JPEG, WebP, GIF, SVG) and pictures this chat or one you have read already has (`picture:…`). A picture on the web has to be saved as a file first. You hear for each one whether it is there.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["pictures"],
         properties: {

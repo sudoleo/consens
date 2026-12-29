@@ -49,7 +49,7 @@ test("a chat that is over goes on with a message, says whose it is, and forgets 
   const turn = await wakened(one, release);
   assert.equal(turn.status, "completed");
   assert.equal(turn.question, "The tests are green.");
-  assert.deepEqual(turn.agent_settings.from_chats, [{ id: tests, title: "tests" }]);
+  assert.deepEqual(turn.agent_settings.from_chats, [{ id: tests, title: "tests", text: "The tests are green." }]);
   assert.equal(turn.agent_settings.selection.model_id, "plan:claude:opus");
   assert.equal(turn.agent_settings.project.access, "all");
   const text = one.heard().at(-1);
@@ -239,7 +239,7 @@ test("letters that waited together are one message that names both chats", async
   one.app.letters.linked = linked;
   const turn = await wakened(one, to);
   assert.equal(turn.question, "a:\nfrom a\n\nb:\nfrom b");
-  assert.deepEqual(turn.agent_settings.from_chats, [{ id: a, title: "a" }, { id: b, title: "b" }]);
+  assert.deepEqual(turn.agent_settings.from_chats, [{ id: a, title: "a", text: "from a" }, { id: b, title: "b", text: "from b" }]);
   assert.equal(one.heard().at(-1).split("Message from another chat").length, 3);
 });
 
@@ -277,7 +277,7 @@ test("a woken answer can be stopped, and that is the end of it", async (t) => {
   await one.write(from, to, "slow");
   const run = await until(() => one.app.runs.running.get(to));
   await until(() => run.begun);
-  assert.deepEqual((await one.server.ask("GET", `/bookmarks/${to}/conversation`)).json.running.agent_settings.from_chats, [{ id: from, title: "from" }], "a page that opens the chat now learns whose message it is");
+  assert.deepEqual((await one.server.ask("GET", `/bookmarks/${to}/conversation`)).json.running.agent_settings.from_chats, [{ id: from, title: "from", text: "slow" }], "a page that opens the chat now learns whose message it is");
   await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {});
   await run.finished;
   await sleep(150);
@@ -507,7 +507,7 @@ test("a message brings a chat back that was put away, and a deleted one takes it
   const resumed = await wakened(one, put);
   assert.equal(resumed.status, "completed");
   assert.equal(resumed.question, "hello?");
-  assert.deepEqual(resumed.agent_settings.from_chats, [{ id: from, title: "from" }]);
+  assert.deepEqual(resumed.agent_settings.from_chats, [{ id: from, title: "from", text: "hello?" }]);
   assert.equal(one.app.store.get(put).archived_at, null);
   await one.quiet();
   one.app.letters.linked = () => 0;

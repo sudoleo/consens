@@ -5,6 +5,7 @@
  * `call(entry, name, input, gone)`. `entry` is the open provider program
  * (runs.mjs). The names stand in policy.mjs as well.
  */
+import { COORDINATING } from "./policy.mjs";
 import { ToolServer } from "./tools.mjs";
 
 export class Toolbox {
@@ -15,7 +16,11 @@ export class Toolbox {
   tools(entry) { return this.parts.flatMap((part) => this.of(part, entry)); }
 
   /** A helper has those of helpers.mjs for writing to the others and nothing else (`among`). */
-  of(part, entry) { return entry.helps ? part.among?.(entry) || [] : part.tools(entry); }
+  of(part, entry) {
+    if (entry.helps) return part.among?.(entry) || [];
+    const tools = part.tools(entry);
+    return entry.coordinates ? tools.filter(({ name }) => COORDINATING.includes(name)) : tools;
+  }
 
   /** What a provider program needs to reach the tools, or null: without them a chat works as before. */
   door(entry) {

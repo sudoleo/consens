@@ -126,6 +126,33 @@ describe('what a message carries', () => {
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
   });
 
+  it('has a project chat ask which folder it is about, instead of taking the one of another project', async () => {
+    const { App } = await boot();
+    await App.connectAccess.choose('folder', { id: FOLDER.id, name: 'website' });
+    App.connectAccess.unsure(DEVICE);
+    expect(App.connectAccess.next()).toEqual(expect.objectContaining({ device: DEVICE, access: 'own', asks: true }));
+    // Whatever is chosen answers it, also to work without one.
+    await App.connectAccess.choose('own');
+    expect(App.connectAccess.next()).not.toHaveProperty('asks');
+    // The folder of the project's last chat is the one, and a new chat elsewhere asks nothing.
+    const last = `pc_${DEVICE}_${'e'.repeat(32)}`;
+    App.connect.learn(last, { access: 'folder', id: FOLDER.id, name: 'website' });
+    App.connectAccess.along(last);
+    App.connectAccess.unsure(DEVICE);
+    expect(App.connectAccess.next()).toEqual(expect.objectContaining({ access: 'folder', id: FOLDER.id }));
+    expect(App.connectAccess.next()).not.toHaveProperty('asks');
+    App.connectAccess.along(null);
+    expect(App.connectAccess.next()).not.toHaveProperty('asks');
+  });
+
+  it('works in the folder of a page that is only looked at, and remembers nothing of it', async () => {
+    const { App } = await boot();
+    App.connectAccess.inside(DEVICE, { id: FOLDER.id, name: 'website' });
+    expect([await App.connectAccess.forMessage(DEVICE), App.connectAccess.next()]).toEqual([project('folder'), expect.objectContaining({ device: DEVICE, id: FOLDER.id })]);
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+  });
+
   it.each([
     ['the whole computer at first', {}, 'all'],
     ['a folder of its own until something is allowed', { most: '' }, 'own'],
@@ -736,7 +763,7 @@ describe('Full auto', () => {
   it('is the quiet choice on a question where the program offers it, and can be undone at once', async () => {
     const { App, w, calls } = await inChat();
     const decide = vi.fn();
-    const draw = hold => App.connectAccess.card(hold, { provider: 'Claude', device: DEVICE, decide, status: () => w.document.createElement('p'),
+    const draw = (hold, more) => App.connectAccess.card(hold, { provider: 'Claude', device: DEVICE, decide, ...more, status: () => w.document.createElement('p'),
       shell: () => { const [card, body, alert, title] = ['section', 'div', 'div', 'h2'].map(tag => w.document.createElement(tag)); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
       actions: (...buttons) => { const row = w.document.createElement('div'); row.append(...buttons.filter(Boolean)); return row; },
       button: (label, className, run) => { const button = Object.assign(w.document.createElement('button'), { className, textContent: label }); button.addEventListener('click', run); return button; } });
@@ -746,6 +773,9 @@ describe('Full auto', () => {
     expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Don’t ask again in this chat', 'Allow once']);
     expect(labels(draw({ access: command }))).toEqual(['Don’t allow', 'Always allow in this chat', 'Allow once']);
     expect(labels(draw({ access: project }))).toEqual(['Don’t allow', 'Allow for this chat']);
+    // Asked by a task, over the field of its project chat (order-asks.js): what holds from here on holds there.
+    expect([{ auto: true, access: command }, { access: command }, { access: project }].map(hold => labels(draw(hold, { elsewhere: true }))))
+      .toEqual([['Don’t allow', 'Don’t ask again in this task', 'Allow once'], ['Don’t allow', 'Always allow in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
     const card = draw({ auto: true, access: { ...project, whole: true } });
     expect(card.querySelector('h2').textContent).toBe('May the project load from the web, starting with cdn.example?');
     [...card.querySelectorAll('button')].slice(1).forEach(button => button.click());

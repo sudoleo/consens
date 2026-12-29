@@ -101,22 +101,30 @@ describe("projects in the chat list", () => {
     expect([list.className, document.getElementById("sidebarProjects").hidden]).toEqual(["is-plain", false]);
   });
 
-  it("has one line per chat, and no word of projects, for an account without any", async () => {
-    const { document } = await boot([{ id: "a", timestamp: ago(0), project_id: "p_gone00000000" }]);
+  it("has one line per chat, and no project on any, for an account without any", async () => {
+    const { window, document } = await boot([{ id: "a", timestamp: ago(0), project_id: "p_gone00000000" }]);
     expect(layout(document)).toEqual(["Today", "a", "bookmarksLoadMore"]);
     expect(document.querySelector('[data-id="a"]').classList.contains("in-project")).toBe(false);
     expect(document.getElementById("bookmarksContainer").className).toBe("is-short is-plain");
+    // The way to the first one is there for whoever is signed in, and for nobody else.
+    expect(document.getElementById("sidebarProjects").hidden).toBe(false);
+    window.App.chatProjects.reset();
+    window.App.chatList.sync();
     expect(document.getElementById("sidebarProjects").hidden).toBe(true);
   });
 
-  it("looks into a project from the menu, and back at all chats from its name", async () => {
+  it("opens the page of a project from the menu, looks into it for that page, and leads back at all chats", async () => {
     const { window, document, chatProjects } = await boot(CHATS, { projects: PROJECTS });
     window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
+    window.App.watch = { openProject: vi.fn() };
     document.getElementById("sidebarProjects").click();
     const items = [...document.querySelectorAll('.bookmark-menu [role="menuitemradio"]')];
     // The last used first.
     expect(items.map(item => item.textContent)).toEqual(["Move", "Thesis"]);
     items[1].click();
+    // What the list shows beside the page is the page's to say (project-page.js).
+    expect([window.App.watch.openProject.mock.calls, chatProjects.viewed()]).toEqual([[["p_aaaaaaaaaaaa", { focus: true }]], null]);
+    chatProjects.look("p_aaaaaaaaaaaa");
     expect(layout(document)).toEqual(["[Thesis]", "t2", "t1"]);
     expect([chatProjects.viewed(), chatProjects.isOpen("p_aaaaaaaaaaaa")]).toEqual(["p_aaaaaaaaaaaa", true]);
     // Its older chats come with it.
@@ -129,9 +137,11 @@ describe("projects in the chat list", () => {
     expect(layout(document)).not.toContain("[Thesis]");
     document.getElementById("chatSearch").value = "";
     window.App.chatList.sync();
-    const back = document.querySelector(".chat-project-toggle");
-    expect(back.getAttribute("aria-label")).toBe("Thesis. Back to all chats");
-    back.click();
+    const name = document.querySelector(".chat-project-toggle");
+    expect(name.getAttribute("aria-label")).toBe("Thesis. Project page");
+    name.click();
+    expect([window.App.watch.openProject.mock.calls.length, chatProjects.viewed()]).toEqual([2, "p_aaaaaaaaaaaa"]);
+    document.querySelector(".chat-project-back").click();
     expect(chatProjects.viewed()).toBeNull();
     expect(layout(document)).toContain("m1");
   });
@@ -188,7 +198,6 @@ describe("projects in the chat list", () => {
 
     expect(window.App.showPopup).toHaveBeenCalledWith("That project no longer exists.");
     expect(chatProjects.known("p_aaaaaaaaaaaa")).toBe(false);
-    expect(document.getElementById("sidebarProjects").hidden).toBe(true);
   });
 
   it("sends a deletion still offering its Undo when asked to settle (logout)", async () => {
