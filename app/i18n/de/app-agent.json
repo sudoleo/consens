@@ -1073,6 +1073,7 @@
   "Clear your Google selection before resuming.": "Hebe die Auswahl der Google-Daten auf, bevor du fortsetzt.",
   "Reconnect before resuming your messages.": "Stelle die Verbindung wieder her, um deine Nachrichten fortzusetzen.",
   "Sends after this response": "Geht nach dieser Antwort raus",
+  "Picture queued until the answer ends. Update Connect to send it sooner.": "Bild folgt nach der Antwort. Mit aktuellem Connect kannst du es zwischendurch senden.",
   "With the file, after this response": "Mit der Datei nach dieser Antwort",
   "Read before the next step": "Wird vor dem nächsten Schritt gelesen",
   "Remove waiting message": "Wartende Nachricht entfernen",

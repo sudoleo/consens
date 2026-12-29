@@ -23,7 +23,7 @@ async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'a
   const calls = [];
   const shown = { ...state(access), key: { id: '', state: key, code: '' } };
   const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
-  const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js'], {
+  const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js', 'static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/changed-files.js'], {
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       Object.defineProperty(w, 'crypto', { value: webcrypto });
@@ -261,7 +261,7 @@ describe('what a message carries', () => {
 describe('a copy of its own', () => {
   const there = { id: `pc_${DEVICE}_${'f'.repeat(32)}`, title: 'Preise anpassen', worksIn: FOLDER.id };
   const inFolder = async (more = {}) => {
-    const env = await boot({ copies: 1, tasks: [there], ...more });
+    const env = await boot({ copies: 2, tasks: [there], ...more });
     if (more.chat) env.App.connect.learn(OWN, { ...project('folder'), name: 'website', ...more.has });
     else await env.App.connectAccess.choose('folder', FOLDER);
     return { ...env, asks: (project_ = project('folder'), ask) => env.App.connectAccess.ownCopy(DEVICE, more.chat || '', project_, ask) };
@@ -288,13 +288,19 @@ describe('a copy of its own', () => {
     expect(asks()).toBe(true);
   });
 
-  it('keeps a failed automatic copy when the folder becomes free before retry', async () => {
-    const tasks = [there];
-    const { App, asks } = await inFolder({ tasks, answer: path => path === '/agent' ? [409, { code: 'copies_full' }] : null });
-    await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: asks() }));
-    tasks.length = 0;
-    expect(asks()).toBe(true);
-    expect(App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))).toBe(true);
+  it('signs the automatic choice even without a visible writer and leaves old computers to serialize', async () => {
+    const { App, calls } = await inFolder({ tasks: [] });
+    expect(App.connectAccess.autoWorkspace(DEVICE, '', project('folder'))).toBe(true);
+    await App.connect.fetch('/agent', message({ project: project('folder'), auto_workspace: true }));
+    expect(calls.at(-1).body.auto_workspace).toBe(true);
+    expect(await signedWell(App, calls.at(-1))).toBe(true);
+    for (const explicit of [true, false]) {
+      App.connectAccess.setCopy(explicit);
+      expect(App.connectAccess.autoWorkspace(DEVICE, '', project('folder'))).toBe(false);
+    }
+    const old = await inFolder({ copies: 1 });
+    expect(old.App.connectAccess.autoWorkspace(DEVICE, '', project('folder'))).toBe(false);
+    expect(old.asks()).toBe(false);
   });
 
   it.each([
@@ -808,7 +814,7 @@ describe('what an answer changed', () => {
   async function drawn({ files, activity = [], answer }) {
     const ctx = await boot({ answer });
     let view;
-    ctx.App.changedFiles = { draw: (_, next) => { view = next; } };
+    ctx.App.changedFileRows = { ...ctx.App.changedFileRows, draw: (_, next) => { view = next; } };
     ctx.App.connectAccess.changes({}, { id: 't'.repeat(32), plan_chat: OWN, status: 'completed', agent_activity: activity, changes: { files, more: 0 } });
     return { ...ctx, view };
   }
@@ -824,9 +830,9 @@ describe('what an answer changed', () => {
     const { App } = await boot();
     let view, loaded;
     const notes = { key: '1' }, body = {};
-    App.changedFiles = { draw: (_, next) => { view = next; } };
+    App.changedFileRows = { ...App.changedFileRows, draw: (_, next) => { view = next; } };
     App.connectGit = { of: () => null };
-    App.later = { ready: () => false, load: vi.fn(() => new Promise(resolve => { loaded = resolve; })) };
+    App.later = { ready: group => group === 'project-files', load: vi.fn(() => new Promise(resolve => { loaded = resolve; })) };
     const turn = { id: 't'.repeat(32), plan_chat: OWN, status: 'completed', agent_activity: [], changes: { files: [file('a.js')], more: 0 } };
     App.connectAccess.changes(body, turn);
     expect(App.later.load).not.toHaveBeenCalled();
@@ -841,7 +847,7 @@ describe('what an answer changed', () => {
   it('stands the same way under an answer from the workspace', async () => {
     const { App } = await boot();
     let view = 'nothing';
-    App.changedFiles = { draw: (_, next) => { view = next; } };
+    App.changedFileRows = { ...App.changedFileRows, draw: (_, next) => { view = next; } };
     App.connectUndo = { step: vi.fn(async () => null), lines: vi.fn(async () => { throw Object.assign(new Error(), { code: 'changes_gone' }); }) };
     const turn = { id: 't'.repeat(32), status: 'pending', agent_activity: [handed('/home/agent/chats/a/bericht.pdf')], changes: { files: [file('bericht.pdf', { undo: true }), file('a.js', { undo: true })], more: 0 } };
     App.connectAccess.changes({}, turn);
@@ -859,7 +865,7 @@ describe('what an answer changed', () => {
     async function under(turn) {
       const { App } = await boot();
       const seen = {};
-      App.changedFiles = { draw: (_, next) => { seen.view = next; } };
+      App.changedFileRows = { ...App.changedFileRows, draw: (_, next) => { seen.view = next; } };
       App.connectUndo = { step: vi.fn(async () => null), lines: vi.fn(async () => null) };
       App.connectAccess.changes({}, { id: 't'.repeat(32), status: 'completed', agent_activity: [handed('bericht.pdf')], changes: { files: made, more: 0, project: false }, ...turn });
       return { App, view: seen.view };
@@ -896,7 +902,7 @@ describe('what an answer changed', () => {
       ['without a file in the answer', { agent_activity: [{ name: 'vm_exec', status: 'succeeded' }] }],
       ['with a file that never came', { agent_activity: [{ ...handed('bericht.pdf'), status: 'failed' }] }],
       ['when something of the user’s is gone', { changes: { files: [...made, file('mine.txt', { replaced: true })], more: 0, project: false } }],
-    ])('is the open list %s', async (_, turn) => {
+    ])('uses the regular summary %s', async (_, turn) => {
       const { view } = await under(turn);
       expect(view.quiet).toBe(false);
       expect(view.files.length).toBeGreaterThanOrEqual(3);

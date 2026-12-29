@@ -117,8 +117,10 @@ describe("App.projectChanges", () => {
     const bring = vi.fn();
     await changes.follow(host, { chat: "pc_x", bring });
     expect(title()).toBe("3 files not in your project yet");
-    // Closed, the list names only what needs a look.
-    expect(rows().map((row) => row.querySelector(".agent-changes-base").textContent)).toEqual(["app.js", "CLAUDE.md"]);
+    expect(rows()).toHaveLength(0);
+    expect(host.querySelector(".agent-changes-action").hidden).toBe(true);
+    host.querySelector(".file-fold").click();
+    expect(rows()).toHaveLength(3);
     const action = host.querySelector(".agent-changes-action");
     expect(action.className, "the app’s one button (connect.css)").toContain("connect-btn is-quiet is-small");
     expect(action.textContent).toBe("Bring into the project");
@@ -162,10 +164,11 @@ describe("App.projectChanges", () => {
     changes.clear(again);
     await changes.follow(host, { chat: "pc_y", apart: true });
     expect([rows().length, line()]).toEqual([2, null]);
-    // A single file is that line.
     files.length = 1;
     await changes.follow(host, { chat: "pc_y" });
-    expect([rows().length, line(), host.querySelector(".agent-changes-head").classList.contains("visually-hidden")]).toEqual([1, null, true]);
+    expect([rows().length, line().getAttribute("aria-expanded")]).toEqual([0, "false"]);
+    line().click();
+    expect(rows()).toHaveLength(1);
   });
 
   it("gives no sum for a list that is not whole, and says why a file has no lines", () => {
@@ -185,12 +188,13 @@ describe("App.projectChanges", () => {
     let on = true, go;
     const { window, changes, host } = boot(() => (on ? { files: FILES } : new Promise((resolve) => { go = resolve; })));
     await changes.follow(host, { chat: "pc_x" });
+    host.querySelector(".file-fold").click();
     on = false;
     const failed = changes.follow(host, { chat: "pc_x" });
     await settled();
     go(null);
     await expect(failed).rejects.toThrow("changes");
-    expect(host.querySelectorAll(".agent-changes-item")).toHaveLength(2);
+    expect(host.querySelectorAll(".agent-changes-item")).toHaveLength(3);
     changes.clear(host);
     const late = changes.follow(host, { chat: "pc_y" });
     await settled();

@@ -20,16 +20,16 @@ The card offers [[Allow once]] (for an address [[Allow for this chat]]), [[Don�
 ## See, undo and bring back file changes {#plan-undo}
 words: revert, rückgängig machen, changed files, geänderte Dateien, take back, zurücknehmen, diff, undo edit, Dateien wiederherstellen, bring back, restore file, was hat er geändert, Änderungen zurücknehmen, hat meine Datei kaputt gemacht, undo what you changed, Datei wie vorher, broke my code, put it back, was wurde geändert, which files did you touch, alles zurück, zerschossen
 needs: own_plans
-Below an answer stand the files it changed, with the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
+Open the summary below an answer to see the files it changed, even for a single file or a conflict. Tap a file for the changed lines. [[Take back]] returns one or all of them to how they were before the answer, [[Bring back]] reverses that. One can write comments on single lines and send them.
 
 If a file was changed again since, only this answer's part is taken out where that is clear; otherwise it stays, and the list says why. Files that are too large and what commands did outside the folder stay as they are; commits stay in Git. It needs a device that is allowed on the computer. Older versions are kept up to about {{ undo_mb }} MB per chat. A backup or Git is still a good idea.
 
 ## Two chats in one project: copies {#plan-copies}
 words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated
 needs: own_plans
-When another chat is working directly in the same folder, consens automatically sends your message in a separate copy if the computer supports copies. The folder button shows [[{folder} · copy]]. To use the original folder, turn off [[In a copy of its own]] in that menu before sending. Chats that write directly in the same folder take turns. If the copy cannot be made, the message waits for your choice.
+Connect chooses where to work when you send a message. If another chat is using the project folder, Connect can give this chat its own copy. After a successful answer, Connect applies changes without conflicts when the folder is free. Changes pushed to Git arrive through Git. Older versions can wait for the folder. The folder button shows [[{folder} · copy]] for a copy.
 
-Its changes reach the project only with [[Bring into the project]] below the answer. If the project has changed at the same place, [[Have the AI combine them]]. [[Bring into the copy]] fetches what is new in the project, [[Take the files out of the project again]] undoes bringing them in. [[Discard the copy]] deletes the copy with everything that is only in it. Commits made in the copy stay there until they are pushed or merged.
+If you explicitly choose [[In a copy of its own]], the changes stay separate. For this or an older copy, open the summary below the answer. [[Bring into the project]] copies the available changes into your project folder. If the project has changed at the same place, [[Have the AI combine them]]. [[Bring into the copy]] fetches what is new in the project, [[Take the files out of the project again]] undoes bringing them in. [[Discard the copy]] deletes the copy with everything that is only in it. Commits made in the copy stay there until they are pushed or merged.
 
 Up to {{ copies }} copies on a computer, projects of up to {{ copy_files }} files. If a copy is missing (for example on a disconnected drive), reconnect the drive or [[Create a new copy]].
 

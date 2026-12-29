@@ -278,6 +278,7 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         page.get_by_role("button", name="Damit weiter: Opus 5.6").click()
         missing = page.locator(".several-missing")
         expect(missing.locator(".agent-changes-title")).to_have_text("2 Dateien noch nicht im Projekt")
+        unfold(missing)
         missing.locator(".agent-changes-file").first.click()
         expect(missing.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"

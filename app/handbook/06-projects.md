@@ -28,7 +28,7 @@ words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Auf
 needs: own_plans
 One project chat coordinates the work. It gives each task its own chat, sends instructions and receives the results. The first message on the project page starts it when you choose a model of your own plan on a reachable computer with a current consens program and a folder. A project with no folder chat yet begins an ordinary chat.
 
-Tap [[Open project chat]] for the full conversation. On iPhone, [[Updates]] at the top of a chat takes you back to its project page. Opening and closing the keyboard keeps you on the updates. Sending a message opens the project chat.
+Tap [[Open project chat]] for the full conversation. Choose [[Back to project]] at the top left of a project chat to return to your place on the project page. On a phone, tap the left arrow there. This also works for pinned chats. Opening and closing the keyboard keeps you on the updates. Sending a message opens the project chat.
 
 Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions there or on the project page. The chat list groups tasks under the project and marks it with a dot when you are needed. Search finds individual tasks. Notifications tell you when someone needs you and when all tasks are done.
 

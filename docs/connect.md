@@ -385,7 +385,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 2, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 2, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -606,7 +606,7 @@ keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 ### Bildnachrichten
 
 `note_images: true` im `hello` wird nur für die aktuelle Verbindung über `GET /agent/connect` bekannt gegeben.
-Bei einer laufenden Antwort von ChatGPT, Claude oder Gemini kann die Seite Fotos und Screenshots nachreichen.
+Bei einer laufenden Antwort von ChatGPT, Claude oder Gemini kann die Seite Fotos und Screenshots nachreichen. Fehlt bei der Übergabe die Fähigkeit, aktualisiert sie die Rechnerliste einmal und prüft Zielchat und Lauf erneut.
 Sie lädt die Bytes wie bei einer Frage hoch und schickt `POST …/notes` mit `image_text`, `file_ids`, `attached` und `note_id`.
 Das eigene Textfeld sorgt dafür, dass ein zwischenzeitlich verbundenes älteres Programm die Nachricht vollständig ablehnt.
 Der Rechner prüft Chat, Kennungen, Dateinamen, Prüfsummen und Bildformat. Er gibt die Bytes nur an die laufende Sitzung.
@@ -2736,9 +2736,16 @@ Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und d
 den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm nur die Kopie einer Aufgabe eines Projektchats, von der
 das Projekt nachweislich alles hat, und nur, wenn der Platz für eine neue gebraucht wird.
 
-**Auf der Seite.** Schreibt ein anderer Chat gerade in diesem Ordner auf diesem Rechner,
-wählt `connect-access.js ownCopy` beim Senden automatisch eine eigene Kopie, sofern der Rechner
-Kopien unterstützt. Ein Chat in einer eigenen Kopie belegt den Projektordner nicht.
+**Automatische Wahl.** Ab `copies: 2` schickt die Seite bei einer normalen Nachricht mit Projektordner
+`auto_workspace: true` in der unterschriebenen Anfrage. Bei der Annahme prüft Connect mit `Runs.atWork`,
+ob dort gerade jemand arbeitet. Ist Platz, arbeitet der zweite Chat parallel in einer Kopie
+(`apart: "automatic"`). Ohne Platz oder ohne diese Fähigkeit warten direkte Schreiber aufeinander.
+Bestehende Kopien behalten ihre Vereinbarung. Nach einem erfolgreichen Abschluss gilt die automatische
+Übernahme der [Projektaufgaben](#koordinierender-chat), auch beim Wiederanlauf. Solange sie aussteht,
+meldet `GET …/changes` für automatische Kopien `delivery: "pending"` oder `"waits"` mit leerer Dateiliste.
+Ein ausdrücklich gewähltes `own_copy: true` bleibt von Hand zu übernehmen.
+
+**Auf der Seite.**
 - „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) zeigt die Auswahl.
   Wer den Schalter ausschaltet, arbeitet im Original. Die Antwort wartet dann auf den freien Ordner.
   Der Browser merkt sich die direkte Auswahl für 50 Chats (`consensio.planDirect.v1`).
@@ -2748,9 +2755,9 @@ Kopien unterstützt. Ein Chat in einer eigenen Kopie belegt den Projektordner ni
   eigene Kopien. Der [Projektchat](#koordinierender-chat) liest den Ordner nur.
 - Am Ordner-Knopf steht dann „website · Kopie“ mit dem Zeichen für Kopie. Die Leiste sagt
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
-- Unter der neuesten Antwort steht zugeklappt, was dem Projekt noch fehlt, mit „Ins Projekt übernehmen“, „Kopie
-  verwerfen“ und der Zahl der Commits. Offen stehen nur Dateien, die man vorher ansehen sollte (`open`,
-  `replaces`). Nach dem Übernehmen gibt es „Übernahme zurücknehmen“ (`connect-copy.js`). Hat ein anderes Fenster die
+- Erst nach dem Öffnen der Zusammenfassung unter der Antwort sieht man die Dateien, Konflikte,
+  „Ins Projekt übernehmen“, „Kopie verwerfen“ und die Zahl der Commits. Nach dem Übernehmen gibt es
+  „Übernahme zurücknehmen“ (`connect-copy.js`). Hat ein anderes Fenster die
   Kopie verworfen, sagt die Seite das beim nächsten Klick und die Liste geht.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
   sichtbare Nachricht. Von selbst geschieht das nur bei den Aufgaben eines Projektchats.
@@ -4610,15 +4617,11 @@ Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niem
 Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 `project`: Mindestens eine der Dateien liegt in einem Ordner mit `.git`; ältere Programme sagen es nicht.
 
-**Unter der Antwort steht eine Zeile** („4 Dateien geändert +275 −10“ und „Zurücknehmen“). Ein Klick
-öffnet die Liste darunter, der nächste schließt sie; so bleibt sie je Antwort, solange die Seite offen
-ist. Eine einzelne Datei ist selbst die Zeile. Zugeklappt verschwindet nichts, was jemand wissen muss:
-Dateien mit unklarer Zuordnung (`unsure`), ersetzten Änderungen (`replaced`) oder einer abgelehnten Rücknahme stehen auch
-dann da, ebenso, was der Klick zu sagen hat. „Zurückgenommen“ und „Anmerkung“ nennt die Zeile (am Handy
-nur, wo Platz ist). Dasselbe gilt für die Dateien mehrerer Antworten nebeneinander, eines Helfers und
-für die, die noch nicht im Projekt sind (dort stehen Überschneidungen und alles, was die KI nicht
-übernehmen darf, immer da). In der Leiste am Chat ist die Liste das, was jemand geöffnet hat: Dort
-klappt nichts zu.
+**Unter der Antwort steht eine Zeile** („4 Dateien geändert +275 −10“). Ein Klick öffnet Dateien
+und Aktionen wie „Zurücknehmen“, ein weiterer schließt sie. Die Seite merkt sich das je Antwort.
+Auch eine einzelne Datei, Überschneidungen und ersetzte Änderungen bleiben zunächst eingeklappt.
+Die Zusammenfassung kann eine unklare Zuordnung, eine ersetzte Änderung, eine Rücknahme oder eine
+Anmerkung anzeigen. In der Projektleiste bleiben ausdrücklich aufgerufene Listen offen.
 
 **Zurückhaltend** (grau, ohne Zahlen, „Zurücknehmen“ erst geöffnet) ist die Zeile, wenn die Antwort selbst
 Dateien oder ein Dokument herausgibt, der Chat in seinem eigenen Ordner arbeitet und `project` `false`

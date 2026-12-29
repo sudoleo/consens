@@ -551,7 +551,7 @@ def test_toggle_and_switch_move_with_the_sidebar():
 def test_the_phone_menu_mark_is_bare():
     """Max: rahmenlos wie am Desktop."""
     shell = strip_comments(read("shell.css"))
-    toggle = rule_body(shell, ".app-mobile-header .sidebar-toggle")
+    toggle = rule_body(shell, ".app-mobile-header :is(.sidebar-toggle, #chatProjectBack)")
     assert "background: transparent" in toggle and "box-shadow: none" in toggle
     group = rule_body(shell, ".mobile-conversation-actions")
     assert "background: transparent" in group and "box-shadow: none" in group

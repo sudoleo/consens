@@ -15273,10 +15273,10 @@ var Coordination = class _Coordination {
     this.settle(chat);
     for (const { id, brought } of [...this.store.chats.values()]) if (id !== chat && brought?.state === "waits") this.settle(id);
   }
-  /** The last answer of a task whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
+  /** The last answer in an automatic copy whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
   fresh(id) {
     const chat = this.store.known(id);
-    if (!chat?.started_by || !chat.twin || chat.by_hand || chat.archived_at || !chat.turn_count) return null;
+    if (!chat?.twin || !chat.started_by && chat.apart !== "automatic" || chat.by_hand || chat.archived_at || !chat.turn_count) return null;
     const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
     return turn?.status === "completed" && (chat.brought?.turn !== turn.id || chat.brought.state === "waits") ? turn : null;
   }
@@ -15446,7 +15446,7 @@ var Coordination = class _Coordination {
   recover() {
     for (const chat of [...this.store.chats.values()]) {
       if (chat.started_by && !chat.turn_count && !this.runs.running.has(chat.id)) this.store.delete(chat.id);
-      else if (chat.owes || chat.started_by) this.settle(chat.id);
+      else if (chat.owes || chat.started_by || chat.apart === "automatic") this.settle(chat.id);
     }
   }
   /** The project folder a coordinating chat may read, "" for any other one. */
@@ -24174,7 +24174,7 @@ var Runs = class {
       ...lent ? { lent } : {},
       guide: keeps(chat, guide),
       archived_at: unprompted ? chat.archived_at ?? null : null,
-      ...apart2 ? { apart: true } : {},
+      ...apart2 ? { apart: apart2 } : {},
       ...chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {},
       project,
       ...proofs ? { keyed: true } : {},
@@ -25035,7 +25035,7 @@ var Runs = class {
           remembers: offered?.prompt || "",
           forgets: offered || run2.parent || run2.several || run2.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files",
           guide,
-          copy: chat.copy ? "answer" : !(run2.parent ? this.owner(chatId) : chat).twin || !place3.path ? "" : chat.started_by && !chat.by_hand ? "task" : "chat",
+          copy: chat.copy ? "answer" : !(run2.parent ? this.owner(chatId) : chat).twin || !place3.path ? "" : (chat.started_by || chat.apart === "automatic") && !chat.by_hand ? "task" : "chat",
           reads: reads2.filter((one) => !run2.reads.includes(one)),
           pictures: entry3.pictures,
           copies: run2.reads.length > 0,
@@ -28178,9 +28178,10 @@ var Api = class {
     if (!side && body.project?.auto === false && this.runs.auto(id)) {
       return refuse3(409, "access_changed", "", { project: publicProject(current), recoverable: false });
     }
-    const apart2 = body.own_copy === true && !current.twin;
+    const automatic = body.auto_workspace === true && !right && !side && place3.path && !current.twin && !current.apart && !current.temporary && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1 && this.runs.atWork(place3.path) && !this.runs.projects.full;
+    const apart2 = automatic ? "automatic" : body.own_copy === true && !current.twin;
     const branch = current.moved?.branch && current.moved.after === current.turn_count;
-    if (current.apart && !current.twin && !apart2 && !branch && place3.path) return refuse3(409, "copy_incomplete", "", { recoverable: false });
+    if (current.apart && current.apart !== "automatic" && !current.twin && !apart2 && !branch && place3.path) return refuse3(409, "copy_incomplete", "", { recoverable: false });
     if (apart2 && !place3.path) return refuse3(422, "invalid_request");
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
     if (coordinates && (!place3.path || apart2 || models.length > 1 || current.temporary)) return refuse3(422, "invalid_request");
@@ -28490,6 +28491,10 @@ var Api = class {
   }
   /** What a chat changed in its copy of the project and the project does not have (projects.mjs). */
   async lacking(_request, id) {
+    const chat = this.store.get(id);
+    if (chat?.apart === "automatic" && this.runs.coordination?.fresh(id) && this.runs.projects.there(id)) {
+      return json(200, { own: true, files: [], left: 0, delivery: chat.brought?.state === "waits" ? "waits" : "pending" });
+    }
     return json(200, await this.runs.projects.changes(id));
   }
   /** The file is named in the body, for an address ends up in logs. */
@@ -30367,7 +30372,7 @@ var Link = class {
         note_images: true,
         projects: 1,
         undo: 1,
-        copies: 1,
+        copies: 2,
         schedules: 4,
         later: 2,
         shorten: 1,

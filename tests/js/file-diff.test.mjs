@@ -28,6 +28,7 @@ describe("App.fileDiff", () => {
     App.changedFiles.draw(answer, { key: "", files: [FILE], more: 0, lines: async () => FOUND, trouble: () => "" });
     App.projectChanges.draw(panel, { files: [FILE], look: async () => FOUND });
     const chat = document.querySelector(".changed-files");
+    chat.querySelector(".file-fold").click();
     chat.querySelector(".changed-files-file").click();
     panel.querySelector(".agent-changes-file").click();
     await settled();

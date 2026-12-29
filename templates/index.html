@@ -129,14 +129,16 @@
     </svg>
   </button>
   <div class="app-nav-float">
+    <button id="chatProjectBack" class="app-back" type="button" hidden aria-label="Back to project" title="Back to project">
+      {% include "partials/back_arrow.html" %}
+      <span>Back to project</span>
+    </button>
     <button id="toggleSidebarButton" class="sidebar-toggle" type="button" aria-label="Open sidebar" aria-controls="appSidebar" aria-expanded="false" title="Open sidebar">
       {% include "partials/menu_icon.html" %}
       <span class="task-dot" aria-hidden="true"></span>
     </button>
-    <button type="button" id="watchBackToChat" class="watch-back-to-chat">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M20 12H4m7-7-7 7 7 7"></path>
-      </svg>
+    <button type="button" id="watchBackToChat" class="app-back watch-back-to-chat">
+      {% include "partials/back_arrow.html" %}
       <span>Back to chat</span>
     </button>
   </div>
@@ -578,6 +580,10 @@
             </button>
           </div>
           <div class="attach-menu-divider"></div>
+          <button type="button" id="attachQueueOption" class="attach-menu-item" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span class="attach-menu-label">Send after this response</span>
+          </button>
           <!-- What consens does with the next message. agent-mode.js renders
                one button per mode from App.runMode; the select stays the
                value behind them (Settings mirrors it). With nothing to switch
@@ -1138,7 +1144,7 @@
     <div class="watch-page-inner">
       <div class="project-top">
         <button type="button" id="projectPageBack" class="project-back">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          {% include "partials/back_arrow.html" %}
           <span>Projects</span>
         </button>
         <!-- On a phone, for a new project: where it works (connect-access.js). -->

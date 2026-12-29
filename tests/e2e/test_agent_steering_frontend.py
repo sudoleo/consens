@@ -5,6 +5,7 @@ user's message once the agent read it. Built /app and real Firebase UI with
 isolated HTTP fixtures; no paid calls. The run's side is covered in
 tests/test_agent_notes.py.
 """
+import os
 import re
 
 import pytest
@@ -81,6 +82,22 @@ def test_steering_a_running_response(browser, phase4_server, width, dark, alread
         if width < 700:
             # Sending collapses mobile controls; focus opens the actual composer.
             field.click()
+        # Explicit queueing keeps a draft for the next answer on either screen.
+        field.fill("Save this for later")
+        page.locator("#attachTrigger").click()
+        queue = page.locator("#attachQueueOption")
+        expect(queue).to_be_visible()
+        if os.environ.get("AGENT_SCREENSHOTS"):
+            page.locator("#attachMenu").evaluate("el => Promise.allSettled(el.getAnimations().map(anim => anim.finished))")
+            _snapshot(page, f"queue-option-{width}")
+        queue.click()
+        expect(field).to_have_value("")
+        waiting = page.locator("#agentQueue .agent-queue-item")
+        expect(waiting).to_contain_text("Save this for later")
+        expect(waiting.locator(".agent-queue-state")).to_have_text("Sends after this response")
+        assert page.evaluate("window.__notes") == []
+        waiting.locator(".agent-queue-remove").click()
+        expect(page.locator("#agentQueue")).to_be_hidden()
         # Enter while it works: into the run, before its next step, not after it.
         field.fill("Only the 2026 figures")
         expect(page.locator("#sendButton")).to_have_attribute("title", "Send into the running response")
