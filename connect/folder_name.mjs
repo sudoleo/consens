@@ -21,6 +21,13 @@ const DATED = /^Chat \d{4}-\d\d-\d\d(-[0-9a-f]{8})$/;
 /** The name for a chat's folder until its title is there. */
 export const datedName = (now = new Date()) => `Chat ${now.toLocaleDateString("sv")}`;
 
+/** A Python environment carries the path it was made at in its own programs: under another name `venv/bin/pip` finds nothing. */
+function holdsPython(folder, below = 2) {
+  const entries = fs.readdirSync(folder, { withFileTypes: true });
+  return entries.some(({ name }) => name === "pyvenv.cfg")
+    || (below > 0 && entries.some((one) => one.isDirectory() && one.name !== "node_modules" && one.name !== ".git" && holdsPython(path.join(folder, one.name), below - 1)));
+}
+
 /** For the model: what it said and saw before leads to a path that is gone. `known` is its session. */
 export function renamedNote({ renamed } = {}, known) {
   if (!renamed || known?.seen > renamed.after) return "";
@@ -31,7 +38,7 @@ export class FolderName {
   /** `running` are the programs that go on after an answer (running.mjs). */
   constructor({ runs, running }) {
     Object.assign(this, { runs, running });
-    /** Chats whose folder the disk refused to rename. The next start tries again. */
+    /** Chats whose folder the disk refused to rename, or that has to keep its name. The next start looks again. */
     this.refused = new Set();
   }
 
@@ -71,6 +78,10 @@ export class FolderName {
     if (openWorkspace(files, from, at)) {
       // rename can replace an empty folder that belongs to somebody else.
       if (fs.lstatSync(to, { throwIfNoEntry: false })) return this.drop(id);
+      if (holdsPython(from)) {
+        this.refused.add(id);
+        return this.drop(id);
+      }
       // On the disk before the folder moves: cut off in between, the next start finds it under this name.
       store.save({ ...chat, naming: to });
       try {
@@ -103,8 +114,9 @@ export class FolderName {
 
   /** Everything that knows the folder by its path. The chat itself comes last, so that a start in between does the rest once more. */
   moved(id, from, to) {
-    const { store, undo } = this.runs;
+    const { store, undo, fixer } = this.runs;
     undo.renamed(id, from, to);
+    fixer?.renamed(from, to);
     const follow = (chat) => {
       const { naming, ...rest } = chat;
       const here = (text) => (text === from ? to : typeof text === "string" && text.startsWith(`${from} `) ? to + text.slice(from.length) : text);

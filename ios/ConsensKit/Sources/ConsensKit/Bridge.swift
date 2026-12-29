@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 public enum Bridge {
     public static let version = 1
     public static let handlerName = "consens"
-    /// Where a `web-sign-in` ends (APP_SCHEME in app/api/routers/agent_mcp.py).
+    /// Where a `web-sign-in` ends (APP_SCHEME in app/core/oauth_callback.py).
     /// Only the sheet listens for it; the app registers no URL type.
     public static let signInScheme = "consens-sign-in"
     /// What one save-file may carry once decoded. It travels as base64

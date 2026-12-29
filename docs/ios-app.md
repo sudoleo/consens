@@ -878,7 +878,7 @@ App-Version**.
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
-| `web-sign-in` | `{url}` (nur `https`) | `{callback}`: die Adresse `consens-sign-in://callback?…`, bei der die Anmeldung endete | `App.native.webSignIn(url)`: Anmeldung bei einem Dienst unter „Eigene Werkzeuge“ (`agent-mcp-sign-in.js`); unten |
+| `web-sign-in` | `{url}` (nur `https`) | `{callback}`: die Adresse `consens-sign-in://callback?…`, bei der die Anmeldung endete | `App.native.webSignIn(url)`: Anmeldung bei einem Dienst unter „Eigene Werkzeuge“, bei GitHub, Gmail und Google Kalender (`App.mcpSignIn.inApp`, `agent-mcp-sign-in.js`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
 | `shared-items` | `{action: "take"}`, `{action: "done", id}` oder `{action: "clear"}` | `take`: `{id, text?, files}` wie bei `pick-files`, ohne `id`, wenn nichts mehr wartet; sonst `{}` | `App.native.sharedItems(action, id)`; `native-shared.js` (oben, „Aus anderen Apps teilen“) |
@@ -905,7 +905,7 @@ Regeln:
   kennen.
 - Was eine fehlende Fähigkeit im Web bedeutet: ohne `sign-in.google` gibt es
   keinen Google-Knopf (Google sperrt OAuth in eingebetteten WebViews), ohne
-  `web-sign-in` steht bei der Anmeldung eines eigenen Werkzeugs, dass die App
+  `web-sign-in` steht bei der Anmeldung eines eigenen Werkzeugs, bei GitHub und Google, dass die App
   zuerst aktualisiert werden muss, ohne
   `universal-links` gilt der Weg der Home-Bildschirm-App (Passwort-Mail statt
   Anmeldelink, `HOME_SCREEN_APP` in `static/firebase.js`).
@@ -943,10 +943,10 @@ Anmelden „accounts.google.com“ verwenden“).
   an). Den echten Weg prüft nur eine Anmeldung von Hand
   ([smoke-checklist.md](smoke-checklist.md)).
 
-## Bei einem eigenen Werkzeug anmelden
+## Bei einem eigenen Werkzeug, GitHub oder Google anmelden
 
 Ein MCP-Server mit Anmeldung ([agent-integrations.md](agent-integrations.md),
-„Your tools“) öffnet seine Anmeldeseite in demselben
+„Your tools“), GitHub und das Google-Konto für Gmail und Kalender öffnen ihre Anmeldeseite in demselben
 `ASWebAuthenticationSession`-Sheet (`WebSignIn`), das auch Googles Anmeldung
 zeigt. Ein neues Fenster gibt es in der App nicht, und viele Dienste sperren
 ihre Anmeldung in eingebetteten WebViews.
@@ -958,8 +958,13 @@ ihre Anmeldung in eingebetteten WebViews.
 - Die App gibt die Adresse unverändert an die Seite. Einlösen kann sie nur die
   WebView, die gefragt hat: Sie hält das HttpOnly-Cookie des Versuchs. Zugangs-
   und Erneuerungstoken sieht weder die App noch die Seite.
+- GitHub hat zwei Seiten, das Sheet zeigt je Anmeldung eine: zuerst die
+  Anmeldung, und nur wenn die App dort noch nirgends installiert ist, danach
+  die Installation. Beide Dienste rufen mit `app: true` ihr `/connect`; der
+  Rückweg ist für alle drei `app/core/oauth_callback.py`.
 - Tests: die Fixture `web-sign-in.json` auf beiden Seiten,
-  `tests/js/agent-mcp-sign-in.test.mjs` und `tests/test_mcp_oauth.py`. Den
+  `tests/js/agent-mcp-sign-in.test.mjs`, `agent-github.test.mjs`,
+  `agent-google.test.mjs`, `tests/test_oauth_callback.py` und `tests/test_mcp_oauth.py`. Den
   echten Weg prüft nur eine Anmeldung von Hand
   ([smoke-checklist.md](smoke-checklist.md)).
 

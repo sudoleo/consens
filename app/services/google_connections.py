@@ -17,6 +17,7 @@ from cryptography.fernet import Fernet, MultiFernet, InvalidToken
 import httpx
 import jwt
 
+from app.core.oauth_callback import APP_STATE
 from app.services import persistence_guard
 from app.services.chat_store import ChatStore
 
@@ -258,7 +259,8 @@ class GoogleConnections:
             tx.set(ref, {"day": today, "count": count + 1})
         self.chats._transaction(operation)
 
-    def start(self, uid, capabilities, *, connection_id=None):
+    def start(self, uid, capabilities, *, connection_id=None, app=False):
+        """``app``: for the iPhone app's sign-in sheet (oauth_callback.to_app)."""
         config = configuration()
         self.guard(uid)
         if not capabilities or any(c not in SCOPES for c in capabilities):
@@ -274,6 +276,8 @@ class GoogleConnections:
             raise GoogleError("At most five Google accounts can be connected.")
         self.consume_quota(uid)
         state, verifier, browser, nonce = [secrets.token_urlsafe(32) for _ in range(4)]
+        if app:
+            state = APP_STATE + state
         state_id = sha(state)
         scopes = sorted(set(IDENTITY_SCOPES + [s for c in capabilities for s in SCOPES[c]]))
         data = {"id": state_id, "expires_at": (now() + timedelta(minutes=10)).isoformat(), "browser_hash": sha(browser),

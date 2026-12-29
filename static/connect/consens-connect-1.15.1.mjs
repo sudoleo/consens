@@ -9196,7 +9196,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.15.0";
+var VERSION = "1.15.1";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -16392,6 +16392,12 @@ var CheckFixer = class {
     }
     this.keep();
   }
+  /** The folder of a chat has another name now (folder_name.mjs). It is the same one: what was allowed for it goes on. */
+  renamed(from, to) {
+    const moved2 = [...this.orders.values()].filter(({ place: place3 }) => place3 === from);
+    for (const order of moved2) order.place = to;
+    if (moved2.length) this.keep();
+  }
   /** One for each branch of a repository or fork on this computer, whichever chat and folder it is seen from. */
   idOf({ address: address3, source, branch }) {
     const [at2, from] = [hosted(address3), hosted(source || address3)];
@@ -23386,6 +23392,10 @@ import fs42 from "node:fs";
 import path45 from "node:path";
 var DATED = /^Chat \d{4}-\d\d-\d\d(-[0-9a-f]{8})$/;
 var datedName = (now2 = /* @__PURE__ */ new Date()) => `Chat ${now2.toLocaleDateString("sv")}`;
+function holdsPython(folder, below = 2) {
+  const entries2 = fs42.readdirSync(folder, { withFileTypes: true });
+  return entries2.some(({ name }) => name === "pyvenv.cfg") || below > 0 && entries2.some((one) => one.isDirectory() && one.name !== "node_modules" && one.name !== ".git" && holdsPython(path45.join(folder, one.name), below - 1));
+}
 function renamedNote({ renamed } = {}, known4) {
   if (!renamed || known4?.seen > renamed.after) return "";
   return `The folder of this chat was renamed after its title: it is now ${nameOf2(renamed.to)}, before it was ${nameOf2(renamed.from)}. The files in it are the same. Paths from before with the old name do not exist any more.`;
@@ -23426,6 +23436,10 @@ var FolderName = class {
     if (!to) return;
     if (openWorkspace(files, from, at2)) {
       if (fs42.lstatSync(to, { throwIfNoEntry: false })) return this.drop(id);
+      if (holdsPython(from)) {
+        this.refused.add(id);
+        return this.drop(id);
+      }
       store.save({ ...chat, naming: to });
       try {
         fs42.renameSync(from, to);
@@ -23454,8 +23468,9 @@ var FolderName = class {
   }
   /** Everything that knows the folder by its path. The chat itself comes last, so that a start in between does the rest once more. */
   moved(id, from, to) {
-    const { store, undo } = this.runs;
+    const { store, undo, fixer } = this.runs;
     undo.renamed(id, from, to);
+    fixer?.renamed(from, to);
     const follow = (chat2) => {
       const { naming, ...rest } = chat2;
       const here = (text6) => text6 === from ? to : typeof text6 === "string" && text6.startsWith(`${from} `) ? to + text6.slice(from.length) : text6;
@@ -26548,10 +26563,11 @@ function placeIn(said5) {
   const [, name, line7] = /^(.*?)(?:(?::|#L)(\d{1,7})(?:[:\-–]L?\d{1,7}){0,2})?$/s.exec(said5) || [];
   return { name: name || "", line: Number(line7) || 0 };
 }
-async function namedFile(folder, said5, find) {
+async function namedFile(folder, said5, find, was = "") {
   const { name: given2, line: line7 } = placeIn(said5);
   const plain8 = given2.split(path48.sep === "\\" ? /[/\\]/ : "/").join(path48.sep).replace(/^\.[/\\]/, "");
-  let name = path48.isAbsolute(plain8) ? path48.relative(folder, plain8) : path48.normalize(plain8);
+  const before = was && path48.relative(path48.join(path48.dirname(folder), was), plain8);
+  let name = !path48.isAbsolute(plain8) ? path48.normalize(plain8) : inside3(before) ? before : path48.relative(folder, plain8);
   if (!inside3(name)) throw refuse2("file_gone");
   if (!plainFile(folder, name)) {
     const end = name.split(path48.sep).join("/");
@@ -28517,8 +28533,9 @@ var Api = class {
     this.access.admit(asked2, { always: true });
     const place3 = this.runs.placeOf(id);
     if (!place3) return refuse3(404, "folder_gone", "This folder cannot be used any more.");
+    const { folder, renamed } = this.store.get(id);
     try {
-      return json(200, await namedFile(place3, said5, (words7) => this.lookup.find(place3, words7)));
+      return json(200, await namedFile(place3, said5, (words7) => this.lookup.find(place3, words7), place3 === folder ? renamed?.from : ""));
     } catch (error) {
       if (!["file_gone", "file_unclear", "file_unreadable"].includes(error.code)) throw error;
       return refuse3(error.code === "file_gone" ? 404 : 409, error.code, "This file cannot be shown.");
@@ -29695,7 +29712,7 @@ var Hosting = class {
     if (this.runs.lost({ chat, place: place3, at: at2, folder: entry3.folder, lies: lies2 })) no7(409, "folder_gone");
     const locked3 = place3.access !== "all" && lockable(this.platform) && (entry3.locked || entry3.access === "all");
     try {
-      return this.running.again(id, { locked: locked3, access: place3.access, folder: entry3.folder, place: place3, device: "", at: at2, lies: lies2, apart: entry3.right.apart }).id;
+      return this.running.again(id, { locked: locked3, access: place3.access, folder: entry3.folder, place: place3, device: "", at: at2, lies: lies2, apart: Boolean(place3.path) && entry3.folder !== place3.path }).id;
     } catch (error) {
       return WORDS4[error.code] ? no7(409, error.code) : Promise.reject(error);
     }

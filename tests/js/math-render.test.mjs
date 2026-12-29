@@ -49,7 +49,43 @@ v^3-48v+64
   }),
 ];
 
+// test_math_assets.py reads the same list.
+const DOLLARS = JSON.parse(readFileSync(path.join(ROOT, "tests/fixtures/dollar-math.json"), "utf8"));
+
 describe("Markdown and KaTeX integration", () => {
+  it.each(DOLLARS.formulas)("sets a formula between double dollars: %j", (formula) => {
+    const { window, document } = bootRenderPipeline();
+    const answer = document.getElementById("answer");
+    window.injectMarkdown(answer, `Es gilt:\n\n${formula}\n\nDanach.`);
+    expect(answer.querySelectorAll(".katex-display")).toHaveLength(1);
+    expect(answer.textContent).not.toContain("$$");
+    expect(window.ConsensusMath.openingAt(formula, 0)).toEqual({ end: formula.length });
+  });
+
+  it.each(DOLLARS.prices)("leaves price classes to the text: %j", (text) => {
+    const { window, document } = bootRenderPipeline();
+    const answer = document.getElementById("answer");
+    window.injectMarkdown(answer, text);
+    expect(answer.querySelector(".katex, .katex-error")).toBeNull();
+    const dollars = value => value.match(/\$/g).length;
+    expect(dollars(answer.textContent)).toBe(dollars(text));
+    expect(answer.textContent).not.toContain("**");
+    if (text.startsWith("| Lokal")) {
+      expect([...answer.querySelectorAll("td")].map(cell => cell.textContent))
+        .toEqual(["Osteria", "$$", "Pasta", "Sushi Ko", "$$$", "Sushi", "Trattoria", "$$", "Pizza"]);
+    }
+    window.injectMarkdown(answer, `${text}\n\n$$x^2 = 4$$`);
+    expect(answer.querySelectorAll(".katex-display")).toHaveLength(1);
+  });
+
+  it("does not hold back a growing answer behind a price class", () => {
+    const { window } = bootRenderPipeline();
+    const { openingAt } = window.ConsensusMath;
+    expect(openingAt("$$", 0)).toEqual({ open: true });
+    expect(openingAt("$$ E = m", 0)).toEqual({ open: true });
+    for (const text of ["$$ | Pasta", "$$) und", "$$ = 20", "$$$", "$$ sehr gutes Essen"]) expect(openingAt(text, 0)).toBeNull();
+  });
+
   it.each(screenshotFormulas)("typesets the complete screenshot formula: %s", (formula) => {
     const { window, document } = bootRenderPipeline();
     const answer = document.getElementById("answer");

@@ -1,0 +1,16 @@
+{
+  "formulas": [
+    "$$x^2$$", "$$a$$", "$$f([1])$$", "$$ E = mc^2 $$", "$$\nx_1+x_2\n=\ny^2\n$$", "$$\\frac{a}{b}$$",
+    "$$\nR = K \\cdot \\frac{q^n}{q^n - 1}\n$$", "$$| \\psi \\rangle$$", "$$|x| < 1$$", "$$2 + 2 = 4$$",
+    "$$Gewinn = Umsatz - Kosten$$", "$$\na\n- b\n= c\n$$", "$$\\text{Summe aller Teile} = 1$$"
+  ],
+  "prices": [
+    "| Lokal | Preis | Küche |\n|---|---|---|\n| Osteria | $$ | Pasta |\n| Sushi Ko | $$$ | Sushi |\n| Trattoria | $$ | Pizza |",
+    "| A | $$ | 4,5 |\n| B | $$ | 4,2 |",
+    "- Osteria – $$ – Pasta\n- Sushi Ko – $$ – Sushi",
+    "**Osteria** ($$): einfach.\n\n**Sushi Ko** ($$$): teuer.\n\n**Trattoria** ($$): laut.",
+    "Osteria ($$), Sushi ($$)", "A ($$), B ($$)", "Von $$ bis $$", "Von $$ to $$$", "$$$$ und $$$$",
+    "$ = günstig, $$ = mittel, $$$ = teuer, $$ nochmal", "$$ = 20–40 €\n$$ wie oben", "$$ Italian, _cosy_\n$$ French, _loud_",
+    "Osteria $$ (Menü = 20 €)\nSushi $$ (Menü = 30 €)"
+  ]
+}

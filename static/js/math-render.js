@@ -9,8 +9,9 @@
 (function initConsensusMath() {
   "use strict";
 
+  // "$$" fehlt: KaTeX naehme jedes Paar davon, auch zwei Preisklassen. Eine
+  // Formel in "$$" bringt normalizeDollarMath vorher auf "\[...\]".
   const delimiters = [
-    { left: "$$", right: "$$", display: true },
     { left: "\\(", right: "\\)", display: false },
     { left: "\\begin{equation}", right: "\\end{equation}", display: true },
     { left: "\\begin{align}", right: "\\end{align}", display: true },
@@ -25,10 +26,44 @@
   // "[\s\S]*?" dazwischen liest von jedem Anfang ohne Ende wieder bis zum
   // Schluss des Textes, viele offene "\[" hielten die Seite sekundenlang an.
   const MATH_OPEN_RE =
-    /\$\$|\\\[|\\\(|\\begin\{(equation|align|alignat|gather|CD)\*?\}/g;
-  const MATH_CLOSE = { "$$": "$$", "\\[": "\\]", "\\(": "\\)" };
+    /\$\$+|\\\[|\\\(|\\begin\{(equation|align|alignat|gather|CD)\*?\}/g;
+  const MATH_CLOSE = { "\\[": "\\]", "\\(": "\\)" };
 
+  // "$$" ist auch eine Preisklasse ("| Osteria | $$ | Pasta |", "($$$)").
+  // Drei und mehr Dollarzeichen sind nie ein Trenner, und zwischen zweien
+  // steht nur dann eine Formel, wenn der Inhalt wie eine beginnt, keine
+  // Tabellenzelle, keinen Absatz und keinen Fliesstext traegt. Ein
+  // LaTeX-Befehl weist sie aus. app/core/math_assets.py liest dasselbe.
+  const TEX_COMMAND_RE = /\\[A-Za-z]/;
+  const TEXT_START_RE = /^[),.;:!?–—]/;
+  const FORMULA_START_RE = /^[\p{L}\p{N}(+\-−|[{√∑∫∏∂∇∀∃¬∞]/u;
+  const TEXT_INSIDE_RE = /^\|\s|\s\|$|[(–—]$|(?:^|[^\\])\$|\*\*|[`€£¥]|\n[ \t]*\n|\n[ \t]*[-*+•] +\p{L}{3}|\p{L}{2}\s+\p{L}{2}/u;
+  const FORMULA_SIGNAL_RE = /[\p{L}\p{N})\]}][\^_][\p{L}\p{N}{(+\-−]|[=<>≤≥≠≈]/u;
+
+  function isDisplayMath(body) {
+    const inner = body.trim();
+    if (TEXT_START_RE.test(inner)) return false;
+    if (TEX_COMMAND_RE.test(inner)) return true;
+    if (!FORMULA_START_RE.test(inner) || !/[\p{L}\p{N}]/u.test(inner) || TEXT_INSIDE_RE.test(inner)) return false;
+    return FORMULA_SIGNAL_RE.test(inner) || !/\p{L}{3}|^\p{Ll}{2}$/u.test(inner);
+  }
+
+  // Das naechste "$$", an das kein drittes Dollarzeichen grenzt.
+  function dollarClose(text, from) {
+    for (let at = text.indexOf("$$", from); at >= 0; at = text.indexOf("$$", at)) {
+      const start = at;
+      while (text[at] === "$") at++;
+      if (at - start === 2) return at;
+    }
+    return -1;
+  }
+
+  // Ende der Formel, -1 ohne Ende, 0 fuer ein Paar, das keine ist.
   function mathSpanEnd(text, kind, isEnvironment, from) {
+    if (kind[0] === "$") {
+      const end = dollarClose(text, from);
+      return end < 0 || isDisplayMath(text.slice(from, end - 2)) ? end : 0;
+    }
     if (!isEnvironment) {
       const found = text.indexOf(MATH_CLOSE[kind], from);
       return found < 0 ? -1 : found + MATH_CLOSE[kind].length;
@@ -272,12 +307,15 @@
     MATH_OPEN_RE.lastIndex = 0;
     while ((opening = MATH_OPEN_RE.exec(text)) !== null) {
       const kind = opening[1] || opening[0];
+      if (kind.startsWith("$$$")) continue;
       const end = unclosed[kind]
         ? -1
         : mathSpanEnd(text, kind, Boolean(opening[1]), MATH_OPEN_RE.lastIndex);
+      // Das zweite "$$" eines verworfenen Paars kann selbst eine Formel oeffnen.
+      if (end === 0) continue;
       if (end < 0) {
         unclosed[kind] = true;
-        MATH_OPEN_RE.lastIndex = opening.index + 1;
+        MATH_OPEN_RE.lastIndex = opening.index + (kind === "$$" ? 2 : 1);
         continue;
       }
       out += onPlain(text.slice(cursor, opening.index))
@@ -355,8 +393,16 @@
     MATH_OPEN_RE.lastIndex = at;
     const opening = MATH_OPEN_RE.exec(text);
     if (opening && opening.index === at) {
+      const dollars = opening[0][0] === "$";
+      if (dollars && (opening[0].length > 2 || text[at - 1] === "$")) return null;
       const end = mathSpanEnd(text, opening[1] || opening[0], Boolean(opening[1]), MATH_OPEN_RE.lastIndex);
-      if (end >= 0) return { end: end };
+      if (end > 0) return { end: end };
+      if (end === 0) return null;
+      if (dollars) {
+        const begun = text.slice(at + 2).trim();
+        if (TEXT_START_RE.test(begun) || (!TEX_COMMAND_RE.test(begun)
+          && (/^[^\p{L}\p{N}(+\-−|[{√∑∫∏∂∇∀∃¬∞\\]/u.test(begun) || TEXT_INSIDE_RE.test(begun)))) return null;
+      }
       const limit = opening[0] === "\\(" ? 2 * MAX_INLINE_MATH_CHARS : MAX_DISPLAY_WAIT_CHARS;
       return text.length - at <= limit ? { open: true } : null;
     }
@@ -385,6 +431,10 @@
   // wuerde sonst bei jedem Durchgang erneut eingewickelt.
   const MATH_SKIP_SELECTOR = "script, style, code, pre, textarea, .katex, .katex-error";
 
+  function bracketDollars(math) {
+    return math.startsWith("$$") ? "\\[" + math.slice(2, -2) + "\\]" : math;
+  }
+
   function normalizeDollarMath(root) {
     const doc = root.ownerDocument || document;
     const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */);
@@ -394,7 +444,7 @@
       const value = node.nodeValue;
       if (!value || (value.indexOf("$") === -1 && !/[\^_]\{/.test(value))) continue;
       if (node.parentElement && node.parentElement.closest(MATH_SKIP_SELECTOR)) continue;
-      const converted = withMathSegments(dollarInlineToParens(value), keepMath, bareScriptsToInline);
+      const converted = withMathSegments(dollarInlineToParens(value), bracketDollars, bareScriptsToInline);
       if (converted !== value) pending.push([node, converted]);
     }
     pending.forEach(function (entry) { entry[0].nodeValue = entry[1]; });
@@ -419,7 +469,7 @@
   // gefunden hat (partials/katex.html). Hat er eine uebersehen, nennt das
   // Meta-Tag die Dateien, und KaTeX wird hier einmal nachgeladen. Ohne
   // Meta-Tag (z. B. /app, wo KaTeX immer geladen wird) bleibt alles wie zuvor.
-  const MATH_TEXT_RE = /\$\$|\\\(|\\\[|\\begin\{/;
+  const MATH_TEXT_RE = /\\\(|\\\[|\\begin\{/;
   let katexLoad = null;
   const waitingRoots = new Set();
 

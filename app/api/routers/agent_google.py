@@ -22,6 +22,7 @@ router = APIRouter()
 class Connect(Strict):
     capabilities: list[str] = Field(min_length=1, max_length=4)
     connection_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    app: bool = False
 
 
 class Finish(Strict):
@@ -89,7 +90,8 @@ def connections(request: Request):
 def connect(request: Request, payload: Connect):
     uid = tester(request)
     def operation():
-        data, browser = GoogleConnections(db_firestore).start(uid, payload.capabilities, connection_id=payload.connection_id)
+        data, browser = GoogleConnections(db_firestore).start(uid, payload.capabilities, connection_id=payload.connection_id,
+                                                            app=payload.app)
         return {**data, "browser": browser}
     response = invoke(uid, operation)
     # Cookie secret never belongs in a JSON response or model-visible state.

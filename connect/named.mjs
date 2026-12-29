@@ -28,11 +28,12 @@ export function placeIn(said) {
   return { name: name || "", line: Number(line) || 0 };
 }
 
-/** Resolves to `{ path, line, text }`; rejects with file_gone, file_unclear or file_unreadable. `find(words)` looks for names in the folder. */
-export async function namedFile(folder, said, find) {
+/** Resolves to `{ path, line, text }`; rejects with file_gone, file_unclear or file_unreadable. `find(words)` looks for names in the folder. `was` is the name the folder had when earlier answers wrote its path (folder_name.mjs). */
+export async function namedFile(folder, said, find, was = "") {
   const { name: given, line } = placeIn(said);
   const plain = given.split(path.sep === "\\" ? /[/\\]/ : "/").join(path.sep).replace(/^\.[/\\]/, "");
-  let name = path.isAbsolute(plain) ? path.relative(folder, plain) : path.normalize(plain);
+  const before = was && path.relative(path.join(path.dirname(folder), was), plain);
+  let name = !path.isAbsolute(plain) ? path.normalize(plain) : inside(before) ? before : path.relative(folder, plain);
   if (!inside(name)) throw refuse("file_gone");
   if (!plainFile(folder, name)) {
     // An answer often says only the end of a path.

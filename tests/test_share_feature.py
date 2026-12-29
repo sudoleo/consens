@@ -787,6 +787,24 @@ class ShareFlowTests(unittest.TestCase):
         self.assertFalse(second["created"])
         self.assertEqual(len(quota_calls), 1)
 
+    def test_a_blocked_page_is_not_replaced_by_another_one(self):
+        result_id = self._store_pending()
+
+        def share(**options):
+            return snapshots.create_share_from_pending(
+                self.uid, result_id, db=self.db, consume_quota=lambda: True, **options)
+
+        first = share()["share_id"]
+        snapshots.moderate_share(first, action="block", db=self.db)
+        for visibility in ("public", "private"):
+            with self.assertRaises(snapshots.ShareError) as caught:
+                share(visibility=visibility)
+            self.assertEqual(caught.exception.code, "share_not_active")
+        self.assertEqual(list(self.db.stores[snapshots.SHARES_COLLECTION]), [first])
+
+        snapshots.moderate_share(first, action="unblock", db=self.db)
+        self.assertEqual(share()["share_id"], first)
+
     def test_publication_failure_cannot_leave_share_without_backlink(self):
         result_id = self._store_pending()
         self.db.fail_transaction_after_staged_writes = 2
