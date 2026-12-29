@@ -506,6 +506,16 @@ describe("the project chat", () => {
 describe("a new project", () => {
   const start = (more = {}) => boot({ project: "", ...more });
 
+  it("has the start's field, a project that of a chat, whichever chat is behind it", () => {
+    const inline = ({ document }) => document.body.classList.contains("is-project-field");
+    expect(inline(start())).toBe(false);
+    const one = boot({ next: COORDINATES, chats: [row(1, 1)] });
+    expect([one.field(), inline(one)]).toEqual([true, true]);
+    one.document.getElementById("projectPage").hidden = true;
+    one.window.App.projectPage.gone();
+    expect(inline(one)).toBe(false);
+  });
+
   it("is a heading, a sentence and the field, and nothing of another project", () => {
     const { document, field, calls } = start({ before: "x" });
     const shown = ["projectPageStart", "projectPageInner", "projectPageEmpty", "projectPageMenu"].filter((id) => !document.getElementById(id).hidden);

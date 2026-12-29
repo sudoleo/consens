@@ -59,6 +59,10 @@ def test_from_all_projects_into_one_and_back_to_the_same_place(browser, phase4_s
         for back in (page.locator("#projectPageBack"), None):
             into(page, "garten-app")
             assert "/app/project#" in page.url
+            # On a wide screen its field is that of a chat, one line high, also where a new chat is behind it.
+            if name == "schmal-hell":
+                expect(page.locator("body")).to_have_class(re.compile(r"\bis-project-field\b"))
+                assert page.locator(".chat-input-container").evaluate("field => field.getBoundingClientRect().height") <= 52
             press(page, back) if back else page.go_back()
             expect(page.locator("#projectsPage")).to_be_visible()
             expect(page.locator("#projectPage")).to_be_hidden()
@@ -83,8 +87,9 @@ def test_no_line_of_a_name_begins_with_its_hyphen(browser, phase4_server):
               for (let index = 0; index < text.length; index++) { range.setStart(text, index); range.setEnd(text, index + 1); const { top } = range.getBoundingClientRect();
                 if (!lines.length || Math.abs(lines.at(-1).top - top) > 4) lines.push({ top, words: "" }); lines.at(-1).words += text.data[index]; }
               return lines.map(line => line.words); }""")
-            assert len(lines) > 1 and not any(line.startswith("-") for line in lines), lines
-            assert name != "handy-hell" or lines[0] == "kundenportal-", lines
+            # A part that has room in a line stays in one piece, on the smallest phone too.
+            assert len(lines) > 1 and all(line.endswith("-") for line in lines[:-1]), lines
+            assert lines[0] == "kundenportal-", lines
         finally:
             context.close()
 

@@ -201,6 +201,8 @@ def test_a_chat_rises_once_when_its_message_is_sent_and_nothing_moves_when_the_a
     try:
         sidebar(page)
         page.mouse.move(view[0] - 5, 300)
+        # The chats of the computer come after those of the account.
+        expect(row(page, title)).to_be_visible()
         assert groups(page)["Heute"][-1] == title
         page.wait_for_timeout(500)
         page.evaluate(WATCH)

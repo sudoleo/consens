@@ -970,16 +970,16 @@ body.dark-mode .chat-input-container:focus-within {
   }
 }
 /* A little more depth under the one field on the start screen. */
-body.is-hero .chat-input-container {
+body.is-hero:not(:where(.is-project-field)) .chat-input-container {
   --start-field-radius: 26px;
   border-radius: var(--start-field-radius);
   background: var(--field-start);
   box-shadow: var(--field-lift-start);
 }
-body.is-hero .chat-input-container:focus-within {
+body.is-hero:not(:where(.is-project-field)) .chat-input-container:focus-within {
   box-shadow: var(--field-lift-start-active);
 }
-body.dark-mode.is-hero .chat-input-container:focus-within {
+body.dark-mode.is-hero:not(:where(.is-project-field)) .chat-input-container:focus-within {
   background-color: color-mix(in srgb, var(--field-start) 98%, white);
 }
 /* Only a temporary chat gets an edge. temporary-chat.js fits an SVG
@@ -4871,7 +4871,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     }
     & > .app-mobile-title { top: 0; bottom: 0; }
     & > .composer-access { bottom: -3px; }
-    &.has-choice > .composer-access { top: 0; bottom: 0; }
+    &.has-choice:not(.has-title) > .composer-access { top: 0; bottom: 0; }
     & > .composer-access::before { inset-inline: 0; }
     /* The panel also opens both tools. Keep their direct shortcuts
        whenever there is room for the name or no panel to open. */

@@ -84,14 +84,23 @@
     ruler.font = `${fontWeight} 18px ${fontFamily}`;
     return Math.max(...(name.match(/[^\s-]*-*/g) || [""]).map(part => ruler.measureText(part).width)) / 18;
   }
-  function fit(title) {
-    const wide = widest(title.textContent);
-    if (wide) title.style.setProperty("--widest", wide.toFixed(2));
-    title.classList.toggle("has-long-word", wide > 6);
+  const titleOf = item => item.firstChild.firstChild;
+  // Only a part that finds no room in the smallest letters either (.9375rem) is parted itself.
+  function part() {
+    const some = tiles.size && titleOf(tiles.values().next().value);
+    if (!some?.clientWidth) return;
+    const least = .9375 * parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.02;
+    const room = (some.clientWidth - parseFloat(getComputedStyle(some).paddingRight)) / least;
+    for (const item of tiles.values()) titleOf(item).classList.toggle("has-long-word", Number(titleOf(item).style.getPropertyValue("--widest")) > room);
   }
+  let watched = null;
   function dress(item, { name, hint, state, used }) {
     const [title, more, word, sign] = item.firstChild.children;
-    if (title.textContent !== name) { title.textContent = name; fit(title); }
+    if (title.textContent !== name) {
+      title.textContent = name;
+      const wide = widest(name);
+      if (wide) title.style.setProperty("--widest", wide.toFixed(2));
+    }
     say(more, hint || "");
     more.hidden = !hint;
     say(word, state ? App.t(WORDS[state]) : dayOf(used));
@@ -116,6 +125,8 @@
       // The first one begins another project.
       if (body.children[index + 1] !== item) body.insertBefore(item, body.children[index + 1] || null);
     });
+    part();
+    if (!watched && typeof ResizeObserver === "function") (watched = new ResizeObserver(part)).observe(body);
   }
   function schedule() {
     if (!frame && isOpen()) frame = requestAnimationFrame(() => render());

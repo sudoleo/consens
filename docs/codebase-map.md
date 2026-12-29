@@ -11494,7 +11494,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   „New project“ (`#projectsPageNew`), dann beide Arten von Projekten. Eine Kachel sagt den Namen und ein Wort (`stateOf(id)`: Needs you, Working,
   Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu das Zeichen; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
   Die Reihenfolge (braucht jemanden, arbeitet, zuletzt benutzt) ist die beim Öffnen (`anew()`): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
-  Ein Name bricht nur zwischen Wörtern und hinter einem Bindestrich: `fit()` misst den breitesten Teil ohne Umbruch (`--widest`), und die Schrift wird etwas kleiner, ehe er sich trennt (`has-long-word`).
+  Ein Name bricht nur zwischen Wörtern und hinter einem Bindestrich: `widest()` misst den breitesten Teil ohne Umbruch (`--widest`), und die Schrift wird etwas kleiner; erst was auch in der kleinsten Schrift nicht in die Kachel passt, wird getrennt (`has-long-word`).
   **Der Weg hinein und zurück.** `App.watch.openProjects()` und `openProject(id)`; ohne `id` ist es die Seite „New project“. Jede Seite ist ein Eintrag im Verlauf und merkt sich, wo sie stand (`stoodAt`). Am Handy schiebt
   `slide()` die Projektseite über die Kacheln und wieder weg, mit ihrem Feld; ein Finger, der nach rechts zieht, nimmt sie mit
   (deshalb öffnet er dort nicht die Seitenleiste, `app-init.js`). Beide Seiten zeichnet der Start aus dem Gemerkten (`app-bootstrap.js`, `SEED_KEYS`).
@@ -11515,7 +11515,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   dort gewählt wie in jedem neuen Chat. Absenden beginnt das Projekt (`chatProjects.begin`) und tauscht nur die Adresse des Eintrags: Zurück führt in das Projekt.
   **Das Feld am Fuß ist das des Chats dahinter.** `lay()` öffnet dort den Projektchat, sonst einen neuen Chat, der es mit der ersten
   Nachricht wird (`startLead(id)`), nie über Worte, die auf der Seite geschrieben werden, und erst, wenn die Rechner
-  geantwortet haben und bei einem eigenen Projekt seine älteren Chats da sind. Eine Wahl des Ordners gibt es in einem Projekt nicht (`chatProjects.fixes()`): Er ist der des Projekts. Das Feld steht nur da (`body.is-project-laid`), solange
+  geantwortet haben und bei einem eigenen Projekt seine älteren Chats da sind. Eine Wahl des Ordners gibt es in einem Projekt nicht (`chatProjects.fixes()`): Er ist der des Projekts. Es ist immer das einzeilige Feld eines Chats
+  (`body.is-project-field`, `composer.css`), auch wenn dahinter ein neuer beginnt (`body.is-hero`); nur „New project“ hat das des Startbildschirms. Es steht nur da (`body.is-project-laid`), solange
   `ours()` stimmt: Die Registry zeigt wirklich diesen Chat. Sonst wäre es das Feld des Chats, der vorher offen war, und die Nachricht
   ginge dorthin; `App.projectPage.show()`, das `query-send.js` vor dem Senden ruft, gibt dann `false`, und nichts geht hinaus. Kommt der
   Chat nicht (sein Rechner ist weg und er war hier nie offen), fragt die Seite erst wieder, wenn sich daran etwas ändert.

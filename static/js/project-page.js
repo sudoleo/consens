@@ -375,12 +375,20 @@
     }
   }
 
+  // The field in the one line that a chat has it in, whether a chat is behind the page or a new one (composer.css).
+  function shape(own) {
+    if (document.body.classList.contains("is-project-field") === own) return;
+    document.body.classList.toggle("is-project-field", own);
+    App.resizeQuestionInput?.();
+  }
+
   function field(main) {
     const there = ours(main);
     if (there && !document.body.classList.contains("is-project-laid")) seed = words();
     // It came, so it may be asked for again when something takes it away.
     if (there) tried = "";
     document.body.classList.toggle("is-project-laid", there);
+    shape(there && Boolean(id));
     // The words in it (agent-chat.js).
     if (there) App.agentChat?.syncComposer?.();
   }
@@ -409,7 +417,7 @@
       App.agentChat?.renderShell?.();
     }
     if (missing) say(node("projectPageEmpty"), away() ? App.t("This project appears once {computer} is reachable.", { computer: away().name }) : App.t("This project isn’t here anymore."));
-    if (id && !project) { asked = tried = ""; clear(); document.body.classList.remove("is-project-laid"); return; }
+    if (id && !project) { asked = tried = ""; clear(); document.body.classList.remove("is-project-laid"); shape(false); return; }
     if (!id) { lay(null); field(null); return; }
     // An older chat of the project may stand in no page of the list yet.
     if (asked !== id) { asked = id; Promise.resolve(projects.bring(id)).then(() => schedule()); }
@@ -500,6 +508,7 @@
   function gone() {
     if (isOpen() || App.projectsPage?.moving()) return;
     document.body.classList.remove("is-project-laid", "is-project-new");
+    shape(false);
     clearTimeout(resting);
     resting = setTimeout(() => { if (!isOpen()) rest(); }, READ_ON_MS);
     App.connectAccess?.chip();

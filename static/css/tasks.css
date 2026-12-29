@@ -140,7 +140,7 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 
 /* A tile for each project, all of one size. */
 .project-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; margin: 28px 0 0; padding: 0; list-style: none; }
-.project-tiles > li { display: grid; min-width: 0; container-type: inline-size; --tile-side: 17px; }
+.project-tiles > li { display: grid; min-width: 0; container-type: inline-size; --tile-side: 17px; --sign-room: 18px; }
 .project-tile {
   position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 8.75rem; padding: 17px var(--tile-side) 15px;
   border: 0; border-radius: 24px; background: var(--raise); color: var(--ink); cursor: pointer; font: inherit; text-align: left;
@@ -150,8 +150,8 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 .project-tile-name.has-long-word { hyphens: auto; hyphenate-limit-chars: 8 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
 /* As large as its widest word allows (projects-page.js widest). */
 .project-tile-name {
-  padding-right: 18px; font-size: 1.125rem; font-weight: 600; line-height: 1.28;
-  font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - 18px) / (var(--widest, 1) * 1.02), 1.125rem);
+  padding-right: var(--sign-room); font-size: 1.125rem; font-weight: 600; line-height: 1.28;
+  font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
 }
 .project-tile-hint { margin-top: 3px; color: var(--ink-3); font-size: .8125rem; line-height: 1.38; }
 .project-tile-hint[hidden] { display: none; }
@@ -201,6 +201,9 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
   font: inherit; font-size: 1.875rem; font-weight: 700; line-height: 1.267; letter-spacing: -.027em;
 }
 .project-head ~ :not([hidden], :empty) ~ :not([hidden], :empty) { margin-top: 28px; }
+/* A line of 44px and more brings its own room. */
+.project-head ~ :not([hidden], :empty) ~ :is(#projectPageWork, #projectPageEarlier) { margin-top: 16px; }
+.project-head ~ #projectPageWork:not([hidden]) + #projectPageEarlier { margin-top: 4px; }
 
 /* What waits for the person: the question itself (order-asks.js), else what it is about and the way there. */
 .project-asks { display: grid; gap: 12px; }
@@ -220,10 +223,13 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 #projectPageAsks .agent-hold-card { grid-template-columns: minmax(0, 1fr); max-height: none; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
 #projectPageAsks .agent-hold-glyph { display: none; }
 #projectPageAsks .agent-hold-actions { position: static; gap: 9px; margin: 15px 0 0; padding: 0; background: none; }
+/* Lighter than the card it lies on, on a dark page too. */
+#projectPageAsks { --answer: var(--ground); }
+.dark-mode #projectPageAsks { --answer: color-mix(in srgb, var(--ink) 10%, var(--raise)); }
 #projectPageAsks .agent-ask-choice {
-  flex: 0 1 auto; justify-content: center; min-width: 140px; min-height: 46px; padding: 8px 20px; border-radius: 23px; background: var(--ground); box-shadow: none; font-size: 1rem; font-weight: 500; text-align: center;
+  flex: 0 1 auto; justify-content: center; min-width: 140px; min-height: 46px; padding: 8px 20px; border-radius: 23px; background: var(--answer); box-shadow: none; font-size: 1rem; font-weight: 500; text-align: center;
 }
-@media (hover: hover) and (pointer: fine) { #projectPageAsks .agent-ask-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, var(--ground)); } }
+@media (hover: hover) and (pointer: fine) { #projectPageAsks .agent-ask-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, var(--answer)); } }
 
 /* What is done and was not looked at: what it shows, in a sentence. A tap anywhere opens it. */
 .project-newses { display: grid; gap: 28px; }
@@ -251,7 +257,8 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 .tasks-count-sign { --sign: 14px; flex: none; display: grid; place-items: center; width: var(--sign); height: var(--sign); }
 .tasks-count-sign > * { grid-area: 1 / 1; }
 .tasks-count-sign > .spinner { width: 14px; height: 14px; }
-.tasks-count-sign svg { stroke: var(--agree); }
+.tasks-count-sign > .spinner, .project-tile-sign.spinner { color: var(--ink); }
+.tasks-count-sign .tasks-glyph svg { stroke: var(--agree); }
 .tasks-count-words.is-going { left: 35px; }
 /* By its own name: a rule that any button could match keeps others in the start's sheet (frontend-styles.mjs). */
 .tasks-count > svg { flex: none; width: 12px; height: 12px; margin-left: -3px; transition: transform var(--dur-state) var(--ease-standard); }
@@ -260,6 +267,8 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 @media (hover: hover) and (pointer: fine) { :is(.tasks-count, .project-more):hover { color: var(--ink); } }
 /* Here a finger stops a task, too. */
 .project-work .tasks-stop:not([hidden]) { display: grid; opacity: 1; background: transparent; color: var(--ink-3); }
+.project-work .tasks-stop { right: 1px; }
+.project-work .tasks-stop::after { content: ""; position: absolute; inset: -6px; }
 .project-work .tasks-row:is([data-state="running"], [data-state="queued"]) .tasks-open { padding-right: 52px; }
 
 /* The chats of before. */
@@ -300,6 +309,9 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 .tasks-glyph.is-stopped { width: 8px; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 45%, transparent); }
 .tasks-glyph.is-done { width: 16px; height: 16px; border-radius: 0; }
 .tasks-glyph svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* In the columns of the line that opened them (.tasks-count). */
+.tasks-brief.is-signed { --sign: 14px; --sign-gap: 9px; }
+.tasks-brief.is-signed .tasks-glyph.is-done { width: 14px; height: 14px; }
 .tasks-brief.is-signed .tasks-open { grid-template-columns: var(--sign) minmax(0, 1fr) auto; }
 .tasks-brief.is-signed .tasks-row .tasks-sign { grid-area: 1 / 1; margin: 0; }
 .tasks-brief.is-signed .tasks-copy { grid-area: 1 / 2; padding-left: var(--sign-gap); }
@@ -399,7 +411,7 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   .project-way svg { width: 24px; height: 24px; }
   .project-news-picture { max-width: none; }
   #projectPageAsks .agent-hold-actions:has(> .agent-hold-continue) { flex-direction: column; }
-  #projectPageAsks .agent-ask-choice { flex: 1 1 auto; min-width: calc(50% - 5px); padding-inline: 12px; }
+  #projectPageAsks .agent-ask-choice { flex: 1 1 auto; min-width: calc(50% - 5px); padding-inline: 8px; font-size: .9375rem; }
   body.is-projects-view .app-mobile-header .mobile-new-run { display: none; }
   body.is-project-view:not(.is-paging) .app-mobile-header > :not(.app-mobile-header-edge, #nativeKeyboardDone) { display: none; }
   body:is(.is-project-view, .is-project-laid) .app-bottom-edge { display: none; }
@@ -415,9 +427,12 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   html.native-tabs-ready body.keyboard-open.is-writing .project-way { visibility: hidden; }
   html.native-tabs-ready .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
+/* No room beside a name: the sign stands in the line of its word. */
 @media (max-width: 359px) {
-  .project-tiles > li { --tile-side: 14px; }
-  .project-tile-sign { right: 14px; }
+  .project-tiles > li { --tile-side: 14px; --sign-room: 0px; }
+  li[data-state] .project-tile-sign { top: auto; right: 14px; bottom: 21px; }
+  li[data-state="works"] .project-tile-sign { bottom: 18px; }
+  li[data-state="done"] .project-tile-sign { bottom: 16px; }
 }
 
 /* Without a pointer that hovers a finger stops a task in its chat. */

@@ -148,6 +148,8 @@
     // Leaving, the words stay until the title has faded.
     if (text && titleText.textContent !== text) titleText.textContent = text;
     title.classList.toggle('is-shown', Boolean(text));
+    // The place of a chat stands below its name then, also while it can still be chosen (connect-access.css).
+    bar?.classList.toggle('has-title', Boolean(text));
     bar?.classList.toggle('has-chat-tools', Boolean(text) && bar.querySelectorAll('.temporary-chat-button:not([hidden])').length > 1);
     title.tabIndex = text ? 0 : -1;
     title.setAttribute('aria-hidden', String(!text));
