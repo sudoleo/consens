@@ -146,7 +146,8 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
   border: 0; border-radius: 24px; background: var(--raise); color: var(--ink); cursor: pointer; font: inherit; text-align: left;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
-.project-tile-name, .project-tile-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
+.project-tile-name, .project-tile-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.project-tile-name.has-long-word { hyphens: auto; }
 .project-tile-name { padding-right: 18px; font-size: 1.125rem; font-weight: 600; line-height: 1.28; }
 .project-tile-hint { margin-top: 3px; color: var(--ink-3); font-size: .8125rem; line-height: 1.38; }
 .project-tile-hint[hidden] { display: none; }
@@ -168,7 +169,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 
 /* One project: the way back, its name, and below what there is. */
 .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: 48px; padding-bottom: 196px; }
-.project-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; margin: 0 -8px 12px; }
+.project-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; margin: 0 -8px 12px -11px; }
 .project-back {
   position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 4px;
   border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-2); cursor: pointer; font: inherit; font-size: var(--font-size-sm); font-weight: 500;
@@ -183,7 +184,7 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 :is(.project-back, .project-way):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .project-way[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { :is(.project-back, .project-way):hover { background: var(--hover); color: var(--ink); } }
-.project-bar-place { display: flex; flex: 1; justify-content: flex-end; min-width: 0; }
+.project-top-place { display: flex; flex: 1; justify-content: flex-end; min-width: 0; }
 .project-start { margin: 8px 0 0; color: var(--ink-3); font-size: 1.0625rem; line-height: 1.47; }
 .project-page :is(h1, .project-start):focus { outline: none; }
 .project-head { margin-bottom: 18px; }
@@ -368,11 +369,11 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   .project-tile { min-height: 8.25rem; }
   /* The bar of the page stands where the app's own does, and goes with the page (projects-page.js slide). */
   .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: 0; padding-bottom: 176px; }
-  .project-bar {
+  .project-top {
     position: sticky; top: 0; z-index: calc(var(--z-header) + 1); box-sizing: border-box; height: calc(56px + env(safe-area-inset-top, 0px));
     margin: 0 -20px 16px; padding: env(safe-area-inset-top, 0px) 9px 0; background: var(--ground);
   }
-  .project-bar::after { content: ""; position: absolute; inset: 100% 0 auto; height: 12px; background: linear-gradient(var(--ground), transparent); pointer-events: none; }
+  .project-top::after { content: ""; position: absolute; inset: 100% 0 auto; height: 12px; background: linear-gradient(var(--ground), transparent); pointer-events: none; }
   .project-back { min-height: 44px; padding: 0 12px 0 7px; color: var(--ink); font-size: 1.0625rem; font-weight: 400; }
   .project-back svg { width: 22px; height: 22px; }
   .project-way { width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }

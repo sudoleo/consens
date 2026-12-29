@@ -39,11 +39,10 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
   .app-mobile-header > .composer-access::before { inset: -4px -12px -24px; }
   .app-mobile-header.has-place .app-mobile-title-text { padding-block: 4px 20px; }
   /* Before the first message it is a choice, as large as the bar's other words, in the middle where a chat has its name. */
-  .app-mobile-header.has-choice > .composer-access { top: calc(5px + env(safe-area-inset-top, 0px)); bottom: 6px; max-width: calc(100% - 124px); }
-  :is(.app-mobile-header.has-choice, .project-bar-place) > .composer-access { min-height: 44px; padding: 0 10px; gap: 6px; color: var(--ink); font-size: .9375rem; font-weight: 500; line-height: 20px; }
-  :is(.app-mobile-header.has-choice, .project-bar-place) > .composer-access :is(.composer-access-mark, .composer-access-mark svg) { width: 16px; height: 16px; }
+  :is(.app-mobile-header.has-choice, .project-top-place) > .composer-access { min-height: 44px; padding: 0 10px; gap: 6px; color: var(--ink); font-size: .9375rem; font-weight: 500; line-height: 20px; }
+  :is(.app-mobile-header.has-choice, .project-top-place) > .composer-access :is(.composer-access-mark, .composer-access-mark svg) { width: 16px; height: 16px; }
   .app-mobile-header.has-choice > .composer-access::before { inset: -4px 0; }
-  .project-bar-place > .composer-access { max-width: 100%; margin-right: -8px; }
+  .project-top-place > .composer-access { max-width: 100%; margin-right: -8px; }
 }
 
 /* ---- Its menu (connect-place.js) ---- */

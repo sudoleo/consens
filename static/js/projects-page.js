@@ -76,6 +76,8 @@
   function dress(item, { name, hint, state, used }) {
     const [title, more, word, sign] = item.firstChild.children;
     say(title, name);
+    // Only a word that no line can hold is hyphenated.
+    title.classList.toggle("has-long-word", /[^\s-]{14}/u.test(name));
     say(more, hint || "");
     more.hidden = !hint;
     say(word, state ? App.t(WORDS[state]) : dayOf(used));

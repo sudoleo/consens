@@ -374,7 +374,7 @@
 
   function keep(chats) {
     for (const chat of Array.isArray(chats) ? chats : []) {
-      if (chat?.id && App.bookmarkUi?.canWrite?.(chat.id) !== false) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
+      if (chat?.id && App.bookmarkUi?.canWrite?.(chat.id) !== false) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp, task: chat.task || null });
     }
     listeners.forEach(listener => listener());
   }
@@ -409,14 +409,17 @@
   }
 
   // Newest first: {id, title, query, time, settled}.
-  function chats() {
+  function chats({ parts: withParts = false } = {}) {
     const here = (window.bookmarksData || []).filter(meta => meta?.id && !App.connect?.isTemporary?.(meta.id));
     const known = new Set(here.map(meta => meta.id));
     const one = (meta, isSettled) => ({ id: meta.id,
       ...(meta.snooze_until > Date.now() ? { until: meta.snooze_until } : {}),
       title: oneLine(meta.title || meta.query), query: oneLine(meta.query), time: toTime(meta.timestamp) || 0, settled: isSettled });
-    return [...here.map(meta => one(meta, false)),
-      ...[...settled.values()].filter(meta => !known.has(meta.id) && App.bookmarkUi?.canWrite?.(meta.id) !== false).map(meta => one(meta, true))]
+    const away = [...settled.values()].filter(meta => !known.has(meta.id) && App.bookmarkUi?.canWrite?.(meta.id) !== false);
+    const all = new Set([...known, ...away.map(meta => meta.id)]);
+    // What a project chat gave to others belongs to its project, as in the list (chat-list.js).
+    const own = meta => withParts || !all.has(App.connectTasks?.partOf?.(meta));
+    return [...here.filter(own).map(meta => one(meta, false)), ...away.filter(own).map(meta => one(meta, true))]
       .sort((a, b) => b.time - a.time);
   }
   // Those the words fit, by name and first question, or by what was said in
@@ -424,7 +427,7 @@
   function matching(term, hits) {
     const q = String(term || "").trim().toLowerCase();
     if (!q) return chats();
-    return chats().map(chat => ({ ...chat, hit: chat.title.toLowerCase().includes(q) || chat.query.toLowerCase().includes(q) ? null : hits?.get(chat.id) || false }))
+    return chats({ parts: true }).map(chat => ({ ...chat, hit: chat.title.toLowerCase().includes(q) || chat.query.toLowerCase().includes(q) ? null : hits?.get(chat.id) || false }))
       .filter(chat => chat.hit !== false);
   }
 

@@ -4865,7 +4865,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   }
   /* Browser, simulator and chat details can all be present. The two
      text lines share the space between the actual touch targets. */
-  .app-mobile-header:is(.has-chat-tools, .has-place) {
+  .app-mobile-header:is(.has-chat-tools, .has-place, .has-choice) {
     display: grid;
     --tool-offset: 0px;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -4884,6 +4884,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     }
     & > .app-mobile-title { top: 0; bottom: 0; }
     & > .composer-access { bottom: -3px; }
+    &.has-choice > .composer-access { top: 0; bottom: 0; }
     & > .composer-access::before { inset-inline: 0; }
     /* The panel also opens both tools. Keep their direct shortcuts
        whenever there is room for the name or no panel to open. */

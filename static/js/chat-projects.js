@@ -49,6 +49,7 @@
 //                        longer has the project, so it goes here too
 //   folderGlyph()        the sign of a project without an icon
 //   dressFolders()       the folders' own icons came (folder-icons.js)
+//   choices()            the projects a chat can move to
 //   showPicker({menu, button, row, ids, keyboard, close, onMove})
 //                        the chat menu's "Move to project" (firebase.js)
 //   pickFor(button, ids, {keyboard, onMove}), closePicker()
@@ -108,6 +109,7 @@
   const unsaved = new Map();       // id -> promise of its way to the server, null before; a project that begins
   let armedId = null;
   let armedLead = null;            // the same for the one that becomes the project chat
+  let armedFolder = null;          // the same for a folder: nothing is said at consens, only its place stands fast
   let following = null;
   let members = new Map();         // id -> the rows of its chats, as the list found them
   let offered = false;             // somebody is signed in, so the projects have their entry
@@ -347,7 +349,7 @@
   function forget(id) {
     projects = projects.filter(project => project.id !== id);
     used.delete(id);
-    if ([armedId, armedLead].includes(id)) disarm();
+    if ([armedId, armedLead, armedFolder].includes(id)) disarm();
     sync();
   }
   function gone(error) {
@@ -619,6 +621,8 @@
     menu.classList.toggle("opens-up", !below);
   }
 
+  // Where a chat can move: the person's own projects that consens knows already.
+  const choices = () => ordered().filter(project => !unsaved.has(project.id));
   function showPicker({ menu, button, ids, keyboard = false, close, onMove = null }) {
     const metas = (ids || []).map(metaOf).filter(Boolean);
     if (!menu || !metas.length) return;
@@ -630,13 +634,13 @@
       onMove?.();
       return move(chosen, projectId, options);
     };
-    const choices = ordered().filter(project => !unsaved.has(project.id));
-    if (!choices.length) return;
+    const found = choices();
+    if (!found.length) return;
     menu.classList.add("is-project-picker");
     menu.setAttribute("aria-label", "Move to project");
     const list = document.createElement("div");
     list.className = "bookmark-menu-list";
-    for (const project of choices) {
+    for (const project of found) {
       const item = menuItem(ICONS.move, project.name, { role: "menuitemradio", checked: project.id === current, content: true });
       item.addEventListener("click", event => {
         event.stopPropagation();
@@ -827,7 +831,7 @@
   function remove(id, { keyboard = false } = {}) {
     const project = find(id);
     if (!project || pendingDeletes.has(id)) return;
-    if ([armedId, armedLead].includes(id)) disarm();
+    if ([armedId, armedLead, armedFolder].includes(id)) disarm();
     const empty = loaded.has(id) && !membersOf(id).length;
     const entry = { project, promise: null }, there = App.projectPage?.leaves(id);
     pendingDeletes.set(id, entry);
@@ -965,9 +969,9 @@
     // Also what a folder's page put in without such a mark.
     App.connectAccess?.along(null);
     App.agentChat?.suggest?.(null);
-    if (!armedId && !armedLead) return;
+    if (!armedId && !armedLead && !armedFolder) return;
     const left = armedId;
-    armedId = armedLead = null;
+    armedId = armedLead = armedFolder = null;
     // Its message did not go out: nothing began.
     if (unsaved.get(left) === null && !inRun(left)) { unsaved.delete(left); projects = projects.filter(project => project.id !== left); used.delete(left); }
     document.body.classList.remove("project-armed");
@@ -984,6 +988,9 @@
     const folder = folders.get(id);
     if (folder) {
       pressNewChat(() => App.connectFolders.start(folder.folder, { only }));
+      armedFolder = id;
+      App.connect?.changed?.();
+      syncHero();
       sync();
       return;
     }
@@ -1035,8 +1042,8 @@
   App.chatProjects = Object.freeze({
     adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, all, known, nameOf, stateOf, standing, isNews: id => Boolean(rowOf(id)) && newsOf(rowOf(id)) !== "", bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
-    showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, about, chatsOf, leadOf, canLead, newChat: newChatIn, menu: showMenu, startLead, leads, disarm, startNew, begin, made, unsaved: id => unsaved.has(id),
+    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, about, chatsOf, leadOf, canLead, newChat: newChatIn, menu: showMenu, startLead, leads, disarm, startNew, begin, made, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.
-    fixes: () => Boolean(armedId || armedLead), settle: settleDeletes, reset, icons: ICONS,
+    fixes: () => Boolean(armedId || armedLead || armedFolder), settle: settleDeletes, reset, icons: ICONS,
   });
 })();

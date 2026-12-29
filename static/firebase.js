@@ -4690,6 +4690,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     if (action === "snooze" && !window.App.chatSnooze?.canSet(meta, row.dataset.task)) continue;
     if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
+    if (action === "move" && !projects.choices().some(project => project.id !== meta.project_id)) continue;
     if (action === "download" && !meta) continue;
     if (action === "unproject" && !inProject) continue;
     if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)

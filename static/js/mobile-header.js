@@ -14,10 +14,7 @@
   const footer = document.getElementById('runProvenance');
   const output = document.getElementById('consensusOutput');
   const watch = document.getElementById('watchDashboard');
-  const tasks = document.getElementById('tasksPage');
-  const usage = document.getElementById('usagePage');
-  const chats = document.getElementById('chatsPage');
-  const pages = [document.getElementById('projectsPage'), document.getElementById('projectPage')];
+  const pages = [watch, ...['tasksPage', 'usagePage', 'chatsPage', 'projectsPage', 'projectPage'].map(id => document.getElementById(id))].filter(Boolean);
   const drawerFoot = document.querySelector('.sidebar-footer-row');
   const historyHeader = document.getElementById('nativeHistoryHeader');
   const newChat = document.getElementById('newRunButton');
@@ -47,7 +44,7 @@
     // the source of readiness while the buttons are temporarily outside it.
     actions.hidden = mobile && (document.body.classList.contains('is-hero')
       || !footer || footer.hidden || !output || output.hidden
-      || output.classList.contains('is-hidden') || (watch && !watch.hidden) || (tasks && !tasks.hidden) || (usage && !usage.hidden) || (chats && !chats.hidden) || pages.some(page => page && !page.hidden)
+      || output.classList.contains('is-hidden') || pages.some(page => !page.hidden)
       || !document.getElementById('consensusAnswerBody')?.textContent.trim());
     const movedActions = place(actions, mobile ? header : homes.get(actions).parentElement);
     // In the island the toggle draws three dots and its menu also shares;
@@ -184,6 +181,6 @@
   if (sidebar) observer.observe(sidebar, {attributes:true, attributeFilter:['class']});
   if (footer) observer.observe(footer, {attributes:true, attributeFilter:['hidden']});
   if (output) observer.observe(output, {attributes:true, attributeFilter:['hidden','class']});
-  for (const page of [watch, tasks, usage, chats, project]) if (page) observer.observe(page, {attributes:true, attributeFilter:['hidden']});
+  for (const page of pages) observer.observe(page, {attributes:true, attributeFilter:['hidden']});
   sync();
 })();
