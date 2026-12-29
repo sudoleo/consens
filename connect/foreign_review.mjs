@@ -63,3 +63,13 @@ export function foreignReview(given, answer) {
     } : {}),
   };
 }
+
+/** Only explicit empty lists from a finished reviewer mean no objections.
+ * Missing lists and claims stripped of all their notes cannot say that. */
+export function readableReview(given, audit) {
+  if (!Array.isArray(given?.claims) || !Array.isArray(given.unplaced)) return false;
+  const noted = (mark) => Boolean(mark.note.trim());
+  if (audit.claims.some((claim) => !claim.dissent.some(noted)) || audit.unplaced.some((mark) => !noted(mark))) return false;
+  if (audit.claims.length || audit.unplaced.length) return true;
+  return !given.claims.length && !given.unplaced.length && audit.reviewers.some(({ status }) => status === "completed");
+}

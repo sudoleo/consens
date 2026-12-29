@@ -576,3 +576,19 @@ test("nothing is written down for consens while the other plan reads", async (t)
   await plan.finish();
   assert.equal((await server.ask("PATCH", address, { request_id: "c1" })).json.review.source, "consens");
 });
+
+test("an incomplete result from consens fails visibly and a complete result can still arrive", async (t) => {
+  const { server } = await computer(t);
+  const { address } = await answered(server);
+  const request = { request_id: "c1" };
+  const { answer_hash: hash } = (await server.ask("PATCH", address, request)).json.review;
+  const deliver = async (review) => (await server.ask("PATCH", address, { ...request, review })).json.review;
+  const broken = found(hash);
+  delete broken.audit.claims;
+  for (const audit of [broken.audit, { reviewers: [], claims: [], unplaced: [] },
+    { ...broken.audit, claims: [{}] }, { ...broken.audit, claims: [], unplaced: null }]) {
+    const failed = await deliver({ ...broken, audit });
+    assert.deepEqual([failed.status, failed.audit.reviewers[0].failure?.code], ["failed", "review_unreadable"]);
+  }
+  assert.equal((await deliver(found(hash))).status, "partial");
+});

@@ -189,8 +189,9 @@ def _ensure_source(
     return source_id
 
 
+_CITATION_CLOSERS = "\"'”“’»«)]}"
 _TERMINAL_CITATION_BOUNDARY_RE = re.compile(
-    r"[.!?\u2026](?:[\"'\u201d\u2019)\]}]+)?(?=\s|$)|\n"
+    rf"[.!?…][{re.escape(_CITATION_CLOSERS)}]*(?=\s|$)|\n"
 )
 
 
@@ -222,11 +223,20 @@ def _fallback_citation_end(text: str, hint: Any) -> int:
         return len(text)
 
     prefix = text[:position].rstrip()
-    if prefix and prefix[-1] in ".!?\u2026\n":
+    if prefix and "\n" in text[len(prefix):position]:
         return len(prefix)
 
+    # A stream chunk may end anywhere between the full stop and the
+    # closing quote. Keep both with their sentence, before the source.
+    before_closers = prefix.rstrip(_CITATION_CLOSERS)
+    if before_closers.endswith((".", "!", "?", "…")):
+        position = len(before_closers) - 1
     boundary = _TERMINAL_CITATION_BOUNDARY_RE.search(text, position)
-    return boundary.end() if boundary else len(text)
+    if not boundary:
+        return len(text)
+    if boundary.group() == "\n":
+        return len(text[:boundary.start()].rstrip()) or len(text)
+    return boundary.end()
 
 
 def citation_end(text: str, citation: Dict[str, Any]) -> int:

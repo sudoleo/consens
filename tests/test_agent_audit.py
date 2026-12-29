@@ -1907,6 +1907,26 @@ def test_a_review_with_a_slip_in_its_json_is_still_read(reply, note):
     assert parse_review(reply, known={3}, final=False) == [{"entry": 3, "kind": "doubtful", "note": note}]
 
 
+@pytest.mark.parametrize("prefix", ["Review: ", "Review:\n```json\n", "[Review] ", ""])
+def test_a_list_with_surrounding_words_keeps_its_single_mark(prefix):
+    mark = {"quote": "The tower", "kind": "doubtful", "note": "Check this."}
+    assert parse_review(prefix + json.dumps([mark]) + "\n```\nDone.") == [mark]
+
+
+@pytest.mark.parametrize("reply", [
+    '{"marks":[{"quote":"A","kind":"wrong","note":"Check."}],"marks":[]}',
+    '{"marks":[null]}',
+    '{"marks":[]}\n{"marks":[',
+    '{"marks":[]}\n{"marks":[null,]}',
+    '[{"marks":[]}]',
+    'Review: [{"marks": []}',
+    '[]\n{"marks":[{"quote":"A","kind":"wrong","note":"Check."}]}',
+])
+def test_unusable_or_conflicting_final_marks_are_not_an_all_clear(reply):
+    with pytest.raises(agent_audit.ReviewUnreadable):
+        parse_review(reply)
+
+
 def test_a_reply_that_stays_unreadable_says_why_in_the_readers_words_not_its_own():
     from types import SimpleNamespace
     for reply, error in (('{"marks": [,]}', "Expecting value at 11"),
@@ -1923,6 +1943,28 @@ def test_a_reply_that_stays_unreadable_says_why_in_the_readers_words_not_its_own
     assert caught.value.error is None
     assert "json_error" not in agent_audit.reply_shape(caught.value, SimpleNamespace(text="", finish_reason="stop",
                                                                                      usage=None))
+
+
+@pytest.mark.parametrize("tail", ['{"summary":"x","marks":[{"quo', '[{"quote":"abc', '["The figure is wrong"]'])
+def test_a_second_reply_prevents_an_all_clear_but_never_cancels_a_halt(tail):
+    known = {3}
+    with pytest.raises(agent_audit.ReviewUnreadable):
+        parse_review('{"marks":[]} ' + tail)
+    with pytest.raises(agent_audit.ReviewUnreadable):
+        agent_audit.parse_gate('{"gate":"go"} ' + tail, known=known)
+
+    halt = {"entry": 3, "kind": "harm", "reason": "Sends the notes out."}
+    reply = json.dumps({"halt": halt, "gate": "go"}) + " " + tail
+    assert parse_review(reply, known=known, final=False) == []
+    assert agent_audit.parse_halt(reply, known=known) == halt
+    assert agent_audit.parse_gate(reply, known=known) == ("halt", halt, [])
+    with pytest.raises(agent_audit.ReviewUnreadable):
+        agent_audit.parse_gate(reply, known={4})
+
+
+def test_brackets_in_a_comment_are_not_another_review():
+    mark = {"quote": "The tower", "kind": "doubtful", "note": "Check this."}
+    assert parse_review(json.dumps({"marks": [mark]}) + " See [1] for {x}.") == [mark]
 
 
 def test_a_halt_alone_is_a_live_round_without_marks_but_no_final_round():
@@ -1953,6 +1995,22 @@ def test_a_mark_on_the_work_needs_an_entry_the_reviewer_has_read():
         {"entry": 12, "kind": "doubtful", "note": "Known."},
         {"entry": 13, "kind": "doubtful", "note": "Written with a hash."}]
     assert parse_review(json.dumps({"marks": [{"quote": "Q", "kind": "doubtful", "note": "n"}]}), final=False) == []
+
+
+def test_a_middle_fragment_identifies_the_right_ending():
+    answer = "The tower is 330 metres tall. It was 300 metres tall."
+    start, stop = locate_quote(answer, "The tower ... 300 ... metres tall")
+    assert answer[start:stop] == answer
+
+
+@pytest.mark.parametrize("quote", ["The tower ... metres tall", "The tower ... copper ... metres tall"])
+def test_an_ambiguous_or_invented_shortened_quote_stays_unplaced(quote):
+    answer = "The tower is 330 metres tall."
+    if "copper" not in quote:
+        answer += " The tower was 300 metres tall."
+    mark = {"quote": quote, "kind": "doubtful", "note": "Check height."}
+    claims, unplaced, _ = place_marks(answer, [("Model", [mark], False)])
+    assert not claims and [item["quote"] for item in unplaced] == [quote]
 
 
 @pytest.mark.parametrize("quote,expected", [

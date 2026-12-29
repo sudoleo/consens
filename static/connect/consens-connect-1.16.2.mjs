@@ -2311,11 +2311,12 @@ function mended(text6) {
   }
   return out;
 }
-function valueAt(text6, start2) {
-  let depth2 = 0;
+function valueAt(text6) {
+  const keys = [];
+  let stringStart = 0;
   let inString = false;
   let out = "";
-  for (let at2 = start2; at2 < text6.length; at2 += 1) {
+  for (let at2 = 0; at2 < text6.length; at2 += 1) {
     const char = text6[at2];
     if (inString) {
       if (char === "\\") {
@@ -2323,15 +2324,30 @@ function valueAt(text6, start2) {
         at2 += 1;
         continue;
       }
-      if (char === '"') inString = false;
+      if (char === '"') {
+        inString = false;
+        if (matchesAt(/\s*:/y, text6, at2 + 1)) {
+          const object6 = keys.at(-1);
+          let key;
+          try {
+            key = JSON.parse(text6.slice(stringStart, at2 + 1));
+          } catch {
+            return null;
+          }
+          if (!object6 || object6.has(key)) return null;
+          object6.add(key);
+        }
+      }
       out += char < " " ? `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}` : char;
       continue;
     }
-    if (char === '"') inString = true;
-    else if (char === "{" || char === "[") depth2 += 1;
-    else if (char === "}" || char === "]") depth2 -= 1;
+    if (char === '"') {
+      inString = true;
+      stringStart = at2;
+    } else if (char === "{" || char === "[") keys.push(char === "{" ? /* @__PURE__ */ new Set() : null);
+    else if (char === "}" || char === "]") keys.pop();
     out += char;
-    if (depth2 === 0) {
+    if (!keys.length) {
       try {
         return { value: JSON.parse(out), end: at2 + 1 };
       } catch {
@@ -2341,26 +2357,23 @@ function valueAt(text6, start2) {
   }
   return null;
 }
-function single(text6) {
-  const found = valueAt(text6, 0);
-  if (!found) return null;
-  for (let at2 = text6.indexOf("{", found.end); at2 >= 0; at2 = text6.indexOf("{", at2 + 1)) if (valueAt(text6, at2)) return null;
-  return found.value;
-}
+var OPENING = /\{|(?:^\[|\[(?![0-9]+\]))\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)/;
+var SECOND_VALUE = /\{\s*(?="|\})|\[(?![0-9]+\])\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)/;
 function readReply(text6) {
   const raw = text6.trim().replace(/^```[A-Za-z]*\s*|\s*```\s*$/g, "");
-  const first = raw.indexOf("{");
-  for (const candidate of [raw, first < 0 ? "" : raw.slice(first, raw.lastIndexOf("}") + 1)]) {
-    try {
-      return JSON.parse(candidate);
-    } catch {
-    }
+  const start2 = raw.search(OPENING);
+  if (start2 < 0) return null;
+  let candidate = raw.slice(start2);
+  let found = valueAt(candidate);
+  if (!found) {
+    candidate = mended(candidate);
+    found = valueAt(candidate);
   }
-  for (const start2 of [...raw.startsWith("[") ? [0] : [], ...first < 0 ? [] : [first]]) {
-    const value = single(raw.slice(start2)) ?? single(mended(raw.slice(start2)));
-    if (value) return value;
-  }
-  return null;
+  if (!found) return null;
+  const rest = candidate.slice(found.end);
+  if (SECOND_VALUE.test(rest)) return null;
+  if (start2 && Array.isArray(found.value) && !found.value.length) return null;
+  return found.value;
 }
 var WRAPPERS = ["<>", "()", "[]", '""', "''", "“”"];
 function sourceUrl(value) {
@@ -2403,7 +2416,7 @@ function readMarks(text6, known4 = () => false, log2 = null, answer = "") {
     marks.push({ ...quote ? { quote } : {}, ...entry3 ? { entry: entry3 } : {}, ...code2 ? { code: code2 } : {}, kind, note, ...source ? { source } : {} });
     if (marks.length === MAX_MARKS) break;
   }
-  return marks;
+  return given2.length && !marks.length ? null : marks;
 }
 function readSummary(text6) {
   const { summary } = readReply(String(text6 || "")) || {};
@@ -2416,8 +2429,6 @@ var SKIPPED = new Set("*`#>_​‌‍⁠\uFEFF");
 var BULLETS = new Set("-+*•");
 var EDGES = ` \\t\\r\\n"'“”„«»‘’…`;
 var trimEdges = (text6) => text6.replace(new RegExp(`^[${EDGES}]+|[${EDGES}]+$`, "g"), "");
-var OPENERS = new Set(`
-:"'“„«‘(`);
 var COMBINING = new RegExp("^\\p{Mn}$", "u");
 var WORD = /^[\p{L}\p{N}]$/u;
 var fold2 = (text6) => text6.replace(/[^ı]/gu, (char) => char.toUpperCase().toLowerCase());
@@ -2462,29 +2473,42 @@ function anchorForm(anchor) {
 }
 var charAt = (text6, at2) => String.fromCodePoint(text6.codePointAt(at2));
 var charBefore = (text6, at2) => at2 > 1 && /[\udc00-\udfff]/.test(text6[at2 - 1]) ? text6.slice(at2 - 2, at2) : text6[at2 - 1];
-function locateIn(message3, start2, end) {
+function locateIn(message3, needle, parts2) {
   const { form, origin } = searchForm(message3);
-  const opens = (at2) => {
-    const before = message3.slice(0, origin[at2]).replace(/[ \t]+$/, "");
-    return !before || OPENERS.has(before.at(-1));
-  };
-  const places2 = [];
-  for (let at2 = form.indexOf(start2); at2 >= 0; at2 = form.indexOf(start2, at2 + 1)) places2.push(at2);
-  for (const first of [...places2.filter(opens), ...places2.filter((at2) => !opens(at2))]) {
-    let last = form.indexOf(end, first);
-    while (last >= 0 && last + end.length < first + start2.length) last = form.indexOf(end, last + 1);
-    if (last < 0) continue;
-    let from = origin[first];
-    let to = origin[last + end.length - 1];
-    to += charAt(message3, to).length;
-    while (to < message3.length && COMBINING.test(charAt(message3, to))) to += charAt(message3, to).length;
-    const belongs2 = (char) => WORD.test(char) || "_*`".includes(char);
-    while (from > 0 && belongs2(charBefore(message3, from))) from -= charBefore(message3, from).length;
-    while (to < message3.length && belongs2(charAt(message3, to))) to += charAt(message3, to).length;
-    while (to < message3.length && `.!?…"'“”»’)`.includes(message3[to])) to += 1;
-    return [from, to];
+  if (form.includes(needle)) parts2 = [needle];
+  else if (parts2.length < 2 || Math.min(Array.from(parts2[0]).length, Array.from(parts2.at(-1)).length) < MIN_QUOTE_CHARS) return null;
+  let first = form.indexOf(parts2[0]);
+  if (first < 0) return null;
+  let last = first;
+  for (let i = 1; i < parts2.length; i += 1) {
+    last = form.indexOf(parts2[i], last + parts2[i - 1].length);
+    if (last < 0) return null;
   }
-  return null;
+  const end = parts2.at(-1);
+  if (form.lastIndexOf(end) !== last) return null;
+  let begin2 = last;
+  for (let i = parts2.length - 2; i >= 0; i -= 1) begin2 = form.lastIndexOf(parts2[i], begin2 - parts2[i].length);
+  if (begin2 !== first) {
+    const opens = (at2) => {
+      let i = origin[at2];
+      while (i && (message3[i - 1] === " " || message3[i - 1] === "	")) i--;
+      return !i || message3[i - 1] === "\n";
+    };
+    if (parts2.length === 1 || !opens(begin2)) return null;
+    while (first < begin2) {
+      if (opens(first)) return null;
+      first = form.indexOf(parts2[0], first + 1);
+    }
+  }
+  let from = origin[first];
+  let to = origin[last + end.length - 1];
+  to += charAt(message3, to).length;
+  while (to < message3.length && COMBINING.test(charAt(message3, to))) to += charAt(message3, to).length;
+  const belongs2 = (char) => WORD.test(char) || "_*`".includes(char);
+  while (from > 0 && belongs2(charBefore(message3, from))) from -= charBefore(message3, from).length;
+  while (to < message3.length && belongs2(charAt(message3, to))) to += charAt(message3, to).length;
+  while (to < message3.length && `.!?…"'“”»’)`.includes(message3[to])) to += 1;
+  return [from, to];
 }
 var LINK = /\[([^\]\n]+)\]\((?:https?:\/\/|www\.)[^)\s]*\)/g;
 function visible2(text6) {
@@ -2509,15 +2533,8 @@ function locateQuote(answer, quote) {
   const parts2 = quote.split(/\s*(?:\.\.\.|…)\s*/).map(anchorForm).filter(Boolean);
   const labelled2 = visible2(answer);
   for (const [text6, origin] of [[answer, null], [labelled2.shown, labelled2.origin]]) {
-    const { form } = searchForm(text6);
-    const first = form.indexOf(needle);
-    if (first >= 0 && form.indexOf(needle, first + 1) >= 0) {
-      if (!origin) continue;
-      return null;
-    }
-    let span2 = null;
-    if (first >= 0) span2 = locateIn(text6, needle, needle);
-    else if (parts2.length >= 2 && Math.min(Array.from(parts2[0]).length, Array.from(parts2.at(-1)).length) >= MIN_QUOTE_CHARS) span2 = locateIn(text6, parts2[0], parts2.at(-1));
+    if (origin && text6 === answer) break;
+    const span2 = locateIn(text6, needle, parts2);
     if (!span2 || span2[1] <= span2[0]) continue;
     if (!origin) return span2;
     let from = origin[span2[0]];
@@ -3078,7 +3095,7 @@ var TABLE_RULE2 = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 var CELL_BORDER = /(?<!\\)\|/;
 var borders = (text6) => text6.split(CELL_BORDER).length - 1;
 var LIST_MARKER = /^\s*(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?/;
-var OPENING = /^[ \t*_~`„“"'»«›‹([¿¡]+/;
+var OPENING2 = /^[ \t*_~`„“"'»«›‹([¿¡]+/;
 var CITED = String.raw`\[[^\[\]\n]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"\n]*")?\)`;
 var NEXT = String.raw`[ \t]*(?:[,;·/][ \t]*)?`;
 var CITATION = `(?:\\(${CITED}(?:${NEXT}${CITED})*\\)|(?<!!)${CITED})`;
@@ -3127,7 +3144,7 @@ function citationsEnd(answer, index) {
   const match = at(CITATIONS, answer.slice(0, stop), index);
   if (!match) return index;
   const end = index + match[0].length;
-  const rest = answer.slice(end, stop).replace(OPENING, "");
+  const rest = answer.slice(end, stop).replace(OPENING2, "");
   return match[0].trimStart().startsWith("(") || !rest || new RegExp("^\\p{Lu}", "u").test(rest) ? end : index;
 }
 function ownEdges(answer, start2, end) {
@@ -3144,7 +3161,7 @@ function goesOn2(before, after) {
   const right = after.trimStart();
   if (!left2 || !right) return false;
   if (")]–—-,;:.…!?/%&+=".includes(right[0])) return true;
-  const word2 = right.replace(OPENING, "");
+  const word2 = right.replace(OPENING2, "");
   return new RegExp("^\\p{Ll}", "u").test(word2) || new RegExp("(?:^|[\\s.(])\\p{L}\\.$", "u").test(left2) || /\d\s*(?:Tsd|Mio|Mill|Mrd|Bio|mn|bn)\.$/.test(left2) || new RegExp("^\\p{N}", "u").test(word2) && new RegExp("(?:^|[\\s.(])(?:\\p{L}{1,4}|\\d{1,2})\\.$", "u").test(left2);
 }
 function whole(answer, start2, end) {
@@ -9245,7 +9262,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.16.1";
+var VERSION = "1.16.2";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -13498,6 +13515,13 @@ function foreignReview(given2, answer) {
     } : {}
   };
 }
+function readableReview(given2, audit) {
+  if (!Array.isArray(given2?.claims) || !Array.isArray(given2.unplaced)) return false;
+  const noted2 = (mark2) => Boolean(mark2.note.trim());
+  if (audit.claims.some((claim) => !claim.dissent.some(noted2)) || audit.unplaced.some((mark2) => !noted2(mark2))) return false;
+  if (audit.claims.length || audit.unplaced.length) return true;
+  return !given2.claims.length && !given2.unplaced.length && audit.reviewers.some(({ status }) => status === "completed");
+}
 
 // connect/mend.mjs
 import path28 from "node:path";
@@ -15672,10 +15696,10 @@ var ChatTools = class {
     let total = there2.total || 0;
     let count7 = () => 0;
     let apart2 = false;
-    const single3 = [...new Set(wanted3.toLowerCase().split(" ").filter((word2) => word2.length > 2))].slice(0, APART);
-    if (!hits.size && !far.some((one) => one.whole) && single3.length > 1) {
+    const single2 = [...new Set(wanted3.toLowerCase().split(" ").filter((word2) => word2.length > 2))].slice(0, APART);
+    if (!hits.size && !far.some((one) => one.whole) && single2.length > 1) {
       const each2 = [];
-      for (const word2 of single3) each2.push(await look4(word2));
+      for (const word2 of single2) each2.push(await look4(word2));
       whole2 = each2.every((one) => one.whole);
       count7 = (id) => each2.filter((one) => one.hits.has(id)).length;
       hits = new Map(each2.flatMap((one) => [...one.hits]));
@@ -15693,7 +15717,7 @@ var ChatTools = class {
     ];
     const all = hits.size + total;
     if (!page3.length) {
-      const none = all > from ? `Of ${all} only the first ${from} are listed: more words or days find the others.` : all ? "There are no more." : wanted3 ? `No other chat has these words${single3.length > 1 ? ", not even one of them" : ""}${since || until ? " in this time" : ""}. Without \`words\` all chats come by time.` : since || until ? "There is no other chat from this time." : "There is no other chat.";
+      const none = all > from ? `Of ${all} only the first ${from} are listed: more words or days find the others.` : all ? "There are no more." : wanted3 ? `No other chat has these words${single2.length > 1 ? ", not even one of them" : ""}${since || until ? " in this time" : ""}. Without \`words\` all chats come by time.` : since || until ? "There is no other chat from this time." : "There is no other chat.";
       return { parts: [[none, ...notes].join(" ")] };
     }
     const left2 = all - from - page3.length;
@@ -26123,13 +26147,15 @@ var Reviews = class {
       this.away.delete(`${turn.chat_id} ${review.request_id}`);
       return this.save(rest);
     }
+    if (!code2 && (![hashOf(withoutSecrets(turn.assistant_response)), review.answer_hash].includes(given2.answer_hash) || !REVIEW_STATES.includes(given2.status))) return null;
+    const result = !code2 && foreignReview(given2.audit, turn.assistant_response);
+    if (!code2 && ["succeeded", "partial"].includes(given2.status) && !readableReview(given2.audit, result)) code2 = "review_unreadable";
     if (code2) {
-      const reviewer = { provider: LOST, provider_label: "consens", model: { model: "", label: "" }, status: "failed", failure: failure2("interrupted") };
+      const reviewer = { provider: LOST, provider_label: "consens", model: { model: "", label: "" }, status: "failed", failure: failure2(code2) };
       return this.save({ ...turn, agent_review: { ...review, status: "failed", completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit: { reviewers: [reviewer] } } });
     }
-    if (![hashOf(withoutSecrets(turn.assistant_response)), review.answer_hash].includes(given2.answer_hash) || !REVIEW_STATES.includes(given2.status)) return null;
     if (!heeded) delete review.for_agent;
-    const audit = { ...foreignReview(given2.audit, turn.assistant_response), ...heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {} };
+    const audit = { ...result, ...heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {} };
     const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
     const { review: ended3, pass } = this.mender.prepare(turn, { ...review, status: given2.status, completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit }, { wish, stopped });
@@ -29675,8 +29701,8 @@ function frontmatter(text6) {
     } else if (key && /^[ \t]+\S/.test(line7)) found[key] = `${found[key]} ${line7.trim()}`.trim();
   }
   for (const [name, value] of Object.entries(found)) {
-    const [, single3, double] = /^(?:'(.*)'|"(.*)")$/s.exec(value) || [];
-    if (single3 !== void 0) found[name] = single3.replaceAll("''", "'");
+    const [, single2, double] = /^(?:'(.*)'|"(.*)")$/s.exec(value) || [];
+    if (single2 !== void 0) found[name] = single2.replaceAll("''", "'");
     else if (double !== void 0) found[name] = double.replace(/\\(["\\])/g, "$1");
   }
   return found;
@@ -37018,7 +37044,7 @@ var words6 = (name) => {
   return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(plain8) ? plain8[0].toUpperCase() + plain8.slice(1).replace(/[-_]/g, " ") : plain8;
 };
 var folderName = (place3) => typeof place3 === "string" && place3 ? text5(path62.basename(place3), NAME_CHARS3) : "";
-var single2 = (at2, now2) => ({ rhythm: once(at2), next: at2 > now2 ? at2 : null });
+var single = (at2, now2) => ({ rhythm: once(at2), next: at2 > now2 ? at2 : null });
 var onceAt = (at2, now2) => at2 > now2 ? { every: "once", at: iso4(at2) } : null;
 function fitting2(tasks) {
   let room = ANSWER_BYTES - bytes(tasks.map((task) => ({ ...task, prompt: "" })));
@@ -37102,7 +37128,7 @@ var Schedules = class {
       const at2 = moment2(task.fireAt);
       const last = moment2(task.lastRunAt);
       const due = moment2(task.lastScheduledFor);
-      const { rhythm: rhythm2, next, rule: rule2 } = at2 ? single2(at2, now2) : cron(task.cronExpression, { now: now2 });
+      const { rhythm: rhythm2, next, rule: rule2 } = at2 ? single(at2, now2) : cron(task.cronExpression, { now: now2 });
       const enabled = task.enabled !== false;
       const own2 = newestFirst(runs4.get(task.id) || []);
       const late = last && due && last - due > LATE2 ? iso4(due) : null;
@@ -37195,7 +37221,7 @@ var Schedules = class {
   cloudTask(trigger, found) {
     const now2 = this.clock();
     const at2 = moment2(trigger.run_once_at);
-    const told7 = at2 ? single2(at2, now2) : trigger.cron_expression ? cron(trigger.cron_expression, { now: now2, zone: "UTC" }) : { rhythm: { ...OTHER2, every: "event" }, next: null };
+    const told7 = at2 ? single(at2, now2) : trigger.cron_expression ? cron(trigger.cron_expression, { now: now2, zone: "UTC" }) : { rhythm: { ...OTHER2, every: "event" }, next: null };
     const runs4 = newestFirst(found.map((run2) => {
       const began = moment2(run2.created_at ?? run2.started_at ?? run2.fired_at);
       return began ? { at: iso4(began), due: null, state: stateOf3(run2.status), text: text5(run2.title), needs: "", url: claudeLink(run2.url ?? run2.link) || sessionLink(run2.id) } : null;

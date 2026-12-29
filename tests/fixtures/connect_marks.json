@@ -16,7 +16,10 @@
   "Zwei Ansätze im Vergleich:\n\n| Kriterium | Wärmepumpe | Gasheizung |\n|:---|:---:|---:|\n| **Kosten** | 12.000 € nach Förderung | 8.000 € ohne Förderung |\n| Kontrolle | Keine | Keine: der Anbieter liest den Zähler ab |\n| a \\| b | Läuft auch bei -15 °C zuverlässig 😀 | Läuft immer |\n\nOhne Rahmen geht es auch:\n\nJahr | Preis\n--- | ---\n2023 | 14 Euro je Ticket\n2024 | 16 Euro je Ticket\n\nNach der Tabelle steht noch ein Satz mit 😀 und **zwei Sätzen. Fett über beide** hinweg.",
   "~~~\nkein Satz im anderen Zaun\n~~~\n\\[ x^2 + y^2 = z^2 \\]\nDie Straße kostet 5 €. İstanbul und ΣΊΣΥΦΟΣ stehen hier. Ein Link auf [OpenAI](https://openai.com/index/gpt-6) nennt den Namen zweimal!\nIs this true?  **Yes**, heat​ pumps work. \"They do (mostly).\" No. e.g. in old houses.",
   "",
-  "Zu kurz."
+  "Zu kurz.",
+  "Do heat pumps work in old buildings? Many ask this:\n\nHeat pumps work in old buildings if they are insulated.",
+  "Anfang Anfang Mitte Ende.",
+  "Anfang hier.\n\nAnfang Mitte Ende."
  ],
  "summaries": [
   {
@@ -622,9 +625,7 @@
   {
    "answer": 0,
    "reply": "{\"marks\": [{\"quote\": \"\", \"kind\": \"doubtful\", \"note\": \"Das stimmt so nicht.\"}]}",
-   "marks": [],
-   "claims": [],
-   "unplaced": []
+   "marks": null
   },
   {
    "answer": 0,
@@ -1470,6 +1471,184 @@
      "quote": "Zu kurz"
     }
    ]
+  },
+  {
+   "answer": 5,
+   "reply": "{\"marks\": [{\"quote\": \"heat pumps work in old buildings ... if they are insulated.\", \"kind\": \"doubtful\", \"note\": \"Das stimmt so nicht.\"}]}",
+   "marks": [
+    {
+     "quote": "heat pumps work in old buildings ... if they are insulated.",
+     "kind": "doubtful",
+     "note": "Das stimmt so nicht."
+    }
+   ],
+   "claims": [
+    {
+     "anchor": "Heat pumps work in old buildings if they are insulated.",
+     "audit": true,
+     "kind": "doubtful",
+     "agree": [],
+     "dissent": [
+      {
+       "model": "Anthropic",
+       "kind": "doubtful",
+       "note": "Das stimmt so nicht.",
+       "mark": 1,
+       "target": "Heat pumps work in old buildings if they are insulated."
+      }
+     ],
+     "sentence_id": 3,
+     "anchor_occurrence": 0
+    }
+   ],
+   "unplaced": []
+  },
+  {
+   "answer": 6,
+   "reply": "{\"marks\": [{\"quote\": \"Anfang … Mitte … Ende\", \"kind\": \"doubtful\", \"note\": \"Das stimmt so nicht.\"}]}",
+   "marks": [
+    {
+     "quote": "Anfang … Mitte … Ende",
+     "kind": "doubtful",
+     "note": "Das stimmt so nicht."
+    }
+   ],
+   "claims": [],
+   "unplaced": [
+    {
+     "model": "Anthropic",
+     "kind": "doubtful",
+     "note": "Das stimmt so nicht.",
+     "mark": 1,
+     "quote": "Anfang … Mitte … Ende"
+    }
+   ]
+  },
+  {
+   "answer": 7,
+   "reply": "{\"marks\": [{\"quote\": \"Anfang … Mitte … Ende\", \"kind\": \"doubtful\", \"note\": \"Das stimmt so nicht.\"}]}",
+   "marks": [
+    {
+     "quote": "Anfang … Mitte … Ende",
+     "kind": "doubtful",
+     "note": "Das stimmt so nicht."
+    }
+   ],
+   "claims": [],
+   "unplaced": [
+    {
+     "model": "Anthropic",
+     "kind": "doubtful",
+     "note": "Das stimmt so nicht.",
+     "mark": 1,
+     "quote": "Anfang … Mitte … Ende"
+    }
+   ]
+  },
+  {
+   "answer": 0,
+   "reply": "Review: []",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "Review: [null,{\"marks\":[]}]",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "Review: [] {\"marks\":[]}",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\": [{\"quote\": \"abc def ghi\", \"kind\": \"doubtful\", \"note\": \"n\"}]} See [1].",
+   "marks": [
+    {
+     "quote": "abc def ghi",
+     "kind": "doubtful",
+     "note": "n"
+    }
+   ],
+   "claims": [],
+   "unplaced": [
+    {
+     "model": "Anthropic",
+     "kind": "doubtful",
+     "note": "n",
+     "mark": 1,
+     "quote": "abc def ghi"
+    }
+   ]
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\": [{\"quote\": \"abc def ghi\", \"kind\": \"doubtful\", \"note\": \"n\"}]} See {x}.",
+   "marks": [
+    {
+     "quote": "abc def ghi",
+     "kind": "doubtful",
+     "note": "n"
+    }
+   ],
+   "claims": [],
+   "unplaced": [
+    {
+     "model": "Anthropic",
+     "kind": "doubtful",
+     "note": "n",
+     "mark": 1,
+     "quote": "abc def ghi"
+    }
+   ]
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]} See [1].",
+   "marks": [],
+   "claims": [],
+   "unplaced": []
+  },
+  {
+   "answer": 0,
+   "reply": "As in [1]: {\"marks\": [{\"quote\": \"abc def ghi\", \"kind\": \"doubtful\", \"note\": \"n\"}]}",
+   "marks": [
+    {
+     "quote": "abc def ghi",
+     "kind": "doubtful",
+     "note": "n"
+    }
+   ],
+   "claims": [],
+   "unplaced": [
+    {
+     "model": "Anthropic",
+     "kind": "doubtful",
+     "note": "n",
+     "mark": 1,
+     "quote": "abc def ghi"
+    }
+   ]
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]} {\"marks\": [{\"quote\": \"abc def ghi\", \"kind\": \"doubtful\", \"note\": \"n\"}]}",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]} {\"summary\":\"x\",\"marks\":[{\"quo",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]} [{\"quote\":\"abc",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]} [\"The figure is wrong\"]",
+   "marks": null
   },
   {
    "answer": 0,

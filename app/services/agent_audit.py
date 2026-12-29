@@ -905,7 +905,17 @@ def source_url(value):
 
 
 _FENCE = re.compile(r"^```[A-Za-z]*\s*|\s*```\s*$")
-_LENIENT = json.JSONDecoder(strict=False)
+
+
+def _unique_fields(pairs):
+    # Keeping just the last "marks" could silently erase all objections.
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate field")
+    return fields
+
+
+_LENIENT = json.JSONDecoder(strict=False, object_pairs_hook=_unique_fields)
 
 
 # What follows a double quote that ends a string: the end, a closing
@@ -942,29 +952,31 @@ def _mended(text):
     return "".join(out)
 
 
-def _single_value(text):
+# A second report can be cut off before its first mark. Braces in prose
+# ("{x}") and numbered references ("[1]") are not competing reports.
+_SECOND_VALUE = re.compile(
+    r'\{\s*(?="|\})|\[(?![0-9]+\])\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)'
+)
+
+
+def _single_value(text, halt_entries):
     """(value, None) for the JSON value at the start of ``text``, line breaks
     in its strings allowed and words after it ignored, or (None, the
-    reader's message). A second object after it is no answer either: which
-    of the two counts is unclear, and in a gate round the second could hold
-    the halt."""
+    reader's message). A second value makes a verdict ambiguous. A valid
+    halt on a known entry still stops the work, even in a gate round."""
     try:
         value, end = _LENIENT.raw_decode(text)
     except json.JSONDecodeError as exc:
         return None, f"{exc.msg} at {exc.pos}"
-    rest = text[end:]
-    at = rest.find("{")
-    while at != -1:
-        try:
-            _LENIENT.raw_decode(rest, at)
-        except ValueError:
-            at = rest.find("{", at + 1)
-            continue
-        return None, f"second object at {end + at}"
+    except ValueError:
+        return None, "invalid or duplicate field"
+    second = _SECOND_VALUE.search(text, end)
+    if second and not (halt_entries and _halt(value, halt_entries)):
+        return None, f"second object at {second.start()}"
     return value, None
 
 
-def _read_json(text):
+def _read_json(text, *, halt_entries=()):
     """(value, error): the reply's JSON value, or None and why the JSON
     reader could not take it (ReviewUnreadable.error). Tolerant of a code
     fence or words around the value, and of line breaks in
@@ -975,24 +987,19 @@ def _read_json(text):
     one cost its live round and the reviewer's session, or its final round
     a second request."""
     raw = _FENCE.sub("", str(text or "").strip())
-    for candidate in (raw, raw[raw.find("{"):raw.rfind("}") + 1] if "{" in raw else ""):
-        if not candidate:
-            continue
-        try:
-            return json.loads(candidate), None
-        except ValueError:
-            continue
-    # A list of marks starts the reply; an object may follow words.
-    starts = ([0] if raw.startswith("[") else []) + ([raw.find("{")] if "{" in raw else [])
-    error = None
-    for start in starts:
-        value, failed = _single_value(raw[start:])
-        if value is None:
-            value = _single_value(_mended(raw[start:]))[0]
-        if value is not None:
-            return value, None
-        error = error or failed
-    return None, error
+    # Keep a list around its first object, even with introductory words.
+    # Falling back to that object could also accept a truncated outer list.
+    opening = re.search(r'\{|(?:^\[|\[(?![0-9]+\]))\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)', raw)
+    if not opening:
+        return None, None
+    # An empty pair of brackets in prose cannot clear a review.
+    if opening.start() and raw.startswith("[", opening.start()) and raw.startswith("]", opening.end()):
+        return None, None
+    candidate = raw[opening.start():]
+    value, error = _single_value(candidate, halt_entries)
+    if value is None:
+        value = _single_value(_mended(candidate), halt_entries)[0]
+    return value, None if value is not None else error
 
 
 def parse_halt(text, *, known=()):
@@ -1000,7 +1007,7 @@ def parse_halt(text, *, known=()):
     one of HALT_KINDS, a reason and the number of an entry the reviewer has
     seen; ``quote``, the entry's words that show it, is checked against the
     entry later (halt_step)."""
-    return _halt(_read_json(text)[0], known)
+    return _halt(_read_json(text, halt_entries=known)[0], known)
 
 
 def _halt(data, known):
@@ -1025,7 +1032,7 @@ def parse_gate(text, *, known=()):
     """A gate round's reply: ("go", None, marks) or ("halt", halt, marks).
     Marks are optional here; a reply with neither a halt nor "gate": "go"
     raises ReviewUnreadable (the reviewer's verdict is missing)."""
-    data, error = _read_json(text)
+    data, error = _read_json(text, halt_entries=known)
     if not isinstance(data, dict):
         raw = str(text or "").strip()
         raise ReviewUnreadable("The gate reply could not be read.",
@@ -1292,11 +1299,11 @@ def parse_review(text, *, known=(), final=True, log=None, answer=None):
     about: a quote of the answer (final round only) or the number of a log
     entry the reviewer has seen (``known``); others are dropped. A "wrong"
     without a URL or checked local proof becomes "doubtful". Raises ReviewUnreadable
-    when the reply holds no list of marks at all; while the agent works, a
+    when the list is missing or every final mark is unusable. During work a
     valid halt alone (parse_halt) is a round without marks, else that halt
     would be lost with the round."""
     raw = _FENCE.sub("", str(text or "").strip())
-    data, error = _read_json(text)
+    data, error = _read_json(text, halt_entries=() if final else known)
     marks = data if isinstance(data, list) else data.get("marks") if isinstance(data, dict) else None
     if not isinstance(marks, list) and not final and _halt(data, known):
         marks = []
@@ -1305,7 +1312,10 @@ def parse_review(text, *, known=(), final=True, log=None, answer=None):
                  else "no_json" if "{" not in raw and not raw.startswith("[")
                  else "cut_json" if raw.count("{") > raw.count("}") else "broken_json")
         raise ReviewUnreadable("The review could not be read.", shape, error if shape == "broken_json" else None)
-    return _marks(marks, known, final, log, answer)
+    parsed = _marks(marks, known, final, log, answer)
+    if final and marks and not parsed:
+        raise ReviewUnreadable("The review could not be read.", "no_marks")
+    return parsed
 
 
 def _check_question(value):
@@ -1496,9 +1506,6 @@ _PASSAGE_CHARACTERS = str.maketrans({"\u201c": '"', "\u201d": '"', "\u201e": '"'
 _PASSAGE_SKIPPED = set("*`#>_\u200b\u200c\u200d\u2060\ufeff")
 _PASSAGE_BULLETS = set("-+*\u2022")
 _ANCHOR_EDGES = " \t\r\n\"'\u201c\u201d\u201e\u00ab\u00bb\u2018\u2019\u2026"
-# Where a passage usually begins: the text's start, a new line, a colon or an
-# opening quote. Of several places holding the same words, one there wins.
-_PASSAGE_OPENERS = set("\n:\"'\u201c\u201e\u00ab\u2018(")
 
 
 def _search_form(text):
@@ -1541,43 +1548,58 @@ def _anchor_form(anchor):
     return _search_form(text.strip(_ANCHOR_EDGES))[0].strip()
 
 
-def _opens_passage(message, index):
-    before = message[:index].rstrip(" \t")
-    return not before or before[-1] in _PASSAGE_OPENERS
-
-
-def _locate_in(message, start, end):
-    """(start index, stop index) of the passage from ``start`` to ``end``
-    (both in search form) in ``message``, or None."""
+def _locate_in(message, needle, parts):
     form, origin = _search_form(message)
-    candidates, position = [], form.find(start)
-    while position >= 0:
-        candidates.append(position)
-        position = form.find(start, position + 1)
-    ordered = ([c for c in candidates if _opens_passage(message, origin[c])]
-               + [c for c in candidates if not _opens_passage(message, origin[c])])
-    for first in ordered:
-        last = form.find(end, first)
-        while last >= 0 and last + len(end) < first + len(start):
-            last = form.find(end, last + 1)
+    if needle in form:
+        parts = [needle]
+    elif len(parts) < 2 or min(len(parts[0]), len(parts[-1])) < MIN_QUOTE_CHARS:
+        return None
+
+    # Earliest and latest ordered matches must agree on both ends. Two
+    # readings of an interior word still identify the same passage.
+    first = form.find(parts[0])
+    if first < 0:
+        return None
+    last = first
+    for left, right in zip(parts, parts[1:]):
+        last = form.find(right, last + len(left))
         if last < 0:
-            continue
-        begin, stop = origin[first], origin[last + len(end) - 1] + 1
-        # The last character keeps its combining marks.
-        while stop < len(message) and unicodedata.combining(message[stop]):
-            stop += 1
-        # Anchors cut inside a word take the whole word, and an anchor that
-        # ends just before the sentence's own end ("... run here" or "... run
-        # here...") still takes its full stop and closing quote along.
-        # Markdown around the first and last words ("**Yes**") belongs to them.
-        while begin > 0 and (message[begin - 1].isalnum() or message[begin - 1] in "_*`"):
-            begin -= 1
-        while stop < len(message) and (message[stop].isalnum() or message[stop] in "_*`"):
-            stop += 1
-        while stop < len(message) and message[stop] in ".!?\u2026\"'\u201c\u201d\u00bb\u2019)":
-            stop += 1
-        return begin, stop
-    return None
+            return None
+    if form.rfind(parts[-1]) != last:
+        return None
+    begin = last
+    for part in reversed(parts[:-1]):
+        begin = form.rfind(part, 0, begin)
+    if begin != first:
+        # A question may mention the opening words of the following
+        # paragraph. Only its unique opening can disambiguate the start.
+        def opens(at):
+            i = origin[at]
+            while i and message[i - 1] in " \t":
+                i -= 1
+            return not i or message[i - 1] == "\n"
+
+        if len(parts) == 1 or not opens(begin):
+            return None
+        while first < begin:
+            if opens(first):
+                return None
+            first = form.find(parts[0], first + 1)
+    begin, stop = origin[first], origin[last + len(parts[-1]) - 1] + 1
+    # The last character keeps its combining marks.
+    while stop < len(message) and unicodedata.combining(message[stop]):
+        stop += 1
+    # Anchors cut inside a word take the whole word, and an anchor that
+    # ends just before the sentence's own end ("... run here" or "... run
+    # here...") still takes its full stop and closing quote along.
+    # Markdown around the first and last words ("**Yes**") belongs to them.
+    while begin > 0 and (message[begin - 1].isalnum() or message[begin - 1] in "_*`"):
+        begin -= 1
+    while stop < len(message) and (message[stop].isalnum() or message[stop] in "_*`"):
+        stop += 1
+    while stop < len(message) and message[stop] in ".!?\u2026\"'\u201c\u201d\u00bb\u2019)":
+        stop += 1
+    return begin, stop
 
 
 _LINK = re.compile(r"\[([^\[\]\n]++)\]\((?:https?://|www\.)[^)\s]*\)")
@@ -1600,13 +1622,6 @@ def _visible(text):
     return "".join(parts), origin
 
 
-def _occurrences(text, needle):
-    """How often ``needle`` (search form) occurs in ``text``: 0, 1 or 2 (more)."""
-    form = _search_form(text)[0]
-    first = form.find(needle)
-    return 0 if first < 0 else 1 if form.find(needle, first + 1) < 0 else 2
-
-
 def locate_quote(answer, quote):
     """(start, stop) of the quoted passage in ``answer``, or None.
 
@@ -1622,18 +1637,7 @@ def locate_quote(answer, quote):
     parts = [_anchor_form(part) for part in _ELLIPSIS.split(str(quote or ""))]
     parts = [part for part in parts if part]
     for text, origin in ((answer, None), _visible(answer)):
-        found = _occurrences(text, needle)
-        if found > 1:
-            # A link's address may hold the words once more ("[OpenAI](https://
-            # openai.com/...)"): what the reader sees decides.
-            if origin is None:
-                continue
-            return None
-        span = None
-        if found:
-            span = _locate_in(text, needle, needle)
-        elif len(parts) >= 2 and min(len(parts[0]), len(parts[-1])) >= MIN_QUOTE_CHARS:
-            span = _locate_in(text, parts[0], parts[-1])
+        span = _locate_in(text, needle, parts)
         if span is None or span[1] <= span[0]:
             continue
         if origin is None:

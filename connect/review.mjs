@@ -10,7 +10,7 @@ import { gistOf } from "./tasks.mjs";
 import { groundOf } from "./gate.mjs";
 import { FAILURES, hashOf, iso, publicReview } from "./frames.mjs";
 import { placeMarks, readMarks, readSummary } from "./marks.mjs";
-import { REVIEW_STATES, foreignReview } from "./foreign_review.mjs";
+import { REVIEW_STATES, foreignReview, readableReview } from "./foreign_review.mjs";
 import { takenBack } from "./instructions.mjs";
 import { closed, wanted, whyNot } from "./mend.mjs";
 import { noSpace, privateDir, sessionDir, sweep } from "./paths.mjs";
@@ -224,14 +224,16 @@ export class Reviews {
       this.away.delete(`${turn.chat_id} ${review.request_id}`);
       return this.save(rest);
     }
+    // consens knows the answer as it went out.
+    if (!code && (![hashOf(withoutSecrets(turn.assistant_response)), review.answer_hash].includes(given.answer_hash) || !REVIEW_STATES.includes(given.status))) return null;
+    const result = !code && foreignReview(given.audit, turn.assistant_response);
+    if (!code && ["succeeded", "partial"].includes(given.status) && !readableReview(given.audit, result)) code = "review_unreadable";
     if (code) {
-      const reviewer = { provider: LOST, provider_label: "consens", model: { model: "", label: "" }, status: "failed", failure: failure("interrupted") };
+      const reviewer = { provider: LOST, provider_label: "consens", model: { model: "", label: "" }, status: "failed", failure: failure(code) };
       return this.save({ ...turn, agent_review: { ...review, status: "failed", completed_at: new Date().toISOString(), audit: { reviewers: [reviewer] } } });
     }
-    // consens knows the answer as it went out.
-    if (![hashOf(withoutSecrets(turn.assistant_response)), review.answer_hash].includes(given.answer_hash) || !REVIEW_STATES.includes(given.status)) return null;
     if (!heeded) delete review.for_agent;
-    const audit = { ...foreignReview(given.audit, turn.assistant_response), ...(heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
+    const audit = { ...result, ...(heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
     const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
     const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { wish, stopped });

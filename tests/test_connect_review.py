@@ -153,6 +153,16 @@ def test_the_reviewers_read_once_and_the_day_pays_what_they_cost(server):
     assert len(server.models.asked) == 2 and ledger(server)["used"] == 2 * cost
 
 
+def test_only_an_explicitly_empty_review_counts_as_no_marks(server):
+    server.models.says = {"google": '{"marks":[{"kind":"wrong","note":"No quote."}]}', "qwen": marks()}
+    post(server)
+    review = ended(server)
+    assert review["status"] == "partial"
+    failed, completed = review["audit"]["reviewers"]
+    assert failed["failure"]["code"] == "review_unreadable"
+    assert completed["status"] == "completed"
+
+
 def test_one_model_failing_never_ends_the_others(server):
     server.models.says = {"google": RuntimeError("boom"), "qwen": marks("1925")}
     post(server)

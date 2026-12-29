@@ -47,3 +47,30 @@ test("what a reviewer writes is kept without what signs in somewhere, whichever 
   assert.ok(!JSON.stringify(foreign).includes("sample1234567890"), JSON.stringify(foreign));
   assert.deepEqual([foreign.claims[0].dissent[0].source, foreign.unplaced[0].target], [OPEN, "https://example.org/mine?sig=sample0987654321"]);
 });
+
+test("introductory words keep the whole list, including marks after the first", () => {
+  const mark = { quote: "Text", kind: "doubtful", note: "Alt" };
+  const more = { ...mark, note: "Neu" };
+  assert.deepEqual(readMarks(`Review: [${JSON.stringify(mark)},${JSON.stringify(more)},] Done.`), [mark, more]);
+  assert.deepEqual(readMarks(JSON.stringify({ marks: [null, mark] })), [mark]);
+  assert.deepEqual(readMarks('{"marks":[]}'), []);
+});
+
+test("broken or competing verdicts cannot clear an answer", () => {
+  for (const reply of [
+    '{"marks":[null]}', '{"marks":[{"quote":"Text","kind":"wrong"}]}',
+    '{"marks":[1],"marks":[]}', '{"marks":[1],"m\\u0061rks":[]}',
+    '[] {"marks":[]}', '{"marks":[]} []', '{"marks":[]} {"marks":[',
+    'Review: [{"marks":[]}', 'Review: [{"marks":[]}]',
+    'Review: [null,{"marks":[]}]', '{"marks":[]} [null]',
+    '{"marks":[]} {"summary":"problem", "marks":[', 'Review: [] {"marks":[]}',
+  ]) assert.equal(readMarks(reply), null, reply);
+});
+
+test("a shortened quote must identify one passage through all its parts", () => {
+  const mark = { quote: "Anfang … Mitte … Ende", kind: "wrong", note: "Alt" };
+  for (const answer of ["Anfang ohne Ende.", "Anfang Ende Mitte.", "Anfang Anfang Mitte Ende.", "Anfang Mitte Ende Ende."]) {
+    assert.equal(placeMarks(answer, model, [mark]).unplaced.length, 1, answer);
+  }
+  assert.equal(placeMarks("Anfang Mitte Mitte Ende.", model, [mark]).claims.length, 1);
+});

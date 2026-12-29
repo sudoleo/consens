@@ -10300,7 +10300,13 @@ cut_json/broken_json/no_marks/tool_calls, Zeichen, Abbruchgrund, Tokens, seit
 2026-10-30 bei broken_json mit `json_error`, der Meldung und Position des
 JSON-Lesers). Kleine JSON-Fehler liest `_read_json` seit 2026-10-30 selbst
 (Zeilenumbruch oder nicht maskiertes `"` in einem String, Komma vor der
-schließenden Klammer; ein zweites Objekt bleibt unlesbar);
+schließenden Klammer). Eine Liste von Befundobjekten bleibt auch mit Begleittext
+zusammen. Doppelte JSON-Schlüssel, ein zweiter JSON-Wert (auch abgebrochen)
+oder eine gefüllte Schlussliste ohne einen verwertbaren Befund gelten als
+unlesbar. Ein gültiger Halt für einen bekannten Arbeitsschritt bleibt auch bei
+einem zweiten Wert wirksam. Bei gekürzten Zitaten verlangt `locate_quote`
+alle Teile in Reihenfolge und eindeutige Grenzen. Ein eindeutiger Zeilenanfang
+hat Vorrang vor früheren Treffern mitten in einer Zeile.
 `review_failure` nennt seit 2026-10-29 `tool_calls` als `review_tool_calls`
 und `empty` als `review_empty` statt `provider_error` (Texte in
 `agent-review.js` `auditReasons`).
@@ -12010,7 +12016,8 @@ Consensus-Lauf danach (`/consensus`) kommt aus dem Browser nicht mehr.
    rendert Deltas und wertet `final` aus. OpenRouter-URL-Annotationen werden in
    `citations.py` zu `[S…]`-Marken. Nullbreite/ungueltige Provider-Offsets nutzen
    defensiv die beim Streaming erreichte Textposition und die naechste
-   Satz-/Absatzgrenze; ohne brauchbaren Anker landen sie am Antwortende, niemals
+   Satz-/Absatzgrenze. Schlusszeichen eines Zitats gehören zum Satz, die Marke
+   steht vor dem Zeilenwechsel. Ohne brauchbaren Anker landen sie am Antwortende, niemals
    vor dem ersten Wort. Wiederholte kumulative Annotation-Snapshots werden im
    Stream dedupliziert. Was das Modell vor den ersten Suchergebnissen schrieb
    (Zitation ohne Spanne, `citations.is_search_result`), fehlt im `final`
@@ -16415,7 +16422,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
   zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
   `tests/fixtures/connect_marks.json`. `foreign_review.mjs` kürzt, was die Seite vom Weg
-  über consens zurückbringt, auf die bekannten Felder. Beide nehmen aus dem, was ein Prüfer
+  über consens zurückbringt, auf die bekannten Felder. Eine Entwarnung braucht
+  explizit leere Listen für `claims` und `unplaced` und einen abgeschlossenen
+  Prüfer. Befunde ohne verwertbare Notiz zählen nicht als Entwarnung. Beide nehmen aus dem, was ein Prüfer
   schreibt, Anmeldedaten heraus (`secrets.mjs`).
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.

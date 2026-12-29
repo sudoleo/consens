@@ -138,6 +138,19 @@ class OpenRouterCitationParsingTests(unittest.TestCase):
             "Der erste belegte Satz endet hier. [S1] Danach folgt Kontext.",
         )
 
+    def test_stream_fallback_stays_with_a_completed_quote_or_line(self):
+        for claim, separator in [('Er sagt „Ja.“', ' '), ('Die Zahl stimmt (siehe Bericht.)', ' '),
+                                 ('Eine belegte Zeile', '\n')]:
+            with self.subTest(claim=claim):
+                parsed = parse_openrouter_response(
+                    claim + separator + "Unbelegter Nachsatz.",
+                    [{"type": "url_citation", "url_citation": {
+                        "url": "https://example.com/claim", "start_index": 0, "end_index": 0,
+                        "_stream_text_end_index": len(claim + separator),
+                    }}],
+                )
+                self.assertEqual(result_text(parsed), claim + " [S1]" + separator + "Unbelegter Nachsatz.")
+
     def test_invalid_offset_does_not_split_a_word(self):
         parsed = parse_openrouter_response(
             "Eine belegte Aussage.",

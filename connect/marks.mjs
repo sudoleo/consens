@@ -71,11 +71,12 @@ function mended(text) {
 }
 
 /** JSON.parse takes no line break in a string and nothing behind the value; a reply may have both. */
-function valueAt(text, start) {
-  let depth = 0;
+function valueAt(text) {
+  const keys = [];
+  let stringStart = 0;
   let inString = false;
   let out = "";
-  for (let at = start; at < text.length; at += 1) {
+  for (let at = 0; at < text.length; at += 1) {
     const char = text[at];
     if (inString) {
       if (char === "\\") {
@@ -83,15 +84,27 @@ function valueAt(text, start) {
         at += 1;
         continue;
       }
-      if (char === '"') inString = false;
+      if (char === '"') {
+        inString = false;
+        // JSON.parse silently keeps the last value, even for two different verdicts.
+        if (matchesAt(/\s*:/y, text, at + 1)) {
+          const object = keys.at(-1);
+          let key;
+          try { key = JSON.parse(text.slice(stringStart, at + 1)); } catch { return null; }
+          if (!object || object.has(key)) return null;
+          object.add(key);
+        }
+      }
       out += char < " " ? `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}` : char;
       continue;
     }
-    if (char === '"') inString = true;
-    else if (char === "{" || char === "[") depth += 1;
-    else if (char === "}" || char === "]") depth -= 1;
+    if (char === '"') {
+      inString = true;
+      stringStart = at;
+    } else if (char === "{" || char === "[") keys.push(char === "{" ? new Set() : null);
+    else if (char === "}" || char === "]") keys.pop();
     out += char;
-    if (depth === 0) {
+    if (!keys.length) {
       try {
         return { value: JSON.parse(out), end: at + 1 };
       } catch {
@@ -102,27 +115,28 @@ function valueAt(text, start) {
   return null;
 }
 
-/** A second object behind the first is no answer: which of the two counts is unclear. */
-function single(text) {
-  const found = valueAt(text, 0);
-  if (!found) return null;
-  for (let at = text.indexOf("{", found.end); at >= 0; at = text.indexOf("{", at + 1)) if (valueAt(text, at)) return null;
-  return found.value;
-}
+// Keep the outer list even after introductory words. An inner object may
+// look complete when the list holding it was cut short.
+const OPENING = /\{|(?:^\[|\[(?![0-9]+\]))\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)/;
+// Numbered references and braces in prose do not start a second report.
+const SECOND_VALUE = /\{\s*(?="|\})|\[(?![0-9]+\])\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)/;
 
 export function readReply(text) {
   const raw = text.trim().replace(/^```[A-Za-z]*\s*|\s*```\s*$/g, "");
-  const first = raw.indexOf("{");
-  for (const candidate of [raw, first < 0 ? "" : raw.slice(first, raw.lastIndexOf("}") + 1)]) {
-    try {
-      return JSON.parse(candidate);
-    } catch { /* tried more gently below */ }
+  const start = raw.search(OPENING);
+  if (start < 0) return null;
+  let candidate = raw.slice(start);
+  let found = valueAt(candidate);
+  if (!found) {
+    candidate = mended(candidate);
+    found = valueAt(candidate);
   }
-  for (const start of [...(raw.startsWith("[") ? [0] : []), ...(first < 0 ? [] : [first])]) {
-    const value = single(raw.slice(start)) ?? single(mended(raw.slice(start)));
-    if (value) return value;
-  }
-  return null;
+  if (!found) return null;
+  // Even an unfinished second verdict makes the first one ambiguous.
+  const rest = candidate.slice(found.end);
+  if (SECOND_VALUE.test(rest)) return null;
+  if (start && Array.isArray(found.value) && !found.value.length) return null;
+  return found.value;
 }
 
 const WRAPPERS = ["<>", "()", "[]", '""', "''", "“”"];
@@ -177,7 +191,7 @@ export function readMarks(text, known = () => false, log = null, answer = "") {
     marks.push({ ...(quote ? { quote } : {}), ...(entry ? { entry } : {}), ...(code ? { code } : {}), kind, note, ...(source ? { source } : {}) });
     if (marks.length === MAX_MARKS) break;
   }
-  return marks;
+  return given.length && !marks.length ? null : marks;
 }
 
 /** What the reviewer says to the person about the answer as a whole. "" from one that gave none: its marks count all the same. */
@@ -197,7 +211,6 @@ const SKIPPED = new Set("*`#>_\u200b\u200c\u200d\u2060\ufeff");
 const BULLETS = new Set("-+*•");
 const EDGES = " \\t\\r\\n\"'“”„«»‘’…";
 const trimEdges = (text) => text.replace(new RegExp(`^[${EDGES}]+|[${EDGES}]+$`, "g"), "");
-const OPENERS = new Set("\n:\"'“„«‘(");
 const COMBINING = /^\p{Mn}$/u;
 const WORD = /^[\p{L}\p{N}]$/u;
 
@@ -247,30 +260,47 @@ function anchorForm(anchor) {
 export const charAt = (text, at) => String.fromCodePoint(text.codePointAt(at));
 export const charBefore = (text, at) => (at > 1 && /[\udc00-\udfff]/.test(text[at - 1]) ? text.slice(at - 2, at) : text[at - 1]);
 
-function locateIn(message, start, end) {
+function locateIn(message, needle, parts) {
   const { form, origin } = searchForm(message);
-  const opens = (at) => {
-    const before = message.slice(0, origin[at]).replace(/[ \t]+$/, "");
-    return !before || OPENERS.has(before.at(-1));
-  };
-  const places = [];
-  for (let at = form.indexOf(start); at >= 0; at = form.indexOf(start, at + 1)) places.push(at);
-  for (const first of [...places.filter(opens), ...places.filter((at) => !opens(at))]) {
-    let last = form.indexOf(end, first);
-    while (last >= 0 && last + end.length < first + start.length) last = form.indexOf(end, last + 1);
-    if (last < 0) continue;
-    let from = origin[first];
-    let to = origin[last + end.length - 1];
-    to += charAt(message, to).length;
-    while (to < message.length && COMBINING.test(charAt(message, to))) to += charAt(message, to).length;
-    // Whole words with the Markdown around them, and the end of the sentence if only that is missing.
-    const belongs = (char) => WORD.test(char) || "_*`".includes(char);
-    while (from > 0 && belongs(charBefore(message, from))) from -= charBefore(message, from).length;
-    while (to < message.length && belongs(charAt(message, to))) to += charAt(message, to).length;
-    while (to < message.length && ".!?…\"'“”»’)".includes(message[to])) to += 1;
-    return [from, to];
+  if (form.includes(needle)) parts = [needle];
+  else if (parts.length < 2 || Math.min(Array.from(parts[0]).length, Array.from(parts.at(-1)).length) < MIN_QUOTE_CHARS) return null;
+
+  // Interior words may repeat, but the earliest and latest ordered
+  // matches must name the same passage.
+  let first = form.indexOf(parts[0]);
+  if (first < 0) return null;
+  let last = first;
+  for (let i = 1; i < parts.length; i += 1) {
+    last = form.indexOf(parts[i], last + parts[i - 1].length);
+    if (last < 0) return null;
   }
-  return null;
+  const end = parts.at(-1);
+  if (form.lastIndexOf(end) !== last) return null;
+  let begin = last;
+  for (let i = parts.length - 2; i >= 0; i -= 1) begin = form.lastIndexOf(parts[i], begin - parts[i].length);
+  if (begin !== first) {
+    // A question can repeat the opening words of the next paragraph.
+    const opens = at => {
+      let i = origin[at];
+      while (i && (message[i - 1] === " " || message[i - 1] === "\t")) i--;
+      return !i || message[i - 1] === "\n";
+    };
+    if (parts.length === 1 || !opens(begin)) return null;
+    while (first < begin) {
+      if (opens(first)) return null;
+      first = form.indexOf(parts[0], first + 1);
+    }
+  }
+  let from = origin[first];
+  let to = origin[last + end.length - 1];
+  to += charAt(message, to).length;
+  while (to < message.length && COMBINING.test(charAt(message, to))) to += charAt(message, to).length;
+  // Whole words with the Markdown around them, and the end of the sentence if only that is missing.
+  const belongs = (char) => WORD.test(char) || "_*`".includes(char);
+  while (from > 0 && belongs(charBefore(message, from))) from -= charBefore(message, from).length;
+  while (to < message.length && belongs(charAt(message, to))) to += charAt(message, to).length;
+  while (to < message.length && ".!?…\"'“”»’)".includes(message[to])) to += 1;
+  return [from, to];
 }
 
 const LINK = /\[([^\]\n]+)\]\((?:https?:\/\/|www\.)[^)\s]*\)/g;
@@ -300,16 +330,8 @@ export function locateQuote(answer, quote) {
   const parts = quote.split(/\s*(?:\.\.\.|…)\s*/).map(anchorForm).filter(Boolean);
   const labelled = visible(answer);
   for (const [text, origin] of [[answer, null], [labelled.shown, labelled.origin]]) {
-    const { form } = searchForm(text);
-    const first = form.indexOf(needle);
-    if (first >= 0 && form.indexOf(needle, first + 1) >= 0) {
-      // A link's address may hold the words once more; what the reader sees decides.
-      if (!origin) continue;
-      return null;
-    }
-    let span = null;
-    if (first >= 0) span = locateIn(text, needle, needle);
-    else if (parts.length >= 2 && Math.min(Array.from(parts[0]).length, Array.from(parts.at(-1)).length) >= MIN_QUOTE_CHARS) span = locateIn(text, parts[0], parts.at(-1));
+    if (origin && text === answer) break;
+    const span = locateIn(text, needle, parts);
     if (!span || span[1] <= span[0]) continue;
     if (!origin) return span;
     let from = origin[span[0]];

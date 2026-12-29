@@ -63,7 +63,9 @@ kein Satz im anderen Zaun
 \\[ x^2 + y^2 = z^2 \\]
 Die Straße kostet 5 €. İstanbul und ΣΊΣΥΦΟΣ stehen hier. Ein Link auf [OpenAI](https://openai.com/index/gpt-6) nennt den Namen zweimal!
 Is this true?  **Yes**, heat\u200b pumps work. "They do (mostly)." No. e.g. in old houses."""
-ANSWERS = [TEXT, TABLE, EDGES, "", "Zu kurz."]
+ANSWERS = [TEXT, TABLE, EDGES, "", "Zu kurz.",
+           "Do heat pumps work in old buildings? Many ask this:\n\nHeat pumps work in old buildings if they are insulated.",
+           "Anfang Anfang Mitte Ende.", "Anfang hier.\n\nAnfang Mitte Ende."]
 
 
 def reply(*marks):
@@ -88,9 +90,20 @@ QUOTES = [
     (2, ["strasse kostet 5 €", "İstanbul", "σίσυφος stehen", "OpenAI", "yes, heat pumps work", "They do (mostly)", "x^2 + y^2",
          "in old houses", "Is this true? Yes"]),
     (3, ["nichts da"]), (4, ["Zu kurz"]),
+    (5, ["heat pumps work in old buildings ... if they are insulated."]),
+    (6, ["Anfang … Mitte … Ende"]), (7, ["Anfang … Mitte … Ende"]),
 ]
 
 REPLIES = [
+    'Review: []', 'Review: [null,{"marks":[]}]', 'Review: [] {"marks":[]}',
+    reply(mark("abc def ghi", note="n")) + " See [1].",
+    reply(mark("abc def ghi", note="n")) + " See {x}.",
+    '{"marks":[]} See [1].',
+    "As in [1]: " + reply(mark("abc def ghi", note="n")),
+    '{"marks":[]} ' + reply(mark("abc def ghi", note="n")),
+    '{"marks":[]} {"summary":"x","marks":[{"quo',
+    '{"marks":[]} [{"quote":"abc',
+    '{"marks":[]} ["The figure is wrong"]',
     "", "No objections.", "{}", '{"marks": []}', "[]", '{"marks": [{"quote": "Er', '{"marks": "none"}',
     "```json\n" + reply(mark("330 m hoch")) + "\n```",
     "Here is my review:\n" + reply(mark("330 m hoch")) + "\nThat is all.",
