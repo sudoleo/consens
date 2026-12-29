@@ -34,9 +34,11 @@ def _pro_account(catalog=CATALOG):
 
 
 def _choose_mode(page, mode):
-    # The account switch can finish while the field is still taking its
-    # authenticated layout. Open the menu once it offers both modes.
-    page.wait_for_function("() => document.getElementById('runModeControl')?.hidden === false")
+    # The desktop-to-phone resize can still be folding the field when both
+    # modes appear. A sheet opened mid-fold loses its anchor before the tap.
+    page.wait_for_function("""() => document.getElementById('runModeControl')?.hidden === false
+        && !document.body.classList.contains('composer-animating')
+        && (innerWidth >= 1100 || document.body.classList.contains('is-sidebar-collapsed'))""")
     page.locator("#attachTrigger").click()
     page.locator(f'#runModeControl [data-value="{mode}"]').click()
     expect(page.locator("#runModeSelect")).to_have_value(mode)
