@@ -63,6 +63,14 @@
     for (const one of lists) if (one !== list && one.found && !one.host.isConnected) lists.delete(one);
     list.found = found;
     render(list);
+    clearTimeout(list.refresh);
+    if (["pending", "waits"].includes(found.delivery)) {
+      list.delay = Math.min(30000, (list.delay || 500) * 2);
+      list.refresh = setTimeout(() => {
+        if (list.turn !== turn || !host.isConnected || uid !== App.connect.user() || !lists.has(list)) return;
+        follow(host, spec).then(() => App.connectPanel?.refresh()).catch(() => { spec.lost = true; });
+      }, list.delay);
+    } else list.delay = 0;
   }
 
   function render(list) {
@@ -78,10 +86,11 @@
       App.projectChanges.draw(host, { foot: list.foot });
       return;
     }
-    const all = App.projectChanges.read(found.files);
+    const { files: all, total } = App.projectChanges.preview(found.files);
+    const pending = ["pending", "waits"].includes(found.delivery);
     const detached = !spec.own && found.detached === true;
     const taken = !detached && found.taken?.id && listOf(found.taken).length ? found.taken : null;
-    if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits) : !all.length && !taken) {
+    if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits && !pending) : !all.length && !taken) {
       App.projectChanges.clear(host);
       return;
     }
@@ -89,13 +98,16 @@
     const ready = all.filter(file => !file.open).length, clash = all.some(file => file.open === "clash");
     const into = App.connect.project(spec.chat)?.copy && !spec.own ? "Bring into the copy" : "Bring into the project";
     list.taken = taken;
-    if (detached) list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("This answer’s target is no longer available. You can still view its changes.")])));
+    if (pending) list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("Once the project folder is free, Connect applies changes that don’t conflict.")])));
+    else if (detached) list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("This answer’s target is no longer available. You can still view its changes.")])));
     else footOf(list, { taken, commits: found.commits });
     App.projectChanges.draw(host, {
       files: all.map(file => ({ ...file, ...(stays[file.path] ? { stays: stays[file.path] } : {}) })),
-      fold: spec.apart ? "" : spec.answer,
-      title: counted(all.length, "1 file not in your project yet", "{count} files not in your project yet"),
-      action: detached ? null : ready ? { label: into, run: () => take(list) } : clash ? { label: "Have the AI combine them", run: () => list.spec.bring() } : null,
+      fold: spec.apart ? "" : JSON.stringify([spec.answer, spec.turn]),
+      total,
+      title: pending ? t("Changes will be applied automatically") : !total ? t("Working copy")
+        : counted(total, "1 file not in your project yet", "{count} files not in your project yet"),
+      action: detached || pending ? null : ready ? { label: into, run: () => take(list) } : clash ? { label: "Have the AI combine them", run: () => list.spec.bring() } : null,
       look: file => App.connect.ask(device, "POST", `/agent/chats/${chat}/changes/look`, { path: file.path }),
       foot: list.foot,
     });

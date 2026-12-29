@@ -2600,6 +2600,7 @@
   // however the answer to the POST fared, and the same one sent again counts once.
   const newNote = () => crypto.randomUUID().replaceAll("-", "").slice(-12);
   const savedItem = item => ({ text: item.text, state: item.state, noteId: item.noteId, ...heard(item),
+    ...(item.afterAnswer ? { afterAnswer: true } : {}),
     ...(item.unsure || item.state === "sending" || item.state === "leaving" ? { unsure: true } : {}), ...(item.files ? { files: true } : {}),
     ...(item.fileIds ? { fileIds: item.fileIds } : {}), ...(item.read ? { read: true } : {}), ...(item.request ? { request: item.request } : {}) });
   function queueOf(context) {
@@ -2639,6 +2640,7 @@
       .map(item => ({ key: ++queueSerial, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued", back: true, waits: 0,
         noteId: [item.noteId, item.id].find(id => typeof id === "string" && id) || newNote(),
         ...(Array.isArray(item.spoken) ? heard(item) : {}),
+        ...(item.afterAnswer === true ? { afterAnswer: true, tried: true } : {}),
         ...(item.unsure === true ? { unsure: true } : {}),
         ...(item.read === true ? { read: true, tried: true } : {}),
         ...(typeof item.request === "string" ? { request: item.request } : {}),
@@ -2694,9 +2696,14 @@
       : hold ? "Send to the agent and let it go on"
       : readsMessages(context) ? "Send into the running response" : "Send after this response" };
   }
+  // The menu can outlive the draft, a question card or even the answer.
+  function canQueue() {
+    return Boolean(steering() && !openHold(registry.visible()) && !App.attachments?.isImporting?.());
+  }
   // ``now`` (Ctrl/Cmd+Enter, app-init.js): the message breaks off what runs.
   // In an empty field the shortcut is the "Send now" of the waiting rows.
-  async function steer({ now = false } = {}) {
+  async function steer({ now = false, afterAnswer = false } = {}) {
+    if (afterAnswer && (now || !canQueue())) return false;
     const context = registry.opening() ? null : registry.visible();
     const input = questionField();
     if (now && input && !input.value.trim() && !passagesSay() && !steering()) return hurryWaiting(context);
@@ -2768,9 +2775,10 @@
       App.lineNotes.clear();
     }
     const item = { key: ++queueSerial, text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
+      ...(afterAnswer ? { afterAnswer: true, tried: true } : {}),
       // Too long for the running response: a question of its own after it.
       ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
-    if (files.length && text.length <= NOTE_CHARS && canSendPictures(context, available.payload)) {
+    if (!afterAnswer && files.length && text.length <= NOTE_CHARS && pictureDevice(context, available.payload)) {
       picturesToSend.set(item, { files: available.payload, ids: [] });
       item.pictures = App.attachments?.messageMeta?.(available.payload);
       item.tried = false;
@@ -2815,18 +2823,25 @@
   // The pending record holds only local draft references. Device file IDs
   // belong to this upload and must not be used by a different tab or chat.
   const picturesToSend = new WeakMap();
-  function canSendPictures(context, files) {
+  function pictureDevice(context, files) {
     const device = planRun(context);
     return device && App.connect?.chat?.(context.metadata.chatId)?.device === device
-      && App.connect.devices?.().some(one => one.id === device && one.online && one.noteImages)
-      && files.every(file => !file.origin && /^image\/(png|jpeg|webp|gif)$/.test(file.mime));
+      && files.every(file => !file.origin && /^image\/(png|jpeg|webp|gif)$/.test(file.mime)) ? device : "";
   }
   async function sendPictures(context, item, headers) {
     const pictures = picturesToSend.get(item);
-    if (!pictures || !canSendPictures(context, pictures.files)) return null;
+    const device = pictures && pictureDevice(context, pictures.files);
+    if (!device) return null;
     const { chatId } = context.metadata;
     const current = () => registry.isExecuting(context.runId) && registry.isAuthCurrent(context)
       && context.metadata.chatId === chatId && queueOf(context).includes(item) && !item.retired;
+    // A phone can still have the device list from before a Connect update.
+    const online = () => App.connect.devices?.().find(one => one.id === device && one.online);
+    if (!online()?.noteImages) await App.connect.load?.({ force: true });
+    if (!current() || !online()?.noteImages) {
+      item.needsUpdate = Boolean(online() && !online().noteImages);
+      return null;
+    }
     const { files, ids } = pictures;
     while (ids.length < files.length && current()) {
       const { name, data } = files[ids.length];
@@ -2912,6 +2927,7 @@
   const labelOf = (context, item) => item.again && item.state === "queued" ? "Goes out as soon as the connection is back"
     : item.state === "waiting" && Date.now() - item.waits >= App.agentActivity.WAITS_MS
       ? App.agentActivity.waitsFor(context.metadata.agentActivity, context.consensus?.streamText)
+      : item.state === "queued" && item.needsUpdate ? "Picture queued until the answer ends. Update Connect to send it sooner."
       : item.state === "queued" && item.files?.length ? FILES_LABEL : queueLabels[item.state];
   // Typed before the run's first step: it goes in once the run works.
   function deliverQueued(context) {
@@ -3120,6 +3136,7 @@
     const replace = replacement && !another && registry.isExecuting(context.runId);
     const next = replace ? { key: ++queueSerial, state: "queued", noteId: newNote(), text: replacement, ...heard({ spoken }),
       ...(item.files ? { files: item.files, fileIds: item.fileIds, fileNames: item.fileNames, bare: item.bare } : {}),
+      ...(item.afterAnswer ? { afterAnswer: true, tried: true } : {}),
       ...(item.files || replacement.length > NOTE_CHARS ? { tried: true } : {}) } : null;
     queue.splice(queue.indexOf(item), 1, ...(next ? [next] : []));
     if (next && picturesToSend.has(item) && replacement.length <= NOTE_CHARS) {
@@ -3545,7 +3562,12 @@
     // An open pause ends with the response too.
     renderHold();
     if (!registry.isAuthCurrent(context)) return;
-    const next = context.metadata.nextPaused;
+    // Keep each picture with its own caption. The sequential outbox can
+    // release one message per successful answer without touching a new draft.
+    const separate = chat && !context.config.temporary && reason !== "logout" && !pause && queue.some(item => item.files)
+      && (queue.some(item => item.afterAnswer && item.files) || queuedFiles(queue).length > App.attachments?.maxFiles
+        || (own && queue.filter(item => item.fileIds).length > 1));
+    const next = context.metadata.nextPaused || (separate && queue[0].noteId);
     delete context.metadata.nextPaused;
     if (next && hasAnswered(context) && !taken && reason !== "logout") {
       // New words that also had to wait go behind the released messages.
@@ -3566,7 +3588,7 @@
       App.showPopup?.("Your waiting message was not sent: you logged out before the response ended.");
       return;
     }
-    if (pause) {
+    if (pause || separate) {
       pauseMessages(chat, queue, context.bookmark.id, planRun(context) ? "" : context.requestIdentity);
       return;
     }
@@ -5821,8 +5843,10 @@
     if (asked() !== clicked) return;
     // The project chat reads the folder and works beside it, so it needs no copy.
     const coordinates = Boolean(planProject) && !several.length && (retry ? retry.coordinates === true : !home && App.chatProjects?.leads?.() === true);
-    const ownCopy = planProject && !coordinates && !App.chatProjects?.handsOut?.(home) && !retry?.resume && !retry?.alone
-      ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !paused && !several.length && following?.text !== draft) : false;
+    const choosePlace = planProject && !coordinates && !App.chatProjects?.handsOut?.(home) && !retry?.resume && !retry?.alone;
+    const ownCopy = choosePlace && App.connectAccess.ownCopy(own.device_id, home || "", planProject, false);
+    const autoWorkspace = choosePlace && !ownCopy && !paused && !several.length && following?.text !== draft
+      && App.connectAccess.autoWorkspace?.(own.device_id, home || "", planProject);
     // Starting a temporary chat changes the draft key itself.
     if (!stillSelected() || (paused && (home !== paused.chat || !readyToResume(paused)))) return;
     // The failed message this one asks again has nothing to keep
@@ -5906,7 +5930,7 @@
             mcpServers,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
-            temporary, projectId, ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}), ...(coordinates ? { coordinates } : {}),
+            temporary, projectId, ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}), ...(autoWorkspace ? { autoWorkspace } : {}), ...(coordinates ? { coordinates } : {}),
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
@@ -6098,6 +6122,7 @@
         ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),
+        ...(context.config.autoWorkspace ? { auto_workspace: true } : {}),
         ...(context.config.coordinates && !context.config.temporary ? { coordinates: true } : {}),
       };
       if (check) body.check = check;
@@ -6186,7 +6211,7 @@
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
     choosePlan, suggest, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
-    render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, revealPendingReview, syncPendingReview,
+    render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, canQueue, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning, stoppedHere, dropPaused, pausedAside, takePausedBack, reservedFiles, waitingAttachments,
     pausedUpload: run => pausedUploads.get(run),

@@ -9,8 +9,7 @@
 .agent-changes-head.has-action + .agent-changes-body { padding-top: 4px; }
 .agent-changes-list { margin: 0; padding: 2px 0 4px; list-style: none; }
 .agent-changes-item { margin: 0; }
-.agent-changes.is-only .agent-changes-name { flex: 0 1 auto; }
-.agent-changes.is-only .agent-changes-stat { min-width: 0; }
+.agent-changes-head > .agent-changes-action[hidden] { display: none; }
 .agent-changes-file {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 34px; padding: 0; border: 0;
   background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;

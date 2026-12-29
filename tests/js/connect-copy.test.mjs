@@ -36,18 +36,36 @@ async function boot({ found = {}, answer = () => ({ files: [] }), ready = true, 
 const refuse = (code, data) => () => { throw Object.assign(new Error('no'), { code, data }); };
 
 describe('under the newest answer', () => {
-  it('says how much the project lacks, and names at once only what needs a look', async () => {
+  it('keeps even conflicts, commit details and file actions inside the disclosure', async () => {
     const { rows, title, action, all, host } = await boot({ found: { files: [file('a.js'), file('b.js', { replaces: true }), file('c.js', { open: 'clash' })], commits: 2 } });
     expect(title()).toBe('3 files not in your project yet');
-    expect(rows()).toEqual(['b.js', 'c.js']);
+    const line = host.querySelector('.file-fold');
+    expect(rows()).toEqual([]);
+    expect(action().hidden).toBe(true);
+    expect(host.querySelector('.copy-foot').closest('[hidden]')).not.toBeNull();
+    line.click();
+    expect(action().hidden).toBe(false);
     expect(all('.agent-changes-kind').map(node => node.textContent)).toEqual(['Replaces changes in the project', 'Also changed in the project']);
     expect(action().textContent).toBe('Bring into the project');
     expect(all('.copy-foot .agent-changes-why').map(node => node.textContent)).toEqual(['2 commits stay in the copy.']);
-    const line = host.querySelector('.file-fold');
-    line.click();
     expect([rows(), line.getAttribute('aria-expanded')]).toEqual([['a.js', 'b.js', 'c.js'], 'true']);
     line.click();
-    expect(rows()).toEqual(['b.js', 'c.js']);
+    expect(rows()).toEqual([]);
+    expect(action().hidden).toBe(true);
+  });
+
+  it('counts the whole change even when only the first 200 files can be opened', async () => {
+    const { title, rows, host } = await boot({ found: { files: Array.from({ length: 216 }, (_, i) => file(String(i))) } });
+    expect(title()).toBe('216 files not in your project yet');
+    expect(rows()).toHaveLength(0);
+    expect(host.querySelector('.agent-changes-stat')).toBeNull();
+  });
+
+  it('offers no manual write while Connect waits for the folder', async () => {
+    const { title, action, link } = await boot({ found: { delivery: 'waits' } });
+    expect(title()).toBe('Changes will be applied automatically');
+    expect(action()).toBeNull();
+    expect(link('Discard the copy')).toBeUndefined();
   });
 
   it('shows nothing while there is nothing to say, and nothing once the chat has no copy of its own', async () => {
@@ -69,12 +87,13 @@ describe('into the project', () => {
       state.found = { files: [], own: true, commits: 0, ...(path.endsWith('/take') ? { taken } : {}) };
       return { files: [{ path: 'a.js', ...(path.endsWith('/take') ? { done: true } : { back: true }) }] };
     } });
+    d.querySelector('.file-fold').click();
     action().focus();
     action().click(); action().click();
     await settle();
     expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/take', {}, { sign: true }]]);
     expect(said()).toEqual(['1 file is in the project now.']);
-    expect(title()).toBeUndefined();
+    expect(title()).toBe('Working copy');
     expect(d.activeElement).toBe(link('Take the files out of the project again'));
     link('Take the files out of the project again').click();
     await settle();
@@ -83,10 +102,11 @@ describe('into the project', () => {
 
   it('says of each file that stays why, and that a next click goes on', async () => {
     const files = [file('a.js'), file('b.js'), file('c.js')];
-    const { action, said, all, rows } = await boot({ found: { files }, answer: () => ({ files: [{ path: 'a.js', done: false, why: 'changed' }, { path: 'b.js', done: false, why: 'rest' }, { path: 'c.js', done: false, why: '__proto__' }] }) });
+    const { action, said, all, rows, host } = await boot({ found: { files }, answer: () => ({ files: [{ path: 'a.js', done: false, why: 'changed' }, { path: 'b.js', done: false, why: 'rest' }, { path: 'c.js', done: false, why: '__proto__' }] }) });
+    host.querySelector('.file-fold').click();
     action().click();
     await settle();
-    expect(rows()).toEqual(['a.js', 'c.js']);
+    expect(rows()).toEqual(['a.js', 'b.js', 'c.js']);
     expect(all('.agent-changes-stays').map(node => node.textContent)).toEqual(['It was changed again since, so it stays as it is.', 'That didn’t work. Try again.']);
     expect(said()).toEqual(['There was too much for one click. The next one goes on.']);
     expect(action().textContent).toBe('Bring into the project');

@@ -129,6 +129,7 @@ describe("the menu of a project", () => {
   it("only offers to settle a project with an entry in history", async () => {
     const { id } = PROJECTS[0];
     const { window, document } = await boot([{ id: "pinned", project_id: id, pinned: true, timestamp: NOW }], { projects: PROJECTS });
+    expect(window.App.chatProjects.homeOf("pinned")).toBe(id);
     for (const project of PROJECTS) {
       const actions = menuOf(document, window, project.id, { overview: true });
       expect(actions.map(item => item.dataset.action)).toEqual(["delete"]);

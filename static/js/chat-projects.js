@@ -119,6 +119,7 @@
   // Whose new chat has the field, "" for a project that begins: its words are no draft of another one (composer-drafts.js).
   let startsIn = null;
   let following = null;
+  const homes = new Map();
   let members = new Map();         // id -> the rows of its chats, as the list found them
   let offered = false;             // somebody is signed in, so the projects have their entry
   let quietNewChat = false;
@@ -166,8 +167,12 @@
   function arrange(list, chats) {
     folders = new Map(list.filter(project => project.folder).map(project => [project.id, project]));
     members = chats;
+    homes.clear();
     for (const { id, created_at } of list) {
-      const newest = (chats.get(id) || []).reduce((time, row) => Math.max(time, Number(row.dataset.listTime) || 0), 0);
+      const newest = (chats.get(id) || []).reduce((time, row) => {
+        homes.set(row.dataset.id, id);
+        return Math.max(time, Number(row.dataset.listTime) || 0);
+      }, 0);
       used.set(id, Math.max(used.get(id) || 0, newest, App.chatList?.toTime?.(created_at) || 0));
     }
   }
@@ -250,11 +255,8 @@
       .sort((one, other) => String(other.timestamp || "").localeCompare(String(one.timestamp || "")));
   }
 
-  // The project whose row stands for this chat in the list, or "". Back leads there from the chat.
-  function homeOf(chat) {
-    for (const [id, rows] of members) if (rows.some(row => row.dataset.id === chat)) return metaOf(chat)?.pinned ? "" : id;
-    return "";
-  }
+  // A pin gives a chat its own row in history. It still belongs to the project.
+  const homeOf = chat => homes.get(chat) || "";
 
   const rowOf = id => document.querySelector(`#bookmarksContainer > .bookmark[data-id="${cssValue(id)}"]`);
   function metaOf(bookmarkId) {
@@ -1005,6 +1007,7 @@
     paged = null;
     offered = false;
     members = new Map();
+    homes.clear();
     used.clear();
     projects = [];
     placed = new Map();

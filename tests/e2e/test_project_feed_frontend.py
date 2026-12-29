@@ -113,6 +113,30 @@ def test_a_project_is_one_row_and_its_page_says_what_happens(browser, phase4_ser
         updates.first.locator(".project-entry-open").click(position={"x": 60, "y": 14})
         expect(page.locator("#projectPage")).to_be_hidden()
         expect(page.locator(f'.bookmark[data-id$="{CART:032x}"]')).to_have_class(re.compile(r"\bis-active\b"))
+        back = page.locator("#chatProjectBack")
+        expect(back).to_be_visible()
+        expect(back).to_have_accessible_name("Zurück zum Projekt")
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.wait_for_timeout(500)
+            page.screenshot(path=str(Path(folder) / f"zurueck-{name}.png"))
+        assert back.locator("path").get_attribute("d") == page.locator("#watchBackToChat path").get_attribute("d")
+        if page.viewport_size["width"] < 1100:
+            expect(back.locator("span")).to_be_hidden()
+            assert back.bounding_box()["x"] < page.locator("#toggleSidebarButton").bounding_box()["x"]
+        else:
+            expect(back.locator("span")).to_be_visible()
+            expect(back.locator("span")).to_have_text("Zurück zum Projekt")
+            sidebar = page.locator("#appSidebar").bounding_box()
+            assert sidebar["width"] <= back.bounding_box()["x"] < sidebar["width"] + 40
+            page.locator("#sidebarToggleInner").click()
+            toggle = page.locator("#toggleSidebarButton")
+            expect(toggle).to_be_visible()
+            page.wait_for_function("() => document.querySelector('#chatProjectBack').getBoundingClientRect().x < 100")
+            edge = toggle.bounding_box()
+            assert back.bounding_box()["x"] >= edge["x"] + edge["width"]
+        back.click()
+        expect(page.locator("#projectPageTitle")).to_have_text("consens")
+        expect(back).to_be_hidden()
     finally:
         context.close()
 

@@ -139,7 +139,7 @@
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
-      copies: raw.copies >= 1,
+      copies: raw.copies >= 1, autoWorkspace: raw.copies >= 2,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
@@ -926,7 +926,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "auto_workspace", "coordinates", "check", "schedules", "raises", "suggest_next", "dictated"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   // Carried ids are reused on other computers and in other chats.
@@ -989,7 +989,7 @@
       if (parse(body.model_id)) authors.set(body.chat_id, parse(body.model_id).plan);
       const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
       // Looking for an answer begins nothing: it carries no level.
-      if (sent.recover_only) { delete sent.project; delete sent.own_copy; delete sent.consens_cloud; }
+      if (sent.recover_only) { delete sent.project; delete sent.own_copy; delete sent.auto_workspace; delete sent.consens_cloud; }
       // Only this page knows a temporary chat and one on the side; the server decides about the rest.
       else if (!temporaryChats.has(body.chat_id)) {
         const device = state.devices.find(item => item.id === own.device);

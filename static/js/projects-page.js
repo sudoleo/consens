@@ -228,6 +228,27 @@
   let drag = null;
   // The project of the chat on the screen, or "".
   const homeNow = () => (document.body.classList.contains("is-watch-view") ? "" : projects.homeOf(App.connectTasks.front()));
+  // The header and the swipe must lead to the same page. While opening a
+  // different chat the registry can still name the one being left.
+  const back = node("chatProjectBack");
+  const destination = () => !App.runRegistry?.opening?.()
+    && !document.body.matches(".is-hero, .temporary-chat") && homeNow();
+  if (back) {
+    const sync = () => {
+      const shown = Boolean(destination());
+      if (back.hidden === shown) back.hidden = !shown;
+    };
+    back.addEventListener("click", () => {
+      const home = destination();
+      if (home) App.watch.openProject(home, { restore: true });
+    });
+    window.addEventListener("consensio:projects", sync);
+    window.addEventListener("consensio:view-changed", sync);
+    window.addEventListener("consensio:run-registry-change", event => {
+      if (["visible", "visible-cleared", "opening", "opening-failed", "saved-view", "conversation-selected", "cleared"].includes(event.detail?.type)) sync();
+    });
+    sync();
+  }
   function takes(event) {
     if (event.pointerType !== "touch" || !phone?.matches || moving || !page()?.animate || (page().hidden && !homeNow())) return "";
     if (document.querySelector("dialog[open], .sidebar.active") || App.popover?.anyOpen?.()) return "";

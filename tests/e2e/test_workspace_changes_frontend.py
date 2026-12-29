@@ -128,7 +128,6 @@ def test_an_earlier_answer_keeps_its_list_and_says_why_nothing_goes_back(browser
         assert page.evaluate("() => Boolean(document.querySelector('#threadHistory .changed-files'))")
         turn_all, note = box.locator(".changed-files-turn"), box.locator(".changed-files-note")
         workspace.refuse = (503, {"code": "workspace_unavailable"})
-        turn_all.scroll_into_view_if_needed()
         unfold(box)
         turn_all.scroll_into_view_if_needed()
         places = "() => [...document.querySelectorAll('.changed-files-item, .changed-files-turn')].map(node => node.getBoundingClientRect().top)"
@@ -175,7 +174,7 @@ def test_who_asked_for_a_file_sees_a_quiet_line(browser, phase4_server, view):  
         box.locator(".changed-files-turn").click()
         expect(box.locator(".changed-files-kind")).to_have_text(["Zurückgenommen"] * 2)
         assert workspace.asked == [("a" * 32, {"back": True, "paths": [file["path"] for file in FILES[1:]]})]
-        # Closed, the line still says what became of them, and the way there again stays.
+        # The summary stays after the list closes.
         line.click()
         expect(box.locator(".changed-files-item:visible")).to_have_count(0)
         expect(box.locator(".changed-files-turn")).to_have_text("Wiederherstellen")

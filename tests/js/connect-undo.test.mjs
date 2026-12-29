@@ -111,7 +111,7 @@ describe('one file', () => {
 
   it('has no second button when it is the only one, and none from an older program', () => {
     const one = boot({ files: [file('a.png', { lines: false })] });
-    expect(one.all('button')).toEqual([one.head()]);
+    expect(one.all('button:not(.file-fold)')).toEqual([one.head()]);
     ctx.window.close();
     expect(boot({ files: [file('a.js', { undo: undefined })] }).head()).toBe(null);
   });

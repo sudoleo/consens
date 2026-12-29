@@ -19,7 +19,7 @@ class Copying(Station):
     """`lacks`: what the project does not have. `takes`: what a click brings over ({path: why} stays)."""
 
     def __init__(self, **more):
-        super().__init__({**device(), "access": 1, "copies": 1}, **more)
+        super().__init__({**device(), "access": 1, "copies": 2}, **more)
         self.missing = False
         self.lacks, self.stays, self.taken, self.commits, self.unsaved, self.asked_for = [], {}, None, 0, None, []
 
@@ -113,19 +113,20 @@ def choose_direct(page):
 
 
 @VIEWS
-def test_another_writer_automatically_starts_this_chat_in_a_copy(browser, phase4_server, view):  # noqa: F811
+def test_another_writer_leaves_the_choice_to_the_computer(browser, phase4_server, view):  # noqa: F811
     context, page, _ = begun(browser, phase4_server, view, working=[works()])
     try:
         notice = page.locator("#agentComposerNotice")
         write(page)
         page.wait_for_function("() => Boolean(window.__frame)")
         body = page.evaluate("() => window.__asked[0].body")
-        assert (body["own_copy"], body["project"]) == (True, {"id": WEBSITE, "access": "folder"})
+        assert (body["auto_workspace"], body["project"]) == (True, {"id": WEBSITE, "access": "folder"})
+        assert "own_copy" not in body
         expect(notice).to_be_hidden()
         assert page.evaluate("() => window.__asked.length") == 1
         fits(page)
         frame(page, "accepted", chat_id=body["chat_id"], turn_id="t1", status="accepted")
-        expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
+        expect(page.locator("#composerAccess")).to_have_text("website")
         picture(page, "2-laeuft", view)
     finally:
         context.close()
@@ -162,7 +163,8 @@ def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, copy):  # 
         write(page)
         page.wait_for_function("() => Boolean(window.__frame)")
         body = page.evaluate("() => window.__asked[0].body")
-        assert body.get("own_copy", False) is copy
+        assert body.get("auto_workspace", False) is copy
+        assert "own_copy" not in body
         saved = turn(1, "Bau die Kontaktseite um.", "Fertig.", "claude")
         project = {**PROJECT, **({"copy": True} if copy else {})}
         frame(page, "final", response="Fertig.", chat_id=body["chat_id"], turn_id=saved["id"], turn=saved, bookmark_meta=chat_row(1, "Kontakt", provider="claude", id=body["chat_id"], project=project))
@@ -172,7 +174,7 @@ def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, copy):  # 
         expect(page.locator("#composerAccess")).to_have_text("website")
         write(page, "Und jetzt die Startseite.")
         page.wait_for_function("() => window.__asked.length === 2")
-        assert page.evaluate("() => window.__asked[1].body.own_copy") is True
+        assert page.evaluate("() => window.__asked[1].body.auto_workspace") is True
     finally:
         context.close()
 
@@ -204,15 +206,20 @@ def test_the_project_gets_the_files_and_gives_them_back(browser, phase4_server, 
         expect(box.locator(".agent-changes-title")).to_have_text("3 Dateien noch nicht im Projekt")
         rows, line = box.locator(".agent-changes-item:visible"), box.locator(".file-fold")
         expect(rows).to_have_count(0)
-        expect(box).to_contain_text("2 Commits bleiben in der Kopie.")
+        expect(box.locator(".copy-foot")).to_be_hidden()
+        expect(box.locator(".agent-changes-action")).to_be_hidden()
+        expect(box.locator("button:visible")).to_have_count(1)
         box.scroll_into_view_if_needed()
         fits(page)
         picture(page, "4-noch-nicht", view)
         line.click()
         expect(rows).to_have_count(3)
+        expect(box.locator(".copy-foot")).to_be_visible()
+        expect(box).to_contain_text("2 Commits bleiben in der Kopie.")
         picture(page, "4b-dateien", view)
         line.click()
         expect(rows).to_have_count(0)
+        unfold(box)
         box.get_by_role("button", name="Ins Projekt übernehmen").click()
         expect(box).to_contain_text("3 Dateien sind jetzt im Projekt.")
         back = box.get_by_role("button", name="Übernahme zurücknehmen")
@@ -228,12 +235,16 @@ def test_the_project_gets_the_files_and_gives_them_back(browser, phase4_server, 
 
 
 @VIEWS
-def test_what_needs_a_look_stands_there_at_once(browser, phase4_server, view):  # noqa: F811
+def test_conflicts_and_replacements_stay_inside_the_list(browser, phase4_server, view):  # noqa: F811
     lacks = [{**LACKS[0], "open": "clash"}, {**LACKS[1], "replaces": True}, LACKS[2]]
     context, page, station, box = opened(browser, phase4_server, view, lacks, stays={FILES[0]["path"]: "clash", FILES[2]["path"]: "denied"})
     try:
         rows = box.locator(".agent-changes-item")
-        expect(rows).to_have_count(2)
+        expect(box.locator(".file-fold")).to_have_attribute("aria-expanded", "false")
+        expect(rows).to_have_count(0)
+        expect(box.locator(".agent-changes-action")).to_be_hidden()
+        unfold(box)
+        expect(rows).to_have_count(3)
         expect(rows.nth(0)).to_contain_text("Auch im Projekt geändert")
         expect(rows.nth(1)).to_contain_text("Ersetzt Änderungen im Projekt")
         rows.nth(1).scroll_into_view_if_needed()
@@ -297,6 +308,7 @@ def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa
 def test_a_replacement_copy_needs_a_new_confirmation_even_with_the_same_count(browser, phase4_server):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, (390, 844, "light"), LACKS, unsaved={"files": 3, "git": False})
     try:
+        unfold(box)
         box.get_by_role("button", name="Kopie verwerfen").click()
         dialog = page.locator("#appConfirmDialog")
         expect(dialog).to_contain_text("3 Dateien gibt es nur in dieser Kopie.")
@@ -332,6 +344,7 @@ def test_an_unfinished_copy_needs_a_choice_before_resending(browser, phase4_serv
 def test_a_message_without_room_for_a_copy_says_so(browser, phase4_server, view):  # noqa: F811
     context, page, _ = begun(browser, phase4_server, view, working=[works()])
     try:
+        page.evaluate("() => App.connectAccess.setCopy(true)")
         page.evaluate("() => { window.__refuse = { status: 409, code: 'copies_full', error: 'x' }; }")
         write(page)
         card = page.locator("#agentPlanCard")

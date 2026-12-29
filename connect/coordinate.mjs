@@ -337,10 +337,10 @@ export class Coordination {
     for (const { id, brought } of [...this.store.chats.values()]) if (id !== chat && brought?.state === "waits") this.settle(id);
   }
 
-  /** The last answer of a task whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
+  /** The last answer in an automatic copy whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
   fresh(id) {
     const chat = this.store.known(id);
-    if (!chat?.started_by || !chat.twin || chat.by_hand || chat.archived_at || !chat.turn_count) return null;
+    if (!chat?.twin || (!chat.started_by && chat.apart !== "automatic") || chat.by_hand || chat.archived_at || !chat.turn_count) return null;
     const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
     return turn?.status === "completed" && (chat.brought?.turn !== turn.id || chat.brought.state === "waits") ? turn : null;
   }
@@ -516,7 +516,7 @@ export class Coordination {
   recover() {
     for (const chat of [...this.store.chats.values()]) {
       if (chat.started_by && !chat.turn_count && !this.runs.running.has(chat.id)) this.store.delete(chat.id);
-      else if (chat.owes || chat.started_by) this.settle(chat.id);
+      else if (chat.owes || chat.started_by || chat.apart === "automatic") this.settle(chat.id);
     }
   }
 

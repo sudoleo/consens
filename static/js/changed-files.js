@@ -1,8 +1,5 @@
 // App.changedFileRows, behind App.changedFiles (changed-files-gate.js): the files an answer changed, as one line under it that
-// opens their rows; a row opens what changed in its file. A single file is the
-// line itself. Closed, the line still shows the files that need a look and what
-// a click had to say. It knows no route and no chat: whoever has such a list
-// gives it with the ways to more of it.
+// opens their rows. Warnings stand in the summary until the list is opened.
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
 //   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?,
@@ -27,7 +24,7 @@
   const t = (text, vars) => App.t(text, vars);
   // So many rows open at once; one more row than that is no reason to hide any.
   const FIRST = 12;
-  const { why, PARTIAL } = App.changedFiles;
+  const { why, PARTIAL } = App.fileDiff;
   // The lists somebody opened, as long as the page is there: an answer is drawn
   // again when it moves into the history or its chat is opened once more.
   const opened = new Set();
@@ -56,7 +53,6 @@
   // The review often ends when the files are on the page already, one of them maybe open: nothing in it is drawn again.
   function word(view, file, row, box) {
     const noted = Boolean(view.notes?.has(file.path));
-    // A row of several stands under a summary; a file that is the line itself has to say it.
     const alone = view.files.length === 1 && !view.more && !view.quiet && !file.added && !file.removed ? "Changed" : "";
     const said = why(file, view.notes) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : alone);
     row.classList.toggle("is-told", (file.replaced === true || file.unsure === true || noted) && !file.back);
@@ -67,8 +63,8 @@
     view.notes?.under(box, file.path);
   }
 
-  function item(view, state, file, index, tag = "li") {
-    const node = el(tag, `changed-files-item is-${file.kind}`);
+  function item(view, state, file, index) {
+    const node = el("li", `changed-files-item is-${file.kind}`);
     const shows = file.lines && state.lines.get(index) !== null; // null: asked for, and gone
     // With a single file the button in the line is about it.
     const turns = Boolean(view.undo && file.undo && view.files.length > 1);
@@ -122,9 +118,7 @@
       }
       if (!data && !file.own && !turns) {
         const held = row === document.activeElement;
-        const plain = item(view, state, file, index, tag);
-        // The way back stands beside a file that is the line itself.
-        plain.append(...node.querySelectorAll(":scope > .changed-files-turn"));
+        const plain = item(view, state, file, index);
         node.replaceWith(plain);
         state.nodes.set(index, plain);
         if (held) { plain.tabIndex = -1; plain.focus({ preventScroll: true }); }
@@ -239,11 +233,10 @@
   // Only new files, and the answer shows them all: a second list says nothing new.
   const told = view => Boolean(view.there) && !view.more && view.files.every(file => !file.unsure && file.kind === "added" && view.there(file));
 
-  // A warning needs to be visible even when the list is closed.
-  const needsLook = (file, state) => Boolean(file.unsure || (file.replaced && !file.back) || state.stays[file.path]);
-
   // What the line says of all its files, so that nobody has to open it for that.
   function standing(view) {
+    if (view.files.some(file => file.replaced && !file.back)) return t("Another change was replaced");
+    if (view.files.some(file => file.unsure)) return t("Authorship unclear");
     const back = view.files.filter(file => file.back).length;
     if (back) return back === view.files.length && !view.more ? t("Taken back") : t("{count} taken back", { count: back });
     return view.files.some(file => view.notes?.has(file.path)) ? t("Note") : "";
@@ -267,18 +260,6 @@
     }
     box.classList.toggle("is-quiet", Boolean(view.quiet));
     const named = id => { box.setAttribute("aria-labelledby", id); return id; };
-
-    if (count === 1 && !view.quiet) {
-      const title = given(el("h4", "changed-files-title visually-hidden", words));
-      title.id = named(`changed-files-${++ids}`);
-      const only = item(view, state, files[0], 0, "div");
-      only.classList.add("is-only");
-      state.nodes.set(0, only);
-      if (all) only.querySelector(".changed-files-file").after(all);
-      if (view.partial) rest.unshift(given(el("p", "changed-files-note", t(PARTIAL))));
-      box.replaceChildren(title, only, ...rest);
-      return;
-    }
 
     const head = el("div", "changed-files-head");
     const title = given(el("span", "changed-files-title", words));
@@ -327,12 +308,13 @@
     if (view.partial) under.push(given(el("p", "changed-files-note", t(PARTIAL))));
     body.append(list, ...under);
 
-    const turnable = () => { if (all && view.quiet) all.hidden = !opened.has(view.key) && !files.some(file => file.back); };
+    const turnable = () => {
+      if (all) all.hidden = !opened.has(view.key);
+      head.classList.toggle("can-turn", Boolean(all && !all.hidden));
+    };
     const toggle = App.fileDiff.fold(parts, { body, open: opened.has(view.key), fill(open) {
-      const look = order.filter(index => needsLook(files[index], state)).slice(0, FIRST);
-      rows(open ? order.slice(0, reach()) : look);
-      for (const node of under) node.hidden = !open;
-      return open || look.length > 0;
+      if (open) rows(order.slice(0, reach()));
+      return open;
     }, flipped(open) {
       if (open) opened.add(view.key); else opened.delete(view.key);
       turnable();
@@ -341,7 +323,6 @@
     const heading = el("h4", "changed-files-heading");
     heading.append(toggle);
     head.append(heading);
-    head.classList.toggle("can-turn", Boolean(all));
     if (all) head.append(all);
     turnable();
     box.replaceChildren(head, body, ...rest);
@@ -396,5 +377,42 @@
     if (above !== state.box && above !== state.box.nextElementSibling && above.nextElementSibling !== state.box) above.after(state.box);
   }
 
-  App.changedFileRows = Object.freeze({ draw });
+  // Which files the AI handed over: those stand in the answer already
+  // (agent-workspace.js). A computer names them without their folder, so of two
+  // with one name nobody knows which one it was.
+  function handedOver(turn) {
+    const nameIn = file => String(file.path || "").split("/").at(-1);
+    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(nameIn));
+    const names = turn.changes.files.map(nameIn);
+    return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
+  }
+
+  const GIVING = ["vm_share_file", "create_document", "revise_document"];
+  const gives = turn => (turn.agent_activity || []).some(item => GIVING.includes(item.name) && item.status === "succeeded");
+
+  function forTurn(turn, notes) {
+    const connect = App.connect;
+    const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
+    const id = turn.id || turn.turn_id;
+    // What somebody else did in the folder meanwhile is none of the answer's work.
+    const listed = turn.changes.files, handed = handedOver(turn), its = listed.filter(file => !file.other), others = listed.filter(file => file.other);
+    const mine = [undefined, "own"].includes(turn.agent_settings?.project?.access);
+    // Who asked for a file has it in the answer: what else was written for it
+    // is a line to open. In a project the changed files are the result, and
+    // an older program does not say whether there is one.
+    const quiet = mine && turn.changes.project === false && gives(turn) && !its.some(file => file.replaced || file.unsure);
+    const files = quiet ? its.filter(file => !handed(file)) : its;
+    // "All" is what the list shows; the files in the answer stay.
+    const asked = request => (quiet && !request.paths ? { ...request, paths: files.filter(file => file.undo).map(file => file.path), all: true } : request);
+    const undo = files.some(file => file.undo) ? request => App.connectUndo.step(turn, asked(request)) : null;
+    // A new file in a project stands in the answer and lies in the folder: from there it can be taken back.
+    const there = undo && !mine ? null : handed;
+    const read = own ? index => connect.ask(own.device, "GET", `/chats/${own.chat}/turns/${id}/changes/${index}`) : index => App.connectUndo.lines(turn, index);
+    const linesOf = from => index => read(listed.indexOf(from[index])).catch(error => { if (error?.code === "changes_gone") return null; throw error; });
+    return { key: `${turn.plan_chat || "workspace"}:${id}`, ...turn.changes, files, quiet, there, undo, notes, others: { files: others, lines: linesOf(others) }, lines: linesOf(files),
+      own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
+      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : App.connectAccess.unreached(own?.device, error)) };
+  }
+
+  App.changedFileRows = Object.freeze({ draw, forTurn });
 })();
