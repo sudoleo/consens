@@ -194,12 +194,16 @@ export class Relief {
    * the words of a command do not.
    */
   async breath(run) {
+    // The person's exception belongs to this request, also between its
+    // commands. Actual memory pressure still takes precedence.
+    const spare = () => this.easy.on && !this.runs.asked(run);
+    if (!this.sinks && !spare()) return;
     const { chat = "" } = this.load.working.find((one) => one.run === run) || {};
-    const spares = () => this.easy.on && !this.sinks;
+    const spares = () => spare() && !this.sinks;
     // Otherwise nobody has looked at the commands of a computer that is well.
     const looks = async () => { if (spares()) this.commands = this.load.working.length > 1 ? this.load.commands(await this.load.table().catch(() => [])) : []; };
     await looks();
-    const heavy = () => (this.sinks || this.easy.on) && this.commands.find((one) => one.chat !== chat && one.kb * 1024 >= HEAVY && this.there(one.pid) && !run.waited?.has(one.pid));
+    const heavy = () => (this.sinks || spare()) && this.commands.find((one) => one.chat !== chat && one.kb * 1024 >= HEAVY && this.there(one.pid) && !run.waited?.has(one.pid));
     const first = heavy();
     if (!first) return;
     const spared = spares() ? this.clock() : 0;

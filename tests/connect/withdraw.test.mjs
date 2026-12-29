@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
-import { ClaudeTurn } from "../../connect/providers/claude.mjs";
+import { ClaudeTurn, ClaudeSession } from "../../connect/providers/claude.mjs";
+import { GeminiSession } from "../../connect/providers/gemini.mjs";
+import { sumOf } from "../../connect/proof.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { computer, newChat, question, until } from "./helpers.mjs";
 
 const NOTE = "ab12".repeat(3);
 const at = (chat, body, note = "") => `/agent/chats/${chat}/requests/${body.client_request_id}/notes${note && `/${note}`}`;
 const readIn = (turn) => turn.agent_activity.filter((item) => item.from_user).map(({ text }) => text);
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
 async function running(t, words, options) {
   const setup = await computer(t, options);
@@ -19,6 +22,35 @@ async function running(t, words, options) {
   await until(() => asked.text().includes("Hello"));
   return { ...setup, chat, body, asked, add: (text, note = NOTE) => setup.server.ask("POST", at(chat, body), { text, note_id: note }), back: (note = NOTE) => setup.server.ask("DELETE", at(chat, body, note)) };
 }
+
+test("a photo sent into a running reply is checked, read once and saved by reference", async (t) => {
+  const { server, app, chat, body, asked } = await running(t, "slow");
+  const name = "screen.png", key = "a".repeat(32), bytes = Buffer.from(PNG, "base64");
+  const note = { image_text: "Look here", note_id: NOTE, file_ids: [key], attached: { [key]: { name, sum: sumOf(bytes) } } };
+  const send = (change = {}) => server.ask("POST", at(chat, body), { ...note, ...change });
+  assert.equal((await send()).status, 409);
+  assert.equal((await server.ask("PUT", `/files/${chat}/${key}?name=${name}`, bytes)).status, 200);
+  assert.equal((await send({ file_ids: [key, key] })).status, 422);
+  assert.equal((await send({ attached: { [key]: { name, sum: "wrong" } } })).status, 409);
+  assert.equal((await send({ attached: {} })).status, 409);
+  const { session } = app.runs.running.get(chat);
+  const sent = [], deliver = session.note.bind(session);
+  session.note = (...args) => { sent.push(args); return deliver(...args); };
+  assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 200);
+  assert.equal(sent.length, 1);
+  const file = { id: key, name, mime: "image/png", size: bytes.length };
+  assert.deepEqual(sent[0][2].images, [{ ...file, data: PNG }]);
+  const { turn } = (await asked.finish()).frames.at(-1).data;
+  assert.deepEqual(readIn(turn), ["Look here"]);
+  assert.deepEqual(turn.agent_activity.find(item => item.from_user).note_files, [file]);
+  assert.equal(JSON.stringify(turn).includes(PNG), false);
+  assert.equal((await send()).status, 200, "a lost answer is confirmed with the same files");
+  const copy = await server.ask("POST", `/agent/chats/${chat}/branch`, { turn_id: turn.id });
+  assert.equal(copy.status, 201);
+  const files = (await server.ask("GET", `/files/${copy.json.chat_id}`)).json.files;
+  assert.ok(files.some(one => one.id === key && one.name === name));
+});
 
 test("a message nobody has read is gone once it is taken back, also when asked twice", async (t) => {
   const { server, app, chat, body, asked, add, back } = await running(t, "deaf slow");
@@ -137,6 +169,31 @@ function codex({ refuses = false } = {}) {
   const step = (method, type = "commandExecution", id = "c1") => turn.notification(method, { item: { type, id, status: "inProgress" } });
   return { session, turn, events, steered, step };
 }
+
+test("a photo stays with its words in each provider's input, also on a hurried Codex turn", async () => {
+  const images = [{ mime: "image/png", data: PNG }];
+  const { session, turn } = codex();
+  delete session.steer;
+  let input;
+  session.request = async (_method, params) => { input = params.input; };
+  assert.equal(await session.note(NOTE, "Here", { images }), true);
+  const expected = [{ type: "text", text: "Here" }, { type: "image", url: `data:image/png;base64,${PNG}` }];
+  assert.deepEqual(input, expected);
+  session.start = async (_turn, params) => { input = params.input; };
+  input = null;
+  await session.goOn(turn, async () => null);
+  assert.deepEqual(input, expected);
+  const claude = Object.create(ClaudeSession.prototype);
+  claude.turn = { expect() {}, behind: { look() {} } };
+  claude.lines = { send: ({ message }) => { input = message.content; return true; } };
+  assert.equal(await claude.note(NOTE, "Here", { images }), true);
+  assert.deepEqual(input, [{ type: "text", text: "Here" }, { type: "image", source: { type: "base64", media_type: "image/png", data: PNG } }]);
+  const gemini = Object.create(GeminiSession.prototype);
+  gemini.turn = { open: true, take(_id, _text, photos) { assert.deepEqual(photos, images); } };
+  gemini.prompt = (_turn, parts) => { input = parts; };
+  assert.equal(await gemini.note(NOTE, "Here", { images }), true);
+  assert.deepEqual(input, [{ type: "text", text: "Here" }, { type: "image", mimeType: "image/png", data: PNG }]);
+});
 
 test("ChatGPT gets a message at once, also while a step runs, and then it stays there", async () => {
   const { session, turn, steered, step } = codex();

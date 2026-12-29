@@ -219,7 +219,11 @@ export class Tasks {
       const tasks = this.all();
       tasks.forEach(known);
       const hosted = (this.hosting?.chats || []).filter((chat) => !this.store.known(chat)?.temporary);
-      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
+      // On reconnect a worker may predate the first page of chats. A task
+      // alone has neither its project folder nor the chat that gave it work.
+      const rows = tasks.filter((task) => ["queued", "running"].includes(task.state))
+        .map(({ id }) => this.store.known(id)).filter((chat) => chat?.started_by || chat?.coordinates).map(bookmarkMeta);
+      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], ...(rows.length ? { rows } : {}), projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
       for (;;) {
         while (!follower.dirty.size && !follower.projects.size && !follower.strain && !follower.suggested.size && !follower.left) await this.wait(follower);
         if (follower.left) return;

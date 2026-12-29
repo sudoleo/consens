@@ -55,7 +55,7 @@
 
   // `waits`: why the message on screen has not begun, "memory" or "easy", "" where it has.
   function sentences(device, strain, waits) {
-    if (waits === "easy") return t("This is waiting because you’re going easy on your computer. At most two answers run at a time.");
+    if (waits === "easy") return t("Go easy on this computer is on. This answer is waiting for a free slot.");
     const how = shortage(device, strain);
     const last = strain?.ended?.at(-1);
     const done = last ? (last.kind === "project" ? t("consens stopped a project that used {size}.", { size: size(last.bytes) }) : t("consens ended a command that used {size}. The answer goes on.", { size: size(last.bytes) }))
@@ -79,23 +79,27 @@
     words.setAttribute("role", "status");
     const start = press("computer-strain-act", "Start anyway", () => tasks.begin(node._chat));
     const easy = press("computer-strain-act", "Go easy on this computer", () => spare(node._device, easy));
+    const off = press("computer-strain-act", "Stop limiting parallel work", () => spare(node._device, off, false));
     const more = press("computer-strain-act is-quiet", "Details", () => open(node._device, more));
     const hide = press("computer-strain-hide", "", () => { hidden.set(node._device, node._mark); draw(); });
     hide.setAttribute("aria-label", "Hide");
     hide.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
     const acts = el("span", "computer-strain-acts");
-    acts.append(start, easy, more);
+    acts.append(start, off, easy, more);
     node.append(dot, words, acts, hide);
     node.hidden = true;
-    return Object.assign(node, { _parts: { words, start, easy, more, hide } });
+    return Object.assign(node, { _parts: { words, start, off, easy, more, hide } });
   }
 
   // From now on, before it gets short (docs/connect.md, "Rechner schonen").
-  async function spare(device, button) {
+  async function spare(device, button, on = true) {
     button.disabled = true;
-    const trouble = await App.computerLoad.goEasy(device, true);
-    button.disabled = false;
-    App.toast?.(trouble ? { message: trouble, tone: "error" } : { message: t("consens is now going easy on {computer}. You can turn that off under Limits.", { computer: connect.deviceName(device) }) });
+    try {
+      const trouble = await App.computerLoad.goEasy(device, on);
+      App.toast?.(trouble ? { message: trouble, tone: "error" } : { message: t(on
+        ? "consens is now going easy on {computer}. You can turn that off under Limits."
+        : "Go easy is off on {computer}.", { computer: connect.deviceName(device) }) });
+    } finally { button.disabled = false; }
   }
 
   // Shows the line, or takes it away for "nothing to say".
@@ -108,6 +112,7 @@
     node.dataset.level = waits === "easy" ? "easy" : strain?.level || "tight";
     write(node._parts.words, sentences(device, strain, waits));
     node._parts.start.hidden = !waits;
+    node._parts.off.hidden = waits !== "easy" || !App.computerLoad?.goEasy;
     // With a message that waits there is something nearer to decide.
     node._parts.easy.hidden = Boolean(waits) || strain?.easy !== false || !App.computerLoad?.goEasy;
     node._parts.more.hidden = !strain && waits === "easy";

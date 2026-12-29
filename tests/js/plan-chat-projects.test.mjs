@@ -61,7 +61,7 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, pages = [], st
   await settle();
   const layout = () => [...document.getElementById("bookmarksContainer").children]
     .filter(node => !node.hidden && !node.classList.contains("is-folded"))
-    .map(node => node.dataset.id?.slice(-1) || node.textContent);
+    .map(node => node.dataset.id?.slice(-1) || node.querySelector(".project-row-name")?.textContent || node.textContent);
   const places = () => Object.fromEntries([...document.querySelectorAll(".bookmark")].map(row => [row.dataset.id.slice(-1), row.querySelector(".chat-place").textContent]));
   return { window, document, App, state, layout, places };
 }

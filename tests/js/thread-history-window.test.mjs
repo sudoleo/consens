@@ -79,6 +79,26 @@ function longChat(pages = {}) {
 }
 
 describe("a window of a long chat", () => {
+  it("never fills a chat behind a project or scrolls the project, even when WebKit reports visible rects", async () => {
+    const chat = longChat();
+    chat.document.documentElement.classList.add("native-tabs-ready");
+    chat.document.body.classList.add("is-watch-view", "is-project-view");
+    chat.followup.renderStoredTurns(turns("A", 1, 80, { consensus: "word ".repeat(480) }));
+    chat.scroll(275);
+    await chat.settle();
+    await chat.rest();
+    expect(chat.questions()).toEqual(names("A", 79, 80));
+    expect(chat.window.scrollTo).not.toHaveBeenCalled();
+    expect(chat.room()).toBe(0);
+    chat.document.body.classList.remove("is-watch-view", "is-project-view");
+    chat.window.dispatchEvent(new chat.window.CustomEvent("consensio:view-changed", { detail: { page: "" } }));
+    expect(chat.room()).toBe(78 * TURN);
+    chat.scroll(80 * TURN - SCREEN);
+    await chat.settle();
+    expect(chat.screenTop("A80")).toBe(SCREEN - TURN);
+    expect(chat.rows().length).toBeLessThan(20);
+  });
+
   it("stands with its last turns and keeps the room of the others", async () => {
     const chat = longChat();
     chat.followup.renderStoredTurns(turns("A", 1, 60));

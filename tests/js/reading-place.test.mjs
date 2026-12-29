@@ -111,6 +111,18 @@ describe("the place a chat was read at", () => {
     expect(place().take()()).toBe(1300);
   });
 
+  it("does not mistake the top of a chat behind project updates for a place read", () => {
+    const { show, place, document } = boot();
+    place().aside(true);
+    document.body.classList.add("is-watch-view");
+    show("lead", ["a1", "a2"]);
+    document.body.classList.remove("is-watch-view");
+    place().leaving("worker");
+    show("worker", ["b1"]);
+    show("lead", ["a1", "a2"]);
+    expect(place().take()).toBeNull();
+  });
+
   it("survives a reload, without a word of the chat, for the same account", () => {
     const first = boot();
     first.show("a", ["a1", "a2"], 1300);

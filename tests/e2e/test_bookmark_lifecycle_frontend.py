@@ -1,6 +1,7 @@
 """Bookmark interaction against built assets and isolated, delayed HTTP fixtures."""
 import re
 from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
@@ -39,7 +40,9 @@ def test_delete_leaves_at_once_offers_undo_and_restores_on_failure(browser, phas
                       'has_consensus': True},
                      {'id': 'third', 'title': 'Direct comparison', 'query': 'Third question', 'mode': 'Standard',
                       'has_consensus': False}]
-        page.route('**/bookmarks?*', lambda r: _json(r, {'bookmarks': bookmarks, 'next_cursor': None}))
+        # "Move to project" needs a destination, including after Undo.
+        target = {'id': 'p_aaaaaaaaaaaa', 'name': 'Thesis', 'created_at': ''}
+        page.route('**/bookmarks?*', lambda r: _json(r, {'bookmarks': bookmarks, 'projects': [target], 'next_cursor': None}))
         page.route('**/bookmark', lambda r: requests.append(r))
         page.evaluate('() => window.loadBookmarks()')
         if width < 1100:
@@ -664,9 +667,9 @@ def test_choosing_a_chat_answers_at_once_and_loads_detail_and_transcript_togethe
         context.close()
 
 
-def test_the_chats_of_projects_stand_in_the_list_by_date(browser, phase4_server):
-    """A first page whose chats all sit in one project fills the list like
-    any other, and the next one waits for "Load more"."""
+def test_one_project_row_leaves_room_for_older_chats_in_date_order(browser, phase4_server):
+    """A page of chats in one project counts as one visible row. Fill the
+    space with the next page, then let the reader ask for older chats."""
     context, page = _real_firebase_page(browser, phase4_server)
     pages, errors = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -678,20 +681,31 @@ def test_the_chats_of_projects_stand_in_the_list_by_date(browser, phase4_server)
         loose = [{'id': f'loose{index}', 'title': f'Loose {index}', 'query': 'Q', 'mode': 'Agent',
                   'project_id': None, 'timestamp': '2026-11-18T10:00:00Z'} for index in range(35)]
 
+        oldest = {**loose[0], 'id': 'oldest', 'title': 'Oldest', 'timestamp': '2026-11-17T10:00:00Z'}
+        rows = {'': filed, 'next': loose, 'end': [oldest]}
+
         def bookmarks(route):
-            cursor = 'cursor=' in route.request.url
+            cursor = parse_qs(urlsplit(route.request.url).query).get('cursor', [''])[0]
             pages.append(cursor)
-            _json(route, {'bookmarks': loose if cursor else filed, 'pinned': [],
-                          'next_cursor': None if cursor else 'next', 'has_more': not cursor,
+            more = {'': 'next', 'next': 'end'}.get(cursor)
+            _json(route, {'bookmarks': rows[cursor], 'pinned': [],
+                          'next_cursor': more, 'has_more': bool(more),
                           **({} if cursor else {'projects': [project]})})
         page.route('**/bookmarks?*', bookmarks)
         page.evaluate('() => window.loadBookmarks()')
-        expect(page.locator('.bookmark[data-id="filed0"]')).to_be_visible()
+        line = page.locator('#bookmarksContainer > .project-row')
+        expect(line).to_have_count(1)
+        expect(line.locator('.project-row-name')).to_have_text('Thesis')
+        expect(line.locator('.project-row-kind')).to_have_text('Project')
+        expect(page.locator('.bookmark[data-id="filed0"]')).to_be_hidden()
         expect(page.locator('.bookmark[data-id="filed0"] .chat-place')).to_have_text('Thesis')
-        assert pages == [False]
-        page.locator('#bookmarksLoadMore').click()
         expect(page.locator('.bookmark[data-id="loose0"]')).to_be_visible()
-        assert pages == [False, True]
+        assert line.evaluate("""row => Boolean(row.compareDocumentPosition(
+            document.querySelector('.bookmark[data-id="loose0"]')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+        assert pages == ['', 'next']
+        page.locator('#bookmarksLoadMore').click()
+        expect(page.locator('.bookmark[data-id="oldest"]')).to_be_visible()
+        assert pages == ['', 'next', 'end']
         expect(page.locator('#bookmarksLoadMore')).to_have_count(0)
         assert not errors
     finally:

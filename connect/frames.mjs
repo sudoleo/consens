@@ -238,7 +238,7 @@ export class Writer {
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") [...event.names.map((name) => ({ name })), ...(event.logins || [])].forEach((one) => this.unstarted(one));
     else if (event.k === "note") {
-      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}), ...(event.from_chat ? { from_chat: event.from_chat } : {}) } : { from_user: true, ...(event.dictated ? { dictated: true } : {}) }) });
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}), ...(event.from_chat ? { from_chat: event.from_chat } : {}) } : { from_user: true, ...(event.note_files ? { note_files: event.note_files } : {}), ...(event.dictated ? { dictated: true } : {}) }) });
       this.acted = true;
       if (!event.from_agent) this.preview(this.pictures?.request(event.text));
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });

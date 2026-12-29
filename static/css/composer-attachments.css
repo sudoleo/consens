@@ -4,7 +4,8 @@
   min-width: 0;
   gap: 8px;
 }
-#attachmentBar[hidden] { display: none; }
+#attachmentBar[hidden],
+#attachmentBar .attachment-chip[hidden] { display: none; }
 #attachmentBar .attachment-chip {
   display: flex;
   flex: 0 1 280px;
@@ -33,6 +34,7 @@
   text-align: left;
   cursor: pointer;
 }
+.attachment-chip-preview.is-pending { pointer-events: none; }
 @media (hover: hover) and (pointer: fine) {
   .attachment-chip-preview:hover { background: var(--hover); }
 }

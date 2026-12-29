@@ -62,7 +62,7 @@ describe("thread history", () => {
     followup.renderStoredTurns([first, second]);
     expect(history.children).toHaveLength(2);
     expect(history.children[0]).not.toBe(oldFirst);
-    expect(history.children[1]).not.toBe(oldSecond);
+    expect(history.children[1]).toBe(oldSecond);
     const rebuilt = history.children[0];
     first.sources = [{ id: "S1", url: "https://example.invalid/a" }];
     followup.renderStoredTurns([first, second]);
@@ -70,6 +70,22 @@ describe("thread history", () => {
     const settled = [...history.children];
     followup.renderStoredTurns([first, second]);
     expect([...history.children]).toEqual(settled);
+    dom.window.close();
+  });
+
+  it("reuses the rest of the history after a same-length correction from the computer", () => {
+    const { followup, history, dom } = historyApp();
+    const turns = [turn("a", "One"), turn("b", "Two"), turn("c", "Three")];
+    followup.renderStoredTurns(turns, { chatId: "chat" });
+    const [first, second, third] = history.children;
+    const build = vi.spyOn(followup, "buildHistoryTurn");
+    turns[0].consensus = "Answer to ONE";
+    followup.renderStoredTurns(turns, { chatId: "chat" });
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(history.children[0]).not.toBe(first);
+    expect(history.children[0].textContent).toContain("Answer to ONE");
+    expect(history.children[1]).toBe(second);
+    expect(history.children[2]).toBe(third);
     dom.window.close();
   });
 

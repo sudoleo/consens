@@ -2967,7 +2967,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Werte alle 2 s ändern, ohne dass `#quotaSources` neu gezeichnet wird. `html.has-computer-load` setzt
   `app-bootstrap.js` schon im ersten Bild. Die Zeichen stehen nur in `#computerLoadLine` (`index.html`), das Fenster kopiert sie. Aussehen in `computer-load.css`.
   Darunter der Schalter „Rechner schonen“ mit seinem Fragezeichen ([Vertrag](connect.md#rechner-schonen)). Umgelegt wird er nur in
-  `App.computerLoad.goEasy(device, on)`; `connect-strain.js` (Zeile über dem Feld) und `row` für die Einstellungen
+  `App.computerLoad.goEasy(device, on)`; `connect-strain.js` (Zeile über dem Feld) sowie `project-page.js` und `row` für die Einstellungen
   (`connect-approve.js`) rufen dieselbe Funktion.
   Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
   Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
@@ -5576,7 +5576,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Frage, die oben noch als Kopf steht.
   `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
   Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
-  seinen Abstand zur Oberkante, dazu `scrollY`. Beim Öffnen nimmt
+  seinen Abstand zur Oberkante, dazu `scrollY`. Lädt der Projektchat hinter
+  den Updates, bleibt die Lesestelle unberührt. Beim Öffnen nimmt
   `chatScroll.opened()` sie mit `take()` einmal; ist seither eine Antwort
   dazugekommen oder fertig geworden, steht der Chat wie sonst an seiner neuesten
   Frage. Läuft seine Antwort noch, öffnet er an ihrem Ende und läuft mit, außer der
@@ -6657,10 +6658,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dass der Treffer die Leseposition im anderen Chat verändert.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
-  baut im Klick nur, was nahe am Fenster steht: so viele Turns, bis 2.400 Zeichen
-  Antworttext zusammen sind (höchstens 1.200 je Turn), höchstens 10, bei
+  baut beim Öffnen bis zu 2.400 Zeichen Antworttext auf, auf iOS 900
+  (mindestens zwei Turns, höchstens 1.200 Zeichen je Turn und 10 Turns). Bei
   Watch-Läufen das volle Fenster. Im Browser folgen die übrigen bis 10 in den
-  Bildern nach dem ersten gezeichneten; in der App erst beim Hochscrollen.
+  Bildern nach dem ersten gezeichneten, in der App erst beim Hochscrollen.
+  Hinter einer Projektseite bleibt der Verlauf stehen. Erst wenn der Chat
+  sichtbar wird, misst er den Platz über dem Verlauf. Beim Abgleich der
+  geladenen Nachrichten bleiben unveränderte Artikel und ihre Vorschauen
+  erhalten. `far-turns.js` nutzt beim Aufwecken die Höhe aus dem
+  `IntersectionObserver`, damit nur die nötigen Zeilen gemessen werden.
   Frühere Turns entstehen beim Hochscrollen (2500 px Vorlauf) und werden
   6000 px vorher geladen. Ist mehr als ein Bildschirm Platz, wartet der
   Aufbau auf das Ende der Verlaufsbewegung. Ein Finger hat Vorrang.
@@ -10981,6 +10987,13 @@ Rückfrage, das Wiederöffnen des Chats und ein wieder aufgenommener Lauf geben
 die Liste nicht frei. Erneuter Stopp, Fehler oder Chatwechsel lassen den Rest
 pausiert. Text und Zitate im Feld bleiben beim Fortsetzen unberührt.
 
+Auch in einer laufenden Agent-Antwort macht ein frischer Anhang aus „Stop“ wieder „Send“. `app-init.js` aktualisiert bei
+`consensio:attachments-change` die Web- und iPhone-Taste. `agent-chat.js` ermittelt in `freshFiles`, was diese Nachricht mitnimmt.
+`attachments.syncQueued` blendet die reservierten Kacheln bis zum Empfang oder Zurückziehen aus. Bei `note_images`
+überträgt `sendPictures` die Bilder einzeln über Connect und reicht die Kennungen gemeinsam mit dem Text weiter
+([Bildnachrichten](connect.md#bildnachrichten)). Die Quittung `from_user` entfernt nur die zugehörigen Entwurfsdateien.
+Ohne Unterstützung wartet die ganze Nachricht auf das Ende der Antwort.
+
 `messageFiles` trennt in der gemeinsamen Dateiablage die reservierten Kennungen
 der pausierten Nachrichten von den Dateien des aktuellen Entwurfs. `steer` zieht
 auch die bereits eingereihten Dateien ab. Versand, Offline-Ausgang, Dateinamen,
@@ -11681,7 +11694,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Nachricht hebt den Platz auf, den ihr Chat so bekam (`release`). Die Dateizugriffe und die gespeicherte Projektzuordnung ändern sich dabei nie.
 - **Chatliste: Projekte.** Die Chats stehen in einer Liste nach Datum, egal bei welchem Anbieter; nichts ist eingerückt oder
   zugeklappt. **Ein Projekt ist darin eine einzige Zeile** (`static/js/project-rows.js`, `App.projectRows`) anstelle seiner Chats: Name und
-  wie es steht („2 working“, „Needs you“, „Done“, `chatProjects.stateOf`). Sie steht bei „For you“, solange etwas jemanden braucht oder neu ist, bei „Running“, solange
+  dauerhaft „Project“ in der zweiten Zeile, auch mit eigenem Ordnersymbol. Daneben zählt die Zeile aktive und wartende Aufgaben getrennt oder zeigt „Needs you“ bzw. „Done“ (`chatProjects.stateOf`). Sie steht bei „For you“, solange etwas jemanden braucht oder neu ist, bei „Running“, solange
   etwas arbeitet, sonst nach dem Datum ihres letzten Chats, und führt auf die Projektseite. `chat-list.js` rechnet aus, welche Chats zu welchem Projekt gehören, gibt sie an `place()` und
   klappt ihre Zeilen weg (`is-folded`). Eine eigene Zeile behalten angeheftete Chats; die Suche und „All chats“ zeigen jeden Chat für sich.
   Projekte gibt es in zwei Arten, die gleich aussehen und sich gleich verhalten: die des Kontos (`app/services/chat_projects.py`) und die, die ein
@@ -11752,10 +11765,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Tests: `tests/js/projects-page.test.mjs`, `tests/e2e/test_projects_frontend.py`.
 - **Projektseite** (`static/js/project-page.js`, `App.projectPage`, nachgeladene Gruppe `tasks`, `/app/project#<Projekt>`,
   `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), darunter der Name und nur, was es gibt, jeder Chat an
-  einer Stelle (`lists()`):
+  einer Stelle (`lists()`). „Open project chat“ führt ausdrücklich in den steuernden Chat. „Turn off Go easy“ schaltet den Schonmodus am zugehörigen Rechner aus.
+  Beim Scrollen sammelt die Seite Aktualisierungen bis 120 ms nach der letzten Bewegung. Beim Verschieben misst und animiert sie nur sichtbare Zeilen.
   - **Was jemanden braucht** (`#projectPageAsks`): die Frage selbst, mit denselben Karten und Knöpfen wie im Chat beantwortbar (`App.orderAsks.follow` und `draw`, wer zuerst fragte, zuerst). Über einer Freigabe steht der Name der
     Aufgabe, denn ein Befehl sagt nicht, wofür er ist. Was kein Knopf beantwortet, Fehler und eine Frage, deren Rechner noch lädt, stehen in Worten da und führen in den Chat (`.project-ask-plain`).
   - **Was arbeitet** (`#projectPageWorking`): je Aufgabe eine Zeile mit Name, Laufzeit und dem Schritt, bei dem sie gerade ist (`connectTasks.line`). Der Projektchat fehlt, solange er nur auf seine Aufgaben wartet.
+  - **Was wartet** (`#projectPageWaiting`) enthält `queued` und `later` unabhängig von der Anzahl sichtbarer Updates. „Start anyway“ gilt für eine konkrete wartende Anfrage.
   - **Updates** (`#projectPageLatest`), das Neueste zuerst: zuerst, was geschah, darunter klein, aus welchem Chat und wann (`.project-entry-from`, `.project-entry-time`). Hier steht das Ergebnis jedes Chats mit seinem letzten
     Bild (`ended`) und, was eine Aufgabe unterwegs selbst sagt oder zeigt (`posted`, aus `task.updates`, [connect.md](connect.md#koordinierender-chat)). Was für Updates kommen, entscheidet der Nutzer mit einem Satz an den Projektchat, nicht die Seite.
     Wurde nach dem letzten Wort des Projektchats eine Aufgabe gestoppt (`chatProjects.halted`, aus `task.state` und den Zeiten der Einträge), zählt dieses Wort nicht als fertig, und die Kachel sagt nicht „Done“.
@@ -11774,6 +11789,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Auf dem iPhone gleitet das Feld mit der Seite hinein, ohne danach erneut einzublenden. Solange WebKit das Feld zeigt,
   führt `native-chat.js` dessen Textrevision lokal nach. Erst beim Wechsel zurück zur nativen Ansicht braucht UIKit den
   aktuellen Entwurf. Kontowechsel und native Diktatsteuerung bleiben unmittelbar sichtbar.
+  Schließt jemand die leere Eingabe, bleibt die Projektseite offen. Bei einer verspäteten Auswahl aus dem Hintergrund prüft `openChosenBookmark` die Herkunft über `fromProject`.
+  Der iPhone-Knopf „Updates“ und der Rückweg aus dem Chat stellen die gemerkte Position der Projektseite wieder her.
   Beim Öffnen wartet das Feld eines eigenen Projekts auf die fehlende Chatliste. Sobald sie da ist, prüft die Seite
   die Adresse erneut und zeichnet das Feld direkt. Der hinterlegte Chat holt auf Touchgeräten keinen Fokus.
   Beim Senden überspringt `app-core.js` auf dem Weg zum nativen Chat die Animation des Webfelds zum Startbildschirm.
@@ -14884,8 +14901,11 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   beschreibt die Gegenrichtung. `MCP_TOKEN_KEYS` schaltet die Funktion frei
   (Einrichtung und Grenzen in [agent-integrations.md](agent-integrations.md)).
   `/user_status.mcp_enabled` → `static/firebase.js` → `App.mcpAccount`.
-- `agent-mcp.js` (`App.agentMcp`, nach `google-gate.js`) lädt den Bestand
-  erst beim Öffnen. `#mcpSettings` unter Agent ist am Handy eine eigene Seite
+- `agent-mcp-account.js` (`App.agentMcp`, nach `google-gate.js`) hält die
+  Werkzeugauswahl des Kontos und des Entwurfs synchron verfügbar. Erst beim
+  Öffnen lädt die Gruppe `mcp` den Dialog, die Serververwaltung
+  (`agent-mcp.js`, `App.mcpPicker`) und den Bestand. Die Auswahl prüft beim
+  Eintreffen nochmals Konto und Chat. `#mcpSettings` unter Agent ist am Handy eine eigene Seite
   von `settings-phone.js`. `#attachMcpOption` öffnet die Schalter des Chats,
   auch über das native Plus-Menü (`native-chat.js`). Bis zum Senden gehört
   die Auswahl im Speicher zum Entwurf (`composer-drafts.js`), dann zum Lauf
@@ -16780,8 +16800,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
   Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
-- Ob ein Chat eine eigene Kopie bekommt, weiß `connect-access.js`: `ownCopy` (ja, nein oder `null`, solange am
-  Feld gefragt wird), `offer` (die Worte dort, gezeichnet von `agent-chat.js syncComposer`), `decide`, `apart`,
+- Bei einem weiteren Schreiber im selben Ordner desselben Rechners wählt `connect-access.js ownCopy`
+  für eine manuell gesendete Nachricht automatisch die Kopie. `setCopy` im Ordnermenü hat Vorrang.
+  `going` merkt die Kopie zum tatsächlichen Sendezeitpunkt für diesen Chat vor, ebenso
   `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis
   `connect.js startChat` mit `began(chat)` den Chat nennt und dessen erste Nachricht hinausgeht (`sent`). `agent-chat.js send` macht daraus `own_copy`,
   `connect-outbox.js` hebt es mit der wartenden Nachricht auf.

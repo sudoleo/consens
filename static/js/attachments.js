@@ -516,6 +516,7 @@
         const img = document.createElement("img");
         img.className = "attachment-chip-thumb";
         img.alt = "";
+        img.decoding = "async";
         img.src = "data:" + att.mime + ";base64," + att.data;
         chip.appendChild(img);
       } else {
@@ -592,6 +593,15 @@
       // A sent message's file can only be opened again when it was stored
       // (Agent chats); other sent chips are plain labels. A file still
       // loading from Drive has nothing to preview yet.
+      if (att.loading && !readonly) {
+        // Reserve exactly the preview's height while the picker reads the
+        // file. The native editor uses the height of this row as its inset.
+        const pending = document.createElement("span");
+        pending.className = "attachment-chip-preview is-pending";
+        pending.append(...chip.childNodes);
+        chip.append(pending);
+        return chip;
+      }
       if ((readonly && !att.fileId) || att.loading) return chip;
       if (readonly) chip.removeAttribute("role");
 
@@ -696,12 +706,30 @@
       return meta;
     }
 
+    // Completing a file must not decode the other photos again, or take
+    // focus from their buttons. Never keep a file after its chip is gone.
+    let chips = [];
+    // Keep the original with its draft for undo, reload and a failed send.
+    // A waiting message already shows it, so it isn't a new attachment.
+    function syncQueued() {
+      if (!chips.length) { if (!bar.hidden) bar.hidden = true; return; }
+      const reserved = window.App.agentChat?.waitingAttachments?.() || [];
+      let any = false;
+      for (const { att, chip } of chips) {
+        const hidden = reserved.includes(att);
+        if (chip.hidden !== hidden) chip.hidden = hidden;
+        if (!hidden) any = true;
+      }
+      if (bar.hidden === any) bar.hidden = !any;
+    }
     function renderAttachmentChips() {
-      bar.innerHTML = "";
       const items = window.pendingAttachments;
-      bar.hidden = items.length === 0;
 
-      items.forEach(function (att, index) {
+      const before = chips;
+      chips = items.map(function (att) {
+        const state = [att.name, att.mime, att.size, att.loading, att.error, att.previewOnly, att.data, att.fileId, isDriveFile(att)];
+        const kept = before.findIndex(item => item.att === att && item.state.every((value, i) => value === state[i]));
+        if (kept >= 0) return before.splice(kept, 1)[0];
         const chip = buildAttachmentChip(att);
 
         const removeBtn = document.createElement("button");
@@ -712,21 +740,29 @@
         removeBtn.innerHTML = window.App?.closeIcon?.() || "";
         removeBtn.addEventListener("click", function (event) {
           event.stopPropagation();
-          if (window.pendingAttachments[index] !== att) return;
+          const index = chips.findIndex(item => item.chip === chip);
+          if (index < 0 || window.pendingAttachments[index] !== att) return;
           window.pendingAttachments.splice(index, 1);
           renderAttachmentChips();
-          const next = bar.querySelectorAll(".attachment-chip-remove")[Math.min(index, window.pendingAttachments.length - 1)];
+          const next = (chips.slice(index).find(item => !item.chip.hidden) || chips.findLast(item => !item.chip.hidden))?.chip.querySelector(".attachment-chip-remove");
           (next || trigger).focus({ preventScroll: true });
         });
         chip.appendChild(removeBtn);
 
-        bar.appendChild(chip);
+        return { att, state, chip };
       });
+      for (const { chip } of before) chip.remove();
+      let next = bar.firstElementChild;
+      for (const { chip } of chips) {
+        if (chip === next) next = next.nextElementSibling;
+        else bar.insertBefore(chip, next);
+      }
 
+      syncQueued();
       syncAttachmentCompatibility();
       // Files arriving from the picker/paste must stay visible on mobile,
       // even if the composer collapsed while the file was being read.
-      if (items.length) window.App?.composer?.expand?.();
+      if (!bar.hidden) window.App?.composer?.expand?.();
       // A Drive file brings Google data (consent, agent-google.js).
       window.dispatchEvent(new CustomEvent("consensio:attachments-change"));
     }
@@ -764,6 +800,7 @@
         return true;
       },
       freeSlots,
+      syncQueued,
       detachForMessage: detachForMessage,
       // True while a picked/pasted/dropped file of the CURRENT draft is still
       // being read. Send paths refuse to go out then, so a file can never
@@ -1108,7 +1145,7 @@
               { name, limit: ATTACH_MAX_BYTES / (1024 * 1024) }));
             return;
           }
-          data = (await readDataUrl(payload)).split(",", 2)[1] || "";
+          data = window.App.native?.pickedData?.(payload) || (await readDataUrl(payload)).split(",", 2)[1] || "";
         } catch {
           failed(slot, index, name);
           return;

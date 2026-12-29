@@ -205,7 +205,7 @@ describe("folders on the user's computers", () => {
     window.App.chatList.sync();
     const seen = () => Array.from(document.getElementById("bookmarksContainer").children)
       .filter((node) => !node.hidden && node.style.display !== "none" && !node.classList.contains("is-folded"))
-      .map((node) => node.dataset.id || node.querySelector("h3")?.textContent || node.textContent);
+      .map((node) => node.dataset.id || node.querySelector("h3, .project-row-name")?.textContent || node.textContent);
     const { chatProjects } = window.App;
     // All projects there are, the last used first, as their page has them (projects-page.js).
     const names = () => chatProjects.all().sort((one, other) => chatProjects.usedAt(other.id) - chatProjects.usedAt(one.id))
@@ -229,8 +229,17 @@ describe("folders on the user's computers", () => {
     const { window, document, seen } = await shelf(chats, { projects: Object.fromEntries([1, 2, 3].map((n) => [plan(n), inFolder(WEB, "shop")])), inbox: true });
     const stands = {}, { chatAbout, chatList } = window.App;
     window.App.chatAbout = { ...chatAbout, standing: (row) => ({ state: stands[row.dataset.id] || "" }) };
-    const said = () => { chatList.sync(); const row = document.querySelector(".project-row"); return [row.dataset.state, row.querySelector(".chat-state").textContent, seen().indexOf(row.textContent) < seen().indexOf("c")]; };
+    const said = () => {
+      chatList.sync();
+      const row = document.querySelector(".project-row");
+      expect(row.querySelector(".project-row-kind").textContent).toBe("Project");
+      return [row.dataset.state, row.querySelector(".chat-state").textContent, seen().indexOf(row.querySelector(".project-row-name").textContent) < seen().indexOf("c")];
+    };
     Object.assign(stands, { [plan(2)]: "running", [plan(3)]: "queued" });
+    expect(said()).toEqual(["works", "1 working · 1 waiting", true]);
+    stands[plan(2)] = "later";
+    expect(said()).toEqual(["works", "2 waiting", true]);
+    Object.assign(stands, { [plan(2)]: "running", [plan(3)]: "running" });
     expect(said()).toEqual(["works", "2 working", true]);
     stands[plan(3)] = "asking";
     expect(said()).toEqual(["needs", "Needs you", true]);

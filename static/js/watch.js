@@ -509,11 +509,11 @@
 
   // The state of a page's entry says how many steps it is away from the chat (`watchPage`, 0: nobody knows), and of a
   // project's whether all projects are the step before it (`up`).
-  function enterPath(name, which = "") {
+  function enterPath(name, which = "", restore = false) {
     const path = PAGES[name].path + which;
     if (window.location.pathname + (name === "project" ? window.location.hash : "") === path) return;
     const steps = Number(window.history.state?.watchPage) || 0;
-    stood.delete(path);
+    if (!restore) stood.delete(path);
     // iPhone tabs share one history entry. A queued browser Back would
     // otherwise undo a second tap on Watches after returning to Chat.
     if (nativeTabs()) window.history.replaceState(null, "", path);
@@ -560,13 +560,13 @@
   }
 
   // Shown once its files are there, as Usage below: its frame says nothing without the name. Without an id: a new one.
-  function openProject(id = "", { focus = false } = {}) {
+  function openProject(id = "", { focus = false, restore = false } = {}) {
     wireWatchPage();
     window.App.watchDashboard?.commitPending?.();
     const chosen = window.App.runRegistry?.intent?.();
     return Promise.resolve(window.App.later ? window.App.later.load("tasks") : true).then(there => {
       if (!there || chosen !== window.App.runRegistry?.intent?.()) return;
-      enterPath("project", id && `#${encodeURIComponent(id)}`);
+      enterPath("project", id && `#${encodeURIComponent(id)}`, restore);
       const sameProjectPage = openPage() === "project";
       setView("project");
       if (sameProjectPage) window.App.projectPage?.render();
@@ -814,7 +814,8 @@
 
   window.openWatchDashboard = openWatchDashboard;
   window.App.watch = Object.assign(window.App.watch || {}, {
-    openTasks, openUsage, openChats, openProjects, openProject, onward, openPage, stoodAt: name => stood.get(PAGES[name].path) || 0,
+    openTasks, openUsage, openChats, openProjects, openProject, onward, openPage,
+    stoodAt: (name, id = "") => stood.get(PAGES[name].path + (id && `#${encodeURIComponent(id)}`)) || 0,
     // The sidebar's Watch count, loaded once per session.
     loadState: loadWatchLimits,
     answerButton: syncAnswerWatchButton,

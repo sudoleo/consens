@@ -90,7 +90,7 @@ const words = (node, part) => { const found = node.querySelector(part); return f
 const entry = (node) => [words(node, ".project-from-name"), words(node, ".project-entry-words"), words(node, ".project-entry-time")].filter(Boolean).join(" | ");
 const read = (document) => [
   ...[...document.querySelectorAll("#projectPageAsks > .project-ask:not(.is-leaving)")].map((card) => `? ${[words(card, ".project-from-name"), words(card, ".project-ask-words") || words(card, ".agent-hold-title")].filter(Boolean).join(" | ")}`),
-  ...[...document.querySelectorAll("#projectPageWorking > li")].map((node) => `~ ${entry(node)}`), ...[...document.querySelectorAll("#projectPageLatest > li")].map(entry)];
+  ...[...document.querySelectorAll("#projectPageWorking > li, #projectPageWaiting > li")].map((node) => `~ ${entry(node)}`), ...[...document.querySelectorAll("#projectPageLatest > li")].map(entry)];
 const lead = (hours, more = {}) => row(1, hours, { coordinates: true, ...more });
 const given = (number, hours, state = "done", more = {}) => row(number, hours, { task: { by: chat(1), serves: ["t1"], begun: at(10 - number / 10), state, code: "", ...more } });
 const menu = (document) => { document.getElementById("projectPageMenu").click(); return [...document.querySelectorAll(".bookmark-menu > *")].map((item) => item.textContent); };
@@ -131,6 +131,24 @@ describe("the page of a project", () => {
     expect(calls.onward).toHaveBeenLastCalledWith(chat(3));
   });
 
+  it.each([true, false])("keeps the project in place during a touch opening and prepares only the current destination (still here: %s)", still => {
+    const { window, document, calls } = boot({ chats: [row(1, 1), row(3, 30)], tasks: [task(1, "running")] });
+    window.matchMedia = () => ({ matches: true });
+    const prepareThread = vi.fn();
+    window.App.nativeChat = { prepareThread };
+    calls.open.mockImplementationOnce(() => {});
+    document.querySelector("#projectPageWorking button").click();
+    const [opening, { fromProject }] = calls.open.mock.lastCall;
+    expect(opening).toBe(chat(1));
+    expect(calls.onward).not.toHaveBeenCalled();
+    expect(prepareThread).not.toHaveBeenCalled();
+    if (!still) window.location.hash = "#another";
+    expect(fromProject()).toBe(still);
+    expect(calls.onward).toHaveBeenCalledTimes(still ? 1 : 0);
+    expect(prepareThread).toHaveBeenCalledTimes(still ? 1 : 0);
+    if (still) expect(calls.onward.mock.invocationCallOrder[0]).toBeLessThan(prepareThread.mock.invocationCallOrder[0]);
+  });
+
   it("has the updates a task posts among the others, each with its own time and pictures", () => {
     const pictures = ["f_1", "f_2", "f_3"].map((id) => ({ id, width: 400, height: 300, title: "" }));
     const updates = [{ id: "u1", at: at(3), text: "The cart stands.", pictures: ["f_1", "f_2"] }, { id: "u2", at: at(1), text: "Now the mail.", pictures: ["gone"] }];
@@ -144,6 +162,32 @@ describe("the page of a project", () => {
     expect(read(document)[0]).toBe("Chat 2 | The cart is ready. | day 0");
     expect(shown()).toEqual([["2 f_3"], [], [], ["2 f_1", "2 f_2"]]);
     expect(document.querySelector(".project-entry-pictures").inert).toBe(true);
+  });
+
+  it("keeps a queue apart from updates and offers only safe starts", async () => {
+    const chats = [lead(1), given(2, 1), given(3, 1), ...Array.from({ length: 20 }, (_, i) => row(10 + i, 0))];
+    const { window, state, document, draw, calls } = boot({ chats, tasks: [task(1, "queued"), task(2, "queued", { short: "easy" }), task(3, "queued", { short: "folder" })] });
+    window.App.connectTasks.begin = vi.fn();
+    window.App.computerLoad = { goEasy: vi.fn(async () => "") };
+    window.App.inbox = { on: () => true, standing: () => ({ state: "" }) };
+    draw();
+    expect(document.querySelectorAll("#projectPageWaiting > li")).toHaveLength(3);
+    const starts = document.querySelectorAll("#projectPageWaiting .project-entry-start:not([hidden])");
+    expect(starts).toHaveLength(1);
+    starts[0].click();
+    expect(window.App.connectTasks.begin).toHaveBeenCalledWith(chat(2));
+    expect(calls.onward).not.toHaveBeenCalled();
+    const off = document.getElementById("projectPageEasy");
+    expect(off.hidden).toBe(false);
+    off.click();
+    expect(window.App.computerLoad.goEasy).toHaveBeenCalledWith(MAC, false);
+    state.tasks[1].state = "running";
+    draw();
+    expect(document.querySelectorAll("#projectPageWaiting > li")).toHaveLength(2);
+    expect(document.querySelectorAll("#projectPageWorking > li")).toHaveLength(1);
+    expect(starts[0].hidden).toBe(true);
+    document.getElementById("projectPageChat").click();
+    expect(calls.onward).toHaveBeenCalledWith(chat(1));
   });
 
   it("has no clock at what only waits", () => {

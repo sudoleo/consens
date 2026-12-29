@@ -1153,11 +1153,22 @@
       <div id="projectPageInner" hidden>
         <header class="project-head">
           <h1 id="projectPageTitle" tabindex="-1" translate="no" data-i18n-skip></h1>
+          <div class="project-actions">
+            <button type="button" class="project-chat" id="projectPageChat" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 19H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-5l-5 3Z"/></svg>
+              <span>Open project chat</span>
+            </button>
+            <button type="button" id="projectPageEasy" hidden>Stop limiting parallel work</button>
+          </div>
         </header>
         <div id="projectPageAsks" class="project-asks"></div>
         <section id="projectPageWork" class="project-group" data-flow="work" aria-labelledby="projectPageWorkTitle" hidden>
           <h2 id="projectPageWorkTitle">Working</h2>
           <ul id="projectPageWorking" class="project-entries"></ul>
+        </section>
+        <section id="projectPageWait" class="project-group" data-flow="wait" aria-labelledby="projectPageWaitTitle" hidden>
+          <h2 id="projectPageWaitTitle">Waiting</h2>
+          <ul id="projectPageWaiting" class="project-entries"></ul>
         </section>
         <section id="projectPageRest" class="project-group" data-flow="rest" aria-labelledby="projectPageRestTitle" hidden>
           <h2 id="projectPageRestTitle">Updates</h2>

@@ -5,7 +5,8 @@ import path from "node:path";
 import test from "node:test";
 
 import { MOST_STARTED, MOST_WOKEN } from "../../connect/coordinate.mjs";
-import { granted, newChat, png, question, sleep, until } from "./helpers.mjs";
+import { Slots } from "../../connect/slots.mjs";
+import { frames, granted, newChat, png, question, sleep, until } from "./helpers.mjs";
 
 const fast = { settles: 0, again: 30 };
 const MODEL = "plan:claude:opus";
@@ -196,6 +197,44 @@ test("the person's Stop in a chat wakes nobody, and the next message brings it a
   await one.quiet();
   const note = (await one.last(one.main)).agent_activity.find((item) => item.from_chat);
   assert.deepEqual(note?.from_chat, { id, title: "Long", state: "stopped" });
+});
+
+test("easy mode keeps workers queued across reconnects and lets the person direct them without stopping any", async (t) => {
+  const one = await setup(t);
+  const { app, server, main } = one;
+  const gb = 1024 ** 3;
+  app.runs.slots = new Slots({ total: 32 * gb, free: async () => 16 * gb, mains: async () => true });
+  await app.runs.slots.look();
+  app.goEasy(true);
+  await one.give(["A", "B", "C", "D"].map((title) => ({ title, task: "steps hush" })));
+  const ids = one.begun().map(({ id }) => id);
+  assert.equal(ids.length, 4);
+  const active = () => ids.map((id) => app.runs.running.get(id));
+  await until(() => active().filter((run) => run?.begun).length === 2);
+  const [picked, waiting] = active().filter((run) => run.queued);
+  assert.equal(picked.short, "easy");
+  const stream = server.request("GET", "/tasks");
+  await until(() => frames(stream.text()).length);
+  const snapshot = frames(stream.text())[0].data;
+  assert.equal(snapshot.rows.find((row) => row.id === waiting.chat).task.by, main);
+  assert.equal(snapshot.tasks.find((task) => task.id === waiting.chat).short, "easy");
+  assert.equal((await server.ask("POST", `/agent/chats/${picked.chat}/requests/${picked.request}/start`, {})).status, 200);
+  await until(() => picked.begun);
+  for (let i = 0; i < 2; i++) {
+    const answering = one.say(main, "steps hush");
+    const lead = await one.at(main);
+    await until(() => lead.begun);
+    assert.equal(waiting.queued, true);
+    assert.ok(active().every((run) => !run.stopping && !run.over));
+    lead.session.hurried = true;
+    await answering;
+  }
+  assert.equal(app.easy.on, true);
+  app.goEasy(false);
+  await until(() => waiting.begun);
+  assert.ok(active().every((run) => !run.stopping && !run.over));
+  app.coordination.stop([main]);
+  await one.quiet();
 });
 
 test("stopping the project ends all of them and nothing begins again", async (t) => {

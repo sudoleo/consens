@@ -267,39 +267,34 @@ describe('a copy of its own', () => {
     return { ...env, asks: (project_ = project('folder'), ask) => env.App.connectAccess.ownCopy(DEVICE, more.chat || '', project_, ask) };
   };
 
-  it('is asked about when another chat works in the same project, in words with a way each', async () => {
-    const { App, asks } = await inFolder();
-    expect(App.connectAccess.offer()).toBe(null);
-    expect(asks()).toBe(null);
-    expect(App.connectAccess.offer()).toEqual({ message: '“Preise anpassen” is working in this folder.', action: 'own-copy', label: 'In a copy of its own',
-      also: { action: 'work-direct', label: 'Directly in the project' } });
-    // Another level is another question.
-    await App.connectAccess.choose('all');
-    expect(App.connectAccess.offer()).toBe(null);
-  });
-
-  it('is not asked in the next new chat for the message of the one before', async () => {
-    const { App, asks } = await inFolder();
-    let stands = 1;
-    App.runRegistry = { intent: () => stands };
-    expect(asks()).toBe(null);
-    expect(App.connectAccess.offer()).not.toBe(null);
-    stands++;
-    expect(App.connectAccess.offer()).toBe(null);
-  });
-
-  it('is no question anymore once the other chat is done', async () => {
+  it('automatically uses a copy for a competing writer without locking in a choice before send', async () => {
     const tasks = [there];
     const { App, asks } = await inFolder({ tasks });
-    let heard;
-    App.connectTasks.subscribe = vi.fn(listener => { heard = listener; });
-    App.agentChat.syncComposer = vi.fn();
-    expect(asks()).toBe(null);
-    heard({ steps: [there.id] });
-    expect(App.agentChat.syncComposer).not.toHaveBeenCalled();
+    expect(asks()).toBe(true);
+    expect(App.connectAccess.here().copy).toBe(true);
     tasks.length = 0;
-    heard({});
-    expect([App.agentChat.syncComposer.mock.calls.length, App.connectAccess.offer()]).toEqual([1, null]);
+    expect(asks()).toBe(false);
+    expect(App.connectAccess.here().copy).toBe(false);
+  });
+
+  it('respects switching off the proposed copy in the phone menu for this chat', async () => {
+    const { App, asks } = await inFolder();
+    const row = App.connectAccess.nativeRow().children.at(-1).children[0];
+    expect(row.checked).toBe(true);
+    row.run();
+    expect(asks()).toBe(false);
+    expect(App.connectAccess.here().copy).toBe(false);
+    App.connectAccess.setCopy(true);
+    expect(asks()).toBe(true);
+  });
+
+  it('keeps a failed automatic copy when the folder becomes free before retry', async () => {
+    const tasks = [there];
+    const { App, asks } = await inFolder({ tasks, answer: path => path === '/agent' ? [409, { code: 'copies_full' }] : null });
+    await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: asks() }));
+    tasks.length = 0;
+    expect(asks()).toBe(true);
+    expect(App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))).toBe(true);
   });
 
   it.each([
@@ -313,7 +308,6 @@ describe('a copy of its own', () => {
   ])('is no question with %s', async (_, more) => {
     const { App, asks } = await inFolder(more);
     expect(asks()).toBe(false);
-    expect(App.connectAccess.offer()).toBe(null);
   });
 
   it('nobody is asked about a message that goes out by itself or to several models, nor without a project', async () => {
@@ -326,12 +320,12 @@ describe('a copy of its own', () => {
   it('once chosen holds for the chat that begins with it, not for the next one', async () => {
     const { App, asks, calls } = await inFolder();
     asks();
-    App.connectAccess.decide(true);
-    expect([App.connectAccess.offer(), words(App), asks()]).toEqual([null, 'website · copy', true]);
+    App.connectAccess.setCopy(true);
+    expect([words(App), asks()]).toEqual(['website · copy', true]);
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
     expect(calls.at(-1).body.own_copy).toBe(true);
     expect([App.connectAccess.apart(DEVICE, OWN), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([true, true]);
-    expect([words(App), asks()]).toEqual(['website', null]);
+    expect([words(App), asks()]).toEqual(['website', true]);
     // The computer says that it has it, and a finished answer that it stays so.
     App.connect.learn(OWN, { ...project('folder'), copy: true });
     App.connectAccess.changes(null, { status: 'completed', plan_chat: OWN });
@@ -345,7 +339,7 @@ describe('a copy of its own', () => {
     expect(asks()).toBe(false);
     const card = App.connect.card({ plan: 'claude', code: 'copy_incomplete' }, { device: DEVICE, retry: false, unsent: true });
     expect(card.actions).toEqual([['own-copy', 'Create a copy and send']]);
-    App.connectAccess.decide(true);
+    App.connectAccess.setCopy(true);
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: asks() }));
     expect(calls.at(-1).body.own_copy).toBe(true);
     expect(await signedWell(App, calls.at(-1))).toBe(true);
@@ -356,17 +350,17 @@ describe('a copy of its own', () => {
   it('stays the wish of a message that got none, so nothing moves into the project quietly', async () => {
     const { App } = await inFolder({ chat: OWN, answer: path => (path === '/agent' ? [409, { code: 'copies_full' }] : null) });
     App.connectAccess.ownCopy(DEVICE, OWN, project('folder'));
-    App.connectAccess.decide(true);
+    App.connectAccess.setCopy(true);
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
     expect(App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))).toBe(true);
-    App.connectAccess.decide(false);
+    App.connectAccess.setCopy(false);
     expect(App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))).toBe(false);
   });
 
   it('stays the wish for a new chat whose first message was refused, and so does the other answer', async () => {
     const { App, asks } = await inFolder({ answer: path => (path === '/agent' ? [409, { code: 'copies_full' }] : null) });
     for (const copy of [true, false]) {
-      App.connectAccess.decide(copy);
+      App.connectAccess.setCopy(copy);
       await App.connect.fetch('/agent', message({ project: project('folder'), ...(copy ? { own_copy: true } : {}) }));
       expect(asks()).toBe(copy);
       expect(words(App)).toBe(copy ? 'website · copy' : 'website');
@@ -383,14 +377,14 @@ describe('a copy of its own', () => {
   it.each([[true, 'website · copy'], [false, 'website']])('chosen for a new chat (%s) is over with it, also where the computer names its project at once', async (copy, said) => {
     const { App, asks } = await inFolder({ answer: making() });
     asks();
-    App.connectAccess.decide(copy);
+    App.connectAccess.setCopy(copy);
     await begin(App, OWN);
     // Made, and its message not out yet: the choice counts for it already.
     expect([App.connectAccess.ownCopy(DEVICE, OWN, project('folder')), words(App)]).toEqual([copy, said]);
     await App.connect.fetch('/agent', message({ project: project('folder'), ...(copy ? { own_copy: true } : {}) }));
     expect([App.connectAccess.apart(DEVICE, OWN), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([copy, copy]);
-    // The next one is asked again, and gets none unasked.
-    expect([words(App), asks()]).toEqual(['website', null]);
+    // The next one has no explicit choice. The original is still busy.
+    expect([words(App), asks()]).toEqual(['website', true]);
     await begin(App, NEXT);
     expect(App.connectAccess.apart(DEVICE, NEXT)).toBe(false);
   });
@@ -398,13 +392,13 @@ describe('a copy of its own', () => {
   it('refused, the choice holds for the same words sent again and for a chat made anew, and then for no other', async () => {
     let refused = true;
     const { App, asks } = await inFolder({ answer: making(path => (path === '/agent' && refused ? [409, { code: 'copies_full' }] : null)) });
-    App.connectAccess.decide(true);
+    App.connectAccess.setCopy(true);
     await begin(App, OWN);
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
     expect([asks(), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([true, true]);
     refused = false;
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
-    expect([asks(), App.connectAccess.apart(DEVICE, OWN)]).toEqual([null, true]);
+    expect([asks(), App.connectAccess.apart(DEVICE, OWN)]).toEqual([true, true]);
   });
 
   it('the level of a chat that takes up another one is over with it as well', async () => {
@@ -417,14 +411,14 @@ describe('a copy of its own', () => {
     expect(words(App)).toBe('website');
   });
 
-  it('declined is not offered to that chat again, also after a reload', async () => {
+  it('keeps a direct choice for just this chat across reloads', async () => {
     const { App, asks, w } = await inFolder();
     asks();
-    App.connectAccess.decide(false);
+    App.connectAccess.setCopy(false);
     expect(asks()).toBe(false);
     await App.connect.fetch('/agent', message({ project: project('folder') }));
     expect(App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))).toBe(false);
-    expect(asks()).toBe(null);
+    expect(asks()).toBe(true);
     expect(JSON.parse(w.localStorage.getItem('consensio.planDirect.v1'))).toEqual([OWN]);
     await App.connectAccess.leave();
     expect(w.localStorage.getItem('consensio.planDirect.v1')).toBe(null);

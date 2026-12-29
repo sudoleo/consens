@@ -1967,15 +1967,11 @@
     else if (action === 'access-folders') App.connectAccess?.open('folders');
     else if (action === 'access-reload') App.connectAccess?.reload();
     else if (action === 'own-copy' || action === 'work-direct') {
-      const asked = App.connectAccess?.offer();
-      App.connectAccess?.decide(action === 'own-copy');
+      App.connectAccess?.setCopy(action === 'own-copy');
       syncComposer();
-      if (asked && held) held();
-      else if (!asked) {
-        // A refused message stands in the field again and goes out from there.
-        const { draftRestored, threadOnly: beside } = registry.visible()?.metadata || {};
-        if (draftRestored && !beside && questionField()?.value.trim()) send(); else retryFailed();
-      }
+      // A refused message stands in the field again and goes out from there.
+      const { draftRestored, threadOnly: beside } = registry.visible()?.metadata || {};
+      if (draftRestored && !beside && questionField()?.value.trim()) send(); else retryFailed();
     }
     else if (action === 'approve') App.connectAccess?.approve();
     else if (action === 'approve-ahead') App.connectAccess?.approveAhead();
@@ -2185,7 +2181,7 @@
     const agent = selectedMode() === 'agent';
     const running = registry.isExecuting(registry.visible()?.runId);
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
-    const blocker = guest() ? null : running ? agent && movingNotice() : agent ? sendBlocker() || waitNotice() || movingNotice() || App.connectAccess?.offer?.() || approvalNotice() || allowanceNotice() : expectingAgent() ? accessBlocker() : null;
+    const blocker = guest() ? null : running ? agent && movingNotice() : agent ? sendBlocker() || waitNotice() || movingNotice() || approvalNotice() || allowanceNotice() : expectingAgent() ? accessBlocker() : null;
     App.nextMessage?.free(agent && !running && !blocker);
     const notice = byId('agentComposerNotice');
     const message = byId('agentComposerMessage');
@@ -2232,6 +2228,7 @@
     const passage = running ? 0 : App.quote?.askedNumber?.() || 0;
     input.placeholder = blocker?.field ? blocker.field : registry.opening() ? 'Ask a follow-up'
       : passage ? App.t('Ask about passage {number}', { number: passage })
+      : document.body.classList.contains('is-project-field') && App.chatProjects?.handsOut?.(basis?.bookmarkId) && !openHold(registry.visible()) ? 'Message the project chat…'
       : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
       ? App.chatProjects?.handsOut?.(basis.bookmarkId) ? 'What should get done?' : 'Ask a follow-up'
       : document.body.classList.contains('is-project-new') ? 'What is it about?' : App.chatProjects?.fixes() ? 'What should get done?' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
@@ -2658,13 +2655,36 @@
   // The server cuts a message into a running response there (USER_NOTE_CHARS),
   // the user's computer refuses it (connect/api.mjs NOTE_CHARS).
   const NOTE_CHARS = 4000;
+  // Files stay in the draft until delivery is confirmed. Only those that
+  // don't already belong to a waiting message go with the next Send.
+  function freshFiles(context) {
+    const available = messageFiles(context.metadata.chatId || context.basis?.chatId);
+    if (available === null) return null;
+    const payload = available?.payload ?? window.getAttachmentsPayload?.() ?? [];
+    const keys = available?.keys ?? attachedNow(payload);
+    const reserved = queuedFiles(queueOf(context));
+    if (!reserved.length) return { keys, payload };
+    const fresh = keys.map(key => {
+      const index = reserved.indexOf(key);
+      if (index < 0) return true;
+      reserved.splice(index, 1);
+      return false;
+    });
+    return { keys: keys.filter((_, i) => fresh[i]), payload: payload.filter((_, i) => fresh[i]) };
+  }
+  function hasNewFiles(context) {
+    if (App.attachments?.isImporting?.()) return true;
+    if (window.pendingAttachments?.length === 0) return false;
+    const available = freshFiles(context);
+    return available === null ? Boolean(originalsInTray().length) : available.keys.length > 0;
+  }
   // What Send does now: null when it stops the response (an empty field).
   function steering(text = questionField()?.value) {
     // While another chat loads, the field is already that chat's.
     const context = registry.opening() ? null : registry.visible();
     if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId)) return null;
     const hold = openHold(context);
-    if (!text?.trim() && (hold || !passagesSay())) return null;
+    if (!text?.trim() && (hold || (!passagesSay() && !hasNewFiles(context)))) return null;
     return { title: hold?.ask === "secret" ? "Into the key field"
       : hold ? "Send to the agent and let it go on"
       : readsMessages(context) ? "Send into the running response" : "Send after this response" };
@@ -2674,7 +2694,7 @@
   async function steer({ now = false } = {}) {
     const context = registry.opening() ? null : registry.visible();
     const input = questionField();
-    if (now && input && !input.value.trim() && !passagesSay()) return hurryWaiting(context);
+    if (now && input && !input.value.trim() && !passagesSay() && !steering()) return hurryWaiting(context);
     if (!steering() || !input) return false;
     // Enter also reaches this path directly, before sendQuestion. A message
     // with a restored file belongs after the answer, never in it as text alone.
@@ -2714,11 +2734,13 @@
       App.showPopup?.("An attachment is still being added. Send again when it appears.");
       return true;
     }
-    const available = open ? undefined : messageFiles(context.metadata.chatId || context.basis?.chatId);
+    const available = open ? undefined : freshFiles(context);
     if (available === null) { App.showPopup?.(checkPausedFiles); return true; }
-    // Files of earlier waiting messages are still in the tray.
-    const files = open ? [] : without(available?.keys ?? attachedNow(), queuedFiles(queueOf(context)));
+    const files = available?.keys || [];
     if (App.attachments?.overLimit?.(files)) return true;
+    if (!text.trim() && !passagesSay() && files.length) {
+      text = App.attachments?.messageText?.(available.payload) || available.payload.map(file => file.name).join(", ");
+    }
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     if (openHold(context)) {
@@ -2740,11 +2762,21 @@
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, tried: true } : {}),
+    const item = { key: ++queueSerial, text, ...heard({ spoken }), state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, fileNames: available.payload.map(file => file.name), tried: true } : {}),
       // Too long for the running response: a question of its own after it.
       ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
+    if (files.length && text.length <= NOTE_CHARS && canSendPictures(context, available.payload)) {
+      picturesToSend.set(item, { files: available.payload, ids: [] });
+      item.pictures = App.attachments?.messageMeta?.(available.payload);
+      item.tried = false;
+    }
     queueOf(context).push(item);
     persistQueue(context);
+    if (files.length) {
+      App.attachments?.syncQueued?.();
+      App.syncSendButtonRunning?.();
+      App.nativeChat?.sync();
+    }
     // Fold the empty phone field before reach measures the page. Waiting
     // for the first scroll would shorten the jump mid-flight. A focused
     // editor and unfinished attachments still keep their room.
@@ -2775,6 +2807,39 @@
     return files.filter(file => !rest.includes(file) || !rest.splice(rest.indexOf(file), 1));
   };
   const queuedFiles = queue => queue.reduce((all, { files }) => Array.isArray(files) ? [...all, ...without(files, all)] : all, []);
+  // The pending record holds only local draft references. Device file IDs
+  // belong to this upload and must not be used by a different tab or chat.
+  const picturesToSend = new WeakMap();
+  function canSendPictures(context, files) {
+    const device = planRun(context);
+    return device && App.connect?.chat?.(context.metadata.chatId)?.device === device
+      && App.connect.devices?.().some(one => one.id === device && one.online && one.noteImages)
+      && files.every(file => !file.origin && /^image\/(png|jpeg|webp|gif)$/.test(file.mime));
+  }
+  async function sendPictures(context, item, headers) {
+    const pictures = picturesToSend.get(item);
+    if (!pictures || !canSendPictures(context, pictures.files)) return null;
+    const { chatId } = context.metadata;
+    const current = () => registry.isExecuting(context.runId) && registry.isAuthCurrent(context)
+      && context.metadata.chatId === chatId && queueOf(context).includes(item) && !item.retired;
+    const { files, ids } = pictures;
+    while (ids.length < files.length && current()) {
+      const { name, data } = files[ids.length];
+      // Connect converts the object straight to upload bytes. Avoid copying
+      // a large photo into and back out of JSON on the phone.
+      const id = await App.withRequestDeadline(async signal => {
+        const reply = await App.connect.fetch(`/agent/chats/${encodeURIComponent(chatId)}/files`, {
+          method: "POST", signal, headers, body: { name, data },
+        });
+        const file = reply?.ok && (await reply.json())?.file;
+        return file?.status === "ready" && file.id;
+      }, { timeoutMs: 30000 + data.length / 25 });
+      if (!id) return null;
+      App.attachments?.uploaded?.(files[ids.length], id);
+      ids.push(id);
+    }
+    return current() && ids.length === files.length ? ids : null;
+  }
   async function deliver(context, item) {
     // Before the response has started it waits for the run's first step
     // (deliverQueued), else for its end. Tried once: one the run refused
@@ -2785,11 +2850,22 @@
     item.state = "sending";
     persistQueue(context);
     showQueue(context);
+    let posted = false;
     try {
       const token = await window.auth.currentUser.getIdToken();
+      const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+      const ids = item.files && await sendPictures(context, item, headers);
+      if (item.files && !ids) {
+        item.state = "queued";
+        persistQueue(context);
+        showQueue(context);
+        return;
+      }
+      const words = ids ? { image_text: item.text, file_ids: ids } : { text: item.text };
+      posted = true;
       const response = await chatFetch(notesUrl(context), { method: "POST",
-        body: JSON.stringify({ text: item.text, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.now ? { now: true } : {}) }),
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
+        body: JSON.stringify({ ...words, note_id: item.noteId, ...(item.spoken?.length ? { dictated: true } : {}), ...(item.now ? { now: true } : {}) }),
+        headers });
       // Taken, also when the answer that says so breaks off on its way.
       const data = response.ok ? await response.json().catch(() => null) || {} : null;
       // The line to the user's computer broke behind the server: as below.
@@ -2797,7 +2873,7 @@
       item.state = !data ? "queued" : item.now && data.now !== false && data.status !== "waiting" ? "now" : "waiting";
     } catch (_) {
       item.state = "queued";
-      item.unsure = true;
+      item.unsure = posted || !item.files;
     }
     if (item.unsure) redeliver(context, item);
     else item.again = 0;
@@ -3038,12 +3114,18 @@
     const another = sentNotes().has(noteId);
     const replace = replacement && !another && registry.isExecuting(context.runId);
     const next = replace ? { key: ++queueSerial, state: "queued", noteId: newNote(), text: replacement, ...heard({ spoken }),
-      ...(item.files ? { files: item.files, fileIds: item.fileIds, bare: item.bare } : {}),
+      ...(item.files ? { files: item.files, fileIds: item.fileIds, fileNames: item.fileNames, bare: item.bare } : {}),
       ...(item.files || replacement.length > NOTE_CHARS ? { tried: true } : {}) } : null;
     queue.splice(queue.indexOf(item), 1, ...(next ? [next] : []));
+    if (next && picturesToSend.has(item) && replacement.length <= NOTE_CHARS) {
+      picturesToSend.set(next, picturesToSend.get(item));
+      next.pictures = item.pictures;
+      next.tried = false;
+    }
     if (!another) markNotes([noteId], WITHDRAWN);
     persistQueue(context);
     showQueue(context);
+    if (item.files && registry.isVisible(context.runId)) App.syncSendButtonRunning?.();
     if (!replacement && registry.isVisible(context.runId)) focusField();
     App.trackAppEvent?.("app_waiting_message", { edited: Boolean(replacement) });
     if (next && readsMessages(context)) deliver(context, next);
@@ -3076,6 +3158,11 @@
     const index = queue.findIndex(item => item.noteId === id);
     if (index < 0) return;
     const [item] = queue.splice(index, 1);
+    if (Array.isArray(item.files) && context.bookmark?.id) {
+      const ids = new Set(item.files);
+      App.draftFiles?.skipDelivered?.(context.bookmark.id, ids);
+      App.composerDrafts?.discardFiles?.(context.bookmark.id, file => ids.has(attachedNow([file], [file])[0]));
+    }
     if (editing?.item === item) editing.detached();
     // The same bubble goes on as the message that was read (agent-activity.js messagesOf).
     (context.metadata.noteKeys ||= {})[event.id] = item.key;
@@ -3094,9 +3181,10 @@
   };
   // Waiting messages that can't go out after their response, back in their
   // chat (composer-drafts.js), and the line that says so leads there.
+  const attachAgain = "Your message didn’t arrive and is back in the field. Please attach its files again.";
   function returnWaiting(context, queue, message, after = "") {
     if (App.composerDrafts?.giveBack(context, { ...unpacked(queue), after })) {
-      App.showPopup?.("Your waiting message is back in the field: the response ended before it could take it.");
+      App.showPopup?.(queue.some(item => item.bare) ? attachAgain : "Your waiting message is back in the field: the response ended before it could take it.");
     } else if (context.config.temporary) App.showPopup?.(message);
     else App.toast?.({ message, action: { label: !context.bookmark.released ? "Open chat" : beganIn(context) === null ? "New chat" : "Open project", onAction: () => openChatOf(context) } });
   }
@@ -3111,7 +3199,7 @@
     // A message of files alone went out under their names (attachments.js).
     const named = files && body.question === attachmentMeta.map(file => file.name).join(", ");
     if (App.composerDrafts?.giveBack(context, unpacked([...(named ? [] : [{ text: body.question, ...spokenOf(body) }]), ...waiting]))) {
-      App.showPopup?.(files ? "Your message didn’t arrive and is back in the field. Please attach its files again." : "Your message didn’t arrive and is back in the field.");
+      App.showPopup?.(files ? attachAgain : "Your message didn’t arrive and is back in the field.");
     } else App.toast?.({ message: App.t("Not sent: “{text}”. It didn’t arrive.", { text: queueStart([{ text: body.question }]) }),
       action: { label: followup ? "Open chat" : "New chat", onAction: () => openChatOf(context) } });
   }
@@ -3190,6 +3278,14 @@
     if (items.some(item => item.bare)) return tray;
     const keys = attachedNow(), reserved = new Set(queuedFiles(items));
     return tray.filter((_, i) => reserved.has(keys[i]));
+  }
+  function waitingAttachments() {
+    const context = registry.opening() ? null : registry.visible();
+    if (!context || !registry.isExecuting(context.runId) || selectedMode() !== "agent") return [];
+    const keys = queuedFiles(queueOf(context));
+    if (!keys.length) return [];
+    const current = attachedNow();
+    return originalsInTray().filter((_, i) => keys.includes(current[i]));
   }
   function removeDelivered(chat, delivered) {
     const entry = pausedChats.get(chat);
@@ -3345,6 +3441,7 @@
       }
       const bookmark = { id: selectedIdentity().bookmarkId };
       if (App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark }, unpacked([item]))) {
+        if (item.bare) App.showPopup?.(attachAgain);
         markNotes([item.noteId], WITHDRAWN);
         keepPaused(chat, queue.filter(other => other !== item));
         focusField();
@@ -3375,7 +3472,12 @@
     for (const item of queue) if (notes.some(note => note.id === item.noteId)) item.state = "waiting";
     const here = queue.map(item => item.noteId).filter(Boolean);
     const fresh = returnOnce([...here, ...notes.map(note => note.id)]);
-    return notes.filter(note => fresh.includes(note.id) && !here.includes(note.id)).map(note => ({ text: note.text, ...spokenOf(note), state: "waiting", noteId: note.id }));
+    // Files uploaded by another tab have no local originals here. A paused
+    // message must never resume with only the caption or an unrelated file.
+    return notes.filter(note => fresh.includes(note.id) && !here.includes(note.id)).map(note => ({
+      text: note.text, ...spokenOf(note), state: "waiting", noteId: note.id,
+      ...(note.note_files?.length ? { files: true, bare: true } : {}),
+    }));
   }
   function returnUnread(basis) {
     const user = window.auth?.currentUser;
@@ -3387,7 +3489,8 @@
       if (!items.length) return;
       if (interrupted(basis.currentTurn)) { pauseMessages(basis.chatId, items, basis.bookmarkId); return; }
       const back = unpacked(items);
-      if (back.text || back.quote) App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, back);
+      if ((back.text || back.quote) && App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, back)
+          && items.some(item => item.bare)) App.showPopup?.(attachAgain);
     }, 0);
   }
   // The next paused message is released only by the successful turn that
@@ -3493,6 +3596,7 @@
       if (quote) App.quote.set(App.quote.both(App.quote.snapshot(), quote));
       input.dispatchEvent(new Event("input", { bubbles: true }));
       App.showPopup?.(answered && bare ? "Your waiting message is back in the field. Its files were lost when the page reloaded, please attach them again."
+        : bare ? attachAgain
         : answered && changed ? "Your waiting message is back in the field: the attached files have changed."
         : answered ? "Your waiting message is back in the field, before your new text."
           : "Your waiting message is back in the field: the response ended before it could take it.");
@@ -3571,6 +3675,7 @@
   // decision to the end of it.
   function renderQueue(drawn = false) {
     if (!window.document?.body) return;
+    App.attachments?.syncQueued?.();
     const host = byId("agentQueue");
     if (!host) return;
     const context = registry.visible();
@@ -3598,7 +3703,9 @@
       text.className = "agent-queue-text";
       // The user's own words: never translated.
       text.dataset.i18nSkip = "";
-      text.textContent = App.lineNotes?.brief(item.text) ?? item.text;
+      const names = item.fileNames?.join(", ");
+      const words = App.lineNotes?.brief(item.text) ?? item.text;
+      text.textContent = names && names !== words ? `${names} · ${words}` : words;
       const state = createElement("span");
       state.className = "agent-queue-state";
       state.textContent = labelOf(context, item);
@@ -5580,8 +5687,6 @@
       ...(told ? { reviewer_instructions: told } : {}),
     };
   }
-  // Sends the message that waits for the answer at the field (connect-access.js offer).
-  let held = null;
   function emptyField(input, originals) {
     App.clearQuestionDraft?.();
     if (input) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -5709,16 +5814,10 @@
     // What the AI may touch there, as it stands beside the model now.
     const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
     if (asked() !== clicked) return;
-    // Another chat is at work there: whether this one gets a copy is asked at the field, and nothing goes out yet.
     // The project chat reads the folder and works beside it, so it needs no copy.
     const coordinates = Boolean(planProject) && !several.length && (retry ? retry.coordinates === true : !home && App.chatProjects?.leads?.() === true);
     const ownCopy = planProject && !coordinates && !App.chatProjects?.handsOut?.(home) && !retry?.resume && !retry?.alone
       ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !paused && !several.length && following?.text !== draft) : false;
-    if (ownCopy === null) {
-      held = paused ? () => resumeMessages(paused.chat, paused.item, paused) : () => send(null, { retry });
-      syncComposer();
-      return;
-    }
     // Starting a temporary chat changes the draft key itself.
     if (!stillSelected() || (paused && (home !== paused.chat || !readyToResume(paused)))) return;
     // The failed message this one asks again has nothing to keep
@@ -6084,7 +6183,7 @@
     choosePlan, suggest, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
-    followRunning, stoppedHere, dropPaused, pausedAside, takePausedBack, reservedFiles,
+    followRunning, stoppedHere, dropPaused, pausedAside, takePausedBack, reservedFiles, waitingAttachments,
     pausedUpload: run => pausedUploads.get(run),
     tokenBudget: () => App.tokenBudget?.current?.() || null, receiveBudget,
     refreshBudget: () => refreshBudget(catalogOwner),

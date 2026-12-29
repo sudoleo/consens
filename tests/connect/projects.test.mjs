@@ -56,7 +56,8 @@ test("two requests before the first folder opens: only the direct writer waits, 
   assert.equal(app.runs.atWork(project).chat, chat);
   assert.equal(app.runs.tasks.describe(next).short, "folder");
   const waiting = app.runs.running.get(next);
-  app.runs.beginAnyway(next, waiting.request);
+  assert.equal(app.runs.beginAnyway(next, waiting.request), false);
+  assert.equal(app.runs.asked(waiting), false);
   assert.equal(waiting.queued, true);
   const cancel = question(stopped, "never");
   const third = server.request("POST", "/agent", cancel);

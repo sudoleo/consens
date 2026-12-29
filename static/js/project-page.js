@@ -61,6 +61,8 @@
   let frame = 0, stepping = 0;
   let asked = "";
   let resting = 0;
+  let layout = "";
+  let scrolling = 0, pending = false;
 
   function idOfPath() {
     try { return decodeURIComponent(window.location.hash.slice(1)); } catch (_) { return ""; }
@@ -101,7 +103,10 @@
     const main = projects.leadOf(id);
     const items = chats.map(chat => {
       const own = projects.standing(chat.id), task = App.connectTasks.get(chat.id), title = chat.title || chat.query || "";
-      const state = [...WORKS, ...NEEDS, "done"].includes(own.state) ? own.state : "";
+      // The inbox may be holding its rows still under a finger. The task
+      // stream already knows about a worker that entered the queue.
+      const current = task?.state || own.state;
+      const state = [...WORKS, ...NEEDS, "done"].includes(current) ? current : "";
       return { id: chat.id, title, state, own, task, lead: chat.id === main?.id, part: here.has(App.connectTasks.partOf(chat)), gist: App.connectTasks.gist(chat.id) || own.gist || chat.gist || "",
         plan: App.connect.author?.(chat.id) || task?.plan || "", pictures: chat.task?.pictures || [], updates: chat.task?.updates || [], time: Math.max(own.at || 0, App.connectTasks.endedAt(chat.id), App.chatList.toTime(chat.timestamp) || 0) };
     });
@@ -111,10 +116,10 @@
     if (lead?.state === "done" && (divided || parts.some(needs) || projects.halted(lead.id))) lead.state = "";
     const asks = [...items.filter(item => item.state === "asking").sort((one, other) => (one.own.since || 0) - (other.own.since || 0)),
       ...items.filter(item => item.state === "failed").sort((one, other) => (other.own.at || 0) - (one.own.at || 0))];
-    const busy = items.filter(item => works(item) && !(item.lead && divided)), at = new Map(busy.map(item => [item.id, item]));
+    const busy = items.filter(item => works(item) && !(item.lead && divided && item.state === "running")), at = new Map(busy.map(item => [item.id, item]));
     const { running, queued } = App.taskRows.sorted(busy.map(item => ({ ...(item.task || { id: item.id, since: item.own.since || 0, ended: 0 }), state: item.state })));
     const stands = new Set([...asks, ...busy].map(item => item.id));
-    return { main, asks, working: [...running, ...queued].map(task => at.get(task.id)),
+    return { main, asks, working: running.map(task => at.get(task.id)), waiting: queued.map(task => at.get(task.id)),
       busy: items.some(item => works(item) || item.state === "asking"),
       latest: [...items.filter(item => !stands.has(item.id)).map(ended), ...items.flatMap(posted)].sort((one, other) => other.time - one.time) };
   }
@@ -241,9 +246,11 @@
     line.append(words);
     open.append(head, line);
     open.addEventListener("click", () => go(item.id));
-    row.append(open);
+    const start = Object.assign(element("button", "project-entry-start"), { type: "button", hidden: true, textContent: App.t("Start anyway") });
+    start.addEventListener("click", () => App.connectTasks.begin(item.id));
+    row.append(open, start);
     row.dataset.flow = `entry ${keyFor(item)}`;
-    const made = { node: row, from, sign, time, line, words, state: null, pictures: "" };
+    const made = { node: row, from, sign, time, line, words, start, state: null, pictures: "" };
     entries.set(keyFor(item), made);
     return made;
   }
@@ -267,6 +274,9 @@
   function dressEntry(made, item) {
     dressSource(made.from, item);
     dressLine(made, item, made.state === item.state);
+    const override = item.state === "queued" && ["memory", "easy"].includes(item.task?.short);
+    if (made.start.hidden === override) made.start.hidden = !override;
+    if (override) made.start.setAttribute("aria-label", App.t("Start “{chat}” anyway", { chat: nameOf(item) }));
     if (made.state !== item.state) {
       made.state = made.node.dataset.state = item.state;
       const word = SIGNS[item.state] || "";
@@ -297,12 +307,14 @@
     dressEntry(made, item);
     return made.node;
   });
-  function drawEntries({ working, latest }) {
-    const shown = more ? latest : latest.slice(0, SHOWN), wanted = new Set([...working, ...shown].map(keyFor));
+  function drawEntries({ working, waiting, latest }) {
+    const shown = more ? latest : latest.slice(0, SHOWN), wanted = new Set([...working, ...waiting, ...shown].map(keyFor));
     for (const [key, made] of entries) if (!wanted.has(key)) { made.node.remove(); entries.delete(key); }
     inOrder(node("projectPageWorking"), rowsOf(working));
+    inOrder(node("projectPageWaiting"), rowsOf(waiting));
     inOrder(node("projectPageLatest"), rowsOf(shown));
     node("projectPageWork").hidden = !working.length;
+    node("projectPageWait").hidden = !waiting.length;
     node("projectPageRest").hidden = !shown.length;
     node("projectPageMore").hidden = shown.length === latest.length;
   }
@@ -318,18 +330,38 @@
   // it stays where it is instead.
   let deep = false;
   function shifting(change) {
-    const inner = node("projectPageInner"), flow = () => [...inner.querySelectorAll("[data-flow]")];
-    if (deep || drawn !== id || inner.hidden) { change(); return; }
+    // Never animate a group and its children together: that doubles the
+    // first displacement when a worker changes group.
+    const inner = node("projectPageInner"), flow = () => [...inner.querySelectorAll(".project-ask, .project-entry, .project-group:not([hidden]) > h2")];
+    if (deep || drawn !== id || inner.hidden || !isOpen() || document.hidden || App.projectsPage?.moving()) { change(); return; }
     const top = one => one.getBoundingClientRect().top;
-    const before = new Map(flow().filter(one => one.getClientRects().length).map(one => [one, top(one)])), scrolled = window.scrollY > 40;
-    const held = scrolled ? [...before].find(([, at]) => at >= 0)?.[0] : null;
+    const scrolled = window.scrollY > 40;
+    const moves = !scrolled && !App.motion?.reduced?.() && inner.animate;
+    if (!moves && !scrolled) { change(); return; }
+    const before = new Map();
+    for (const one of flow()) {
+      const rect = one.getBoundingClientRect();
+      if (rect.top >= window.innerHeight) break;
+      if (rect.bottom > 0) before.set(one, rect.top);
+    }
     deep = true;
     try { change(); } finally { deep = false; }
-    if (held?.isConnected) { const by = top(held) - before.get(held); if (Math.abs(by) >= 1) window.scrollBy(0, by); return; }
-    if (App.motion?.reduced?.() || document.hidden || !inner.animate) return;
+    if (scrolled) {
+      const held = [...before.keys()].find(one => one.isConnected && !one.closest("[hidden]"));
+      if (held) {
+        const by = top(held) - before.get(held);
+        if (Math.abs(by) >= 1) window.scrollBy(0, by);
+      }
+      return;
+    }
     const timing = { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") || "ease-out" };
-    const moves = flow().filter(one => one.getClientRects().length).map(one => [one, before.has(one) ? before.get(one) - top(one) : null]);
-    for (const [one, by] of moves) {
+    const visible = [];
+    for (const one of flow()) {
+      const rect = one.getBoundingClientRect();
+      if (rect.top >= window.innerHeight) break;
+      if (rect.bottom > 0) visible.push([one, before.has(one) ? before.get(one) - rect.top : null]);
+    }
+    for (const [one, by] of visible) {
       if (by === null) one.animate([{ opacity: 0 }, { opacity: 1 }], timing);
       else if (Math.abs(by) >= 1) one.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }], timing);
     }
@@ -462,10 +494,20 @@
   function draw(project) {
     found = lists();
     say(node("projectPageTitle"), project.name);
-    shifting(() => {
+    node("projectPageChat").hidden = !found.main;
+    const device = project.folder?.device || App.connect.chat(found.main?.id || "")?.device;
+    const easy = device && (App.connectAccess?.of?.(device)?.easy === true
+      || found.waiting.some(({ task }) => task?.device === device && task.short === "easy"));
+    node("projectPageEasy").hidden = !easy || !App.computerLoad?.goEasy;
+    found.device = device;
+    const next = JSON.stringify([found.asks, found.working, found.waiting, more ? found.latest : found.latest.slice(0, SHOWN)]
+      .map(group => group.map(keyFor)));
+    const update = () => {
       drawAsks(found.asks);
       drawEntries(found);
-    });
+    };
+    if (next === layout) update(); else shifting(update);
+    layout = next;
     drawn = id;
   }
   function behind(which) {
@@ -480,6 +522,7 @@
 
   // Its rows are somebody's words: they go with the project, and with the account that signs out.
   function clear() {
+    layout = "";
     drawn = "";
     for (const { node: card, reader } of cards.values()) { reader?.close(); card.remove(); }
     for (const made of entries.values()) made.node.remove();
@@ -489,9 +532,27 @@
   // Into one of its chats, from which Back leads here.
   function go(chat) {
     const there = shown() === chat && !registry().opening();
+    if (!there && touch()) {
+      // The local store can take several frames. Leave the project painted
+      // until the chosen chat or its own loading view can replace it.
+      const from = id;
+      window.openBookmark?.(chat, { fromProject() {
+        if (!isOpen() || id !== from || idOfPath() !== from) return false;
+        laid = null;
+        App.watch.onward(chat);
+        // A different chat can already be in the local store. It will
+        // measure its first turns before the app answers about the editor.
+        App.nativeChat?.prepareThread?.();
+        return true;
+      } });
+      return;
+    }
     laid = null;
     App.watch.onward(chat);
-    if (!there) window.openBookmark?.(chat);
+    if (there) {
+      App.nativeChat?.prepareThread?.();
+      App.chatScroll?.opened?.({ running: works(App.connectTasks.get(chat) || {}) });
+    } else window.openBookmark?.(chat);
   }
 
   // The empty string is the page where the first message creates a project.
@@ -546,6 +607,9 @@
 
   function gone() {
     if (isOpen() || App.projectsPage?.moving()) return;
+    clearTimeout(scrolling);
+    scrolling = 0;
+    pending = false;
     document.body.classList.remove("is-project-laid", "is-project-new");
     shape(false);
     clearTimeout(resting);
@@ -571,12 +635,55 @@
     || (projects.heard() && (!id.includes("/") || !App.connect?.allowed?.().length || (App.connect.status() === "ready" && (Boolean(away()) || App.connectTasks.connected())))));
 
   function schedule(change = {}) {
+    if (!isOpen()) return;
+    if (scrolling) { pending = true; return; }
     // Steps come many times a second: they write into the rows that are there.
     if (change.steps || change.tick) { stepping ||= requestAnimationFrame(() => { stepping = 0; stepOn(); }); return; }
     if (!frame && isOpen()) frame = requestAnimationFrame(render);
   }
 
+  // A programmatic correction during iOS momentum stops that momentum.
+  // Coalesce the updates, never a choice of project or a direct send.
+  window.addEventListener("scroll", () => {
+    if (!isOpen() || !touch()) return;
+    clearTimeout(scrolling);
+    scrolling = setTimeout(() => {
+      scrolling = 0;
+      if (pending) { pending = false; schedule(); }
+    }, 120);
+  }, { passive: true });
+
+  // WebKit can blur on touch-down, then deliver the click to an update as
+  // the keyboard moves away. The first tap outside an empty editor dismisses it.
+  let dismissing = false;
+  document.addEventListener("pointerdown", event => {
+    dismissing = event.pointerType === "touch" && isOpen() && !words().trim()
+      && document.activeElement === node("questionInput") && Boolean(event.target.closest?.("#projectPageInner"))
+      && !event.target.closest(".project-actions, .project-ask, .project-entry-start, .project-more");
+  }, true);
+  node("projectPageInner")?.addEventListener("click", event => {
+    if (!dismissing || !event.detail || !event.target.closest?.(".project-entry-open")) return;
+    dismissing = false;
+    event.preventDefault();
+    event.stopPropagation();
+    node("questionInput")?.blur();
+  }, true);
+
   node("projectPageBack")?.addEventListener("click", () => App.watch.openProjects({ anew: false }));
+  node("projectPageChat")?.addEventListener("click", () => {
+    if (isOpen() && id === idOfPath() && found?.main) go(found.main.id);
+  });
+  node("projectPageEasy")?.addEventListener("click", async event => {
+    const button = event.currentTarget, device = found?.device;
+    if (!device || !isOpen() || id !== idOfPath()) return;
+    button.disabled = true;
+    try {
+      const trouble = await App.computerLoad.goEasy(device, false);
+      if (!trouble && found?.device === device) button.hidden = true;
+      App.toast?.(trouble ? { message: trouble, tone: "error" }
+        : { message: App.t("Go easy is off on {computer}.", { computer: App.connect.deviceName(device) }) });
+    } finally { button.disabled = false; }
+  });
   node("projectPageMore")?.addEventListener("click", () => { more = true; drawEntries(found); });
   node("projectPageMenu")?.addEventListener("click", event => {
     const { folder } = projects.about(id) || {};

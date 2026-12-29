@@ -456,6 +456,7 @@ html.is-held {
   .answer-reader-inspector .agent-evidence-footer .agent-evidence-context > summary::after,
   #differencesView .diff-more-summary::after,
   #chatDrafts > summary::after,
+  .project-row[data-state=""]::after,
   .thread-ask-bubble .thread-ask-more::after,
   .response-answer-more::after,
   .src-ref-glyph,

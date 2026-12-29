@@ -603,6 +603,18 @@ Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 
+### Bildnachrichten
+
+`note_images: true` im `hello` wird nur für die aktuelle Verbindung über `GET /agent/connect` bekannt gegeben.
+Bei einer laufenden Antwort von ChatGPT, Claude oder Gemini kann die Seite Fotos und Screenshots nachreichen.
+Sie lädt die Bytes wie bei einer Frage hoch und schickt `POST …/notes` mit `image_text`, `file_ids`, `attached` und `note_id`.
+Das eigene Textfeld sorgt dafür, dass ein zwischenzeitlich verbundenes älteres Programm die Nachricht vollständig ablehnt.
+Der Rechner prüft Chat, Kennungen, Dateinamen, Prüfsummen und Bildformat. Er gibt die Bytes nur an die laufende Sitzung.
+Die Anbieter erhalten Bildblöcke bei der Nachricht und auch beim Fortsetzen nach „Send now“.
+`unread_notes` und nach dem Lesen der Schritt `note-<id>` führen in `note_files` nur Kennung, Name, Typ und Größe.
+Eine Wiederholung mit gleicher Kennung und denselben Bildern gilt einmal. Bei mehreren Modellen, Helfern,
+einer abgelehnten Übergabe oder anderen Dateien wartet die Nachricht mitsamt den Anhängen auf der Seite.
+
 **Diktiert.** `POST /agent`, `…/notes` und `…/hold` tragen `dictated: true`, wenn ein Teil
 des Texts aus dem Mikrofon von consens kam (`static/js/dictated-text.js`). `heardWords` in
 `connect/spoken.mjs` stellt dem Modell dann einen Satz dazu über die Nachricht, auch im Verlauf
@@ -1584,7 +1596,7 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
 
 - zuerst `{all: true, now, tasks: [...], gone: []}`: was läuft, was ansteht und was
   ungesehen zu Ende ging (höchstens 20, Gescheitertes zuerst). `now` ist die Uhr des
-  Rechners; die Seite rechnet Zeiten darauf um.
+  Rechners. Die Seite rechnet Zeiten darauf um. Beim Verbindungsaufbau nennt `rows` auch die Zuordnung laufender und wartender Projektaufgaben zu ihrem Projektchat. So bleibt die Warteliste beim Wiederverbinden vollständig.
 - danach nur Änderungen: `tasks` (neuer Stand, ganz), `gone` (Kennungen) und
   `steps: [{id, step, said?}]`, wenn sich nur der Schritt geändert hat; `said` nur, wenn es neu ist. Gelöschte Chats stehen zusätzlich in
   `deleted`. `rows` trägt dazu die Listeneinträge der Chats, deren Name, Anheftung oder Ablage sich
@@ -1721,10 +1733,12 @@ Ein Schalter je Rechner, anfangs aus: „Rechner schonen“. Er wirkt, **bevor**
 geschieht ([Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)), ist immer an und hängt nicht an ihm. An heißt:
 
 1. **Zwei Antworten zugleich**, Helfer mitgezählt (`slots.mjs`). Weitere warten mit `short: "easy"` und „Trotzdem starten“.
+   Eine direkte Nachricht der Person an den koordinierenden Projektchat darf einen zusätzlichen Platz nutzen, wenn ausschließlich der Schonmodus bremst und kein Speicherdruck besteht. Das gilt weder für automatische Berichte noch für seine Aufgaben.
    Wer allein ist, wartet nie. `short` nennt den wahren Grund: `easy` nur, wenn die Frage ohne den Schalter sofort begänne.
 2. **Schwere Befehle nacheinander**, auch bei freiem Speicher: Regel, Grenze (1 GB, höchstens 20 s, für jeden schweren Befehl
    einmal) und Ort sind die von [Neues wartet](#was-von-selbst-geschieht), also nur bei Claude Code.
    Nachgesehen wird nur, wenn ein Befehl beginnt und in einem anderen Chat gearbeitet wird.
+   „Trotzdem starten“ nimmt den gewählten Lauf auch bei folgenden schweren Befehlen vom Schonmodus aus. Die Schutzmaßnahmen bei Speicherdruck bleiben aktiv.
 3. **Unbenutztes schließt früher**, nach den Zeiten für „knapp“: bereitgehaltene Programme, Seiten im Browser der KI,
    Projekte und selbst gestartete Simulatoren. Alles startet von selbst wieder. Zwei Ausnahmen, weil sie nur bremsen würden:
    Der zuletzt benutzte Chat behält sein Programm, und solange in einem Chat eine Antwort läuft, bleibt seine Seite offen;
@@ -1747,6 +1761,7 @@ einer halben Sekunde zählt nicht, „Trotzdem starten“ zählt bis zum Klick.
 Umlegen schief, springt er zurück und der Satz nennt den Grund. Das Fragezeichen daneben sagt in drei Zeilen: Limits, Tempo
 (Messung unten), Wartezeit heute hier. In der angehefteten Zeile steht er nur im Hinweis. Außerdem in Einstellungen › Verbindungen
 beim Rechner und, solange er aus ist, an der Zeile über dem Feld, wenn der Speicher knapp wird.
+Auf der Projektseite und an der Wartezeile kann die Person ihn direkt ausschalten, auch auf dem Telefon.
 
 ### Was es kostet
 
@@ -2721,19 +2736,16 @@ Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und d
 den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm nur die Kopie einer Aufgabe eines Projektchats, von der
 das Projekt nachweislich alles hat, und nur, wenn der Platz für eine neue gebraucht wird.
 
-**Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
-(`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
-zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt ab, was dann im Feld steht.
-Im Projekt wartet die Antwort auf den freien Ordner, auch wenn die Seite die andere Aufgabe
-beim Senden noch nicht kannte.
-- Die Antwort gilt für diesen einen Chat. „Direkt im Projekt“ merkt sich der Browser für 50 Chats
-  (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat. Lehnt er die erste
-  Nachricht ab, gilt der Wunsch für den neuen Chat, in dem sie noch einmal hinausgeht.
-- Die Frage verschwindet, sobald der andere Chat fertig ist.
-- Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, bei Fragen an mehrere Modelle und im
-  [Projektchat](#koordinierender-chat), der im Ordner nichts ändert.
-- Für einen neuen Chat, oder einen, der noch im Projekt arbeitet, steht „In eigener Kopie“ auch als Schalter
-  im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet).
+**Auf der Seite.** Schreibt ein anderer Chat gerade in diesem Ordner auf diesem Rechner,
+wählt `connect-access.js ownCopy` beim Senden automatisch eine eigene Kopie, sofern der Rechner
+Kopien unterstützt. Ein Chat in einer eigenen Kopie belegt den Projektordner nicht.
+- „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) zeigt die Auswahl.
+  Wer den Schalter ausschaltet, arbeitet im Original. Die Antwort wartet dann auf den freien Ordner.
+  Der Browser merkt sich die direkte Auswahl für 50 Chats (`consensio.planDirect.v1`).
+- Der Kopierwunsch gilt für diesen Chat, bis der Rechner die Kopie angelegt hat. Lehnt er die erste
+  Nachricht ab, gilt der Wunsch auch beim erneuten Senden. Nur eine ausdrückliche Auswahl wechselt ins Original.
+- Nachrichten, die von selbst hinausgehen, behalten ihre Vereinbarung. Fragen an mehrere Modelle haben
+  eigene Kopien. Der [Projektchat](#koordinierender-chat) liest den Ordner nur.
 - Am Ordner-Knopf steht dann „website · Kopie“ mit dem Zeichen für Kopie. Die Leiste sagt
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
 - Unter der neuesten Antwort steht zugeklappt, was dem Projekt noch fehlt, mit „Ins Projekt übernehmen“, „Kopie

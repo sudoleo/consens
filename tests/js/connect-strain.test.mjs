@@ -101,10 +101,24 @@ describe("App.connectStrain, the line", () => {
   it("says of one that waits to spare the computer that it does, also where nothing is short", () => {
     const { say, words, bar, button } = boot();
     say({}, { [chat(1)]: { state: "queued", short: "easy" } });
-    expect(words()).toBe("This is waiting because you’re going easy on your computer. At most two answers run at a time.");
+    expect(words()).toBe("Go easy on this computer is on. This answer is waiting for a free slot.");
     expect(button("Start anyway")).toBeDefined();
     expect(bar().dataset.level).toBe("easy");
     expect([button("Details"), button("Hide"), button("Go easy on this computer")]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("can turn off the limit from a waiting chat, independently of starting just this answer", async () => {
+    const { say, button, state } = boot();
+    say({}, { [chat(1)]: { state: "queued", short: "easy" } });
+    const off = button("Stop limiting parallel work");
+    off.click();
+    expect(off.disabled).toBe(true);
+    await tick();
+    expect(state.goEasy.mock.calls).toEqual([[MAC, false]]);
+    expect(state.begin).not.toHaveBeenCalled();
+    expect(state.toast).toHaveBeenCalledWith({ message: "Go easy is off on MacBook Pro." });
+    say({}, { [chat(1)]: { state: "queued", short: "memory" } });
+    expect(off.hidden).toBe(true);
   });
 
   it("offers to spare the computer from now on while that is off", async () => {

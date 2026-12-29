@@ -39,6 +39,17 @@ const far = node => node.classList.contains("is-far");
 const later = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 describe("App.farTurns", () => {
+  it("measures a project's chat only after it becomes visible", () => {
+    const { window, document, nodes, report } = chat();
+    document.body.classList.add("is-watch-view", "is-project-view");
+    report(nodes[0], false, 710);
+    expect(far(nodes[0])).toBe(false);
+    document.body.classList.remove("is-watch-view", "is-project-view");
+    window.dispatchEvent(new window.Event("consensio:view-changed"));
+    report(nodes[0], false, 434);
+    expect(nodes[0].style.getPropertyValue("--turn-height")).toBe("434px");
+  });
+
   it("skips a far turn at the height it was laid out with, and wakes it before it comes into view", () => {
     const { nodes, near, report } = chat();
     expect(parseInt(near.options.rootMargin, 10)).toBeGreaterThanOrEqual(1000);
@@ -83,10 +94,11 @@ describe("App.farTurns", () => {
         return { bottom: 4500 + 300 * i + added - window.scrollY };
       };
     });
-    near.report([...nodes].reverse().map(target => ({ target, isIntersecting: true })));
+    near.report([...nodes].map((target, i) => ({ target, isIntersecting: true,
+      boundingClientRect: { bottom: 4500 + 300 * i - window.scrollY + 40 } })).reverse());
     expect(window.scrollY).toBe(5120);
     expect(writes).toBe(1);
-    expect(reads).toBe(4);
+    expect(reads).toBe(2);
   });
 
   it("moves nothing for a turn below the top of the window", () => {

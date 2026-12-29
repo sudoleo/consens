@@ -287,6 +287,7 @@ def list_computers(request: Request):
                    **({"shorten": line.shorten} if line is not None and line.shorten else {}),
                    **({"guides": line.guides} if line is not None and line.guides else {}),
                    **({"coordinates": line.coordinates} if line is not None and line.coordinates else {}),
+                   **({"note_images": True} if line is not None and line.note_images else {}),
                    **({"installs": line.installs} if line is not None and line.installs else {}),
                    **({"git": line.git} if line is not None and line.git else {}),
                    **({"carried": line.carried} if line is not None and line.carried else {}),
@@ -699,6 +700,7 @@ async def computer_line(websocket: WebSocket):
     line.shorten = connect_state.shorten_of(hello.get("shorten"))
     line.guides = connect_state.guides_of(hello.get("guides"))
     line.coordinates = connect_state.coordinates_of(hello.get("coordinates"))
+    line.note_images = hello.get("note_images") is True
     line.installs = connect_state.installs_of(hello.get("installs"))
     line.git = connect_state.git_of(hello.get("git"))
     line.carried = connect_state.carried_of(hello.get("carried"))

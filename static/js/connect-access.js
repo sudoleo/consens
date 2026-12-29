@@ -76,8 +76,6 @@
   // Chats this page began, until the computer took a first message: "new", or "sent" while that is on its way.
   // The computer names a project of each from the start, so that does not tell them from the others.
   const begins = new Map();
-  // {key, title} while the field asks which of the two it is to be.
-  let offered = null;
   let timer = 0;
   let ids = 0;
 
@@ -267,8 +265,8 @@
   }
 
   // --- A copy of its own ------------------------------------------------------
-  // A chat can work in a copy of the project (docs/connect.md "Ein Chat in eigener Kopie"). Asked about only
-  // when a message goes out while another chat works there; the choice holds for the chat.
+  // Only a competing writer in the same folder calls for a copy. The person
+  // can still choose the original for a chat that needs its running programs.
 
   const placed = here => here && level(here.device, here.chat);
   const inFolder = now => Boolean(now?.id) && now.access !== "own";
@@ -279,7 +277,11 @@
   const apart = (id, chat) => connect.project(chat)?.copy === true || (canCopy(id, chat) && chosen(copies, id, chat));
   function setCopy(on, here = place()) {
     if (!here) return;
-    keys(here.device, here.chat).forEach(key => copies[on ? "add" : "delete"](key));
+    for (const key of keys(here.device, here.chat)) {
+      if (on) copies.add(key);
+      else copies.delete(key);
+      stays(key, !on);
+    }
     // Chosen anew over the words of a refused message: what that one kept (back) is over.
     if (!here.chat && !on) begins.forEach((state, chat) => { if (state === "new" && connect.chat(chat)?.device === here.device) copies.delete(chat); });
     connect.changed();
@@ -288,45 +290,21 @@
     if (!directRead) try { directRead = true; JSON.parse(localStorage.getItem(DIRECT_KEY) || "[]").forEach(id => direct.add(id)); } catch (_) { /* no storage */ }
     return direct;
   }
-  function stays(chat) {
-    staying().add(chat);
+  function stays(chat, on = true) {
+    if (on) staying().add(chat);
+    else staying().delete(chat);
     const kept = [...direct].filter(id => connect.chat(id) && !connect.isTemporary(id)).slice(-50);
     try { localStorage.setItem(DIRECT_KEY, JSON.stringify(kept)); } catch (_) { /* this page remembers it */ }
   }
 
-  let watched = null;
-  const atWork = (id, chat, project) => (App.connectTasks?.all() || []).find(task => task.id !== chat && task.device === id && task.worksIn === project.id);
-  // For the body of POST /agent: whether the chat gets a copy with this
-  // message, or null while the person is asked (offer). Nothing is sent then.
-  // `ask`: whether somebody is there to answer and one message to one model waits.
-  function ownCopy(id, chat, project, ask = true) {
-    const key = chat || id;
-    offered = null;
+  // Automatic sends keep their agreed destination. Several models already
+  // get separate copies, and a coordinator only reads the project.
+  function ownCopy(id, chat, project, automatic = true) {
     if (!deviceOf(id)?.copies || !inFolder(project)) return false;
     if (chosen(copies, id, chat)) return true;
-    if (connect.project(chat)?.copy || !ask || chosen(staying(), id, chat)) return false;
-    const other = atWork(id, chat, project);
-    if (!other) return false;
-    // A new chat has no name yet: the next new one is not the one that asked.
-    offered = { key, title: other.title, at: chat ? undefined : App.runRegistry?.intent() };
-    // Done meanwhile, the other one is no reason to ask anymore.
-    watched ||= App.connectTasks.subscribe?.(({ steps } = {}) => { if (offered && !steps) App.agentChat?.syncComposer?.(); });
-    return null;
-  }
-  // The words at the field (agent-chat.js syncComposer), as long as that chat stands there.
-  function offer() {
-    const here = offered && place();
-    if (!here || offered.key !== (here.chat || here.device) || (!here.chat && offered.at !== App.runRegistry?.intent()) || !inFolder(placed(here)) || !atWork(here.device, here.chat, placed(here))) return null;
-    return { message: offered.title ? t("“{title}” is working in this folder.", offered) : t("Another chat is working in this folder."),
-      action: "own-copy", label: "In a copy of its own", also: { action: "work-direct", label: "Directly in the project" } };
-  }
-  // The answer to it, also under a message that got no copy.
-  function decide(copy) {
-    const here = place();
-    if (!here) return;
-    offered = null;
-    if (!copy) keys(here.device, here.chat).forEach(stays);
-    setCopy(copy, here);
+    if (!automatic || connect.project(chat)?.copy || chosen(staying(), id, chat)) return false;
+    return (App.connectTasks?.all() || []).some(task =>
+      task.id !== chat && task.device === id && task.worksIn === project.id);
   }
 
   const nameOf = own => (own.access === "own" ? t("No folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folders"));
@@ -511,7 +489,10 @@
 
   // On its way. Not taken, the message keeps its level for the next try: a
   // chat that has not begun yet knows none of its own.
-  function going(id, chat, project) {
+  function going(id, chat, project, copy = false) {
+    // A refused automatic copy must stay a copy on retry even if the
+    // competing writer finished in the meantime.
+    if (copy) copies.add(chat);
     lane(id).checked = "";
     const has = connect.project(chat);
     // What was chosen for a new chat is this one's now.
@@ -670,7 +651,8 @@
     refresh(device);
     const has = chat ? connect.project(chat) : null, now = placed(at);
     return { device, chat, own, now, has, granted: rank(own.most),
-      copy: deviceOf(device)?.copies && now.access === "folder" && !has?.copy ? chosen(copies, device, chat) : null,
+      copy: deviceOf(device)?.copies && now.access === "folder" && !has?.copy
+        && !(chat ? App.chatProjects?.handsOut?.(chat) : App.chatProjects?.leads?.()) ? ownCopy(device, chat, now) : null,
       auto: wouldAsk(device, now.access) || now.auto ? now.auto === true : null, autoNote: autoWords(planNow()) };
   }
 
@@ -946,7 +928,7 @@
       begins.clear();
       directRead = false;
       last = {};
-      once = offered = null;
+      once = null;
       apiece = false;
     } else if (connect.status() === "ready") {
       for (const id of lanes.keys()) if (!deviceOf(id)) {
@@ -982,7 +964,7 @@
       const here = place();
       return here && { device: here.device, ...level(here.device, here.chat) };
     },
-    ownCopy, offer, decide, apart, placeOf, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
+    ownCopy, apart, placeOf, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,
     approve() { const here = place(); if (here) App.connectApprove?.open(here.device, { instead: true }); } });

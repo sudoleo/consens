@@ -1577,7 +1577,7 @@ var Writer = class {
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") [...event.names.map((name) => ({ name })), ...event.logins || []].forEach((one) => this.unstarted(one));
     else if (event.k === "note") {
-      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...event.from_agent ? { from_agent: true, ...event.from_helper ? { from_helper: event.from_helper } : {}, ...event.from_chat ? { from_chat: event.from_chat } : {} } : { from_user: true, ...event.dictated ? { dictated: true } : {} } });
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...event.from_agent ? { from_agent: true, ...event.from_helper ? { from_helper: event.from_helper } : {}, ...event.from_chat ? { from_chat: event.from_chat } : {} } : { from_user: true, ...event.note_files ? { note_files: event.note_files } : {}, ...event.dictated ? { dictated: true } : {} } });
       this.acted = true;
       if (!event.from_agent) this.preview(this.pictures?.request(event.text));
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
@@ -2181,7 +2181,8 @@ data: ${JSON.stringify(data)}
       const tasks = this.all();
       tasks.forEach(known4);
       const hosted2 = (this.hosting?.chats || []).filter((chat) => !this.store.known(chat)?.temporary);
-      yield frame2({ all: true, now: (/* @__PURE__ */ new Date()).toISOString(), tasks, gone: [], projects: this.projectsOf(hosted2), ...this.strain ? { strain: this.strain } : {}, ...this.suggested.size ? { suggested: [...this.suggested.values()] } : {} });
+      const rows2 = tasks.filter((task) => ["queued", "running"].includes(task.state)).map(({ id }) => this.store.known(id)).filter((chat) => chat?.started_by || chat?.coordinates).map(bookmarkMeta);
+      yield frame2({ all: true, now: (/* @__PURE__ */ new Date()).toISOString(), tasks, gone: [], ...rows2.length ? { rows: rows2 } : {}, projects: this.projectsOf(hosted2), ...this.strain ? { strain: this.strain } : {}, ...this.suggested.size ? { suggested: [...this.suggested.values()] } : {} });
       for (; ; ) {
         while (!follower.dirty.size && !follower.projects.size && !follower.strain && !follower.suggested.size && !follower.left) await this.wait(follower);
         if (follower.left) return;
@@ -2213,8 +2214,8 @@ data: ${JSON.stringify(data)}
           } else change.tasks.push(task);
           if (sent.get(id) !== before && this.store.known(id)?.started_by) listed.add(id);
         }
-        const rows2 = [...listed].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
-        yield frame2({ ...change, ...rows2.length ? { rows: rows2 } : {} });
+        const rows3 = [...listed].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        yield frame2({ ...change, ...rows3.length ? { rows: rows3 } : {} });
       }
     } finally {
       this.followers.delete(follower);
@@ -5063,6 +5064,9 @@ var Branches = class {
     const { store, changes } = this.runs;
     const ids = new Set(turns.map(({ id }) => id));
     const sent = new Set(turns.flatMap(({ attachments = [] }) => attachments.map(({ id }) => id)));
+    for (const turn of turns) for (const step2 of turn.agent_activity || []) {
+      if (step2.from_user) for (const file of step2.note_files || []) sent.add(file.id);
+    }
     for (const file of store.files(from)) if (sent.has(file.id) || ids.has(file.turn_id)) store.saveFile(to, file, store.bytes(from, file.id));
     if (!changes?.kept) return;
     for (const id of ids) {
@@ -9102,15 +9106,20 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
     this.lines.kill();
   }
   /** Claude Code takes "/clear" and its like for itself, and the model never sees them. After a line break it does not. */
-  write(text6, note, command2 = "") {
+  write(text6, note, command2 = "", images = []) {
     const uuid = randomUUID();
     this.turn?.expect(uuid, note);
-    return this.lines.send({ type: "user", uuid, message: { role: "user", content: command2 || (text6.startsWith("/") ? `
-${text6}` : text6) }, parent_tool_use_id: null, session_id: "" });
+    const words7 = command2 || (text6.startsWith("/") ? `
+${text6}` : text6);
+    const content = images.length ? [
+      { type: "text", text: words7 },
+      ...images.map(({ mime, data }) => ({ type: "image", source: { type: "base64", media_type: mime, data } }))
+    ] : words7;
+    return this.lines.send({ type: "user", uuid, message: { role: "user", content }, parent_tool_use_id: null, session_id: "" });
   }
-  async note(id, text6, { personal = false } = {}) {
+  async note(id, text6, { personal = false, images } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text6, personal, this.turn.shows), { id, text: text6, personal, at: Date.now() })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text6, personal, this.turn.shows), { id, text: text6, personal, at: Date.now() }, "", images)) return false;
     this.turn.behind.look();
     return true;
   }
@@ -9262,7 +9271,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.16.2";
+var VERSION = "1.16.3";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -10754,6 +10763,7 @@ var INTERRUPT_GRACE2 = 5e3;
 var USAGE_LIMIT2 = 1e4;
 var GO_ON = "The last step was broken off so that my message above is read at once. Go on with it in mind.";
 var IMAGES = /\.(png|jpe?g|webp|gif)$/i;
+var noteInput = (text6, images = []) => [{ type: "text", text: text6 }, ...images.map(({ mime, data }) => ({ type: "image", url: `data:${mime};base64,${data}` }))];
 async function readChatGPTModels(token, { request = globalThis.fetch, url = "https://api.openai.com/v1/models" } = {}) {
   const response = await request(url, {
     headers: { authorization: `Bearer ${token}` },
@@ -11342,8 +11352,8 @@ var ChatGPTSession = class {
       additionalContext: { consens_reviewers: { kind: "untrusted", name: "consens_reviewers", value: hint } }
     }).then(() => confirm?.(this.turn === turn && !turn.stopping), () => confirm?.(false));
   }
-  steer(turn, text6, id) {
-    return this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, ...id ? { clientUserMessageId: id } : {}, input: [{ type: "text", text: text6 }] });
+  steer(turn, text6, id, images) {
+    return this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, ...id ? { clientUserMessageId: id } : {}, input: noteInput(text6, images) });
   }
   request(method, params) {
     return new Promise((resolve, reject) => {
@@ -11466,20 +11476,20 @@ var ChatGPTSession = class {
     const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID4(), text: GO_ON }];
     for (const note of notes) note.as = notes[0].id;
     Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
-    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text: text6, personal }) => ({ type: "text", text: liveInput(text6, personal, turn.shows) })) });
+    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.flatMap(({ text: text6, personal, images }) => noteInput(liveInput(text6, personal, turn.shows), images)) });
   }
   /**
    * Goes to Codex at once, also while a step runs: what the model waits for then
    * answers early and goes on by itself, and the model reads the note. Codex
    * gives none back, so from here on it cannot be taken back.
    */
-  async note(id, text6, { personal = false } = {}) {
+  async note(id, text6, { personal = false, images } = {}) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    const note = { id, text: text6, personal };
+    const note = { id, text: text6, personal, ...images ? { images } : {} };
     turn.notes.set(id, note);
     try {
-      await this.steer(turn, liveInput(text6, personal, turn.shows), id);
+      await this.steer(turn, liveInput(text6, personal, turn.shows), id, images);
       return true;
     } catch {
       if (note.as || turn.notes.get(id) !== note) return true;
@@ -11904,9 +11914,9 @@ var GeminiTurn = class {
     }
   }
   /** While nothing runs and nothing is said, a round is under way already, and that one goes without the note. */
-  take(id, text6) {
+  take(id, text6, images) {
     this.refusedNotes.delete(id);
-    this.notes.set(id, { text: text6, round: this.rounds + (this.place >= PLACES.step && !this.since.size ? 1 : 0) });
+    this.notes.set(id, { text: text6, ...images ? { images } : {}, round: this.rounds + (this.place >= PLACES.step && !this.since.size ? 1 : 0) });
   }
   read(id) {
     const note = this.notes.get(id);
@@ -11971,6 +11981,7 @@ var GeminiTurn = class {
 var AS_TEXT = "The person's message, as text and not as a command:";
 var plain3 = (text6) => /^\s*[/!#]/.test(text6) ? `${AS_TEXT}
 ${text6}` : text6;
+var noteInput2 = (text6, images = []) => [{ type: "text", text: plain3(text6) }, ...images.map(({ mime, data }) => ({ type: "image", mimeType: mime, data }))];
 var nameless = (title) => /^The person's message\b/.test(title);
 var GeminiSession = class {
   /** `review`: it only reads what stands in the question. With `access` "read" it reads files as well and can change nothing. */
@@ -12169,7 +12180,7 @@ var GeminiSession = class {
       for (const [, note] of notes) note.round = turn.rounds;
       turn.place = PLACES.nothing;
       this.takeBack();
-      this.prompt(turn, [...notes.map(([, { text: text6 }]) => ({ type: "text", text: plain3(text6) })), { type: "text", text: GO_ON2 }], notes.map(([id]) => id));
+      this.prompt(turn, [...notes.flatMap(([, { text: text6, images }]) => noteInput2(text6, images)), { type: "text", text: GO_ON2 }], notes.map(([id]) => id));
       hurried(true);
       return;
     }
@@ -12239,11 +12250,11 @@ ${this.instructions}
     });
   }
   /** Goes to the work that runs. One that comes too late begins another answer, which this turn waits for as well. None can be taken back. */
-  async note(id, text6, { personal = false } = {}) {
+  async note(id, text6, { personal = false, images } = {}) {
     const { turn } = this;
     if (!turn?.open || turn.leaving || turn.hurried) return false;
-    turn.take(id, text6);
-    this.prompt(turn, [{ type: "text", text: plain3(liveInput(text6, personal)) }], [id]);
+    turn.take(id, text6, images);
+    this.prompt(turn, noteInput2(liveInput(text6, personal), images), [id]);
     return true;
   }
   /** As in ChatGPTSession: what runs is broken off, and the work goes on with the notes nobody has read. */
@@ -24178,6 +24189,7 @@ var Runs = class {
     signedIn2 ??= parent?.run.verified || parent?.run.signedIn || this.gate.providers.now();
     const run2 = { chat: chatId, request, turn, live, writer, provider: provider2, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named3, images, memory, consensChats, cloud, check: several ? null : check, signedIn: signedIn2, side: Boolean(chat.side_of), later: later2, planned, fixing, letters: letters2, unprompted, schedules, raises, suggests, agreed };
     run2.apart = several ? this.several : provider2 === "consens" ? this.consens : null;
+    run2.coordinator = Boolean(chat.coordinates && !unprompted && !parent && !several);
     if (!run2.apart && !run2.side && place3.path && !chat.coordinates) {
       run2.target = parent ? parent.one.own ? chat.folder : parent.run.folder : chat.twin?.folder || (chat.apart ? "" : place3.path);
     }
@@ -24312,17 +24324,22 @@ var Runs = class {
    * Whether somebody sits in front of it while only memory is short. One such
    * question at a time begins all the same: one program more weighs less than a
    * silent minute after a short question. Not once the computer is about to
-   * stand still, nor where the person wants it spared.
+   * stand still. In easy mode the person must still be able to direct their
+   * tasks. Only the coordinator can take one extra place, and only if the
+   * switch alone is holding it back. Its tasks and automatic reports wait.
    */
   attended(run2) {
     const { active, busy, slots } = this;
-    if (run2.parent || run2.unprompted || run2.several || slots.easy || slots.strain.level > 1 || busy.some((one) => one.ahead)) return false;
+    if (run2.parent || run2.unprompted || run2.several || slots.strain.level > 1 || busy.some((one) => one.ahead)) return false;
+    if (slots.easy) return run2.coordinator === true && !slots.strain.level && slots.reason(busy.length, active.length - busy.length) === "easy";
     return slots.reason(busy.length, active.length - busy.length) === "memory";
   }
   /** The person does not want to wait for memory, or not this once to spare the computer. Returns whether there is such a question; one that has begun meanwhile is none to complain about. */
   beginAnyway(chatId, request) {
     const run2 = this.of(chatId).find((one) => one.request === request);
     if (!run2 || run2.stopping) return false;
+    if (!run2.queued) return true;
+    if (run2.short !== "easy" && run2.short !== "memory") return false;
     run2.anyway = true;
     this.next();
     return true;
@@ -25139,7 +25156,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       if (event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run2, event.id) : null;
       if (note?.app) return;
-      const received = note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}, from_agent: note.fromAgent === true } : event;
+      const received = note ? { ...event, ...note.files ? { note_files: note.files } : {}, ...note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}, from_agent: note.fromAgent === true } : event;
       this.after?.heard(run2, note?.letter ? { k: "letter", text: note.from.text } : note?.fromAgent ? received : event);
       if (CAME.includes(event.k)) run2.came = true;
       if (event.k === "wrote") return;
@@ -25803,17 +25820,22 @@ ${keptFiles(kept, path46.basename(folder), this.known.value.language)}`);
    * false the page still has it. A `letter` of another chat stays with
    * letters.mjs until it is read, so nothing of it stands in the turn before.
    */
-  async note(chatId, request, { id, text: text6, dictated = false, fromAgent = false, letter = false, from = null }) {
+  async note(chatId, request, { id, text: text6, dictated = false, fromAgent = false, letter = false, from = null, images = [] }) {
     const run2 = this.running.get(chatId);
+    if (images.length && (run2?.request !== request || run2.parent || run2.several || run2.turn.asked_note_id === id || !["chatgpt", "claude", "gemini"].includes(run2.provider))) return false;
     if (!fromAgent && run2?.request !== request) return this.helpers.heard(chatId, request, { id, text: text6, dictated });
     if (!run2 || run2.request !== request || run2.stopping) return false;
     if (!fromAgent && run2.turn.asked_note_id === id) return run2.turn.question === text6;
     if (run2.several) return this.several.note(run2, id, text6, dictated);
     if (run2.apart) return false;
     if (run2.notes.has(id) && run2.notes.get(id).text !== text6) return false;
+    const files = images.map(({ id: id2, name, mime, size: size3 }) => ({ id: id2, name, mime, size: size3 }));
+    if (run2.notes.has(id) && JSON.stringify(run2.notes.get(id).files || []) !== JSON.stringify(files)) return false;
     const queued = !letter && [...run2.notes.values()].some((note) => note.early && !note.letter);
     const ready = run2.session && run2.sentAt && !queued;
+    if (files.length && !ready && !run2.notes.has(id)) return false;
     const waiting = { id, text: text6, ...dictated ? { dictated } : {}, ...fromAgent ? { from_agent: true, ...from ? { from_helper: from.title } : {} } : {} };
+    if (files.length) waiting.note_files = files;
     if (letter && !run2.notes.has(id)) {
       const note = { text: text6, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
       run2.notes.set(id, note);
@@ -25828,9 +25850,9 @@ ${keptFiles(kept, path46.basename(folder), this.known.value.language)}`);
       }
       run2.notes.set(id, { text: text6, dictated, read: false, early: true, fromAgent, from, sent: Promise.resolve(true) });
     } else if (!run2.notes.has(id)) {
-      const note = { text: text6, dictated, read: false, fromAgent, from };
+      const note = { text: text6, dictated, read: false, fromAgent, from, ...files.length ? { files } : {} };
       run2.notes.set(id, note);
-      note.sent = run2.session.note(id, heardWords(text6, dictated), { personal: !fromAgent }).catch(() => false).then((sent) => {
+      note.sent = run2.session.note(id, heardWords(text6, dictated), { personal: !fromAgent, ...files.length ? { images } : {} }).catch(() => false).then((sent) => {
         if (sent) this.given(run2, note);
         if (note.read) return true;
         if (!sent || run2.over) return false;
@@ -28640,7 +28662,9 @@ var Api = class {
   }
   async note(asked2, id, request) {
     const { json: body } = asked2;
-    const text6 = typeof body.text === "string" ? body.text.trim() : "";
+    const pictures = body.image_text !== void 0 || body.file_ids !== void 0;
+    const words7 = pictures ? body.image_text : body.text;
+    const text6 = typeof words7 === "string" ? words7.trim() : "";
     const note = body.note_id === void 0 ? randomBytes25(6).toString("hex") : body.note_id;
     if (!text6) return refuse3(422, "invalid_request", "Write a message first.");
     if (!REQUEST3.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse3(422, "invalid_request");
@@ -28653,15 +28677,28 @@ var Api = class {
     }
     const run2 = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
+    const images = [];
+    if (pictures) {
+      const ids = body.file_ids;
+      if (body.text !== void 0 || !Array.isArray(ids) || !ids.length || ids.length > FILES4 || new Set(ids).size !== ids.length || ids.some((key) => typeof key !== "string" || !ID.test(key))) return refuse3(422, "invalid_request");
+      for (const key of ids) {
+        const file = this.store.file(id, key);
+        const proof = body.attached?.[key];
+        if (file?.kind !== "upload" || file.turn_id || file.status !== "ready" || !/^image\/(png|jpeg|webp|gif)$/.test(file.mime) || typeof proof?.name !== "string" || fileName(proof.name) !== file.name) return refuse3(409, "file_changed");
+        const bytes2 = this.store.bytes(id, key);
+        if (bytes2.length > MAX_FILE || proof.sum !== sumOf(bytes2) || pictureOf(bytes2)?.mime !== file.mime) return refuse3(409, "file_changed");
+        images.push({ id: key, name: file.name, mime: file.mime, size: bytes2.length, data: bytes2.toString("base64") });
+      }
+    }
     if (run2 && !this.access.enter(asked2, { access: run2.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
-    if (await this.runs.note(id, request, { id: note, text: text6, dictated: body.dictated === true })) {
+    if (await this.runs.note(id, request, { id: note, text: text6, dictated: body.dictated === true, images })) {
       this.fixer.spoken(owner.id);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now2 = await this.runs.hurry(id, note);
       return json(200, { status: now2 ? "added" : "waiting", id: note, now: now2 });
     }
     const turn = this.store.findTurn(id, turnId(id, request));
-    const read4 = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`) && item.text === text6);
+    const read4 = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`) && item.text === text6 && JSON.stringify(item.note_files?.map((file) => file.id) || []) === JSON.stringify(images.map((file) => file.id)));
     return read4 ? json(200, { status: "added", id: note }) : gone2();
   }
   /**
@@ -30314,6 +30351,7 @@ var Link = class {
         check: 3,
         chats: 1,
         files: true,
+        note_images: true,
         projects: 1,
         undo: 1,
         copies: 1,
@@ -36748,13 +36786,15 @@ var Relief = class {
    * the words of a command do not.
    */
   async breath(run2) {
+    const spare2 = () => this.easy.on && !this.runs.asked(run2);
+    if (!this.sinks && !spare2()) return;
     const { chat = "" } = this.load.working.find((one) => one.run === run2) || {};
-    const spares = () => this.easy.on && !this.sinks;
+    const spares = () => spare2() && !this.sinks;
     const looks = async () => {
       if (spares()) this.commands = this.load.working.length > 1 ? this.load.commands(await this.load.table().catch(() => [])) : [];
     };
     await looks();
-    const heavy2 = () => (this.sinks || this.easy.on) && this.commands.find((one) => one.chat !== chat && one.kb * 1024 >= HEAVY3 && this.there(one.pid) && !run2.waited?.has(one.pid));
+    const heavy2 = () => (this.sinks || spare2()) && this.commands.find((one) => one.chat !== chat && one.kb * 1024 >= HEAVY3 && this.there(one.pid) && !run2.waited?.has(one.pid));
     const first = heavy2();
     if (!first) return;
     const spared = spares() ? this.clock() : 0;

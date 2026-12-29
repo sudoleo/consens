@@ -41,7 +41,7 @@ async function boot(bookmarks, { projects = [] } = {}) {
 function layout(document) {
   return Array.from(document.getElementById("bookmarksContainer").children)
     .filter((node) => !node.hidden && node.style.display !== "none" && !node.classList.contains("is-folded"))
-    .map((node) => node.dataset.id || node.id || node.textContent);
+    .map((node) => node.dataset.id || node.id || node.querySelector(".project-row-name")?.textContent || node.textContent);
 }
 
 const PROJECTS = [

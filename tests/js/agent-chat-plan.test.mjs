@@ -1027,35 +1027,23 @@ describe('a message on the own plan', () => {
   });
 
   // Another chat works in the same project (connect-access.js ownCopy).
-  it.each([['own-copy', true], ['work-direct', undefined]])('waits for the answer at the field, and goes out with it: %s', async (action, copy) => {
-    const { w, d, send, field, streams } = await boot({ access: ['connect-key', 'connect-access'], before(w) {
-      w.document.body.insertAdjacentHTML('beforeend', '<div id="agentComposerNotice" hidden><span id="agentComposerMessage"></span><button id="agentComposerAction"></button><button id="agentComposerAlso"></button></div>');
-    } });
+  it.each([true, false])('sends once without a second prompt for a competing writer (copy %s)', async copy => {
+    const { w, send, field, streams } = await boot({ access: ['connect-key', 'connect-access'] });
     const place = { id: 'a00000000001', access: 'folder' };
-    let wish = null, open = false;
     w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => place, changes() {},
-      ownCopy: () => { open = wish === null; return wish; }, decide(own) { wish = own; open = false; },
-      offer: () => (open ? { message: 'Somebody works there.', action: 'own-copy', label: 'Copy', also: { action: 'work-direct', label: 'Direct' } } : null) };
+      ownCopy: () => copy };
     await send('Change the prices');
-    const notice = d.getElementById('agentComposerNotice');
-    expect([streams.length, notice.hidden, field.value]).toEqual([0, false, 'Change the prices']);
-    // Send once more asks the same; what is in the field when the answer comes is what goes.
-    await w.App.agentChat.send();
-    field.value = 'Change all prices';
-    const button = [...notice.querySelectorAll('button')].find(node => node.dataset.action === action);
-    expect(button.hidden).toBe(false);
-    button.click();
     await vi.waitFor(() => expect(streams).toHaveLength(1));
-    expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ question: 'Change all prices', project: place });
-    expect(w.streamSSERequest.mock.calls[0][1].own_copy).toBe(copy);
-    expect([field.value, d.getElementById('agentComposerAlso').hidden]).toEqual(['', true]);
+    expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ question: 'Change the prices', project: place });
+    expect(w.streamSSERequest.mock.calls[0][1].own_copy).toBe(copy || undefined);
+    expect(field.value).toBe('');
   });
 
   it('is not asked in a project chat, beside whose own tasks its answers are written', async () => {
     const id = `pc_${DEVICE}_${CHAT}`;
     const { w, send, streams } = await boot({ access: ['connect-key', 'connect-access'] });
     w.App.chatProjects = { ...w.App.chatProjects, handsOut: chat => chat === id, guiding: () => null, fixes: () => false };
-    w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => ({ id: 'a00000000001', access: 'folder' }), changes() {}, ownCopy: () => null, offer: () => null };
+    w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => ({ id: 'a00000000001', access: 'folder' }), changes() {}, ownCopy: () => true };
     w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn: { id: 't1', status: 'completed', execution_mode: 'agent', question: 'Q', assistant_response: 'A' }, historyTurns: [] });
     await send('Do the rest, too');
     await vi.waitFor(() => expect(streams).toHaveLength(1));
@@ -1078,17 +1066,15 @@ describe('a message on the own plan', () => {
     expect(w.localStorage.getItem('consensio.returnedNotes.v1')).toBeNull();
   });
 
-  it('sends only the late unread note even when the project choice defers the send', async () => {
+  it('sends only the late unread note with the copy choice intact', async () => {
     const id = `pc_${DEVICE}_${CHAT}`;
     const { w, d } = await boot({ access: ['connect-key', 'connect-access'], before(w) {
       w.sessionStorage.setItem('consensio.pausedMessages.v1', JSON.stringify({ uid: 'owner', chats: [[id,
         [{ noteId: 'n1', text: 'A' }, { noteId: 'n2', text: 'B' }], id]] }));
       w.document.body.insertAdjacentHTML('beforeend', '<div id="agentComposerNotice" hidden><span id="agentComposerMessage"></span><button id="agentComposerAction"></button><button id="agentComposerAlso"></button></div>');
     } });
-    let accepted = null, asked = false;
     w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => ({ id: 'a00000000001', access: 'folder' }),
-      ownCopy: () => { asked = accepted === null; return accepted; }, decide(own) { accepted = own; asked = false; },
-      offer: () => asked ? { message: 'Somebody works there.', action: 'own-copy', label: 'Copy' } : null };
+      ownCopy: () => true };
     const currentTurn = { id: 't1', status: 'failed', execution_mode: 'agent', question: 'Q', agent_failure: { code: 'interrupted', plan: 'claude' },
       unread_notes: [{ id: 'n1', text: 'A' }, { id: 'n2', text: 'B' }, { id: 'n3', text: 'C' }] };
     w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn, historyTurns: [] });
@@ -1099,9 +1085,6 @@ describe('a message on the own plan', () => {
     actions().find(button => button.textContent === 'Move up').click();
     expect(rows()).toEqual(['C', 'A']);
     actions().find(button => button.textContent === 'Send only this').click();
-    await vi.waitFor(() => expect(d.querySelector('#agentComposerAction').dataset.action).toBe('own-copy'));
-    expect(w.streamSSERequest).not.toHaveBeenCalled();
-    d.querySelector('#agentComposerAction').click();
     await vi.waitFor(() => expect(actions().some(button => button.textContent === 'Resume')).toBe(true));
     expect(rows()).toEqual(['A']);
     expect(w.streamSSERequest).toHaveBeenCalledOnce();

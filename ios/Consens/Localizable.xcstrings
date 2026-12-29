@@ -271,6 +271,16 @@
         }
       }
     },
+    "Project updates" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projekt-Updates"
+          }
+        }
+      }
+    },
     "push.done" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -495,6 +505,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktivieren"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates"
           }
         }
       }

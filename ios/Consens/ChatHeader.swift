@@ -11,6 +11,25 @@ struct ChatHeader: View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 10) {
                 HStack(spacing: 10) {
+                    if controls.surface == .thread && controls.project == true {
+                        Button {
+                            chat.perform(.project)
+                        } label: {
+                            ViewThatFits(in: .horizontal) {
+                                Label("Updates", systemImage: "chevron.backward")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .fixedSize()
+                                Image(systemName: "chevron.backward")
+                            }
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .accessibilityLabel(Text("Project updates"))
+                        .accessibilityIdentifier("chat.project")
+                    }
                     if controls.surface != .start {
                         // Matched to the capsule, its icon would stand on the
                         // model's name until the capsule has moved aside.

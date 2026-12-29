@@ -4215,7 +4215,7 @@ let pendingRow = null;
 // ``turnId``: a message that has to be there once the chat is.
 window.openBookmark = (bookmarkId, options = {}) => window.App.runRegistry.choose(bookmarkId,
   wanted => openChosenBookmark(bookmarkId, wanted, options), options);
-async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false, turnId = "" }) {
+async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false, turnId = "", fromProject = null }) {
   const registry = window.App.runRegistry;
   bookmarkTurnWanted = turnId ? { bookmarkId, turnId } : null;
   if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return false;
@@ -4266,8 +4266,9 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   const fromWatches = document.body.classList.contains("is-watch-view");
   const closeMenu = () => { if (!unasked) window.App.chatScroll?.closeMenu?.(); };
+  if (fromProject && !fromProject()) { syncActiveBookmark(); return undefined; }
   window.App.readingPlace?.leaving(bookmarkId);
-  if (!unasked) window.App.watch?.leave?.();
+  if (!unasked && !fromProject) window.App.watch?.leave?.();
   syncActiveBookmark(bookmarkId);
   const liveContext = registry.findByBookmarkId(bookmarkId);
   if (liveContext) {
@@ -4306,6 +4307,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     // One reads first: on a phone the field rests as the small line, unless
     // this chat's draft stands in it (composer-drafts.js).
     if (!standing) window.App.composer?.collapse?.();
+    if (fromProject) window.App.nativeChat?.prepareThread?.();
     if (!whole) window.App.chatScroll?.opened?.({ unasked, running: Boolean(view.running) });
   };
   // A chat seen a moment ago is there at once and checked in the background;

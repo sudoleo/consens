@@ -372,7 +372,7 @@
   // nothing rides (the start screen, a composer not on the foot).
   function threadGeometry() {
     const section = composer();
-    if (!media.matches || !section || document.body.classList.contains("is-hero")) return null;
+    if (!media.matches || !section || document.body.matches(".is-hero, .is-watch-view")) return null;
     const style = getComputedStyle(section);
     if (style.position !== "fixed") return null;
     const safe = parseFloat(style.getPropertyValue("--dock-safe")) || 0;
@@ -582,6 +582,14 @@
   // A tap into a field: if this device's keyboard is known, the composer
   // rises with it now instead of after it.
   function onFocusIn() {
+    // WKWebView centres the caret even in a fixed field focused with
+    // preventScroll. Give it one paint without a visible caret while the
+    // dock lifts. Undoing its scroll afterwards interrupts a finger drag.
+    const field = document.activeElement;
+    if (appKeyboard && !appCover && field?.id === "questionInput" && document.body.classList.contains("is-project-view")) {
+      field.classList.add("project-field-lifting");
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => field.classList.remove("project-field-lifting")));
+    }
     // The app says it before the keyboard moves: nothing to guess.
     if (appKeyboard || !media.matches || !typing() || !composer()?.contains(document.activeElement)) {
       schedule();

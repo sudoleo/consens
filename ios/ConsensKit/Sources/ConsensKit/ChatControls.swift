@@ -69,6 +69,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     }
     public let pasteLimit: Int?
     public let newChat: Bool
+    public let project: Bool?
     public let editable: Bool
     public let attach: Bool
     public let dictate: Bool
