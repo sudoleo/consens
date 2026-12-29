@@ -54,7 +54,10 @@
       list = document.createElement("details");
       list.id = "chatDrafts";
       list.setAttribute("data-i18n-skip", "");
-      list.append(document.createElement("summary"));
+      const heading = document.createElement("summary");
+      heading.className = "chat-list-heading";
+      heading.append(App.t("Drafts"), " ", document.createElement("span"));
+      list.append(heading);
       list.addEventListener("click", event => {
         const key = event.target.closest("button")?.dataset.draftKey;
         if (!key || !list.isConnected || !App.composerDrafts.marked().has(key)) return;
@@ -67,8 +70,8 @@
       });
       container.before(list);
     }
-    const summary = App.t("Drafts ({n})", { n: entries.size });
-    if (list.firstChild.textContent !== summary) list.firstChild.textContent = summary;
+    const count = list.querySelector("summary > span");
+    if (count.textContent !== String(entries.size)) count.textContent = entries.size;
     const buttons = new Map([...list.querySelectorAll("button")].map(button => [button.dataset.draftKey, button]));
     for (const [key, name] of entries) {
       let button = buttons.get(key);
