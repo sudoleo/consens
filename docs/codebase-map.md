@@ -2738,7 +2738,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ein (`.is-shown`), nur seine Wörter nehmen den Finger, ein Tipp scrollt an
   den Anfang (`App.scrollBehavior()`). Bei mehreren Werkzeugen
   (`.has-chat-tools`) oder Ordnerwahl (`.has-place`) teilen sich Titel und
-  Ordner die freie Spalte zwischen Menü und Aktionsknöpfen. Browser und
+  Ordner die freie Spalte zwischen Menü und Aktionsknöpfen. Vor der ersten
+  Nachricht steht die Ordnerwahl an der Stelle des Titels (`.has-choice`), sobald
+  es einen gibt (`.has-title`), klein darunter. Browser und
   Simulator lassen sich unter 360 px über die Chatdetails öffnen. Nur wenn
   diese erreichbar sind, entfallen auf dieser Breite die beiden Direktzugriffe.
 - **Mobile Kopfleiste** — `header.app-mobile-header` zeigt bei ≤1099 px seit
