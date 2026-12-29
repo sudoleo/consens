@@ -116,6 +116,39 @@ describe("App.helperBar", () => {
     expect(status.textContent).toBe("");
   });
 
+  it("hides only the finished assignments, across redraws and chat switches", () => {
+    const { window, bar, follow, gone, find, letGo } = boot();
+    const dismiss = () => find(".helper-bar-dismiss");
+    const group = [helper(1, "done"), helper(2, "done")];
+    for (const other of [helper(3, "queued"), helper(3), helper(3, "running", { waiting: true })]) {
+      follow([...group, other]);
+      expect(dismiss().hidden).toBe(true);
+      dismiss().click();
+      expect(bar.hidden).toBe(false);
+    }
+    follow(group);
+    expect(dismiss().hidden).toBe(false);
+    expect(dismiss().getAttribute("aria-label")).toBe("Hide finished helpers");
+    letGo.mockClear();
+    dismiss().click();
+    expect(letGo).toHaveBeenCalledTimes(1);
+    expect(bar.hidden).toBe(true);
+    expect(window.App.helperBar.visibleRows()).toBeNull();
+    follow(group, { away: true });
+    expect(bar.hidden).toBe(true);
+    gone();
+    follow(group, { key: "another" });
+    expect(bar.hidden).toBe(false);
+    follow(group);
+    expect(bar.hidden).toBe(true);
+    follow([group[0], { ...group[1], request: "another" }]);
+    expect(bar.hidden).toBe(false);
+    dismiss().click();
+    follow([...group, helper(3)]);
+    expect(bar.hidden).toBe(false);
+    expect(dismiss().hidden).toBe(true);
+  });
+
   it("opens on a click alone, and stays as it was left for the session", () => {
     const { window, follow, line, find, names } = boot();
     follow([helper(1), helper(2)]);

@@ -251,6 +251,40 @@ test("a file .gitignore names is changed like any other if the project had it be
   assert.deepEqual([names(files), left], [["old.log"], 1]);
 });
 
+test("replaced test and build output stays in the copy without offering a bulk transfer", async (t) => {
+  const { project, copies, put, read } = place(t, {
+    ".gitignore": "ios/build/\n/test-results/\n*.log\n", "firebase.json": "{}",
+    "ios/build/a": "", "ios/build/sub/b": "old", "test-results/run.txt": "before", "firestore-debug.log": "first",
+  });
+  const { id, folder } = await copies.make(project, "Output");
+  fs.unlinkSync(path.join(folder, "ios/build/a"));
+  put(folder, {
+    "ios/build/sub/b": "rebuilt", "test-results/run.txt": "after", "firestore-debug.log": "more",
+    ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`ios/build/generated-${i}`, ""])),
+  });
+  assert.deepEqual(await copies.changes(id), { files: [], left: 44 });
+  assert.equal((await copies.missing(id)).state, "kept");
+  assert.equal(await copies.needless(id), false);
+  assert.equal((await copies.unsaved(id)).files, 44);
+  assert.equal(read("ios/build/sub/b"), "old");
+  assert.equal(read("ios/build/sub/b", folder), "rebuilt");
+});
+
+test("ordinary files, moves into ignored output and newly added ignore rules remain visible", async (t) => {
+  const { project, copies, put } = place(t, {
+    ".gitignore": "test-results/\n*.log\n", "build/code.js": "old", "build/old.log": "old",
+    "firestore-debug.log": "ordinary", "source": "moved",
+  });
+  const { id, folder } = await copies.make(project, "Work");
+  put(folder, {
+    ".gitignore": "test-results/\n*.log\nbuild/\n", "build/code.js": "edited", "build/old.log": "edited",
+    "firestore-debug.log": "edited", "test-results/kept": "moved",
+  });
+  fs.unlinkSync(path.join(folder, "source"));
+  assert.deepEqual(names((await copies.changes(id)).files),
+    [".gitignore", "build/code.js", "build/old.log", "firestore-debug.log", "source", "test-results/kept"]);
+});
+
 test("a copy nobody waits for any more is not made to its end, and leaves nothing", async (t) => {
   const { dir, project, copies } = place(t);
   for (const after of [0, 1, 2, 3]) {

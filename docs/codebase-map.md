@@ -5071,10 +5071,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Der Server
   wiederholt die Aufbereitung innerhalb seines 5-MB-Eingangslimits, prüft vor dem Dekodieren zusätzlich ein festes
   Pixelbudget und korrigiert bei einer JPEG-Konvertierung MIME und Dateiendung.
-  Solange ein echter
-  Anhang für die nächste Frage bereitliegt, wird DeepSeek temporär mit einem
-  sichtbaren Kompatibilitätshinweis deaktiviert, weil dessen Chat-API keine
-  Datei-/Bild-Inputs akzeptiert; `query-send.js` erzwingt dieselbe Sperre
+  Beim Vergleich bleibt DeepSeek mit echtem Anhang deaktiviert, weil dessen
+  Chat-API keine Datei-/Bild-Inputs akzeptiert. Der Hinweis nennt nur zuvor
+  ausgewählte Modelle. `App.agentMode.isAgentComposer()` gilt auch während
+  der Wiederherstellung eines Entwurfs. Wechselt die Ansicht zu Agent,
+  prüft `renderComposerMode` den Anhang erneut und entfernt den Hinweis.
+  `query-send.js` erzwingt dieselbe Sperre
   zusätzlich nach dem Tier-Refresh von `/prepare` und direkt beim
   Request-Fan-out. Der Auswahl-Restore darf den dabei deaktivierten Provider
   nicht reaktivieren. Nach Entfernen wird die vorherige Auswahl
@@ -15588,6 +15590,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
+  Beim Öffnen des Rechnermenüs lädt die Seite den Stand erneut und aktualisiert auch die
+  eingeblendete Versionsnummer. `GET /agent/connect` übernimmt sie bei verbundenen Geräten
+  direkt aus `Line.version` des aktuellen WebSockets, bei getrennten aus der Datenbank.
   Beim erneuten ChatGPT-Login beendet der alte Fehler den Versuch nicht sofort.
   Ein neuer Fehler oder das Ende der Wartezeit gibt die Anmeldung wieder frei.
   Google kann nach der Browser-Anmeldung noch eine Bestätigung verlangen. `GeminiSignIn` öffnet die geprüfte
@@ -15659,7 +15664,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-more.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`): die Karte, mit der
   die KI nach dem ganzen Computer fragt ([Vertrag](connect.md), „Mehr Zugriff“). Nur unter der neuesten fertigen Antwort
   und nur, solange der Chat weniger darf. `liveTurn.take` entfernt die Karte beim Wechsel in den Verlauf.
-  Eine ausstehende Bestätigung gilt nur für die anfragende Antwort. Tests: `tests/js/connect-more.test.mjs`, `tests/connect/access_tool.test.mjs`.
+  Eine ausstehende Bestätigung gilt nur für die anfragende Antwort. Vor dem Ausblenden der Karte prüft `goOn` die
+  Leseposition. Wer bei der Freigabe am Ende steht, folgt über `revealSentMessage` der
+  Fortsetzung. Beim Lesen weiter oben gleicht `chatScroll.preserveTurn` das vorübergehende
+  Kürzen der Seite beim Verschieben der Antwort in den Verlauf im selben Chat aus.
+  Tests: `tests/js/connect-more.test.mjs`, `tests/connect/access_tool.test.mjs`, `tests/e2e/test_connect_more_frontend.py`.
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
   (`open(device)` → erlaubt oder nicht) zeigt bei einer Terminal-Anfrage (`command`)
   den zum Zielrechner passenden lokalen Aufruf von `consens-connect asks`. Den kopierbaren
@@ -16182,6 +16191,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.
+  `Copies.changed` hält auch bereits vorhandene Build- und Testergebnisse in von Anfang an
+  ignorierten Ausgabeordnern sowie ignorierte Firebase-Debugprotokolle als `left` zurück.
+  Sie fehlen bei Anzeige und Übernahme, bleiben aber beim Löschen der Kopie geschützt.
+  Eine Umbenennung aus dem Projekt in einen ignorierten Ordner bleibt sichtbar.
   Beim dateiweisen Kopieren bleibt die flüchtige Git-Sperre `.git/objects/maintenance.lock`
   auch bei Submodulen im Quellordner. Andere Sperrdateien und gleichnamige Projektdateien bleiben Teil der Kopie.
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
@@ -16810,6 +16823,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `connectPanel.follow`. Erst die Liste, dann die Zeile im DOM: Sie klappt nach oben auf, die Zeile
   bleibt stehen. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
   Animation darüber, und nur im selben Lauf. Auf oder zu: `sessionStorage` `consensio.helperBar`.
+  Sind keine Helfer mehr aktiv oder in der Warteschlange, blendet ein separater Knopf die
+  Leiste für diese Aufträge aus. Das gilt beim Chatwechsel weiter. Neue oder wieder aktive
+  Aufträge zeigen die Leiste erneut. Der Verlauf behält die Ergebnisse.
   „Detailed progress“ ergänzt, was einer gerade tut. Mit Rückfrage oder Tastatur ist die Liste niedriger.
   Bei offener Helferliste wechselt das Eingabefeld auf dem Handy ohne
   Höhenanimation zwischen einer und mehreren Zeilen.

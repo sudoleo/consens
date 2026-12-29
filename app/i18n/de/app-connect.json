@@ -354,6 +354,7 @@
   "{count} helpers working": "{count} Helfer arbeiten",
   "1 helper done": "1 Helfer ist fertig",
   "{count} helpers done": "{count} Helfer sind fertig",
+  "Hide finished helpers": "Fertige Helfer ausblenden",
   "A helper is waiting for you": "Ein Helfer wartet auf dich",
   "{count} helpers are waiting for you": "{count} Helfer warten auf dich",
   "1 helper didn’t finish": "1 Helfer wurde nicht fertig",

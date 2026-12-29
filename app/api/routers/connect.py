@@ -270,6 +270,7 @@ def list_computers(request: Request):
         said = line.providers if line is not None else row["providers"]
         # An open line passed the check with the version it has now.
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
+                   version=line.version if line is not None else row["version"],
                    update_required=line is None and connect_state.outdated(row["version"]),
                    providers={name: said[name] for name in providers if name in said},
                    **({"check": line.checks} if line is not None and line.checks else {}),
@@ -683,6 +684,7 @@ async def computer_line(websocket: WebSocket):
         await _refuse_line(websocket, "update_required" if protocol <= PROTOCOL else "protocol")
         return
     line = Line(websocket, device)
+    line.version = version
     line.checks = connect_state.checks_of(hello.get("check"))
     line.chats = connect_state.chats_of(hello.get("chats"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since

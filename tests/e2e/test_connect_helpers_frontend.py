@@ -293,7 +293,15 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
         frame(page, "activity", **letter, messages=letters[:1])
         talk = page.locator(".agent-progress > .agent-letters")
         expect(talk.locator(".agent-letters-words")).to_have_text(letters[0]["text"])
-        page.wait_for_timeout(400)
+        # A follow animation can still be moving the viewport after the text arrives.
+        page.wait_for_function("""() => {
+            const now = document.querySelector('.agent-progress > .agent-letters').getBoundingClientRect().top;
+            if (window.lettersTop !== now) {
+                window.lettersTop = now;
+                window.lettersAt = performance.now();
+            }
+            return performance.now() - window.lettersAt >= 150;
+        }""")
         place = talk.bounding_box()
         frame(page, "activity", **letter, messages=letters)
         expect(talk.locator(".agent-letters-words")).to_have_text(letters[1]["text"])
@@ -335,13 +343,23 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
         context.close()
 
 
-def test_the_rows_stay_in_the_history_of_the_answer(browser, phase4_server):
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_finished_helpers_can_be_hidden_without_losing_their_history(browser, phase4_server, view):
     done = team()[:1]
-    context, page, rows = begin(browser, phase4_server, DESKTOP, Team(device()), done)
+    context, page, rows = begin(browser, phase4_server, view, Team(device()), done)
     try:
         told(page, done, "succeeded")
         frame(page, "delta", text="Fertig.")
         expect(page.locator("#helperBar .helper-bar-words")).to_have_text("1 Helfer ist fertig")
+        if view == DESKTOP:
+            page.locator("#helperBar .helper-bar-line").click()
+        page.locator("#helperBar:not(.is-moving)").wait_for()
+        shot(page, f"helfer-ausblenden-{suffix(view)}")
+        page.get_by_role("button", name="Fertige Helfer ausblenden").click()
+        expect(page.locator("#helperBar")).to_be_hidden()
+        frame(page, "delta", text=" Noch eine Zeile.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Noch eine Zeile.")
+        expect(page.locator("#helperBar")).to_be_hidden()
         saved = turn(0xd9, "Bau mir eine App", "Fertig.", "claude", agent_activity=[
             {"version": 1, "id": "call-1/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": done}])
         frame(page, "final", status="success", response="Fertig.", turn=saved)

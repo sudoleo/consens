@@ -34,7 +34,8 @@
   const ATTACH_TYPES_LABEL = "PDF, Word (.docx), TXT, MD, CSV, PNG, JPG, WebP";
   // Familien, deren aktuell effektives Modell keine Anhaenge lesen kann.
   function attachmentBlockedFamilies() {
-    if (window.App?.agentChat?.isSelected?.()) return [];
+    const app = window.App;
+    if (app?.agentMode?.isAgentComposer?.() ?? app?.agentChat?.isSelected?.()) return [];
     return (window.App?.modelPrefs || []).filter(pref => {
       const model = document.getElementById(pref.selectId)?.value;
       const accepts = typeof window.App?.modelAcceptsAttachments === "function"
@@ -131,7 +132,9 @@
       const families = attachmentBlockedFamilies();
       const blockedIds = new Set(families.map(family => family.checkId));
       const incompatible = hasSendableAttachments();
-      renderProviderNotice(families, incompatible);
+      const paused = families.filter(({ checkId }) =>
+        selectionBeforeAttachment.get(checkId) ?? document.getElementById(checkId)?.checked);
+      renderProviderNotice(paused, incompatible);
       const message = attachmentBlockMessage(families);
 
       (window.App?.modelPrefs || []).forEach(family => {
@@ -153,7 +156,7 @@
             });
           }
           checkbox.disabled = true;
-          checkbox.setAttribute("aria-describedby", "attachmentProviderNotice");
+          if (paused.includes(family)) checkbox.setAttribute("aria-describedby", "attachmentProviderNotice");
           if (label) {
             label.classList.add("is-attachment-incompatible");
             label.title = message;
@@ -166,7 +169,7 @@
           return;
         }
 
-        if (checkbox.getAttribute("aria-describedby") === "attachmentProviderNotice") {
+        if (selectionBeforeAttachment.has(family.checkId)) {
           checkbox.disabled = false;
           checkbox.removeAttribute("aria-describedby");
         }

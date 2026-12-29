@@ -271,6 +271,17 @@ def test_closing_the_page_takes_the_code_and_the_name_back(server):
     assert server.client.post("/connect/pair/inspect", json={"code": made["code"]}).status_code != 200
 
 
+def test_connected_version_is_current_even_before_the_database_write(server, monkeypatch):
+    async def delayed_save(*args):
+        pass
+
+    monkeypatch.setattr(router_module, "_save", delayed_save)
+    computer = server.connected(hello={"version": "1.16.4", "note_images": True})
+    [device] = server.client.get("/agent/connect", headers=headers()).json()["devices"]
+    assert device["version"] == "1.16.4" and device["note_images"]
+    computer.close()
+
+
 def test_the_list_says_whether_a_program_can_work_on_projects(server):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={"access": 1})

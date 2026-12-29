@@ -2586,8 +2586,11 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   Nutzer sie übernehmen kann.
 - `unreadable` sind Verknüpfungen, Dateien mit einem zweiten Namen und solche, die niemand lesen
   darf.
-- Neue Dateien, die `.gitignore` nennt, werden nur gezählt (`left`); eine, die es im Projekt
-  schon gab, ist eine Änderung wie jede andere, auch wenn sie nur einen neuen Namen bekam.
+- Neue Dateien unter den ursprünglichen Ausschlussregeln des Projekts zählen nur zu `left`.
+  Das gilt auch für ersetzte und entfernte Dateien in bereits ignorierten Ausgabeordnern
+  (`build`, `.build`, `test-results`, `playwright-report`) und für ignorierte Firebase- und
+  Firestore-Debugprotokolle neben `firebase.json`. Sie bleiben beim Verwerfen geschützt.
+  Andere vorhandene Dateien und Umbenennungen aus dem Projekt bleiben sichtbar.
 - Große Dateien (über 1 MB) unterscheidet ihr Inhalt (SHA-256), gerechnet nur für die, die in der
   Kopie geändert wurden.
 - **Ein Lesefehler ist keine Löschung:** Nur „gibt es nicht“ heißt, dass eine Datei fehlt. Bei

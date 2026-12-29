@@ -35,6 +35,8 @@ Connect chooses where to work when you send a message. If another chat is using 
 
 If you explicitly choose [[In a copy of its own]], the changes stay separate. For this or an older copy, open the summary below the answer. [[Bring into the project]] copies the available changes into your project folder. If the project has changed at the same place, [[Have the AI combine them]]. [[Bring into the copy]] fetches what is new in the project, [[Take the files out of the project again]] undoes bringing them in. [[Discard the copy]] deletes the copy with everything that is only in it. Commits made in the copy stay there until they are pushed or merged.
 
+The list skips build and test output in folders the project already ignored, as well as ignored Firebase debug logs. These stay in the copy when changes go into the project.
+
 Up to {{ copies }} copies on a computer, projects of up to {{ copy_files }} files. If a copy is missing (for example on a disconnected drive), reconnect the drive or [[Create a new copy]].
 
 ## Git, commits and pull requests {#plan-git}

@@ -309,10 +309,16 @@
     window.App.runMode.set(mode, { source });
   }
 
+  let attachmentMode;
   // Composer controls always describe the next question. The answer reader
   // supplies a separate, frozen summary for the direct comparison on screen.
   function renderComposerMode() {
     const beta = isBeta();
+    // A restored draft can arrive before the chat and its mode are known.
+    if (attachmentMode !== beta) {
+      attachmentMode = beta;
+      if (window.pendingAttachments?.length) window.App.attachments?.refreshCompatibility?.();
+    }
     const mode = runMode();
     renderRunModeControl();
     // The temporary chat's switch and words follow the composer's state.
@@ -800,6 +806,7 @@
 
   window.App = window.App || {};
   window.App.agentMode = {
+    isAgentComposer: isBeta,
     // Claim- und Difference-Spruenge muessen ein verborgenes Ziel zuerst
     // idempotent aufdecken, ohne dafuer den Agent Mode umzuschalten.
     showModelAnswers() {

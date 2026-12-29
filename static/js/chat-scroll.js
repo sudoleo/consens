@@ -460,6 +460,16 @@
     if (top < end) attachFrame = window.requestAnimationFrame(followStep);
     else trail = null;
   }
+  // Moving the live turn into history can briefly shorten the page and
+  // clamp its scroll position. This handover is synchronous and changes
+  // the run itself, unlike a rewrite inside the same answer.
+  function preserveTurn() {
+    const top = window.scrollY, chat = chatOf(context);
+    if (!top || !valid() || occupied()) return null;
+    return () => {
+      if (valid() && chatOf(context) === chat && !occupied() && window.scrollY < top) write(top);
+    };
+  }
   // A rewrite can change the number of lines above the reader. Pin the
   // first block they can still see, even when the answer spans many screens.
   function preserveReadingPlace(body) {
@@ -1083,6 +1093,6 @@
   function returnTo(where, id) { pendingPlace = typeof where === "function" ? { where, id } : null; }
   // Whether the reader is at the end, or on the way there.
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor,
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor,
     stopNative, writing: () => { if (jump && !following()) pause(); } };
 })(window, document);

@@ -1123,6 +1123,12 @@
     const host = document.getElementById("ownPlansSettings");
     if (!host || !connect.allowed().length) return;
     const devices = connect.devices();
+    if (menuOpen) {
+      const current = devices.find(device => device.id === menuOpen.device);
+      const info = menuOpen.menu.querySelector(".connect-menu-version");
+      if (!current) closeMenu();
+      else if (info && current.version) info.textContent = t("Version {version}", { version: current.version });
+    }
     host.dataset.connected = String(devices.length > 0);
     const plans = connect.allowed();
     const heading = host.querySelector(":scope > strong");
@@ -1376,6 +1382,8 @@
         top: `${below ? from.bottom + 4 : Math.max(8, from.top - 4 - menu.offsetHeight)}px` });
     }
     menu.focus({ preventScroll: true });
+    // The program may have restarted while these settings stayed open.
+    connect.load({ force: true });
   }
   document.addEventListener("pointerdown", event => {
     if (menuOpen && !menuOpen.menu.contains(event.target) && !event.target.closest?.(".connect-more")) closeMenu();

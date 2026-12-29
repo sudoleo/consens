@@ -156,7 +156,7 @@ test("what only the person can take over, and what cannot be compared, stands in
   const { ids, pick, changes } = await answered(made, { "CLAUDE.md": "Other rules\n", "dist/out.js": "x" });
   await pick(ids[0]);
   await server.ask("POST", "/agent", question(chat, "Hello"));
-  assert.match(drivers.claude.log.at(-1).text, /- CLAUDE\.md \(changed, only the person can take this one over\)\n1 new file there that the project's \.gitignore names is not listed\./);
+  assert.match(drivers.claude.log.at(-1).text, /- CLAUDE\.md \(changed, only the person can take this one over\)\n1 change in files ignored by the project is not listed\./);
   const { files, left } = await changes(ids[0]);
   assert.deepEqual([files.map(({ path: name, open }) => [name, open]), left], [[["CLAUDE.md", "guarded"]], 1]);
   const shown = await server.ask("POST", `/agent/chats/${ids[0]}/changes/look`, { path: "CLAUDE.md" });
