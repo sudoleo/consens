@@ -721,7 +721,8 @@ def test_post_response_is_the_tail_with_the_stream_headers(api, runs):
     assert json.loads(frames[-1].split("data: ", 1)[1])["turn"]["status"] == "completed"
 
 
-def test_a_stop_before_the_first_model_call_is_saved_as_stopped(api, runs, live, monkeypatch):
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_stop_before_the_first_model_call_is_saved_as_stopped(api, runs, live, monkeypatch, restart):
     client, store, calls = api
     entered, release = threading.Event(), threading.Event()
     original = agent.DelegationLoop._admit_chat_step
@@ -736,6 +737,8 @@ def test_a_stop_before_the_first_model_call_is_saved_as_stopped(api, runs, live,
     chat_id, _response = _start(client, "early-stop")
     assert entered.wait(5)
     assert client.post(f"/agent/chats/{chat_id}/requests/early-stop/stop", headers=AUTH).json() == {"status": "stopping"}
+    if restart:
+        runs.interrupt_all()
     release.set()
     _idle(runs)
     turn = store.get_turn(UID, chat_id, _turn(store, chat_id)["id"])

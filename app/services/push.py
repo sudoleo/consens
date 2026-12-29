@@ -244,9 +244,9 @@ def _wants(device: dict, kind: str) -> bool:
     return device.get("over") is True and not web_push.shows_every_message(device)
 
 
-def _answered(uid: str, chat: str, kind: str, question: str) -> bool:
-    # A slow push service can outlast the question, even before we reach the next device.
-    if kind != WAITING:
+def _withdrawn(uid: str, chat: str, kind: str, question: str) -> bool:
+    # A chat can be read during backoff or before we reach the next device.
+    if kind not in KINDS:
         return False
     with _said_lock:
         return question not in _told.get((uid, chat), ())
@@ -256,17 +256,17 @@ def _one(uid: str, key: str, device: dict, chat: str, kind: str, question: str =
     transport = device.get("transport")
     outcome = web_push.REFUSED
     try:
-        if _answered(uid, chat, kind, question):
+        if _withdrawn(uid, chat, kind, question):
             return
         outcome = _send(transport, key, device, chat, kind, uid, question)
         if outcome == web_push.RETRY:
             time.sleep(RETRY_SECONDS)
             device = devices.list(uid).get(key)
-            if not device or not _wants(device, kind) or _answered(uid, chat, kind, question):
+            if not device or not _wants(device, kind) or _withdrawn(uid, chat, kind, question):
                 return
             outcome = _send(transport, key, device, chat, kind, uid, question)
         if outcome == web_push.GONE:
-            devices.remove(uid, key)
+            devices.remove(uid, key, expected=device)
     except Exception as exc:  # noqa: BLE001 - the account's other devices still get theirs
         logging.warning("Push to one device failed category=%s", safe_exception(exc))
     logging.info("Push transport=%s kind=%s outcome=%s", transport if transport in (WEB, APNS) else "unknown", kind, outcome)

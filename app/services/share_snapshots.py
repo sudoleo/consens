@@ -1740,13 +1740,13 @@ def revoke_share(share_id, uid, is_admin=False, db=None):
             persistence_guard.ensure_account_write_allowed(
                 uid=owner_uid, db=db, transaction=transaction
             )
-        transaction.update(share_ref, {
-            "status": "revoked",
-            "indexed": False,
-            "revoked_at": firestore.SERVER_TIMESTAMP,
-            **({"picture_copies": firestore.DELETE_FIELD, "picture_key": firestore.DELETE_FIELD}
-               if "picture_copies" in data else {}),
-        })
+        updates = {"status": "revoked", "indexed": False}
+        # A retry must finish the cleanup without restarting the retention period.
+        if data.get("status") != "revoked" or not isinstance(data.get("revoked_at"), datetime):
+            updates["revoked_at"] = firestore.SERVER_TIMESTAMP
+        if "picture_copies" in data:
+            updates.update(picture_copies=firestore.DELETE_FIELD, picture_key=firestore.DELETE_FIELD)
+        transaction.update(share_ref, updates)
 
     _run_transaction(db, revoke)
     invalidate_share_cache(share_id)
@@ -1755,8 +1755,10 @@ def revoke_share(share_id, uid, is_admin=False, db=None):
     # eine widerrufene Seite darf keine Mails mehr ausloesen.
     from app.services.watch_service import delete_watches_for_share
     from app.services.watch_followers import delete_followers_for_share
-    delete_watches_for_share(share_id, db=db)
-    delete_followers_for_share(share_id, db=db)
+    try:
+        delete_watches_for_share(share_id, db=db)
+    finally:
+        delete_followers_for_share(share_id, db=db)
 
 
 def hard_delete_share(share_id, db=None, *, allow_account_deletion=False):

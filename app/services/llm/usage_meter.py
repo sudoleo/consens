@@ -244,11 +244,12 @@ class UsageMeter:
     def close(self) -> dict:
         """Settle calls that never reported and freeze the totals."""
         with self._lock:
+            # No worker may add another call after this snapshot.
+            self.closed = True
             pending = list(self._open)
         for call in pending:
             self._settle(call, started=True)
         with self._lock:
-            self.closed = True
             return self.totals()
 
     def totals(self) -> dict:

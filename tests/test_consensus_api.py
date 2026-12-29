@@ -95,6 +95,29 @@ def setup_api(monkeypatch):
     return repo, scheduled
 
 
+def test_openapi_describes_repeated_publication():
+    responses = main.app.openapi()["paths"]["/api/v1/consensus/runs/{run_id}/share"]["post"]["responses"]
+    assert responses["200"]["content"] == responses["201"]["content"]
+
+
+def test_openapi_describes_common_api_failures():
+    for path, operations in main.app.openapi()["paths"].items():
+        if path.startswith("/api/v1/"):
+            for operation in operations.values():
+                for status in ("401", "403", "422", "429", "503"):
+                    content = operation["responses"][status]["content"]
+                    assert content["application/json"]["schema"]["$ref"].endswith("/ApiErrorResponse")
+
+
+def test_invalid_share_limit_matches_documented_error():
+    response = TestClient(main.app).get("/api/v1/shares?limit=0")
+    assert response.status_code == 422
+    assert response.json()["details"][0]["loc"] == ["query", "limit"]
+    responses = main.app.openapi()["paths"]["/api/v1/shares"]["get"]["responses"]
+    schema = responses["422"]["content"]["application/json"]["schema"]
+    assert schema["$ref"].endswith("/ApiErrorResponse")
+
+
 def test_openapi_contract_declares_api_key_and_idempotency_header():
     schema = main.app.openapi()
     operation = schema["paths"]["/api/v1/consensus/runs"]["post"]
@@ -407,7 +430,7 @@ def test_post_is_rate_limited_per_api_key(monkeypatch):
 
     monkeypatch.setattr(api_v1, "api_key_repository", RateKeyRepo())
     client = TestClient(main.app)
-    headers = {"X-API-Key": unique_key, "Idempotency-Key": "same"}
+    headers = {"X-API-Key": unique_key, "Idempotency-Key": "same", "Accept": "text/html, application/json"}
 
     responses = [
         client.post("/api/v1/consensus/runs", headers=headers, json={"question": "Why?"})
@@ -416,6 +439,8 @@ def test_post_is_rate_limited_per_api_key(monkeypatch):
 
     assert [response.status_code for response in responses[:10]] == [202] * 10
     assert responses[10].status_code == 429
+    assert responses[10].headers["content-type"] == "application/json"
+    assert responses[10].json()["code"] == "rate_limited"
     assert len(authentications) == 10
 
 

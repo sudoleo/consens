@@ -1185,6 +1185,27 @@ class ModerationAndCleanupTests(unittest.TestCase):
         self.assertFalse(second["has_more"])
         self.assertIsNone(second["next_cursor"])
 
+    def test_repeated_revoke_finishes_cleanup_without_restarting_retention(self):
+        first = datetime.now(timezone.utc) - timedelta(days=31)
+        share_id = self._make_share(status="revoked", revoked_at=first)
+        self.db.stores["watch_followers"]["reader"] = {"share_id": share_id}
+
+        snapshots.revoke_share(share_id, self.uid, db=self.db)
+
+        self.assertNotIn("reader", self.db.stores["watch_followers"])
+        self.assertEqual(self._share(share_id)["revoked_at"], first)
+        self.assertEqual(snapshots.cleanup_revoked_shares(db=self.db), 1)
+
+    def test_revoke_removes_followers_even_if_watch_cleanup_fails(self):
+        share_id = self._make_share()
+        self.db.stores["watch_followers"]["reader"] = {"share_id": share_id}
+        with patch("app.services.watch_service.delete_watches_for_share", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                snapshots.revoke_share(share_id, self.uid, db=self.db)
+
+        self.assertEqual(self._share(share_id)["status"], "revoked")
+        self.assertNotIn("reader", self.db.stores["watch_followers"])
+
     def test_cleanup_revoked_shares_after_30_days(self):
         old = self._make_share(status="revoked",
                                revoked_at=datetime.now(timezone.utc) - timedelta(days=31))

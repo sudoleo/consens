@@ -272,3 +272,19 @@ def test_stream_cleanup_error_still_books_once_without_masking_cleanup_error(sto
     booking.finish()
     assert repo.booked == [("consensus", 10, 0, True)]
     assert usage_meter.current_meter() is None
+
+
+def test_close_fences_new_calls_before_settling_the_last_open_call(monkeypatch):
+    meter = usage_meter.UsageMeter()
+    meter.start(PAYLOAD)
+    settle = meter._settle
+
+    def while_closing(call, **options):
+        # A concurrent worker starts after close took its snapshot of open calls.
+        meter.start(PAYLOAD)
+        settle(call, **options)
+
+    monkeypatch.setattr(meter, "_settle", while_closing)
+    totals = meter.close()
+    assert totals["calls"] == totals["missing_calls"] == 1
+    assert meter.close() == totals

@@ -520,7 +520,7 @@ async def deliver_many(item_ids, *, db=None, now=None) -> dict:
 async def run_outbox_tick(*, db=None, now=None) -> dict:
     """Retry pass over due items (new, crashed mid-attempt, or backing off)."""
     db = db if db is not None else db_firestore
-    now = now or outbox.utcnow()
+    # Only an explicitly supplied clock freezes time across the batch.
     due = await asyncio.to_thread(
         outbox.list_due_ids, now=now, db=db, max_items=OUTBOX_PASS_MAX_ITEMS,
     )

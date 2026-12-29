@@ -535,3 +535,18 @@ def test_cross_day_replay_cannot_claim_provider_work(usage_repo):
     with pytest.raises(UsageRunExpired):
         repo.claim_operation("expired-user", "expired-key", "ask:openai",
                              canonical_request_fingerprint({"model": "gpt"}), now=tomorrow)
+
+
+def test_late_booking_reports_today_without_an_admin_reset(usage_repo, monkeypatch):
+    repo, db = usage_repo
+    previous = PERIOD + "_eur"
+    consumed(repo, "late", "run", admission(period=previous))
+    tomorrow = UTC_NOON + timedelta(days=1)
+    monkeypatch.setattr(agent_quota, "day_key", lambda: tomorrow.date().isoformat())
+    current = agent_quota.period_key(CONFIG)
+    db.documents[("users", "late", "chat_state", "agent_tokens_" + current)] = {"used": 77}
+    for _ in range(2):
+        reported = repo.book_operation("late", "run", "consensus", measured=600, estimated=0,
+                                       final=True, now=tomorrow)
+        assert reported["day"] == "2026-07-19" and reported["used"] == 77
+        assert ledger(db, "late", previous)["used"] == 600

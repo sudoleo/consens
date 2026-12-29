@@ -133,3 +133,21 @@ def test_the_plans_own_models_have_a_price():
     """What the page would call unknown is noticed here first."""
     for model in ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"):
         assert model in usage_overview.prices()["models"]
+
+
+def test_day_cache_expires_at_utc_midnight():
+    db = Ledgers({"agent_tokens_2026-12-26_eur": used()})
+    assert len(usage_overview.consens_days(db, UID, now=NOW.replace(hour=23, minute=59))) == 1
+    db.documents["agent_tokens_2026-12-27_eur"] = used()
+    assert len(usage_overview.consens_days(db, UID, now=NOW.replace(day=27, hour=0))) == 2
+
+
+def test_unmeasured_calls_are_not_zero_tokens_even_across_a_reset():
+    db = Ledgers({
+        "agent_tokens_2026-12-25_eur": {"agent_usage": {"calls": 1, "unsettled_calls": 1}},
+        "agent_tokens_2026-12-26_eur": {"agent_usage": {"calls": 2, "unmetered_calls": 2}},
+        "agent_tokens_2026-12-26_reset_eur": used(),
+    })
+    unknown, partial = usage_overview.consens_days(db, UID, now=NOW)
+    assert unknown["requests"] == 1 and unknown["tokens"] is None
+    assert partial == {"day": "2026-12-26", "requests": 5, "tokens": [200, 700, 100, 50], "incomplete": True}

@@ -20,8 +20,8 @@ from google.cloud.firestore_v1.field_path import FieldPath
 DAYS = 90
 _PRICES = json.loads(Path(__file__).with_name("api_prices.json").read_text(encoding="utf-8"))
 _LEDGER = "agent_tokens_"
-# One document per day with use, so a look costs at most DAYS reads. Days that
-# are over never change; today's may be this old on the page.
+# Late settlements can update an earlier day. Cache only within the
+# current UTC day so midnight immediately opens the new query window.
 _days = TTLCache(maxsize=2048, ttl=300)
 
 
@@ -36,10 +36,10 @@ def _count(value) -> int:
 def consens_days(db, uid: str, *, now: datetime | None = None) -> list[dict]:
     """Per UTC day, the oldest first: how many model calls the account's Agent
     chats made (answers, reviewers, helpers) and their tokens."""
-    known = _days.get(uid)
+    today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).date()
+    known = _days.get((uid, today))
     if known is not None:
         return known
-    today = (now or datetime.now(timezone.utc)).date()
     first = today - timedelta(days=DAYS - 1)
     query = (db.collection("users").document(uid).collection("chat_state").select(["agent_usage"])
              .order_by(FieldPath.document_id())
@@ -55,9 +55,16 @@ def consens_days(db, uid: str, *, now: datetime | None = None) -> list[dict]:
         written = min(given - cached, _count(used.get("cache_write_tokens")))
         # A day has a second ledger after the operator reset the allowance.
         name = snapshot.id[len(_LEDGER):][:10]
-        day = days.setdefault(name, {"day": name, "requests": 0, "tokens": [0, 0, 0, 0]})
+        day = days.setdefault(name, {"day": name, "requests": 0, "tokens": None})
         day["requests"] += requests
+        if any(_count(used.get(key)) for key in ("unmetered_calls", "unsettled_calls", "incomplete_calls")):
+            day["incomplete"] = True
+        if used.get("input_tokens") is None and used.get("output_tokens") is None:
+            day["incomplete"] = True
+            continue
+        if day["tokens"] is None:
+            day["tokens"] = [0, 0, 0, 0]
         for index, value in enumerate((given - cached - written, cached, written, _count(used.get("output_tokens")))):
             day["tokens"][index] += value
-    _days[uid] = found = [days[name] for name in sorted(days)]
+    _days[uid, today] = found = [days[name] for name in sorted(days)]
     return found

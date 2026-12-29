@@ -1767,7 +1767,12 @@ class DelegationLoop(AgentLoop):
                 self.workers[worker.id] = worker
                 worker.inbox.append(None)  # The first task is already in the conversation.
                 worker.thread = threading.Thread(target=self._work, args=(worker,), name="agent-helper", daemon=True)
-                worker.thread.start()
+                try:
+                    worker.thread.start()
+                except RuntimeError as exc:
+                    worker.inbox.clear()
+                    failure = agent_failure(exc)
+                    self._terminal(worker, "failed", failure["error"], failure)
         return self._helper_report(worker, cancellation)
 
     def _helper_report(self, worker, cancellation):
@@ -2831,8 +2836,17 @@ class DelegationLoop(AgentLoop):
         stop = self.cancellation
         if registry is None and (call.get("function") or {}).get("name") in CALLS_THAT_MAY_GO_ON:
             stop = ProviderCancellation()
-            self.cancellation.register(stop)
-        worker, result = self._start_job(lambda: self._execute(registry or self.registry, value, stop, call))
+
+        def execute():
+            # A call left behind still needs Stop until its own thread ends.
+            unregister = self.cancellation.register(stop) if stop is not self.cancellation else None
+            try:
+                return self._execute(registry or self.registry, value, stop, call)
+            finally:
+                if unregister:
+                    unregister()
+
+        worker, result = self._start_job(execute)
         worker.stop, worker.began = stop, time.monotonic()
         return worker, result
 
@@ -2933,7 +2947,9 @@ class DelegationLoop(AgentLoop):
             return {}
         from app.services.agent_read_source import url_key
         limit = self.policy.turn_identical_calls if self.policy.account_budget_only else None
-        seen, pages, started = dict(self.identical_calls), set(), {}
+        seen, pages = dict(self.identical_calls), set()
+        # The run must join earlier reads even if a later thread cannot start.
+        started = self.prefetched = {}
         for position, call in enumerate(calls):
             key = self._identical_key(call) if limit else None
             if key is not None:
@@ -4342,8 +4358,8 @@ class DelegationLoop(AgentLoop):
     def _run(self):
         status = "failed"
         watcher = threading.Thread(target=self._watch, name="agent-run-watch", daemon=True)
-        watcher.start()
         try:
+            watcher.start()
             with bind_analysis_budget(self.budget), bind_provider_cancellation(self.cancellation):
                 if self.work_log is not None:
                     self._log_start()
@@ -4489,7 +4505,7 @@ class DelegationLoop(AgentLoop):
                         # Page reads and other read-only calls of the step run
                         # side by side (CONCURRENT_TOOLS); the batch below
                         # takes their results in order.
-                        prefetched = self.prefetched = self._prefetch(value, over_limit)
+                        prefetched = self._prefetch(value, over_limit)
 
                         def not_run(call, text):
                             unrun.add(call["id"])
@@ -4745,7 +4761,8 @@ class DelegationLoop(AgentLoop):
             with self.condition:
                 self.condition.notify_all()
             for worker in self.workers.values():
-                worker.thread.join()
+                if worker.thread.ident is not None:
+                    worker.thread.join()
             started = [thread for thread, _ in [*self.prefetched.values(), *(call for call, _ in self.behind.values())]]
             if any(thread.is_alive() for thread in started):
                 # The batch broke off with calls it started beside its first
@@ -4755,7 +4772,8 @@ class DelegationLoop(AgentLoop):
                 self.cancellation.cancel()
             for thread in started:
                 thread.join()
-            watcher.join()
+            if watcher.ident is not None:
+                watcher.join()
             if self.comparison:
                 self.comparison.close()
             if self.image_tools is not None:

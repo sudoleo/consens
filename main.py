@@ -434,7 +434,10 @@ async def handle_rate_limit(request, exc: RateLimitExceeded):
     retry_after = retry_after_seconds(request, exc)
     message = rate_limit_message(retry_after)
     headers = {"Retry-After": str(retry_after)}
-    if "text/html" in request.headers.get("accept", "").lower():
+    if (
+        not request.url.path.startswith(PUBLIC_API_PREFIX)
+        and "text/html" in request.headers.get("accept", "").lower()
+    ):
         response = notice_page(
             request, status_code=429, heading="One moment, please", message=message,
             links=[{"href": "/", "label": "Open consens.io"}],

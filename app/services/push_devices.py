@@ -68,10 +68,13 @@ class FirestorePushDevices:
         self._transaction(operation)
         return key
 
-    def remove(self, uid: str, key: str) -> bool:
+    def remove(self, uid: str, key: str, *, expected: dict | None = None) -> bool:
         """Sign off one device of this account. Another account's stays."""
         def operation(transaction):
             devices = _devices(self._ref(uid).get(transaction=transaction))
+            # A provider rejection may arrive after the same address signed on again.
+            if expected is not None and devices.get(key) != expected:
+                return False
             if devices.pop(key, None) is None:
                 return False
             self._write(transaction, uid, devices)

@@ -544,11 +544,11 @@ class FirestoreUsageRepository:
             tier = agent_budget_config.tier_key(run_data.get("token_tier"))
             ledger_ref = agent_quota.quota_ref(self._db, uid, period)
             read = ledger_ref.get(transaction=tx).to_dict() or {}
-            # A late answer still costs its original period. Never label that
-            # ledger with the revision of an intervening account reset.
+            # A late answer still costs its original period. After an admin
+            # reset or UTC midnight the browser needs the current ledger.
             current = agent_quota.period_key(config)
             reset_budget = None
-            if config.get("reset_epoch") and period != current:
+            if period != current and (config.get("reset_epoch") or period[:10] != now.date().isoformat()):
                 fresh = agent_quota.quota_ref(self._db, uid, current).get(transaction=tx)
                 reset_budget = self._public(fresh.to_dict(), current, config, tier, epoch)
             if operation in booked:

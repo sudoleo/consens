@@ -332,6 +332,28 @@ def test_a_phone_without_the_app_goes(db, apple, monkeypatch, status, reason, ke
     assert bool(push.devices.list(UID)) is kept
 
 
+def test_late_gone_keeps_a_renewed_registration(db, keys, monkeypatch):
+    first = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    key = push.devices.put(UID, ENDPOINT, web_device(), now=first)
+
+    def gone(*args, **kwargs):
+        push.devices.put(UID, ENDPOINT, web_device(), now=first + timedelta(seconds=1))
+        return web_push.GONE
+
+    monkeypatch.setattr(web_push, "send", gone)
+    push.tell(UID, CHAT, push.DONE)
+    assert key in push.devices.list(UID)
+
+
+@pytest.mark.parametrize("kind", [push.DONE, push.FAILED])
+def test_read_during_backoff_cancels_chat_retry(db, keys, monkeypatch, kind):
+    service = Service(monkeypatch, None, 201)
+    push.devices.put(UID, ENDPOINT, web_device())
+    monkeypatch.setattr(push.time, "sleep", lambda _: push.over(UID, CHAT))
+    push.tell(UID, CHAT, kind)
+    assert len(service.requests) == 1
+
+
 @pytest.mark.parametrize("gone", [lambda: push.devices.remove(UID, device_id(ENDPOINT)),
                                   lambda: push.devices.put(OTHER, ENDPOINT, web_device())])
 def test_nobody_hears_of_it_after_signing_off_between_two_tries(db, keys, monkeypatch, gone):

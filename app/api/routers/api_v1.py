@@ -55,7 +55,6 @@ from app.services.usage_repository import (
 )
 
 
-router = APIRouter(prefix="/api/v1", tags=["Consensus API"])
 api_key_repository = FirestoreApiKeyRepository(db_firestore)
 api_account_cleanup = FirestoreApiAccountCleanup(db_firestore)
 api_key_header = APIKeyHeader(
@@ -114,6 +113,13 @@ class ConsensusRunResponse(BaseModel):
 
 class ApiErrorResponse(BaseModel):
     error: Union[str, dict[str, Any]]
+
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["Consensus API"],
+    responses={code: {"model": ApiErrorResponse} for code in (401, 403, 422, 429, 503)},
+)
 
 
 class ShareIndexingRequest(BaseModel):
@@ -193,14 +199,9 @@ def enforce_uid_rate_limit(uid: str, operation: str, limit: int) -> None:
     response_model=ConsensusRunResponse,
     status_code=status.HTTP_202_ACCEPTED,
     responses={
-        401: {"model": ApiErrorResponse},
         400: {"model": ApiErrorResponse},
-        403: {"model": ApiErrorResponse},
         409: {"model": ApiErrorResponse},
         410: {"model": ApiErrorResponse},
-        422: {"model": ApiErrorResponse},
-        429: {"model": ApiErrorResponse},
-        503: {"model": ApiErrorResponse},
     },
 )
 @limiter.limit("30/minute")
@@ -363,7 +364,7 @@ def create_consensus_run(
 @router.get(
     "/consensus/runs/{run_id}",
     response_model=ConsensusRunResponse,
-    responses={401: {"model": ApiErrorResponse}, 404: {"model": ApiErrorResponse}},
+    responses={404: {"model": ApiErrorResponse}},
 )
 @limiter.limit("240/minute")
 @limiter.limit("120/minute", key_func=api_key_rate_key)
@@ -387,7 +388,6 @@ def get_consensus_run(
     "/consensus/runs/{run_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     responses={
-        401: {"model": ApiErrorResponse},
         404: {"model": ApiErrorResponse},
         409: {"model": ApiErrorResponse},
     },
@@ -423,11 +423,9 @@ def delete_consensus_run(
     response_model=ApiShareResponse,
     status_code=status.HTTP_201_CREATED,
     responses={
-        401: {"model": ApiErrorResponse},
-        403: {"model": ApiErrorResponse},
+        200: {"model": ApiShareResponse},
         404: {"model": ApiErrorResponse},
         409: {"model": ApiErrorResponse},
-        429: {"model": ApiErrorResponse},
     },
 )
 @limiter.limit("20/minute")
@@ -465,7 +463,6 @@ def publish_consensus_run(
 @router.get(
     "/shares",
     response_model=ApiShareListResponse,
-    responses={401: {"model": ApiErrorResponse}, 403: {"model": ApiErrorResponse}},
 )
 @limiter.limit("60/minute")
 @limiter.limit("30/minute", key_func=api_key_rate_key)
@@ -484,11 +481,7 @@ def list_api_shares(
 @router.get(
     "/shares/{share_id}",
     response_model=ApiShareResponse,
-    responses={
-        401: {"model": ApiErrorResponse},
-        403: {"model": ApiErrorResponse},
-        404: {"model": ApiErrorResponse},
-    },
+    responses={404: {"model": ApiErrorResponse}},
 )
 @limiter.limit("120/minute")
 @limiter.limit("60/minute", key_func=api_key_rate_key)
@@ -507,11 +500,8 @@ def get_api_share(
     "/shares/{share_id}/indexing",
     response_model=ApiShareResponse,
     responses={
-        401: {"model": ApiErrorResponse},
-        403: {"model": ApiErrorResponse},
         404: {"model": ApiErrorResponse},
         409: {"model": ApiErrorResponse},
-        422: {"model": ApiErrorResponse},
     },
 )
 @limiter.limit("20/minute")
@@ -547,11 +537,7 @@ def set_api_share_indexing(
 @router.delete(
     "/shares/{share_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={
-        401: {"model": ApiErrorResponse},
-        403: {"model": ApiErrorResponse},
-        404: {"model": ApiErrorResponse},
-    },
+    responses={404: {"model": ApiErrorResponse}},
 )
 @limiter.limit("20/minute")
 @limiter.limit("10/minute", key_func=api_key_rate_key)

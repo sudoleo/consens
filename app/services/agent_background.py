@@ -246,7 +246,9 @@ class AgentBackgroundRuns:
     def interrupt_all(self) -> int:
         from app.services.agent_provider_limits import AgentRunInterrupted
         with self._lock:
-            runs = [run for run in self._runs.values() if not run.finished.is_set()]
+            # A user Stop already cancels the run. Keep its saved reason
+            # even if shutdown catches it while it is still settling.
+            runs = [run for run in self._runs.values() if not run.stopped and not run.finished.is_set()]
         for run in runs:
             try:
                 run.interrupt(AgentRunInterrupted(SHUTDOWN_REASON))

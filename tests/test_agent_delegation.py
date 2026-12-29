@@ -893,3 +893,97 @@ def test_a_helper_stopped_before_it_took_its_task_does_not_keep_the_agent_waitin
     result = tool_results(loop.messages)["call"]
     assert result["status"] == "stopped" and "No time was left" in result["reason"]
     assert loop.completion.text == "5"
+
+
+def test_watcher_start_failure_releases_the_chat(store, monkeypatch):
+    loop = make_loop(store)
+    start = threading.Thread.start
+
+    def refuse(thread):
+        if thread.name == "agent-run-watch":
+            raise RuntimeError("can't start new thread")
+        start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    with pytest.raises(RuntimeError, match="can't start"):
+        list(loop.run())
+    assert store.get_turn(UID, loop.chat_id, loop.turn_id)["status"] == "failed"
+    assert loop.closed.is_set()
+
+
+def test_helper_start_failure_does_not_block_the_answer(store, monkeypatch):
+    reports = []
+
+    class Answer(AgentCompletion):
+        def stream(self, *, model, messages, **kwargs):
+            self.usage = measured_usage({"prompt_tokens": 10, "completion_tokens": 2, "cost": .0001}, model)
+            if self.step_id == "completion:0":
+                self.tool_calls = [call("delegate", {"task": "sum", "context": "A=2, B=3"}, "sum")]
+                self.finish_reason = "tool_calls"
+                return
+            reports.append(tool_results(messages)["sum"])
+            self.text, self.finish_reason = "5", "stop"
+            yield {"type": "delta", "text": self.text}
+
+    loop = make_loop(store, Answer)
+    start = threading.Thread.start
+
+    def refuse(thread):
+        if thread.name == "agent-helper":
+            raise RuntimeError("can't start new thread")
+        start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    list(loop.run())
+    [helper] = loop.workers.values()
+    assert helper.state == "failed"
+    assert reports[0]["helper_id"] == helper.id and reports[0]["status"] == "failed"
+    assert store.get_turn(UID, loop.chat_id, loop.turn_id)["status"] == "completed"
+    assert totals(store)["unsettled_calls"] == 0
+
+
+def test_prefetch_start_failure_waits_for_reads_already_started(store, monkeypatch):
+    from types import SimpleNamespace
+    entered, release, done = threading.Event(), threading.Event(), threading.Event()
+
+    def read(args, *, cancellation):
+        unregister = cancellation.register(SimpleNamespace(close=release.set))
+        try:
+            entered.set()
+            release.wait(3)
+            cancellation.raise_if_cancelled()
+        finally:
+            unregister()
+            done.set()
+
+    loop, _ = reads_beside(store, read, calls=3)
+    start = loop._start_call
+
+    def fail_last(value, call):
+        if call["id"] == "read_2":
+            assert entered.wait(2)
+            raise RuntimeError("can't start new thread")
+        return start(value, call)
+
+    monkeypatch.setattr(loop, "_start_call", fail_last)
+    try:
+        with pytest.raises(RuntimeError, match="can't start"):
+            list(loop.run())
+        assert loop.cancellation.cancelled and done.is_set()
+    finally:
+        release.set()
+
+
+def test_finished_tool_releases_its_stop_registration(store, monkeypatch):
+    loop = make_loop(store)
+    monkeypatch.setattr(loop, "_execute", lambda *args: {})
+    try:
+        before = len(loop.cancellation._closers)
+        for n in range(5):
+            worker, _ = loop._start_call(None, call("vm_exec", {}, str(n)))
+            worker.join(2)
+        assert len(loop.cancellation._closers) == before
+    finally:
+        loop.cancellation.cancel()
+        with pytest.raises(ProviderCancelled):
+            list(loop.run())

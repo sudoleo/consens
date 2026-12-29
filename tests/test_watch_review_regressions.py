@@ -331,6 +331,33 @@ def test_crash_after_result_commit_leaves_a_retryable_item():
     assert outbox.list_due_ids(now=NOW + timedelta(days=1), db=db) == []
 
 
+@pytest.mark.parametrize("expires", [False, True])
+def test_slow_outbox_pass_checks_time_for_each_message(monkeypatch, expires):
+    db = FakeDb()
+    claimed = {"owner_uid": "u1", "share_id": SHARE_ID, "current_run_id": "run1"}
+    for watch_id in ("w1", "w2"):
+        item = _alert_item(watch_id, claimed)[0]
+        if expires:
+            item["data"]["deliver_until"] = NOW + timedelta(minutes=5)
+        _stage(db, item)
+    clock = NOW
+    competing = []
+
+    async def send(item, **kwargs):
+        nonlocal clock
+        competing.append(outbox.claim(item["id"], now=clock, db=db))
+        clock += timedelta(minutes=outbox.LEASE_MINUTES + 1)
+        return outbox.SENT, ""
+
+    monkeypatch.setattr(outbox, "utcnow", lambda: clock)
+    monkeypatch.setattr(notification_delivery, "attempt", send)
+    expected = 1 if expires else 2
+    assert asyncio.run(notification_delivery.run_outbox_tick(db=db)) == {"sent": expected}
+    assert competing == [None] * expected
+    if expires:
+        assert any(row["last_error"] == "expired" for row in db.stores["notification_outbox"].values())
+
+
 def test_crash_mid_attempt_is_retried_after_the_lease():
     db = FakeDb()
     claimed = {"owner_uid": "u1", "share_id": SHARE_ID, "current_run_id": "run1"}
