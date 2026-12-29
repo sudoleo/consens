@@ -202,7 +202,7 @@
           <a href="/privacy">Privacy Notice</a>.
         </p>
         <div class="links">
-          <a href="/app" class="button-secondary">Back to app</a>
+          <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}" class="button-secondary">Back to app</a>
           <a href="/privacy" class="button-secondary">Privacy</a>
           <a href="/imprint" class="button-secondary">Imprint</a>
         </div>

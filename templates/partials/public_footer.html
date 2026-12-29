@@ -3,7 +3,7 @@
     <nav class="footer-links" aria-label="Footer">
       <div>
         <strong>Product</strong>
-        <a href="/app">App</a>
+        <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}">App</a>
         <a href="/#watch">Watches</a>
         <a href="/#models">Models</a>
         {%- set plans = own_plans() if own_plans is defined else "" %}

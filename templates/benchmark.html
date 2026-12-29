@@ -403,7 +403,7 @@
           <p class="lp-eyebrow">Try it yourself</p>
           <h2 class="lp-h2">Ask the agent, and let other AIs check its work.</h2>
         </div>
-        <a href="/app" class="lp-btn lp-btn--primary lp-reveal" data-umami-event="benchmark_open_app">Open app</a>
+        <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}" class="lp-btn lp-btn--primary lp-reveal" data-umami-event="benchmark_open_app">Open app</a>
       </div>
     </section>
   </main>

@@ -10,7 +10,8 @@
     <h2 class="lc-h2" id="own-plan-title">{% if plans == "both" %}Connect Claude or ChatGPT{% elif plans == "claude" %}Connect Claude{% else %}Connect ChatGPT{% endif %}</h2>
     <p class="lc-lede">{% if plans != "claude" %}<span>You can use ChatGPT Free if OpenAI grants access to your account.</span>{% endif %} {% if plans != "chatgpt" %}<span>Claude requires a paid plan with Claude Code.</span>{% endif %} <span>With one click, other AIs check an answer.</span></p>
     <div class="lc-actions">
-      {% if plans == "both" %}<a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your plan</a>{% elif plans == "claude" %}<a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your Claude plan</a>{% else %}<a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your ChatGPT plan</a>{% endif %}
+      {% set connect_url = "/app?lang=de#connect" if film_language == "de" else "/app#connect" %}
+      {% if plans == "both" %}<a class="lc-action pl-connect" href="{{ connect_url }}" data-umami-event="landing_connect_plan">Connect your plan</a>{% elif plans == "claude" %}<a class="lc-action pl-connect" href="{{ connect_url }}" data-umami-event="landing_connect_plan">Connect your Claude plan</a>{% else %}<a class="lc-action pl-connect" href="{{ connect_url }}" data-umami-event="landing_connect_plan">Connect your ChatGPT plan</a>{% endif %}
       <a class="lp-link" href="/help/connect" data-umami-event="landing_connect_help">How it works</a>
     </div>
     {%- if plans == "both" %}

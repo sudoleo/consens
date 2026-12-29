@@ -66,7 +66,7 @@
           consumer arbitration board (&sect; 36 VSBG).
         </p>
         <div class="links">
-          <a href="/app" class="button-secondary">Back to app</a>
+          <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}" class="button-secondary">Back to app</a>
           <a href="/" class="button-secondary">Home</a>
           <a href="/terms" class="button-secondary">Terms</a>
           <a href="/privacy" class="button-secondary">Privacy</a>

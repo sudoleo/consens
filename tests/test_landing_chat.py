@@ -194,7 +194,8 @@ def test_the_own_plan_names_the_open_ones_and_promises_a_check_on_a_click(home, 
     page = home.get(prefix + "/").text
     section = page.split('id="own-plan"', 1)[1].split("</section>", 1)[0]
     assert page.index('id="demo-video"') < page.index('id="own-plan"') < page.index('id="websites"')
-    assert on_click in section and button in section and 'href="/app#connect"' in section
+    target = "/app?lang=de#connect" if prefix else "/app#connect"
+    assert on_click in section and button in section and f'href="{target}"' in section
     words, picture = section.split('class="pl-stage"', 1)
     assert {name for name in ("Claude", "ChatGPT") if name in words} == plans
     # Where Claude runs and who sees the sign-in stands beside the offer itself.
@@ -213,3 +214,13 @@ def test_german_landing_keeps_the_language_for_the_question_and_sample_chat(home
     target = home.get(f"/app?{intent}=1&lang=de", follow_redirects=False)
     assert target.headers["location"] == f"/app?{intent}=1"
     assert home.cookies["consens_lang"] == "de"
+
+
+@pytest.mark.parametrize("path", ["/about", "/privacy", "/terms", "/imprint", "/ai-model-comparison", "/benchmark", "/model-pulse", "/consensus-engine"])
+def test_german_public_pages_keep_the_language_when_opening_the_app(home, path, monkeypatch):
+    monkeypatch.setattr(pages, "_pulse_view", lambda params: pages.model_pulse.build_view([]))
+    home.headers["accept-language"] = "en-US"
+    page = home.get("/de" + path)
+    assert page.status_code == 200 and "consens_lang" not in home.cookies
+    links = re.findall(r'href="(/app[^"]*)"', page.text)
+    assert links and all("?lang=de" in link for link in links)

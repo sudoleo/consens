@@ -13,7 +13,10 @@ const SCRIPT = readFileSync(path.join(ROOT, "static/js/landing-chat.js"), "utf8"
 const TEMPLATE = readFileSync(path.join(ROOT, "templates/landing.html"), "utf8");
 const FILM = TEMPLATE.match(/<section class="lc-films"[\s\S]*?<\/section>/)[0]
   .replaceAll(/{{ asset_url\(base ~ '([^']+)'\) }}/g, "demo$1");
-const PAGE = '<a href="#picture">Picture</a>' + FILM;
+const PAGE = '<a href="#picture">Picture</a>' + FILM + `
+  <nav class="site-nav"><div class="nav-links"><a href="#product">Product</a><a href="#harness">Demo</a></div>
+    <a class="film-lang" href="?lang=de">DE</a></nav>
+  <section class="scene" id="websites" data-example="pictures"></section>`;
 
 // jsdom supplies neither video playback nor intersection events.
 function page({ reduced = false, saveData = false, hash = "", ready = true, phone = false } = {}) {
@@ -60,6 +63,26 @@ function page({ reduced = false, saveData = false, hash = "", ready = true, phon
 }
 
 describe("landing movie", () => {
+  it("keeps the picture example on a language switch even without a navigation link", () => {
+    const { document, window } = page();
+    document.querySelector(".scene").getBoundingClientRect = () => ({ top: 54, bottom: 900 });
+    const nav = document.createElement("script");
+    nav.textContent = readFileSync(path.join(ROOT, "static/js/public-nav.js"), "utf8");
+    document.head.appendChild(nav);
+    document.dispatchEvent(new window.Event("DOMContentLoaded"));
+    const language = document.querySelector(".film-lang");
+    language.addEventListener("click", event => event.preventDefault());
+    language.click();
+    expect(language.hash).toBe("#pictures");
+    document.querySelector(".scene").getBoundingClientRect = () => ({ top: 950, bottom: 1500 });
+    document.getElementById("harness").getBoundingClientRect = () => ({ top: 54, bottom: 900 });
+    window.dispatchEvent(new window.Event("pageshow"));
+    document.querySelector("[data-chapter=picture]").click();
+    language.click();
+    expect(language.hash).toBe("#picture");
+    window.close();
+  });
+
   it("tracks presented video frames only while the seek bar can be seen", () => {
     for (const phone of [false, true]) {
       const { window, document, videos: [movie], view, settle } = page({ phone });

@@ -265,8 +265,8 @@
     });
   }
   language?.addEventListener("click", () => {
-    const section = document.querySelector(".nav-links [aria-current]")?.hash;
-    language.hash = section === "#harness" ? chapters[shown].dataset.chapter : section || "";
+    const section = language.closest(".site-nav")?.dataset.currentSection;
+    language.hash = section === "harness" ? chapters[shown].dataset.chapter : section || "";
   });
   applyTheme();
   new MutationObserver(applyTheme).observe(root, { attributes: true, attributeFilter: ["class"] });

@@ -190,7 +190,7 @@
           <p class="lp-eyebrow">Try it yourself</p>
           <h2 class="lp-h2">No model wins every time. That is why other AIs check the work.</h2>
         </div>
-        <a href="/app" class="lp-btn lp-btn--primary" data-umami-event="pulse_open_app">Open app</a>
+        <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}" class="lp-btn lp-btn--primary" data-umami-event="pulse_open_app">Open app</a>
       </div>
     </section>
   </main>

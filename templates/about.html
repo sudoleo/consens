@@ -112,7 +112,7 @@
       <section class="legal-panel">
         <h2>From a private chat to a public answer</h2>
         <p>Publishing is a separate action. A shared answer lets readers inspect it, the models involved and its sources without an account. Explore published examples in the <a href="/questions">Consensus Library</a>.</p>
-        <p><a href="/app/watches">Watches</a> keep an eye on something for you and tell you when it changes. Public Watches and <a href="/topics">Topics</a> show dated versions and how model positions move; readers can follow updates by email.</p>
+        <p><a href="/app/watches{% if request.state.language == 'de' %}?lang=de{% endif %}">Watches</a> keep an eye on something for you and tell you when it changes. Public Watches and <a href="/topics">Topics</a> show dated versions and how model positions move; readers can follow updates by email.</p>
       </section>
 
       <section class="legal-panel">
@@ -172,7 +172,7 @@
           and information that normally requires professional advice.
         </p>
         <div class="links">
-          <a href="/app" class="button-secondary">Back to app</a>
+          <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}" class="button-secondary">Back to app</a>
           <a href="/privacy" class="button-secondary">Privacy</a>
           <a href="/imprint" class="button-secondary">Imprint</a>
         </div>

@@ -816,6 +816,9 @@ in `partials/public_nav.html` führt zu Produkt, Demo, Watches, Themen, Fragen
 und zur App. Das Makro `sections()` liefert die Links für Leiste und Menü.
 Die Fußzeile in `partials/public_footer.html` gruppiert Produkt, Entdecken,
 Forschung und Anbieter. Der Sprachwechsel behält die erlaubten Query-Parameter.
+Auf der Startseite übernimmt er das Filmkapitel oder das sichtbare Beispiel
+aus `data-current-section` der Navigation, auch ohne eigenen Menülink.
+Deutsche App-Links in Leiste und Fußzeile geben `lang=de` an die App weiter.
 `static/js/public-theme.js` setzt vor der ersten Darstellung das App-Theme,
 sonst das System-Theme, auch bei gesperrtem Speicher. Das Skript folgt
 Änderungen in anderen Tabs und einer Wiederherstellung aus dem Browsercache.
@@ -893,7 +896,7 @@ die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
   der Laptop aus der Einrichtung mit der Antwort und dem Knopf zum Prüfen, rechts am
   Handy das Ergebnis. `landing-plan.js` spielt es einmal ab, wenn es
   ins Bild kommt; ohne Skript oder mit reduzierter Bewegung steht es fertig da.
-  „Abo verbinden“ führt auf `/app#connect`.
+  „Abo verbinden“ führt auf `/app#connect`, auf Deutsch auf `/app?lang=de#connect`.
 - Die Startseite und die separate Beispielseite `/demo/sunday-ride` (deutsch
   mit Präfix `/de`, `pages.sunday_ride`, `noindex`) verwenden gemeinsam
   `partials/sunday_ride.html`, `sunday-ride.css` und `sunday-ride.js`.

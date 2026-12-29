@@ -152,6 +152,8 @@
       const section = scene?.dataset.example || scene?.id || (inDemo ? "harness" : "product");
       if (section === current) return;
       current = section;
+      // The language switch also follows examples without a menu link.
+      bar.dataset.currentSection = section;
       for (const link of links) {
         if (link.hash === "#" + section) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");

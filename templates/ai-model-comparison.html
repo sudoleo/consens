@@ -81,7 +81,7 @@
         Ask different models the same question and read two answers side by side. Or let other models review the agent’s work as it goes.
       </p>
       <div class="links">
-        <a href="/app" class="button-primary">Open app</a>
+        <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}" class="button-primary">Open app</a>
         <a href="/#harness" class="button-secondary">See how it works</a>
       </div>
     </header>
