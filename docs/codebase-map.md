@@ -16719,6 +16719,10 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `program.rs` setzt auf dem Mac `MallocSpaceEfficient=1` für Node, sofern die Umgebung nichts vorgibt.
   `desktop.mjs` entfernt die von der Hülle markierte Einstellung vor dem Start weiterer Programme.
   `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen, nachts und auf Abruf.
+  Der Job `windows-plans` prüft auf x64 und ARM64 die Ersteinrichtung ohne Administratorrechte.
+  `dev.ps1 check windows-plans` startet `desktop/tests/windows-plans.ps1` auf kurzlebigen Windows-Runnern.
+  Es startet `desktop/tests/windows-plans.mjs` unter einem frischen Standardkonto mit den
+  echten Connect-Treibern bis zur Übergabe der Anmeldung für Claude, ChatGPT und Gemini.
 
 ### Mitteilungen
 

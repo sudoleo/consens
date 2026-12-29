@@ -5386,7 +5386,7 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
 - **Fähigkeit.** `hello` trägt `installs` (ab 1), `GET /agent/connect` reicht die Zahl weiter, solange
   der Rechner verbunden ist. Ohne sie zeigt die Seite wie bisher den Weg zur Anleitung.
 
-Kein Test installiert etwas: `tests/connect/vendor.test.mjs` hat ein eigenes `curl` und ein
+Die lokalen Tests installieren nichts. `tests/connect/vendor.test.mjs` hat ein eigenes `curl` und ein
 Wegwerf-Zuhause, der nachgestellte Anbieter hat gar kein Installationsprogramm.
 
 <a id="gemini"></a>
@@ -5396,7 +5396,7 @@ Wegwerf-Zuhause, der nachgestellte Anbieter hat gar kein Installationsprogramm.
 selbst angemeldet ist (`agy`, Antigravity CLI, ab 1.6.1), so wie ein Editor es tut: `agy acp` spricht das
 [Agent Client Protocol](https://agentclientprotocol.com), ein JSON-Objekt je Zeile.
 
-**Die Arbeit im Chat ist mit einem echten Konto noch nicht geprüft.** Start, Fähigkeiten, Fehlernummern, die Antworten ohne
+Eine kurze Antwort mit Gemini Helium wurde auf dem Mac mit einem echten Konto geprüft. Start, Fähigkeiten, Fehlernummern, die Antworten ohne
 Anmeldung und das Ende sind am Programm 1.6.4 abgelesen, und der nachgestellte Anbieter
 (`tests/connect/fake_agy.mjs`, `signedOut`) gibt dieselben. Alles danach folgt dem veröffentlichten Protokoll
 und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
@@ -5501,8 +5501,10 @@ erlaubten Gerät und unterschrieben. Was anders ist:
 
 An 1.6.4 gemessen sind auf einem Mac die Installation mit dem echten Installationsprogramm in einem Wegwerf-Zuhause, `agy update` und
 wie `agy login` startet und sich beenden lässt. Die zusätzliche Bestätigung nach dem Browser-Login und die
-erneute Aufforderung dazu sind mit `agy` 1.6.5 auf dem Mac geprüft. Offen sind der erfolgreiche Abschluss und
-Windows und Linux. Kein Test holt etwas von Google: `tests/connect/vendor_gemini.test.mjs`.
+erneute Aufforderung dazu sind mit `agy` 1.6.5 auf dem Mac bis zur erfolgreichen Anmeldung geprüft.
+`tests/connect/vendor_gemini.test.mjs` arbeitet ohne Google. Die [Windows-Prüfung](testing.md#ci)
+installiert die echten Programme aller drei Anbieter als Standardnutzer und prüft den Anmeldestart.
+Die vollständige Anmeldung unter Windows und Linux bleibt offen.
 
 ##### Was mit Gemini nicht geht
 

@@ -266,6 +266,16 @@ def plan_of(**parts):
             "frontend": {"whole": False, "files": []}, "build_check": False, "not_started": [], **parts}
 
 
+def test_windows_plan_installations_are_confined_to_disposable_runners(cli, monkeypatch):
+    _, run = cli
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")
+    result, calls = run("windows-plans")
+    assert result.returncode == 1
+    assert "disposable GitHub-hosted Windows runner" in result.stdout + result.stderr
+    assert not calls
+
+
 def test_changed_runs_the_selected_tests_like_the_other_targets_do(cli):
     root, run = cli
     (root / "tests/test_other.py").touch()

@@ -22,7 +22,7 @@ param(
     [ValidateSet('check', 'update', 'help')]
     [string]$Command = 'help',
     [Parameter(Position = 1)]
-    [ValidateSet('changed', 'frontend', 'backend', 'browser', 'rules', 'ios')]
+    [ValidateSet('changed', 'frontend', 'backend', 'browser', 'rules', 'ios', 'windows-plans')]
     [string]$Target,
     [string[]]$TestPath,
     [string]$Base = 'origin/main'
@@ -32,6 +32,7 @@ if ($Command -eq 'help') {
     Write-Host 'Usage: .\dev.ps1 check changed [-Base <commit>]'
     Write-Host '       .\dev.ps1 check <frontend|backend|browser|rules> [-TestPath <test file or directory>[,<more>]]'
     Write-Host '       .\dev.ps1 check ios'
+    Write-Host '       .\dev.ps1 check windows-plans (disposable Windows runner only)'
     Write-Host '       .\dev.ps1 update'
     Write-Host 'update:   bring main up to date with origin/main (fast-forward only) and install changed dependencies'
     Write-Host 'changed:  the tests for what differs from origin/main, picked by scripts/check_changed.py, which says why;'
@@ -307,13 +308,19 @@ if ($Command -eq 'update') {
 }
 
 try {
-    if (-not $Target) { throw 'Choose changed, frontend, backend, browser, rules or ios. Run .\dev.ps1 help.' }
+    if (-not $Target) { throw 'Choose changed, frontend, backend, browser, rules, ios or windows-plans. Run .\dev.ps1 help.' }
     Push-Location -LiteralPath $PSScriptRoot
     $locationPushed = $true
 
     # Several paths arrive as an array from PowerShell and as one
     # comma-separated word from any other shell.
     $TestPath = @($TestPath | ForEach-Object { "$_" -split ',' } | Where-Object { $_ })
+    if ($Target -eq 'windows-plans') {
+        if ($TestPath) { throw 'check windows-plans always checks all three providers.' }
+        if (-not $onWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'check windows-plans requires a disposable GitHub-hosted Windows runner.'
+        }
+    }
     if ($Target -eq 'changed' -and $TestPath) {
         throw 'check changed picks the tests itself. -TestPath belongs to the other targets.'
     }
@@ -402,6 +409,9 @@ try {
         }
         'backend' {
             Invoke-BackendTests $selectedTests
+        }
+        'windows-plans' {
+            & ./desktop/tests/windows-plans.ps1
         }
         'ios' {
             # Standard library only: any Python 3 does, the venv is not needed.
