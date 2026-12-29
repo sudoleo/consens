@@ -62,8 +62,7 @@ def finished_run(browser, server, width, steps):
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         details = page.locator("#agentAnswerActivity > details")
         expect(details.locator(".agent-activity-title")).to_contain_text("Thought for")
-        # Let the send's scroll to the question and the answer's reveal settle,
-        # and the page stop following it: a tap ends that, a click from a script does not.
+        # Isolate the disclosure from the send and the arrival of the answer.
         page.wait_for_function("""() => document.getElementById('agentAnswer').getAnimations({ subtree: true })
           .every(a => a.playState !== 'running') && !document.body.matches('.chat-scroll-following, .chat-scroll-attached')""")
         return context, page, details
@@ -113,6 +112,7 @@ def test_many_steps_glide_through_the_window_and_turn_round_where_they_are(brows
                 motions.forEach(a => a.pause());
                 return motions;
             };
+            const firstSteps = [];
             const ride = async () => {
                 const motions = tap();
                 const [glide] = motions;
@@ -120,6 +120,10 @@ def test_many_steps_glide_through_the_window_and_turn_round_where_they_are(brows
                 for (const part of [0, .25, .5, .75, .99]) {
                     motions.forEach(a => { a.currentTime = part * a.effect.getComputedTiming().duration; });
                     rows.push(read());
+                    if (!part) {
+                        glide.currentTime = 16;
+                        firstSteps.push(Math.abs(read()[1] - rows[0][1]));
+                    }
                 }
                 motions.forEach(a => a.finish());
                 await settle();
@@ -131,9 +135,10 @@ def test_many_steps_glide_through_the_window_and_turn_round_where_they_are(brows
             // Tapped twice: half of the fade shows when it turns.
             tap().forEach(a => { a.currentTime = 60; });
             const shown = Number(getComputedStyle(history).opacity);
+            const before = read();
             tap().forEach(a => { a.currentTime = 0; });
             const turned = Number(getComputedStyle(history).opacity);
-            return {view, start, open, opened, close, closed, shown, turned};
+            return {view, start, open, opened, close, closed, shown, turned, before, after:read(), firstSteps};
         }""")
         view, start = result["view"], result["start"]
         assert result["opened"][2] > view * 2, result
@@ -143,9 +148,13 @@ def test_many_steps_glide_through_the_window_and_turn_round_where_they_are(brows
             tops = [top for _, top in rows]
             assert tops == sorted(tops) and tops[0] - start[1] <= 20, result
             assert all(top < view for top in tops[:-1]) and view - 40 < tops[-1] < view + 60, result
+        # A long column starts at rest, just like a short one. Measure
+        # both directions on the animation clock, independent of CPU load.
+        assert max(result["firstSteps"]) < (view - start[1]) * .05, result
         assert result["opened"][:1] == start[:1] and result["opened"][1] > view * 2, result
         assert result["closed"] == start, result
         assert 0.05 < result["shown"] < 0.95, result
         assert abs(result["shown"] - result["turned"]) < 0.02, result
+        assert result["before"] == result["after"], result
     finally:
         context.close()

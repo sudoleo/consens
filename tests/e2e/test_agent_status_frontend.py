@@ -77,7 +77,7 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         }""", updates)
         page.locator("#questionInput").fill("Welche Option passt zu meinem Budget von 100 Euro?")
         page.locator("#sendButton").click()
-        preview = page.locator("#agentAnswerActivity .agent-progress")
+        preview = page.locator("#agentAnswerActivity > .agent-progress")
         expect(preview.locator('.agent-current-status')).to_have_text('Analyzing your message…')
         thinking_details = page.locator('#agentAnswerActivity > details')
         thinking_details.locator('.agent-activity-title').click()
@@ -199,11 +199,17 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         # the body itself does not fade in as a whole.
         assert page.evaluate("__agentMotion.filter(m => m.target.id === 'agentAnswerBody').length") == 0
         if quiet == "none":
-            assert page.evaluate("__agentMotion.every(m => m.options.duration <= 220)")
+            # Only a column that changes height or moves a line can take
+            # longer than a label. Its travel is bounded by the viewport.
+            assert page.evaluate("""__agentMotion.every(({frames, options}) => {
+                const travel = frames.some(f => f.height || f.marginTop || f.marginBottom || f.transform);
+                return options.duration <= (travel ? App.motion.ms('layer') + App.motion.ms('press') : 220);
+            })""")
             if width == 320:
-                # The lines gave way at once when the answer began, also while
-                # the check still ran: no second, animated collapse at the end
-                # (they once came back for the check and left again).
+                # The lines make way once, with the first word. The
+                # check must not bring them back and start another fold.
+                assert page.evaluate("""__agentMotion.filter(m => m.target.id === 'agentAnswerActivity'
+                    && m.frames.at(-1).marginBottom === '0px').length""") == 1
                 assert not page.evaluate("__agentMotion.some(m => m.target.matches('.agent-progress') && m.frames.at(-1).height === '0px')")
         else:
             assert page.evaluate("__agentMotion.length") == 0
@@ -369,6 +375,15 @@ def test_the_first_seconds_after_send_show_life_before_the_model_speaks(browser,
         expect(status).to_have_text("Analyzing your message…")
         # The model's first sign: a pause from here on is its thinking.
         page.wait_for_function("() => !!window.__emitAgent")
+        status.evaluate("""line => {
+          window.__lineOpacity = [];
+          const sample = () => {
+            if (!window.__lineOpacity) return;
+            __lineOpacity.push(Number(getComputedStyle(line).opacity));
+            requestAnimationFrame(sample);
+          };
+          sample();
+        }""")
         page.evaluate("""() => __emitAgent({version:1, step_id:'completion:0', kind:'reasoning', id:'r1',
           format:'summary', text:'Checking the assumptions.', append:true})""")
         expect(status).to_have_text("Thinking…")
@@ -385,6 +400,9 @@ def test_the_first_seconds_after_send_show_life_before_the_model_speaks(browser,
         expect(status).to_have_text("Searching the web…")
         expect(page.locator("#agentAnswerActivity .agent-progress > *")).to_have_count(1)
         assert page.evaluate("() => window.__line === document.querySelector('#agentAnswerActivity .agent-current-status')")
+        # A change in place must not leave the reader looking at an empty line.
+        opacity = page.evaluate("() => { const frames = __lineOpacity; window.__lineOpacity = null; return frames; }")
+        assert min(opacity) >= (1 if quiet == "reduce" else .24), opacity
         assert not errors
     finally:
         context.close()

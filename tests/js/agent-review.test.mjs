@@ -4,7 +4,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
 function setup({ body = '<section><div id="answer"></div></section>' } = {}) {
-  return loadScripts(["static/js/agent-corrections.js", "static/js/agent-review.js"], { body, before(w) {
+  return loadScripts(["static/js/agent-corrections.js", "static/js/agent-review.js", "static/js/agent-review-panels.js"], { body, before(w) {
     w.injectMarkdown = vi.fn((el, text) => { el.textContent = text; });
     w.renderStoredConsensusClaims = vi.fn(); w.renderStoredDifferenceCards = vi.fn(); w.renderStoredAuditMarks = vi.fn();
     w.App = { answerReader: { openContext: vi.fn(), refreshContext: vi.fn() } };
@@ -465,7 +465,7 @@ it('keeps the text, and a selection in it, while the marks arrive', () => {
   const text = 'The first paragraph stays plain.\n\nThe tower is 330 m tall. A ticket costs 29 euros.';
   const { window: w, document: d, dom } = loadScripts([
     "static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.5.2/dist/purify.min.js",
-    "static/js/markdown-stream.js", "static/js/agent-review.js"], { body: '<section><div id="answer"></div></section>', before(win) {
+    "static/js/markdown-stream.js", "static/js/agent-review.js", "static/js/agent-review-panels.js"], { body: '<section><div id="answer"></div></section>', before(win) {
     win.App = { answerReader: { openContext: vi.fn(), refreshContext: vi.fn() } };
     win.renderStoredDifferenceCards = vi.fn();
   }});
@@ -719,6 +719,28 @@ it('keeps the comparison cards and their buttons while the answer streams and mo
   expect(details.textContent).toContain('Comparison 2 · Collecting answers…');
   dom.window.close();
 });
+it('skips a second Markdown parse for prose and keeps explicit and automatic web links', () => {
+  const {window: w, document: d} = setup();
+  const parse = vi.fn(text => marked.parse(text));
+  w.marked = { parse };
+  const body = d.getElementById('answer');
+  body.dataset.markdown = '1. **Start.** Buy the ticket.\n2. **Next.** Take the train.';
+  w.App.agentReview.render(body, null);
+  expect(parse).not.toHaveBeenCalled();
+  const review = snapshot();
+  review.comparisons[0].answers = [
+    {text: 'See www.example.com/times'},
+    {text: 'Details at https://example.com/prices'},
+    {text: '[Bookings](https://example.com/book)'},
+    {text: '<a href="https://example.com/help">Help</a>'},
+  ];
+  w.App.agentReview.render(body, review);
+  const answers = w.App.agentReview.contextFor(review, 'c1').answers;
+  expect(answers.map(answer => answer.sources[0]?.url)).toEqual([
+    'http://www.example.com/times', 'https://example.com/prices', 'https://example.com/book', 'https://example.com/help',
+  ]);
+});
+
 it('parses each answer text for its links once, not on every render', () => {
   // Opening a chat ran marked and DOMPurify over every model answer again
   // for each render and review update.

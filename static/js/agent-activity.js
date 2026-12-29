@@ -425,10 +425,12 @@
     // a double gap before the time.
     const paired = now && verb === SETTLED_VERBS.running ? SETTLED_VERBS.done : "";
     const holder = verbEl.parentElement;
-    if (paired) holder.dataset.ghost = paired; else delete holder.dataset.ghost;
+    if (paired) {
+      if (holder.dataset.ghost !== paired) holder.dataset.ghost = paired;
+    } else if (holder.hasAttribute('data-ghost')) delete holder.dataset.ghost;
     if (gapEl.textContent !== gap) gapEl.textContent = gap;
     if (timeEl.textContent !== window.App.t(time)) timeEl.textContent = time;
-    timeEl.dataset.unit = slot;
+    if (timeEl.dataset.unit !== slot) timeEl.dataset.unit = slot;
     if (noted) writeNote(view, parts, by, forms, said, note?.open);
     if (!resize) return;
     // The chevron glides to its new place while the new words open up (none
@@ -436,8 +438,8 @@
     // A head that grows starts at least as wide as its words up to the time:
     // the glide uncovers what follows the number, never the number itself.
     view.title.classList.remove('is-gliding');
-    const to = view.title.getBoundingClientRect().width;
-    const core = time ? Math.ceil(timeEl.getBoundingClientRect().right - view.title.getBoundingClientRect().left) : 0;
+    const { width: to, left } = view.title.getBoundingClientRect();
+    const core = time ? Math.ceil(timeEl.getBoundingClientRect().right - left) : 0;
     const start = from && to > from ? Math.max(from, Math.min(to, core)) : from;
     // The reviewers' names (agent-chat.css .has-check-names) are the one
     // phrase that gives way when room runs out. A narrower box while it
@@ -567,11 +569,11 @@
   // The app's easing, read once: App.motion.ease reads the page's style,
   // and each read lays the page out anew in the middle of a render.
   let easeOut = '';
-  function motion(element, frames, finish = () => {}, duration) {
+  function motion(element, frames, finish = () => {}, duration, easing) {
     if (offscreenUpdate || quietMotion?.matches || !element.animate || !element.isConnected) { finish(); return null; }
     duration ??= nativeChat() ? (App.motion?.ms('state') ?? 150) : 220;
     easeOut ||= window.App?.motion?.ease?.("out") || '';
-    const animation = element.animate(frames, { duration, easing: easeOut || 'cubic-bezier(.2, .7, .2, 1)', fill: 'both' });
+    const animation = element.animate(frames, { duration, easing: easing || easeOut || 'cubic-bezier(.2, .7, .2, 1)', fill: 'both' });
     activeMotion.add(animation);
     animation.onfinish = () => { activeMotion.delete(animation); if (finish() !== false) animation.cancel(); };
     animation.oncancel = () => activeMotion.delete(animation);
@@ -588,8 +590,17 @@
     animation.onfinish = null;
     animation.cancel();
   }
+  function cancelFold(view) {
+    if (!view?.fold) return;
+    cancelMotion(view.fold.space);
+    cancelMotion(view.fold.fade);
+    view.fold.gone.remove();
+    view.fold = null;
+  }
   function dispose(host) {
     if (!host) return;
+    host._agentActivity?.firstWord?.disconnect();
+    cancelFold(host._agentActivity);
     if (host._agentActivity?.reported) reportStep(host._agentActivity, null);
     clearTimeout(host._agentActivity?.clockTimer);
     clearTimeout(host._agentActivity?.workTimer);
@@ -648,8 +659,8 @@
   // faded out over them would be read as one text with them.
   function clearPreview(view) {
     cancelMotion(view.previewMotion);
-    view.preview.hidden = true;
-    view.preview.replaceChildren();
+    hide(view.preview, true);
+    if (view.preview.firstChild) view.preview.replaceChildren();
     view.previewNodes.clear();
     view.previewExit = false;
     view.previewMotion = null;
@@ -661,6 +672,15 @@
   // where they stood, a new line fades in and a line that goes fades out
   // where it stood.
   const SETTLE_MS = 220;
+  // A column of text starts at rest. The entrance curve for a single
+  // label would move a third of a screen in the first frame of a long fold.
+  function foldTiming(distance) {
+    const height = Math.max(1, window.innerHeight);
+    const ride = App.motion?.carry?.(Math.min(height, Math.abs(distance)), height, 0, 'light');
+    if (!ride) return { duration: SETTLE_MS };
+    const shortest = App.motion.ms('state'), longest = App.motion.ms('layer') + App.motion.ms('press');
+    return { ...ride, duration: Math.max(shortest, Math.min(ride.duration, longest)) };
+  }
   const moveMs = view => view.flying ? App.motion?.ms('layer') ?? 320 : SETTLE_MS;
   // A scroll adjustment during layout moves the entire preview. Only a
   // change inside it should move a line relative to its neighbours.
@@ -710,42 +730,56 @@
     for (const node of before.keys()) { cancelMotion(node._slide); node._slide = null; }
     const now = preview.getBoundingClientRect();
     const to = now.height;
+    // Measure the surviving lines together. Starting a slide between
+    // measurements forces another style calculation for the next line.
+    const slides = [], removed = [];
+    let distance = Math.abs(to - from);
     for (const [node, top] of before) {
       if (node.parentNode === preview) {
         const shift = top - (node.getBoundingClientRect().top - now.top);
-        if (Math.abs(shift) >= .5) node._slide = motion(node, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }], () => {}, moveMs(view));
+        if (Math.abs(shift) < .5) continue;
+        distance = Math.max(distance, Math.abs(shift));
+        slides.push({ node, shift });
       } else if ((!node.isConnected || !node.getClientRects().length) && !node.classList.contains('agent-notify-offer')) {
-        // A line that left (gone, or folded out of sight) fades where it
-        // stood, over the lines that take its place: only its words in its
-        // type, without the class, role or state of a line, so nothing reads
-        // it as one (a second "status" while it fades). Not the offer at the
-        // end of a line: its ghost would stand at the start of one.
-        const probe = node.cloneNode(false);
-        preview.append(probe);
-        const look = getComputedStyle(probe);
-        const type = { color: look.color, fontFamily: look.fontFamily, fontSize: look.fontSize,
-          fontWeight: look.fontWeight, lineHeight: look.lineHeight, whiteSpace: look.whiteSpace,
-          paddingLeft: look.paddingLeft };
-        probe.remove();
-        const ghost = document.createElement('div');
-        ghost.className = 'agent-progress-ghost';
-        ghost.setAttribute('aria-hidden', 'true');
-        ghost.inert = true;
-        ghost.textContent = lineWords(node);
-        Object.assign(ghost.style, type, { top: `${top}px` });
-        preview.append(ghost);
-        // Without motion the fade ends at once, and the ghost with it.
-        motion(ghost, [{ opacity: 1 }, { opacity: 0 }], () => { ghost.remove(); }, SETTLE_MS * .6);
+        removed.push({ node, top });
       }
+    }
+    for (const { node, top } of removed) {
+      // A line that left (gone, or folded out of sight) fades where it
+      // stood, over the lines that take its place: only its words in its
+      // type, without the class, role or state of a line, so nothing reads
+      // it as one (a second "status" while it fades). Not the offer at the
+      // end of a line: its ghost would stand at the start of one.
+      const probe = node.cloneNode(false);
+      preview.append(probe);
+      const look = getComputedStyle(probe);
+      const type = { color: look.color, fontFamily: look.fontFamily, fontSize: look.fontSize,
+        fontWeight: look.fontWeight, lineHeight: look.lineHeight, whiteSpace: look.whiteSpace,
+        paddingLeft: look.paddingLeft };
+      probe.remove();
+      const ghost = document.createElement('div');
+      ghost.className = 'agent-progress-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.inert = true;
+      ghost.textContent = lineWords(node);
+      Object.assign(ghost.style, type, { top: `${top}px` });
+      preview.append(ghost);
+      // Without motion the fade ends at once, and the ghost with it.
+      motion(ghost, [{ opacity: 1 }, { opacity: 0 }], () => { ghost.remove(); }, SETTLE_MS * .6);
+    }
+    if (distance < .5) return true;
+    const { duration, easing } = view.flying ? { duration: moveMs(view) } : foldTiming(distance);
+    for (const { node, shift } of slides) {
+      node._slide = motion(node, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }], () => {}, duration, easing);
     }
     if (Math.abs(to - from) >= .5) {
       const overflow = view.flying ? 'visible' : 'clip';
-      view.previewMotion = motion(preview, [{ height: `${from}px`, overflow }, { height: `${to}px`, overflow }], () => {}, moveMs(view));
+      view.previewMotion = motion(preview, [{ height: `${from}px`, overflow }, { height: `${to}px`, overflow }], () => {}, duration, easing);
     }
     return true;
   }
   function hidePreview(view) {
-    if (view.previewExit) return;
+    if (view.previewExit || view.preview.hidden) return;
     const height = view.preview.getBoundingClientRect().height;
     cancelMotion(view.previewMotion);
     view.preview.setAttribute('aria-hidden', 'true');
@@ -753,15 +787,20 @@
     if (!height) { clearPreview(view); return; }
     view.previewExit = true;
     const style = getComputedStyle(view.preview);
+    const { duration, easing } = foldTiming(height);
     view.previewMotion = motion(view.preview, [
       { height: `${height}px`, opacity: 1, marginTop: style.marginTop, marginBottom: style.marginBottom, overflow: 'clip' },
       { height: '0px', opacity: 0, marginTop: '0px', marginBottom: '0px', overflow: 'clip' },
-    ], () => clearPreview(view));
+    ], () => clearPreview(view), duration, easing);
   }
   function disclosure(view, open) {
     if (open) buildSteps(view);
     const host = view.details.parentElement;
-    const { top, height: before } = host.getBoundingClientRect();
+    const { top, height } = host.getBoundingClientRect();
+    // A tap can overtake the automatic fold. Its remaining space is
+    // part of the opening height, never a second motion under it.
+    const before = height + (view.fold ? parseFloat(getComputedStyle(host).marginBottom) || 0 : 0);
+    cancelFold(view);
     // A second tap turns the fade round where it is, like the height.
     const shown = view.disclosureMotion ? getComputedStyle(view.history).opacity : open ? 0 : 1;
     cancelMotion(view.disclosureMotion);
@@ -779,6 +818,7 @@
     const seen = Math.max(0, window.innerHeight - top);
     const from = Math.min(before, Math.max(seen, after)), to = Math.min(after, Math.max(seen, before));
     if (before && after && from !== to && !offscreenUpdate && !quietMotion?.matches && host.animate) {
+      const { duration, easing } = foldTiming(to - from);
       view.details.open = true;
       view.details.classList.toggle('is-closing', !open);
       view.historyMotion = motion(view.history, [{ opacity: shown }, { opacity: open ? 1 : 0 }], () => false, 160);
@@ -790,7 +830,7 @@
         view.details.classList.remove('is-closing');
         view.disclosureMotion = null;
         if (!open && view.running) reveal(view.preview);
-      });
+      }, duration, easing);
     } else {
       view.details.classList.remove('is-closing');
       view.disclosureMotion = null;
@@ -872,8 +912,9 @@
     }
     count.textContent = text.slice(at);
   }
-  // A line that changes in place fades out and back in with its new words
-  // (at once with reduced motion, motion()): one quiet change, not a jump.
+  // Swap at a shared low opacity. Fading all the way to zero with an
+  // entrance curve left the line empty for several frames between labels.
+  const SWAP_OPACITY = .25;
   // A line of more or fewer lines than before settles the live lines (the
   // height glides, the lines below slide) instead of moving them in one frame.
   function crossfade(p, text, view = null) {
@@ -890,13 +931,20 @@
       if (growsFrom(previous, text)) write(p, text);
       return;
     }
+    // During the exit its callback already picks up the newest words.
+    // During the entrance reverse from the current opacity without a flash.
+    if (p._fadeMotion && p._fadingOut) return;
+    const opacity = p._fadeMotion ? getComputedStyle(p).opacity : 1;
     cancelMotion(p._fadeMotion);
     if (!previous) { write(p, text); return; }
-    p._fadeMotion = motion(p, [{ opacity: 1 }, { opacity: 0 }], () => {
+    p._fadingOut = true;
+    p._fadeMotion = motion(p, [{ opacity }, { opacity: SWAP_OPACITY }], () => {
+      p._fadingOut = false;
       const swap = () => { write(p, p._fadeText); };
       if (view && p.parentNode === view.preview) settle(view, swap); else swap();
-      p._fadeMotion = motion(p, [{ opacity: 0 }, { opacity: 1 }], () => {}, 220);
-    }, 140);
+      p._fadeMotion = motion(p, [{ opacity: SWAP_OPACITY }, { opacity: 1 }], () => { p._fadeMotion = null; },
+        App.motion?.ms?.('state') ?? 200, App.motion?.ease?.('standard'));
+    }, App.motion?.ms?.('press') ?? 120, App.motion?.ease?.('in'));
   }
   // While the comparison models answer, one quiet line quotes them in turn:
   // an excerpt stands at least LINE_DWELL_MS, then the next model in order
@@ -2669,42 +2717,50 @@
     }
     if (Math.abs(shift) < .5) return;
     const margin = parseFloat(getComputedStyle(view.notes).marginTop) || 0;
-    motion(view.notes, [{ marginTop: `${margin + shift}px` }, { marginTop: `${margin}px` }], () => {}, SETTLE_MS);
+    const { duration, easing } = foldTiming(shift);
+    motion(view.notes, [{ marginTop: `${margin + shift}px` }, { marginTop: `${margin}px` }], () => {}, duration, easing);
     for (const node of nodes) {
       const slide = node === last || !was.has(node) ? 0 : was.get(node) - top(node);
-      if (Math.abs(slide) >= .5) node._slide = motion(node, [{ transform: `translateY(${slide}px)` }, { transform: 'none' }], () => {}, SETTLE_MS);
+      if (Math.abs(slide) >= .5) node._slide = motion(node, [{ transform: `translateY(${slide}px)` }, { transform: 'none' }], () => {}, duration, easing);
     }
   }
   // The answer is there, and the told work over it goes, however many screens
   // of it there were. The answer stays where it is being read, and the page
   // moves with it up to the question (chat-scroll.js foldAbove); what is left
   // of the way it glides up, over the lines that stood there last.
-  function closeTale(view, messages, answering, below) {
+  function closeTale(view, messages, answering, below, firstWord) {
     const host = view.details.parentElement;
     const shown = !view.preview.hidden && !view.previewExit && !view.details.open && !offscreenUpdate;
     const lines = shown ? [...view.preview.children].filter(node => !node.classList.contains('agent-progress-ghost')) : [];
-    const height = shown ? view.preview.getBoundingClientRect().height : 0;
+    const bounds = shown && view.preview.getBoundingClientRect();
+    const height = bounds ? bounds.height : 0;
     const margin = shown ? parseFloat(getComputedStyle(view.preview).marginBottom) || 0 : 0;
+    // Replace the last status in place. Earlier notes still have a
+    // distance to travel, even when the answer is only one word long.
+    const status = firstWord && lines.at(-1)?.classList.contains('agent-current-status') ? lines.pop() : null;
+    const replaced = status ? bounds.bottom + margin - status.getBoundingClientRect().top : 0;
     for (const node of lines) { cancelMotion(node._slide); node._slide = null; }
     const change = () => { land(view, messages, answering, below, true); clearPreview(view); };
     if (!height) { change(); return; }
     const before = host.getBoundingClientRect().bottom;
     const moved = App.chatScroll?.foldAbove?.(host, change);
     if (moved === undefined) change();
-    const way = moved ?? before - host.getBoundingClientRect().bottom;
+    const left = moved ?? before - host.getBoundingClientRect().bottom;
+    const way = left - replaced;
     if (way < 1 || quietMotion?.matches || !host.animate) return;
     const gone = document.createElement('div'), old = document.createElement('div');
     gone.className = 'agent-tale-gone';
     gone.setAttribute('aria-hidden', 'true');
     gone.inert = true;
     old.className = 'agent-progress';
-    old.style.top = `${way - margin - height}px`;
+    old.style.top = `${left - margin - height}px`;
     old.append(...lines.filter(node => !node.isConnected));
     gone.append(old);
     host.append(gone);
-    const duration = App.motion?.ms('layer') ?? 320;
-    motion(gone, [{ height: `${way}px`, opacity: 1 }, { opacity: 0, offset: .6 }, { height: '0px', opacity: 0 }], () => gone.remove(), duration);
-    motion(host, [{ marginBottom: `${way}px` }, { marginBottom: '0px' }], () => {}, duration);
+    const { duration, easing } = foldTiming(way);
+    const fade = motion(gone, [{ height: `${way}px`, opacity: 1 }, { opacity: 0, offset: .6 }, { height: '0px', opacity: 0 }], () => gone.remove(), duration, easing);
+    const space = motion(host, [{ marginBottom: `${way}px` }, { marginBottom: '0px' }], () => { view.fold = null; }, duration, easing);
+    if (space) view.fold = { space, fade, gone };
   }
   // A message is read between two steps. One that waits longer than a moment
   // says what for (agent-chat.js, connect-helpers.js).
@@ -2907,7 +2963,7 @@
     fold._label = label; fold._list = list;
     return fold;
   }
-  function render(host, spec) {
+  function render(host, spec = {}) {
     const restore = host?._agentActivity && App.chatScroll?.preserveAbove(host, host.nextElementSibling);
     offscreenUpdate = !!restore;
     try {
@@ -2915,24 +2971,38 @@
         // Finish a height transition that started before the reader scrolled
         // past the status. Offscreen changes settle once, with one correction.
         for (const animation of [...activeMotion]) {
-          if (host.contains(animation.effect?.target) && animation.effect.getKeyframes().some(frame => 'height' in frame)) {
+          if (host.contains(animation.effect?.target) && animation.effect.getKeyframes().some(frame => 'height' in frame || 'marginBottom' in frame)) {
             const finish = animation.onfinish;
             animation.onfinish = null;
             finish?.();
           }
         }
       }
-      renderActivity(host, spec);
+      // The first delta can be just "**" or the beginning of a word.
+      // Keep the live lines until the renderer has something to put in
+      // their place, even when it finishes that word on its own clock.
+      const body = spec.streamBody;
+      const waiting = body && spec.answerText?.trim() && !body.firstChild;
+      const visible = waiting ? { ...spec, responding: false, answerText: '' } : spec;
+      renderActivity(host, visible);
       const view = host?._agentActivity;
-      if (view) view.spec = spec;
-      if (view?.wakeAfter) {
-        const at = performance.now();
-        view.workTimer = setTimeout(() => {
-          if (!host.isConnected || host._agentActivity !== view || !view.running) return;
-          const elapsedMs = Number.isFinite(spec.elapsedMs) ? spec.elapsedMs + performance.now() - at : undefined;
-          render(host, { ...spec, elapsedMs });
-        }, view.wakeAfter);
+      if (!view) return;
+      view.spec = visible;
+      if (view.firstWord) { view.firstWord.disconnect(); view.firstWord = null; }
+      if (!waiting && !view.wakeAfter) return;
+      const at = performance.now();
+      const resume = () => {
+        if (!host.isConnected || host._agentActivity !== view || view.spec !== visible || !view.running) return;
+        const elapsedMs = Number.isFinite(spec.elapsedMs) ? spec.elapsedMs + performance.now() - at : undefined;
+        render(host, { ...spec, elapsedMs, answerText: body?.dataset.markdown || spec.answerText });
+      };
+      if (waiting) {
+        view.firstWord = new MutationObserver(() => {
+          if (body.firstChild) resume();
+        });
+        view.firstWord.observe(body, { childList: true });
       }
+      if (view.wakeAfter) view.workTimer = setTimeout(resume, view.wakeAfter);
     } finally {
       offscreenUpdate = false;
       restore?.();
@@ -3288,16 +3358,19 @@
     // One that went back to the field is off the page. Read after all, it comes in anew.
     for (const id of view.placed) if (!messages.some(message => message.id === id)) view.placed.delete(id);
     if (pictured) lines = lines.filter(item => !['calm-thought', 'calm-status', 'waiting', 'comparison-highlight'].includes(item.id));
-    const closes = view.telling && !telling;
+    const standing = (answering || refining) && !held && !pictured && !telling && (reconnecting || waiting);
+    const firstWord = !view.answered && !telling && !standing && !pictured
+      && (answering || (!running && Boolean(answerText?.trim())))
+      && !view.preview.hidden && !view.details.open && view.preview.childElementCount > 1;
+    const closes = (view.telling && !telling) || firstWord;
     view.telling = telling;
     if (telling || (calm && running && !answering)) lines = converse(view, lines, messages, answering);
-    else if (closes) closeTale(view, messages, answering, below);
+    else if (closes) closeTale(view, messages, answering, below, firstWord);
     else land(view, messages, answering, below);
     if (steering?.under) stay(view, steering.under, below);
     // Only a connection or waiting notice needs a separate line here.
     // The open timeline still names the current step.
     const reviewPhase = refines && !held && (answering || refining);
-    const standing = (answering || refining) && !held && !pictured && !telling && (reconnecting || waiting);
     const standingStep = standing ? heading : !reviewPhase ? ''
       : progressLabel || (checking ? 'Refining the answer…' : review?.versions?.length ? 'Reviewing the answer…' : 'Writing answer…');
     if (standing) {
@@ -3431,9 +3504,9 @@
         view.previewExit = false;
       }
       const appearing = view.preview.hidden || !view.preview.childElementCount;
-      view.preview.hidden = false;
+      hide(view.preview, false);
       view.preview.removeAttribute('aria-hidden');
-      view.preview.inert = false;
+      if (view.preview.inert) view.preview.inert = false;
       // Words that turn from the answer's beginning into something said on the
       // way, or a line that makes way for them, change hands in one frame.
       if (!appearing && telling && answering !== view.answered) update();
@@ -3446,7 +3519,10 @@
           cancelMotion(view.previewMotion);
           const height = view.preview.getBoundingClientRect().height;
           const overflow = view.flying ? 'visible' : 'clip';
-          if (height) view.previewMotion = motion(view.preview, [{ height: '0px', overflow }, { height: `${height}px`, overflow }], () => {}, SETTLE_MS);
+          if (height) {
+            const { duration, easing } = foldTiming(height);
+            view.previewMotion = motion(view.preview, [{ height: '0px', overflow }, { height: `${height}px`, overflow }], () => {}, duration, easing);
+          }
         }
       }
     } else if (closes) { /* gone already */ }
@@ -3586,7 +3662,7 @@
     // A history the reader opened stays open while it is on screen: closing
     // it there moved the answer below. Above the viewport the correction in
     // render() keeps the reading position, so it can tidy itself up.
-    if (finished && (offscreenUpdate || !view.details.open)) disclosure(view, false);
+    if (finished && offscreenUpdate && view.details.open) disclosure(view, false);
   }
 
   // options.vmRestore: what the VM's restore action does (agent-chat.js).

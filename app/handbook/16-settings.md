@@ -42,7 +42,9 @@ There is no setting of its own for the text size: use the zoom of the browser (�
 
 ## Animations {#animations}
 words: streaming animation, letters, Buchstaben, Bewegung, flackern, animation off, Animation aus, typing effect, moving background, fade, es flackert, bewegt sich, too much movement, Buchstaben fliegen, letters flying around, make it still, schwebende Buchstaben, seekrank
-[[Settings]] → [[Display]]: [[Streaming animation]] (letters fade in while an answer is written) and [[Letter animations]] (letters drift behind the empty start screen). Both can be switched off.
+Under [[Settings]] → [[Display]], [[Streaming animation]] lets words appear gradually as the agent writes. Turn it off even during an answer to see all the text received so far. The rest appears as it arrives. Your device’s reduced motion setting also turns this effect off.
+
+[[Letter animations]] controls the letters drifting behind the empty start screen separately.
 
 ## Own instructions for all answers {#custom-instructions}
 words: custom instructions, system prompt, personality, tone, Stil, always answer short, immer kurz antworten, duzen, eigene Anweisungen, Verhalten ändern, format, persona, wie soll es antworten, immer kurze Antworten, always short bullet points, antworte immer so, nicht so förmlich, soll mich duzen, in every chat, in allen Chats, no matter which chat, Schreibstil, general rule, keine Emojis, Stichpunkte, grundsätzlich, eigene Anweisungen für alle Chats

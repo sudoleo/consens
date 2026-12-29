@@ -4,7 +4,7 @@ import DOMPurify from 'dompurify';
 import {loadScripts} from './helpers/appWindow.mjs';
 
 function setup() {
-  return loadScripts(['static/js/sources.js', 'static/js/markdown-stream.js', 'static/js/agent-review.js'], {
+  return loadScripts(['static/js/sources.js', 'static/js/markdown-stream.js', 'static/js/agent-review.js', 'static/js/agent-review-panels.js'], {
     body: '<section><div id="agentAnswerBody" class="consensus-answer-body"></div></section>',
     before(w) {
       w.marked = marked; w.DOMPurify = DOMPurify(w);
@@ -73,9 +73,23 @@ it('reformats streamed text and updates metadata without borrowing another turn 
   const url = 'https://example.org/report';
   let body = render(w, `A finding (${url}).`, {key: 'turn-a'});
   const reference = body.querySelector('.src-ref'); reference.focus();
+  const icon = reference.querySelector('.src-ref-favicon');
+  const label = reference.querySelector('.src-ref-label');
+  const changes = new w.MutationObserver(() => {});
+  changes.observe(reference, {childList: true, attributes: true, subtree: true});
   w.App.agentReview.render(body, null, {key: 'turn-a', sources: [{url, title: 'Published report'}]});
   expect(w.document.activeElement).toBe(reference);
   expect(reference.sourceData.title).toBe('Published report');
+  expect(reference.querySelector('.src-ref-favicon')).toBe(icon);
+  expect(reference.querySelector('.src-ref-label')).toBe(label);
+  expect(changes.takeRecords()).toHaveLength(0);
+  icon.dispatchEvent(new w.Event('error'));
+  const globe = reference.querySelector('.src-ref-glyph');
+  expect(globe).toBeTruthy();
+  w.App.agentReview.render(body, null, {key: 'turn-a', sources: [{url, title: 'New title'}]});
+  expect(reference.querySelector('.src-ref-glyph')).toBe(globe);
+  expect(reference.sourceData.title).toBe('New title');
+  changes.disconnect();
   body = render(w, `A finding (${url}). More streamed text.`, {key: 'turn-a', sources: [{url, title: 'Published report'}]});
   expect(body.querySelectorAll('.src-ref')).toHaveLength(1);
   w.currentEvidenceSources = [{id: 'S1', url: 'https://wrong.example'}];

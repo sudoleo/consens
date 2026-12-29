@@ -13,7 +13,7 @@ afterEach(() => opened.splice(0).forEach(dom => dom.window.close()));
 
 function boot(text) {
   const env = loadScripts(["static/js/user-settings.js", "static/js/consensus-anchor.js", "static/js/consensus-insights.js",
-    "static/js/agent-review.js"], {
+    "static/js/agent-review.js", "static/js/agent-review-panels.js"], {
     body: `<div id="consensusAnswerBody" class="consensus-answer-body"><p>${text}</p></div>
       <div id="claimPopover" hidden></div><div id="claimSheetBackdrop" hidden></div>`,
     before(window) {

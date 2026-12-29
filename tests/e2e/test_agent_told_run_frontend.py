@@ -88,6 +88,93 @@ def _still(frames, names):
         assert max(tops) - min(tops) < 1, f"{name} moved: {tops}"
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_first_word_takes_the_place_of_a_single_status(browser, phase4_server, width):
+    context, page = _start(browser, phase4_server, width, False)
+    try:
+        status = page.locator("#agentAnswerActivity > .agent-progress .agent-current-status")
+        expect(status).to_be_visible()
+        page.wait_for_function("""() => document.querySelector('#agentAnswerActivity .agent-current-status')
+          .getAnimations().every(a => a instanceof CSSAnimation || a.playState !== 'running')""")
+        top = status.bounding_box()["y"]
+        _run(page, "write", "**")
+        page.wait_for_function("() => document.getElementById('agentAnswerBody').dataset.markdown === '**'")
+        expect(status).to_be_visible()
+        _run(page, "write", "Monday** is best. ")
+        first = page.locator("#agentAnswerBody p")
+        expect(first.locator("strong")).to_have_text("Monday")
+        expect(status).not_to_be_visible()
+        assert abs(first.bounding_box()["y"] - top) < 1
+        _run(page, "end", "**Monday** is best.")
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        assert abs(first.bounding_box()["y"] - top) < 1
+    finally:
+        context.close()
+
+
+def test_detailed_lines_hold_for_a_split_word_and_yield_to_an_early_tap(browser, phase4_server):
+    context, page = _start(browser, phase4_server, 390, False)
+    try:
+        page.evaluate("""() => {
+          App.userSettings.set('detailed_progress', true);
+          for (let i=0; i<4; i++) __run.say(i, 'Comparing the alternatives for section ' + (i+1) + '.');
+        }""")
+        page.wait_for_function("""() => {
+          const live = document.querySelector('#agentAnswerActivity > .agent-progress');
+          return live?.querySelectorAll('p').length === 4 && live.querySelector('.agent-current-status')
+              && live.getAnimations({subtree:true}).every(a => a instanceof CSSAnimation || a.playState !== 'running');
+        }""")
+        _run(page, "write", "**")
+        page.wait_for_function("() => document.getElementById('agentAnswerBody').dataset.markdown === '**'")
+        expect(page.locator("#agentAnswerBody")).to_be_empty()
+        expect(page.locator("#agentAnswerActivity > .agent-progress .agent-current-status")).to_be_visible()
+        # Stop on the first frame even if Playwright's next command is late.
+        page.evaluate("""() => {
+          const host = document.getElementById('agentAnswerActivity');
+          window.__statusTop = host.querySelector('.agent-current-status').getBoundingClientRect().top;
+          const animate = Element.prototype.animate;
+          Element.prototype.animate = function(frames, options) {
+            const motion = animate.call(this, frames, options);
+            if (this === host || this.classList.contains('agent-tale-gone')) {
+              motion.pause();
+              motion.currentTime = 0;
+            }
+            return motion;
+          };
+          window.__restoreMotion = () => { Element.prototype.animate = animate; };
+        }""")
+        _run(page, "write", "Monday** is best. ")
+        expect(page.locator("#agentAnswerBody strong")).to_have_text("Monday")
+        result = page.evaluate("""() => {
+          const host = document.getElementById('agentAnswerActivity');
+          const answer = document.getElementById('agentAnswerBody');
+          const top = () => answer.getBoundingClientRect().top;
+          const first = top();
+          const fold = host.getAnimations().find(a => a.effect.getKeyframes().some(f => f.marginBottom));
+          if (!fold) return {missing:true};
+          fold.currentTime = 16;
+          const early = top();
+          fold.currentTime = fold.effect.getTiming().duration * .4;
+          const before = top();
+          host.querySelector('summary').click();
+          const after = top();
+          __restoreMotion();
+          host.getAnimations().forEach(a => a.finish());
+          return {status:__statusTop, first, early, before, after, ghost:!!host.querySelector('.agent-tale-gone')};
+        }""")
+        assert not result.get("missing"), result
+        assert abs(result["first"] - result["status"]) < 1, result
+        assert 0 < result["first"] - result["early"] < 10, result
+        assert result["early"] - result["before"] > 20, result
+        assert abs(result["before"] - result["after"]) < 1, result
+        assert not result["ghost"], result
+        _run(page, "end", "**Monday** is best.")
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        expect(page.locator("#agentAnswerActivity > details")).to_have_attribute("open", "")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("width,dark,reduced", [(1280, False, False), (390, True, False), (320, False, True)])
 def test_a_working_run_tells_what_it_does_and_folds_away_with_its_answer(browser, phase4_server, width, dark, reduced):
     context, page = _start(browser, phase4_server, width, dark, reduced)

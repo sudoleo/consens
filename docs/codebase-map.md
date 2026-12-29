@@ -4749,26 +4749,31 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
-  `pending`, `prepare` (legt die Regeln für Antworttext und Quellen nach dem
-  Laden im Leerlauf an), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
+  `pending`, `rewrite`, `lit`, `prepare`) steuert Takt und „Licht“ einer gestreamten
+  Agent-Antwort. `prepare` legt die Regeln für Text und Quellen nach dem Laden
+  im Leerlauf an. Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
   Bei neuem Stream oder Vollrender verfällt der Index. `draw` markiert je Frame
   die Elemente mit leuchtenden Buchstaben mit `data-lit`; nur sie treffen die
   Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“).
-  Die Bereiche sind `StaticRange`: Lebende `Range`s führt der Browser bei jedem
-  weiteren Wort nach, bis sie eingesammelt sind. Für große Textpakete
+  `lit(element)` meldet, ob die Markierung dem aktuellen Licht gehört.
+  `morphNode` lässt sie dann am Element. Identische `StaticRange`-Bereiche
+  derselben Farbstufe bleiben über mehrere Frames erhalten. Für große Textpakete
   berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
   und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
-  sichtbare Absatz behält seine eigenen Knoten. Die [lokale Messprobe](stream-typing.md)
-  erfasst die Eingabeverzögerung und DOM-Änderungen in geschlossenen Bereichen.
+  sichtbare Absatz behält seine eigenen Knoten. Nach einer Leerzeile genügt
+  bereits ein Buchstabe am linken Rand, um den vorigen Block abzuschließen.
+  Die lokalen Messproben erfassen [Eingabeverzögerung](stream-typing.md)
+  und [Bewegung vom ersten Schritt bis zur fertigen Antwort](stream-motion.md).
   `active()` ist nur mit CSS Custom Highlight API,
   ohne `prefers-reduced-motion` und ohne ausgeschaltete Kontoeinstellung
-  `stream_animation` (Settings → Display → Streaming animation, seit 2026-11-13;
-  davor hing das Licht mit an `letter_animations`) wahr; sonst malt `agent-chat.js` wie vorher jeden Frame, was angekommen ist.
-  Ausschalten mitten im Stream: der direkte Maler schreibt, das Modul gibt die
-  Antwort über `_markdownWrites` ab. `rewrite(body, change, words)` ersetzt
+  `stream_animation` (Settings → Display → Streaming animation) wahr.
+  Auch `raw_display` schaltet es aus. Beim Abschalten zeigt `finishQuietly`
+  den eingetroffenen Text und gibt wartende Aktionen sofort frei. Beim
+  Wiedereinschalten setzt der Takt an `_markdownStream.md` an.
+  `rewrite(body, change, words)` ersetzt
   geänderte Sätze in einem synchronen Render. Sie sind ab dem ersten Frame
   lesbar. Der Satzvergleich per längster gemeinsamer Folge grenzt die
   geänderten Gruppen ein. Für jede Gruppe bestimmt `replacementWords` aus
@@ -4823,7 +4828,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wörtlich suchen. Die Nummer bleibt am Element (`data-source-number`, aus der
   expliziten Quellen-ID `S3` → `3`, unabhängig von Sortierung oder Lücken in
   `window.currentEvidenceSources`); `sourceData`/`sourceGroup` tragen die
-  aufgelösten Quellen des Turns. Nur alte Einträge ohne ID verwenden den
+  aufgelösten Quellen des Turns. Bei einem neuen Quellentitel oder einer
+  neuen Nummer behält `fillSourceRef` das geladene Symbol und das Label,
+  solange Link, sichtbarer Text und Gruppengröße gleich bleiben.
+  Nur alte Einträge ohne ID verwenden den
   Positions-Fallback; fehlende oder mehrdeutige explizite IDs erhalten keine
   Domain (Pille „Source 9“ ohne Link). Dieselben IDs stehen in
   `#consensusSourcesList`
@@ -5638,10 +5646,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Beim Senden und bei „Latest message“ beginnt die Fahrt mit nativem Editor
   oder Desktop-Zeiger im ersten Frame; die mobile Web-Eingabe bekommt vorher
   einen Frame für den Umbruch. Auf dem iPhone hat Senden bis zu 200 ms
-  Bewegungszeit. Nach einer WebKit-Pause über 50 ms rechnen Senden und
-  Nachführen der Antwort mit dem zuletzt gemessenen Bildabstand weiter
-  (`nativeStep`, anfangs 16 ms). Bei beweglichem Ziel verteilt sich die übrige
-  Strecke quadratisch abgebremst auf die verbleibende Zeit. Im Web dauert
+  Bewegungszeit. Überschreitet der Abstand das Anderthalbfache des letzten
+  Takts oder 34 ms, verwenden Senden und Nachführen den letzten regulären
+  Bildabstand (`frameStep`, anfangs 16 ms). Ein Wechsel der Bildrate zwischen
+  30 und 240 Hz wirkt ab dem Folgeframe. `catchUp` nähert sich neuen Zeilen kritisch
+  gedämpft mit einer Zeitkonstante von 48 ms. Geschwindigkeit und Teilpixel
+  bleiben über Frames und weitere Zeilen erhalten. Auch beim Senden wandert
+  das Ziel damit weiter. Die Fahrt dorthin bremst in der App quadratisch
+  und im Web kubisch ab. Das Öffnen eines Schritts unterbricht das Mitlaufen
+  auch bei einer Aktivierung ohne Zeiger oder Taste. Im Web dauert
   Senden höchstens 240 ms (`SEND_MS`), „Latest message“ am Desktop 320 ms
   und im mobilen Web 420 ms. Bei mehr als einem Bildschirm Entfernung
   setzt Senden erst 120 px vor dem Ziel an (`RUN_UP`).
@@ -9420,6 +9433,15 @@ Schritts, der erst spät endet (Helfer, Befehl im Hintergrund), kommt unter die 
 Was unter ihrer Blase steht („Read before the next step · Send now“), hat seinen Platz von
 Anfang an, auch über einer laufenden Antwort.
 
+**Das erste Wort.** Im Haupt- und Seitenchat übergibt der laufende Stream
+das Textelement als `streamBody` an `agentActivity.render`. Bei einem
+angefangenen Wort oder Markdown-Zeichen bleibt der Status stehen. Ein
+kurzlebiger `MutationObserver` übergibt den Platz beim ersten Kindknoten
+vor dem nächsten Bild. Ein Reset oder Chatwechsel löst ihn. In der
+Detailansicht ersetzt die Antwort die letzte Statuszeile an Ort und Stelle.
+Die Zeilen darüber klappen in den Kopf. Ein Tipp währenddessen übernimmt
+die noch sichtbare Höhe und entfernt die ausblendenden Zeilen.
+
 **Das Ende.** Steht die Antwort fest (Laufende, Prüfung oder Speichern), klappen die
 Arbeitsschritte in den Kopf (`closeTale`). Unter jeder persönlichen Nachricht während der Arbeit bleibt
 nach Abschluss die erste anschließende Notiz stehen, ebenso an ihrer Stelle jede Antwort,
@@ -9555,7 +9577,8 @@ enthält statt der wachsenden Antwort nur, ob eine Prüfung an ihr hängt, und v
 Modelltexten nur, ob es sie gibt; vorher ersetzte jeder 100-ms-Takt die Karten,
 und Klicks auf ihre Schaltflächen gingen verloren (seit 2026-10-20, Apple-Audit D7).
 `safeSources` parst die Links eines Textes einmal und merkt sie sich (begrenzter
-Cache nach Text, Apple-Audit D5). Dieselbe Text-/Hash-/Basisbindung
+Cache nach Text). Fehlen alle Anfänge von Webadressen, HTML- und Markdown-Links,
+entfällt dieser Parserlauf. Dieselbe Text-/Hash-/Basisbindung
 wie im Antwortleser verhindert Aussagen aus veralteten Prüfungen. Auch ohne
 `agent_activity` bleiben vorhandene `agent_review`-Details beim Wiederöffnen sichtbar.
 Schaltflächen öffnen die zugehörigen Originalantworten bzw. die vollständige Prüfung
@@ -9563,12 +9586,18 @@ im bestehenden Antwortleser. Ein WeakMap ordnet dem Review-Snapshot dessen
 Leserkontexte zu; diese werden auch bei inhaltlich gleichen neuen Snapshots gebunden.
 Wenn weder Verlauf noch Vergleichsdetails gespeichert sind, erscheint ein klarer
 Hinweis statt einer leeren Trennlinie. Zusätzliche Modellaufrufe entstehen nicht.
-`agentActivity.reveal` blendet neue Absätze und den ersten Antworttext mit 4 px
-Versatz über 220 ms ein; weitere Streaming-Chunks starten keine neue Animation.
-Statuswechsel blenden über 160 ms über. Die Live-Vorschau wächst bzw. verschwindet
+`agentActivity.reveal` blendet neue Absätze im Web mit 4 px Versatz über
+220 ms ein. Der Antworttext selbst erscheint ohne Versatz. Beim Statuswechsel
+senkt `crossfade` die Deckkraft über `press` auf 25 Prozent und blendet die
+jüngste Fassung über `state` wieder ein. Trifft noch eine Meldung ein,
+übernimmt sie den laufenden Übergang.
+Die Live-Vorschau wächst bzw. verschwindet
 mit animierter Höhe und Abständen. In `html.native-chat` nehmen eintreffende
 Schritte sofort den ganzen Platz ein, damit keine Zeile angeschnitten wird.
-Der Verlauf öffnet und schließt mit gemessenen Höhen über die Web Animations API. Inhalte bleiben beim Schließen kurz sichtbar,
+Der Verlauf öffnet und schließt mit gemessenen Höhen über die Web Animations API.
+`foldTiming` bestimmt die Zeit aus Weg und Fensterhöhe mit `App.motion.carry`.
+Die Bewegung beginnt aus der Ruhe und dauert zwischen `state` und `layer + press`.
+Inhalte bleiben beim Schließen kurz sichtbar,
 sind aber sofort `inert` (Live-Vorschau zusätzlich `aria-hidden`); erst danach
 werden sie verborgen/entfernt. Schnelle Richtungswechsel brechen alte Animationen
 ab, `agentActivity.dispose` räumt sie beim Turnwechsel ab. Reduced Motion und
@@ -12987,8 +13016,14 @@ Antwortleser inline mit Modellstatus und startet weder Consensus noch
 Differences/Claims.
 
 ### Gemeinsamer Modellantwort-Leser
-`static/js/model-answer-reader.js` ist die Gruppe `answer-reader` unter `later`; bis
-sie da ist, antwortet `answer-reader-gate.js`. `window.App.answerReader` stellt `project`,
+In der Gruppe `answer-reader` unter `later` lädt zuerst
+`static/js/agent-review-panels.js`, dann `static/js/model-answer-reader.js`.
+Bis dahin antwortet `answer-reader-gate.js`. Der Leser ruft als einziger
+`renderPanel` auf. Die dafür benötigten Ansichten für Anmerkungen, Quellen
+und den Vergleichsstatus werden mit `App.agentReview.installPanels`
+eingebunden. Ein gespeicherter Lesekontext löst sie erst beim Öffnen auf.
+Die Markierungen und Korrekturen direkt in der Antwort funktionieren schon
+vorher. `window.App.answerReader` stellt `project`,
 `openLive`, `toggleLive`, `isLiveOpen`, `registerTurn`, `canOpenStored`,
 `openStored`, `showDirectBookmark`, `syncPreview`, `directSummary`, `close` und `reset` bereit. `run-view.js` projiziert ausgewaehlte
 RunContexts explizit; ein auf die alten Response-Boxen begrenzter Observer
@@ -14205,7 +14240,9 @@ zuletzt kannte (`agent_settings.side.position`), dann seine eigenen.
 nicht über `App.runRegistry`: deren Läufe sind die Chats der Seitenleiste mit
 Zeilen, Meldungen, Entwürfen und dem Stop des Hauptfelds. Er folgt seinen
 Läufen mit denselben Teilen (`streamSSERequest`, `App.agentLive`, Übergabe,
-Nachzug der Prüfung) und zeichnet fertige Antworten mit
+Nachzug der Prüfung). `paint` fasst Textpakete im selben Frame zusammen.
+Die Aktivität wird beim Antwortbeginn, bei einem Reset und bei neuen Schritten
+gezeichnet. Weitere Wörter meldet `agentActivity.wrote`. Fertige Antworten zeichnet
 `App.followup.buildHistoryTurn`. Neben dem Titel steht das Modell, das gerade antwortet, sonst
 das für die nächste Frage gewählte (`App.sideChat.model`, von `agent-chat.js` bei jeder neuen Wahl gerufen). Modellwahl und Einwilligung gelten beim Absenden.
 Nach unklarer Erstellung liest der Browser vor einem erneuten Anlegen
@@ -21393,8 +21430,11 @@ einer eigenen Adresse, solange ihr Hintergrundprozess läuft.
 **Shell/Run-Trennung.** `agent-chat.js` teilt das Rendern: `renderShell()`
 (Modus, Picker, Google-Einstieg, gespeicherte Projektion) läuft nur, wenn sich
 eine seiner Eingaben ändert (Signatur aus Modus, Konto, Katalog, Auswahl,
-sichtbarem Run/Status, Basis); `App.agentChat.render()` ohne Argument ist daher
-billig, `render()` aus eigenen Aktionen erzwingt es. `project(context)` ruft
+sichtbarem Run/Status und bei gespeicherten Ansichten der Basis).
+`App.agentChat.render()` prüft diese Signatur, `render()` aus eigenen Aktionen
+erzwingt das Zeichnen. `acceptAnswer` setzt Status und Gesprächsbasis in
+`registry.batch`. Beide Ereignisse bleiben erhalten, die fertige Antwort wird
+einmal projiziert. `project(context)` ruft
 `projectFrame()` einmal pro Run/Sicht (Titel, Frage, Anhänge, Verlauf, Listen)
 und danach nur noch den Lauf: Antwort, Aktivität, Delegation. Der
 Registry-Listener rendert keinen zweiten Durchgang. Seit 2026-10-30
@@ -21418,8 +21458,9 @@ Seit 2026-10-20 (Apple-Audit D4) malt `follow()` gestreamten Text einmal pro
 Frame (`schedulePaint` → `renderAnswerBody(..., 'stream')`, nur in eine Antwort,
 die dieser sichtbare Lauf schon streamt), getrennt vom 100-ms-Takt der übrigen
 Projektion; ein Frame über 8 ms rückt den nächsten um das Doppelte hinaus.
-Das erste Textpaket des sichtbaren Laufs geht direkt in `flush()`.
-Damit wechselt die Aktivitätsanzeige mit den ersten Worten der Antwort.
+Das erste Textpaket mit Inhalt geht direkt in `flush()`. Führende Leerzeichen
+bleiben für Markdown erhalten. Die Aktivitätsanzeige wechselt erst, wenn
+der Renderer den ersten Inhalt tatsächlich einfügt (siehe „Das erste Wort“).
 Sind nur Wörter hinzugekommen und hat der Frame sie
 schon an die sichtbare Antwort übergeben, entfällt die doppelte Projektion
 über das Register. Bei verzögertem Frame, Aktivität oder Review greift der
@@ -21432,20 +21473,27 @@ einer Tabelle endet, zeigt sie so schon während der Prüfung.
 `App.streamReveal.active()` gilt, malt `renderAnswerBody` im Modus `stream` nicht
 selbst, sondern reicht den angekommenen Text mit `renderMarkdownStream` als
 Maler an `App.streamReveal.stream`. Das Modul malt in eigenen Frames ein
-wachsendes Präfix aus ganzen Wörtern. Die Reserve passt sich an den
+wachsendes Präfix aus ganzen Wörtern. Der Takt integriert die Geschwindigkeit
+über die verstrichene Zeit. Das Aufrunden auf eine Wortgrenze beeinflusst nur
+die Darstellung. Bei ausgelassenen Bildern zählt wie beim Mitscrollen der
+letzte reguläre Bildabstand. Bei Schriften ohne Wortabstände bestimmt `Intl.Segmenter`
+die Wortgrenzen, bei zusammengesetzten Zeichen die gemeinsame Farbstufe.
+Die Reserve passt sich an den
 Paketabstand an und liegt zwischen 80 und 320 ms. Das erste vollständige
 Wort steht bereits im Aufruf von `stream` lesbar im Dokument, auch wenn
 erst ein weiteres Paket die Markdown-Formatierung schließt. Ein erstes
 Wort, das mit Buchstabe oder Ziffer beginnt, wartet bei einer Pause 30 ms
 auf seine Fortsetzung, spätere Wortteile 200 ms. „-“, „###“, „1.“ und „>“
-am Zeilenanfang stehen erst zusammen mit ihrem ersten Wort. Mehr als
+am Zeilenanfang stehen erst zusammen mit ihrem ersten Wort. Solange allein
+eine solche Markierung wartet, ruht der Takt bis zum nächsten Paket. Mehr als
 1200 Zeichen Rückstand (etwa bei einem Reload) erscheinen sofort.
 Ein Frame mit mehr als 8 ms Malzeit rückt den nächsten um das Doppelte
 hinaus. Ein `IntersectionObserver` erfasst die vom Licht betroffenen Blöcke
 mit 100 px Vorlauf. Außerhalb des Sichtbereichs entfallen die
 Highlight-Bereiche, ein weiterwachsendes Ende aktualisiert Markdown dann
 höchstens alle 80 ms. Benachbarte Zeichen derselben Helligkeitsstufe
-teilen sich einen Bereich. Ein Wort steht sofort ganz im Layout.
+teilen sich einen Bereich. Bei großen Paketen, etwa einer vollständigen
+Tabelle, leuchten nur die letzten rund 45 Zeichen. Ein Wort steht sofort ganz im Layout.
 Seine Buchstaben haben bis zu 55 ms Vorlauf, beim ersten Wort 16 ms.
 Jeder Buchstabe blendet weich ein und erscheint in
 `--stream-light` (hell `--agree`, dunkel heller gemischt, `variables.css`), das
@@ -21459,7 +21507,9 @@ Text fest (Modus `full`), rendert `renderAnswerBody` über
 `App.streamReveal.settle(body, text, render)`. Sind bereits Wörter zu
 sehen und fehlen höchstens 45 Zeichen derselben Zeile, stehen diese sofort
 lesbar mit den Aktionen da. Bei insgesamt höchstens 45 Zeichen gilt das
-auch über einen Zeilenumbruch hinweg. Außerhalb des Sichtbereichs wird ebenfalls
+auch über einen Zeilenumbruch hinweg und wenn noch kein Wort sichtbar war.
+Bei einer längeren Antwort mit noch leerem Anfang schreibt `settle` das
+erste Wort sofort. Außerhalb des Sichtbereichs wird ebenfalls
 sofort fertig gerendert. Ein größerer Rückstand oder eine weitere Zeile
 einer längeren Antwort im Bild läuft weiter, bis alle Zeichen lesbar sind (`inView`). Solange sie aussteht, ist
 `App.streamReveal.pending(body)` wahr, und `project()` lässt weg, was unter
@@ -21475,9 +21525,8 @@ rechts). `renderAudit` liest eine solche Review schon vor dem „off“ des Serv
 als `off`, nie als „Reviewing the answer…“. `agentReview.render`
 schreibt über `overText` den ganzen Text und setzte den Rest sonst auf einen
 Schlag; eine früh gesetzte Zeile schob jede weitere Textzeile nach unten.
-Mit dem letzten Wort endet auch `is-stream-revealing` (`stood`): Die Prüfung
-setzt die Quellen-Pills danach neu, und mit der Klasse verschwanden dabei
-alle Pills der Antwort für ein Bild (gemessen mit einem getakteten Stream).
+Mit dem letzten Wort endet auch `is-stream-revealing` (`stood`). So bleiben
+die Quellen-Pills im Bild, während die Prüfung die Quellen abgleicht.
 Nach der vollen Darstellung zählt `renderAnswerBody` `_agentRenderSerial`
 hoch und projiziert die Ansicht per `registry.renderVisible()` neu (im
 Microtask, nachdem das Modul den Text gemessen hat); die Zeile, die gewartet
@@ -21536,8 +21585,14 @@ drei behalten ihr Wort.
 **Streaming-Markdown.** `markdown-stream.js::renderMarkdownStream(el, md)`
 zerlegt die wachsende Antwort an Leerzeilen außerhalb von Code-/Mathe-Blöcken in
 Top-Level-Blöcke; fertige Blöcke werden genau einmal geparst, nur der letzte
-offene neu. Listen/Zitate über Leerzeilen bleiben zusammen, eine Grenze gilt erst
-mit vollständiger Folgezeile; ein Zaun schließt nur mit gleichem Zeichen und
+offene neu. Listen und Zitate über Leerzeilen bleiben zusammen. Eine Grenze gilt
+bei einer vollständigen Folgezeile oder schon bei einem Buchstaben an ihrem
+linken Rand. Endet ein Listenpunkt in einem Textknoten mit einem Buchstaben,
+kann `extendListWords` weitere durch Leerzeichen getrennte Wörter direkt mit
+`appendData` anfügen. Neue Zeilen, Formatierung und Checklisten mit
+mitwachsender Beschriftung für Screenreader durchlaufen den Parser.
+Bei einem eigenen `decorate` gilt das nur mit `plainWords: true`, wie für
+`streamSourcePills`. Ein Zaun schließt nur mit gleichem Zeichen und
 mindestens gleicher Länge, und zwischen `<details>` (oder einem anderen
 HTML-Kasten) und seinem Ende liegt keine Grenze. **Halbe Zeichen stehen nie
 roh da:** `finishOpenMarks` liest den letzten Absatz des offenen Blocks und

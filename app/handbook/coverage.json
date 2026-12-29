@@ -5051,6 +5051,16 @@
    "reviewers-off",
    "compare"
   ],
+  "static/js/agent-review-panels.js": [
+   "review-unfinished",
+   "review-details",
+   "marks",
+   "corrections",
+   "sources",
+   "agreement",
+   "compare-failed",
+   "notes-to-agent"
+  ],
   "static/js/agent-review.js": [
    "review-unfinished",
    "review-details",
