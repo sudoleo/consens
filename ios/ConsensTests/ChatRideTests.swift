@@ -37,14 +37,6 @@ import WebKit
         #expect(!answered, "The page got to a frame of its own on the way")
     }
 
-    private func until(_ done: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(20)
-        while !done() {
-            try #require(ContinuousClock.now < deadline)
-            try await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     private static func page(_ script: String) -> String {
         let turns = (0..<200).map { "<p>Line \($0)</p>" }.joined()
         return """
