@@ -296,6 +296,13 @@ import XCTest
             XCTAssertTrue(app.buttons["Sent 123"].waitForExistence(timeout: Self.answer))
             XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: Self.answer))
 
+            let back = app.buttons["chat.project"]
+            XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
+            XCTAssertLessThan(back.frame.midX, app.buttons["chat.history"].frame.midX)
+            XCTAssertGreaterThanOrEqual(back.frame.width, 44)
+            back.tap()
+            XCTAssertTrue(app.buttons["Project"].waitForExistence(timeout: Self.answer))
+
             // The first answer turns the field into the slim one of a chat.
             // Only the newline input synthesizes a physical Return press
             // in the iPhone simulator. The named .return key can be a no-op.
@@ -535,6 +542,8 @@ import XCTest
                               if (message.action === 'helper') {
                                 const row = payload.helpers.rows[message.index];
                                 if (message.key === row?.id) document.getElementById('dismiss').textContent = row.title;
+                              } else if (message.action === 'project') {
+                                document.getElementById('dismiss').textContent = 'Project';
                               } else if (message.action === 'edit') {
                                 payload.text = message.text;
                                 payload.submit = payload.text ? 'send' : 'disabled';
@@ -545,7 +554,7 @@ import XCTest
                                 document.getElementById('dismiss').textContent = 'Sent ' + message.text.split('\\n').join('|');
                                 payload.text = '';
                                 payload.submit = 'disabled';
-                                Object.assign(payload, {surface:'thread', written:'send', blank:'disabled'});
+                                Object.assign(payload, {surface:'thread', project:true, written:'send', blank:'disabled'});
                                 payload.revision++;
                                 update();
                               }

@@ -426,7 +426,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Eingaben überstehen einen fehlgeschlagenen Speicherversuch.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
   modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
-  Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf
+  Unterhaltung öffnet die Menütaste oder eine Wischgeste den Verlauf
   mit Leiste. Beim Schreiben schließt oben rechts derselbe runde Knopf mit
   dem Tastatur-Symbol im nativen Chat und im Web-Feld die Tastatur und lässt
   den Text stehen.
@@ -913,7 +913,7 @@ App-Version**.
 | `find` | `{}` | `{}` | `App.native.find()` öffnet iOS' Suche über der Seite: **+ › Im Chat suchen** (`native-chat.js`) |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
-| `chat-header` | keine eigene Anfrage | keine | Bei `project: true` bietet die Kopfzeile „Updates“ an. Vor der Aktion `project` prüft die Seite den aktuellen Chat und dessen Projekt erneut. `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
+| `chat-header` | keine eigene Anfrage | keine | Bei `project: true` zeigt die Kopfzeile links den Pfeil mit Schaft (VoiceOver „Zurück zum Projekt“), auch in angehefteten Chats. Vor der Aktion `project` prüft die Seite den aktuellen Chat und dessen Projekt erneut. `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
 | `chat-helpers` | keine eigene Anfrage | keine | `chat-controls.helpers` liefert die sichtbaren Zeilen mit Status, Höhe und Abstand zum Feld. `HelperTray` ist direkt am Feld verankert. Erst nach Bestätigung wird die Web-Leiste unsichtbar und behält ihren Platz. `helper` schickt die aktuelle ID und den Zeilenindex zurück, −1 für die Zusammenfassung. |
 | `chat-menus` | keine Anfrage | keine | `App.nativeChat.menusAhead` liefert alle Menüs vorab, `App.nativeChat.menu` eines beim Öffnen: je einen Einmalschlüssel und die Menühierarchie. |
 | `chat-plan` | keine eigene Anfrage | keine | `chat-controls.plan` liefert die Zusammenfassung, Maße und bei geöffneter Liste bis zu 20 Schritte. `plan` meldet Laufkennung und bisherigen Zustand über `key` und `index` zurück. |
