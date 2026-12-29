@@ -48,6 +48,15 @@
     if (run && App.runRegistry.cancel(run.runId, "user")) App.trackAppEvent?.("app_query_canceled");
   }
 
+  function chooseModel() {
+    App.openModelPicker(byId(byId("agentModelControls")?.hidden ? "consensusModelDropdown" : "agentModelDropdown"));
+  }
+  // Their control beside the model is there only while somebody checks.
+  function chooseReviewers() {
+    const beside = byId("composerReviewers");
+    (beside && !beside.hidden ? beside : byId("agentComparisonMenuOption")).click();
+  }
+
   const LAST_ANSWER = ":is(.thread-history, #agentAnswer)";
   // The next chat that waits for the person, on their computers (connect-tasks.js) or in the inbox (inbox.js): a question first, then what
   // failed, then an answer nobody has read, each the longest wait first. From one of them on to the one after it, so
@@ -75,8 +84,8 @@
     { id: "download", title: "Download as Markdown", group: "Chat", words: "export file save datei exportieren", slash: "download", when: () => Boolean(App.chatDownload?.openChat()), run: () => App.chatDownload.save(App.chatDownload.openChat()) },
     { id: "settle", title: "Settle this chat", group: "Chat", words: "done archive fertig erledigen archivieren", when: () => App.bookmarkUi?.canSettle?.(App.chatDownload?.openChat()) === true, run: () => App.bookmarkUi.settleChats([App.chatDownload.openChat()]) },
     { id: "project-instructions", title: "Project instructions", group: "Chat", words: "rules context regeln", when: () => Boolean(App.projectInstructions?.current()), run: () => App.projectInstructions.open(App.projectInstructions.current()) },
-    { id: "model", title: "Choose a model", group: "Chat", words: "switch llm", slash: "model", target: "#composerModelPicker" },
-    { id: "reviewers", title: "Reviewers", group: "Chat", words: "check cross-check", slash: "reviewers", target: "#composerReviewers" },
+    { id: "model", title: "Choose a model", group: "Chat", words: "switch llm", slash: "model", when: () => usable(byId("questionInput")), run: chooseModel },
+    { id: "reviewers", title: "Reviewers", group: "Chat", words: "check cross-check", slash: "reviewers", when: () => byId("agentComparisonMenuOption")?.hidden === false, run: chooseReviewers },
     { id: "files", title: "Add files", group: "Chat", words: "attach upload pdf anhang", slash: "files", target: "#attachUploadOption" },
     { id: "workspace", title: "Open the workspace", group: "Chat", words: "computer browser terminal vm", slash: "workspace", target: "#composerWorkspaceButton", needs: signedIn },
     { id: "focus", title: "Go to the message field", group: "Chat", words: "write composer", keys: { key: "Escape", shift: true, plain: true }, when: () => usable(byId("questionInput")), run: () => byId("questionInput").focus() },

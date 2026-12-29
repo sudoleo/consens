@@ -5105,7 +5105,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Werkzeuge und Marken gehören in jedem Modus zum Startbildschirm (Hero oder
   Compare-Start mit leeren Antwortkarten, `App.composer.isStartScreen()`); in
   einem Chat stehen die Werkzeuge im (+)-Menü und nur die Prüfer-Marken
-  (`#composerReviewers`) vor dem Chip. Unter 701 px fehlen die Werkzeuge in der
+  (`#composerReviewers`) vor dem Chip. Prüft in Agent niemand, fehlen auch
+  diese (siehe „Prüfer im Feld“ unten). Unter 701 px fehlen die Werkzeuge in der
   Reihe (das (+)-Menü ist dort vollständig). Steht die Zugriffswahl
   `#composerAccess` neben (+), bleibt der Cloud-Rechner ebenfalls im (+)-Menü
   („Cloud-Rechner öffnen“). Bei Zugriff auf den ganzen Computer steht am
@@ -7793,7 +7794,7 @@ Chatmodell und Prüfer (die gewählten Vergleichsmodelle) teilen sich seit 2026-
 `App.firstFrame.agentModel()`), sein Tooltip sagt, was die Prüfer tun
 („<Chatmodell> writes the answer, 2 AIs cross-check it.“), und die Prüfer haben
 ein eigenes Element mit den Worten „2 AIs cross-check“ („2 KIs prüfen mit“,
-`App.words.crossCheck`, ohne Modell „No cross-check“; siehe „Ein Modus“ unten).
+`App.words.crossCheck`; prüft niemand, fehlt das Element; siehe „Ein Modus“ unten).
 Von 2026-10-23 bis 2026-10-31 trug im Vergleichsmodus der Chip selbst diese
 Worte, davor „<Chatmodell> +6“, das Neulingen nichts sagte. Der erste
 Frame (`app-bootstrap.js`) zeichnet Chip und Prüfer-Worte nach; `App.firstFrame`
@@ -10145,7 +10146,20 @@ Chatmodell (`model-picker.js` `syncCustomModelPicker`, während die Liste lädt
 `App.firstFrame.agentModel()`), im Startbildschirm steht „3 AIs cross-check“
 (`#composerModelLabel`) neben den Marken der Leiste (`#composerModelPicker`),
 im Chat (ohne Leiste) stehen dieselben Marken vor dem Chip
-(`#composerReviewers`, `agent-mode.js` `renderReviewers`), seit 2026-10-28
+(`#composerReviewers`, `agent-mode.js` `renderReviewers`).
+
+**Prüfer im Feld:** Beide Elemente gibt es nur, solange jemand prüft
+(`App.words.hasReviewers`: Einstellung nicht `off` und mindestens ein Modell; bei
+eigenen Abos `planChecker.view().on`). Ein gewählter Prüfer, der gerade nicht kann,
+bleibt sichtbar. Ohne Prüfer nennt das Feld nur das Chatmodell; der Weg führt über
+„Reviewers“ im (+)-Menü (Wert „Off“, am Desktop-Start nur dann dort, `.is-beside`), das
+Modellmenü und `/reviewers`. Wer im Menü des Elements selbst ausschaltet, behält es, bis
+das Menü zugeht (`aria-expanded`, `model-picker.js` ruft dann `renderComposerMode`).
+Am Handy wechselt die Begrüßung mit (`body.without-reviewers`), die App bekommt keine
+Prüferzeile; beim eigenen Abo nennt sie dann nur, wo es arbeitet (`native-chat.js`
+`reviewersLine`). Der erste Frame zeichnet es ebenso (`app-bootstrap.js`).
+
+Die Marken stehen seit 2026-10-28
 mit den Worten daneben („3 AIs cross-check“, `#composerReviewersLabel`; bis 700 px
 und neben der offenen Aktivität die Kurzform „3 AIs“ aus `data-short`, dieselbe
 Grenze wie die Leiste des Startbildschirms, seit 2026-10-29, UX-Audit E4/E5) und
@@ -10359,7 +10373,8 @@ von `update_plan` (`PlanTools(reviewed=…)`). Ändern kann er sie nicht
 (`marks_s` ohne `off`); `scripts/audit_report.py` zählt `off`-Turns weder als
 Prüfer-Turns (Freigabe-Tor) noch in Z1/Z2 (`unreviewed` getrennt).
 Browser: Composer-Marken `.reviewers-off` (nur das Logo blasst ab, die
-überlappenden Scheiben bleiben deckend; `composer.css`) und Worte „Reviewers off“ /
+überlappenden Scheiben bleiben deckend; `composer.css`) und Worte „Reviewers off“, solange
+das Menü offen ist, in dem man sie ausschaltet (danach fehlt das Element, „Prüfer im Feld“) /
 „2 AIs check the workspace“ (`App.words.reviewing`, `agent-mode.js`
 `renderReviewers`, erster Frame in `app-bootstrap.js`), Chip-Titel
 (`model-picker.js`), unter der Antwort „Not reviewed · reviewers off“ bzw.

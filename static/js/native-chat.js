@@ -77,19 +77,20 @@
   // The line above the field: who checks, their marks, and in `named` the same
   // at its full length, which the app shows only where it fits. With the
   // user's own plan that adds where it works; the plan itself stands in the
-  // header with its model.
+  // header with its model. Nobody checking is not said: then only where, or
+  // no line.
   function reviewersLine(words) {
     if (ownPlan()) {
       // Plans asked side by side: who checks depends on the answer that is taken.
       const asked = new Set((App.connectSeveral?.chosen?.() || []).map(one => one.plan));
       const checker = asked.size < 2 ? App.planChecker?.view?.() : null;
-      const who = checker?.short || words;
       const where = App.connectAccess?.shown()?.words;
+      if (checker && !checker.on) return { reviewers: where || "", named: "", providers: "" };
+      const who = checker?.short || words;
       return { reviewers: who, named: where ? `${who} · ${where}` : "",
-        providers: !checker ? byId("composerModelIcons")?.dataset.providers || "" : checker.on ? (checker.families || [checker.family]).join(",") : "" };
+        providers: checker ? (checker.families || [checker.family]).join(",") : byId("composerModelIcons")?.dataset.providers || "" };
     }
-    const providers = words && !byId("composerModelPicker")?.classList.contains("reviewers-off")
-      ? byId("composerModelIcons")?.dataset.providers || "" : "";
+    const providers = byId("composerModelIcons")?.dataset.providers || "";
     return { reviewers: words, providers, named: providers ? namedReviewers(providers) : "" };
   }
 

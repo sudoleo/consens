@@ -205,8 +205,8 @@
     // `turns`: the two check each other. With a third plan the first one it finds checks for it, and not the other way round.
     const base = { on, writer: from.name, known: known().length > 0, all, turns: chosen?.id === "other" && otherPlan(otherPlan(from.plan)) === from.plan };
     if (!on) {
-      const words = t(base.known ? "Reviewers off" : "Choose a reviewer");
-      return { ...base, id: "", state: base.known ? "off" : "offer", words, short: base.known ? words : t("Reviewer"), title: words, value: t("Off") };
+      const words = t("Reviewers off");
+      return { ...base, id: "", state: "off", words, short: words, title: words, value: t("Off") };
     }
     const away = ["away", "limited", "gone"].includes(chosen.state);
     return { ...chosen, ...base, value: away ? t("Not right now") : chosen.model?.label || chosen.name };

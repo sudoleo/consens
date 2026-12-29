@@ -461,7 +461,6 @@ describe("the iPhone chat editor", () => {
       .map(([provider, title]) => ({ provider, title }));
     p.document.body.insertAdjacentHTML("beforeend", `<button id="composerModelPicker"><span id="composerModelLabel"></span>
       <span id="composerModelIcons"></span></button>`);
-    const picker = p.document.getElementById("composerModelPicker");
     const said = async (providers, words) => {
       p.document.getElementById("composerModelIcons").dataset.providers = providers;
       p.document.getElementById("composerModelLabel").textContent = words;
@@ -489,8 +488,9 @@ describe("the iPhone chat editor", () => {
     p.command("edit", { text: "Why", start: 3, end: 3 });
     await p.frame();
     expect(p.last()).toMatchObject({ mark: false, reviewers: "2 AIs check the workspace", providers: "anthropic,deepseek" });
+    // Nobody checks: agent-mode.js takes the words away, and the app has no line.
     setting = "off";
-    picker.classList.add("reviewers-off");
-    expect(await said("anthropic,deepseek", "Reviewers off")).toEqual({ reviewers: "Reviewers off", marks: "", named: "" });
+    p.document.getElementById("composerModelLabel").hidden = true;
+    expect(await said("anthropic,deepseek", "Reviewers off")).toEqual({ reviewers: "", marks: "", named: "" });
   });
 });

@@ -1866,7 +1866,7 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Nach dem Schließen ist wieder die zugehörige Taste erreichbar.
 - [ ] Im leeren iPhone-Chat auf den Prüfstatus tippen. Modelle und
       Anbieter stimmen mit der Auswahl überein. Nach dem Ausschalten
-      steht „Prüfer aus“ dort. Modell, Denkstufe und Plus öffnen
+      verschwindet die Zeile, der Weg zurück steht unter Plus › Prüfer. Modell, Denkstufe und Plus öffnen
       Systemmenüs. Plus › Beispielfragen füllt nur den Entwurf.
 - [ ] In einem langen iPhone-Chat Plus › Im Chat suchen: Die Pfeile springen
       nur zu Stellen, die man sieht. Schließen, tippen und scrollen wie zuvor.
@@ -2304,8 +2304,8 @@ Agenten. Punkte zu Judges, Score und Differences-Marken auf Agent-Antworten
 gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 
 - [ ] Settings → Runs → Reviewers auf *Off*: unter der Zeile stehen die Folgen
-  in ganzen Sätzen; der Composer zeigt „Reviewers off“ mit blassen Marken (im
-  Chat und auf dem Startbildschirm, auf dem Handy „Off“); eine Nachricht läuft
+  in ganzen Sätzen; der Composer nennt keine Prüfer mehr (im Chat, auf dem
+  Startbildschirm und am Handy), das (+)-Menü zeigt „Reviewers · Off“; eine Nachricht läuft
   ohne Prüferzeilen in der Aktivität, ohne „Reviewing the answer…“, und unter
   der Antwort erscheint „Not reviewed · reviewers off“ zusammen mit den
   Aktionen. Mit der Maus die Antwort betreten und verlassen, dann die Aktionen
@@ -2366,7 +2366,7 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   Dropdown-Pfeile bleiben direkt am Label. Beide Picker bleiben bedienbar.
 - [ ] Während der Chatmodellkatalog lädt oder nicht verfügbar ist: Nachricht
   tippen können, Senden gesperrt und Erklärung am Composer. Alle Prüfer
-  abgewählt: Composer und Picker sagen „No cross-check“, Senden bleibt frei,
+  abgewählt: Der Picker sagt „No cross-check“, der Composer nennt keine Prüfer, Senden bleibt frei,
   die Antwort kommt ohne Prüfung. Auch im mobilen Folgefragen-Composer prüfen.
 - [ ] Leere Nachricht sperrt Senden; ein hinzugefügtes Zitat gibt es frei.
   Während der Antwort bleibt Stop nutzbar und ein neuer Entwurf kann entstehen.

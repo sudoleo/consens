@@ -31,8 +31,9 @@
                                chat model with its comparison models (one
                                menu), else the comparison or consensus
                                models. Their marks stand before it: on the
-                               start screen always (#composerModelPicker),
-                               in a chat the reviewers' (.composer-reviewers).
+                               start screen (#composerModelPicker), in a chat
+                               the reviewers' (.composer-reviewers). Without a
+                               reviewer Agent shows neither.
                                In Agent the chip names the chat model, and
                                Reasoning (brain and level, start screen
                                from 701px) stands between the reviewers'
@@ -191,9 +192,8 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
     content: attr(data-short); font-size: var(--font-size-xs);
   }
 }
-/* The account's reviewers are off (Settings > Agent, agent-mode.js): the
-   marks step back, the words say it. The models still answer when the agent
-   asks them (compare_models), so the control stays. */
+/* Switched off in the control's own menu (agent-mode.js): until that closes
+   and the control goes, the marks step back and the words say it. */
 /* Only the logo fades: the marks overlap, and each disc's ring in the
    field's colour cuts out the one before it. A see-through disc let the
    first logo show through the second. */
@@ -201,7 +201,6 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 :is(.composer-reviewers, .composer-mode-models).reviewers-off :is(.composer-reviewers-label, .composer-tool-label) { color: var(--ink-3); }
 /* Who checks an own plan (plan-checker.js): on a phone the sign alone, its
    name with the button. The model beside it keeps its whole name. */
-.composer-reviewers:is([data-checker="offer"], [data-checker="off"]) > .composer-model-icons { display: none; }
 /* Beside the folder of a new chat (in .composer-lead) the short form: the
    model keeps its whole name. */
 body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([data-checker=""]) > .composer-reviewers-label[data-short] { font-size: 0; }
@@ -798,11 +797,12 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
 
 /* ---- Each setting in one place --------------------------------------------
    The local access picker and the cloud computer are independent. If the
-   picker is in the row, the cloud computer stays in (+), as in a chat. */
+   picker is in the row, the cloud computer stays in (+), as in a chat.
+   The reviewers leave (+) while the start screen's row names them. */
 @media (min-width: 701px) {
   .has-access-picker > .composer-tools { display: none; }
+  .attach-menu #agentComparisonMenuOption.is-beside { display: none; }
   .chat-input-container:has(> .composer-tools:not([hidden])) {
-    & .attach-menu #agentComparisonMenuOption { display: none; }
     &:not(.has-access-picker) .attach-menu #attachWorkspaceOption { display: none; }
   }
 }

@@ -429,7 +429,7 @@
   // accessible name and its marks with the control, wherever it stands.
   function renderReviewers(reviewing, start, count, plan) {
     // The account's reviewers setting (Settings > Agent) says whether they
-    // check at all: "Reviewers off", their marks stepped back (composer.css).
+    // check at all.
     const setting = window.App.words.reviewerSetting();
     // A phone's start screen shows no model, so the reviewers' place under the
     // greeting says there whose plan answers (composer.css .own-plan).
@@ -440,20 +440,27 @@
     // Several plans asked at once: who checks depends on the answer that is taken.
     const plans = new Set((window.App.connectSeveral?.chosen?.() || []).map(one => one.plan));
     const checker = alone && plans.size < 2 ? window.App.planChecker?.view?.() : null;
+    // The field names reviewers only where somebody checks. Without them the
+    // way there is the (+) menu and the model's menu. A control whose own menu
+    // is open stays until that closes (model-picker.js), so the switch in it
+    // can be turned back.
+    const checked = checker ? checker.on : window.App.words.hasReviewers(count, setting);
+    document.body.classList.toggle("without-reviewers", reviewing && !alone && !checked);
+    const open = control => control?.getAttribute("aria-expanded") === "true";
     const entry = byId("agentComparisonMenuOption");
     if (entry) {
       entry.hidden = !reviewing || (alone && !checker);
-      const value = entry.querySelector(".attach-menu-value"), said = checker ? checker.value : String(count);
+      entry.classList.toggle("is-beside", start && checked);
+      const value = entry.querySelector(".attach-menu-value");
+      const said = checker ? checker.value : checked ? String(count) : window.App.t?.("Off") ?? "Off";
       if (value && value.textContent !== said) value.textContent = said;
     }
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
     // phone. An attribute is not translated by i18n.js.
     const short = alone ? words : reviewing ? window.App.words.reviewingShort(count, setting) : "";
-    const title = alone ? "Choose the model for your next message" : setting === "off"
+    const title = alone ? "Choose the model for your next message" : !checked
       ? "Reviewers are off: nobody checks the agent’s work. Switch them on here."
-      : count < 1
-        ? "No reviewer chosen: nobody checks the agent’s work. Choose them here."
       : setting === "workspace"
         ? "Reviewers follow the agent’s work once it uses its workspace, and pause it when in doubt. Choose them here."
         : "Independent reviewers follow the agent’s work and pause it when in doubt. Choose them here.";
@@ -467,15 +474,16 @@
     };
     const picker = byId("composerModelPicker");
     const label = byId("composerModelLabel");
+    const shown = !reviewing || alone || checked || open(picker);
     if (label) {
-      label.hidden = !reviewing;
+      label.hidden = !reviewing || !shown;
       if (reviewing) write(label, "text", words);
       if (reviewing) label.dataset.short = shortText; else delete label.dataset.short;
     }
     if (picker) {
       // In a chat only the reviewers keep their marks.
       const wasHidden = picker.hidden;
-      picker.hidden = !start;
+      picker.hidden = !start || !shown;
       picker.classList.toggle("own-plan", alone);
       if (wasHidden && !picker.hidden) revealBar(picker);
       picker.classList.toggle("reviewers-off", reviewing && !alone && setting === "off");
@@ -486,11 +494,11 @@
     }
     const reviewers = byId("composerReviewers");
     if (!reviewers) return;
-    reviewers.hidden = !checker && (!reviewing || start || alone);
+    reviewers.hidden = !(checked || open(reviewers)) || (!checker && (!reviewing || start || alone));
     reviewers.dataset.checker = checker?.state || "";
     if (reviewers.hidden) return;
     if (checker) {
-      reviewers.classList.toggle("reviewers-off", !["on", "last"].includes(checker.state));
+      reviewers.classList.toggle("reviewers-off", checker.state !== "on");
       write(reviewers, "aria-label", checker.words);
       write(reviewers, "title", checker.title);
       const caption = byId("composerReviewersLabel");
@@ -502,19 +510,17 @@
       // consens' models show theirs, as beside its own.
       const from = checker.family === "consens" ? (window.App.modelPrefs || []).filter(pref => checker.families?.includes(pref.provider)).slice(0, 3) : null;
       const drawn = from ? `consens:${from.map(pref => pref.provider)}` : `plan:${checker.family || ""}`;
-      if (own && own.dataset.models !== drawn) {
-        const sign = content => {
+      // Just switched off in their menu, the marks stay and fade.
+      if (own && checker.on && own.dataset.models !== drawn) {
+        const sign = model => {
           const mark = document.createElement("span");
           mark.className = "composer-model-icon";
           mark.setAttribute("aria-hidden", "true");
-          if (typeof content === "string") mark.innerHTML = content;
-          else mark.append(content);
+          mark.append(window.App.createModelMark(model));
           return mark;
         };
-        // A phone shows the sign alone (composer.css); nobody has one there too.
-        const nobody = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-4-6.9"></path><path d="M9 11.5l3 3 7.5-8"></path></svg>';
-        own.replaceChildren(...from ? from.map(pref => sign(window.App.createModelMark({ provider: pref.provider, label: pref.label })))
-          : [sign(checker.family ? window.App.createModelMark({ provider: checker.family, label: checker.name }) : nobody)]);
+        own.replaceChildren(...from ? from.map(({ provider, label }) => sign({ provider, label }))
+          : [sign({ provider: checker.family, label: checker.name })]);
         own.dataset.models = drawn;
       }
       return;
