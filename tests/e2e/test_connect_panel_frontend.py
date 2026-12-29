@@ -149,6 +149,10 @@ def test_a_helper_is_read_and_written_to_in_the_panel(browser, phase4_server, vi
         calls_for_help(page, team()[1:])
         panel = open_panel(page)
         top = level(panel)
+        if view[0] > 700:
+            # Those over the field stand there alone until they are moved here.
+            expect(top.locator(".connect-panel-team > .helper-rows .helper-row")).to_have_count(0)
+            page.get_by_role("button", name="Helfer neben dem Chat zeigen").click()
         expect(top.locator(".connect-panel-done")).to_have_text("0 von 3 fertig")
         expect(top.locator(".connect-panel-team > .helper-rows .helper-name")).to_have_text(["Buchungen in Gruppen einteilen", "Oberfläche bauen", "Abos und Fixkosten finden"])
         assert [node.get_attribute("data-state") for node in top.locator(".agent-sidebar-segments i").all()] == ["out", "busy", "busy"]
@@ -219,11 +223,11 @@ def test_a_row_in_the_chat_opens_beside_it(browser, phase4_server):
         row.click()
         level(panel)
         page.locator("#connectPanelButton").click()
-        expect(level(panel).locator(".connect-panel-done")).to_be_visible()
+        expect(level(panel).locator("h2").first).to_have_text("website")
         row.click()
         expect(level(panel).locator(".helper-activity")).to_contain_text("Ich baue zuerst")
         level(panel).get_by_role("button", name="Zurück").click()
-        expect(level(panel).locator(".connect-panel-done")).to_be_visible()
+        expect(level(panel).locator("h2").first).to_have_text("website")
     finally:
         context.close()
 

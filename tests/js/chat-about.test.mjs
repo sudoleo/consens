@@ -38,20 +38,17 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe("App.chatAbout", () => {
   it("has the project at the left and the plan at the right, wherever the chat stands", () => {
-    const { dress, says, window, row } = boot();
+    const { dress, says, window } = boot();
     dress(CLAUDE, { name: "website", hint: "Mac", folder: { device: "mac", id: "f" } });
     dress(OWN, null);
     expect(says(CLAUDE)).toEqual(["icon", "website · Mac", "Claude"]);
     expect(says(OWN)).toEqual(["consens.io"]);
-    expect(row(OWN).classList.contains("is-short")).toBe(true);
-    expect(row(CLAUDE).classList.contains("is-short")).toBe(false);
     expect(window.App.connectFolders.decorate).toHaveBeenCalledWith(expect.anything(), "mac", "f");
     // Out of the project again, without a word about where it stood.
     dress(CLAUDE, null);
     expect(says(CLAUDE)).toEqual(["Claude"]);
-    expect(row(CLAUDE).classList.contains("is-short")).toBe(true);
     dress(CLAUDE, { name: "Trip" });
-    expect(row(CLAUDE).classList.contains("is-short")).toBe(false);
+    expect(says(CLAUDE)).toEqual(["icon", "Trip", "Claude"]);
   });
 
   it("has the sign of the plan's maker, whatever its file is called", () => {

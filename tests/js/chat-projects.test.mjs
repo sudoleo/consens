@@ -284,11 +284,11 @@ describe("projects in the chat list", () => {
     expect([list.className, document.getElementById("sidebarProjects").hidden]).toEqual(["is-plain", false]);
   });
 
-  it("has one line per chat, and no project on any, for an account without any", async () => {
+  it("has no project on any chat, for an account without any", async () => {
     const { window, document } = await boot([{ id: "a", timestamp: ago(0), project_id: "p_gone00000000" }]);
     expect(layout(document)).toEqual(["Today", "a", "bookmarksLoadMore"]);
     expect(document.querySelector('[data-id="a"]').classList.contains("in-project")).toBe(false);
-    expect(document.querySelector('[data-id="a"]').classList.contains("is-short")).toBe(true);
+    expect(placeOf(document, "a")).toBe("");
     expect(document.getElementById("bookmarksContainer").className).toBe("is-plain");
     // The way to the first one is there for whoever is signed in, and for nobody else.
     expect(document.getElementById("sidebarProjects").hidden).toBe(false);

@@ -260,10 +260,9 @@
       setClass(row, "in-project", Boolean(accountProject(row)));
       setClass(row, "is-folded", !inSight.has(row));
       setClass(row, "is-around", Boolean(around) && row.dataset.id === around);
-      // The kept list is visible before chat-about.js loads. Reserve the
-      // second line only for a project, just as dress() will.
+      // The kept list is visible before chat-about.js loads; the second line has its room by then (shell.css).
       if (App.chatAbout) App.chatAbout.dress(row, placeOf.get(row) || null, { apart: Boolean(term) });
-      else setClass(row, "is-short", !placeOf.has(row));
+      else setClass(row, "is-quiet", !placeOf.has(row) && !row.dataset.task);
     }
     App.chatProjects?.told?.();
 

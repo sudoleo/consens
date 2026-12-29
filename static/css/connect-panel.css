@@ -44,13 +44,15 @@
 .connect-panel-row > .helper-mark > .model-picker-consens-mark { width: 16px; }
 
 .connect-panel-made { padding-top: 5px; }
-.connect-panel-team { padding-top: 14px; }
-.connect-panel-made:not([open]) + .connect-panel-team { padding-top: 5px; }
+.connect-panel-team { padding-bottom: 10px; }
 .connect-panel-made .agent-files-list { margin-top: 0; }
-.connect-panel-count { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: var(--font-size-xs); }
+.connect-panel-count { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--ink-3); font-size: var(--font-size-xs); }
 :is(.connect-panel-count, .connect-panel-fold) > h3 { margin: 0; color: inherit; font: inherit; }
+.connect-panel-count > h3 { flex: 1; }
+.helpers-slot { display: flex; margin-right: -6px; }
+.helpers-slot[hidden] { display: none; }
 .connect-panel-done { font-variant-numeric: tabular-nums; }
-.connect-panel-team > .agent-sidebar-segments { margin: 9px 0 8px; }
+.connect-panel-team > .agent-sidebar-segments { margin: 4px 0 8px; }
 .connect-panel .helper-rows { margin: 0 -8px; }
 .connect-panel .helper-row { min-height: 54px; padding: 7px 8px; column-gap: 10px; border-radius: var(--radius-xs); color: var(--ink); }
 .connect-panel .helper-name { font-size: var(--font-size-ui); }
