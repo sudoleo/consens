@@ -339,6 +339,7 @@
   // place (firebase.js serves those).
   function openRunRow(row) {
     if (!registry.get(row.dataset.runId)) return;
+    window.App.watch?.leave?.();
     registry.show(row.dataset.runId);
     window.App.chatScroll?.opened?.();
   }

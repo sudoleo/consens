@@ -107,6 +107,7 @@
     // Another chat took the page, or the answer was drawn again.
     if (!mine || !mine.body.isConnected || mine.at >= mine.parts.length) { stop(); return; }
     const { block, from, to } = mine.parts[mine.at++];
+    if (!mine.body.contains(block.places[from][0])) { stop(); return; }
     const words = new SpeechSynthesisUtterance(block.text.slice(from, to));
     words.lang = mine.language;
     words.onstart = () => {
@@ -157,7 +158,14 @@
 
   window.addEventListener("pagehide", stop);
   // Whatever takes the answer off the screen ends its voice.
-  window.addEventListener("consensio:run-registry-change", () => { if (run && (!run.body.isConnected || run.body.closest("[hidden]"))) stop(); });
+  window.addEventListener("consensio:run-registry-change", event => {
+    if (!run) return;
+    // The next chat reuses the answer element. The registry changes before the DOM.
+    const { type, runId, visibleRunId } = event.detail || {};
+    if (["opening", "visible", "saved-view", "visible-cleared", "cleared"].includes(type)
+      || (type === "created" && runId === visibleRunId)
+      || !run.body.isConnected || run.body.closest("[hidden]")) stop();
+  });
 
   function lastAnswer() {
     return [...document.querySelectorAll("#threadHistory .thread-history-answer-body, #agentAnswerBody")]

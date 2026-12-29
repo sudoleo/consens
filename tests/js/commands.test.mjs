@@ -189,6 +189,16 @@ it("offers prompts and commands after a slash and leaves every other message alo
   expect(slash(ctx)).toEqual([]);
 });
 
+it("does not recall the old chat's question while opening another chat", () => {
+  const ctx = boot();
+  ctx.App.runRegistry = { opening: () => "new-chat" };
+  ctx.press("ArrowUp");
+  expect(ctx.field.value).toBe("");
+  ctx.App.runRegistry.opening = () => "";
+  expect(ctx.press("ArrowUp")).toBe(true);
+  expect(ctx.field.value).toBe("Third?");
+});
+
 it("brings earlier questions back with the arrow and never over typed words", () => {
   const ctx = boot();
   expect(ctx.press("ArrowDown")).toBe(false);
@@ -308,6 +318,25 @@ it("stops the answer with Escape, unless the key or the draft means something el
   ctx.field.blur();
   expect(ctx.press("Escape", {}, ctx.document.body)).toBe(true);
   expect(cancel).toHaveBeenCalledTimes(2);
+});
+
+it("does not stop a chat behind the usage page with Escape from the sidebar", () => {
+  const ctx = boot();
+  const cancel = vi.fn(() => true);
+  ctx.App.runRegistry = { visible: () => ({ runId: "r1" }), cancel };
+  ctx.window.isRunActive = () => true;
+  const button = ctx.document.createElement("button");
+  const sidebar = ctx.document.createElement("aside");
+  sidebar.id = "appSidebar";
+  ctx.document.body.append(sidebar);
+  sidebar.append(button);
+  ctx.document.body.classList.add("is-watch-view");
+  button.focus();
+  ctx.press("Escape");
+  expect(cancel).not.toHaveBeenCalled();
+  ctx.document.body.classList.remove("is-watch-view");
+  ctx.press("Escape");
+  expect(cancel).toHaveBeenCalledWith("r1", "user");
 });
 
 it("keeps the chat shortcuts beside a docked reader and leaves the reader its keys", () => {

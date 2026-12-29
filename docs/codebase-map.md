@@ -13409,6 +13409,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Aufnahme auf „Manuell stoppen“. Eine schon beim Start oder später
   stumme, deaktivierte oder beendete Tonspur und ein nach `resume()`
   pausierter oder unterbrochener Audiokontext brechen die Aufnahme ab.
+  Beim Wechsel auf eine andere App-Seite beendet `consensio:view-changed`
+  auch das manuelle Diktat. Angedockte Vorschauen, ein hinter der Auswahl
+  wiederhergestellter Lauf und Escape in der Suche lassen es weiterlaufen.
   Mikrofon, Audioknoten, Worker und Puffer werden freigegeben, der
   Entwurf bleibt erhalten. Reine Stille löst keine Transkription aus.
   Das Zeitlimit sendet nie eine Chatnachricht. Beim Startdiktat oder mit
@@ -14237,7 +14240,8 @@ kommen darunter nach, die markierte Zeile bleibt. Ein Treffer öffnet per
 eine normale Nachricht („/etc/hosts …“). Ein Skill schreibt nur `/name ` ins Feld. Sein `keydown` läuft in der Capture-Phase
 vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Nachrichten
 des Chats zurück, auch die in eine laufende Antwort geschriebenen; fehlen ältere auf der Seite,
-lädt `App.followup.further` sie nach.
+lädt `App.followup.further` sie nach. Während ein anderer Chat öffnet,
+bleibt der Rückruf gesperrt. Verspätete Ergebnisse gelten nur für dieselbe Auswahl.
 
 **Die nächste Nachricht** (`composer-next.js`, `App.nextMessage`): Nach einer
 Antwort steht im leeren Feld in Grau, was die Person vermutlich als Nächstes
@@ -14291,7 +14295,9 @@ setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
 Felder, die Karte `#agentHold`, per Tab erreichte Knöpfe, Leertaste und Kürzel.
 Nach der optionalen Schlüsselprüfung entscheidet `App.attachments.paste(clipboard)`
-über normale Einfügungen.
+über normale Einfügungen. Auf einer Seite über dem Chat (`.is-watch-view`)
+greifen seine Tasten inklusive Escape nicht. Das Öffnen eines laufenden Chats mit
+Enter oder Leertaste verlässt die Seite über `App.watch.leave()`.
 Eine Rückfrage der KI (`.agent-ask-card.is-choice`/`.is-question` in `#agentHold`)
 beantworten die Ziffern 1 bis 9, solange das Feld leer ist, mehrere Antworten
 schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwort
@@ -14349,6 +14355,8 @@ des Geräts (`speechSynthesis`), Satz für Satz, der gelesene Satz getönt
 Antwort (`.agent-listen-pill`, gesetzt von `chat-branch.js`), sonst als Befehl;
 eine Zeile über dem Composer beendet es. `App.toast` mit `duration: Infinity`
 tritt dafür wie ein Fehler zur Seite, solange eine andere Zeile kommt.
+Die Auswahl eines anderen Chats stoppt die Wiedergabe schon vor der
+Neubelegung des Antwortfelds. Bei verspätetem Satzende startet kein Folgesatz.
 
 Tests: `tests/test_saved_prompts.py`, `tests/js/commands.test.mjs`,
 `tests/js/read-aloud.test.mjs`, `tests/e2e/test_commands_frontend.py`.

@@ -60,7 +60,7 @@ Tap a picture that is in the message field and not sent yet, then choose [[Arrow
 ## Dictate instead of typing {#dictation}
 words: voice, microphone, speech, Mikrofon, Spracheingabe, sprechen, diktieren, einsprechen, Aufnahme, record, transcribe, voice input, talk, Sprachnachricht, sagen statt tippen, reden statt schreiben, nicht tippen können, kann schlecht tippen, speak instead of typing, talk to it, per Sprache, ansprechen, einsprechen, Hände frei, Sprachsteuerung, voice message, sprechen, with my voice, Mikro
 needs: dictation
-The microphone at the message field. The first time, the app explains where the recording goes and asks for permission. Then speak, and either stop and send, or tap the pencil to edit the text first, or × to discard.
+The microphone at the message field. The first time, the app explains where the recording goes and asks for permission. Then speak, and either stop and send, or tap the pencil to edit the text first, or × to discard. A preview beside the chat leaves the microphone on. Switching chats or opening a page such as Usage ends the recording and discards the audio.
 
 One recording is up to {{ dictation_seconds }} seconds, {{ dictation_minutes }} minutes a day per account. At that limit the text goes into the field and is not sent; with [[Send after a pause]] on, the recording waits until one sends, edits or discards it. Several recordings can follow each other. With the app set to German it expects German; otherwise the language is recognised by itself. It is dictation, not a spoken conversation; for hearing an answer there is [[Read aloud]] (see copy, download or read aloud).
 

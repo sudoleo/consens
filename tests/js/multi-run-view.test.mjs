@@ -374,6 +374,19 @@ describe("selected RunContext projection", () => {
     dom.window.close();
   });
 
+  it.each(["Enter", " "])("leaves Usage before showing a run with %j", key => {
+    const { registry, document, dom, window } = boot();
+    const first = createRunning(registry, "A");
+    createRunning(registry, "B");
+    document.body.classList.add("is-watch-view");
+    window.App.watch = { leave: () => document.body.classList.remove("is-watch-view") };
+    const row = document.querySelector(`.run-entry[data-run-id="${first.runId}"]`);
+    row.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    expect(registry.visible().runId).toBe(first.runId);
+    expect(document.body.classList.contains("is-watch-view")).toBe(false);
+    dom.window.close();
+  });
+
   it("keeps late background updates out of the visible DOM and restores either run from its row", () => {
     const { registry, document, dom } = boot();
     const runA = createRunning(registry, "A");

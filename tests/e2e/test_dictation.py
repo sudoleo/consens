@@ -276,6 +276,75 @@ def test_stop_sends_the_selected_edit_in_the_current_chat(browser, phase4_server
         context.close()
 
 
+@pytest.mark.parametrize("panel", ["file-viewer", "workspace-view", "answer-reader"])
+def test_a_docked_panel_leaves_dictation_in_the_chat(browser, phase4_server, panel):
+    uploads = []
+
+    def routes(page):
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.route("**/user_status", lambda r: _json(r, {
+            "dictation": True, "audio_consent": True, "ai_consent": True, "agent_access": True,
+        }))
+        page.route("**/api/my/dictation", lambda r: uploads.append(r.request.url) or _json(r, {"text": "My words"}))
+
+    context, page = _real_firebase_page(browser, phase4_server, init_script=TONE, before_goto=routes)
+    try:
+        page.evaluate("""panel => {
+            document.body.classList.add(panel + '-open', panel + '-docked');
+            if (panel === 'answer-reader') {
+                const dialog = document.createElement('dialog');
+                dialog.className = 'answer-reader-dialog is-docked';
+                document.body.append(dialog);
+                dialog.show();
+            }
+        }""", panel)
+        page.locator("#dictate").click()
+        wait_for_sound(page)
+        page.locator("#dictationDraft").click()
+        expect(page.locator("#questionInput")).to_have_value("My words")
+        assert len(uploads) == 1 and page.evaluate("track.readyState") == "ended"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("action", ["search", "usage", "background-run"])
+def test_what_ends_a_desktop_recording(browser, phase4_server, action):
+    uploads = []
+
+    def routes(page):
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.route("**/user_status", lambda r: _json(r, {
+            "dictation": True, "audio_consent": True, "ai_consent": True, "agent_access": True,
+            "tier": "pro", "is_pro": True,
+        }))
+        page.route("**/api/my/usage", lambda r: _json(r, {}))
+        page.route("**/api/my/dictation", lambda r: uploads.append(r.request.url) or _json(r, {"text": "My words"}))
+
+    context, page = _real_firebase_page(browser, phase4_server, init_script=TONE, before_goto=routes)
+    try:
+        page.locator("#dictate").click()
+        wait_for_sound(page)
+        if action == "search":
+            page.locator("#bookmarkSearchTrigger").click()
+            page.locator("#chatSearch").fill("Weekend")
+            page.keyboard.press("Escape")
+            expect(page.locator("#chatSearch")).to_have_value("")
+            assert page.evaluate("App.dictation.busy() && track.readyState === 'live'")
+            page.keyboard.press("Escape")
+        elif action == "background-run":
+            run_id = page.evaluate("""() => App.runRegistry.create({ question: 'Restored', background: true,
+                mode: 'Agent', bookmarkId: 'earlier', config: { executionMode: 'agent' } }).runId""")
+            assert page.evaluate("App.dictation.busy() && track.readyState === 'live'")
+            page.evaluate("id => App.runRegistry.show(id)", run_id)
+        else:
+            page.evaluate("App.watch.openUsage()")
+            page.wait_for_function("() => document.body.classList.contains('is-watch-view')")
+        assert page.evaluate("!App.dictation.busy() && track.readyState === 'ended'")
+        assert not uploads
+    finally:
+        context.close()
+
+
 def test_desktop_tone_does_not_send_and_muting_releases_capture(browser, phase4_server):
     uploads = []
 

@@ -125,7 +125,7 @@ For a real file (Excel, Word, PDF, a website) just ask for it; it then stands un
 
 ## Copy, download or read an answer aloud {#copy-answer}
 words: copy, clipboard, kopieren, export, exportieren, speichern, Markdown, vorlesen, read aloud, listen, anhören, voice, Stimme, print, drucken, save chat, Text rauskopieren, in Word übernehmen, als Datei sichern, ganzer Chat als Datei, ausdrucken, laut vorlesen, vorgelesen bekommen, read to me, hören statt lesen, listen to the answer, Zwischenablage, chat herunterladen
-Below every answer: copy, share and [[Continue in a new chat]], on a phone partly under “…”. In a temporary chat there is only copy. The whole chat as a file: chat menu → [[Download as Markdown]]. Reading an answer aloud: on a phone “…” below it → [[Read aloud]], on a computer type /listen. It uses the voice of the device; where there is none, it is not offered.
+Below every answer: copy, share and [[Continue in a new chat]], on a phone partly under “…”. In a temporary chat there is only copy. The whole chat as a file: chat menu → [[Download as Markdown]]. Reading an answer aloud: on a phone “…” below it → [[Read aloud]], on a computer type /listen. It uses the voice of the device and stops when you switch chats. It is offered on devices with a voice.
 
 ## The suggested next message {#suggestion}
 words: grey text, autocomplete, Vorschlag, grauer Text, Tab, Ghost text, vorgeschlagene Nachricht, suggestion off, grauer Satz im Feld, steht schon was im Feld, nicht von mir getippt, text I did not write, gray sentence, Schreibfeld Vorschlag, suggested text, predicts my next question, Satz im Eingabefeld

@@ -350,8 +350,8 @@
   }
 
   function obscured() {
-    return document.body.matches(".is-watch-view, .workspace-view-open, .file-viewer-open, .side-chat-covers, .answer-reader-modal")
-      || !!document.querySelector("dialog[open]:not(#launchDictationDialog), .sidebar.active, [data-sheet]:not([data-sheet=ghost])");
+    return document.body.matches(".is-watch-view, .workspace-view-open:not(.workspace-view-docked), .file-viewer-covers, .side-chat-covers, .answer-reader-modal")
+      || !!document.querySelector("dialog[open]:not(#launchDictationDialog, .is-docked), .sidebar.active, [data-sheet]:not([data-sheet=ghost])");
   }
 
   function tick(session) {
@@ -705,19 +705,24 @@
   cancel.addEventListener("click", () => { reset(); mic.focus({ preventScroll: true }); });
   input.addEventListener("input", () => reset());
   document.addEventListener("keydown", event => {
-    if (active && !bar.hidden && event.key === "Escape") {
+    if (!event.defaultPrevented && active && !bar.hidden && event.key === "Escape") {
       event.preventDefault();
       cancel.click();
     }
   });
   window.addEventListener("pagehide", interruptLaunch);
+  window.addEventListener("consensio:view-changed", () => {
+    if (document.body.classList.contains("is-watch-view")) interruptLaunch();
+  });
   document.addEventListener("visibilitychange", () => { if (document.hidden) interruptLaunch(); });
   for (const name of ["consensio:run-mode-change", "consensio:temporary-chat"]) {
     window.addEventListener(name, () => reset());
   }
   window.addEventListener("consensio:run-registry-change", event => {
-    if (["opening", "created", "visible", "saved-view", "visible-cleared", "cleared", "conversation-selected"]
-      .includes(event.detail?.type)) reset();
+    const { type, runId, visibleRunId } = event.detail || {};
+    // Restoring another chat after a reload leaves the recorder in this one.
+    if (type === "created" && runId !== visibleRunId) return;
+    if (["opening", "created", "visible", "saved-view", "visible-cleared", "cleared", "conversation-selected"].includes(type)) reset();
   });
   App.dictation = {
     setAccount, interruptLaunch, busy: () => Boolean(active),
