@@ -25,6 +25,8 @@
   const listeners = new Set();
   // chat -> how its answer begins, as heard since the list was loaded.
   const gists = new Map();
+  // When it last ended. The entry of a chat keeps the time at which this page followed it from.
+  const ends = new Map();
   const telling = new Set();
   let runsSeen = "";
   let grouped = "";
@@ -140,6 +142,7 @@
       line.tasks.set(task.id, task);
       App.runRegistry?.outrun?.(task.id, task);
       gists.set(task.id, task.gist);
+      if (task.ended) ends.set(task.id, task.ended);
       if (task.state === "done" && ["running", "queued", "asking"].includes(before)) App.bookmarkUi?.keepAhead?.(task.id);
     }
     // Only what a task is doing changed.
@@ -267,6 +270,7 @@
       for (const line of lines.values()) drop(line);
       lines.clear();
       gists.clear();
+      ends.clear();
       sent.clear();
       telling.clear();
     }
@@ -623,7 +627,7 @@
     heard: () => [...lines.values()].every(({ online, stood }) => stood || !online),
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
-    gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),
+    gist: id => inWords(gists.get(id) ?? App.connect.gist(id)), endedAt: id => ends.get(id) || 0,
     // What its computer says of its memory, or null, and the chat on screen, which connect-strain.js has a line for.
     strain: device => (connected() && lines.get(device)?.controller ? lines.get(device).strain || null : null), front: chatInFront,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });

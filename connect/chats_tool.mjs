@@ -10,7 +10,7 @@
  * nobody who merely has the account reaches an agent in the person's files.
  */
 import { publicProject } from "./access.mjs";
-import { Coordination, MOST_STARTED, PAUSED } from "./coordinate.mjs";
+import { Coordination, MOST_STARTED, PAUSED, UPDATE_CHARS } from "./coordinate.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
@@ -34,6 +34,7 @@ const HERE = "this";
 /** Of its own answers, the newest first. */
 const OWN_TURNS = 20;
 const FILES = 12;
+const UPDATE_PICTURES = 4;
 /** How long one call may look through what was said. The texts stay in memory from then on (search.mjs). */
 const LOOKS = 10_000;
 /** So many words are looked for one by one where no message has them all. */
@@ -43,7 +44,7 @@ const APART = 6;
 export function chatTools(chat, place) {
   if (!chat || chat.side_of || chat.parent) return [];
   const writes = !chat.temporary && place?.access && place.access !== "own";
-  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : []), ...(writes && chat.coordinates && place.path ? ["start_chat"] : [])];
+  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : []), ...(writes && chat.coordinates && place.path ? ["start_chat"] : []), ...(chat.started_by ? ["post_update"] : [])];
 }
 
 const refused = (reason) => ({ parts: [reason], failed: true });
@@ -119,12 +120,17 @@ export class ChatTools {
       tool("start_chat", "Start a chat", [
         "Starts a chat of its own in this project for a task that the person gave or agreed to. An agent works on it there with the access this chat has, never with more. It sees the project and the person's instructions for it, but nothing of this conversation. The person sees the chat in the project, can write in it and stop it, and answers there what it asks them.",
         "The call returns at once. Once the answer there is over, the result comes here by itself as a message, also after your answer has ended. Until then `read_chat` shows how far it is, and `message_chat` writes to it.",
-        "Chats that work in the project folder take turns, one after another. With `own_copy` a chat works in a copy of the project and begins at once; what it changes is in the project only once the person takes it over in that chat.",
+        "Each chat works in its own copy of the project and begins at once, however many there are. Once its answer is over, the app brings its changes into the project folder by itself; what comes back says so, and names what could not be brought over. `own_copy: false` is only for work that has to happen in the project folder itself, such as with programs that run there: chats that work there take turns, one after another.",
+        "The person follows all tasks on the project's page. What they want to see there while the work goes on (pictures of it, for example, or a word at each step) belongs into `task`: the agent there can post it with `post_update`. The person needs no such wish for the result, it stands there by itself.",
         `Without \`model\` it has the model of this chat. Models right now: ${this.runs.helpers.models()}. Up to ${MOST_STARTED} chats can be started from one message of the person to the next.`,
       ].join("\n"), {
         title: { type: "string", description: "What the person knows it by in their list, a few words" }, task: { type: "string", description: "All that the agent there has to know, in the language of the person" },
         model: { type: "string", description: "One of the models above, by its id" }, own_copy: { type: "boolean" },
       }, ["title", "task"], false),
+      tool("post_update", "Post an update", "Puts an update on the page of this project, where the person follows all its tasks: one or two plain sentences on what is there now, with pictures if they show it. For what the person or the task asked to be kept posted on, or for what they would want to know before the end. The result of your answer stands there by itself.", {
+        text: { type: "string", description: `In the person's language, at most ${UPDATE_CHARS} characters` },
+        pictures: { type: "array", maxItems: UPDATE_PICTURES, items: { type: "string" }, description: "Paths of picture files (PNG, JPEG, WebP, GIF, SVG), absolute or from the working folder" },
+      }, ["text"], false),
     ].filter(({ name }) => names.includes(name));
   }
 
@@ -138,6 +144,7 @@ export class ChatTools {
     if (name === "list_chats") return this.list(run, input);
     if (name === "search_chats") return this.find(run, input, gone);
     if (name === "start_chat") return this.start(run, input);
+    if (name === "post_update") return this.post(run, input);
     const id = typeof input.chat_id === "string" ? input.chat_id.trim() : "";
     if (name === "read_chat" && [HERE, run.chat].includes(id)) return this.reviewsHere(run);
     if (id === run.chat) return refused("That is this chat.");
@@ -290,7 +297,7 @@ export class ChatTools {
     return [
       `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
       `State: ${this.state(chat, run, turn)}`,
-      ...(chat.twin ? ["Works in a copy of the project of its own. What it changes is not in the project yet."] : []),
+      ...(chat.twin ? [run ? "Works in its own copy of the project." : Coordination.placeTold(chat)] : []),
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message (${asker(turn)}): ${line(chat.query, 300)}`,
       ...(run ? [] : [`Answer: ${line(chat.gist, 300) || "none"}`]),
       ...(files.length ? [`Files it changed with ${run ? "this" : "its last"} answer: ${files.slice(0, FILES).join(", ")}${files.length > FILES ? ` and ${files.length - FILES} more` : ""}`] : []),
@@ -422,6 +429,18 @@ export class ChatTools {
     }
     if (!run.over) run.writer.told({ id: chat.id, title: chat.title }, text);
     return { parts: [`Sent to ${titled(chat.title)}. ${notice}`] };
+  }
+
+  post(run, { text, pictures = [] }) {
+    const words = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+    if (!words || words.length > UPDATE_CHARS) return refused(`\`text\` has to have 1 to ${UPDATE_CHARS} characters. Nothing was posted.`);
+    if (!Array.isArray(pictures) || pictures.length > UPDATE_PICTURES || pictures.some((one) => typeof one !== "string" || !one.trim())) return refused(`\`pictures\` has to be at most ${UPDATE_PICTURES} paths. Nothing was posted.`);
+    const said = pictures.map((path) => ({ path, ...(run.writer.pictures?.show(path.trim(), words) || { why: "This answer can show no pictures." }) }));
+    const there = said.flatMap(({ picture }) => picture || []);
+    if (there.length) run.writer.shows(there);
+    this.runs.coordination.posted(run.chat, words, there.map(({ id }) => id));
+    const missing = said.filter(({ picture }) => !picture).map(({ path, why }) => ` ${path}: ${why || "the person has it before them already."}`);
+    return { parts: [`Posted.${missing.length ? ` Not shown:${missing.join("")}` : ""}`] };
   }
 
   async start(run, input) {

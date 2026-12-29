@@ -739,7 +739,7 @@
         [["connect-update", "Show how"], ...again, other]);
     }
     if (code === "session_uncertain") {
-      return partial(t("{provider} lost the session", vars),
+      return partial(t("{provider}’s answer broke off", vars),
         t("Some steps may have already taken effect. Check what changed before you continue. Nothing restarts automatically."),
         [...(failure.resumable === true ? resume : []), other]);
     }
@@ -1084,7 +1084,7 @@
   // allowance. Ids become this page's ids.
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
-    "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
+    "client_request_id", "agent_answer_fixed_at", "interim", "unread_notes", "made_images", "asked_by", "agent_memory"];
   const PLACE = /^[A-Za-z0-9_]{1,100}$/;
   const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed", "later", "planned"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory", "resources"]);
@@ -1220,11 +1220,14 @@
     return turn;
   }
 
-  // A chat that a project chat began (connect/coordinate.mjs): by which one, for which of its orders, whether the person has written in it, and how its last answer ended.
+  // A chat that a project chat began (connect/coordinate.mjs): by which one, for which of its orders, whether the person has written in it, how its last answer ended, and what it told while it worked.
   function readGiven(raw, device) {
     const by = record(raw) ? chatId(device, raw.by) : "", pictures = readPictures(raw?.pictures);
-    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), ...(raw.taken === true ? { taken: true } : {}), state: text(raw.state, 20), code: text(raw.code, 40), ...(pictures.length ? { pictures } : {}) } : null;
+    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), ...(raw.taken === true ? { taken: true } : {}), state: text(raw.state, 20), code: text(raw.code, 40), ...(pictures.length ? { pictures } : {}), ...(readUpdates(raw.updates).length ? { updates: readUpdates(raw.updates) } : {}) } : null;
   }
+  // `pictures` are ids of those the task has shown.
+  const readUpdates = raw => (Array.isArray(raw) ? raw : []).filter(one => record(one) && text(one.text)).slice(-12)
+    .map(({ id, at, text: words, pictures }) => ({ id: text(id, 64), at: text(at, 40), text: text(words, 400), pictures: (Array.isArray(pictures) ? pictures : []).filter(one => /^[0-9a-f]{32}$/.test(one)).slice(0, 4) }));
 
   // Each a file of the chat that shows it (connect/shown.mjs).
   function readPictures(raw) {

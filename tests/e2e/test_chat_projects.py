@@ -90,7 +90,7 @@ def test_a_new_project_begins_with_a_message_and_is_nothing_before(journey):
     # Back leads to the project, whose address is its own by now, and from there to all of them.
     page.go_back()
     expect(page.locator('#projectPageTitle')).to_have_text(project['name'])
-    expect(page.locator('#projectPageEarlier .project-chat, #projectPageNews .project-news')).to_have_count(1)
+    expect(page.locator('#projectPageLatest > .project-entry')).to_have_count(1)
     assert page.url.endswith('/app/project#' + project['id'])
     page.go_back()
     expect(tiles).to_have_count(2)
@@ -140,16 +140,19 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     assert moved.value.ok, moved.value.text()
 
     expect(row.locator('.chat-place')).to_have_text('Thesis')
-    expect(row.locator('.chat-place')).to_be_visible()
+    # One row stands for the chats of the project.
+    line = page.locator('#bookmarksContainer > .project-row')
+    expect(line).to_contain_text('Thesis')
+    expect(row).to_be_hidden()
     expect(other).to_contain_class('is-short')
     expect(other.locator('.chat-place')).to_be_hidden()
     stored = j.control('state')['collections']
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id
     assert 'project_id' not in stored['bookmarks'][second['bookmark']]['data']
-    # One list by date, both chats in it.
+    # It stands where its last chat puts it.
     order = page.evaluate("() => [...document.getElementById('bookmarksContainer').children]"
-                          ".filter(n => n.offsetParent).map(n => n.dataset.id || n.textContent.trim())")
-    assert order[:3] == ['Today', second['bookmark'], first['bookmark']], order
+                          ".filter(n => n.offsetParent).map(n => n.dataset.id || n.dataset.project || n.textContent.trim())")
+    assert order[:3] == ['Today', second['bookmark'], project_id], order
     page.locator('#appSidebar').screenshot(path=str(SHOTS / 'projects-sidebar-list.png'))
 
     # The same after a reload.
@@ -158,13 +161,14 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     _open_sidebar(page)
     expect(row.locator('.chat-place')).to_have_text('Thesis')
 
-    # A chat opened from the page of its project: the list beside it stays whole, and back leads to the project.
+    # A chat opened from the page of its project: the list beside it marks the project, and back leads to the project.
     entry.click()
     page.locator('#projectsPage .project-tile', has_text='Thesis').click()
     expect(page.locator('#projectPageTitle')).to_have_text('Thesis')
-    page.locator('#projectPageEarlier .project-chat-open').click()
+    page.locator('#projectPageLatest .project-entry-open').click()
     expect(page.locator('#projectPage')).to_be_hidden()
     expect(row).to_have_class(re.compile('is-active'))
+    expect(line).to_have_class(re.compile('is-around'))
     expect(other).to_be_visible()
     page.go_back()
     expect(page.locator('#projectPageTitle')).to_be_visible()
@@ -174,8 +178,6 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     page.locator('#chatSearch').fill('thesis')
     expect(row).to_be_visible()
     expect(other).to_be_hidden()
-    page.locator('#chatSearch').press('Escape')
-    expect(other).to_be_visible()
 
     # In its only project a chat has the way out, and no other one to go to.
     row.hover()
@@ -183,6 +185,9 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     expect(page.locator('.bookmark-menu-item[data-action="unproject"]')).to_be_visible()
     expect(page.locator('.bookmark-menu-item[data-action="move"]')).to_have_count(0)
     page.keyboard.press('Escape')
+    page.locator('#chatSearch').press('Escape')
+    expect(other).to_be_visible()
+    expect(row).to_be_hidden()
 
     # Deleting the project keeps its chat in the list.
     page.locator('#projectPageMenu').click()

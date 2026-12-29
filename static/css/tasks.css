@@ -206,10 +206,8 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
   display: block; box-sizing: border-box; width: 100%; height: 1.267em; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: var(--ink);
   font: inherit; font-size: 1.875rem; font-weight: 700; line-height: 1.267; letter-spacing: -.027em;
 }
-.project-head ~ :not([hidden], :empty) ~ :not([hidden], :empty) { margin-top: 28px; }
-/* A line of 44px and more brings its own room. */
-.project-head ~ :not([hidden], :empty) ~ :is(#projectPageWork, #projectPageEarlier) { margin-top: 16px; }
-.project-head ~ #projectPageWork:not([hidden]) + #projectPageEarlier { margin-top: 4px; }
+.project-head ~ :not([hidden], :empty) ~ :not([hidden], :empty) { margin-top: 30px; }
+.project-head ~ .project-group:not([hidden]) ~ .project-more:not([hidden]) { margin-top: 4px; }
 
 /* What waits for the person: the question itself (order-asks.js), else what it is about and the way there. */
 .project-asks { display: grid; gap: 12px; }
@@ -237,23 +235,61 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 }
 @media (hover: hover) and (pointer: fine) { #projectPageAsks .agent-ask-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, var(--answer)); } }
 
-/* What is done and was not looked at: what it shows, in a sentence. A tap anywhere opens it. */
-.project-newses { display: grid; gap: 28px; }
-.project-news { position: relative; min-width: 0; }
-.project-news-picture { width: 100%; max-width: 440px; height: 172px; margin-bottom: 13px; border-radius: 20px; overflow: hidden; }
-.project-news-picture > .agent-vm-picture.is-step.has-size:not([data-gallery-size]) { width: 100%; max-width: none; height: 100%; margin: 0; }
-.project-news-picture > .agent-vm-picture.has-size:not([data-gallery-size]) .agent-vm-picture-open { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 20px; }
-.project-news-picture > .agent-vm-picture.has-size:not([data-gallery-size]) .agent-vm-picture-open img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
-.project-news-picture > .agent-vm-picture:not(.is-loading, .is-failed) .agent-vm-picture-open::after { border-radius: 20px; box-shadow: inset 0 0 0 1px var(--line); }
-.project-news-title { margin: 0; font: inherit; text-align: left; }
-.project-news-open { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; font-size: 1.0625rem; font-weight: 600; line-height: 1.41; letter-spacing: -.01em; overflow-wrap: anywhere; text-align: left; }
-.project-news-open::after { content: ""; position: absolute; inset: 0; }
-.project-news-open:focus-visible { outline: none; }
-.project-news-open:focus-visible::after { outline: var(--focus-ring); outline-offset: 6px; border-radius: 20px; }
-.project-news-line { margin: 1px 0 0; overflow: hidden; color: var(--ink-3); font-size: .875rem; line-height: 1.43; text-overflow: ellipsis; white-space: nowrap; }
-.project-news-line[hidden] { display: none; }
+/* Whose words these are: the mark of the plan that answers there, and the name of its chat. */
+.project-from, .project-entry-from { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.project-from { margin-bottom: 9px; color: var(--ink-3); font-size: .875rem; line-height: 1.43; }
+.project-from-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.project-from-mark:empty { display: none; }
+.project-from-mark :is(img, svg, .model-mark) { display: block; width: 18px; height: 18px; }
+.project-from-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* What is at work: one line, which opens to the tasks. */
+/* What works and what came of the rest: a row says who, when and what, and a tap anywhere opens it. */
+.project-group h2 { margin: 0 0 4px; color: var(--ink-3); font-size: .875rem; font-weight: 500; line-height: 1.43; letter-spacing: 0; text-align: left; }
+.project-entries { margin: 0; padding: 0; list-style: none; }
+.project-entry { position: relative; margin: 0 -12px; border-radius: var(--radius-md, 14px); }
+.project-entry-open { display: block; box-sizing: border-box; width: 100%; padding: 11px 12px; border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; text-align: left; }
+.project-entry-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.project-entry-open:focus-visible { outline: none; }
+.project-entry-open:focus-visible::after { outline: var(--focus-ring); outline-offset: -2px; }
+.project-entry-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.project-entry-from { font-size: 1.0625rem; line-height: 1.41; letter-spacing: -.01em; }
+.project-entry:not([data-state=""]) .project-from-name { font-weight: 600; }
+.project-entry-end { flex: none; display: flex; align-items: center; gap: 7px; color: var(--ink-3); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.project-entry-sign { flex: none; width: 14px; height: 14px; color: var(--ink-3); }
+.project-entry-sign.spinner { color: var(--ink); }
+.project-entry[data-state="done"] .project-entry-sign { width: 16px; height: 16px; color: var(--agree); }
+.project-entry-sign[hidden] { display: none; }
+.project-entry-sign > svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.project-entry-line { position: relative; display: block; margin: 2px 0 0 26px; color: var(--ink-3); font-size: .9375rem; line-height: 1.4; }
+.project-entry-line[hidden] { display: none; }
+.project-entry:not(:has(.project-from-mark > *)) .project-entry-line { margin-left: 0; }
+.project-entry-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* What works says one step at a time, so its row keeps its height. */
+#projectPageWorking .project-entry-words { display: block; text-overflow: ellipsis; white-space: nowrap; }
+.project-entry-words.is-going { position: absolute; inset: 0; pointer-events: none; }
+/* An update says first what happened; a small tag under it names where it comes from. The line beside them makes them one course of events, not chats to choose from. */
+#projectPageLatest .project-entry-open { display: flex; flex-direction: column-reverse; padding: 9px 12px 13px 38px; }
+#projectPageLatest .project-entry::before { content: ""; position: absolute; top: 17px; left: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); opacity: .55; }
+#projectPageLatest .project-entry[data-state="done"]::before { display: none; }
+#projectPageLatest .project-entry:not(:last-child)::after { content: ""; position: absolute; top: 32px; bottom: -9px; left: 20px; width: 1px; background: var(--line); }
+#projectPageLatest .project-entry-line { margin: 0; color: var(--ink); font-size: 1rem; line-height: 1.45; }
+#projectPageLatest .project-entry-words { -webkit-line-clamp: 3; }
+#projectPageLatest .project-entry-head { justify-content: flex-start; gap: 9px; margin-top: 7px; }
+#projectPageLatest .project-entry-line[hidden] + .project-entry-head, #projectPageLatest .project-entry-head:has(+ .project-entry-line[hidden]) { margin-top: 0; }
+#projectPageLatest .project-entry-from { gap: 6px; padding: 3px 9px 3px 7px; border-radius: 999px; background: var(--hover); color: var(--ink-2); font-size: .8125rem; line-height: 1.4; letter-spacing: 0; }
+#projectPageLatest .project-from-name { font-weight: 400; }
+#projectPageLatest .project-from-mark, #projectPageLatest .project-from-mark :is(img, svg, .model-mark) { width: 13px; height: 13px; }
+#projectPageLatest .project-entry-time { font-size: .8125rem; }
+#projectPageLatest .project-entry-sign { position: absolute; top: 12px; left: 12px; }
+.project-entry-pictures { display: flex; gap: 8px; max-width: 440px; margin: 2px 12px 15px 38px; }
+.project-entry-picture { flex: 1; min-width: 0; height: 172px; border-radius: 18px; overflow: hidden; }
+.project-entry-picture > .agent-vm-picture.is-step.has-size:not([data-gallery-size]) { width: 100%; max-width: none; height: 100%; margin: 0; }
+.project-entry-picture > .agent-vm-picture.has-size:not([data-gallery-size]) .agent-vm-picture-open { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 18px; }
+.project-entry-picture > .agent-vm-picture.has-size:not([data-gallery-size]) .agent-vm-picture-open img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.project-entry-picture > .agent-vm-picture:not(.is-loading, .is-failed) .agent-vm-picture-open::after { border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); }
+@media (hover: hover) and (pointer: fine) { .project-entry:hover { background: var(--hover); } }
+
+/* What a project chat gave to others: one line, which opens to the tasks. */
 .tasks-count, .project-more {
   position: relative; display: flex; align-items: center; gap: 9px; min-height: 44px; margin: 0 -12px; padding: 8px 12px;
   border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink-3); cursor: pointer;
@@ -271,23 +307,6 @@ li[data-state="done"] .project-tile-sign { top: 20px; right: 16px; width: 18px; 
 .tasks-count[aria-expanded="true"] > svg { transform: rotate(90deg); }
 :is(.tasks-count, .project-more):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) { :is(.tasks-count, .project-more):hover { color: var(--ink); } }
-/* Here a finger stops a task, too. */
-.project-work .tasks-stop:not([hidden]) { display: grid; opacity: 1; background: transparent; color: var(--ink-3); }
-.project-work .tasks-stop { right: 1px; }
-.project-work .tasks-stop::after { content: ""; position: absolute; inset: -6px; }
-.project-work .tasks-row:is([data-state="running"], [data-state="queued"]) .tasks-open { padding-right: 52px; }
-
-/* The chats of before. */
-.project-chats { margin: 0; padding: 0; list-style: none; }
-.project-chat-open {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; width: calc(100% + 24px); min-height: 50px; margin: 0 -12px; padding: 8px 12px;
-  border: 0; border-radius: var(--radius-md, 14px); background: transparent; color: var(--ink); cursor: pointer; font: inherit; text-align: left;
-}
-.project-chat-name { min-width: 0; overflow: hidden; font-size: 1.0625rem; line-height: 1.47; text-overflow: ellipsis; white-space: nowrap; }
-.project-chat-day { flex: none; color: var(--ink-3); font-size: .875rem; }
-.project-chat-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-@media (hover: hover) and (pointer: fine) { .project-chat-open:hover { background: var(--hover); } }
-
 /* A line for each: its name, and at the other edge a word where there is something to do or to know. Its sign
    stands before the name in a column of its own (.is-signed: what a project chat gave to others), else right
    before the word. Colour only at the dot of what needs somebody. */
@@ -416,7 +435,7 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   .project-back svg { width: 22px; height: 22px; }
   .project-way { width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }
   .project-way svg { width: 24px; height: 24px; }
-  .project-news-picture { max-width: none; }
+  .project-entry-pictures { max-width: none; }
   #projectPageAsks .agent-hold-actions:has(> .agent-hold-continue) { flex-direction: column; }
   #projectPageAsks .agent-ask-choice { flex: 1 1 auto; min-width: calc(50% - 5px); padding-inline: 8px; font-size: .9375rem; }
   body.is-projects-view .app-mobile-header .mobile-new-run { display: none; }
@@ -427,6 +446,8 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
   .watch-page.is-aside { position: fixed; inset: var(--aside-top, 0) 0 auto; margin: 0; pointer-events: none; }
   .watch-page.is-aside[hidden] { display: block; }
   .project-page.is-over { z-index: calc(var(--z-header) + 1); }
+  /* Over the chat from which a finger leads back to it. */
+  .project-page.is-coming { z-index: calc(var(--z-header) + 3); min-height: 100dvh; background: var(--ground); box-shadow: 0 0 24px rgb(0 0 0 / .12); }
   body.is-paging .container { z-index: calc(var(--z-header) + 2); }
   /* The iPhone app's bar stands under the page, and the start screen's field above it already. */
   html.native-tabs-ready body.is-project-view:not(.is-hero, .keyboard-open) .input-section { padding-bottom: calc(var(--native-foot) + 8px); }
@@ -443,7 +464,7 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
 }
 
 /* Without a pointer that hovers a finger stops a task in its chat. */
-@media (hover: none) { .tasks-stop:not(:focus-visible, .project-work *) { display: none; } }
+@media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }
 @media (forced-colors: active) {
   .project-tile, .project-ask { border: 1px solid CanvasText; }
   li[data-state="needs"] .project-tile-sign { background: CanvasText; forced-color-adjust: none; }

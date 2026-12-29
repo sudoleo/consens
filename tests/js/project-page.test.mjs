@@ -52,7 +52,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         temporaryChat: { current: () => null, armed: () => false, arm() {}, ...temporary }, agentChat: { suggest: calls.suggest },
         connect: { PROVIDERS: { claude: { name: "Claude", family: "Anthropic" } }, chat: parts, author: () => "claude", isTemporary: () => false, status: () => state.status, allowed: () => ["claude"],
           devices: () => state.devices, deviceName: () => "Mac", request: calls.request, subscribe(listener) { state.heard = listener; } },
-        connectTasks: { all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams,
+        connectTasks: { endedAt: (id) => state.ends?.[id] || 0, all: () => state.tasks, get: (id) => state.tasks.find((task) => task.id === id) || null, gist: (id) => state.tasks.find((task) => task.id === id)?.gist || `Gist ${id.slice(-1)}`, partOf: (meta) => (meta?.task && !meta.task.taken ? meta.task.by : ""), connected: () => true, heard: () => state.streams,
           // Its row says how a project chat stands with all it gave away (connect-tasks.js).
           whole(id, own) {
             const open = state.tasks.filter((task) => chats.find((meta) => meta.id === task.id)?.task?.by === id && task.state !== "done"), asks = open.find((task) => task.state === "asking");
@@ -61,13 +61,13 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
           line: (task) => task.asks || task.gist || `${task.state} words`, age: () => "2 min", sentAt: () => 0,
           canResume: (task) => task.state === "failed", freeAt: () => 0, stop: calls.stop, resume: vi.fn(), subscribe(listener) { state.changed = listener; } },
         connectFolders: { of: folderOf, ofRow: (row) => folderOf(row.dataset.id), decorate() {}, start: calls.start, pick: calls.pick,
-          projects: (rows) => (rows.length ? [{ id: FOLDER, name: "shop", hint: "", folder: folderOf(rows[0].dataset.id), rows }] : []) },
+          places: (rows) => (rows.length ? [{ id: FOLDER, name: "shop", hint: "", folder: folderOf(rows[0].dataset.id), rows }] : []), projects: (places) => places },
         connectAccess: { next: () => state.next, along: calls.along, blank: calls.blank, inside() {}, chip() {} },
         // The card of a question is order-asks.js's; here it says which one it follows.
         orderAsks: { follow(task, told) { calls.follow(task.id); calls.told = told; return { close: calls.closed }; },
           draw(host, reader, task, focus) { calls.focus = focus; host.hidden = !task.ready; if (task.ready && !host.firstElementChild) host.innerHTML = `<div class="agent-hold-card ${task.ready}"><div class="agent-hold-body"><div class="agent-hold-title">${task.asks}</div></div><button class="agent-ask-choice">Yes</button></div>`; } },
         agentActivity: { sentences: (text) => text.split(/(?<=[.!?]) /) }, agentWorkspace: { pictureTile: calls.tile },
-        projectsPage: { dayOf: (time) => `day ${Math.round((NOW - time) / 86400000)}`, moving: () => state.moving === true },
+        projectsPage: { timeOf: (time) => `day ${Math.round((NOW - time) / 86400000)}`, moving: () => state.moving === true },
         watch: { onward: calls.onward, openProjects: calls.back, openProject: calls.page }, planLater: { drop: calls.drop, button: () => null },
         createModelMark: () => win.document.createElement("i"), inbox: { on: () => false, when: () => "Mon" },
       };
@@ -85,14 +85,12 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
 
 const row = (number, hours, more = {}) => ({ id: chat(number), title: `Chat ${number}`, timestamp: at(hours), ...more });
 const task = (number, state, more = {}) => ({ id: chat(number), title: `Chat ${number}`, state, plan: "claude", since: NOW - 60000, ended: ["done", "failed"].includes(state) ? NOW - number * 1000 : 0, device: MAC, ...more });
-// The page as it is read from top to bottom.
+// The page as it is read from top to bottom: what asks, what works (~) and the updates, each with the chat it is from.
 const words = (node, part) => { const found = node.querySelector(part); return found && !found.closest("[hidden]") ? found.textContent : ""; };
+const entry = (node) => [words(node, ".project-from-name"), words(node, ".project-entry-words"), words(node, ".project-entry-time")].filter(Boolean).join(" | ");
 const read = (document) => [
-  ...[...document.querySelectorAll("#projectPageAsks > .project-ask:not(.is-leaving)")].map((card) => `? ${[words(card, ".project-ask-words") || words(card, ".agent-hold-title"), words(card, ".project-ask-why") || words(card, ".order-ask-task")].filter(Boolean).join(" | ")}`),
-  ...[...document.querySelectorAll("#projectPageNews > .project-news")].map((block) => `* ${[words(block, ".project-news-open > span"), words(block, ".project-news-line")].filter(Boolean).join(" | ")}`),
-  ...(document.getElementById("projectPageWork").hidden ? [] : [`~ ${document.querySelector("#projectPageWork .tasks-count-words").textContent}`]),
-  ...[...document.querySelectorAll("#projectPageTasks .tasks-row")].map((line) => `  ${words(line, ".tasks-name")}: ${line.querySelector(".tasks-time").textContent}`),
-  ...[...document.querySelectorAll("#projectPageEarlier > li")].map((line) => `${words(line, ".project-chat-name")}: ${words(line, ".project-chat-day")}`)];
+  ...[...document.querySelectorAll("#projectPageAsks > .project-ask:not(.is-leaving)")].map((card) => `? ${[words(card, ".project-from-name"), words(card, ".project-ask-words") || words(card, ".agent-hold-title")].filter(Boolean).join(" | ")}`),
+  ...[...document.querySelectorAll("#projectPageWorking > li")].map((node) => `~ ${entry(node)}`), ...[...document.querySelectorAll("#projectPageLatest > li")].map(entry)];
 const lead = (hours, more = {}) => row(1, hours, { coordinates: true, ...more });
 const given = (number, hours, state = "done", more = {}) => row(number, hours, { task: { by: chat(1), serves: ["t1"], begun: at(10 - number / 10), state, code: "", ...more } });
 const menu = (document) => { document.getElementById("projectPageMenu").click(); return [...document.querySelectorAll(".bookmark-menu > *")].map((item) => item.textContent); };
@@ -116,122 +114,125 @@ describe("the page of a project", () => {
     expect(calls.onward).not.toHaveBeenCalled();
   });
 
-  it("says first what waits for the person, then what is done, one line for all that is at work, and the chats of before", () => {
+  it("says first what waits for the person, then what is at work and at what, then the updates, the newest first", () => {
     const { document } = boot({ chats: [1, 2, 3, 4, 5, 6, 7].map((number) => row(number, number === 6 ? 80 : 1)),
-      tasks: [task(1, "running"), task(2, "queued"), task(3, "failed", { gist: "The limit is reached." }), task(4, "done", { gist: "The mail is friendlier. It names the roaster." }), task(5, "asking", { asks: "Which one?" }), task(7, "done")] });
-    expect(read(document)).toEqual(["? Which one?", "? Chat 3 | The limit is reached.", "* The mail is friendlier | It names the roaster.", "* done words", "~ Working on 2 things", "Chat 6: day 3"]);
+      tasks: [task(1, "running"), task(2, "queued"), task(3, "failed", { gist: "The limit is reached." }), task(4, "done", { gist: "The mail is friendlier." }), task(5, "asking", { asks: "Which one?" }), task(7, "done")] });
+    expect(read(document)).toEqual(["? Chat 5 | Which one?", "? Chat 3 | The limit is reached.", "~ Chat 1 | running words | 2 min", "~ Chat 2 | queued words",
+      "Chat 4 | The mail is friendlier. | day 0", "Chat 7 | Gist 7 | day 0", "Chat 6 | Gist 6 | day 3"]);
     expect(document.getElementById("projectPageTitle").textContent).toBe("shop");
+    expect([...document.querySelectorAll("#projectPageLatest .project-entry-sign:not([hidden])")].map((sign) => sign.getAttribute("aria-label"))).toEqual(["Done, not opened yet", "Done, not opened yet"]);
   });
 
-  it("opens the line to the tasks it stands for, which can be stopped there", () => {
-    const { document, calls } = boot({ chats: [row(1, 1), row(2, 1), row(3, 30)], tasks: [task(1, "running"), task(2, "queued")] });
-    const line = document.querySelector("#projectPageWork .tasks-count");
-    expect([line.getAttribute("aria-expanded"), line.querySelector(".tasks-count-sign").dataset.look]).toEqual(["false", "works"]);
-    line.click();
-    expect(read(document)).toEqual(["~ Working on 2 things", "  Chat 1: Working", "  Chat 2: Waiting", "Chat 3: day 1"]);
-    document.querySelector("#projectPageTasks .tasks-stop").click();
-    expect(calls.stop).toHaveBeenCalledWith(chat(1));
-    document.querySelector("#projectPageTasks .tasks-open").click();
+  it("opens the chat of a row, from which Back leads here", () => {
+    const { document, calls } = boot({ chats: [row(1, 1), row(3, 30)], tasks: [task(1, "running")] });
+    document.querySelector("#projectPageWorking button").click();
     expect([calls.onward.mock.calls, calls.open.mock.lastCall]).toEqual([[[chat(1)]], [chat(1)]]);
+    document.querySelector("#projectPageLatest button").click();
+    expect(calls.onward).toHaveBeenLastCalledWith(chat(3));
   });
 
-  it("does not call that work which only waits", () => {
+  it("has the updates a task posts among the others, each with its own time and pictures", () => {
+    const pictures = ["f_1", "f_2", "f_3"].map((id) => ({ id, width: 400, height: 300, title: "" }));
+    const updates = [{ id: "u1", at: at(3), text: "The cart stands.", pictures: ["f_1", "f_2"] }, { id: "u2", at: at(1), text: "Now the mail.", pictures: ["gone"] }];
+    const { document, state, draw } = boot({ chats: [lead(2), given(2, 0, "running", { pictures, updates })], tasks: [task(2, "running")] });
+    const shown = () => [...document.querySelectorAll("#projectPageLatest > li")].map((node) => [...node.querySelectorAll("figure")].map((tile) => tile.id));
+    expect(read(document)).toEqual(["~ Chat 2 | running words | 2 min", "Chat 2 | Now the mail. | day 0", "Project chat | Gist 1 | day 0", "Chat 2 | The cart stands. | day 0"]);
+    expect(shown()).toEqual([[], [], ["2 f_1", "2 f_2"]]);
+    // Its result comes on top and shows the last picture that no update has shown. The pictures lead nowhere by themselves: the whole row opens the chat.
+    state.tasks = [task(2, "done", { gist: "The cart is ready." })];
+    draw();
+    expect(read(document)[0]).toBe("Chat 2 | The cart is ready. | day 0");
+    expect(shown()).toEqual([["2 f_3"], [], [], ["2 f_1", "2 f_2"]]);
+    expect(document.querySelector(".project-entry-pictures").inert).toBe(true);
+  });
+
+  it("has no clock at what only waits", () => {
     const { document } = boot({ chats: [row(1, 1), row(2, 1)], tasks: [task(1, "later"), task(2, "queued")] });
-    expect(read(document)).toEqual(["~ 2 things waiting"]);
+    expect(read(document)).toEqual(["~ Chat 2 | queued words", "~ Chat 1 | later words"]);
   });
 
   it("lets a question be answered right there, and leads to its chat by its words", () => {
     const { document, state, calls, draw } = boot({ chats: [row(1, 1), row(2, 1)], tasks: [task(1, "asking", { asks: "Keep the old prices?", ask: "a1", request: "r1" }), task(2, "asking", { asks: "Run npm test?", ask: "a2", request: "r2", ready: "is-command" })] });
     // Until its computer has said what can be answered, it stands there in words.
-    expect(read(document)).toEqual(["? Keep the old prices?", "? Run npm test? | Chat 2"]);
+    expect(read(document)).toEqual(["? Chat 1 | Keep the old prices?", "? Chat 2 | Run npm test?"]);
     expect(calls.follow.mock.calls).toEqual([[chat(1)], [chat(2)]]);
     state.tasks[0].ready = "is-question";
     draw();
-    // The question itself leads to the chat. Of a yes to a command somebody has to know whose it is.
+    // The question itself leads to the chat.
     expect(document.querySelector(".project-ask-way").textContent).toBe("Keep the old prices?");
     document.querySelector(".project-ask-way").click();
     expect(calls.onward).toHaveBeenLastCalledWith(chat(1));
-    document.querySelector(".order-ask-task").click();
-    expect(calls.onward).toHaveBeenLastCalledWith(chat(2));
     // The keyboard goes on at the top once a choice was pressed.
     expect(calls.focus).toBe(document.getElementById("projectPageTitle"));
     // Answered here, it is out of the way before the computer says so, and it does not come back on its way out.
     expect(calls.follow).toHaveBeenCalledTimes(2);
     calls.told.answered("a2");
     draw();
-    expect([read(document), calls.closed.mock.calls.length]).toEqual([["? Keep the old prices?"], 1]);
+    expect([read(document), calls.closed.mock.calls.length]).toEqual([["? Chat 1 | Keep the old prices?"], 1]);
     // The next question of the same chat is another one.
     Object.assign(state.tasks[1], { ask: "a3", asks: "Run it again?", ready: "" });
     draw();
-    expect(read(document)).toEqual(["? Keep the old prices?", "? Run it again?"]);
+    expect(read(document)).toEqual(["? Chat 1 | Keep the old prices?", "? Chat 2 | Run it again?"]);
   });
 
-  it("has the tasks of the project chat stand for themselves only while others are at work", () => {
-    const picture = { id: "f_1", width: 400, height: 300, title: "The cart" };
-    const { document, state, draw, calls } = boot({ chats: [lead(1), given(2, 1, "running"), given(3, 1, "done", { pictures: [picture] })], tasks: [task(1, "running"), task(2, "running"), task(3, "done", { gist: "The cart shows the costs." })] });
-    // The project chat only waits for them.
-    expect(read(document)).toEqual(["* The cart shows the costs", "~ Working on 1 thing", "Chat 1: day 0"]);
+  it("does not say that the project chat works while it only waits for its tasks, nor that it is done", () => {
+    const { document, state, draw, calls } = boot({ chats: [lead(1), given(2, 1, "running"), given(3, 1)], tasks: [task(1, "running"), task(2, "running"), task(3, "done", { gist: "The cart shows the costs." })] });
+    const signs = () => [...document.querySelectorAll("#projectPageLatest .project-entry-sign:not([hidden])")].length;
+    expect(read(document)).toEqual(["~ Chat 2 | running words | 2 min", "Project chat | Gist 1 | day 0", "Chat 3 | The cart shows the costs. | day 0"]);
     // What it said meanwhile is not the end of it.
-    state.tasks = [task(1, "done"), ...state.tasks.slice(1)];
+    state.tasks = [task(1, "done", { gist: "I started two." }), ...state.tasks.slice(1)];
     draw();
-    expect(read(document)).toEqual(["* The cart shows the costs", "~ Working on 1 thing", "Chat 1: day 0"]);
-    expect([...document.querySelectorAll(".project-news-picture > *")].map((tile) => tile.id)).toEqual(["3 f_1"]);
-    // Looked at, but the pictures lead nowhere by themselves: the whole block opens the chat.
-    expect(document.querySelector(".project-news-picture").inert).toBe(true);
-    state.tasks = [task(1, "done", { gist: "The shop is ready. All four things are done." }), task(2, "done"), task(3, "done")];
+    expect([read(document).length, signs()]).toEqual([3, 1]);
+    state.tasks = [task(1, "done", { gist: "The shop is ready." }), task(2, "done"), task(3, "done")];
     draw();
-    expect(read(document)).toEqual(["* The shop is ready | All four things are done."]);
-    // It shows what its tasks have shown, from their chats.
-    expect(calls.tile.mock.lastCall[0]).toBe(chat(3));
-    document.querySelector(".project-news-open").click();
+    expect([read(document)[0], signs()]).toEqual(["Project chat | The shop is ready. | day 0", 3]);
+    document.querySelector(".project-entry-open").click();
     expect(calls.onward).toHaveBeenCalledWith(chat(1));
-    // Once it was looked at, all of it is one of the chats of before.
-    state.tasks = [];
-    draw();
-    expect(read(document)).toEqual(["Chat 1: day 0"]);
   });
 
   it("calls nothing done that was stopped, but what was done before", () => {
     const [early, late] = [{ timestamp: at(3) }, { timestamp: at(1) }];
     const { document, state, draw, window, projects } = boot({ chats: [lead(2), given(2, 0, "done", early), given(3, 0, "stopped", late)],
       tasks: [task(1, "done", { gist: "I started two chats." }), task(2, "done", { gist: "The cart shows the costs." })] });
-    expect(read(document)).toEqual(["* The cart shows the costs", "Chat 1: day 0"]);
-    expect(projects.stateOf(FOLDER)).toBe("");
+    const done = () => [...document.querySelectorAll('#projectPageLatest > [data-state="done"]')].map((node) => words(node, ".project-from-name"));
+    expect([done(), projects.stateOf(FOLDER)]).toEqual([["Chat 2"], ""]);
     // It goes on, and says how it went.
     window.bookmarksData[0].timestamp = at(0);
     state.tasks = [task(1, "done", { gist: "Both are ready." }), task(2, "done")];
     draw();
-    expect([read(document), projects.stateOf(FOLDER)]).toEqual([["* Both are ready"], "done"]);
+    expect([done(), projects.stateOf(FOLDER)]).toEqual([["Project chat", "Chat 2"], "done"]);
   });
 
   it("asks once what a task asks, also while its project chat rests", () => {
     const { document, state, draw } = boot({ chats: [lead(1), given(2, 1, "asking")], tasks: [task(2, "asking", { asks: "Keep the old prices?" })] });
-    expect(read(document)).toEqual(["? Keep the old prices?", "Chat 1: day 0"]);
+    expect(read(document)).toEqual(["? Chat 2 | Keep the old prices?", "Project chat | Gist 1 | day 0"]);
     state.tasks = [task(1, "done"), ...state.tasks];
     draw();
-    expect(read(document)).toEqual(["? Keep the old prices?", "Chat 1: day 0"]);
+    expect(read(document)).toEqual(["? Chat 2 | Keep the old prices?", "Project chat | Gist 1 | day 0"]);
   });
 
-  it("shows three of many that are done, and the others as lines", () => {
-    const { document } = boot({ chats: [1, 2, 3, 4].map((number) => row(number, 1)), tasks: [1, 2, 3, 4].map((number) => task(number, "done", { gist: `Result ${number}.` })) });
-    expect(read(document)).toEqual(["* Result 1", "* Result 2", "* Result 3", "Chat 4: Done"]);
+  it("puts the last word above what it is about, also where the entry of its chat is older", () => {
+    const { document, state, draw } = boot({ chats: [lead(3), given(2, 1, "done")] });
+    expect(read(document)[0]).toMatch(/^Chat 2/);
+    state.ends = { [chat(1)]: NOW };
+    draw();
+    expect(read(document)[0]).toMatch(/^Project chat/);
   });
 
-  it("shows thirty chats of before, and all of them when asked", () => {
+  it("shows twelve updates, and all of them when asked", () => {
     const { document } = boot({ chats: Array.from({ length: 34 }, (_, number) => row(number + 1, 48 + number)) });
     const more = document.getElementById("projectPageMore");
-    expect([read(document).length, more.hidden]).toEqual([30, false]);
+    expect([read(document).length, more.hidden]).toEqual([12, false]);
     more.click();
     expect([read(document).length, more.hidden]).toEqual([34, true]);
-    document.querySelector("#projectPageEarlier button").click();
   });
 
   it("moves a chat along as its answer goes on", async () => {
     const { document, state } = boot({ chats: [row(1, 1)], tasks: [task(1, "running")] });
-    expect(read(document)).toEqual(["~ Working on 1 thing"]);
+    expect(read(document)).toEqual(["~ Chat 1 | running words | 2 min"]);
     state.tasks = [task(1, "done", { gist: "Ready." })];
     state.changed({});
-    await vi.waitFor(() => expect(read(document)).toEqual(["* Ready"]));
+    await vi.waitFor(() => expect(read(document)).toEqual(["Chat 1 | Ready. | day 0"]));
   });
 
   it("lays the project chat behind it, which nobody asked for", async () => {
@@ -469,7 +470,7 @@ describe("the page of a project", () => {
     expect(calls.closed).toHaveBeenCalledTimes(1);
     page.hidden = false;
     draw();
-    expect([calls.follow.mock.calls.length, read(document)]).toEqual([2, ["? Run npm test? | Chat 1"]]);
+    expect([calls.follow.mock.calls.length, read(document)]).toEqual([2, ["? Chat 1 | Run npm test?"]]);
   });
 
   it("keeps no row of an account that signed out", () => {
@@ -481,7 +482,7 @@ describe("the page of a project", () => {
     window.App.chatProjects.reset();
     window.App.chatList.sync();
     draw();
-    expect(document.querySelectorAll("#projectPage :is(.tasks-row, .project-chat, .project-news, .project-ask)")).toHaveLength(0);
+    expect(document.querySelectorAll("#projectPage :is(.project-entry, .project-ask)")).toHaveLength(0);
     expect(document.getElementById("projectPageInner").hidden).toBe(true);
   });
 });
@@ -575,11 +576,14 @@ describe("a new project", () => {
     expect(projects.nameOf(projects.armed())).toBe("report.pdf");
   });
 
-  it("is the folder where one was chosen", () => {
+  it("is a project of its own where a folder was chosen, and its chat hands out tasks in that folder", () => {
     const { window, document, projects } = start({ chats: [row(1, 1)], next: COORDINATES });
     document.getElementById("questionInput").value = "Get the shop ready";
     window.App.projectPage.show();
-    expect([projects.all().map(({ id }) => id), decodeURIComponent(window.location.hash.slice(1)), projects.leads()]).toEqual([[FOLDER], FOLDER, true]);
+    const made = projects.armed();
+    expect([projects.nameOf(made), decodeURIComponent(window.location.hash.slice(1)), projects.leads()]).toEqual(["Get the shop ready", made, true]);
+    projects.disarm();
+    expect(projects.leads()).toBe(false);
   });
 
   it("asks a guest to sign in first, and leaves nothing behind when it is left without a word", () => {

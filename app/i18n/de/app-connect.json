@@ -119,7 +119,7 @@
   "This {provider} plan can’t be used here": "Dieses {provider}-Abo lässt sich hier nicht nutzen",
   "{provider} doesn’t allow this plan in other apps. An account from work or school may need an administrator’s approval.": "{provider} erlaubt dieses Abo nicht in anderen Programmen. Bei einem Konto von Arbeit oder Schule muss vielleicht erst die Administration zustimmen.",
   "The consens app is out of date": "Das consens-Programm ist veraltet",
-  "{provider} lost the session": "Die Sitzung bei {provider} ist verloren gegangen",
+  "{provider}’s answer broke off": "Die Antwort von {provider} ist abgebrochen",
   "Some steps may have already taken effect. Check what changed before you continue. Nothing restarts automatically.": "Einzelne Schritte können schon ausgeführt worden sein. Prüfe, was sich geändert hat, bevor du weitermachst. Nichts startet von selbst neu.",
   "The answer was interrupted": "Die Antwort wurde unterbrochen",
   "The consens app on {computer} stopped in the middle. The text above stays. It is unclear how far it got, so nothing starts again by itself.": "Das Programm auf {computer} ist mittendrin stehen geblieben. Der Text oben bleibt stehen. Wie weit es gekommen ist, lässt sich nicht sagen, deshalb startet nichts von selbst neu.",

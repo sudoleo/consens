@@ -6,6 +6,12 @@
  *
  * What it begins is an ordinary chat of the person's, in the same list, with
  * the same queue for the project folder, questions, Stop, reviewer and copies.
+ * It works in its own copy of the project, so nobody waits for the folder, and
+ * what it made goes into the project by itself once its answer is over
+ * (`bring`, projects.mjs `deliver`). Only that happens one after another. A
+ * place that both sides changed goes back to the chats: the task puts the two
+ * together in its copy.
+ *
  * It never has more than the chat that began it: neither more access nor Full
  * auto, and until the person writes there themselves it loses what that one
  * loses (`follow`). It has no `start_chat` of its own.
@@ -24,7 +30,8 @@
  * The pages show the tasks of one order together (static/js/order-tasks.js).
  * An order is a message of the person's from which tasks came, and its id the
  * turn that gave the first of them. A chat names the orders it works for
- * (`serves`), the coordinating one their words (`orders`).
+ * (`serves`), the coordinating one their words (`orders`). What a task tells
+ * while it works (`post_update`, chats_tool.mjs) stands at it as `updates`.
  */
 import { randomBytes } from "node:crypto";
 
@@ -33,6 +40,7 @@ import { agree } from "./agreed.mjs";
 import { FAILURES, taskMeta } from "./frames.mjs";
 import { carries } from "./letters.mjs";
 import { pictureOf } from "./picture_file.mjs";
+import { nameOf } from "./names.mjs";
 import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { deriveTitle } from "./store.mjs";
@@ -57,13 +65,17 @@ const ORDER_CHARS = 200;
 /** Pictures of a task the pages show, the newest ones, and those the AI hears the names of. */
 const PICTURES = 40;
 const PICTURES_NAMED = 12;
+/** What a task tells the person while it works, the newest ones. */
+const UPDATES = 12;
+export const UPDATE_CHARS = 400;
+/** File names one report has. */
+const NAMED = 12;
 
 /** Why a task began nothing, for the AI. */
 const REFUSED = {
   busy: "this computer has as many chats at work as it takes; one has to end first",
   limit_reached: "the limit of that plan is reached",
   signed_out: "that plan is not signed in on this computer",
-  copies_full: "there are as many copies of projects on this computer as it takes; the person has to take over or discard one first",
   disk_full: "there is too little space on this computer",
   folder_gone: "the project folder is not there",
   cancelled: "this answer is being stopped",
@@ -80,10 +92,17 @@ const worded = (text) => ({ text: text.replace(/\s+/g, " ").trim().slice(0, ORDE
 const ended = (turn) => Date.parse(turn?.error_code === "interrupted" ? turn.created_at : turn?.completed_at || turn?.failed_at) || 0;
 
 export class Coordination {
-  /** `go(chat, body, right)` as in letters.mjs, `file(chat, of)` tells consens that a chat belongs beside another one there. */
-  constructor({ runs, access, providers, letters, go, tell, file = () => {}, log = () => {}, begins = CHECK_BEGINS }) {
-    Object.assign(this, { runs, store: runs.store, access, providers, letters, go, tell, file, log, begins });
+  /**
+   * `go(chat, body, right)` as in letters.mjs, `file(chat, of)` tells consens
+   * that a chat belongs beside another one there. `vacate(chat)` ends what
+   * still stands ready in a chat's copy, `lived(chat)`: a program of the
+   * project runs there, so the copy stays.
+   */
+  constructor({ runs, access, providers, letters, go, tell, file = () => {}, vacate = async () => {}, lived = () => false, log = () => {}, begins = CHECK_BEGINS }) {
+    Object.assign(this, { runs, store: runs.store, access, providers, letters, go, tell, file, vacate, lived, log, begins });
     this.timers = new Map();
+    /** Tasks whose changes are being brought into the project right now. */
+    this.bringing = new Set();
     this.store.onFile = (id, file, bytes) => this.pictured(id, file, bytes);
   }
 
@@ -166,7 +185,23 @@ export class Coordination {
     if (input.own_copy !== undefined && typeof input.own_copy !== "boolean") return "`own_copy` must be true or false.";
     if ((this.store.get(run.chat).spree?.started || 0) >= MOST_STARTED) return `${MOST_STARTED} chats were started here since the person's last message. More can begin after their next one.`;
     const wish = input.model === undefined ? "" : String(input.model);
-    return { title, task, wish, apart: input.own_copy === true };
+    return { title, task, wish, apart: input.own_copy !== false };
+  }
+
+  /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
+  async room() {
+    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id);
+    if (projects.full === "copies_full") await projects.spare(idle, (id) => this.vacate(id)).catch((error) => this.log("copy_failed", { error: error.code || error.name }));
+    return !projects.full;
+  }
+
+  /** What a task says to the person while it works, with the pictures it shows for that. */
+  posted(id, text, pictures) {
+    const chat = this.store.known(id);
+    if (!chat?.started_by) return;
+    const one = { id: randomBytes(6).toString("hex"), at: new Date().toISOString(), text: text.slice(0, UPDATE_CHARS).toWellFormed(), ...(pictures.length ? { pictures } : {}) };
+    this.store.keep({ ...chat, updates: [...(chat.updates || []), one].slice(-UPDATES) });
+    this.runs.tasks.listed(id);
   }
 
   /** Which model a task gets. The one place that decides it, right before its chat begins. */
@@ -183,7 +218,7 @@ export class Coordination {
   async start(run, input) {
     const read = this.read(run, input);
     if (typeof read === "string") return { refused: read };
-    const { title, task, wish, apart } = read;
+    const { title, task, wish } = read;
     const chosen = this.model(run, read);
     if (chosen.refusal) return { refused: `"${chosen.name}" cannot be used: ${REFUSED[chosen.refusal] || FAILURES[chosen.refusal] || "it is not available"}. Models right now: ${this.runs.helpers.models()}.` };
     const { chat: from, place, device, timezone = "" } = run;
@@ -195,6 +230,8 @@ export class Coordination {
     const halted = () => (run.stopping || run.over || !this.store.known(from) ? "This answer is being stopped." : run.paused ? PAUSED : "");
     if (halted()) return refuse(halted());
     if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return refuse("Nobody can say right now who is signed in with that plan.");
+    const apart = read.apart && await this.room();
+    if (halted()) return refuse(halted());
     const main = this.store.get(from);
     const auto = this.runs.freeIn(run);
     const right = { access: place.access, device, auto, connection: this.access.device };
@@ -293,15 +330,82 @@ export class Coordination {
     return Math.max(0, Date.parse(review?.created_at || ended) + (review ? CHECK_TAKES : this.begins) - Date.now()) || 0;
   }
 
-  /** An answer, or the check of one, is over. */
-  ended({ chat, parent, side }) { if (!parent && !side) this.settle(chat); }
+  /** An answer, or the check of one, is over. Whoever was at work in the project folder may have kept something out of it. */
+  ended({ chat, parent, side }) {
+    if (parent || side) return;
+    this.settle(chat);
+    for (const { id, brought } of [...this.store.chats.values()]) if (id !== chat && brought?.state === "waits") this.settle(id);
+  }
+
+  /** The last answer of a task whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
+  fresh(id) {
+    const chat = this.store.known(id);
+    if (!chat?.started_by || !chat.twin || chat.by_hand || chat.archived_at || !chat.turn_count) return null;
+    const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
+    return turn?.status === "completed" && (chat.brought?.turn !== turn.id || chat.brought.state === "waits") ? turn : null;
+  }
+
+  /** Brings what a task made into the project. True while that is under way: what it owes is told when it is known where the changes are. */
+  bring(id, turn) {
+    if (this.bringing.has(id)) return true;
+    if (!turn) return false;
+    const { brought } = this.store.known(id), waited = brought?.turn === turn.id;
+    const { projects, undo } = this.runs;
+    // Already told that it waits, and it still does.
+    if (waited && projects.there(id) && this.runs.atWork(projects.project(id))) return false;
+    this.bringing.add(id);
+    const over = (found) => {
+      this.bringing.delete(id);
+      const chat = this.store.known(id);
+      if (!chat || this.runs.shut) return;
+      const tell = waited ? brought.tell : undefined;
+      this.store.keep({ ...chat, brought: { turn: turn.id, ...found, ...(tell && found.state === "waits" ? { tell } : {}) } });
+      this.runs.tasks.listed(id);
+      // Its report has gone out before, so a clash that shows only now is told by itself.
+      if (tell && found.clash) this.tellLate(id, tell, turn);
+      this.settle(id);
+    };
+    projects.deliver(id, { undo }).then(over, (error) => {
+      if (error.code !== "folder_busy") this.log("copy_failed", { chat: id, error: error.code || error.name });
+      over({ state: error.code === "folder_busy" ? "waits" : "failed" });
+    });
+    return true;
+  }
+
+  tellLate(id, { to, right, timezone }, turn) {
+    const chat = this.store.known(id), known = this.store.known(to);
+    if (!known || known.archived_at) return;
+    this.letters.report({
+      to, from: { chat: id, title: chat.title, state: "done" }, right, timezone, text: chat.gist || gistOf(turn.assistant_response), answer: shortened(turn.assistant_response), report: Coordination.placeTold(chat),
+    }).catch((error) => this.log("letters_failed", { chat: to, error: error.code || error.name }));
+  }
+
+  /** Where the changes of a task are, for the AI that gave it. */
+  static placeTold({ twin, by_hand: byHand, brought }) {
+    if (!twin) return "";
+    const names = (all) => `${all.slice(0, NAMED).map(nameOf).join(", ")}${all.length > NAMED ? ` and ${all.length - NAMED} more` : ""}`;
+    const { state, files = 0, clash, asks, pushed, branch } = byHand ? {} : brought || {};
+    if (state === "none") return "It worked in its own copy of the project and changed nothing there that the project lacks.";
+    if (state === "waits") return "It worked in its own copy of the project. Somebody is at work in the project folder itself, so the app brings its changes over by itself once that is over.";
+    if (state !== "done") return "It works in a copy of the project of its own: what it changed there is not in the project until the person takes it over in that chat.";
+    return [
+      files ? `It worked in its own copy of the project, and the app has brought its changes into the project folder (${files} ${files === 1 ? "file" : "files"}).` : "It worked in its own copy of the project.",
+      ...(pushed ? [`What it committed there it has pushed${branch ? ` (its branch is ${nameOf(branch)})` : ""}. The app does not write that into the project folder: it comes there with the next pull.`] : []),
+      ...(clash ? [`Not in the project, because the project has other changes at the same places since: ${names(clash)}. Ask that chat with \`message_chat\` to put both together. It is told what the project has, and the app brings the result over by itself.`] : []),
+      ...(asks ? [`Not in the project, because the person has to decide it in that chat: ${names(asks)}.`] : []),
+    ].join(" ");
+  }
 
   /** Sends what a chat owes once nothing more comes: no answer, no check of it and no order to go on after a limit. `quiet`: nothing is to begin with it. */
   settle(id, quiet = false) {
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
-    const chat = this.store.known(id);
-    if (!chat?.owes || this.runs.shut || this.runs.running.has(id) || this.runs.of(id).length || this.runs.open(id) === "goes_on") return;
+    const chat = this.store.known(id), fresh = this.fresh(id);
+    if ((!chat?.owes && !fresh) || this.runs.shut || this.runs.running.has(id) || this.runs.of(id).length || this.runs.open(id) === "goes_on") return;
+    // Somebody may still find something in it, and then it is mended first.
+    const checked = fresh ? this.checking(fresh) : 0;
+    if (checked) return void this.timers.set(id, setTimeout(() => this.settle(id, quiet), checked).unref());
+    if (this.bring(id, fresh) || !chat.owes) return;
     const waits = chat.owes.map((owed) => this.report(id, owed, quiet)).filter(Boolean);
     if (waits.length) this.timers.set(id, setTimeout(() => this.settle(id, quiet), Math.min(...waits)).unref());
   }
@@ -318,6 +422,7 @@ export class Coordination {
     // What broke off can go on by the person's hand. Then its end is worth a word as well.
     const open = failed ? letters : letters.filter((letter) => this.letters.kept.has(letter));
     this.setOwed(id, to, open.length ? { ...owed, letters: open, ...(failed ? { told: turn.id } : {}) } : undefined);
+    if (chat.brought?.state === "waits") this.store.keep({ ...this.store.known(id), brought: { ...chat.brought, tell: { to, right, timezone } } });
     const known = this.store.known(to);
     if (!known || known.archived_at) return 0;
     const cancelled = turn.error_code === "cancelled", latest = position === chat.turn_count;
@@ -325,10 +430,7 @@ export class Coordination {
     this.letters.report({
       to, from: { chat: id, title: chat.title, state: cancelled ? "stopped" : failed ? "failed" : "done", ...(failed && !cancelled ? { code: turn.error_code } : {}) }, right, timezone,
       text: failed ? "" : (latest && chat.gist) || gistOf(turn.assistant_response), answer: shortened(turn.assistant_response), report: [
-        [
-          state, ...(latest ? [] : ["That chat has gone on since; `read_chat` returns what came of it."]),
-          ...(chat.twin ? ["It works in a copy of the project of its own: what it changed is not in the project until the person takes it over in that chat."] : []),
-        ].join(" "), Coordination.picturesTold(chat), this.tell(turn, position, RESULT_CHARS),
+        [state, ...(latest ? [] : ["That chat has gone on since; `read_chat` returns what came of it."]), Coordination.placeTold(chat)].filter(Boolean).join(" "), Coordination.picturesTold(chat), this.tell(turn, position, RESULT_CHARS),
       ].filter(Boolean).join("\n\n"),
       // Found after a restart, it is as old as what had to end before it could be told.
       at: Math.max(ended(turn), Date.parse(turn.agent_review?.completed_at) || 0, latest ? 0 : ended(this.store.shown(() => this.store.turn(id, chat.turn_count)))),
@@ -363,7 +465,7 @@ export class Coordination {
   /** Whether something of what a chat owes that one is still being worked on, its check included. */
   comes(chat, to) {
     const { quiet, told, letters } = chat.owes.find((owed) => owed.to === to);
-    if (quiet || !(this.runs.of(chat.id).length || this.timers.has(chat.id))) return false;
+    if (quiet || !(this.runs.of(chat.id).length || this.timers.has(chat.id) || this.bringing.has(chat.id))) return false;
     // What broke off was told already, and the person has asked something of their own there since.
     return !told || letters.some((id) => this.letters.kept.has(id)) || this.answer(chat, letters)?.turn.id !== told;
   }
@@ -414,7 +516,7 @@ export class Coordination {
   recover() {
     for (const chat of [...this.store.chats.values()]) {
       if (chat.started_by && !chat.turn_count && !this.runs.running.has(chat.id)) this.store.delete(chat.id);
-      else if (chat.owes) this.settle(chat.id);
+      else if (chat.owes || chat.started_by) this.settle(chat.id);
     }
   }
 

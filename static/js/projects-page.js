@@ -10,6 +10,8 @@
 //   render()           draws what is known now
 //   anew()             it is opened again: a new order, from the top
 //   dayOf(time)        Today, Yesterday, the weekday or the date
+//   timeOf(time)       the same, but today the hour
+//   leadsHome()        the finger leads from the open chat back to its project
 //   slide(from, to, swap)   the change between the two pages; swap() makes it. False: it does not move here
 (function () {
   "use strict";
@@ -38,6 +40,7 @@
     week.setDate(week.getDate() - 6);
     return time >= week.getTime() ? App.format.weekday(time) : App.format.date(time, { long: true });
   }
+  const timeOf = time => (time && time >= new Date().setHours(0, 0, 0, 0) ? App.format.time(time) : dayOf(time));
 
   // Two of the same name are told apart by where they lie, or since when they are there.
   function items() {
@@ -174,18 +177,19 @@
   // {aside, parts, arrived}: the page that is only painted, and what moves.
   let moving = null;
 
-  // `share`: 0 while the project stands there, 1 once it is gone.
+  // `share`: 0 while the project stands there, 1 once it is gone. From a chat it comes over that one instead.
   function shift(share) {
+    if (moving.home) return [[page(), { translate: `${(share - 1) * moving.width}px 0` }]];
     const width = moving.width, over = { translate: `${share * width}px 0` };
     return [[page(), over], [field(), over], [node("projectsPage"), { translate: `${(share - 1) * BEHIND * width}px 0`, opacity: DIM + (1 - DIM) * share }]].filter(([part]) => part);
   }
-  function begin(aside, at, width = document.documentElement.clientWidth) {
+  function begin(aside, at, width = document.documentElement.clientWidth, home = "") {
     end();
     aside.classList.add("is-aside");
     aside.style.setProperty("--aside-top", `${-at}px`);
-    page().classList.add("is-over");
+    page().classList.add(home ? "is-coming" : "is-over");
     document.body.classList.add("is-paging");
-    moving = { aside, width, parts: [], arrived: false };
+    moving = { aside, width, home, parts: [], arrived: false };
   }
   function run(from, to, timing, then) {
     const mine = moving, start = shift(from), stop = shift(to);
@@ -200,7 +204,7 @@
     moving = null;
     aside.classList.remove("is-aside");
     aside.style.removeProperty("--aside-top");
-    page().classList.remove("is-over");
+    page().classList.remove("is-over", "is-coming");
     document.body.classList.remove("is-paging");
     App.projectPage?.gone();
   }
@@ -220,8 +224,10 @@
   // The finger takes the project along to the right, as it opens the list of chats on every other page (app-init.js).
   const SLOP = 10, EDGE = 24;
   let drag = null;
+  // The project of the chat on the screen, or "".
+  const homeNow = () => (document.body.classList.contains("is-watch-view") ? "" : projects.homeOf(App.connectTasks.front()));
   function takes(event) {
-    if (event.pointerType !== "touch" || !phone?.matches || moving || page()?.hidden !== false || !page().animate) return "";
+    if (event.pointerType !== "touch" || !phone?.matches || moving || !page()?.animate || (page().hidden && !homeNow())) return "";
     if (document.querySelector("dialog[open], .sidebar.active") || App.popover?.anyOpen?.()) return "";
     const { target } = event;
     if (!(target instanceof Element) || !target.closest(".project-page, .input-section, body") || target.closest("[data-popover], .bookmark-menu")) return "";
@@ -239,7 +245,7 @@
     if (drag?.moving) end();
     drag = null;
     const from = takes(event);
-    if (from) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, from, share: 0, frame: 0, pace: App.motion.finger() };
+    if (from) drag = { home: page().hidden ? homeNow() : "", id: event.pointerId, x: event.clientX, y: event.clientY, from, share: 0, frame: 0, pace: App.motion.finger() };
   }, true);
   document.addEventListener("pointermove", event => {
     if (!drag || event.pointerId !== drag.id) return;
@@ -253,15 +259,19 @@
       drag.start = across;
       drag.width = document.documentElement.clientWidth;
       if (App.motion?.reduced?.()) return;
-      render(true);
-      begin(node("projectsPage"), App.watch.stoodAt("projects"), drag.width);
+      if (drag.home) {
+        if (App.projectPage.behind(drag.home)) begin(page(), 0, drag.width, drag.home);
+      } else {
+        render(true);
+        begin(node("projectsPage"), App.watch.stoodAt("projects"), drag.width);
+      }
     }
     drag.share = Math.max(0, Math.min(1, (across - drag.start) / drag.width));
     if (moving) drag.frame ||= requestAnimationFrame(follow);
   }, { capture: true, passive: true });
   function release(event) {
     if (!drag || event.pointerId !== drag.id) return;
-    const { moving: moved, share, pace, frame: next } = drag;
+    const { moving: moved, home, share, pace, frame: next } = drag;
     drag = null;
     cancelAnimationFrame(next);
     if (!moved) return;
@@ -270,7 +280,7 @@
     setTimeout(() => window.removeEventListener("click", stop, true), 80);
     const lifted = event.type === "pointerup", speed = lifted ? pace.speed(event.timeStamp) : 0;
     const goes = lifted && (speed > .5 ? share > .05 : speed > -.5 && share > 1 / 3);
-    const leave = () => { if (moving) moving.arrived = true; App.watch.openProjects({ anew: false }); };
+    const leave = home ? () => { App.watch.openProject(home).then(end); } : () => { if (moving) moving.arrived = true; App.watch.openProjects({ anew: false }); };
     if (!moving) { if (goes) leave(); return; }
     const width = moving.width, way = goes ? 1 - share : share;
     if (way * width < 1) { if (goes) leave(); else end(); return; }
@@ -279,7 +289,7 @@
   document.addEventListener("pointerup", release, true);
   document.addEventListener("pointercancel", release, true);
 
-  App.projectsPage = Object.freeze({ render: () => render(), dayOf, slide, moving: () => Boolean(moving),
+  App.projectsPage = Object.freeze({ render: () => render(), dayOf, timeOf, slide, leadsHome: () => Boolean(phone?.matches && page()?.animate && homeNow()), moving: () => Boolean(moving),
     anew() { order = null; last = ""; } });
 
   // Measured in the letters the page is drawn in.

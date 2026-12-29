@@ -958,6 +958,14 @@ export class Copies {
     return { files: names.length + left, names, git: !safe, snapshot, comparison };
   }
 
+  /** Those of these files that the copy has committed and pushed (repository.mjs `pushed`). */
+  async pushed(id, names) {
+    const copy = this.get(id), repositories = [];
+    if (!this.repository || !names.length) return { names: new Set(), branch: "" };
+    await this.look(copy, repositories);
+    return this.repository.pushed(copy.folder, names, copy.project, repositories);
+  }
+
   /** Inert until the chat durably gives up this exact copy. */
   prepareDiscard(id, snapshot) {
     if (!/^[0-9a-f]{64}$/.test(snapshot)) throw problem("folder_gone");

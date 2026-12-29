@@ -41,7 +41,7 @@ export const FAILURES = {
   cancelled: "This response was stopped.",
   hold_timeout: "Stopped, because nobody decided whether the work goes on.",
   interrupted: "The computer stopped while this answer was running.",
-  session_uncertain: "The provider lost the session. Some steps may have taken effect. Check the current state before repeating any step.",
+  session_uncertain: "The answer broke off. Some steps may have taken effect. Check the current state before repeating any step.",
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   folder_gone: "This folder cannot be used any more.",
@@ -596,11 +596,12 @@ export function bookmarkMeta(chat) {
   };
 }
 
-/** What a chat is that the coordinating one began: for which orders, whether the person has written in it, how its last answer ended, and the pictures it has shown. */
-export function taskMeta({ started_by: { chat: by, taken }, serves = [], created_at: begun, running, closed, pictures = [] }) {
+/** What a chat is that the coordinating one began: for which orders, whether the person has written in it, how its last answer ended, the pictures it has shown, and what it told while it worked, `pictures` there by their ids. */
+export function taskMeta({ started_by: { chat: by, taken }, serves = [], created_at: begun, running, closed, pictures = [], updates = [] }) {
   return {
     by, serves, begun, ...(taken ? { taken: true } : {}), ...(running ? { state: "running" } : closed || {}),
     ...(pictures.length ? { pictures: pictures.map(({ id, width, height, title, svg }) => ({ id, width, height, title, ...(svg ? { svg } : {}) })) } : {}),
+    ...(updates.length ? { updates } : {}),
   };
 }
 

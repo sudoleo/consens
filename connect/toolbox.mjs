@@ -8,6 +8,9 @@
 import { COORDINATING } from "./policy.mjs";
 import { ToolServer } from "./tools.mjs";
 
+/** `agy` names a server's tools to the model and shows what they are only once it looks there. With this mark it has them at once, as Claude Code and Codex do. */
+const AT_ONCE = { _meta: { "antigravity/alwaysLoad": true } };
+
 export class Toolbox {
   constructor(parts, { log = () => {}, server = new ToolServer({ log }) } = {}) {
     Object.assign(this, { parts, log, server });
@@ -34,7 +37,8 @@ export class Toolbox {
 
   async open(entry, call) {
     try {
-      return await this.server.open({ tools: () => this.tools(entry), call });
+      const marked = entry.provider === "gemini" ? AT_ONCE : {};
+      return await this.server.open({ tools: () => this.tools(entry).map((tool) => ({ ...tool, ...marked })), call });
     } catch (error) {
       this.log("tool_failed", { error: error.code || error.name });
       return null;

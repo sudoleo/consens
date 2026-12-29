@@ -5,7 +5,9 @@
 // button stands in the answer's own row, beside it the way to another reviewer
 // for this one answer (plan-check-menu.js), and says there how the check goes;
 // what the reviewer says of the answer is a message right below it (review-message.js),
-// and the marks in the text are drawn by agent-review.js.
+// and the marks in the text are drawn by agent-review.js. In a project chat one
+// voice speaks: there the message stands only while the line above the answer,
+// which says how the check ended, is open.
 //
 // The check itself belongs to the computer or to consens, never to this page:
 // a page that opens the chat finds a running one in the turn and follows it.
@@ -351,8 +353,8 @@
     if (["succeeded", "partial"].includes(check.review?.status)) return { cells: [], hint: false };
     const { own, consens, nobody: none } = ways(check);
     // One that gave tasks to other chats says little of its own: their answers and what comes of them are what to check.
-    const press = !gaveOut(view.turn) && (own || consens || none) ? button(own?.plan, check) : null;
-    const words = check.problem ? "" : wordsFor(check);
+    const press = !view.turn.interim && !gaveOut(view.turn) && (own || consens || none) ? button(own?.plan, check) : null;
+    const words = check.problem || view.turn.interim ? "" : wordsFor(check);
     const line = words ? node("span", "plan-check-words", words) : null;
     // Not under every older answer: there the first click says it and sends
     // nothing, the next one starts.
@@ -383,12 +385,15 @@
       press: () => App.agentChat.bringOver(App.reviewMessage.handover(check.review), turn.id || turn.turn_id) };
   }
 
+  const folded = view => App.chatProjects?.handsOut?.(view.turn.plan_chat) === true
+    && view.body.closest("#agentAnswer, .thread-history-turn")?.querySelector(".agent-activity")?.open !== true;
+
   function placeMessage(view, row) {
-    const state = messageOf(view);
+    const state = folded(view) ? null : messageOf(view);
     // Asked for on this page: the room for it stays, whatever comes of it, for
     // as long as the answer stands where it was asked about.
     const latest = view.body.id === "agentAnswerBody";
-    const room = view.check.room === (latest ? "latest" : "older") && (latest || running(view.check) || Boolean(state));
+    const room = !folded(view) && view.check.room === (latest ? "latest" : "older") && (latest || running(view.check) || Boolean(state));
     if (!state && !room) {
       view.message?.remove();
       view.message = null;
@@ -630,7 +635,7 @@
     if (!planned && choice && choice.plan_checker !== "consens") return;
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
-    if (!check || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
+    if (!check || turn.interim || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
       || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
       || !(planned || (lineup === undefined ? App.planChecker?.source?.() === "consens" : lineup))
       || App.aiConsent.needed() || !ways(check, "consens", lineup).consens) return;
@@ -904,6 +909,8 @@
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));
   App.userSettings?.onChange?.("plan_checker", () => each(place));
+  // `toggle` does not bubble.
+  document.addEventListener("toggle", event => { if (event.target.matches?.(".agent-activity")) each(view => { if (App.chatProjects?.handsOut?.(view.turn.plan_chat)) place(view); }); }, true);
 
   App.planReview = { read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();

@@ -298,17 +298,32 @@ const CHANGES = ["edit", "delete", "move"];
 const KNOWN = new Set([...CHANGES, "read", "search", "execute", "fetch", "think"]);
 const addressOf = ({ rawInput }) => String(rawInput?.Url || rawInput?.url || "");
 
+/**
+ * The tool a step calls at this program's own server, null for any other step. It goes by the name
+ * `agy` gives (since 1.6.5): that is its own word for what runs and not the
+ * model's. A tool it has not shown to the model goes through `call_mcp_tool`,
+ * and `agy` tells that as "execute" although no command runs.
+ */
+const namedTool = ({ name, rawInput }) => {
+  if (name === "call_mcp_tool") return rawInput?.ServerName === "consens" ? String(rawInput.ToolName) : null;
+  return /^mcp_consens_(\w+)$/.exec(name || "")?.[1] ?? null;
+};
+
 /** What a step does counts, whatever it calls itself. */
 export function kindOf(step) {
   if (step.rawInput?.CommandLine !== undefined) return "execute";
+  // What such a tool is given, an address for one, is its own business. One that is not there does nothing: the server refuses it.
+  if (namedTool(step) !== null) return "other";
   if (CHANGES.includes(step.kind)) return step.kind;
   if (partsOf(step, "diff").length) return "edit";
   return addressOf(step) ? "fetch" : step.kind || "other";
 }
 
-/** This program shows its own tools by itself (toolbox.mjs) and lets them run unasked. The title is words of `agy`'s, so it has to be the whole name of one, and nothing in the step may say that it does something else. */
+/** This program shows its own tools by itself (toolbox.mjs) and lets them run unasked. Without a name there is only the title, words of `agy`'s: it has to be the whole name of one, and nothing in the step may say that it does something else. */
 export function ownTool(step) {
-  if (kindOf(step) !== "other" || filesOf(step).length) return false;
+  if (kindOf(step) !== "other") return false;
+  if (step.name !== undefined) return OWN_TOOLS.includes(namedTool(step));
+  if (filesOf(step).length) return false;
   const { ServerName: server, ToolName: tool } = step.rawInput || {};
   return OWN_TOOLS.includes(server === undefined ? /^mcp_consens_(\w+)$/.exec(step.title || "")?.[1] : server === "consens" && tool);
 }
@@ -322,9 +337,18 @@ const cwdOf = ({ rawInput }, workspace) => {
 /** What a yes was for. A step that turns into another one afterwards has none. */
 const meant = (step, workspace) => JSON.stringify([kindOf(step), step.rawInput?.CommandLine, cwdOf(step, workspace), addressOf(step)]);
 
-function describe(tool, workspace) {
+/** Its list of what is left to do, and a question the person gets as a card. */
+const SHOWN_OTHERWISE = new Set(["update_steps", "ask_question"]);
+
+/** What it calls a point of its list that nothing more is done about. */
+const ENDED = new Set(["done", "skipped", "failed"]);
+
+/** `manual`: where `agy` keeps what the tools of this program look like. It reads that before it calls one, which is part of the call. */
+function describe(tool, workspace, manual) {
   const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES[tool.status] || "running";
-  if (ownTool(tool)) return null;
+  if (ownTool(tool) || SHOWN_OTHERWISE.has(tool.name)) return null;
+  const files = filesOf(tool).map((file) => leads(workspace, file));
+  if (kind === "read" && files.length && files.every((file) => file && lies(manual, file))) return null;
   if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? path.resolve(workspace, String(rawInput.Cwd)) : null, ...(wordsOf(tool) ? { output: wordsOf(tool) } : {}) };
   const paths = filesOf(tool).map((file) => shownPath(workspace, file));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
@@ -349,8 +373,8 @@ const PLACES = { thought: 0, words: 1, step: 2, nothing: 3 };
 
 /** One question answered by Gemini. */
 class GeminiTurn {
-  constructor({ workspace, emit, finish, giveUp, patience, unknown }) {
-    Object.assign(this, { workspace, emit, unknown });
+  constructor({ workspace, manual, emit, finish, giveUp, patience, unknown }) {
+    Object.assign(this, { workspace, manual, emit, unknown });
     this.answer = new Answer(emit);
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => { this.retries.over(); finish(event); };
@@ -455,8 +479,11 @@ class GeminiTurn {
     const step = this.known(change);
     if (["completed", "failed"].includes(step.status)) this.since.delete(step.toolCallId);
     else if (!this.since.has(step.toolCallId)) this.since.set(step.toolCallId, Date.now());
-    const tool = describe(step, this.workspace);
+    const tool = describe(step, this.workspace, this.manual);
     if (tool) this.answer.tool(step.toolCallId, tool);
+    if (step.name === "update_steps" && step.status === "completed" && Array.isArray(step.rawInput?.steps)) {
+      this.emit({ k: "plan", items: planOf(step.rawInput.steps.map((entry) => ({ content: entry?.title, status: ENDED.has(entry?.status) ? "completed" : entry?.status }))) });
+    }
     if (tool?.name === "edit" && step.status === "completed" && !this.written.has(step.toolCallId)) {
       this.written.add(step.toolCallId);
       this.emit({ k: "wrote", steps: wrote(step) });
@@ -584,7 +611,7 @@ export class GeminiSession {
         this.strayed(kindOf(step));
         return;
       }
-      if (step.status === "completed" && !KNOWN.has(kindOf(step)) && !ownTool(step)) this.unknown.heard("step", kindOf(step));
+      if (step.status === "completed" && !KNOWN.has(kindOf(step)) && !ownTool(step) && !SHOWN_OTHERWISE.has(step.name)) this.unknown.heard("step", kindOf(step));
       // One that its rules refused ends like this as well, so it only leaves a trace.
       if (update.status === "failed" && !this.granted.has(step.toolCallId) && !this.may(step)) this.log("step_unasked", { provider: "gemini", kind: kindOf(step) });
     }
@@ -728,7 +755,7 @@ export class GeminiSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new GeminiTurn({ workspace: this.workspace, emit, finish, unknown: this.unknown, patience: this.patience, giveUp: () => {
+      const turn = new GeminiTurn({ workspace: this.workspace, manual: path.join(this.dir, "antigravity-cli", "mcp"), emit, finish, unknown: this.unknown, patience: this.patience, giveUp: () => {
         if (this.turn !== turn) return;
         turn.unanswered = true;
         this.line.lines.kill();
