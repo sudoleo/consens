@@ -1105,6 +1105,12 @@ class ProjectNameRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     name: StrictStr = Field(min_length=1, max_length=1_000)
+    # The name is not the person's own (chat_projects.create, rename).
+    auto: bool = False
+
+
+class NewProjectRequest(ProjectNameRequest):
+    id: StrictStr | None = None
 
 
 class ProjectInstructionsRequest(BaseModel):
@@ -1152,11 +1158,13 @@ def load_projects(request: Request):
 
 @router.post("/projects")
 @limiter.limit("30/minute")
-def create_project(request: Request, payload: ProjectNameRequest):
+def create_project(request: Request, payload: NewProjectRequest):
     uid = _bookmark_uid(request)
     name = _project_name(payload.name)
+    if payload.id is not None and not chat_projects.valid_id(payload.id):
+        raise HTTPException(status_code=400, detail="Invalid project id.")
     try:
-        project = chat_projects.create(db_firestore, uid, name)
+        project = chat_projects.create(db_firestore, uid, name, project_id=payload.id, auto=payload.auto)
     except chat_projects.ProjectLimitReached as exc:
         # The number is chat_projects.MAX_PROJECTS (test_chat_projects).
         raise HTTPException(status_code=409, detail="You have 100 projects. Delete one to make another.") from exc
@@ -1175,7 +1183,7 @@ def rename_project(request: Request, project_id: str, payload: ProjectNameReques
     _project_id_or_404(project_id)
     name = _project_name(payload.name)
     try:
-        project = chat_projects.rename(db_firestore, uid, project_id, name)
+        project = chat_projects.rename(db_firestore, uid, project_id, name, auto=payload.auto)
     except chat_projects.ProjectNotFound as exc:
         raise _project_not_found() from exc
     except persistence_guard.AccountDeletionInProgress as exc:
