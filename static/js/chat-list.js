@@ -238,8 +238,7 @@
     const visible = row => term || !inbox?.snoozed?.(row);
     const shown = (viewed ? members.get(viewed.id).sort(byTime) : rows).filter(visible);
     const inSight = new Set(shown);
-    // One line per chat where the project says nothing, and no mark while consens.io answers all of them.
-    setClass(container, "is-short", Boolean(viewed) || !projects.size);
+    // No mark while consens.io answers all of them.
     setClass(container, "is-plain", !rows.some(row => App.connect?.author?.(row.dataset.id)));
     for (const row of rows) {
       const group = viewed ? "" : inbox?.of(row) || "";

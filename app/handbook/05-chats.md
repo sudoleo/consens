@@ -3,7 +3,7 @@ Finding, naming, tidying up and deleting chats, temporary chats, asking on the s
 
 ## Find a chat again {#find-chat}
 words: search, history, old chat, Suche, Verlauf, alte Chats, wiederfinden, verschwunden, chat missing, where are my chats, weg, find text, durchsuchen, altes Gespräch finden, wo ist mein Chat, can't find a conversation, letzten Monat gefragt, asked last month, Chat ist weg, chat disappeared, Unterhaltung suchen, frühere Frage, search old questions, look up
-Chats stand in the sidebar on every device with the account; on a phone, open it at the top left. The search there looks at names and, from {{ search_chars }} letters on, inside the chats; ⌘K or Ctrl+K searches from anywhere.
+Chats stand in the sidebar on every device with the account. On a phone, open it at the top left. If a chat belongs to a project, its name appears below the chat title in the full list. The search there looks at names and, from {{ search_chars }} letters on, inside the chats. ⌘K or Ctrl+K searches from anywhere.
 
 If a chat is missing: it may be settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account. If only one project is shown, click its name to see all chats. Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
 

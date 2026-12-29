@@ -95,7 +95,7 @@ describe("projects in the chat list", () => {
   it("has every chat once, by its date, and says on each which project it stands in", async () => {
     const { document } = await boot(CHATS, { projects: PROJECTS });
     expect(layout(document)).toEqual(["Pinned", "m1", "p", "Today", "a", "Yesterday", "t2", "Previous 7 days", "t1", "bookmarksLoadMore"]);
-    expect(["a", "t1", "m1"].map(id => placeOf(document, id))).toEqual(["No project", "Thesis", "Move"]);
+    expect(["a", "t1", "m1"].map(id => placeOf(document, id))).toEqual(["", "Thesis", "Move"]);
     expect(document.querySelector('[data-id="t1"]').classList.contains("in-project")).toBe(true);
     const list = document.getElementById("bookmarksContainer");
     expect([list.className, document.getElementById("sidebarProjects").hidden]).toEqual(["is-plain", false]);
@@ -105,7 +105,8 @@ describe("projects in the chat list", () => {
     const { document } = await boot([{ id: "a", timestamp: ago(0), project_id: "p_gone00000000" }]);
     expect(layout(document)).toEqual(["Today", "a", "bookmarksLoadMore"]);
     expect(document.querySelector('[data-id="a"]').classList.contains("in-project")).toBe(false);
-    expect(document.getElementById("bookmarksContainer").className).toBe("is-short is-plain");
+    expect(document.querySelector('[data-id="a"]').classList.contains("is-short")).toBe(true);
+    expect(document.getElementById("bookmarksContainer").className).toBe("is-plain");
     expect(document.getElementById("sidebarProjects").hidden).toBe(true);
   });
 
@@ -121,7 +122,7 @@ describe("projects in the chat list", () => {
     expect([chatProjects.viewed(), chatProjects.isOpen("p_aaaaaaaaaaaa")]).toEqual(["p_aaaaaaaaaaaa", true]);
     // Its older chats come with it.
     await vi.waitFor(() => expect(window.fetch.mock.calls[0]?.[0]).toBe("/projects/p_aaaaaaaaaaaa/bookmarks"));
-    expect(document.getElementById("bookmarksContainer").classList.contains("is-short")).toBe(true);
+    expect(document.querySelectorAll(".bookmark:not(.is-short)")).toHaveLength(0);
     // A search goes through every chat.
     document.getElementById("chatSearch").value = "m";
     window.App.chatList.sync();
@@ -167,7 +168,7 @@ describe("projects in the chat list", () => {
     answer({ ok: false, status: 500, json: async () => ({ detail: "The chat could not be moved." }) });
     await moving;
 
-    expect(placeOf(document, "a")).toBe("No project");
+    expect(placeOf(document, "a")).toBe("");
     expect(data[0].project_id).toBeNull();
     expect(window.App.showPopup).toHaveBeenCalledWith("This chat couldn’t be moved. Try again.");
     const [path, request] = window.fetch.mock.calls[0];

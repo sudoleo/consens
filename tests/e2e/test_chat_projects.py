@@ -33,11 +33,11 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     shots = Path('test-results')
 
     # No project yet: nothing in the sidebar speaks of one.
-    entry, chats = page.locator('#sidebarProjects'), page.locator('#bookmarksContainer')
+    entry = page.locator('#sidebarProjects')
     expect(entry).to_be_hidden()
-    expect(chats).to_contain_class('is-short')
 
     row = page.locator(f'.bookmark[data-id="{first["bookmark"]}"]')
+    expect(row).to_contain_class('is-short')
     row.hover()
     row.locator('.bookmark-menu-button').click()
     page.locator('.bookmark-menu-item[data-action="move"]').click()
@@ -51,9 +51,11 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     assert moved.value.ok, moved.value.text()
 
     expect(row.locator('.chat-place')).to_have_text('Thesis')
+    expect(row.locator('.chat-place')).to_be_visible()
     expect(entry).to_be_visible()
     other = page.locator(f'.bookmark[data-id="{second["bookmark"]}"]')
-    expect(other.locator('.chat-place')).to_have_text('No project')
+    expect(other).to_contain_class('is-short')
+    expect(other.locator('.chat-place')).to_be_hidden()
     stored = j.control('state')['collections']
     [project_id] = [entry['id'] for entry in stored['chat_state']['projects']['data']['projects']]
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id

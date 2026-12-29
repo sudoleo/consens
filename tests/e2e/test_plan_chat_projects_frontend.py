@@ -83,7 +83,7 @@ def test_a_project_holds_chats_from_consens_and_from_the_computer(browser, phase
         seen = leaks(page)
         inside = page.locator("#bookmarksContainer .bookmark:visible > p")
         expect(place(page, LEASE)).to_have_text("Umzug")
-        expect(place(page, COSTS)).to_have_text("Ohne Projekt")
+        expect(place(page, COSTS)).to_be_hidden()
         shot(page, f"projekt-liste-{suffix(view)}")
         look(page, MOVE)
         expect(inside).to_have_text([SAVED[0]["title"], "Mietvertrag prüfen"])

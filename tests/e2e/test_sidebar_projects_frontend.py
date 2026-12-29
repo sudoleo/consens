@@ -156,7 +156,7 @@ def seen(page):
     return page.locator("#bookmarksContainer > .bookmark:visible > p").all_text_contents()
 
 
-# Of every chat: its box, where its two lines begin and what stands at their ends.
+# Where each title begins, and where the project and plan sit relative to it.
 MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmark')].filter(row => row.getClientRects().length).map(row => {
   const box = node => { const at = node.getBoundingClientRect(); return node.getClientRects().length ? { left: at.left, right: at.right, top: at.top, width: at.width, height: at.height } : null; };
   const name = row.querySelector('p'), about = row.querySelector('.chat-about'), art = about.querySelector('.folder-art'), place = about.querySelector('.chat-place');
@@ -169,20 +169,34 @@ MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmar
     surface: getComputedStyle(row).backgroundColor, lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)) }; })"""
 
 
+def check_mixed_rows(rows, phone):
+    assert {bool(row["place"]) for row in rows} == {True, False}
+    for row in rows:
+        title, plan = row["name"], row["plan"]
+        if row["place"]:
+            assert row["box"]["height"] == (58 if phone else 50), row
+            assert row["art"] and abs(row["begins"] - title["left"]) <= .5, row
+            assert title["top"] + title["height"] <= plan["top"] + 1, row
+        else:
+            assert row["box"]["height"] == (46 if phone else 36), row
+            assert not row["art"] and title["right"] <= plan["left"], row
+            assert abs(title["top"] + title["height"] / 2 - plan["top"] - plan["height"] / 2) <= .5, row
+
+
 @pytest.mark.parametrize("name", VIEWS)
-def test_every_chat_says_its_project_and_its_plan_on_the_same_edges(browser, phase4_server, name):
+def test_only_chats_with_a_project_have_a_second_line(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name)
     try:
         snap(page, f"liste-{name}")
         rows = page.evaluate(MEASURE)
         assert page.locator("#bookmarksContainer > .chat-project").count() == 0
         said = {row["words"]: row["place"] for row in rows}
-        assert [said[title] for title in (HERE, AT_WORK, "Vier Tage Lissabon", "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", "Portugal im Mai", "Ohne Projekt"]
-        for part in ("left", "right", "height"):
+        assert [said[title] for title in (HERE, AT_WORK, "Vier Tage Lissabon", "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", "Portugal im Mai", ""]
+        check_mixed_rows(rows, name.startswith("handy"))
+        for part in ("left", "right"):
             assert len({row["box"][part] for row in rows}) == 1, [(row["words"], row["box"]) for row in rows]
         assert {row["lines"] for row in rows} == {1}
-        # One edge for both lines, and the plan always at the same end.
-        assert max(row["begins"] for row in rows) - min(row["name"]["left"] for row in rows) <= .5, rows
+        assert len({row["name"]["left"] for row in rows}) == 1
         assert len({round(row["plan"]["left"], 1) for row in rows}) == 1, [(row["words"], row["plan"]) for row in rows]
         assert {(row["plan"]["width"], row["plan"]["height"]) for row in rows} == {(row["plan"]["width"],) * 2 for row in rows}
         # An icon keeps its shape.
@@ -431,10 +445,8 @@ def test_the_app_shows_the_list_as_its_history(browser, phase4_server, kind, vie
                 page.add_style_tag(content=".sidebar { --font-size-base: 26px; --font-size-ui: 21px; --font-size-xs: 19px; }")
                 snap(page, f"app-{kind}-{width}-gross")
             rows = page.evaluate(MEASURE)
-            assert len({row["box"]["height"] for row in rows}) == 1 and rows[0]["box"]["height"] >= 58
+            check_mixed_rows(rows, phone=True)
             assert len({row["name"]["left"] for row in rows}) == len({row["plan"]["right"] for row in rows}) == 1
-            # The two lines do not touch, also with large letters.
-            assert all(row["name"]["top"] + row["name"]["height"] <= row["plan"]["top"] + 1 for row in rows), rows[0]
             assert max(row["plan"]["right"] for row in rows) <= width - 20
         expect(page.locator("#sidebarProjects")).to_be_visible()
         # The end of the list stands above the app's bar.

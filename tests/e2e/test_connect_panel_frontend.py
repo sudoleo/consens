@@ -421,7 +421,7 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         expect(place("Website Aufgabe 3").locator(".chat-place")).to_have_text("website")
         expect(place("Website Aufgabe 3").locator(".folder-art img")).to_be_visible()
         expect(place("Notizen sortieren").locator(".folder-art svg")).to_be_visible()
-        expect(place("Impressum prüfen").locator(".chat-place")).to_have_text("Ohne Projekt")
+        expect(place("Impressum prüfen").locator(".chat-place")).to_be_hidden()
         page.wait_for_timeout(400)
         shot(page, f"liste-{suffix(view)}")
 

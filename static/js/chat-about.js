@@ -8,9 +8,8 @@
 // an allowance or a plan was used up. An answer nobody has read and what needs
 // the person also have a stronger name (shell.css).
 //
-// Where the project says nothing, in an account without one or while the list
-// looks into one, the rows have a single line (chat-list.js `is-short`). Where
-// no plan has ever answered, none shows a mark (`is-plain`).
+// Chats without a project and chats inside the open project fit on one line
+// (`is-short`). Where no plan has ever answered, none shows a mark (`is-plain`).
 //
 //   dress(row, place)  `place`: { name, hint, folder } or null (chat-list.js);
 //                      without it, the one the row had
@@ -106,8 +105,9 @@
     if ((row.dataset.task || "") !== own.state) {
       if (own.state) row.dataset.task = own.state; else delete row.dataset.task;
     }
+    row.classList.toggle("is-short", !place);
     decorate(row, art, place);
-    say(name, place ? [place.name, place.hint].filter(Boolean).join(" · ") : App.t("No project"));
+    say(name, place ? [place.name, place.hint].filter(Boolean).join(" · ") : "");
     if (parts.plan?.dataset.plan !== plan) {
       parts.plan?.remove();
       parts.plan = mark(plan);

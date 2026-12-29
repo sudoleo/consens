@@ -117,7 +117,7 @@ def test_the_full_sidebar(browser, phase4_server, view):
     try:
         lines = outline(page)
         print("\n".join(f"{kind:8}{words:44}{place}" for kind, words, place in lines[:60]))
-        assert {place for kind, _, place in lines if kind == "chat"} >= {"Ohne Projekt", "Steuer 2026", "wetterstation"}
+        assert {place for kind, _, place in lines if kind == "chat"} >= {"", "Steuer 2026", "wetterstation"}
         name = suffix(view) + ("-klein" if view[0] == 320 else "")
         shot(page, f"leiste-voll-{name}")
         scroller = page.locator(".sidebar-content")

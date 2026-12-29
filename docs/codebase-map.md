@@ -11456,9 +11456,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Nutzers, in denen ein Chat arbeitet (`connect-folders.js projects()`, Schlüssel `<Rechner>/<Ordner>`, Regeln in
   [connect.md](connect.md#ordner-sind-projekte)). `static/js/chat-projects.js` (`App.chatProjects`) hält beide.
   **Die Zeile** (`static/js/chat-about.js`, `App.chatAbout.dress(row, place)`; Aussehen `shell.css` „The
-  chats“) ist zweizeilig, alles an einer linken Kante. Oben der Titel, am Ende der Ring, solange der Chat arbeitet
-  (`.chat-sign.spinner`). Unten (`.chat-about`) links das Projekt mit Icon (`.folder-art`, `.chat-place`,
-  sonst „No project“), rechts immer an derselben Stelle das Zeichen des Abos, das zuletzt antwortete
+  chats“) zeigt den Titel, am Ende den Ring, solange der Chat arbeitet
+  (`.chat-sign.spinner`). Nur mit Projekt steht darunter (`.chat-about`) links das Projekt mit Icon
+  (`.folder-art`, `.chat-place`). Rechts das Zeichen des Abos, das zuletzt antwortete
   (`.chat-plan`; ohne Abo das von consens), davor nur, was nicht ruht (`.chat-state`: Laufzeit, Frage, Fehler,
   wartet). Ist der Chat fertig, tritt an die Stelle des Rings der grüne Haken der Helfer, bis er geöffnet wird
   (`.chat-sign[data-state="done"]`, vorgelesen als „Done, not opened yet“). Auf Touch-Geräten steht dort schon der
@@ -11466,8 +11466,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   aufgebraucht, steht dort ein „!“ (`data-state="spent"`) und darunter „Limit reached“ statt „Error“. Ungelesenes und was jemanden braucht hat außerdem einen
   kräftigeren Titel. Icons sind im Ruhezustand grau und
   farbig bei offenen, arbeitenden, wartenden und berührten Chats.
-  Eine Zeile je Chat (`#bookmarksContainer.is-short`) genügt, wo das Projekt nichts sagt: im Konto ohne
-  Projekt und beim Blick in eines. Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
+  Chats ohne Projekt und Chats im geöffneten Projekt zeigen Stand und Abo neben dem Titel
+  (`.bookmark.is-short`). Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
   **Blick in ein Projekt.** Der Eintrag „Projects“ (`#sidebarProjects`, nur wenn es eines gibt) öffnet ein
   `.bookmark-menu.is-project-picker` mit allen als `menuitemradio`, zuletzt benutzte zuerst, darunter „New
   project“. Die Wahl (`look(id)`, `viewed()`) zeigt in der Liste nur die Chats des Projekts unter seiner Kopfzeile

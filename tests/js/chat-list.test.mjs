@@ -224,7 +224,7 @@ describe("folders on the user's computers", () => {
     const { seen, document, menu, places, look } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(1) }, { id: "c", timestamp: ago(0) }, { id: "p", timestamp: ago(2), project_id: "one" }],
       { projects: { [plan(1)]: inFolder("", "", "own"), [plan(2)]: inFolder(WEB, "website") }, account: [{ id: "one", name: "Umzug" }, { id: "two", name: "Neu", created_at: ago(0) }] });
     expect(seen()).toEqual(["Today", plan(1), "c", "Yesterday", plan(2), "Previous 7 days", "p"]);
-    expect(places()).toEqual({ [plan(1)]: "No project", [plan(2)]: "website", c: "No project", p: "Umzug" });
+    expect(places()).toEqual({ [plan(1)]: "", [plan(2)]: "website", c: "", p: "Umzug" });
     expect(menu()).toEqual(["Neu", "website", "Umzug"]);
     // The same row, whichever kind it is.
     const parts = (node) => [...node.children].map((child) => child.className);
@@ -378,7 +378,7 @@ describe("folders on the user's computers", () => {
       state.projects = { [plan(1)]: inFolder(WEB, "website") };
       window.App.chatList.sync();
       expect(seen()).toEqual(["Today", plan(1), "b"]);
-      expect(places()).toEqual({ [plan(1)]: "website", b: "No project" });
+      expect(places()).toEqual({ [plan(1)]: "website", b: "" });
     });
 
     it("leaves a pinned chat where the person put it, and waits while a pointer is on the list", async () => {
@@ -465,7 +465,7 @@ describe("folders on the user's computers", () => {
     expect(places()[plan(1)]).toBe("website");
     window.App.connectAccess.beginning = () => false;
     window.App.chatList.sync();
-    expect(places()[plan(1)]).toBe("No project");
+    expect(places()[plan(1)]).toBe("");
   });
 
   it("starts a chat there, with a model of that computer", async () => {
@@ -489,13 +489,13 @@ describe("folders on the user's computers", () => {
     const { places, state, window } = await shelf([{ id: plan(1), timestamp: ago(0) }]);
     window.App.connectFolders.keep(plan(1), { id: "../etc", name: "x" });
     window.App.chatList.sync();
-    expect(places()[plan(1)]).toBe("No project");
+    expect(places()[plan(1)]).toBe("");
     window.App.connectFolders.keep(plan(1), { id: WEB, name: "website" });
     window.App.chatList.sync();
     expect(places()[plan(1)]).toBe("website");
     state.projects = { [plan(1)]: inFolder("", "", "own") };
     window.App.chatList.sync();
-    expect(places()[plan(1)]).toBe("No project");
+    expect(places()[plan(1)]).toBe("");
   });
 });
 
