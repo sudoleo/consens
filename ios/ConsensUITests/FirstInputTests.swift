@@ -59,6 +59,7 @@ import XCTest
                 "UICTContentSizeCategoryAccessibilityXXXL",
             ]
             app.launch()
+            waitForPage(in: app)
             let history = app.buttons["navigation.history"]
             XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
             // The bar stands under the launch cover before it takes a tap.
@@ -275,7 +276,10 @@ import XCTest
                 question.typeText("12")
                 expectText("12", in: question)
             }
-            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: Self.firstPage))
+            waitForPage(in: app)
+            XCTAssertTrue(
+                send.wait(for: \.isEnabled, toEqual: true, timeout: Self.answer),
+                "The page is ready but the launch draft cannot be sent")
             // No second tap. Replacing the responder when the page arrives
             // would leave this keystroke without a destination.
             question.typeText("3")
@@ -333,6 +337,17 @@ import XCTest
             question.typeText("9")
             expectText("6\n7\n98", in: question)
             XCTAssertTrue(send.isHittable)
+        }
+
+        /// The fixture says Ready only after the host acknowledges the page.
+        /// A cold WebKit process can stall for over a minute on the CI Mac.
+        /// Allow the same budget as a held request, then time the controls separately.
+        @MainActor private func waitForPage(
+            in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+        ) {
+            XCTAssertTrue(
+                app.buttons["Ready"].waitForExistence(timeout: 90),
+                "The local page did not receive the host's ready reply", file: file, line: line)
         }
 
         /// WebKit can expose the text area before the launch editor leaves.

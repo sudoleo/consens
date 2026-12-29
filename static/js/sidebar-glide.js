@@ -54,6 +54,9 @@
     for (const { above, nodes } of runs(seen, now)) {
       const [first, last] = [nodes[0], nodes.at(-1)].map(node => seen.get(node));
       for (const node of nodes) {
+        // History has already carried a fully swiped chat offscreen.
+        // Its neighbours still close the gap, without drawing it again.
+        if (node.dataset.swipe === "out") continue;
         const rect = seen.get(node);
         if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
         // A picture of it: the chat itself is no longer part of the list.

@@ -55,6 +55,15 @@ describe("App.sidebarGlide", () => {
     expect(of(rows[0], "clipPath")).toEqual(["inset(0px 0px 30.00px 0px)", "inset(0px 0px -30.00px 0px)"]);
   });
 
+  it("closes the gap without cloning a chat that already slid out of History", () => {
+    const { window, $, of, ghosts } = boot();
+    const row = $("two");
+    row.dataset.swipe = "out";
+    window.App.sidebarGlide.run(() => row.remove(), { rows: true });
+    expect(ghosts().length).toBe(0);
+    expect(of($("below"), "transform")).toEqual(["translateY(30px)", "translateY(0px)"]);
+  });
+
   it("turns around from where the list is seen to stand", () => {
     const { $, of, run, ghosts, to } = boot();
     run(true);
