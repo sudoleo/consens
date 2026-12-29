@@ -90,10 +90,22 @@
     // At the size it is read in: larger letters of this typeface are narrower.
     ruler.font = `${fontWeight} 18px ${fontFamily}`;
   }
-  function measure(title) {
-    if (!ruler) return;
-    const wide = Math.max(...(title.textContent.match(/[^\s-]*-*/g) || [""]).map(part => ruler.measureText(part).width)) / 18;
-    if (wide) title.style.setProperty("--widest", wide.toFixed(2));
+  // In WebKit even a detached canvas can flush layout on measureText.
+  // Read every width before inserting tiles or changing their styles.
+  function widths(names) {
+    const result = new Map(), measured = new Map();
+    if (!ruler || !names.length) return result;
+    lettering();
+    for (const name of names) {
+      let wide = 0;
+      for (const word of name.match(/[^\s-]*-*/g) || []) {
+        if (!word) continue;
+        if (!measured.has(word)) measured.set(word, ruler.measureText(word).width);
+        wide = Math.max(wide, measured.get(word));
+      }
+      if (wide) result.set(name, (wide / 18).toFixed(2));
+    }
+    return result;
   }
   const titleOf = item => item.firstChild.firstChild;
   // Only a part that finds no room in the smallest letters either (.9375rem) is parted itself.
@@ -105,11 +117,11 @@
     for (const item of tiles.values()) titleOf(item).classList.toggle("has-long-word", Number(titleOf(item).style.getPropertyValue("--widest")) > room);
   }
   let watched = null;
-  function dress(item, { name, hint, state, used }) {
+  function dress(item, { name, hint, state, used }, wide) {
     const [title, more, word, sign] = item.firstChild.children;
     if (title.textContent !== name) {
       title.textContent = name;
-      measure(title);
+      title.style.setProperty("--widest", wide || "");
     }
     say(more, hint || "");
     if (more.hidden !== !hint) more.hidden = !hint;
@@ -132,16 +144,16 @@
     for (const [id, item] of tiles) if (!here.has(id)) { item.remove(); tiles.delete(id); }
     // Returning to the grid usually changes no name. Reading a font or
     // width while it is being revealed would lay out every tile again.
-    const renamed = list.some(({ id, name }) => !tiles.has(id) || titleOf(tiles.get(id)).textContent !== name);
-    if (renamed) lettering();
+    const renamed = list.filter(({ id, name }) => !tiles.has(id) || titleOf(tiles.get(id)).textContent !== name);
+    const sizes = widths(renamed.map(item => item.name));
     order.forEach((id, index) => {
       const item = tiles.get(id) || make(id);
-      dress(item, here.get(id));
+      dress(item, here.get(id), sizes.get(here.get(id).name));
       // The first one begins another project.
       if (body.children[index + 1] !== item) body.insertBefore(item, body.children[index + 1] || null);
     });
     if (typeof ResizeObserver !== "function") part();
-    else if (renamed) {
+    else if (renamed.length) {
       // A renamed tile may need hyphenation even if the grid did not resize.
       watched?.unobserve(body);
       watched ||= new ResizeObserver(part);
@@ -273,8 +285,9 @@
   // Measured in the letters the page is drawn in.
   document.fonts?.ready?.then(() => {
     if (!tiles.size) return;
-    lettering();
-    for (const item of tiles.values()) measure(titleOf(item));
+    const titles = [...tiles.values()].map(titleOf);
+    const sizes = widths(titles.map(title => title.textContent));
+    for (const title of titles) title.style.setProperty("--widest", sizes.get(title.textContent) || "");
     part();
   });
   node("projectsPageNew")?.addEventListener("click", event => { last = "new"; App.watch.openProject("", { focus: event.detail === 0 }); });

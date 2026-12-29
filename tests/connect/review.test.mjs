@@ -8,7 +8,7 @@ import { claudeReviewArgs, claudeReviewSettings, codexConfig } from "../../conne
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { hashOf } from "../../connect/frames.mjs";
-import { alongInstructions, reviewInstructions, reviewMaterial, reviewRequest } from "../../connect/review.mjs";
+import { Reviews, alongInstructions, reviewInstructions, reviewMaterial, reviewRequest } from "../../connect/review.mjs";
 import { FAKE_VERDICT } from "./fake_driver.mjs";
 import { FakeServer, computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
@@ -49,6 +49,13 @@ for (const [writer, reader, label, name] of [[CLAUDE, CHATGPT, "OpenAI", "GPT Te
     assert.ok(app.runs.idle);
   });
 }
+
+test("a late correction cannot replace the preview of a newer turn", () => {
+  const chat = { turns: ["first", "second"], turn_count: 2, gist: "Second answer." };
+  const turn = { id: "first", position: 1, assistant_response: "Corrected first answer." };
+  const store = { get: () => chat, findTurn: () => turn, keep: (saved) => { assert.equal(saved.gist, chat.gist); } };
+  new Reviews({ store, tasks: { listed: () => assert.fail("published an earlier answer") } }).keep({ chat: "one", turn }, true);
+});
 
 test("a long question to a reviewer is kept for minutes, a short one like what is the same in every check", async (t) => {
   const { server, drivers } = await computer(t);

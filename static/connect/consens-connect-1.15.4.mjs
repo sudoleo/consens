@@ -9207,7 +9207,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.15.3";
+var VERSION = "1.15.4";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -26003,8 +26003,9 @@ var Reviews = class {
     try {
       const { text: text6, review } = await this.mender.mend(run2, run2.turn, run2.turn.agent_review, pass, () => authorRequest(run2.turn, this.before(run2.turn), run2.log));
       if (run2.over) return;
+      const corrected = text6 !== run2.turn.assistant_response;
       Object.assign(run2.turn, { assistant_response: text6, agent_review: review });
-      this.end(run2);
+      this.end(run2, corrected);
     } finally {
       release2();
     }
@@ -26126,7 +26127,7 @@ var Reviews = class {
     return { chat_id: chat, turn_id: turn.id, review: publicReview(turn) };
   }
   /** Read again, because the changes of the answer may have been taken back meanwhile. */
-  keep(run2) {
+  keep(run2, corrected = false) {
     const { store, log: log2 } = this.runs;
     const chat = store.get(run2.chat);
     if (!chat) return;
@@ -26135,16 +26136,18 @@ var Reviews = class {
       kept = { ...store.findTurn(run2.chat, run2.turn.id) || run2.turn, assistant_response: run2.turn.assistant_response, agent_review: run2.turn.agent_review };
     } catch {
     }
-    const error = store.keep(chat, kept);
+    const gist = corrected && chat.turns.at(-1) === kept.id && chat.turn_count === kept.position ? gistOf(kept.assistant_response) : chat.gist;
+    const error = store.keep(gist === chat.gist ? chat : { ...chat, gist }, kept);
+    if (gist !== chat.gist) this.runs.tasks.listed(run2.chat);
     if (error) log2("save_failed", { chat: run2.chat, error: error.code || error.name });
   }
-  end(run2) {
+  end(run2, corrected = false) {
     if (run2.over) return;
     run2.over = true;
     run2.log = null;
     run2.watch = null;
     const { runs: runs4 } = this;
-    this.keep(run2);
+    this.keep(run2, corrected);
     const { failure: failed3 } = run2.turn.agent_review.audit.reviewers.length === 1 ? run2.turn.agent_review.audit.reviewers[0] : {};
     run2.live.record(failed3 ? "error" : "final", { ...failed3, ...this.frame(run2) });
     runs4.running.delete(this.key(run2.turn));

@@ -139,8 +139,14 @@ body:is(.is-projects-view, .is-project-view, .is-project-laid) { --app-container
 body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none; }
 
 /* A tile for each project, all of one size. */
-.project-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 14px; margin: 28px 0 0; padding: 0; list-style: none; }
-.project-tiles > li { display: grid; min-width: 0; container-type: inline-size; --tile-side: 17px; --sign-room: 18px; }
+/* Every column is equally wide. WebKit only needs one query container for the grid. */
+.project-tiles {
+  --tile-columns: 3; --tile-gap: 14px;
+  --tile-width: calc((100cqi + var(--tile-gap)) / var(--tile-columns) - var(--tile-gap));
+  container-type: inline-size; display: grid; grid-template-columns: repeat(var(--tile-columns), minmax(0, 1fr));
+  grid-auto-rows: 1fr; gap: var(--tile-gap); margin: 28px 0 0; padding: 0; list-style: none;
+}
+.project-tiles > li { display: grid; min-width: 0; --tile-side: 17px; --sign-room: 18px; }
 .project-tile {
   position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 8.75rem; padding: 17px var(--tile-side) 15px;
   border: 0; border-radius: 24px; background: var(--raise); color: var(--ink); cursor: pointer; font: inherit; text-align: left;
@@ -151,7 +157,7 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 /* As large as its widest word allows (projects-page.js measure). */
 .project-tile-name {
   padding-right: var(--sign-room); font-size: 1.125rem; font-weight: 600; line-height: 1.28;
-  font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
+  font-size: clamp(.9375rem, (var(--tile-width) - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
 }
 .project-tile-hint { margin-top: 3px; color: var(--ink-3); font-size: .8125rem; line-height: 1.38; }
 .project-tile-hint[hidden] { display: none; }
@@ -397,7 +403,7 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
 @media (max-width: 640px) {
   :is(.projects-page, .project-page).watch-page:not(.is-empty) .watch-page-inner { width: calc(100% - 40px); }
   .projects-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: calc(80px + env(safe-area-inset-top, 0px)); }
-  .project-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+  .project-tiles { --tile-columns: 2; --tile-gap: 12px; margin-top: 22px; }
   .project-tile { min-height: 8.25rem; }
   /* The bar of the page stands where the app's own does, and goes with the page (projects-page.js slide). */
   .project-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: 0; padding-bottom: 176px; }
