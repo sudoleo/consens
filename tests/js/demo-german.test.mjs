@@ -30,7 +30,7 @@ const DEMO_SOURCE = readFileSync(`${ROOT}/static/demo.js`, "utf8")
 
 // The demo's data block on a page in `lang`, behind i18n.js as on /app.
 function demoOnPage(lang, entries, { scripts = [], body = "", after } = {}) {
-  const page = loadScripts(["static/js/i18n.js", "static/js/app-text.js", ...scripts], {
+  const page = loadScripts(["static/js/i18n.js", "static/js/app-text.js", "static/js/demo-scenario.js", ...scripts], {
     body,
     base: false,
     before(window) {
@@ -43,7 +43,7 @@ function demoOnPage(lang, entries, { scripts = [], body = "", after } = {}) {
   });
   after?.(page.window);
   const script = page.document.createElement("script");
-  script.textContent = `${DEMO_SOURCE}\nwindow.__testDemoData = DEMO_DATA;`;
+  script.textContent = `${DEMO_SOURCE}\nwindow.__testDemoData = demoInPageLanguage(window.App.demoScenario.read());`;
   page.document.head.appendChild(script);
   return { ...page, data: page.window.__testDemoData };
 }

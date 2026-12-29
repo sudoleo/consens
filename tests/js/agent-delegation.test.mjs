@@ -28,6 +28,20 @@ function receive(w, data) {
 }
 
 describe("Agent sidebar", () => {
+  it("formats the count when the first call makes the activity button visible", () => {
+    const { window: w, document: d, dom } = boot();
+    const number = vi.fn(w.App.format.number);
+    w.App.format = { ...w.App.format, number };
+    w.App.agentDelegation.project({ chatId, turnId, running: true });
+    const button = d.querySelector(".agent-sidebar-toggle");
+    expect(button.hidden).toBe(true);
+    expect(number).not.toHaveBeenCalled();
+    receive(w, agent());
+    expect(button.hidden).toBe(false);
+    expect(button.getAttribute("aria-label")).toBe("Activity · 1");
+    dom.window.close();
+  });
+
   it('stops its 2.5 s tick once nothing runs and never starts one for a saved turn', async () => {
     const {window:w,dom} = boot(async () => ({ok:true,json:async () => ({agents:[agent(1,'completed')],status:'succeeded'})}));
     receive(w, agent());

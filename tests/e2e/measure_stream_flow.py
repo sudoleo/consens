@@ -1,5 +1,6 @@
 """Opt-in local probe. Run alone via dev.ps1 check browser -TestPath."""
 import json
+import math
 import os
 import statistics
 from pathlib import Path
@@ -11,12 +12,15 @@ from test_agent_chat_frontend import _choose_mode
 from measure_stream_typing import CHAT, _routes
 
 OUTPUT = Path("test-results/stream-flow")
-CASES = ("idle", "fold", "detail", "prose", "list", "text", "steps", "burst", "code", "table", "links")
+SCROLL_CASES = ("scroll", "reasoning", "reasoning-detail")
+CASES = ("idle", "fold", "detail", "prose", "list", "text", "steps", "burst", "code", "table", "links", *SCROLL_CASES)
 
 RESPOND = r"""chat => {
-  const request = window.fetch, turn = 'b'.repeat(32);
+  const request = window.fetch;
+  let call = 0;
   window.fetch = async (url, options) => {
     if (url !== '/agent') return request(url, options);
+    const turn = (++call === 1 ? 'b' : 'c').repeat(32);
     const body = JSON.parse(options.body), encoder = new TextEncoder();
     return new Response(new ReadableStream({start(controller) {
       const send = (type, data) => controller.enqueue(encoder.encode(
@@ -43,11 +47,12 @@ RESPOND = r"""chat => {
   };
 }"""
 
-TRACK = r"""async ({scenario}) => {
+TRACK = r"""async ({scenario, scrolling}) => {
   const host = document.getElementById('agentAnswerActivity');
   const body = document.getElementById('agentAnswerBody');
   const preview = host.querySelector('.agent-progress');
   const title = host.querySelector('summary');
+  const question = scrolling && document.getElementById('threadAsk');
   const frames = [], tasks = [], sent = [], work = {}, mutations = {};
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const observer = new MutationObserver(records => {
@@ -63,6 +68,7 @@ TRACK = r"""async ({scenario}) => {
     }).observe({type:'longtask'});
   }
   let phase = 'start', tracking = true;
+  let target, reference;
   const start = performance.now();
   function observe(target, name) {
     const run = target[name];
@@ -79,6 +85,11 @@ TRACK = r"""async ({scenario}) => {
   observe(App.agentChat, 'project');
   function sample(t) {
     const at = performance.now();
+    const drift = target === undefined ? undefined : scrollY - target;
+    if (phase === 'scroll') {
+      target = reference.y - 150 - Math.round(120 * Math.sin((t - start) / 380));
+      scrollTo({top:target, behavior:'instant'});
+    }
     const box = body.getBoundingClientRect();
     const status = preview?.querySelector('.agent-current-status');
     frames.push({t:t-start, at:at-start, phase, y:scrollY, end:document.documentElement.scrollHeight-innerHeight,
@@ -86,6 +97,8 @@ TRACK = r"""async ({scenario}) => {
       statusY:status?.getBoundingClientRect().top, ghost:Boolean(host.querySelector('.agent-tale-gone')),
       top:box.top, bottom:box.bottom, chars:body.textContent.length, status:status?.textContent,
       alpha:status ? Number(getComputedStyle(status).opacity) : 0,
+      drift, anchor:reference && question.getBoundingClientRect().top + scrollY - reference.top,
+      ghosts:scrolling ? preview.querySelectorAll('.agent-progress-ghost').length : undefined,
       cost:performance.now()-at});
     if (tracking) requestAnimationFrame(sample);
   }
@@ -103,8 +116,24 @@ TRACK = r"""async ({scenario}) => {
   const event = feed.event;
   const delta = word => { sent.push([performance.now()-start, word.length]); feed.words(word); };
   await wait(150);
+  if (scrolling) {
+    reference = {y:scrollY, top:question.getBoundingClientRect().top + scrollY};
+    question.dispatchEvent(new WheelEvent('wheel', {deltaY:-1, bubbles:true}));
+    phase = 'scroll';
+    for (let i=0; i<24; i++) {
+      if (scenario !== 'scroll') {
+        const title = i % 2 ? 'Checking both departure times and the transfer at the next station' : 'Comparing prices';
+        event({kind:'reasoning', id:'r'+i, step_id:'completion:'+i, format:'summary',
+          text:'**'+title+' '+i+'**\n\nThe trip takes '+(40+i)+' minutes.'});
+      }
+      await wait(230);
+    }
+    phase = 'settle';
+    await wait(600);
+    target = reference = undefined;
+  }
   phase='reasoning';
-  event({kind:'reasoning', id:'r1', format:'summary',
+  if (!scrolling) event({kind:'reasoning', id:'r1', format:'summary',
      text:'**Checking the proposed timetable and the alternatives for summer**'});
   await wait(630);
   if (scenario === 'steps' || scenario === 'fold') {
@@ -196,6 +225,30 @@ TRACK = r"""async ({scenario}) => {
 }"""
 
 
+def _phase_timing(pairs):
+    # A quiet finish can hide the stutter during a short gesture. The
+    # frame timestamp and the time JS actually got to run can also differ.
+    by_phase = {}
+    for a, b in pairs:
+        if a["phase"] == b["phase"]:
+            by_phase.setdefault(a["phase"], []).append((b["t"] - a["t"], b["at"] - a["at"]))
+    result = {}
+    for phase, intervals in by_phase.items():
+        gaps, callbacks = zip(*intervals)
+        elapsed = sum(gaps)
+        p95 = math.ceil(.95 * len(gaps)) - 1
+        result[phase] = {
+            "intervals": len(gaps),
+            "raf_hz": round(1000 * len(gaps) / elapsed, 2) if elapsed else None,
+            "p95_ms": round(sorted(gaps)[p95], 2),
+            "max_ms": round(max(gaps), 2),
+            "over_12_5_ms": sum(gap > 12.5 for gap in gaps),
+            "callback_p95_ms": round(sorted(callbacks)[p95], 2),
+            "callback_max_ms": round(max(callbacks), 2),
+        }
+    return result
+
+
 def _summary(data):
     frames = data["frames"]
     pairs = list(zip(frames, frames[1:]))
@@ -205,11 +258,19 @@ def _summary(data):
     first = next((f for f in handoff if f["chars"]), None)
     status = next((f for f in reversed(handoff) if f.get("status")), None)
     shifts = [abs(b["top"] - a["top"]) for a, b in pairs if b["phase"] == "finish" and a["chars"]]
+    stream = sorted(ms for phase, _, ms in data["work"]["renderMarkdownStream"] if phase == "stream")
+    activity = sorted(ms for phase, _, ms in data["work"]["render"] if phase == "scroll")
+    moving = [f for f in frames if f["phase"] == "scroll"]
     return {
         "frames": len(frames),
+        "by_phase": _phase_timing(pairs),
         "median_ms": round(cadence, 2),
         "max_ms": round(max(gaps), 2),
         "over_1_5_frames": sum(gap > 1.5 * cadence for gap in gaps),
+        "stream_p95_ms": round(stream[math.ceil(.95 * len(stream)) - 1], 2) if stream else None,
+        "activity_p95_ms": round(activity[math.ceil(.95 * len(activity)) - 1], 2) if activity else None,
+        "max_scroll_drift_px": max((abs(f["drift"]) for f in moving if f.get("drift") is not None), default=None),
+        "max_anchor_drift_px": max((abs(f["anchor"]) for f in moving), default=None),
         "min_status_opacity": min((f["alpha"] for f in frames
                                    if f["phase"] == "reasoning" and f.get("status")), default=None),
         "blank_ms": round(sum(b["t"] - a["t"] for a, b in pairs if a["phase"] == "handoff"
@@ -236,8 +297,21 @@ def _measure(browser, server, width, rate, scenario):
         page.emulate_media(reduced_motion="no-preference")
         page.evaluate("async () => { await __switchE2EUser('account-a'); await window.loadBookmarks(); }")
         _choose_mode(page, "agent")
-        page.evaluate("detail => App.userSettings.set('detailed_progress', detail)", scenario == "detail")
+        page.evaluate("detail => App.userSettings.set('detailed_progress', detail)", scenario in ("detail", "reasoning-detail"))
         page.evaluate(RESPOND, CHAT)
+        scrolling = scenario in SCROLL_CASES
+        if scrolling:
+            page.locator("#questionInput").fill("Which connections can I take?")
+            page.locator("#sendButton").click()
+            page.wait_for_function("() => !!window.feed")
+            page.evaluate(r"""() => {
+              feed.words(Array.from({length:40}, (_, i) =>
+                'Option '+i+'. Take the early train to change at the next station.').join('\n\n'));
+              feed.finish();
+              window.feed = null;
+            }""")
+            page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+            page.wait_for_timeout(600)
         page.locator("#questionInput").fill("Which day should I travel?")
         page.locator("#sendButton").click()
         page.wait_for_function("() => !!window.feed && App.runRegistry.visible()?.status === 'running'")
@@ -245,6 +319,8 @@ def _measure(browser, server, width, rate, scenario):
             page.evaluate("() => { feed.words('Monday is the best option for your trip.'); feed.finish(); }")
             page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         page.wait_for_timeout(600)
+        if scrolling:
+            page.wait_for_function("() => scrollY > 300 && !document.body.classList.contains('chat-scroll-following')")
         assert page.evaluate("App.streamReveal.active()")
         engine = browser.browser_type.name
         session = context.new_cdp_session(page) if engine == "chromium" else None
@@ -254,7 +330,7 @@ def _measure(browser, server, width, rate, scenario):
         else:
             assert rate == 1
         before = _stats(session)
-        data = page.evaluate(TRACK, {"scenario": scenario})
+        data = page.evaluate(TRACK, {"scenario": scenario, "scrolling": scrolling})
         after = _stats(session)
         data.update(engine=engine, browser=browser.version, width=width, rate=rate, scenario=scenario, errors=errors,
                     stats={k: v - before[k] for k, v in after.items() if k in before}, summary=_summary(data))
@@ -268,10 +344,13 @@ def _measure(browser, server, width, rate, scenario):
 
 def test_stream_flow(phase4_server):
     engine = os.getenv("FLOW_ENGINE", "chromium")
-    assert engine in ("chromium", "webkit")
+    assert engine in ("chromium", "webkit", "firefox")
     (OUTPUT / engine).mkdir(exist_ok=True, parents=True)
     with sync_playwright() as driver:
-        browser = getattr(driver, engine).launch()
+        # A software clock can expose work that misses a frame at 120 Hz
+        # even when the host only supplies a 60 Hz headless compositor.
+        options = {"firefox_user_prefs": {"layout.frame_rate": 120}} if engine == "firefox" else {}
+        browser = getattr(driver, engine).launch(**options)
         try:
             devices = "390-1,1280-1" + (",390-4" if engine == "chromium" else "")
             for scenario in os.getenv("FLOW_CASES", ",".join(CASES)).split(","):

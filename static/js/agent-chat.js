@@ -2487,8 +2487,13 @@
       else sessionStorage.removeItem(pendingKey(uid));
     } catch (_) { /* private mode: no resume after reload */ }
   }
-  // The date in the agent's context follows the user's device, not the app's zone.
+  // Read the device zone afresh on each send. Temporal avoids constructing
+  // and initializing a locale formatter in the first click.
   function deviceTimezone() {
+    try {
+      const zone = window.Temporal?.Now?.timeZoneId?.();
+      if (zone) return zone;
+    } catch (_) { /* A partial implementation may lack the system zone. */ }
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (_) { return null; }
   }
   function rememberPending(context, body) {

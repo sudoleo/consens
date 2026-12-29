@@ -39,6 +39,18 @@ const far = node => node.classList.contains("is-far");
 const later = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 describe("App.farTurns", () => {
+  it("observes only the inserted turns on prepend and forgets them on replacement", () => {
+    const { window, document, history, nodes, near } = chat();
+    const added = document.createElement("article");
+    added.className = "thread-history-turn";
+    history.prepend(added);
+    window.App.farTurns.watch(history, [added]);
+    expect(near.nodes).toEqual([...nodes, added]);
+    history.replaceChildren(nodes[1]);
+    window.App.farTurns.watch(history);
+    expect(near.nodes).toEqual([nodes[1]]);
+  });
+
   it("measures a project's chat only after it becomes visible", () => {
     const { window, document, nodes, report } = chat();
     document.body.classList.add("is-watch-view", "is-project-view");

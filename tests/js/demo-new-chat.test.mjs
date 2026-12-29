@@ -13,7 +13,7 @@ const BODY = `
   <div class="response-box" id="geminiResponse"><div class="collapsible-content"></div></div>`;
 
 function page(mode) {
-  const ctx = loadScripts(["static/demo.js"], {
+  const ctx = loadScripts(["static/js/demo-scenario.js", "static/demo.js"], {
     body: BODY,
     before(window) {
       // Every pause of the demo passes at once: what matters is the order.
@@ -39,6 +39,28 @@ function page(mode) {
 }
 
 const turn = window => new Promise(resolve => window.setTimeout(resolve, 0));
+
+it.each(["new chat", "edit", "other conversation", "load failure"])(
+  "does not start a late demo after %s", async reason => {
+    const { window, document, dom } = page("compare");
+    const field = document.getElementById("questionInput");
+    const scenario = window.App.demoScenario.read();
+    let finish, active = null, started = false;
+    window.App.runRegistry = { visible: () => active };
+    window.App.demoScenario = { read: () => new Promise(resolve => { finish = resolve; }) };
+    window.App.previewConsensusPreset = () => { started = true; };
+    const pending = window.runDemoFlow();
+    await turn(window);
+    if (reason === "new chat") document.getElementById("newRunButton").click();
+    if (reason === "edit") field.value = "My own question";
+    if (reason === "other conversation") active = { runId: "another" };
+    finish(reason === "load failure" ? undefined : scenario);
+    await pending;
+    expect(started).toBe(false);
+    expect(field.value).toBe(reason === "edit" ? "My own question" : "");
+    expect(document.getElementById("sendButton").disabled).toBe(false);
+    dom.window.close();
+  });
 
 async function until(window, condition) {
   for (let step = 0; step < 2000 && !condition(); step += 1) await turn(window);

@@ -684,18 +684,20 @@
   const moveMs = view => view.flying ? App.motion?.ms('layer') ?? 320 : SETTLE_MS;
   // A scroll adjustment during layout moves the entire preview. Only a
   // change inside it should move a line relative to its neighbours.
-  function lineTops(view, origin) {
+  function lineTops(view, origin, start) {
     const tops = new Map();
-    for (const node of view.preview.children) {
+    for (let i = start; i < view.preview.childElementCount; i++) {
+      const node = view.preview.children[i];
       if (!node.classList.contains('agent-progress-ghost')) tops.set(node, node.getBoundingClientRect().top - origin);
     }
     return tops;
   }
   // What the lines show: a render that changes none of it leaves every
   // motion under way alone.
-  function shown(preview) {
+  function shown(preview, start) {
     let text = '';
-    for (const node of preview.children) {
+    for (let i = start; i < preview.childElementCount; i++) {
+      const node = preview.children[i];
       // What stands under a message has its room from the start and moves nothing.
       if (node.classList.contains('agent-user-message')) text += `message${messageWords(node)}`;
       else if (!node.classList.contains('agent-progress-ghost')) text += `${node.className}${node.textContent}`;
@@ -711,7 +713,7 @@
     return [...summary.children].map(part => part.textContent.trim()).filter(Boolean).join(' ')
       || summary.textContent;
   }
-  function settle(view, change) {
+  function settle(view, change, start = 0) {
     const preview = view.preview;
     // Lines on their way out keep their exit: settling them would cancel it.
     // On the phone a second step can arrive during the height animation,
@@ -719,11 +721,19 @@
     const quiet = nativeChat() || view.previewExit || offscreenUpdate || quietMotion?.matches || view.details.open
       || preview.hidden || !preview.isConnected || !preview.childElementCount;
     if (quiet) { change(); return false; }
-    const was = shown(preview);
+    const was = shown(preview, start);
     const { height: from, top: origin } = preview.getBoundingClientRect();
-    const before = lineTops(view, origin);
+    const before = lineTops(view, origin, start);
+    // When only a status well below the screen makes way, its slide
+    // and the height animation would force a second layout for nothing.
+    // Keep a margin for a reader scrolling towards the new paragraph.
+    const status = view.previewNodes.get('current-status');
+    const below = start && before.size === 1 && before.has(status)
+      && view.previewMotion?.playState !== 'running' && !document.body.classList.contains('chat-scroll-following')
+      && origin + before.get(status) > window.innerHeight * 1.5;
     change();
-    if (preview.hidden || shown(preview) === was) return true;
+    if (below && preview.lastElementChild === status && preview.children[start]?.tagName === 'P') return true;
+    if (preview.hidden || shown(preview, start) === was) return true;
     // Each motion starts again from where it stands now.
     cancelMotion(view.previewMotion);
     view.previewMotion = null;
@@ -744,26 +754,33 @@
         removed.push({ node, top });
       }
     }
-    for (const { node, top } of removed) {
+    // Read every departing line's type in one style pass. A probe has
+    // to stand in the preview even when its line went into a closed fold.
+    for (const line of removed) {
+      line.probe = line.node.cloneNode(false);
+      preview.append(line.probe);
+    }
+    for (const line of removed) {
+      const { node, top, probe } = line;
       // A line that left (gone, or folded out of sight) fades where it
       // stood, over the lines that take its place: only its words in its
       // type, without the class, role or state of a line, so nothing reads
       // it as one (a second "status" while it fades). Not the offer at the
       // end of a line: its ghost would stand at the start of one.
-      const probe = node.cloneNode(false);
-      preview.append(probe);
       const look = getComputedStyle(probe);
       const type = { color: look.color, fontFamily: look.fontFamily, fontSize: look.fontSize,
         fontWeight: look.fontWeight, lineHeight: look.lineHeight, whiteSpace: look.whiteSpace,
         paddingLeft: look.paddingLeft };
-      probe.remove();
       const ghost = document.createElement('div');
       ghost.className = 'agent-progress-ghost';
       ghost.setAttribute('aria-hidden', 'true');
       ghost.inert = true;
       ghost.textContent = lineWords(node);
       Object.assign(ghost.style, type, { top: `${top}px` });
-      preview.append(ghost);
+      line.ghost = ghost;
+    }
+    for (const { probe, ghost } of removed) {
+      probe.replaceWith(ghost);
       // Without motion the fade ends at once, and the ghost with it.
       motion(ghost, [{ opacity: 1 }, { opacity: 0 }], () => { ghost.remove(); }, SETTLE_MS * .6);
     }
@@ -3400,6 +3417,19 @@
     const previewIds = new Set();
     const folded = showPreview && !standing && !calm ? foldPast(paragraphs) : null;
     const pastIds = new Set(folded?.past.map(item => item.id) || []);
+    // Consecutive thoughts grow above the current status. An unchanged
+    // prefix of plain paragraphs cannot move when a line joins below it.
+    // Folds, formatted notes and lines still sliding need the full pass.
+    let fixed = 0;
+    if (showPreview && !folded) {
+      for (const item of lines) {
+        if (item.kind !== 'progress' || item.quiet || String(item.id).endsWith('/note')) break;
+        const p = view.previewNodes.get(item.id);
+        if (!p || p !== view.preview.children[fixed] || p.className || p._slide || p._fadeText !== item.text) break;
+        previewIds.add(item.id);
+        fixed++;
+      }
+    }
     const update = () => {
       let fold = view.previewNodes.get('vm-fold');
       if (folded) {
@@ -3409,7 +3439,7 @@
         if (fold.dataset.count !== String(pastIds.size)) { fold.dataset.count = String(pastIds.size); previewChanged = true; }
         if (view.preview.firstElementChild !== fold) view.preview.insertBefore(fold, view.preview.firstElementChild);
       }
-      let pastIndex = 0, presentIndex = folded ? 1 : 0;
+      let pastIndex = 0, presentIndex = folded ? 1 : fixed;
       const place = (item, p) => {
         const inFold = pastIds.has(item.id);
         const parent = inFold ? fold._list : view.preview;
@@ -3424,7 +3454,8 @@
         nodes.set(to, nodes.get(from));
         nodes.delete(from);
       }
-      for (const item of showPreview ? lines : []) {
+      for (let index = fixed; showPreview && index < lines.length; index++) {
+        const item = lines[index];
         previewIds.add(item.id);
         let p = view.previewNodes.get(item.id);
         if (!p) {
@@ -3446,13 +3477,15 @@
             p.className = 'agent-progress-review';
             p.append(jump);
           }
-          view.preview.appendChild(p);
+          // Insert before the waiting status once. Moving the line again
+          // after its entrance begins can restart the animation.
+          place(item, p);
           previewChanged = true;
           // Read a moment ago as the answer's first words, in this place.
           if (view.details.open || (item.kind === 'said' && wasAnswer(events, events[item.at]))) { /* no arrival */ }
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
-        }
+        } else place(item, p);
         if (['review', 'vm', 'hold', 'start', 'offer', 'message', 'pictures', 'said', 'steps', 'letters', 'reports'].includes(item.kind)) {
           if (item.kind === 'said') {
             if (!p.className) p.className = 'agent-progress-update consensus-answer-body';
@@ -3471,7 +3504,6 @@
             p._progress.steps?.(START_STEPS[item.item.repairing ? 'repair'
               : item.item.name === 'browser' ? 'browser' : 'bench']);
           }
-          place(item, p);
           continue;
         }
         if (item.quiet && p.getAttribute('aria-hidden') !== 'true') p.setAttribute('aria-hidden', 'true');
@@ -3495,8 +3527,6 @@
           write(p, item.text);
           if (previous) motion(p, [{opacity:.65}, {opacity:1}], () => {}, 160);
         }
-        // A fallback Thinking/Writing row moves after a newly received insight.
-        place(item, p);
       }
       if (showPreview) {
         for (const [id, node] of view.previewNodes) if (!previewIds.has(id)) {
@@ -3518,8 +3548,12 @@
       if (view.preview.inert) view.preview.inert = false;
       // Words that turn from the answer's beginning into something said on the
       // way, or a line that makes way for them, change hands in one frame.
-      if (!appearing && telling && answering !== view.answered) update();
-      else if (!appearing) settle(view, update);
+      // While a single thought waits its reading time, new events need
+      // neither a measurement nor a restart of the motion in progress.
+      const single = lines.length === 1 && view.previewNodes.size === 1 && lines[0].fade
+        && view.previewNodes.get(lines[0].id)?._fadeText === lines[0].text;
+      if (!appearing && (single || (telling && answering !== view.answered))) update();
+      else if (!appearing) settle(view, update, fixed);
       else {
         update();
         // Only words already under it have to make way. Without any there is

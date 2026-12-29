@@ -126,6 +126,22 @@ describe("where a page may notify", () => {
 });
 
 describe("the offer in the live line", () => {
+  it.each(["default", "granted", "denied"])("checks permission only when the offer is due (%s)", permission => {
+    const { window, run, calls } = boot();
+    const timers = [];
+    window.setTimeout = (fn, delay) => timers.push({ fn, delay });
+    let reads = 0;
+    Object.defineProperty(window.Notification, "permission", { get() { reads++; return permission; } });
+    run("r1", "running");
+    run("r1", "running");
+    expect(reads).toBe(0);
+    const offers = timers.filter(timer => timer.delay > 19000);
+    expect(offers).toHaveLength(1);
+    offers[0].fn();
+    expect(reads).toBe(1);
+    expect(calls.updates).toEqual(permission === "default" ? ["r1"] : []);
+  });
+
   it("comes after 20 s while the browser has not decided, never before and never after a decision", () => {
     expect(boot().notify.offer("r1", 19999)).toBeNull();
     expect(boot().notify.offer("r1", 20000)).toBe("ask");

@@ -194,12 +194,20 @@
     return box.height > 0 && box.top >= top - 1 && box.bottom <= bottom + 1;
   }
 
-  // While the field already sits at its minimum, it can only grow.
-  // Read its existing layout once. A fit needs no copy into the twin
-  // and no second layout. Growth, a transition or any taller field still
-  // uses the twin so shrinking never moves the caret or the page.
-  function fitsAtMinimum(field) {
-    if (!field.value || field.style.overflowY !== "hidden") return false;
+  // At either limit the live field can tell us it still fits its box.
+  // Copying a long draft into the twin lays out the whole text twice.
+  function keepsHeight(field) {
+    if (!field.value) return false;
+    if (field.style.overflowY === "auto") {
+      if (window.App.glidingField || !field.parentElement.classList.contains(MULTILINE)) return false;
+      const maximum = parseFloat(window.getComputedStyle(field).maxHeight);
+      const height = field.clientHeight;
+      // Near the limit a scrollbar can itself wrap a line. Leave those
+      // cases and a field still growing to the measurement without it.
+      return height > 0 && field.offsetHeight === Math.round(maximum)
+        && field.style.height === Math.ceil(maximum) + "px" && field.scrollHeight > 2 * height;
+    }
+    if (field.style.overflowY !== "hidden") return false;
     // A wide, one-line draft may now fit between the controls.
     if (field.parentElement.classList.contains(MULTILINE) && inlineThread()) return false;
     const minimum = parseFloat(window.getComputedStyle(field).minHeight);
@@ -233,7 +241,7 @@
         measureFrame = null;
         const now = instant;
         instant = false;
-        if (now || !fitsAtMinimum(questionInput)) sizeQuestionInput(questionInput, { instant: now });
+        if (now || !keepsHeight(questionInput)) sizeQuestionInput(questionInput, { instant: now });
       });
     }
     questionInput.addEventListener("input", () => schedule(false));
@@ -255,6 +263,10 @@
       typingTop = composerInView(questionInput) ? window.scrollY : null;
       typingFrame = requestAnimationFrame(() => { typingFrame = null; typingTop = null; });
     });
+    // A real scroll in the same frame takes precedence over caret repair.
+    const release = () => { typingTop = null; };
+    window.addEventListener("wheel", release, { passive: true, capture: true });
+    window.addEventListener("touchmove", release, { passive: true, capture: true });
     window.addEventListener("scroll", () => {
       if (typingTop === null || Math.abs(window.scrollY - typingTop) <= .5) return;
       window.scrollTo({ top: typingTop, left: window.scrollX, behavior: "instant" });

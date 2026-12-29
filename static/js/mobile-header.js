@@ -34,6 +34,7 @@
     return true;
   }
 
+  let actionToggle;
   function sync() {
     placeDrawerActions();
     const mobile = media.matches;
@@ -42,15 +43,17 @@
     const focusedAction = actions.contains(focused);
     // Only show controls for the visible, finished answer. The footer remains
     // the source of readiness while the buttons are temporarily outside it.
-    actions.hidden = mobile && (document.body.classList.contains('is-hero')
+    const hide = mobile && (document.body.classList.contains('is-hero')
       || !footer || footer.hidden || !output || output.hidden
       || output.classList.contains('is-hidden') || pages.some(page => !page.hidden)
       || !document.getElementById('consensusAnswerBody')?.textContent.trim());
+    if (actions.hidden !== hide) actions.hidden = hide;
     const movedActions = place(actions, mobile ? header : homes.get(actions).parentElement);
     // In the island the toggle draws three dots and its menu also shares;
     // in the footer it is the "Cite" button beside its own Share.
     const toggle = actions.querySelector('.consensus-actions-toggle');
-    if (toggle) {
+    if (toggle && (movedActions || actionToggle !== toggle)) {
+      actionToggle = toggle;
       const label = mobile ? 'Share, copy and cite' : 'Citation and copy options';
       toggle.setAttribute('aria-label', label);
       toggle.title = label;
@@ -59,14 +62,14 @@
     const movedViews = place(views, mobile ? sidebarViews : desktopTarget || homes.get(views).parentElement);
     if (movedViews && focusedView && mobile) document.getElementById('toggleSidebarButton')?.focus({preventScroll:true});
     else if ((movedActions && focusedAction && !actions.hidden) || (movedViews && focusedView)) focused.focus({preventScroll:true});
-    scheduleEdge();
   }
-  // Reading the scroll position right after a class change forced the new
-  // layout in the middle of a send; in the frame it is free.
+  // Only a switch of scroll container can change the edge without a
+  // scroll. Reading scrollY on every body class change forces layout
+  // while the composer or sidebar is moving.
   let edgeFrame = 0;
-  function scheduleEdge() {
+  if (watch) new MutationObserver(() => {
     if (!edgeFrame) edgeFrame = requestAnimationFrame(() => { edgeFrame = 0; syncEdge(); });
-  }
+  }).observe(watch, { attributes: true, attributeFilter: ['hidden'] });
 
   document.getElementById('mobileNewRunButton')?.addEventListener('click', () => {
     document.getElementById('newRunButton')?.click();
@@ -151,10 +154,12 @@
     // The place of a chat stands below its name then, also while it can still be chosen (connect-access.css).
     bar?.classList.toggle('has-title', Boolean(text));
     bar?.classList.toggle('has-chat-tools', Boolean(text) && bar.querySelectorAll('.temporary-chat-button:not([hidden])').length > 1);
-    title.tabIndex = text ? 0 : -1;
-    title.setAttribute('aria-hidden', String(!text));
+    const index = text ? 0 : -1;
+    if (title.tabIndex !== index) title.tabIndex = index;
+    if (title.getAttribute('aria-hidden') !== String(!text)) title.setAttribute('aria-hidden', String(!text));
   }
   function scheduleTitle() {
+    if (!phone.matches && !title.classList.contains('is-shown')) return;
     if (!titleFrame) titleFrame = requestAnimationFrame(syncTitle);
   }
   // The app's header is told in a frame of its own, which may come before the

@@ -94,7 +94,7 @@ def test_public_navigation_is_compact_and_learning_links_live_in_footer():
 
 
 def test_demo_and_dedicated_model_pulse_match_the_product_contract():
-    demo = read("static/demo.js")
+    demo = read("static/demo.js") + read("static/js/demo-scenario.js")
     misc_css = read("static/css/components-misc.css")
     leaderboard = read("static/js/model-pulse.js")
     pulse_page = read("templates/model-pulse.html")
@@ -222,7 +222,7 @@ def test_app_greeting_and_landing_title_share_the_same_type():
 
 
 def test_demo_never_writes_product_usage_signals():
-    demo = read("static/demo.js")
+    demo = read("static/demo.js") + read("static/js/demo-scenario.js")
 
     assert "recordModelVote" not in demo
     assert "saveBookmarkConsensus" not in demo

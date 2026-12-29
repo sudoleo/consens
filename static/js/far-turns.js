@@ -12,7 +12,7 @@
 // comes into view: skipping also clips what stands out of the turn's box.
 //
 // Exports: window.App.farTurns
-//   watch(history)   after its turns changed (thread-history.js)
+//   watch(history, added?)   after a replacement, or a batch of insertions
 // =====================================================================
 (function () {
   "use strict";
@@ -119,16 +119,19 @@
     if (!first) measureAgain();
   }) : null;
 
-  function watch(history) {
+  function watch(history, added) {
     if (!able || !history) return;
     if (history !== list) {
       if (list) sized.unobserve(list);
       list = history;
+      added = null;
       shape = "";
       sized.observe(history);
     }
-    for (const turn of watched) if (!turn.isConnected) forget(turn);
-    for (const turn of history.children) {
+    // Prepending older turns leaves every observed turn in place. Only a
+    // replacement or removal needs a pass through the whole conversation.
+    if (!added) for (const turn of watched) if (!turn.isConnected) forget(turn);
+    for (const turn of added || history.children) {
       if (watched.has(turn) || !turn.classList.contains("thread-history-turn")) continue;
       watched.add(turn);
       near.observe(turn);

@@ -14,7 +14,7 @@ const turns = (chat, from, to, extra = {}) => Array.from({ length: to - from + 1
 const names = (chat, from, to) => turns(chat, from, to).map(turn => turn.question);
 const marked = (list, cursor, chat = "A") => [{ ...list[0], earlier: { chat, cursor } }, ...list.slice(1)];
 
-function longChat(pages = {}) {
+function longChat(pages = {}, buildMs = 20) {
   const frames = [];
   let clock = 1000;
   app = loadScripts(["static/js/chat-pages.js", "static/js/thread-history.js"], {
@@ -38,8 +38,7 @@ function longChat(pages = {}) {
   const history = document.getElementById("threadHistory");
   const { followup } = window.App;
   const build = followup.buildHistoryTurn.bind(followup);
-  // Building one takes longer than a frame has.
-  followup.buildHistoryTurn = turn => { clock += 20; return build(turn); };
+  followup.buildHistoryTurn = turn => { clock += buildMs; return build(turn); };
   // The page: the stretch, then every turn 400 px tall.
   window.scrollY = 0;
   const room = () => parseFloat(history.querySelector(".thread-earlier")?.style.height) || 0;
@@ -72,6 +71,7 @@ function longChat(pages = {}) {
     }
   };
   return { window, document, history, followup, settle, scroll, rest, room, rows,
+    frame: () => frames.splice(0).forEach(fn => fn()),
     screenTop: id => rows().find(row => row.dataset.turnId === id).getBoundingClientRect().top,
     note: () => history.querySelector(".thread-earlier-note"),
     questions: () => rows().map(node => node.querySelector(".thread-history-question-text").textContent),
@@ -79,6 +79,26 @@ function longChat(pages = {}) {
 }
 
 describe("a window of a long chat", () => {
+  it("leaves room for layout even when detached turns were cheap to build", async () => {
+    const chat = longChat({}, .2);
+    chat.followup.renderStoredTurns(turns("A", 1, 80, { consensus: "word ".repeat(480) }));
+    chat.scroll(80 * TURN - SCREEN + 100);
+    const top = chat.screenTop("A80");
+    expect(chat.rows()).toHaveLength(2);
+    chat.frame();
+    expect(chat.rows()).toHaveLength(2);
+    chat.frame();
+    expect(chat.rows()).toHaveLength(4);
+    expect(chat.screenTop("A80")).toBe(top);
+    await chat.settle();
+    expect(chat.rows()).toHaveLength(10);
+    chat.scroll(0);
+    chat.frame();
+    expect(chat.rows()).toHaveLength(14);
+    expect(chat.followup.stand("A3")).toBe(true);
+    expect(chat.questions()).toContain("A 3");
+  });
+
   it("never fills a chat behind a project or scrolls the project, even when WebKit reports visible rects", async () => {
     const chat = longChat();
     chat.document.documentElement.classList.add("native-tabs-ready");
@@ -153,6 +173,26 @@ describe("a window of a long chat", () => {
     expect(chat.questions()).toEqual(names("B", 1, 6));
     await chat.rest();
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
+  });
+
+  it("opens on one long answer on a narrow browser and fills above it without moving it", async () => {
+    const chat = longChat();
+    chat.window.innerWidth = 390;
+    const long = { consensus: "word ".repeat(360) };
+    chat.followup.renderStoredTurns(turns("A", 1, 16, long));
+    expect(chat.questions()).toEqual(["A 16"]);
+    chat.scroll(16 * TURN + 100);
+    const top = chat.screenTop("A16");
+    await chat.settle();
+    expect(chat.questions()).toEqual(names("A", 7, 16));
+    expect(chat.screenTop("A16")).toBe(top);
+    const watch = turns("B", 1, 16, long);
+    watch.at(-2).agent_settings = { watch_run: true };
+    chat.followup.renderStoredTurns(watch);
+    expect(chat.questions()).toEqual(names("B", 7, 16));
+    chat.document.documentElement.classList.add("native-chat");
+    chat.followup.renderStoredTurns(turns("C", 1, 16, long));
+    expect(chat.questions()).toEqual(names("C", 15, 16));
   });
 
   it("undoes scroll anchoring during the insert even when the stretch had room", async () => {

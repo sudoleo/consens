@@ -5434,6 +5434,7 @@
    "agreement",
    "copy-answer"
   ],
+  "static/js/demo-scenario.js": "These sample answers and notes belong only to the staged demo on the start page.",
   "static/js/desktop-pairing.js": [
    "connect-computer",
    "plan-setup-trouble"

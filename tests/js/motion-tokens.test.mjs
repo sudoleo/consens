@@ -161,6 +161,20 @@ describe("motion tokens (C14)", () => {
     expect(window.App.motion.ms("layer")).toBe(240);
   });
 
+  it("has the send animation ready before the first change of layout", () => {
+    let idle;
+    const { window } = loadScripts(["static/js/motion.js"], { before(window) {
+      window.requestIdleCallback = fn => { idle = fn; };
+      window.document.documentElement.style.cssText = "--dur-layer: 320ms; --ease-out: ease-out";
+    } });
+    window.dispatchEvent(new window.Event("load"));
+    idle();
+    const styles = vi.spyOn(window, "getComputedStyle");
+    expect(window.App.motion.ms("layer")).toBe(320);
+    expect(window.App.motion.ease("out")).toBe("ease-out");
+    expect(styles).not.toHaveBeenCalled();
+  });
+
   it("keeps the fallbacks of App.motion equal to foundation.css", () => {
     const foundation = read("static/css/foundation.css");
     const motion = read("static/js/motion.js");

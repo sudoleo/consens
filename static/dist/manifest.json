@@ -1,5 +1,5 @@
 {
-  "sources": "24cd06451c8a",
+  "sources": "11c6e16f661f",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -223,6 +223,7 @@
     "static/js/consensus-footer.js",
     "static/js/consensus-insights.js",
     "static/js/consensus-menu.js",
+    "static/js/demo-scenario.js",
     "static/js/desktop-pairing.js",
     "static/js/device-store.js",
     "static/js/diagram-draw.js",
@@ -809,13 +810,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.b4af5ab51130.js",
+      "src": "/static/dist/head.cacb5676b1b8.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.7ac95349efe0.js",
+      "src": "/static/dist/auth.5cefa1bf76cc.js",
       "module": false,
       "defer": true
     },
@@ -827,18 +828,22 @@
     },
     {
       "name": "demo",
-      "src": "/static/dist/demo.61fd576c8eaf.js",
+      "src": "/static/dist/demo.b315320efd9a.js",
       "module": true,
       "defer": false
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f414d8a5d237.js",
+      "src": "/static/dist/app.5a92283f97c2.js",
       "module": false,
       "defer": true
     }
   ],
   "later": [
+    {
+      "name": "demo-scenario",
+      "src": "/static/dist/later-demo-scenario.6124e39f6b98.js"
+    },
     {
       "name": "text-bands",
       "src": "/static/dist/later-text-bands.5c023c7bf392.js"
@@ -1091,7 +1096,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.254c9f6d52f3.css",
+    "app": "/static/dist/app.28dda704e73e.css",
     "home": "/static/dist/home.29ff0847a513.css",
     "landing": "/static/dist/landing.88c339879fb4.css",
     "public": "/static/dist/public.b7db111f462a.css"
@@ -1099,7 +1104,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "899eb4253744",
+      "hash": "477b50f7aa67",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1226,18 +1231,18 @@
     }
   },
   "previous_assets": [
+    "app.254c9f6d52f3.css",
     "app.283372fa396e.css",
-    "app.6cc7fba93cd1.css",
+    "app.f414d8a5d237.js",
     "app.ba27958197a9.js",
-    "app.a83d5ead6dcc.js",
+    "auth.7ac95349efe0.js",
     "auth.f9de1cfa8f41.js",
-    "auth.bfa73c1babf3.js",
+    "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
-    "demo.68369fcf214b.js",
     "firebase.c8b95e62f851.js",
     "firebase.2ca11219d5ea.js",
+    "head.b4af5ab51130.js",
     "head.989000cc1a68.js",
-    "head.1c99a4c225e8.js",
     "home.4eb5cf40825f.css",
     "home.8e56c90e5de8.css",
     "landing.48d1ff7b0927.css",

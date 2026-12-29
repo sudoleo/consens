@@ -47,7 +47,7 @@ def _drag(page, dx):
     x, y = handle["x"] + handle["width"] / 2, handle["y"] + 300
     page.mouse.move(x, y)
     page.mouse.down()
-    # Several steps, like a real hand: every move is applied at once.
+    # Release can occur before the final move gets its own frame.
     for step in range(1, 6):
         page.mouse.move(x + dx * step / 5, y)
     assert page.evaluate("() => document.body.classList.contains('is-resizing-sidebar')")

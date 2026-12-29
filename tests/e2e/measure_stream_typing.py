@@ -197,6 +197,9 @@ def _run(page, stream, index):
         offset = ((i * 37) % 79) / 1000
         time.sleep(max(0, start + i / 5 + offset - time.monotonic()))
         page.keyboard.press(key)
+    # If the last keys arrive late, the 30 s mark may already have passed.
+    # Chromium completes their EventTiming records only after a paint.
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     time.sleep(max(0, start + 30 - time.monotonic()))
     data = page.evaluate("finish()")
     session.send("Tracing.end")

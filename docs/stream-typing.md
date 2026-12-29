@@ -29,6 +29,8 @@ Laufs verwenden.
   Playwright per Tastatur 150 Zeichen an das Ende. Das Raster von 200 ms
   erhält pro Zeichen einen festen Versatz von 0 bis 78 ms, damit die
   Tastendrücke verschiedene Phasen des Streams und der Bildfolge treffen.
+  Nach der letzten Taste wartet die Probe auf zwei Bildzeitstempel, damit
+  Chromium die Messungen auch bei einem verspäteten Tastendruck abschließt.
   Text, Dateinamen, Anzahl der Eingaben und Laufzustand werden geprüft.
 - P95 ist der 143. Wert der 150 aufsteigend sortierten Zeiten je Fenster.
   Der Chromium-Trace liefert für alle 150 `keydown`-Ereignisse am Eingabefeld

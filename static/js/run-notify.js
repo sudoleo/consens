@@ -291,7 +291,7 @@
       notify(run, now);
     }
     for (const id of [...seen.keys()]) {
-      if (!ids.has(id)) { seen.delete(id); said.delete(id); }
+      if (!ids.has(id)) { seen.delete(id); said.delete(id); woken.delete(id); }
     }
   }
 
@@ -338,12 +338,15 @@
   // The live line draws only when the run reports something; a model that
   // thinks quietly past 20 s would leave the offer unshown. One redraw then.
   function wake(run) {
-    if (woken.has(run.runId) || run.config?.executionMode !== "agent" || permission() !== "default") return;
+    if (woken.has(run.runId) || run.config?.executionMode !== "agent") return;
     woken.add(run.runId);
     const left = OFFER_AFTER_MS - (Date.now() - (Number(run.startedAt) || Date.now()));
     window.setTimeout(() => {
       const registry = App.runRegistry;
-      if (registry?.isExecuting?.(run.runId) && registry.isVisible?.(run.runId)) registry.update(run.runId, () => {});
+      // Reading Notification.permission can block on the browser process.
+      // The first useful answer is the one at the time of the offer.
+      if (registry?.isExecuting?.(run.runId) && registry.isVisible?.(run.runId)
+          && permission() === "default") registry.update(run.runId, () => {});
     }, Math.max(0, left) + 50);
   }
 

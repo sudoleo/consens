@@ -122,10 +122,13 @@
     let drag = null;
     function finish(event) {
       if (!drag || (event && event.pointerId !== drag.pointerId)) return;
-      try { handle.releasePointerCapture(drag.pointerId); } catch (_) { /* already released */ }
+      const { pointerId, frame, width } = drag;
       drag = null;
+      if (frame) window.cancelAnimationFrame(frame);
+      try { handle.releasePointerCapture(pointerId); } catch (_) { /* already released */ }
+      // The final move and release can precede the same paint.
+      set(width ?? get());
       document.body.classList.remove('is-resizing-sidebar');
-      set(get());
     }
     handle.addEventListener('pointerdown', event => {
       if (event.button !== 0 || drag) return;
@@ -137,7 +140,13 @@
     });
     handle.addEventListener('pointermove', event => {
       if (!drag || event.pointerId !== drag.pointerId) return;
-      set(drag.startWidth + event.clientX - drag.startX, { persist: false });
+      drag.width = drag.startWidth + event.clientX - drag.startX;
+      if (drag.frame) return;
+      drag.frame = window.requestAnimationFrame(() => {
+        drag.frame = 0;
+        const width = clamp(drag.width);
+        if (width !== get()) set(width, { persist: false });
+      });
     });
     handle.addEventListener('pointerup', finish);
     handle.addEventListener('pointercancel', finish);

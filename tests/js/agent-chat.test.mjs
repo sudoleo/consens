@@ -591,6 +591,20 @@ describe("single-model agent chat", () => {
     expect(w.App.runRegistry.visible().question).toBe(question);
     dom.window.close();
   });
+  it('reads the current device zone for each message and falls back when Temporal cannot supply it', async () => {
+    const {window:w,document:d,dom} = boot();
+    await selectAgent(w);
+    const timeZoneId = vi.fn().mockReturnValueOnce('Europe/Lisbon').mockReturnValueOnce('Asia/Tokyo')
+      .mockImplementationOnce(() => { throw new Error('unavailable'); });
+    Object.defineProperty(w, 'Temporal', { value: { Now: { timeZoneId } }, configurable: true });
+    for (const question of ['First', 'Second', 'Third']) {
+      d.getElementById('questionInput').value = question;
+      await w.App.agentChat.send();
+    }
+    expect(w.streamSSERequest.mock.calls.map(call => call[1].timezone))
+      .toEqual(['Europe/Lisbon', 'Asia/Tokyo', w.Intl.DateTimeFormat().resolvedOptions().timeZone]);
+    dom.window.close();
+  });
   it('sends findings_to_agent with every message by default', async () => {
     const {window:w,document:d,dom} = boot();
     await selectAgent(w);
@@ -1463,6 +1477,56 @@ describe("single-model agent chat", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     dom.window.close();
   });
+
+  it('inserts a new thought once and measures only the moving end of the preview', () => {
+    const { window, document, dom } = boot();
+    const activity = window.App.agentActivity;
+    const host = document.getElementById('agentAnswerActivity');
+    const events = [];
+    const add = (id, text) => activity.receive(events, { version: 1, id, kind: 'reasoning', format: 'summary', text });
+    add('a', '**First thought**');
+    activity.render(host, { events, running: true });
+    const preview = host.querySelector('.agent-progress');
+    const first = preview.querySelector('p');
+    const read = vi.spyOn(first, 'getBoundingClientRect');
+    const observer = new window.MutationObserver(() => {});
+    observer.observe(preview, { childList: true });
+    add('b', '**Second thought**');
+    activity.render(host, { events, running: true });
+    expect(read).not.toHaveBeenCalled();
+    expect(observer.takeRecords().flatMap(record => [...record.addedNodes])).toEqual([preview.children[1]]);
+    expect([...preview.children].map(node => node.textContent)).toEqual(['First thought', 'Second thought', 'Thinking…']);
+    add('a', '**Revised thought**');
+    activity.render(host, { events, running: true });
+    expect(read).toHaveBeenCalled();
+    expect(first.textContent).toBe('Revised thought');
+    observer.disconnect();
+    dom.window.close();
+  });
+
+  it.each([[2, false, false], [1.1, false, true], [2, true, true]])(
+    'keeps the height animation near the viewport and while following (distance %s, following %s)',
+    (distance, following, measure) => {
+      const { window, document, dom } = boot();
+      const activity = window.App.agentActivity;
+      const host = document.getElementById('agentAnswerActivity');
+      const events = [];
+      const add = id => {
+        activity.receive(events, { version: 1, id, kind: 'reasoning', format: 'summary', text: '**Thought ' + id + '**' });
+        activity.render(host, { events, running: true });
+      };
+      add('a');
+      document.body.classList.toggle('chat-scroll-following', following);
+      const preview = host.querySelector('.agent-progress');
+      const status = preview.querySelector('.agent-current-status');
+      vi.spyOn(status, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight * distance });
+      const height = vi.spyOn(preview, 'getBoundingClientRect');
+      add('b');
+      expect(height).toHaveBeenCalledTimes(measure ? 2 : 1);
+      expect(preview.lastElementChild).toBe(status);
+      expect(preview.children[1].textContent).toBe('Thought b');
+      dom.window.close();
+    });
 
   it('interleaves confirmed steps with complete localized updates and preserves the finished history', () => {
     const { window, document, dom } = boot();

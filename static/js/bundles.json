@@ -640,6 +640,13 @@
   ],
   "later": [
     {
+      "name": "demo-scenario",
+      "note": "The example answers and reviewer notes are only read and translated for demo playback.",
+      "wakes": [["pointerdown", ".demo-chip"]],
+      "provides": {"demoScenario": {"waits": ["read"]}},
+      "files": ["static/js/demo-scenario.js"]
+    },
+    {
       "name": "text-bands",
       "note": "The sweeps on checked sentences and corrections start in CSS. agent-review.js quietly loads their shared pause clock when a sweep first appears.",
       "provides": { "textBands": { "until": { "now": null, "watch": null } } },

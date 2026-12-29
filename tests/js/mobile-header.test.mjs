@@ -126,6 +126,24 @@ describe('mobile action placement', () => {
 });
 
 describe('the edge under the bar', () => {
+  it('skips layout on unrelated class changes but follows the visible scroll container', async () => {
+    const {window, document} = boot(false);
+    const read = vi.fn(() => 0);
+    Object.defineProperty(window, 'scrollY', {get: read, configurable: true});
+    const watch = document.getElementById('watchDashboard');
+    const bar = document.querySelector('.app-mobile-header');
+    document.body.classList.add('is-resizing-sidebar');
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
+    watch.scrollTop = 500;
+    watch.hidden = false;
+    await Promise.resolve();
+    expect(bar.classList.contains('is-scrolled')).toBe(true);
+    watch.hidden = true;
+    await Promise.resolve();
+    expect(bar.classList.contains('is-scrolled')).toBe(false);
+  });
+
   it('fades in under a finger and stands at once where a chat opens far down', () => {
     const {window, document} = boot();
     const bar = document.querySelector('.app-mobile-header');

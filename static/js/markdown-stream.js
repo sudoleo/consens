@@ -622,9 +622,26 @@ function nestModelHeadings(root) {
   });
 }
 
+// The first paragraph compiles marked's block and inline patterns. Only
+// warm the lexer in spare time, without creating or inserting DOM. The
+// load frame can already be full. Try once more, never force a timeout.
+let markdownStarted = false;
+if (window.requestIdleCallback) window.addEventListener("load", () => {
+  let retried = false;
+  window.requestIdleCallback(function warm(deadline) {
+    if (markdownStarted || document.hidden || !document.getElementById("agentAnswerBody")) return;
+    if (deadline.timeRemaining() >= 7) window.marked?.lexer?.("a **b**.");
+    else if (!retried) {
+      retried = true;
+      window.requestIdleCallback(warm);
+    }
+  });
+}, { once: true });
+
 // Lookahead and rendering must agree about block boundaries, even when
 // the very first packet of an answer already contains an SVG diagram.
 function ensureMarkdownExtensions() {
+  markdownStarted = true;
   const marked = window.marked;
   ensureTaskMarkers(marked);
   ensureDoubleTildeStrike(marked);
@@ -1714,28 +1731,94 @@ function pendingSections(text) {
   return box;
 }
 
-// A list stays a single Markdown block however many items it has. A
-// space and plain words after its final word can extend that text node
-// directly. Any punctuation, line break, unfinished mark or custom
-// decoration still goes through the full tail parser and sanitizer.
-function extendListWords(el, state, md) {
-  const list = el.lastElementChild;
-  if (!list || !["OL", "UL"].includes(list.tagName) || !state.tail.includes(list)) return false;
-  // A checkbox's accessible name grows with the words of its item.
-  if (list.classList.contains("md-task-list")) return false;
-  const item = list.lastElementChild;
-  const leaf = item?.lastChild;
-  if (item?.tagName !== "LI" || leaf?.nodeType !== Node.TEXT_NODE || !/\p{L}$/u.test(leaf.data)) return false;
-  const previous = state.md;
-  if (!previous?.endsWith(leaf.data) || !md.startsWith(previous)
-      || state.tailText !== previous.slice(state.committed) + "\u0000") return false;
-  const extra = md.slice(previous.length);
-  if (!/^(?: [\p{L}\p{N}][\p{L}\p{N}\p{M}]*)+$/u.test(extra)) return false;
+// In prose a space separates the new words from any markup already on
+// screen. The text node itself must match the end of the source: a link,
+// held mark or checkbox (whose accessible name grows with it) needs a parse.
+function extendWords(block, previous, extra) {
+  const paragraph = block.tagName === "P";
+  if (!paragraph && (!["OL", "UL"].includes(block.tagName) || block.classList.contains("md-task-list"))) return false;
+  const host = paragraph ? block : block.lastElementChild;
+  const leaf = host?.lastChild;
+  if (leaf?.nodeType !== Node.TEXT_NODE || !/\p{L}[.,!?…:;]?$/u.test(leaf.data)
+      || !previous.endsWith(leaf.data) || !/^(?: [\p{L}\p{N}][\p{L}\p{N}\p{M}]*[.,!?…:;]?)+$/u.test(extra)) return false;
   leaf.appendData(extra);
+  return true;
+}
+
+// Markdown keeps even a hundred items in one open block. In a tight,
+// single-line list only its last item can still have an unfinished mark.
+// Reparse it with the arriving lines, through the same parser and sanitizer.
+// A loose list, task, nested block, reference or HTML can
+// change earlier items and must be reconsidered as a whole.
+function growList(el, state, list, previous, extra) {
+  if (!["UL", "OL"].includes(list.tagName) || list.hasAttribute("dir") || list.classList.contains("md-task-list")) return 0;
+  const count = list.childElementCount;
+  if (count < 2) return 0;
+  // An introduction and the list below it can share an uncommitted block.
+  const blank = previous.lastIndexOf("\n\n");
+  const start = blank >= state.committed ? blank + 2 : state.committed;
+  const source = previous.slice(start);
+  const visible = text => holdOpenItemStart(text).replace(/\n$/, "");
+  const current = visible(source);
+  const simple = line => (list.tagName === "OL" ? /^\d{1,9}\. /.test(line) : line[0] === source[0] && /^[-*+] /.test(line))
+    && /^\*{0,2}\p{L}[\p{L}\p{N}\p{M} *.,!?…:;’'()–—-]*$/u.test(line.slice(line.indexOf(" ") + 1));
+  // A list can continue across a blank line. Count before the append, or
+  // the new items could conceal that the source starts partway through it.
+  const lines = current.split("\n");
+  if (lines.length !== count || !lines.every(simple)) return 0;
+  const suffix = source.slice(current.lastIndexOf("\n") + 1) + extra;
+  if (suffix.includes("\n\n")) return 0;
+  const items = visible(suffix).split("\n");
+  if (!items.every(simple)) return 0;
+  const [next, newline, more] = renderStreamTail(suffix, state.decorate, el);
+  // A bold title can change the shape and punctuation of every numbered
+  // step. Keep the list's own start number, but never mix different shapes.
+  if (more || newline?.nodeValue !== "\n" || next?.tagName !== list.tagName || next.className !== list.className
+      || next.hasAttribute("dir") || next.childElementCount !== items.length) return 0;
+  // marked separates the items and their closing tag with bare newlines.
+  const last = list.lastElementChild;
+  if (last.tagName !== "LI" || last.nextSibling?.nodeValue !== "\n" || next.firstChild?.nodeValue !== "\n") return 0;
+  morphNodes(list, [last, last.nextSibling], Array.from(next.childNodes).slice(1));
+  return suffix.length;
+}
+
+// In a freestanding open fence the code is literal text. marked supplies
+// a final newline, removing up to two trailing newlines from the source.
+// Insert before that newline so a selection in earlier lines stays put.
+// Indentation, a possible closing fence or an SVG need the full renderer.
+function extendCode(pre, tail, extra) {
+  if (pre.tagName !== "PRE" || pre.hasAttribute("data-code")) return false;
+  const opening = /^(?:```|~~~)[a-z0-9+#._-]*\n/i.exec(tail);
+  if (!opening) return false;
+  const code = pre.firstElementChild;
+  const leaf = code?.firstChild;
+  if (code?.tagName !== "CODE" || leaf?.nodeType !== Node.TEXT_NODE || leaf.nextSibling) return false;
+  const before = tail.slice(opening[0].length);
+  const after = before + extra;
+  if (/[\r\t\0`~]|<svg/i.test(after)) return false;
+  const visible = text => text.replace(/\n{1,2}$/, "");
+  const old = visible(before);
+  if (leaf.data !== old + "\n") return false;
+  const added = visible(after).slice(old.length);
+  if (added) leaf.insertData(old.length, added);
+  return true;
+}
+
+function extendStream(el, state, md) {
+  const previous = state.md;
+  const block = el.lastElementChild;
+  if (!previous || md.length <= previous.length || !block || !state.tail.includes(block) || !md.startsWith(previous)
+      || state.tailText !== previous.slice(state.committed) + "\u0000") return null;
+  const extra = md.slice(previous.length);
+  let parsed = 0;
+  if (!extendWords(block, previous, extra) && !extendCode(block, previous.slice(state.committed), extra)) {
+    parsed = growList(el, state, block, previous, extra);
+    if (!parsed) return null;
+  }
   state.tailText = md.slice(state.committed) + "\u0000";
   state.md = md;
   noteMarkdownWrite(el, null);
-  return true;
+  return parsed;
 }
 
 // Renders `md` into `el`, reusing the blocks of the previous call when `md`
@@ -1751,7 +1834,10 @@ function renderMarkdownStream(el, md, { decorate, plainWords = !decorate } = {})
     state = el._markdownStream = { committedText: "", committed: 0, tail: [], tailText: "", nodeCount: 0,
       starts: [], decided: new Map() };
   }
-  if (plainWords && state.decorate === decorate && extendListWords(el, state, md)) return 0;
+  if (plainWords && state.decorate === decorate) {
+    const parsed = extendStream(el, state, md);
+    if (parsed !== null) return parsed;
+  }
   state.decorate = decorate;
   let parsed = 0;
   // These boundaries are absolute offsets in this chunk. A backlog can

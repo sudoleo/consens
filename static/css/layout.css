@@ -561,10 +561,13 @@ body.is-watch-view .temporary-chat-button,
     }
   }
 
-  /* While dragging everything follows the pointer at once. */
-  body.is-resizing-sidebar,
-  body.is-resizing-sidebar * {
-    cursor: col-resize !important;
+  /* The captured handle owns the pointer over the whole page. Changing
+     cursor and selection on every descendant restyles the whole chat. */
+  body.is-resizing-sidebar .sidebar-resizer::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    cursor: col-resize;
     user-select: none;
   }
 

@@ -152,7 +152,12 @@
     for (let count = 1; count <= Math.min(LAST_TURNS, turns.length); count++) {
       const turn = turns[turns.length - count];
       if (turn.agent_settings?.watch_run) return LAST_TURNS;
-      characters += Math.min(1200, String(turn.consensus || "").length);
+      const length = String(turn.consensus || "").length;
+      // On a narrow browser a single long answer usually fills the
+      // screen. A Watch can fold to a line, so keep its neighbours.
+      if (!native && count === 1 && length >= 1600 && window.innerWidth <= 640
+          && !turns.at(-2)?.agent_settings?.watch_run) return 1;
+      characters += Math.min(1200, length);
       if (count >= 2 && characters >= (native ? 900 : 2400)) return count;
     }
     return LAST_TURNS;
@@ -161,9 +166,10 @@
   const NEAR_PX = 2500;
   // The next page is asked for this far ahead of the first turn there is.
   const LOAD_PX = 6000;
-  const FRAME_MS = 8;
-  // While the window shows nothing but the empty stretch.
-  const EMPTY_FRAME_MS = 40;
+  // Construction is only part of an 8.33 ms frame. The new turns still
+  // need their text laid out, folds measured and the stretch adjusted.
+  const FRAME_MS = 3;
+  const EMPTY_FRAME_MS = 5;
   const STILL_MS = 200;
   // {history, stretch, turns: known but not built, oldest first, chat: more on
   //  its server, before: how many turns those are, failed}
@@ -172,6 +178,15 @@
   let touching = false, movedAt = -Infinity;
 
   const turnNodes = history => Array.from(history.children).filter(node => node.classList.contains("thread-history-turn"));
+  function missingTurns(history) {
+    let remaining = LAST_TURNS;
+    for (const node of history.children) {
+      if (!node.classList.contains("thread-history-turn")) continue;
+      remaining -= 1;
+      if (!remaining) break;
+    }
+    return remaining;
+  }
   // A correction can have the same length. Keep the string by reference,
   // without duplicating whole answers in data attributes.
   const renderedText = new WeakMap();
@@ -253,16 +268,17 @@
       built.unshift(followup.buildHistoryTurn(taken.at(-1), history.dataset.historyChat));
     }
     if (!built.length) return;
-    stretch.after(...built.map(item => item.node));
+    const nodes = built.map(item => item.node);
+    stretch.after(...nodes);
     built.forEach(item => item.attached());
-    followup.seams(history, taken);
+    followup.seams(history, taken, nodes);
     // The observer folds a long question only after this frame's layout.
     built.forEach(item => item.fold());
     if (history.querySelector(".is-watch-run")) {
       followup.foldQuietRuns(history);
       followup.syncThread();
     }
-    window.App.farTurns?.watch(history);
+    window.App.farTurns?.watch(history, nodes);
     const grown = end() - before, room = rest.height;
     setHeight(room > grown ? room - grown : toWhole(grown - room));
     // A browser can anchor to the temporary height during the insert, even
@@ -320,8 +336,9 @@
     const edge = rest.stretch.getBoundingClientRect().bottom;
     const native = isNative();
     // A browser's search from its menu finds only what is built; the app has none.
-    const few = !native && turnNodes(rest.history).length < LAST_TURNS;
-    if (rest.turns.length && (few || edge > -NEAR_PX)) {
+    const near = edge > -NEAR_PX;
+    const missing = !native && !near && rest.turns.length ? missingTurns(rest.history) : 0;
+    if (rest.turns.length && (missing || near)) {
       // The chat just opened is painted first, unless the gap shows in it.
       if (!rest.painted && edge < 0) { rest.painted = true; soon(); return; }
       // No height to take from yet (it was hidden when it was drawn).
@@ -340,8 +357,12 @@
           return;
         }
       }
-      const budget = native ? 3 : edge > window.innerHeight ? EMPTY_FRAME_MS : FRAME_MS;
-      build(edge > -NEAR_PX ? Infinity : LAST_TURNS - turnNodes(rest.history).length, performance.now() + budget);
+      // Even cheap detached nodes can be expensive once inserted. Limit
+      // the batch while a reader has text in view. Explicit jumps, find
+      // and print still build their entire target synchronously.
+      const empty = edge > window.innerHeight;
+      const batch = empty ? 4 : near ? 2 : Math.min(missing, 2);
+      build(batch, performance.now() + (empty && !native ? EMPTY_FRAME_MS : FRAME_MS));
       if (rest?.turns.length) { soon(); return; }
     }
     if (rest && rest.chat && rest.turns.length < LAST_TURNS && rest.stretch.getBoundingClientRect().bottom > -LOAD_PX) load();
@@ -557,9 +578,9 @@
 
     // Up to here the conversation took place in another chat (chat-handoff.js).
     // A temporary one is gone with the move.
-    seams(history, turns) {
-      if (!turns.some(turn => turn.carried) && !history.querySelector(".thread-seam")) return;
-      const nodes = new Map(turnNodes(history).map(node => [node.dataset.turnId, node]));
+    seams(history, turns, added) {
+      if (!turns.some(turn => turn.carried) && (added || !history.querySelector(".thread-seam"))) return;
+      const nodes = new Map((added || turnNodes(history)).map(node => [node.dataset.turnId, node]));
       for (const turn of turns) {
         const node = nodes.get(String(turn.turn_id || turn.id || ""));
         const shown = node?.querySelector(":scope > .thread-seam");

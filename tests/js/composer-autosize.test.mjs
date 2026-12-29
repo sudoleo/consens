@@ -216,6 +216,29 @@ describe('composer autosize', () => {
     app.dom.window.close();
   });
 
+  it('does not lay out a long draft twice at maximum height, but still shrinks and rewraps it', () => {
+    let reads = 0, content = 52;
+    const app = boot({ measure: () => { reads++; return content; } });
+    app.tick();
+    content = 1500;
+    app.input("A long draft ".repeat(450));
+    expect(app.field.style.height).toBe("180px");
+    Object.defineProperties(app.field, {
+      clientHeight: { value: 180 }, offsetHeight: { value: 180 }, scrollHeight: { get: () => content },
+    });
+    reads = 0;
+    app.input(app.field.value + "more");
+    expect(reads).toBe(0);
+    app.geometry(410);
+    app.tick();
+    expect(reads).toBe(1);
+    content = 78;
+    app.input("Two lines.");
+    expect(app.field.style.height).toBe("78px");
+    expect(app.field.style.overflowY).toBe("hidden");
+    app.dom.window.close();
+  });
+
   it('grows softly only while typing; a width or state change is instant', () => {
     let height = 52;
     const app = boot({ measure: () => height });
@@ -316,6 +339,14 @@ describe('composer autosize', () => {
     expect(y).toBe(400);
     // The frame after the key ends the guard: the reader's own scroll stays.
     app.tick(); browserScroll(520);
+    expect(writes).toEqual([400]);
+    for (const type of ["wheel", "touchmove"]) {
+      key();
+      window.dispatchEvent(new window.Event(type));
+      browserScroll(y - 20);
+      app.tick();
+    }
+    expect(y).toBe(480);
     expect(writes).toEqual([400]);
     // A field under a phone's keyboard is the browser's to bring into view.
     bottom = 900;

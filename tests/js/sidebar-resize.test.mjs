@@ -103,6 +103,33 @@ describe("sidebar resize", () => {
     dom.window.close();
   });
 
+  it("uses only the last move in each frame and persists a pending move on release", () => {
+    const { window, document } = boot();
+    document.dispatchEvent(new window.Event("DOMContentLoaded"));
+    const frames = new Map();
+    let serial = 0, holds = 0;
+    window.requestAnimationFrame = fn => { frames.set(++serial, fn); return serial; };
+    window.cancelAnimationFrame = id => frames.delete(id);
+    window.App.chatScroll = { holdLine: () => { holds++; } };
+    document.body.classList.add("is-sidebar-open");
+    const handle = document.getElementById("sidebarResizer");
+    const send = (type, clientX) => handle.dispatchEvent(pointer(window, type, { clientX }));
+    send("pointerdown", 260);
+    for (const x of [271, 296, 310]) send("pointermove", x);
+    expect(frames.size).toBe(1);
+    expect(holds).toBe(0);
+    frames.get(1)();
+    frames.clear();
+    expect(holds).toBe(1);
+    expect(width(window)).toBe("310px");
+    send("pointermove", 332);
+    send("pointerup", 332);
+    expect(width(window)).toBe("332px");
+    expect(window.localStorage.getItem("sidebar_width")).toBe("332");
+    expect(frames.size).toBe(0);
+    expect(holds).toBe(2);
+  });
+
   it("keeps the chosen width when the window narrows and brings it back when it widens", () => {
     const { window, document, dom } = boot({ stored: "460" });
     document.dispatchEvent(new window.Event("DOMContentLoaded"));

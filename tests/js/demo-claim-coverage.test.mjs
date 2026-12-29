@@ -7,6 +7,7 @@ import { loadScripts, ROOT } from "./helpers/appWindow.mjs";
 
 function readDemoData() {
   const source = readFileSync(`${ROOT}/static/demo.js`, "utf8");
+  const scenario = readFileSync(`${ROOT}/static/js/demo-scenario.js`, "utf8");
   const dataOnly = source.split("/* === DEMO: Timing & Typing Configuration", 1)[0];
   const sandbox = {
     window: {
@@ -14,7 +15,9 @@ function readDemoData() {
       currentEvidenceSources: []
     }
   };
-  vm.runInNewContext(`${dataOnly}\nwindow.__testDemoData = DEMO_DATA; window.__testBuildDemo = buildDemoDataForModels;`, sandbox);
+  vm.runInNewContext(`${scenario}\n${dataOnly}
+    window.__testDemoData = window.App.demoScenario.read();
+    window.__testBuildDemo = models => buildDemoDataForModels(models, window.__testDemoData);`, sandbox);
   return { ...sandbox.window.__testDemoData, buildForModels: sandbox.window.__testBuildDemo };
 }
 
