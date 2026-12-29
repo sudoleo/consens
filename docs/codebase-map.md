@@ -2880,7 +2880,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Ist das Kontingent leer, bietet die Karte am Eingabefeld Alternativen an.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
   (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
-  abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:
+  abschneiden würde und am Handy geschlossen `inert` ist).
+  Ring und Warnung funktionieren auch ohne die Detailansicht. Die spätere Gruppe
+  `quota-panel` lädt nach dem ersten Bild für das angemeldete Konto, bei Bedarf
+  direkt beim Öffnen. `quota-panel.js` (`App.quotaPanel.draw`) liest beim
+  Zeichnen den aktuellen Stand. Bei eigenem OpenRouter-Schlüssel erklärt es
+  die Abrechnung darüber und lässt die Schätzung je Vergleich weg.
+  Ein Modell füllt beide Orte:
   `#quotaSources` (`drawGlance`: je Limit eine Zeile, Worte nur unter einem knappen) und
   `#settingsQuotaSources` (`drawSource`: Settings › Account › Limits mit allen Angaben;
   der Titel des Fensters, `#quotaDetails`, führt dorthin). Gezeichnet
@@ -15444,7 +15450,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
   wie das Programm (`connect/proof.mjs`).
 - Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
-  und `sidebar-quota.js`, Stile in `static/css/connect.css`, `connect-access.css` und
+  sowie `sidebar-quota.js` und `quota-panel.js`, Stile in `static/css/connect.css`, `connect-access.css` und
   `changed-files.css`. Leere Meldungen
   verdrängen keinen Messwert eines anderen Rechners desselben Kontos.
   Ohne Messwerte führt „Nutzung ansehen“ zu den ChatGPT-Einstellungen.

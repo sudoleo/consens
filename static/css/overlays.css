@@ -1026,7 +1026,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   transition-timing-function: var(--ease-out);
 }
 
-.toast:has(> .toast-action:not([hidden]), > .toast-close:not([hidden])) {
+.toast.has-controls {
   padding-block: 4px;
   padding-right: 4px;
 }
@@ -1140,7 +1140,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
   /* A long text would have too little width beside the button, which then
      goes under it. */
-  .toast:has(> .toast-action:not([hidden])) {
+  .toast.has-action {
     flex-wrap: wrap;
     justify-content: flex-end;
     column-gap: 2px;
@@ -1156,7 +1156,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 }
 
 /* A short heading and its value stay together, even beside a phone keyboard. */
-.toast.has-heading:has(> .toast-action:not([hidden])) {
+.toast.has-heading.has-action {
   --toast-air: 0;
   position: relative;
   flex-wrap: nowrap;
@@ -1179,7 +1179,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor;
 }
 @media (max-width: 440px) {
-  .toast.has-heading:has(> .toast-action:not([hidden])) { gap: 9px; padding: 9px 12px; }
+  .toast.has-heading.has-action { gap: 9px; padding: 9px 12px; }
   .toast.has-heading .toast-action { min-height: 32px; padding: 4px; gap: 0; font-size: 0; color: var(--ink-2); }
   .toast.has-heading .toast-message { font-size: 12px; }
 }

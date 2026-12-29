@@ -21,7 +21,7 @@ async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], 
   const page = { devices, answer, front, narrow, hidden: false, press: on => ({ easy: { on, times: 0, ms: 0 } }) };
   const pressed = [];
   const asked = [];
-  ctx = loadScripts(['static/js/connect.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/computer-load.js'], {
+  ctx = loadScripts(['static/js/connect.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/quota-panel.js', 'static/js/computer-load.js'], {
     body: `<nav id="appSidebar"><div class="sidebar-settings"><button id="computerLoadLine">${LINE}</button><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div></nav>
       <section id="sidebarQuota" tabindex="-1"><div id="quotaSources"></div><div id="quotaComputer"></div></section><button id="computerLoadGlyph">${GLYPH}</button>`,
     before(w) {

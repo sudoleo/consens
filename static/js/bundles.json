@@ -1318,6 +1318,15 @@
       ]
     },
     {
+      "name": "quota-panel",
+      "note": "The rows of Limits in the sidebar and Settings. The ring and its notices stay in the start. sidebar-quota.js asks for the rows once the account is known.",
+      "opens": ["#quotaTrigger"],
+      "provides": {
+        "quotaPanel": { "until": { "draw": null } }
+      },
+      "files": ["static/js/quota-panel.js"]
+    },
+    {
       "name": "low-limit",
       "note": "The one line that says that the allowance or a plan is nearly used up. sidebar-quota.js asks for it with the ring's numbers.",
       "provides": {

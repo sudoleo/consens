@@ -76,6 +76,7 @@ describe("App.toast", () => {
     expect(shown.dataset.tone).toBe("error");
     const close = shown.querySelector(".toast-close");
     expect(close.hidden).toBe(false);
+    expect(shown.classList.contains("has-controls")).toBe(true);
     expect(close.querySelector("svg.close-icon")).not.toBeNull();
     close.click();
     expect(window.App.toast.current()).toBeNull();
@@ -299,11 +300,13 @@ describe("App.undoNotice (forwards to App.toast)", () => {
     });
     line(document).querySelector(".toast-action").click();
     expect(line(document).querySelector(".toast-action").disabled).toBe(true);
+    expect(line(document).classList.contains("has-action")).toBe(true);
     finish();
     await Promise.resolve();
     await Promise.resolve();
     expect(line(document).textContent).toContain("Previous Memory restored");
     expect(line(document).querySelector(".toast-action").hidden).toBe(true);
+    expect(line(document).classList.contains("has-action")).toBe(false);
     handle.cancel();
   });
 });

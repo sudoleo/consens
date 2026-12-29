@@ -13,7 +13,7 @@ const row = (d, host = 'quotaSources') => d.querySelector(`#${host} [data-source
 const notes = (d, host = 'quotaSources') => d.querySelector(`#${host} .limits-notes`);
 
 function boot({ mode = 'compare', page = false } = {}) {
-  const ctx = loadScripts(['static/js/token-budget.js', 'static/js/sidebar-quota.js'], {
+  const ctx = loadScripts(['static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/quota-panel.js'], {
     body: MARKUP + (page ? PAGE : ''),
     before(w) {
       w.auth = { currentUser: { uid: 'u1' } };
@@ -67,6 +67,32 @@ it('shows one quiet ring for the shared account, the value only in label and pan
   reasoning.checked = false;
   w.App.sidebarQuota.sync();
   expect(d.querySelector('.limits-watches-value').textContent).toBe('3 of 5');
+  dom.window.close();
+});
+
+it('keeps the ring immediate and draws the latest account when Limits arrives', async () => {
+  const { w, d, dom } = boot({ page: true });
+  const first = Promise.withResolvers(), draws = w.App.quotaPanel;
+  const calls = [];
+  w.App.quotaPanel = { draw() {} };
+  w.App.later = { ready: () => w.App.quotaPanel === draws, load(name, { quiet }) {
+    calls.push([name, quiet]);
+    return first.promise;
+  } };
+  const show = used => w.App.tokenBudget.apply({ limit: 1000000, used, remaining: 1000000 - used, revision: 1 });
+  show(300000);
+  expect(d.getElementById('quotaTrigger').getAttribute('aria-label')).toContain('70%');
+  expect(row(d)).toBeNull();
+  w.App.sidebarQuota.setOpen(true);
+  expect(d.getElementById('quotaSources').textContent).toBe('Loading your allowance…');
+  w.auth.currentUser = { uid: 'u2' };
+  show(800000);
+  w.App.quotaPanel = draws;
+  first.resolve(true);
+  await first.promise;
+  expect(calls).toEqual([['quota-panel', true], ['quota-panel', false]]);
+  expect(row(d).querySelector('.limit-left').textContent).toBe('20%');
+  expect(row(d, 'settingsQuotaSources').querySelector('.limit-left').textContent).toBe('20% left');
   dom.window.close();
 });
 

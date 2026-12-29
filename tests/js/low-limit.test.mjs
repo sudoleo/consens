@@ -14,7 +14,7 @@ function boot({ kept = null, online = true } = {}) {
   const page = { pick: null, five: { left: 0.6, at: iso(2) }, week: { left: 0.6, at: iso(50) }, toasts: [], showing: null, open: vi.fn() };
   const usage = () => [["five_hour", page.five], ["seven_day", page.week]].map(([window, { left, at }]) => ({ window, share: left, left: `${Math.round(left * 100)}%`,
     resetsAt: at, over: Date.parse(at) <= Date.now(), full: `Full again ${at.slice(11, 16)}` }));
-  ctx = loadScripts(["static/js/token-budget.js", "static/js/limits.js", "static/js/sidebar-quota.js", "static/js/low-limit.js"], {
+  ctx = loadScripts(["static/js/token-budget.js", "static/js/limits.js", "static/js/sidebar-quota.js", "static/js/quota-panel.js", "static/js/low-limit.js"], {
     body: '<div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>',
     before(w) {
       w.Date = Date;
@@ -84,7 +84,7 @@ describe("App.lowLimit", () => {
     const { plan, day, page, w } = boot();
     const pending = Promise.withResolvers(), lowLimit = w.App.lowLimit;
     w.App.lowLimit = { tell: () => null };
-    w.App.later = { ready: () => false, load: vi.fn(() => pending.promise) };
+    w.App.later = { ready: name => name !== "low-limit", load: vi.fn(() => pending.promise) };
     await plan(0.06);
     expect(w.App.later.load).toHaveBeenCalledOnce();
     page.pick = null;

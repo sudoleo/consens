@@ -183,11 +183,14 @@
     node.querySelector(record.heading ? ".toast-message" : ".toast-text").textContent = record.message;
     const action = node.querySelector(".toast-action");
     action.hidden = !record.action;
+    node.classList.toggle("has-action", Boolean(record.action));
     action.textContent = record.action?.label || "";
     action.disabled = record.busy;
     node.setAttribute("aria-busy", String(record.busy));
     // A line that does not go away by itself can be closed.
-    node.querySelector(".toast-close").hidden = Number.isFinite(record.duration);
+    const close = node.querySelector(".toast-close");
+    close.hidden = Number.isFinite(record.duration);
+    node.classList.toggle("has-controls", !action.hidden || !close.hidden);
   }
 
   function normalize(options) {

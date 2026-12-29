@@ -21,7 +21,7 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; vi.useRealTimers(); });
 
 async function boot(devices = [], { plans = { claude: true, chatgpt: true }, answer = () => 200 } = {}) {
   const calls = [];
-  ctx = loadScripts(['static/js/connect.js', 'static/js/limits.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js'], {
+  ctx = loadScripts(['static/js/connect.js', 'static/js/limits.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/quota-panel.js'], {
     body: `<div id="settingsQuotaSources"></div><div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>
       <section id="sidebarQuota" tabindex="-1"><div id="quotaSources"></div></section>`,
     before(w) {
