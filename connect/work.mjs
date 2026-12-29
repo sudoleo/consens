@@ -44,7 +44,7 @@ export function widenPath() {
 export const realDrivers = ({ paths, log, entry }) => ({
   claude: new RealClaude({ paths, log }),
   chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
-  gemini: new RealGemini({ paths, log }),
+  gemini: new RealGemini({ paths, log, openPage }),
 });
 
 export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again, onConnected }) {

@@ -132,6 +132,9 @@ class Station(Computer):
             if refused:
                 return _json(route, {"error": "x", **refused}, refused["status"])
             _, _, plan, what = path.split("/")
+            if plan == "gemini" and body.get("verify") is True:
+                self.devices[0]["providers"][plan]["detail"] = "verification_required"
+                return _json(route, {}, 202)
             self.devices[0]["providers"][plan] = provider(plan, "installing" if what == "install" else "signing_in")
             return _json(route, {}, 202)
         if path == "/access/devices":

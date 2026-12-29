@@ -59,13 +59,19 @@ def test_the_thing_is_a_chat(name, pattern):
     assert offenders(pattern) == [], name
 
 
-# The accounts at OpenAI, Anthropic and the services under "Your tools",
+# The accounts at OpenAI, Anthropic, Google and the services under "Your tools",
 # never the one at consens.
 SIGN_IN_ELSEWHERE = {
     "consens is signed in to ChatGPT as {account}.",
     "Sign in to {provider} on {computer}, then send your message again.",
     "Sign in with your ChatGPT account, then you can start.",
     "You sign in directly with OpenAI. consens never sees your password.",
+    "Already verified? Give Google a moment, then sign in again with the same account. If you haven’t finished, open verification below.",
+    "Open Google’s verification page on {computer}. After verification, come back here and sign in again.",
+    "Sign in with a command",
+    "Sign in again to get a new verification link from Google.",
+    "Sign in to Google again. If Google asks you to verify your account, finish that step first.",
+    "Then come back here and sign in again with the same Google account.",
     "Sign-in open on your Mac", "Sign-in open on your PC", "Sign-in open on the computer",
     "Sign in", "Signed in", "Not signed in yet", "Waiting for your sign-in",
     "Sign in again", "The sign-in has expired.", "The sign-in didn’t work. Try again.",

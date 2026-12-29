@@ -15340,7 +15340,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Am Handy gehört das Feld dem Text: Der Knopf steht immer im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
-  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
+  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
+  Google kann nach der Browser-Anmeldung noch eine Bestätigung verlangen. `GeminiSignIn` öffnet die geprüfte
+  Google-Adresse lokal. Bei `signed_out` lässt `connect_state.providers_of` nur für Gemini auch
+  `verification_required`, `verification_pending`, `verification_closed`, `verification_expired` und `account_unnamed` durch.
+  Die Ansicht `verify` bietet die erneute Anmeldung und das Öffnen der Bestätigung über denselben signierten
+  `POST /providers/gemini/login` an (`{verify: true}` zum Öffnen, niemals eine Adresse). Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
   Der Start prüft den Aufruf und bewahrt ihn über die Anmeldung im Tab auf.

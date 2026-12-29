@@ -35,13 +35,14 @@ if (args.join(" ") === "usage --json") {
   process.exit(0);
 }
 note("seen.jsonl", { args, env: process.env, cwd: process.cwd() });
-/** `login` and `logout` print and leave as 1.6.4 did; how a sign-in with an account ends is not known. */
+// Even after a successful browser callback the plan can still need verification.
 if (args[0] === "logout") {
   fs.writeFileSync(path.join(here, "fake.json"), JSON.stringify({ ...fake, signedOut: true }));
   process.exit(0);
 }
 if (args[0] === "login") {
   process.stdout.write("Opening your browser to sign in with Google...\nIf the browser doesn't open automatically, visit:\n\n  https://accounts.google.com/o/oauth2/auth?state=secret\n");
+  if (fake.verification) leave(`Error: Account verification is required for your personal Antigravity plan. Verify your account to continue. (${fake.verification})`);
   if (fake.login === "refused") leave("Error: login cancelled");
   // Whatever keeps it open lasts longer than any test.
   if (fake.login === "open") await new Promise((resolve) => { setTimeout(resolve, 60_000); });

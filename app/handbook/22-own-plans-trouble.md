@@ -28,7 +28,7 @@ words: signed out, abgemeldet, sign in again, login expired, falsches Konto, acc
 needs: own_plans
 - ChatGPT: [[Settings]] → [[Connections]] → [[Sign in]]; the page opens on the computer.
 - Claude: open Claude Code on that computer and sign in there. A free Claude account or an API key is not enough.
-{% if has.gemini_plan %}- Gemini: run `agy login` in the terminal of that computer.
+{% if has.gemini_plan %}- Gemini: [[Settings]] → [[Connections]] → Gemini. If [[Google needs verification]] appears, choose [[Continue]] and follow Google’s instructions on the connected computer. After verification, come back and choose [[Sign in again]] with the same account. If Google asks again, wait a little and try signing in again. [[Open verification]] is for an unfinished check. If Google keeps refusing access, check that you verified the same account you selected for Gemini.
 {% endif %}
 - [[This {provider} plan can’t be used here]]: the provider does not allow this account in other apps. For an account from work or school ask the administrator, or use another account.
 - [[{provider} may be logged in with another account now]]: a planned message was held back so that it does not run on the wrong account. Check the account, then send again.
