@@ -531,6 +531,14 @@ final class Shell {
         }
     }
 
+    /// VoiceOver can read ahead of the visible window. The page has to
+    /// keep those answers in the accessibility tree while reading.
+    func keepAnswersForReading(_ enabled: Bool) async {
+        _ = try? await page.callJavaScript(
+            "if (location.origin === new URL(origin).origin) window.App?.followup?.keepForReading?.(keep)",
+            arguments: ["origin": config.origin.absoluteString, "keep": enabled])
+    }
+
     /// The field lets go once the keyboard was pulled away, so the page
     /// looks as it does without one.
     private func blurField() {

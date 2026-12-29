@@ -4988,6 +4988,30 @@
     if (!user || !registry.isAuthCurrent(context)) throw new DOMException("Account changed", "AbortError");
     return { Authorization: `Bearer ${await user.getIdToken()}` };
   }
+  // While somebody reads further up, or the answer has pushed them out at the
+  // top, nobody sees the live lines. Drawing them walks every step of the run,
+  // so then it happens less often, and at once when they come back.
+  const LIVE_MS = 100, UNSEEN_MS = 300;
+  let linesHost = null, linesAway = false;
+  const linesBack = new Set();
+  const linesSight = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    const last = entries.findLast(entry => entry.target === linesHost);
+    if (!last) return;
+    linesAway = !last.isIntersecting;
+    if (!linesAway) for (const back of [...linesBack]) back();
+  }, { rootMargin: "50% 0px" }) : null;
+  // A follow-up replaces the live surface: the next one counts as seen until
+  // the browser has looked.
+  function linesUnseen() {
+    const host = byId("agentAnswerActivity");
+    if (linesSight && host !== linesHost) {
+      if (linesHost) linesSight.unobserve(linesHost);
+      linesHost = host;
+      linesAway = false;
+      if (host) linesSight.observe(host);
+    }
+    return linesAway;
+  }
   // Follows one Agent turn to its end and returns that end the way
   // streamSSERequest does ({ ok, status, data, streamed }). The server runs
   // the turn independently of this connection (agent_background.py): a
@@ -5008,21 +5032,34 @@
     nobody.catch(() => {}); // Often nobody waits for it any more.
     const lost = error => (arrived ? error : Object.assign(error, { undelivered: true }));
     let timer = null, resumeTracked = false, lastByte = Date.now(), tail = false;
-    // One projection per 100 ms for what the stream brings, the first after a
+    // One projection per LIVE_MS for what the stream brings, the first after a
     // quiet moment at once: the agent's first word has waited long enough.
     // Whether anything but the answer's words came since the last (project's paintOnly).
-    let activityDirty = false, flushed = 0;
+    let activityDirty = false, flushed = 0, due = 0;
     const flush = () => {
       timer = null;
       flushed = performance.now();
       const wordsOnly = !activityDirty;
       activityDirty = false;
+      const visible = registry.isVisible(context.runId);
+      // Words of a chat that is not on screen show nowhere. They stand in the
+      // context, and showing the chat projects them. Nobody else on the
+      // page has to wake up for them.
+      if (wordsOnly && !visible) return;
       // The visible answer's frame already painted this batch. Replaying
       // it through the registry would wake the sidebar, composer, history
-      // and scroll controller for identical text. A delayed frame, review,
-      // reset or activity transition still gets its full projection.
-      if (wordsOnly && registry.isVisible(context.runId) && !context.metadata.answerCheckText
+      // and scroll controller for identical text. A review, reset or
+      // activity transition still gets its full projection.
+      if (wordsOnly && !context.metadata.answerCheckText
           && !context.metadata.agentReview?.versions?.length && context.consensus.streamText.trim()) {
+        // Words newer than the last frame need their paint, not a projection.
+        // It must not wait for that frame: a page may get none for long.
+        if (paintTimer || paintFrame) {
+          clearTimeout(paintTimer);
+          if (paintFrame) cancelAnimationFrame(paintFrame);
+          paintTimer = 0;
+          paint();
+        }
         const answer = mainAnswerBody();
         if (answer?.dataset.renderMode === "stream" && answer.dataset.markdown === context.consensus.streamText) return;
       }
@@ -5031,10 +5068,22 @@
     };
     const scheduleFlush = (dirty = true) => {
       if (dirty) activityDirty = true;
-      if (!timer) timer = setTimeout(flush, Math.max(0, flushed + 100 - performance.now()));
+      const unseen = activityDirty && (!registry.isVisible(context.runId) || linesUnseen());
+      const at = flushed + (unseen ? UNSEEN_MS : LIVE_MS);
+      if (timer && due <= at) return;
+      clearTimeout(timer);
+      due = at;
+      timer = setTimeout(flush, Math.max(0, at - performance.now()));
     };
+    // The lines came back into view, with news that still waited.
+    const showLines = () => {
+      if (!timer || !activityDirty || !registry.isVisible(context.runId)) return;
+      clearTimeout(timer);
+      flush();
+    };
+    linesBack.add(showLines);
     // Streamed text is painted once per frame, apart from the rest of the
-    // projection (every 100 ms): the answer flows instead of jumping on by a
+    // projection (every LIVE_MS): the answer flows instead of jumping on by a
     // bundle of words ten times a second. A frame that took
     // long (a long table or list still growing) spaces out the next ones.
     let paintFrame = 0, paintTimer = 0, paintAfter = 0;
@@ -5202,7 +5251,7 @@
           flush();
           return;
         }
-        schedulePaint();
+        if (registry.isVisible(context.runId)) schedulePaint();
         scheduleFlush(false);
       } },
     };
@@ -5351,6 +5400,7 @@
       document.removeEventListener("visibilitychange", revive);
       window.removeEventListener("online", revive);
       clearTimeout(timer);
+      linesBack.delete(showLines);
       if (paintFrame) cancelAnimationFrame(paintFrame);
       clearTimeout(paintTimer);
       context.metadata.reconnecting = false;

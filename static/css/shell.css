@@ -2657,6 +2657,12 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold, .helper-bar) {
     contain-intrinsic-block-size: auto var(--turn-height);
   }
 }
+/* Without its answer until the reader comes near again (far-turns.js). */
+.thread-history-turn.is-freed > .thread-history-answer {
+  box-sizing: border-box;
+  min-height: var(--answer-height);
+}
+
 .thread-history-turn.is-agent-turn {
   gap: 0;
   margin-bottom: var(--space-7);

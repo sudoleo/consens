@@ -243,6 +243,7 @@
   }
   function panelNodes(kind, turn) {
     if (turn) {
+      App.followup?.show?.(turn);
       const content = turn.querySelector(kind === "differences" ? '.thread-history-differences' : '.thread-history-sources');
       if (content) return [content];
       if (kind === "differences") return Array.from(turn.querySelectorAll('.thread-history-detail-body'));

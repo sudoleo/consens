@@ -596,6 +596,11 @@ von `App.popover` oder `App.modalDialog` ist.
   und Leeren gehen sofort an die Seite, weitere Änderungen werden bis zu
   90 ms gebündelt. Senden, Stopp und Diktat liefern die letzte Fassung
   mit. Vor einem Tabwechsel übergibt die App noch ausstehende Zeichen.
+  Wartet WebKit auf eine frühere Nachricht, kann der letzte noch ungesendete
+  Entwurf desselben Kanals und derselben Revision frühere Eingaben ersetzen.
+  Eine Aktion wie Senden trennt die Entwürfe. Nach einem abgebrochenen Wisch
+  zum Verlauf behält die Seite die bestätigte Feldhöhe. Bei einem Wechsel des
+  Kanals oder zum Webfeld wird die Höhe neu übermittelt.
 - Bei längeren Entwürfen und genügend Platz erscheint `DraftHandle`.
   Tippen oder vertikales Ziehen auf seinem 104 × 44 pt großen Ziel
   erweitert dasselbe Textfeld. Ist ein Entwurf schon höher als die
@@ -663,10 +668,19 @@ von `App.popover` oder `App.modalDialog` ist.
   Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich. Ein Symbol,
   das eine ältere App nicht mitbringt, zeigt das Zeichen des Webs: Die Maske
   gilt nur, wo ihre Variable steht (`@container style(--symbol)`).
-- **+ › Im Chat suchen** (nur in einem Chat, Fähigkeit `find`) zeigt iOS' eigene
-  Suche über der Tastatur, mit Trefferzahl und Pfeilen; eine Tastatur am iPhone
-  öffnet sie mit ⌘F. Solange sie offen ist (`html.is-finding`), zählen Schublade
-  und verborgene Überschrift nicht mit. Ein anderer Chat oder Tab schließt sie.
+- **+ › Im Chat suchen** (nur in einem Chat, Fähigkeit `find`) öffnet die
+  iOS-Suche mit Trefferzahl und Pfeilen über der Tastatur. Mit angeschlossener
+  Tastatur geht das auch über ⌘F. Vor dem Suchen stellt `followup.findInPage()`
+  alle bereits geladenen Antworten wieder her. WebKit meldet der Seite
+  das Schließen der Suche nicht zuverlässig. Die Texte bleiben deshalb bis
+  zum Chatwechsel durchsuchbar. `html.is-finding` blendet Schublade und
+  verborgene Überschrift bis zur nächsten Berührung aus. Ein anderer Chat
+  oder Tab schließt die Suche.
+- Beim Lesen langer Chats kann die Seite weit entfernte Antworttexte aus dem
+  Dokument nehmen. Die Gesprächsdaten bleiben unverändert. Für VoiceOver
+  übermittelt `ShellView` beim Öffnen und bei Änderungen den Lesemodus an
+  `followup.keepForReading`. Die Seite baut die geladenen Antworten auch
+  außerhalb des Bildschirms auf und behält sie, solange VoiceOver aktiv ist.
 - Fragt der Agent mit einer Karte nach, bleibt das native Feld stehen.
   Nur eine Karte mit eigenem Textfeld übernimmt es (`surface: "web"`).
 - Der kleine Chat neben dem Chat und Hinweise sitzen über Feld und Tastatur:

@@ -270,6 +270,27 @@ describe("a window of a long chat", () => {
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
   });
 
+  it("removes the spare room on the phone before a fling can reach the blank above the first question", async () => {
+    const chat = longChat();
+    chat.document.documentElement.classList.add("native-chat");
+    const build = chat.followup.buildHistoryTurn;
+    chat.followup.buildHistoryTurn = turn => {
+      const item = build(turn);
+      if (turn.position <= 10) item.node.dataset.tall = 100;
+      return item;
+    };
+    chat.followup.renderStoredTurns(turns("A", 1, 20));
+    chat.scroll(10 * TURN);
+    const before = chat.screenTop("A12");
+    await chat.settle();
+    expect(chat.rows()).toHaveLength(20);
+    expect(chat.room()).toBe(0);
+    expect(chat.screenTop("A12")).toBe(before);
+    chat.scroll(0);
+    await chat.rest();
+    expect(chat.screenTop("A1")).toBe(0);
+  });
+
   it("gives back what the stretch had too much only once the page rests", async () => {
     const chat = longChat();
     const build = chat.followup.buildHistoryTurn;

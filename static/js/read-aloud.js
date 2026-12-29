@@ -13,7 +13,7 @@
 // Exports: window.App.readAloud
 //   can()              this device has a voice
 //   cell(answerBody)   the cell (chat-branch.js places it)
-//   start(answerBody), stop(), reading()
+//   start(answerBody), stop(), reading(), currentBody()
 // =====================================================================
 (function () {
   "use strict";
@@ -175,5 +175,5 @@
     when: () => can() && !run && Boolean(lastAnswer()), run: () => start(lastAnswer()) });
   App.commands?.add({ id: "stop-reading", title: "Stop reading aloud", group: "Chat", words: "listen voice quiet", slash: "stop", when: reading, run: stop });
 
-  App.readAloud = Object.freeze({ can, cell, start, stop, reading });
+  App.readAloud = Object.freeze({ can, cell, start, stop, reading, currentBody: () => run?.body || null });
 })();
