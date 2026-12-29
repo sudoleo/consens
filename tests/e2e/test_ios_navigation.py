@@ -1650,15 +1650,79 @@ def test_the_chat_behind_watches_comes_back_where_it_was_read(browser, phase4_se
         assert page.evaluate("scrollY") == 900
 
 
+def _swipe_history(page):
+    now = page.evaluate("Date.now()")
+    rows = [{"id": f"chat{i}", "title": f"Chat {i}", "query": "Q", "mode": "Agent", "timestamp": now - i * 60000} for i in range(30)]
+    page.route("**/bookmarks?*", lambda r: _json(r, {"bookmarks": rows, "next_cursor": None}))
+    assert page.evaluate("() => window.loadBookmarks()")
+    tap(page, "history")
+    state(page, "history")
+    settle(page)
+    return rows
+
+
+@pytest.mark.parametrize("action", ["pull", "settle", "delete", "pin"])
+def test_history_actions_start_where_the_finger_left_the_chat(browser, phase4_server, action):
+    with phone(browser, phase4_server, native_chat=True, lang="de") as page:
+        rows = _swipe_history(page)
+        page.route("**/bookmarks/chat3/archive", lambda r: _json(r, {"bookmark": {**rows[3], "archived": True}}))
+        page.route("**/bookmarks/chat3/pin", lambda r: _json(r, {"bookmark": {**rows[3], "pinned": True}}))
+        by_tap = action != "pull"
+        row = page.locator('.bookmark[data-id="chat3"]')
+        below = page.locator('.bookmark[data-id="chat4"]')
+        page.wait_for_function("""() => appSidebar.getBoundingClientRect().x === 0
+          && !bookmarksContainer.getAnimations({subtree: true}).length""")
+        box = row.bounding_box()
+        x, y = box["x"] + box["width"] - 60, box["y"] + box["height"] / 2
+        cdp = page.context.new_cdp_session(page)
+        swipe(cdp, page, (x, y), (x - (150 if by_tap else 250), y + 6))
+        if by_tap:
+            lift(cdp)
+            page.wait_for_function("""row => row.dataset.swipe === 'rest'
+              && parseFloat(getComputedStyle(row).translate) === parseFloat(row.style.translate)""",
+                                   arg=row.element_handle())
+        else:
+            expect(row.locator(".bookmark-swipe")).to_have_attribute("data-armed", "")
+        # Read both ends of the actual transition in the event that starts it.
+        # The next test command may already be a whole flight later.
+        row.evaluate("""(row, action) => {
+          const tray = row.querySelector('.bookmark-swipe');
+          const before = row.getBoundingClientRect();
+          window.__exiting = null;
+          const sample = () => {
+            const slide = row.getAnimations().find(a => a.transitionProperty === "translate");
+            if (!slide) return;
+            slide.pause();
+            slide.currentTime = 0;
+            const start = row.getBoundingClientRect();
+            slide.currentTime = slide.effect.getTiming().duration;
+            window.__exiting = [start.x - before.x, start.y - before.y, tray.lastElementChild.getBoundingClientRect().right];
+            slide.finish();
+          };
+          if (action === "pull") document.addEventListener("pointerup", sample, {capture: true, once: true});
+          else tray.querySelector('[data-action="' + action + '"]').addEventListener("click", sample, {once: true});
+        }""", action)
+        if by_tap:
+            row.locator(f'.bookmark-swipe [data-action="{action}"]').tap()
+        else:
+            lift(cdp)
+        edge = page.evaluate("window.__exiting")
+        assert edge and abs(edge[0]) < 1 and abs(edge[1]) < 1, edge
+        if action == "pin":
+            expect(row.locator(".bookmark-swipe")).to_have_count(0)
+            page.wait_for_function("() => !bookmarksContainer.getAnimations({subtree: true}).length")
+            pinned = row.bounding_box()
+            assert abs(pinned["x"] - box["x"]) < 1 and pinned["y"] < box["y"]
+            return
+        assert abs(edge[2]) < 1, edge
+        expect(row).to_be_hidden()
+        page.wait_for_function("() => !bookmarksContainer.getAnimations({subtree: true}).length")
+        assert abs(below.bounding_box()["y"] - box["y"]) < 1
+
+
 def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True, lang="de") as page:
-        now = page.evaluate("Date.now()")
-        rows = [{"id": f"chat{i}", "title": f"Chat {i}", "query": "Q", "mode": "Agent", "timestamp": now - i * 60000} for i in range(30)]
-        page.route("**/bookmarks?*", lambda r: _json(r, {"bookmarks": rows, "next_cursor": None}))
-        assert page.evaluate("() => window.loadBookmarks()")
-        tap(page, "history")
-        state(page, "history")
-        settle(page)
+        rows = _swipe_history(page)
         cdp = page.context.new_cdp_session(page)
         row, tray = page.locator('.bookmark[data-id="chat3"]'), page.locator(".bookmark-swipe")
         # Measured where it stays, not on the way in.
@@ -1678,6 +1742,9 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
         swipe(cdp, page, (x, y), (x - 150, y + 6))
         # The row follows the finger with the next frames.
         page.wait_for_function("([el, x]) => el.getBoundingClientRect().x < x", arg=[row.element_handle(), box["x"] - 80])
+        content = page.locator(".sidebar-content")
+        # Part of the tray is still beyond the right edge.
+        assert content.evaluate("el => el.scrollWidth === el.clientWidth && el.scrollLeft === 0")
         lift(cdp)
         # On its way to its place the tray stands past the edge, and a tap meets
         # the button beside. Under load that way starts frames after the finger.
@@ -1685,6 +1752,7 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
           === parseFloat(el.style.translate)"""
         page.wait_for_function(rests, arg=row.element_handle())
         expect(tray).to_be_visible()
+        expect(tray.locator(".swipe-dial .swipe-charge")).to_have_count(1)
         assert drawer.bounding_box()["x"] == 0
         for name in ("Anheften", "Löschen", "Erledigt"):
             button = tray.get_by_role("button", name=name)
@@ -1693,9 +1761,7 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
             assert abs(place["y"] + place["height"] / 2 - y) < 1
             assert button.evaluate("""el => { const r = el.getBoundingClientRect();
               return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""")
-        # No finger moves the list sideways. Its scrollWidth is no measure: under
-        # load Chromium keeps the one from the row's way there.
-        assert page.locator(".sidebar-content").evaluate("el => [getComputedStyle(el).overflowX, el.scrollLeft]") == ["hidden", 0]
+        assert content.evaluate("el => [getComputedStyle(el).overflowX, el.scrollLeft]") == ["hidden", 0]
         _snapshot(page, "native-row-swipe")
         # A tap elsewhere puts it back and opens nothing.
         page.locator('.bookmark[data-id="chat5"]').tap()

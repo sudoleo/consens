@@ -1690,6 +1690,29 @@ it('without the setting a review renders as before, also while its run goes on',
   expect(details[1]).toBe(details[0]);
 });
 
+it('draws the first sweep before its pause clock loads and hands it over in place', async () => {
+  const { window: w, body } = feedbackSetup();
+  const watch = vi.fn();
+  let ready;
+  const loading = new Promise(resolve => { ready = resolve; });
+  w.App.later = { ready: () => false, load: vi.fn(() => loading) };
+  w.App.textBands = { now: () => null, watch: vi.fn() };
+  w.renderAuditChecking = () => {
+    body.innerHTML = '<span class="cx-claim is-agent-checking">First</span>';
+  };
+  w.App.agentReview.render(body, feedbackReview('checking'), { key: 't1', ended: false });
+  const first = body.querySelector('.is-agent-checking');
+  expect(first).not.toBeNull();
+  expect(w.App.later.load).toHaveBeenCalledWith('text-bands', { quiet: true });
+  const phase = body.style.getPropertyValue('--checking-phase');
+  w.App.textBands = { watch };
+  ready(true);
+  await loading;
+  expect(watch).toHaveBeenCalledWith(body);
+  expect(body.querySelector('.is-agent-checking')).toBe(first);
+  expect(body.style.getPropertyValue('--checking-phase')).toBe(phase);
+});
+
 it('starts the bands of checked sentences by the clock that rests with them, and hands them over', () => {
   const { window: w, body } = feedbackSetup();
   const seen = [];

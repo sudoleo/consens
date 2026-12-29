@@ -309,10 +309,17 @@
   height: 44px;
   margin: 0;
   cursor: pointer;
-  background: linear-gradient(to right, var(--ink) var(--progress,0%), var(--line) 0) center / 100% 3px no-repeat;
+  /* The range keeps its native step and hit area. Paint the dot and fill
+     together between steps, with the same 9px travel inset as the thumb. */
+  --position: calc(4.5px + (100% - 9px) * var(--progress, 0));
+  background:
+    radial-gradient(circle at var(--position) 50%, var(--ink) 4px, transparent 5px),
+    linear-gradient(to right, var(--ink) var(--position), var(--line) 0) center / 100% 3px no-repeat;
 }
-.lc-tools input::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
-.lc-tools input::-moz-range-thumb { border: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+@media (forced-colors: none) {
+  .lc-tools input::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; background: transparent; }
+  .lc-tools input::-moz-range-thumb { border: none; width: 9px; height: 9px; background: transparent; }
+}
 .lc-tools input:disabled { opacity: .6; cursor: default; }
 @media (hover: hover) and (pointer: fine) {
   .lc-tools button:hover { color: var(--ink); background: var(--line); }

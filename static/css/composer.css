@@ -49,19 +49,26 @@
   flex-wrap: wrap;
   align-items: center;
   column-gap: 6px;
-  row-gap: var(--space-1);
+  row-gap: 0;
 }
 
+/* Full rows own the space below them. A flex gap would remain at zero
+   height until the plan and helper rows disappear, even if both fold. */
 .chat-input-container > :is(.helper-bar, .attachment-bar, .composer-quote, .composer-lines, .agent-google-chips) {
   order: 0;
   flex: 1 1 100%;
   min-width: 0;
+  margin-bottom: var(--space-1);
+}
+.chat-input-container > :is(.composer-quote, .composer-lines) {
+  margin-bottom: calc(4px + var(--space-1));
 }
 
 .chat-input-container > .input-field {
   order: 1;
   flex: 1 1 100%;
   min-width: 0;
+  margin-bottom: var(--space-1);
 }
 
 .composer-lead {
@@ -431,32 +438,23 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
    not be 0 (`parseFloat(minHeight) || 52` would fall back to 52). A project's
    page has this field whether a chat is behind it or a new one (project-page.js). */
 @media (min-width: 1100px) {
-  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container:not(.is-multiline) > .input-field {
-    order: 3;
-    flex: 1 1 0;
-  }
-  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container > .input-field {
-    max-height: calc(7lh + 12px);
-  }
-  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container:not(.is-multiline) .composer-models { margin-left: 0; }
-  /* One line means one line for the hint too, as on a collapsed phone:
-     beside the reviewers and a model name the long hint ends in an
-     ellipsis instead of making the empty field two lines tall. nowrap on
-     the empty field lets the autosizer's twin measure that one line;
-     Chromium draws the ellipsis only with text-overflow on the field too. */
-  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container:not(.is-multiline) > .input-field:placeholder-shown {
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container:not(.is-multiline) > .input-field::placeholder {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   body:not(.is-hero:not(:where(.is-project-field)), .direct-comparison-preview) .chat-input-container {
     align-items: center;
     padding: 6px;
     margin: 0;
+    > .input-field { max-height: calc(7lh + 12px); }
+    &:not(.is-multiline) {
+      .composer-models { margin-left: 0; }
+      > .input-field {
+        order: 3;
+        flex: 1 1 0;
+        margin-bottom: 0;
+        /* The autosizer's twin must measure a single line even with a long
+           hint. Chromium needs the ellipsis on both field and placeholder. */
+        &:placeholder-shown { white-space: nowrap; text-overflow: ellipsis; }
+        &::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      }
+    }
   }
   /* One line is a pill, as on a phone: its ends run concentric with (+) and
      Send (1px edge + 6px + 18px = 25px). A second line uses 20px corners. A docked bar under the box needs its corners. */
@@ -531,44 +529,32 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
    composer-collapse.js owns the state and its motion (COLLAPSE_QUERY must
    match this breakpoint); tapping the field brings the full row back. */
 @media (max-width: 1099px) {
-  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container {
-    align-items: center;
-    padding: 6px;
-    margin: 0;
+  body.composer-collapsed:not(.direct-comparison-preview) {
+    /* A quote above the row keeps the same corners as the single line. */
+    .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container {
+      border-radius: var(--composer-pill-radius);
+    }
+    .composer-models { display: none; }
+    .composer-lead { order: 1; }
+    .chat-input-container {
+      align-items: center;
+      padding: 6px;
+      margin: 0;
+      > .agent-google-chips { display: none; }
+      > .input-actions-container { order: 3; margin-left: 0; }
+      > .input-field {
+        order: 2;
+        flex: 1 1 0;
+        margin-bottom: 0;
+        min-height: calc(1lh + 12px);
+        max-height: calc(1lh + 12px);
+        /* A long hint must not show half of a second line at 320px. */
+        &:placeholder-shown { white-space: nowrap; text-overflow: ellipsis; }
+        &::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      }
+    }
   }
-  /* Collapsed it is a pill, the same material as the islands at the top.
-     Files or a quote above the row keep the same ends: the radius is that
-     of the row, so a taller box stays a rounded box, not a stadium. */
-  body.composer-collapsed:not(.direct-comparison-preview) .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container {
-    border-radius: var(--composer-pill-radius);
-  }
-  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .agent-google-chips,
-  body.composer-collapsed:not(.direct-comparison-preview) .composer-models,
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .demo-chip {
-    display: none;
-  }
-  body.composer-collapsed:not(.direct-comparison-preview) .composer-lead { order: 1; }
-  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field {
-    order: 2;
-    flex: 1 1 0;
-    min-height: calc(1lh + 12px);
-    max-height: calc(1lh + 12px);
-  }
-  /* One line means one line for the hint too: a long one ("Sign in to start
-     asking questions for free" at 320px) wrapped and showed half of its
-     second line under the first. A hint wider than the field ends in an
-     ellipsis, not cut mid-letter by Send: as on
-     the desktop, Chromium draws it only with text-overflow on the field. */
-  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field:placeholder-shown {
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field::placeholder {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-actions-container { order: 3; margin-left: 0; }
+  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .demo-chip { display: none; }
 }
 
 /* ---- The (+) menu ---------------------------------------------------------
@@ -701,8 +687,9 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
 .chat-input-container .attach-menu .attach-menu-check { grid-column: 3; width: 14px; height: 14px; }
 .chat-input-container .attach-menu .attach-menu-mode[aria-pressed="true"] .attach-menu-check {
   background: var(--ink); forced-color-adjust: none;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  --mode-check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: var(--mode-check-mask);
+  mask: var(--mode-check-mask);
 }
 @media (pointer: coarse) {
   .chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode) { min-height: 48px; }
@@ -959,6 +946,18 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   color: var(--ink-3);
 }
 
+@media (max-width: 640px), (min-width: 641px) and (min-height: 501px) {
+  body.is-hero:not(.direct-comparison-active) .composer-starter::after {
+    content: "";
+    position: absolute;
+    background: var(--ink-3);
+    --starter-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    -webkit-mask: var(--starter-arrow);
+    mask: var(--starter-arrow);
+    @media (forced-colors: active) { forced-color-adjust: none; background: ButtonText; }
+  }
+}
+
 /* Align icons with the question and arrows with Send
    even as the field grows with a large viewport. */
 @media (min-width: 641px) and (min-height: 501px) {
@@ -992,30 +991,24 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     margin-right: 13px;
     flex: none;
   }
-  body.is-hero:not(.direct-comparison-active) .composer-starter::after {
-    content: "";
-    position: absolute;
-    inset: 50% var(--hero-edge) auto auto;
-    width: 16px;
-    height: 16px;
-    margin-top: -8px;
-    background: var(--ink-3);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
-    transition: background-color var(--dur-state) var(--ease-standard), transform var(--dur-state) var(--ease-standard);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    body.is-hero:not(.direct-comparison-active) .composer-starter:hover {
-      color: var(--ink);
-      background: color-mix(in srgb, var(--ink) 4%, transparent);
+  body.is-hero:not(.direct-comparison-active) .composer-starter {
+    &::after {
+      inset: 50% var(--hero-edge) auto auto;
+      width: 16px;
+      height: 16px;
+      margin-top: -8px;
+      transition: background-color var(--dur-state) var(--ease-standard), transform var(--dur-state) var(--ease-standard);
     }
-    body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { background: var(--ink); }
-    @media (prefers-reduced-motion: no-preference) {
-      body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { transform: translate(-2px, -2px); }
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--ink);
+        background: color-mix(in srgb, var(--ink) 4%, transparent);
+      }
+      &:hover::after { background: var(--ink); }
+      @media (prefers-reduced-motion: no-preference) {
+        &:hover::after { transform: translate(-2px, -2px); }
+      }
     }
-  }
-  @media (forced-colors: active) {
-    body.is-hero:not(.direct-comparison-active) .composer-starter::after { forced-color-adjust: none; background: ButtonText; }
   }
   /* With a question in the field the list gives up its room too, once it
      has faded: a low window with a long question would scroll into room
@@ -1046,24 +1039,26 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 
 /* The first line grows with the type. Its left inset matches the examples. */
 @media (min-width: 1441px) {
-  body.is-hero:not(.direct-comparison-active, .is-project-field) .chat-input-container {
-    padding-inline: calc(14px + var(--hero-grow) * 0.054);
-  }
-  body.is-hero:not(.direct-comparison-active, .is-project-field) .chat-input-container .input-field {
-    font-size: calc(var(--font-size-base) + var(--hero-grow) * 0.018);
-  }
-  body.is-hero:not(.direct-comparison-active, .is-project-field) .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display,
-  body.is-hero:not(.direct-comparison-active, .is-project-field) .composer-models > .composer-mode-models,
-  body.is-hero:not(.direct-comparison-active, .is-project-field) .composer-tools {
-    font-size: calc(var(--font-size-xs) + var(--hero-grow) * 0.0134);
-  }
-  body.is-hero:not(.direct-comparison-active, .is-project-field) .composer-model-icon {
-    width: calc(24px + var(--hero-grow) * 0.027);
-    height: calc(24px + var(--hero-grow) * 0.027);
-  }
-  body.is-hero:not(.direct-comparison-active, .is-project-field) .composer-model-icon img {
-    width: calc(14px + var(--hero-grow) * 0.018);
-    height: calc(14px + var(--hero-grow) * 0.018);
+  body.is-hero:not(.direct-comparison-active, .is-project-field) {
+    & .chat-input-container {
+      padding-inline: calc(14px + var(--hero-grow) * 0.054);
+    }
+    & .chat-input-container .input-field {
+      font-size: calc(var(--font-size-base) + var(--hero-grow) * 0.018);
+    }
+    & .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display,
+    & .composer-models > .composer-mode-models,
+    & .composer-tools {
+      font-size: calc(var(--font-size-xs) + var(--hero-grow) * 0.0134);
+    }
+    & .composer-model-icon {
+      width: calc(24px + var(--hero-grow) * 0.027);
+      height: calc(24px + var(--hero-grow) * 0.027);
+    }
+    & .composer-model-icon img {
+      width: calc(14px + var(--hero-grow) * 0.018);
+      height: calc(14px + var(--hero-grow) * 0.018);
+    }
   }
 }
 
@@ -1169,80 +1164,74 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
    while the heading stays anchored to the viewport beside the dock. */
 @media (max-width: 640px) {
   .input-section { --dock-safe: env(safe-area-inset-bottom, 0px); }
-  body.is-hero:not(.direct-comparison-active) .container { container-type: normal; }
-  body.is-hero:not(.direct-comparison-active) .input-section {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 5;
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-    padding: 0 calc(16px + env(safe-area-inset-right, 0px)) calc(8px + var(--dock-safe))
-      calc(16px + env(safe-area-inset-left, 0px));
-    transform: none;
-    text-align: left;
-    /* Edge to edge in the page's colour: iPhone Safari colours the strip
-       behind its bottom bar after this box, as after the chat's (shell.css);
-       the strip that stood in for the letter clouds there is not needed. */
-    background: var(--composer-halo);
-  }
-  body.is-hero:not(.direct-comparison-active):not(.is-watch-view) .app-bottom-edge { display: none; }
-  body.is-hero:not(.direct-comparison-active) .input-section > .chat-input-container { margin: 0; }
-  body.is-hero:not(.direct-comparison-active) .input-section > :is(.composer-starters, .agent-composer-notice) { order: -2; }
-  /* A notice ("Loading chat models…") stands in the list's place. */
-  body.is-hero:not(.direct-comparison-active) .input-section > .agent-composer-notice {
-    position: static;
-    margin: 0 0 8px;
-  }
-  body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > :is(.composer-starters, .start-plans) {
-    display: none;
-  }
+  body.is-hero:not(.direct-comparison-active) {
+    & .container { container-type: normal; }
+    & .input-section {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+      padding: 0 calc(16px + env(safe-area-inset-right, 0px)) calc(8px + var(--dock-safe))
+        calc(16px + env(safe-area-inset-left, 0px));
+      transform: none;
+      text-align: left;
+      /* Edge to edge in the page's colour: iPhone Safari colours the strip
+         behind its bottom bar after this box, as after the chat's (shell.css);
+         the strip that stood in for the letter clouds there is not needed. */
+      background: var(--composer-halo);
+    }
+    &:not(.is-watch-view) .app-bottom-edge { display: none; }
+    & .input-section > .chat-input-container { margin: 0; }
+    & .input-section > :is(.composer-starters, .agent-composer-notice) { order: -2; }
+    /* A notice ("Loading chat models…") stands in the list's place. */
+    & .input-section > .agent-composer-notice {
+      position: static;
+      margin: 0 0 8px;
+    }
+    & .input-section:has(> .agent-composer-notice:not([hidden])) > :is(.composer-starters, .start-plans) {
+      display: none;
+    }
 
-  /* The heading has its own viewport anchor. Keep the examples at the foot. */
-  body.is-hero:not(.direct-comparison-active) .composer-starters {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: 0;
-    margin: 0 0 14px;
-    padding: 0;
-    overflow: visible;
-  }
-  body.is-hero:not(.direct-comparison-active) .composer-starter {
-    position: relative;
-    flex: 0 0 auto;
-    min-height: 52px;
-    padding: 0 32px 0 4px;
-    border-radius: 14px;
-    color: var(--ink);
-    font-size: 1rem;
-    line-height: 52px;
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  body.is-hero:not(.direct-comparison-active) .composer-starter::after {
-    content: "";
-    position: absolute;
-    inset: 50% 5px auto auto;
-    width: 18px;
-    height: 18px;
-    margin-top: -9px;
-    background: var(--ink-3);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
-  }
-  body.is-hero:not(.direct-comparison-active) .composer-starter:active {
-    background: var(--hover);
-    transition-duration: 0s;
-  }
-  body.is-hero:not(.direct-comparison-active) .composer-starter:active::after { background: var(--ink); }
-  @media (forced-colors: active) {
-    body.is-hero:not(.direct-comparison-active) .composer-starter::after { forced-color-adjust: none; background: ButtonText; }
+    /* The heading has its own viewport anchor. Keep the examples at the foot. */
+    & .composer-starters {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      align-items: stretch;
+      gap: 0;
+      margin: 0 0 14px;
+      padding: 0;
+      overflow: visible;
+    }
+    & .composer-starter {
+      position: relative;
+      flex: 0 0 auto;
+      min-height: 52px;
+      padding: 0 32px 0 4px;
+      border-radius: 14px;
+      color: var(--ink);
+      font-size: 1rem;
+      line-height: 52px;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & .composer-starter::after {
+      inset: 50% 5px auto auto;
+      width: 18px;
+      height: 18px;
+      margin-top: -9px;
+    }
+    & .composer-starter:active {
+      background: var(--hover);
+      transition-duration: 0s;
+    }
+    & .composer-starter:active::after { background: var(--ink); }
   }
   .composer-starter .starter-icon {
     width: 21px;

@@ -88,7 +88,9 @@
   function set(px, { persist = true } = {}) {
     // What the person chose is kept as chosen; a narrow window only caps
     // what is shown, and a wider window brings the chosen width back.
-    preferred = clamp(px);
+    const next = clamp(px);
+    if (next !== get() && document.body?.classList.contains('is-sidebar-open')) App.chatScroll?.holdLine?.();
+    preferred = next;
     const width = apply();
     if (persist) {
       try {

@@ -109,12 +109,19 @@
   background: var(--ground);
 }
 .ct-canvas {
-  display: grid;
   aspect-ratio: 1376/768;
   background: #1a1c44;
 }
+.ct-blend {
+  display: grid;
+  isolation: isolate;
+  height: 100%;
+}
 .ct-canvas img {
   grid-area: 1/1;
+  /* The title belongs to every picture. Sum their shares on a clear
+     layer so the dark placeholder never shades it during a dissolve. */
+  mix-blend-mode: plus-lighter;
   display: block;
   width: 100%;
   height: 100%;
@@ -136,11 +143,6 @@
 .ct-moods button[aria-pressed="true"] {
   background: var(--side);
   color: var(--ink);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ct-canvas img {
-    transition: opacity var(--dur-light) var(--ease-standard);
-  }
 }
 .ct-browse {
   display: grid;

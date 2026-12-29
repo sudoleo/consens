@@ -81,7 +81,7 @@ body:not(.is-sidebar-collapsed) .app-nav-float .sidebar-toggle {
 }
 
 /* Desktop: the floating toggle sits exactly on the panel's own toggle while
-   the panel is open (layout.css: left = sidebar width - 46px), and both
+   the panel is open (layout.css), and both
    move with the panel's duration and curve. Closing, the panel's toggle
    steps out at once and the floating one glides from that spot to the
    corner; opening, the floating one glides back and hands over when the
@@ -116,6 +116,11 @@ body:not(.is-sidebar-collapsed) .app-nav-float .sidebar-toggle {
 
   body.is-sidebar-settling :is(.app-nav-float .sidebar-toggle, #sidebarToggleInner) {
     transition: none !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.app-nav-float .sidebar-toggle, #sidebarToggleInner) {
+      transition: none !important;
+    }
   }
 }
 
@@ -2034,7 +2039,11 @@ body:not(.is-hero) .input-section {
     padding-top: 8px;
     padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
+}
 
+/* On phones the row itself moves (composer-collapse.js). Clipping the
+   section there would hide a plan as it arrives above the field. */
+@media (min-width: 641px) and (max-width: 1099px) {
   /* Auf- und Zuklappen ist eine Bewegung, kein Sprung. Zwischen den beiden
      Zustaenden liegen ein display:none, ein Zeilenumbruch und zwei Paddings —
      nichts davon animiert fuer sich. Animierbar ist die HOEHE des Blocks:
@@ -2063,10 +2072,8 @@ body:not(.is-hero) .input-section {
     overflow: clip;
   }
 
-  /* Der innere Rahmen der Box gehoert zur selben Bewegung; sonst rueckt der
-     Text im Feld sprunghaft, waehrend der Block noch gleitet. Die Hoehe der
-     Box wird NICHT animiert — sie steht sofort auf ihrem Zielwert und wird
-     vom Block darueber freigegeben. */
+  /* Die Abstände folgen der Bewegung des Blocks. moveField in
+     composer-collapse.js hält dabei Feldhöhe und Text zusammen. */
   body.composer-animating:not(.is-hero) .chat-input-container {
     transition:
       margin var(--dur-state) var(--ease-out),
@@ -4302,13 +4309,15 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity var(--dur-sheet-out) var(--ease-out), visibility 0s var(--ease-linear) var(--dur-sheet-out);
+    --history-close: inherit;
+    --history-open: inherit;
+    transition: opacity var(--history-close, var(--dur-sheet-out) var(--ease-out)), visibility 0s var(--ease-linear) var(--dur-sheet-out);
   }
   body.is-sidebar-over::after {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity var(--dur-sheet-out) var(--ease-out), visibility 0s;
+    transition: opacity var(--history-open, var(--dur-sheet-out) var(--ease-out)), visibility 0s;
   }
   body.is-sidebar-dragged::after {
     --drawer-progress: inherit;

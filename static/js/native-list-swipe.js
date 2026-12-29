@@ -15,10 +15,11 @@
   const App = window.App = window.App || {};
   const root = document.documentElement;
   const SLOP = 10;
+  const GAP = 8, SLOT = 44 + GAP;
   const ROW = "#bookmarksContainer .bookmark[data-id]";
   const BUSY = ".is-renaming, .is-pending, .is-deleting, .is-draft, .is-undo-pending";
   let drag = null;
-  let open = null;   // { row, tray, width, rowWidth, full, reach, armed, offset }
+  let open = null;
 
   function rowOf(target) {
     if (!root.classList.contains("native-tabs-ready") || App.chatSelect?.active?.()) return null;
@@ -33,6 +34,15 @@
     view.shown = view.offset;
     if (view.row.dataset.swipe !== state) view.row.dataset.swipe = state;
     view.row.style.translate = `${view.offset.toFixed(2)}px`;
+    if (!view.full) return;
+    // Keep the distance beyond either end. Clamping before WebKit
+    // interpolates it would put the ring ahead of a row caught mid-return.
+    view.tray.toggleAttribute("data-armed", view.armed);
+    const pull = state === "out" && !view.armed ? 0 : (-view.offset - view.width) / (view.reach - view.width);
+    // Until all three buttons have come into view only the row moves.
+    if (pull === view.pull || (pull <= 0 && view.pull <= 0)) return;
+    view.pull = pull;
+    view.tray.style.setProperty("--swipe-pull", String(pull));
   }
 
   function follow(offset) {
@@ -70,12 +80,16 @@
     view.row.addEventListener("transitionend", finish);
   }
 
-  // Far enough that letting go settles the chat: the sign says so, both ways.
-  function arm(view, armed) {
-    if (view.armed === armed) return;
+  function arm(view, distance) {
+    if (!view.full) return;
+    const armed = distance > view.reach;
     view.armed = armed;
-    view.tray.toggleAttribute("data-armed", armed);
-    App.haptic?.("light");
+    // A trembling thumb should only tick once. The action itself still
+    // requires the full distance at release.
+    if (armed !== view.ticked && (armed || distance < view.reach - SLOP)) {
+      view.ticked = armed;
+      App.haptic?.("light");
+    }
   }
 
   function clear(view) {
@@ -98,14 +112,16 @@
 
   // Out at the left edge with its tray, then the list closes over it. Leaving
   // History meanwhile changes nothing: it was let go.
-  function leave(view, speed) {
+  function leave(view, speed, run = view.full.run) {
     open = null;
-    const ms = glide(view, -(view.rowWidth + view.width), speed, "out");
+    // At full pull only the first slot is visible. End when its edge
+    // leaves the screen, so the next chat can move up without a pause.
+    const edge = view.right + (view.armed ? SLOT : view.width - GAP);
+    const ms = glide(view, -edge, speed, "out");
     const done = () => {
-      // The list takes a picture of the row as it closes; not of its buttons.
-      view.tray.remove();
-      view.full.run();
-      clear(view);
+      // sidebarGlide measures the neighbours before the row is removed.
+      // Keep the layout intact until that measurement.
+      try { run(); } finally { clear(view); }
     };
     afterGlide(view, ms, done);
   }
@@ -113,27 +129,48 @@
   function show(row) {
     const actions = App.chatRow?.actions(row.dataset.id, row.querySelector(":scope > .bookmark-menu-button")) || [];
     if (!actions.length) return false;
+    // Measure the existing row before writing anything. Reading the new
+    // tray's width here forces layout on the first frame of the swipe.
+    const bounds = row.getBoundingClientRect();
+    const from = restingPosition(row);
+    const width = actions.length * SLOT + GAP;
     const tray = document.createElement("div");
     tray.className = "bookmark-swipe";
-    for (const { action, label, path, run } of actions) {
+    tray.style.setProperty("--swipe-slot", `${SLOT}px`);
+    tray.style.setProperty("--swipe-gap", `${GAP}px`);
+    for (const { action, label, path, run, full, leaves } of actions) {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.action = action;
       button.setAttribute("aria-label", App.t(label));
-      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+      // A first pull can beat the artwork. Use the same actions at the
+      // same positions, with the menu's own icons for the whole gesture.
+      button.innerHTML = App.nativeSwipeIcons?.get(action)
+        ?? `<svg class="swipe-menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
       button.addEventListener("click", event => {
         event.stopPropagation();
-        close({ now: true });
-        run();
+        if (open?.tray !== tray) return;
+        // Closing the tray before removing the row would put the title
+        // back under the user's finger for one frame.
+        if (full || leaves) { leave(open, 0, run); return; }
+        // Pin moves the row between groups. Measure it with the tray still
+        // open so the vertical and horizontal journeys start together.
+        if (action === "pin" && App.sidebarGlide) App.sidebarGlide.run(run, { lifted: [row], rows: true });
+        else run();
+        close();
       });
       tray.append(button);
     }
     row.querySelector(":scope > .bookmark-swipe")?.remove();
     row.append(tray);
-    const width = tray.offsetWidth, rowWidth = row.offsetWidth;
-    open = { row, tray, width, rowWidth, full: actions.find(action => action.full), armed: false, offset: 0, shown: 0,
-      reach: Math.max(width + 40, rowWidth * 0.55) };
+    open = { row, tray, width, rowWidth: bounds.width, right: bounds.right - from,
+      full: actions.find(action => action.full), armed: false, ticked: false, pull: 0,
+      offset: from, shown: from, reach: Math.max(width + 40, bounds.width * 0.55) };
     return true;
+  }
+
+  function restingPosition(row) {
+    return row.dataset.swipe === "rest" ? parseFloat(getComputedStyle(row).translate) || 0 : 0;
   }
 
   // The click that may follow the lifted finger, never one of the next touch.
@@ -171,26 +208,25 @@
     if (!drag.moving) {
       if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
       // Up and down is the list's scroll; to the right there is nothing to show.
-      if (Math.abs(dy) >= Math.abs(dx) || (dx > 0 && !drag.from) || (!open && !show(drag.row))) {
+      if (Math.abs(dy) >= Math.abs(dx) || (dx > 0 && !drag.from)) {
         if (drag.from) close();
         drag = null;
         return;
       }
-      drag.moving = true;
-      drag.start = dx > 0 ? SLOP : -SLOP;
       // Pick up a settling row where it is visible. Interrupt its transition
       // only with the first painted replacement, never on a vertical scroll.
-      if (open.row.dataset.swipe === "rest") {
-        const at = parseFloat(getComputedStyle(open.row).translate);
-        if (Number.isFinite(at)) drag.from = open.shown = at;
-      }
+      if (open) open.shown = restingPosition(open.row);
+      else if (!show(drag.row)) { drag = null; return; }
+      drag.from = open.shown;
+      drag.moving = true;
+      drag.start = dx > 0 ? SLOP : -SLOP;
       try { drag.row.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
     }
     drag.pace.add(event.clientX, event.timeStamp);
     const pulled = Math.min(0, drag.from + dx - drag.start);
     const past = -pulled - open.width;
     if (past <= 0 || open.full) {
-      arm(open, Boolean(open.full) && -pulled > open.reach);
+      arm(open, -pulled);
       follow(pulled);
       return;
     }
@@ -222,11 +258,13 @@
     const flick = Math.abs(speed) > 0.3 ? Math.sign(speed) : 0;
     const lifted = event.type === "pointerup";
     if (lifted && open.armed && flick <= 0) { leave(open, speed); return; }
-    arm(open, false);
+    // Lifting a finger is not another crossing in the opposite direction.
+    const ticked = open.ticked;
+    open.armed = open.ticked = false;
     const stays = lifted && (flick ? flick < 0 : -open.offset > open.width / 2);
     if (!stays) { close({ speed }); return; }
     glide(open, -open.width, speed);
-    if (!ended.from) App.haptic?.("light");
+    if (!ended.from && !ticked) App.haptic?.("light");
   }
   document.addEventListener("pointerup", release, true);
   document.addEventListener("pointercancel", release, true);

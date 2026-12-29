@@ -49,9 +49,9 @@
   const TAKE_WIDTH = 56;
   const suggested = input => (!input.value && input.classList.contains("has-next-message") && window.App.nextMessage?.text()) || "";
 
-  function measure(input, width) {
+  function measure(input, width, minimum) {
     const styles = window.getComputedStyle(input);
-    const minHeight = Number.parseFloat(styles.minHeight) || 52;
+    const minHeight = minimum ?? (Number.parseFloat(styles.minHeight) || 52);
     const maxHeight = Number.parseFloat(styles.maxHeight) || 220;
     // The closed phone pill always holds one line. The hint is clipped
     // there, and expanding it measures the open field afresh.
@@ -156,11 +156,14 @@
     // Not shown (Watches hides the chat column): at width 0 the twin set
     // every word on its own line and the multiline form stayed after the
     // way back. The width observer measures again once the field returns.
-    const width = input.getBoundingClientRect().width;
+    // Text entered in flight wraps at the destination, never against
+    // the moving edge or the animated minimum height.
+    const glide = window.App.glidingField;
+    const width = glide?.width ?? input.getBoundingClientRect().width;
     measuredWidths.set(input, width);
     if (!width) return null;
     const instant = options.instant !== false;
-    const measured = measure(input, width);
+    const measured = measure(input, width, glide?.minHeight);
     const container = input.closest(".chat-input-container");
     if (!container) return apply(input, instant, measured);
 
@@ -172,6 +175,8 @@
     if (!inlineThread()) {
       // The text already owns the full width. Keep its growth transition.
       container.classList.toggle(MULTILINE, written && (needsRoom || multiline));
+      const height = Math.ceil(measured.nextHeight);
+      if (glide && input.style.height !== height + "px") glide.resize(height);
       return apply(input, instant, measured);
     }
     const wide = written && (needsRoom || (multiline && (opened.has(input) || !fitsBetweenControls(input, container))));
@@ -270,7 +275,9 @@
     if (typeof ResizeObserver === "function") {
       new ResizeObserver(entries => {
         const width = entries?.[0]?.borderBoxSize?.[0]?.inlineSize ?? questionInput.getBoundingClientRect().width;
-        if (width !== measuredWidths.get(questionInput)) schedule(true);
+        // The glide measured the final width before it started. Wrapping
+        // the draft at each intermediate width changes that target in flight.
+        if (width !== measuredWidths.get(questionInput) && !document.body.classList.contains("composer-gliding")) schedule(true);
       }).observe(questionInput, { box: "border-box" });
     }
     schedule(true);

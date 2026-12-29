@@ -398,10 +398,6 @@
           "note": "App.agentLive: polling fallback when a network buffers the Agent stream; read by agent-chat.js at send time."
         },
         "static/js/agent-delegation.js",
-        {
-          "file": "static/js/text-bands.js",
-          "note": "App.textBands: the bands that run through checked sentences and offered corrections rest where nobody sees them. agent-review.js registers them after each render."
-        },
         "static/js/agent-corrections.js",
         "static/js/agent-review.js",
         "static/js/agent-memory.js",
@@ -640,6 +636,12 @@
   ],
   "later": [
     {
+      "name": "text-bands",
+      "note": "The sweeps on checked sentences and corrections start in CSS. agent-review.js quietly loads their shared pause clock when a sweep first appears.",
+      "provides": { "textBands": { "until": { "now": null, "watch": null } } },
+      "files": ["static/js/text-bands.js"]
+    },
+    {
       "name": "answer-reader",
       "note": "The reader for model answers, differences and sources. Opened by a click; a comparison on screen loads it by itself (answer-reader-gate.js).",
       "standIn": {"file": "static/js/answer-reader-gate.js", "names": ["answerReader"]},
@@ -733,6 +735,18 @@
         {
           "file": "static/js/passage-check.js",
           "note": "App.passageCheck: the result card of a pasted text the Agent checked, above the answer. Uses App.claimPopover (consensus-insights.js) and App.agentReview.contextFor; called by agent-chat.js, run-view.js and thread-history.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "native-swipe-icons",
+      "note": "The iPhone History controls after the first paint. The gesture itself never waits for the artwork.",
+      "when": "html.native-app",
+      "provides": { "nativeSwipeIcons": { "until": { "get": null } } },
+      "files": [
+        {
+          "file": "static/js/native-swipe-icons.js",
+          "note": "The symbols and progress ring for native-list-swipe.js. It keeps the menu icons for a gesture already in progress."
         }
       ]
     },

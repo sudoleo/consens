@@ -606,7 +606,10 @@ body.comparison-layout-changing .input-section { transition: none; }
 }
 .answer-reader-dialog .answer-reader-context-top { order: 1; flex: 0 0 auto; }
 .answer-reader-dialog .answer-reader-context-top > :is(label, #answerReaderTurnLabel) { display: none; }
-.answer-reader-dialog .answer-reader-context details:not([open]) summary span { -webkit-line-clamp: 1; }
+.answer-reader-dialog .answer-reader-context details:is(:not([open]), [data-disclosing="measure"]) summary span {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+}
 .answer-reader-dialog .answer-reader-context summary::after { margin-top: 6px; }
 /* Phones: the question picker sits above the question instead of squeezing it. */
 @media (max-width: 759px) {
@@ -727,7 +730,7 @@ body.comparison-layout-changing .input-section { transition: none; }
   letter-spacing: normal;
   color: var(--ink);
 }
-.answer-reader-inspector .diff-card[open] > .diff-card-summary { padding-bottom: 12px; }
+.answer-reader-inspector .diff-card[open]:not([data-disclosing="measure"]) > .diff-card-summary { padding-bottom: 12px; }
 .answer-reader-inspector .diff-card-body { padding: 0 0 20px; border: 0; background: transparent; }
 /* Air groups the sides: a side's claim, who says
    it and its lead stay close, the next side starts well apart. */

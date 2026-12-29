@@ -381,6 +381,38 @@ def test_mobile_menu_never_layers_its_text_over_the_headline(browser, phase4_ser
         context.close()
 
 
+def test_picture_dissolves_remain_opaque_even_when_interrupted(browser, phase4_server):
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='no-preference')
+    context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + '/#pictures')
+        canvas = page.locator('.ct-canvas')
+        expect(canvas).to_be_visible()
+        samples = canvas.evaluate("""el => {
+          const images = [...el.querySelectorAll('img')];
+          const weights = () => images.map(image => Number(getComputedStyle(image).opacity));
+          const samples = [];
+          for (const mood of ['night', 'day', 'evening']) {
+            const before = weights();
+            document.querySelector('.ct-moods button[data-mood=' + mood + ']').click();
+            const motions = el.getAnimations({subtree: true});
+            for (const move of motions) { move.pause(); move.currentTime = 0; }
+            const start = weights();
+            for (const move of motions) move.currentTime = move.effect.getTiming().duration * .2;
+            samples.push({before, start, during: weights()});
+          }
+          return samples;
+        }""")
+        expect(canvas.locator('img').first).to_have_css('mix-blend-mode', 'plus-lighter')
+        for sample in samples:
+            assert sample['start'] == pytest.approx(sample['before'], abs=.002)
+            assert sum(sample['during']) == pytest.approx(1, abs=.002)
+            assert max(sample['during']) < .95
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("width", [320, 390])
 def test_examples_on_touch_respect_deep_links_language_and_reduced_motion(browser, phase4_server, width):
     context = browser.new_context(viewport={'width': width, 'height': 844}, has_touch=True, reduced_motion='reduce')
@@ -409,6 +441,7 @@ def test_examples_on_touch_respect_deep_links_language_and_reduced_motion(browse
         page.locator('.ct-moods').get_by_role('button', name='Nacht').tap()
         expect(page.get_by_role('img', name='Dieselbe Straße in der Nacht unter Sternen.')).to_have_css('opacity', '1')
         expect(page.locator('.ct-canvas img[data-mood="evening"]')).to_have_css('opacity', '0')
+        assert page.locator('.ct-canvas').evaluate("el => !el.getAnimations({subtree: true}).length")
         page.locator('button[data-example="workspace"]').tap()
         page.locator('#ct-take').tap()
         page.locator('.ct-swatches button[aria-label="Schwarz"]').tap()

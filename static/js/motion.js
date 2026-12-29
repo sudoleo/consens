@@ -22,9 +22,8 @@
 //       duration and curve for a page the finger let go, `way` px before
 //       its end: it goes on at the finger's speed.
 //   App.motion.switchTheme(apply)
-//       runs apply() (the class change of light/dark) with every transition
-//       off for that frame, inside one cross-fade of the page where the
-//       browser has view transitions (motion.css).
+//       applies the palette in a single cross-fade without interrupting
+//       a moving surface (motion.css).
 //
 // Under a finger every control answers the same way (foundation.css
 // "Touch"): data-pressed while the finger is on it, one tone step at once;
@@ -217,22 +216,21 @@
     const root = document.documentElement;
     const change = () => {
       root.classList.add("is-theme-switching");
-      apply();
-      // The new colours are computed while transitions are off.
-      void root.offsetWidth;
-    };
-    const settle = () => {
-      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("is-theme-switching")));
+      try {
+        apply();
+        // Compute the palette in this style change. A tap during the
+        // cross-fade must already be able to start its own transition.
+        void root.offsetWidth;
+      } finally {
+        root.classList.remove("is-theme-switching");
+      }
     };
     if (!reduced() && typeof document.startViewTransition === "function") {
       try {
-        const transition = document.startViewTransition(change);
-        transition.finished.then(settle, settle);
-        return transition;
+        return document.startViewTransition(change);
       } catch (_) { /* fall through: change in one frame */ }
     }
     change();
-    settle();
     return null;
   }
 

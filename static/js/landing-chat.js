@@ -28,6 +28,7 @@
   let pending = 0;
   let failed = false;
   let timer;
+  let playhead = null;
 
   function showChapter(index) {
     if (index === shown) return;
@@ -47,14 +48,40 @@
     return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
   }
 
+  function position() {
+    const { currentTime, duration } = video;
+    if (!Number.isFinite(duration) || !duration) return;
+    // Keep the keyboard's tenth-second step. Only the painted track needs
+    // a fractional position between two steps.
+    if (Math.abs(slider.valueAsNumber - currentTime) >= .05) slider.value = String(currentTime);
+    slider.style.setProperty("--progress", String(currentTime / duration));
+  }
+
+  // timeupdate arrives a few times a second. Follow presented frames for
+  // the visible track only, leaving the clock and chapter labels on that event.
+  function followFilm() {
+    if (playhead !== null || !video.requestVideoFrameCallback || motion.matches
+        || document.hidden || video.paused || failed || (upright.matches && document.fullscreenElement !== figure)) return;
+    playhead = video.requestVideoFrameCallback(() => {
+      playhead = null;
+      if (!video.seeking) position();
+      followFilm();
+    });
+  }
+
+  function stopFollowing() {
+    if (playhead === null) return;
+    video.cancelVideoFrameCallback(playhead);
+    playhead = null;
+  }
+
   function progress() {
     const { currentTime, duration } = video;
     if (failed || !Number.isFinite(duration) || !duration || !video.readyState) return;
     slider.max = String(duration);
     slider.disabled = false;
-    slider.value = String(currentTime);
+    if (playhead === null || video.seeking || video.paused) position();
     slider.setAttribute("aria-valuetext", clock(currentTime));
-    slider.style.setProperty("--progress", (100 * currentTime / duration) + "%");
     const remaining = clock(Math.ceil(duration - currentTime));
     if (remaining !== output.textContent) output.textContent = remaining;
     // Switch the heading halfway through the dissolve back to the opening shot.
@@ -127,9 +154,15 @@
   video.addEventListener("timeupdate", progress);
   video.addEventListener("playing", () => {
     figure.classList.add("lc-playing", "lc-ready");
+    followFilm();
   });
-  video.addEventListener("pause", () => figure.classList.remove("lc-playing"));
+  video.addEventListener("pause", () => {
+    stopFollowing();
+    figure.classList.remove("lc-playing");
+  });
+  video.addEventListener("emptied", stopFollowing);
   video.addEventListener("error", () => {
+    stopFollowing();
     clearTimeout(timer);
     failed = true;
     stopped = true;
@@ -184,6 +217,8 @@
   });
   document.addEventListener("fullscreenchange", () => {
     expand.setAttribute("aria-pressed", String(document.fullscreenElement === figure));
+    stopFollowing();
+    followFilm();
     autoplay();
   });
 

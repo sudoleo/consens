@@ -227,16 +227,17 @@ test("scrolling delivers the due frames and ends with a sharp picture", real, as
   const { one, watcher, value, sharpAndStill, stale } = await stillPage(t);
   // How much the browser draws and when is up to the machine, so no share of it can be asked for (the pace itself
   // has a test with a clock of its own below). But a new frame that comes when the next picture is due has to arrive.
-  let drawn = 0, owed = 0, last = "";
+  let drawn = 0, owed = 0;
   const { frame } = one.camera;
   one.camera.frame = function (tab, params) {
-    if (!tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== last) {
+    // Chrome can repeat the last frame from before the wheel moved. A change
+    // is relative to that viewport's previous frame, even on the first call.
+    if (!tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== this.before) {
       drawn += 1;
       // Around a sharp picture a frame may show only a part of the page and stays out.
       const whole = !(this.large && !this.before) && params.metadata.timestamp * 1000 >= (tab.scaled || 0) + 100;
       if (whole && watcher.viewer.ready && Date.now() - this.sent >= 33) owed += 1;
     }
-    last = params.data;
     return frame.call(this, tab, params);
   };
   const before = watcher.pictures.length;

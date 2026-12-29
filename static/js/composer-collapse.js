@@ -10,14 +10,13 @@
 // unten scrollen klappt weiterhin zu — dort ist das Zuklappen genau das,
 // was man will (mehr Antwort sehen), und es kostet keine Geste.
 //
-// Zustand ist eine einzige Klasse an <body>, die Optik liegt in shell.css
-// (dort auch die Breakpoint-Grenze). Die Bewegung dazwischen misst dieses
-// Modul: Start- und Zielhoehe der Box werden als Inline-Hoehe geschrieben,
-// die Kurve steht in shell.css unter .composer-animating.
+// Zustand ist eine einzige Klasse an <body>, die Optik liegt in composer.css.
+// Das Tablet animiert die Hoehe des Blocks, das Handy die Eingabe am
+// unteren Rand, damit die Leisten darueber unabhaengig aufgehen koennen.
 //
 // Der Desktop hat KEINEN Zustand: dort ist die eine Zeile ab der ersten Frage
 // einfach die Form des Composers, aufklappen gibt es nicht (User-Vorgabe).
-// Das ist reines CSS in shell.css (Abschnitt A) — dieses Modul
+// Das ist reines CSS in composer.css — dieses Modul
 // ruehrt oberhalb von COLLAPSE_QUERY nichts an ausser der Feldhoehe beim
 // Verlassen des Hero-Zustands.
 //
@@ -35,7 +34,7 @@
 
   window.App = window.App || {};
 
-  // Muss zur Breakpoint-Grenze der eingeklappten Optik in shell.css passen
+  // Muss zur Breakpoint-Grenze der eingeklappten Optik in composer.css passen
   // (dieselbe, ab der der Composer fixiert am unteren Bildrand sitzt).
   const COLLAPSE_QUERY = "(max-width: 1099px)";
   // Die Handy-Grenze, ab der auch der Startbildschirm die Pille hat
@@ -136,13 +135,29 @@
   }
 
   // ---- Die Bewegung -------------------------------------------------------
-  // Zwischen den beiden Zustaenden liegen ein display:none, ein Umbruch und
-  // zwei Paddings — nichts davon ist fuer sich animierbar. Animierbar ist die
-  // HOEHE des Blocks: Startwert messen, Zustand umschalten, Zielwert messen,
-  // und die Strecke dazwischen als Transition laufen lassen. Der Block clippt
-  // waehrenddessen (overflow: hidden), also faltet sich auf, was dazukommt,
-  // statt aufzupoppen.
-  //
+  // At the end of a chat, shrinking the column's reserve in one go clamps
+  // scrollY by a whole row. Keep the underlying space until the fold ends
+  // so reversing it cannot force an early scroll.
+  let foldingRoom = null;
+  function foldRoom(section, timing) {
+    if (!window.scrollY || isStartScreen()) return;
+    const column = section.closest(".container");
+    const from = column?.style.getPropertyValue("--thread-composer-height");
+    const height = Math.ceil(section.getBoundingClientRect().height);
+    const root = document.documentElement;
+    const left = root.scrollHeight - root.clientHeight - window.scrollY;
+    if (!from || !column.animate || parseFloat(from) - height <= left) return;
+    const motion = foldingRoom = column.animate([
+      { paddingBottom: from }, { paddingBottom: height + "px" }
+    ], { ...timing, fill: "forwards" });
+    motion.onfinish = () => {
+      if (foldingRoom !== motion) return;
+      window.App.reserveForComposer?.(section.getBoundingClientRect().height);
+      motion.cancel();
+      foldingRoom = null;
+    };
+  }
+
   // Die beiden Richtungen verankern verschieden, damit in beiden Faellen das
   // Eingabefeld stillsteht und nur der Ueberschuss wandert: aufklappen von
   // oben (der Block ist unten fixiert, das Feld steigt aus seiner
@@ -194,7 +209,8 @@
   // with the state as well. Resolved by the measurement below (without the
   // animating class, so without their transitions) they jumped, and the
   // field dropped 16px before it rose. They glide from where they stood.
-  const EDGES = [["", ["paddingTop", "paddingBottom"]], [".chat-input-container", ["marginTop", "paddingTop", "paddingBottom"]]];
+  const EDGES = [["", ["paddingTop", "paddingBottom"]], [".chat-input-container", ["marginTop", "marginBottom",
+    "paddingTop", "paddingBottom", "paddingLeft", "paddingRight"]]];
   function edgesOf(box) {
     if (box !== composerBox()) return [];
     return EDGES.map(function ([selector, properties]) {
@@ -221,54 +237,89 @@
     return phoneQuery.matches && document.documentElement.classList.contains("native-tabs");
   }
 
-  let phoneReveal = null;
+  // The keyboard bridge without native tabs positions the whole web
+  // header from the field's final height, including during a reversal.
+  function fixedKeyboardLayout() {
+    return !nativeDock() && window.App.native?.can("keyboard");
+  }
+
+  let fieldReveal = null;
+  function endReveal() {
+    fieldReveal = null;
+    if (!animationTimer) document.body.classList.remove(ANIMATING_CLASS);
+  }
+
   function reveal(...animations) {
-    phoneReveal = animations;
-    animations[0].onfinish = () => {
-      if (phoneReveal === animations) phoneReveal = null;
+    fieldReveal = animations;
+    animations[0].onfinish = animations[0].oncancel = () => {
+      if (fieldReveal === animations) endReveal();
     };
   }
 
   function cancelReveal() {
-    if (!phoneReveal) return;
-    for (const animation of phoneReveal) animation.cancel();
-    phoneReveal = null;
+    if (!fieldReveal) return;
+    for (const animation of fieldReveal) animation.cancel();
+    endReveal();
   }
 
   // Measure relative to the bottom row: the entire dock can be on its way
   // to the keyboard at the same time. The caret and hint share one baseline.
-  function phoneLayout(box, input) {
+  function fieldLayout(box, input) {
     const rect = box.getBoundingClientRect();
     const text = input.getBoundingClientRect();
+    const style = getComputedStyle(box);
+    // On a tablet the outer transition already carries these insets.
+    const inset = value => phoneQuery.matches ? 0 : parseFloat(value);
     return {
       height: rect.height,
-      x: text.left + parseFloat(getComputedStyle(input).paddingLeft),
-      y: text.top + text.height / 2 - rect.bottom
+      lines: text.height,
+      top: parseFloat(style.paddingTop),
+      x: text.left + parseFloat(getComputedStyle(input).paddingLeft) - inset(style.paddingLeft),
+      y: (input.value ? text.bottom : text.top + text.height / 2) - rect.bottom + inset(style.paddingBottom)
     };
   }
 
-  function movePhoneField(box, input, before) {
-    const after = phoneLayout(box, input);
+  function moveField(box, input, before, tablet) {
+    const after = fieldLayout(box, input);
     if (!before.height || !after.height || Math.abs(before.height - after.height) < 1) return;
     // On dismissal focus can leave a frame before the keyboard starts.
     // Both edges should travel on the same curve as the dock beneath them.
     const keyboard = document.body.matches(".keyboard-open, .keyboard-moving") && document.body.style;
     const duration = keyboard && parseFloat(keyboard.getPropertyValue("--dur-keyboard"));
-    const timing = duration
+    const timing = tablet || (duration
       ? { duration, easing: keyboard.getPropertyValue("--ease-keyboard") || window.App.motion.ease("keyboard") }
-      : { duration: window.App.motion.ms("state"), easing: window.App.motion.ease("standard") };
-    const size = layout => ({ height: layout.height + "px", alignContent: "flex-end" });
-    const origin = (before.x - after.x) + "px " + (before.y - after.y) + "px";
-    reveal(box.animate([size(before), size(after)], timing),
-      input.animate([{ translate: origin }, { translate: "0px 0px" }], timing));
+      : { duration: window.App.motion.ms("state"), easing: window.App.motion.ease("standard") });
+    const first = { translate: (before.x - after.x) + "px " + (before.y - after.y) + "px" };
+    const last = { translate: "0px 0px" };
+    const extra = input.value ? after.lines - before.lines : 0;
+    if (extra) {
+      first.height = before.lines + "px";
+      last.height = after.lines + "px";
+    }
+    if (tablet || nativeDock()) {
+      const size = layout => ({ height: layout.height + "px", alignContent: "flex-end" });
+      reveal(box.animate([size(before), size(after)], timing),
+        input.animate([first, last], timing));
+    } else {
+      // Move only the input row. Fixing the whole box's height would hold
+      // back a plan that arrives or goes away while the field is opening.
+      if (before.height > after.height) foldRoom(composerBox(), timing);
+      document.body.classList.add(ANIMATING_CLASS);
+      const room = before.height - after.height + after.top - before.top + extra;
+      const edge = layout => ({ paddingTop: layout.top + "px", alignItems: room > 0 ? "flex-end" : "center" });
+      reveal(box.animate([edge(before), edge(after)], timing),
+        input.animate([{ marginTop: room + "px", ...first }, { marginTop: "0px", ...last }], timing));
+    }
     const models = box.querySelector(".composer-models");
-    if (models && after.height > before.height) {
+    if (models && !input.value && after.height > before.height) {
       // The hint must clear the lower row before the model name comes in.
-      phoneReveal.push(models.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], timing));
+      fieldReveal.push(models.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], timing));
     }
   }
 
-  function animateToggle(applyState, collapsing) {
+  function animateToggle(applyState, collapsing, growing = false) {
+    foldingRoom?.cancel();
+    foldingRoom = null;
     if (document.documentElement.classList.contains("native-chat")) {
       applyState();
       return;
@@ -290,19 +341,20 @@
       return;
     }
 
-    // The iPhone dock already lays out as its bottom follows the keyboard.
-    // Safari moves a composited layer instead and only reveals the new row.
+    // The empty field moves in both directions. Its bottom row stays put
+    // while the caret and the examples above the field follow the edge.
+    // Keep an open field on its path if a paste adds lines mid-movement.
+    const field = composerBox()?.querySelector(".chat-input-container");
+    const input = questionField();
+    const layout = field?.animate && input && (!input.value || growing) && !fixedKeyboardLayout()
+      && window.App.motion && fieldLayout(field, input);
     if (phoneQuery.matches) {
-      const field = composerBox()?.querySelector(".chat-input-container");
-      const input = questionField();
-      const layout = nativeDock() && field?.animate && input && !input.value
-        && window.App.motion && phoneLayout(field, input);
       const before = !layout && !collapsing && field?.offsetHeight;
       cancelReveal();
       if (animationTimer) endAnimation();
       applyState();
       syncFieldHeight();
-      if (layout) movePhoneField(field, input, layout);
+      if (layout) moveField(field, input, layout);
       else if (before && field.animate) {
         const extra = field.offsetHeight - before;
         if (extra > 1) {
@@ -313,7 +365,7 @@
           ], { duration: window.App.motion?.ms("state") ?? 200,
             easing: window.App.motion?.ease("out") || "ease-out" }));
           // What stands over the field rides on the edge that opens, not under it.
-          for (const bar of field.querySelectorAll(".helper-bar:not([hidden])")) phoneReveal.push(bar.animate([{ translate: "0 " + extra + "px" }, { translate: "0 0" }], phoneReveal[0].effect.getTiming()));
+          for (const bar of field.querySelectorAll(".helper-bar:not([hidden])")) fieldReveal.push(bar.animate([{ translate: "0 " + extra + "px" }, { translate: "0 0" }], fieldReveal[0].effect.getTiming()));
         }
       }
       return;
@@ -325,6 +377,7 @@
     const from = box.getBoundingClientRect().height;
     const edges = edgesOf(box);
 
+    cancelReveal();
     applyState();
     // Erst ohne Inline-Hoehe, ohne die Animationsklassen und mit frisch
     // gerechnetem Feld steht die natuerliche Zielhoehe fest.
@@ -339,6 +392,10 @@
       return;
     }
 
+    const timing = { duration: window.App.motion?.ms("state") ?? 200,
+      easing: window.App.motion?.ease("out") || "ease-out" };
+    if (collapsing) foldRoom(box, timing);
+    if (layout) moveField(field, input, layout, timing);
     box.style.height = `${from}px`;
     document.body.classList.add(ANIMATING_CLASS);
     if (collapsing) document.body.classList.add(COLLAPSING_CLASS);
@@ -496,10 +553,15 @@
   document.addEventListener("input", function (event) {
     const input = questionField();
     if (event.target !== input) return;
-    // The native caret moves with the line. Let a quick first keystroke
-    // finish that motion, but never clip a wrapped line or a paste.
-    if (phoneReveal && event.isTrusted && input.value
-        && (!nativeDock() || input.scrollHeight > input.clientHeight)) cancelReveal();
+    // A paste before the field is open must grow the dock with the text,
+    // otherwise its buttons slip below the viewport until the fold ends.
+    if (fieldReveal && event.isTrusted && input.value) {
+      if (fixedKeyboardLayout() || nativeDock()) {
+        if (input.scrollHeight > input.clientHeight || fixedKeyboardLayout()) cancelReveal();
+      } else if (input.style.overflowY !== "auto" && input.scrollHeight > (parseFloat(input.style.height) || input.clientHeight)) {
+        animateToggle(() => {}, false, true);
+      }
+    }
     if (!event.isTrusted && !input.value && (!dockedStart() || document.activeElement !== input)) return;
     expand();
   }, true);
@@ -536,7 +598,7 @@
   // Orientierungswechsel) bliebe der Composer sonst als Klasse haengen und
   // waere beim Zurueckdrehen im falschen Zustand.
   function syncBreakpoint() {
-    if (!phoneQuery.matches) cancelReveal();
+    if (!mediaQuery.matches) cancelReveal();
     if (isCollapsible() || !isCollapsed()) return;
     endAnimation();
     document.body.classList.remove(COLLAPSED_CLASS);
@@ -546,6 +608,7 @@
   mediaQuery.addEventListener?.("change", syncBreakpoint);
   // Narrowed to a phone on the empty start screen: the field docks as the pill.
   phoneQuery.addEventListener?.("change", function () {
+    cancelReveal();
     syncBreakpoint();
     if (dockedStart()) collapse();
   });
