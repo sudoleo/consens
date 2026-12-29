@@ -97,6 +97,7 @@ export class Checks {
     }
     const { one, run: main } = run.parent;
     if (one.own) return;
+    if (run.check) this.note(run, event);
     if (["tool", "wrote"].includes(event.k)) this.note(main, { ...event, helper: one.number });
     if (this.depths.includes("work")) (one.log ||= new WorkLog({ folder: run.folder })).add(event);
   }

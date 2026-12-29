@@ -1276,7 +1276,7 @@
     if (project) projects.set(id, project);
     // Every surface that says it draws again: switched on another page, or the
     // open chat was drawn before the computer said where it works.
-    if (project && (before ? Boolean(before.auto) !== Boolean(project.auto) : [App.agentChat?.openChat?.(), App.agentChat?.nextChat?.()].includes(id))) setTimeout(emit);
+    if (project && (before ? before.id !== project.id || Boolean(before.auto) !== Boolean(project.auto) : [App.agentChat?.openChat?.(), App.agentChat?.nextChat?.()].includes(id))) setTimeout(emit);
     return project;
   }
 

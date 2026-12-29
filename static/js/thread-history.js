@@ -556,10 +556,13 @@
   let printing = false, finding = false, reading = false;
   // UIKit keeps its find results across touches and exposes no close event
   // to the document. Leave this chat searchable until the reader leaves it.
-  function findInPage() {
+  function findInPage(withOlder = false) {
     finding = true;
     whole();
     window.App.farTurns?.showAll?.();
+    // UIKit counts matches when its menu opens. A keyboard shortcut already
+    // calls reach() above and has no way to delay the system shortcut.
+    if (withOlder && rest?.chat) return reach();
   }
   function keepForReading(on) {
     reading = on === true;

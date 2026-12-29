@@ -48,6 +48,7 @@ REFUSALS = {
     "cloud_unavailable": {"status": 422, "error": "Your cloud computer is not available right now. Your message was not sent."},
     "provider_error": {"status": 502, "error": "Your computer could not answer this request."},
     "disk_full": {"status": 507, "error": "There is no space left on your computer."},
+    "copy_large": {"status": 409, "error": "This project is too large for a copy of its own"},
     "copy_incomplete": {"status": 409, "error": "The project copy wasn’t finished"},
     "folder_gone": {"status": 409, "error": "This folder cannot be used any more."},
     "invalid_code": {"status": 404, "error": "This code is not valid any more. Create a new one in consens.io."},

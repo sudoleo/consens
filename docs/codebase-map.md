@@ -1758,7 +1758,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   unter dem Finger steht. Ein `LazyVStack` baut die Zeilen mit laufenden
   Fortschrittsanzeigen in Sichtweite auf. Die Seite hält die
   Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
-  und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
+  und Position. Bei abgeschlossenen Aufgaben liefert das optionale `dismiss` die Beschriftung
+  für das Ausblenden. Der Tipp meldet Index −2 und die letzte Helfer-ID. Web und App prüfen
+  diese vor dem Ausblenden. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
   Mit `chat-plan` verankert `PlanTray` den Plan am selben Feld. `App.planBar.visibleRows()`
   liefert die Beschriftung der aktuellen Zeile und für die aufgeklappte Liste
   bis zu 20 Schritte. `native-chat.js` übergibt die Maße und Texte in
@@ -6712,7 +6714,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   stellen den benötigten Inhalt direkt wieder her. Beim Lesen eines
   einzelnen Artikels aus dem DOM vorher `farTurns.show(turn)` aufrufen.
   `followup.findInPage()` hält die geladenen Texte bis zum Chatwechsel im
-  Dokument, `keepForReading(true)` für die Dauer von VoiceOver.
+  Dokument, `keepForReading(true)` für die Dauer von VoiceOver. Das iOS-Menü
+  wartet mit `findInPage(true)` auch auf frühere Seiten des aktuellen Chats.
   Für Sprünge zurück zur Lesestelle merkt sich die Seite bis zu 512
   Antworthöhen nach Chat, Turn, Textlänge und Fensterbreite. Einfache
   Antworten weit unter dem Ziel können so mit ihrer Höhe beginnen. Ihr
@@ -15622,8 +15625,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und
   `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
-  Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, laufender Chat `.app-top-actions`.
-  Am Handy gehört das Feld dem Text: Der Knopf steht immer im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
+  Auf bestätigten Geräten mit `GET /access.auto_folder` und `all` zeigt nur das „+“-Menü den Zugriff
+  (`#attachPlaceOption` über `connect-access.js tucked`). Ordnername und Symbol stehen im Verlauf.
+  Bei älteren Programmen oder engerem Zugriff zieht der Knopf um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, laufender Chat `.app-top-actions`.
+  Auf dem Handy steht dieser Knopf dann im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
 - `App.connect.requirements()` nennt in Einstieg, Einrichtung und am Tageslimit die Bedingungen
   der freigeschalteten Anbieter aus `PROVIDERS[plan].requirement`. Die Modellauswahl zeigt sie
   je Anbieter, wenn kein konkreter Hinweis zum Verbinden vorliegt. Die Freigabe zur Nutzung
@@ -15676,7 +15681,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
   `GET /access` (nachgesehen wird, wenn jemand hinsieht, und von selbst nur, solange am
   Computer eine Frage der Seite offen ist (2 s) oder dieses Gerät dort wartet (10 s)), die Stufe der nächsten Nachricht (`forMessage`,
-  `level`: der Chat behält seine, ein neuer beginnt mit der zuletzt gewählten,
+  `level` behält die Stufe des Chats. Bei automatischer Suche übernimmt ein neuer unabhängiger Chat
+  keinen früheren Projektordner. Eine ausdrückliche Ordnerwahl gilt pro Chat. Der gespeicherte Standard liegt in
   `consensio.planAccess.v1`), wo gearbeitet wird (`shown` in Worten, `here` fürs Menü,
   `nativeRow` für die iPhone-App) samt Knopf `#composerAccess`, was vor dem Senden fehlt
   (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
@@ -16005,7 +16011,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ergänzt `Api.upload` einen fehlenden Verweis über `Carried.brought`
   ([Schreibfehler](connect.md#schreibfehler)).
 - `helper_review.mjs` (`HelperReviews`, Werkzeug `review_helper`): Der Agent lässt das Ergebnis eines Helfers von einem zweiten Modell
-  lesen ([Vertrag](connect.md#einen-helfer-prüfen-lassen)), mit `Reviews.start` und dem Protokoll, das `Checks.heard` je Helfer führt.
+  lesen ([Vertrag](connect.md#einen-helfer-prüfen-lassen)). Die optionale Wahl `review` für `delegate` und `message_helper`
+  nutzt pro Runde die Stufen `answer`, `work` und `along`. `Checks.heard` leitet belegte Live-Hinweise zum Helfer.
+  `HelperReviews.collect` wartet auf die Schlussprüfung. Die Helferleiste zeigt die letzte Gruppe und noch aktive
+  Helfer, ältere Ergebnisse bleiben im Verlauf und in der Leiste unter „Früher“.
   `reviewed.mjs` sagt den Modellen, ob und mit welchem Ergebnis ein Prüfer eine Antwort las (`chats_tool.mjs`, `work_told.mjs`).
   Tests: `tests/connect/helper_review.test.mjs`.
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
@@ -16680,7 +16689,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
   und `manifest.json`. Beide sind eingecheckt. Nach jeder Änderung an `connect/`
-  erzeugt `npm run build:connect` beide Dateien neu. Auch unter Windows muss das
+  erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
   Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert
@@ -16980,13 +16989,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
   Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
+- `connect/folder_tool.mjs` bietet `work_in_folder` für signierte, direkt gestellte Aufgaben mit `all`
+  und leerer Ordner-ID an. `Access.locate` erkennt eine explizite Freigabe wieder oder merkt die geprüfte
+  Identität nur für `all` in `located`. `run.target` reserviert das Ziel, bei Belegung macht `Projects.part`
+  die automatische Kopie. `Changes.begin` erfasst den Bestand vor Rückgabe. `shownPath` verwendet
+  `working()` als Bezug für Änderungen, auch wenn der Prozess noch im Ordner der Anhänge gestartet ist.
+  `Tasks.listed` meldet die Zuordnung an die Seiten. Beim nächsten Start zählt die neue `origin`.
 - `connect-access.js autoWorkspace` lässt für normale Nachrichten mit Ordner den Rechner entscheiden
   (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
   Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Diese Kopien nutzen wie Aufgaben
   `Coordination.fresh/bring/recover` und `Projects.deliver`. Solange die Übernahme aussteht, liefert
   `GET …/changes` nur den Status `delivery` und eine leere Liste. `connect-copy.js` fragt mit wachsendem Abstand nach.
-  Ältere Programme reihen die Arbeit im Original ein. Die Menüliste ist eine Prognose. Eine ausdrückliche
-  Wahl hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
+  Nur ältere Programme mit `copies: 1` zeigen die manuelle Wahl im Menü. Eine ausdrückliche
+  Wahl bei einer fehlgeschlagenen Kopie hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
 - `connect-warm.js` (`App.connectWarm.take`): sagt dem Rechner beim ersten Zeichen, wohin die
   Nachricht geht (`POST /chats/warm`), damit das Programm des Abos beim Senden schon offen ist.
   `connect.js` `startChat` nimmt mit `take(device)` die Kennung des dabei angelegten Chats.

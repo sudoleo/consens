@@ -257,7 +257,11 @@
     }
     const away = spec.away === true, signature = JSON.stringify([away, spec.device, raw.map(item => item.helpers)]);
     if (same && now.signature === signature) return;
-    const helpers = App.connectHelpers.once(raw.flatMap(item => App.connectHelpers.read(item.helpers)));
+    // A follow-up to one helper starts a new group. Finished assignments from
+    // earlier groups remain in the activity history, even after a reload.
+    const groups = raw.map(item => App.connectHelpers.read(item.helpers)).filter(group => group.length);
+    const latest = new Set(groups.at(-1)?.map(helper => helper.id));
+    const helpers = App.connectHelpers.once(groups.flat()).filter(helper => works(helper) || latest.has(helper.id));
     if (!helpers.length || !build()) return;
     const finished = !helpers.some(works) && JSON.stringify(helpers.map(({ id, request, state }) => [id, request, state]));
     if (finished && dismissed.get(spec.key) === finished) {
@@ -279,5 +283,9 @@
       words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
   }
 
-  App.helperBar = Object.freeze({ follow, settle, where, visibleRows });
+  function current(key) {
+    return key === now?.key ? now?.helpers : null;
+  }
+
+  App.helperBar = Object.freeze({ follow, settle, where, visibleRows, current });
 })();

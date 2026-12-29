@@ -599,6 +599,12 @@
                workspace: read for the message, not attached to it. The
                workspace opens the account's computer live (workspace-view.js);
                in a chat the composer's tools live here. -->
+          <!-- Where a chat on the user's own computer works, while it has no
+               button of its own (connect-access.js tucked). -->
+          <button type="button" id="attachPlaceOption" class="attach-menu-item" aria-haspopup="dialog" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+            <span class="attach-menu-label">Folder</span><span class="attach-menu-value"><span data-i18n-skip translate="no"></span></span>
+          </button>
           <button type="button" id="attachMcpOption" class="attach-menu-item" aria-haspopup="dialog" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v5m6-5v5M4 8h10v2a5 5 0 0 1-10 0zM9 15v2a4 4 0 0 0 8 0v-3m-2 0h4v-3h-4z"/></svg>
             <span class="attach-menu-label">Your tools</span><span class="attach-menu-value"></span>

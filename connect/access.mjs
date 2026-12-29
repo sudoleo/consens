@@ -12,6 +12,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { locked, readJson, writeJson } from "./paths.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
 import { blocked, realFolder, remote } from "./places.mjs";
 import { drawCode, plainText, readBrowser, signedBy, takeProof } from "./proof.mjs";
 
@@ -35,7 +36,7 @@ const KEPT_TOOLS = 500;
 const FOLDER_ID = /^[0-9a-f]{12}$/;
 const PRINT = /^[0-9a-f]{64}$/;
 const CODE = /^\d{4} \d{4}$/;
-const EMPTY = { version: 1, connection: "", most: "", folders: [], devices: [], tools: [], waiting: [], nonces: {}, floor: 0, declined: [], chosen: null };
+const EMPTY = { version: 1, connection: "", most: "", folders: [], located: [], devices: [], tools: [], waiting: [], nonces: {}, floor: 0, declined: [], chosen: null };
 
 const WORDS = {
   proof_required: "This computer needs a confirmation from an approved device.",
@@ -140,6 +141,8 @@ export class Access {
       // A withdrawal followed by the same grant invalidates open confirmations.
       grantsVersion: typeof found?.grantsVersion === "string" ? found.grantsVersion : "",
       folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
+      // A working directory selected under whole-computer access grants no folder access.
+      located: list(found?.located, ({ id, path: place, at }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place) && typeof at === "string"),
       devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
       waiting: list(found?.waiting, (entry) => readBrowser(entry)?.id === entry.id && CODE.test(entry.code) && Number.isSafeInteger(entry.at)).slice(0, WAITING),
       tools: list(found?.tools, ({ id, print }) => FOLDER_ID.test(id) && PRINT.test(print)),
@@ -370,14 +373,39 @@ export class Access {
     if (above(access, "own") && !this.grants(access)) no(409, "access_denied");
     // The next answer reads all that was said before, and somebody without a key may have said it.
     if (chat.turn_count && above(access, before.access) && !chat.signed) no(409, "chat_unsigned", { project: publicProject(chat) });
-    const folder = id ? this.state.folders.find((entry) => entry.id === id && !entry.removed) : null;
+    const folder = id && this.folder(id, access);
     if (!folder && (access === "folder" || (id && access === "all") || (id && !begun))) no(409, "folder_unknown");
     if (folder && access !== "own" && !this.usable(folder)) no(409, "folder_gone");
     return { id, access, name: folder ? plainText(path.basename(folder.path), 200) : before.name || "", path: folder && access !== "own" ? folder.path : "" };
   }
 
-  /** Where a folder of the list lies, "" for one that is not on it. */
-  path(id) { return this.state.folders.find((folder) => folder.id === id && !folder.removed)?.path || ""; }
+  folder(id, access) {
+    const chosen = this.state.folders.find((folder) => folder.id === id && !folder.removed);
+    if (chosen || access !== "all" || !this.grants("all")) return chosen;
+    const located = this.state.located.find((folder) => folder.id === id);
+    if (located && this.usable(located) && sameFolder(located.at, identityOf(located.path))) return located;
+    return undefined;
+  }
+
+  path(id) { return this.folder(id, "all")?.path || ""; }
+
+  /** Only a live, signed answer on the whole computer can name its first directory.
+   * Recheck under the same lock as withdrawals. Never restore a removed grant. */
+  locate(real, at, device) {
+    let entry;
+    this.save(({ most, devices, folders, located }) => {
+      if (most !== "all" || !devices.some((key) => key.id === device)) no(409, "access_denied");
+      if (!this.usable({ path: real }) || !sameFolder(at, identityOf(real))) no(409, "folder_gone");
+      entry = folders.find((item) => item.path === real);
+      if (entry?.removed) no(409, "folder_unknown");
+      if (entry) return {};
+      entry = located.find((item) => item.path === real && sameFolder(item.at, at));
+      if (entry) return {};
+      entry = { id: randomBytes(6).toString("hex"), path: real, at };
+      return { located: [entry, ...located.filter((item) => item.path !== real)] };
+    });
+    return { id: entry.id, access: "all", name: plainText(path.basename(real), 200) };
+  }
 
   /** Whether this program still works for the connection this computer has. */
   get connected() {
@@ -447,7 +475,7 @@ export class Access {
     if (!this.connected || !used.every((one) => this.state.tools.some((tool) => tool.id === one.id && tool.print === one.print))) return false;
     if (device && !this.state.devices.some((entry) => entry.id === device)) return false;
     if (access === "own") return true;
-    return this.grants(access) && (!id || this.state.folders.some((folder) => folder.id === id && !folder.removed));
+    return this.grants(access) && (!id || Boolean(this.folder(id, access)));
   }
 
   // At the computer ---------------------------------------------------------
@@ -487,10 +515,12 @@ export class Access {
     if (await remote(real)) return "remote";
     const now = this.clock();
     if (this.question?.what === "folder") this.question = null;
-    this.save(({ folders }) => {
-      const known = folders.find((folder) => folder.path === real);
+    this.save(({ folders, located }) => {
+      // Only a new, explicit grant at the computer can reconnect chats to
+      // a replacement directory at the same path.
+      const known = folders.find((folder) => folder.path === real) || located.find((folder) => folder.path === real);
       const entry = { id: known?.id || randomBytes(6).toString("hex"), path: real, added_at: now, used_at: now };
-      return { folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now }, declined: [] };
+      return { located: located.filter((item) => item.path !== real), folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now }, declined: [] };
     });
     return "";
   }

@@ -555,6 +555,34 @@ describe("the iPhone chat editor", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
+  it("opens find once the earlier pages arrive and reports a load failure", async () => {
+    const p = await phone();
+    const app = p.window.App;
+    app.composer.isStartScreen = () => false;
+    app.nativeModelMenu = () => ({});
+    app.native.find = vi.fn(async () => {});
+    app.toast = vi.fn();
+    const select = async () => {
+      p.chat.sync();
+      await p.frame();
+      const { key, json } = await p.chat.menu({ kind: "options", channel: p.last().channel, revision: p.last().revision });
+      const row = JSON.parse(json).find(({ title }) => title === "Find in chat");
+      expect(p.command("choice", { key, index: row.run })).toBe(true);
+    };
+    let complete;
+    app.followup = { findInPage: vi.fn(() => new Promise(resolve => { complete = resolve; })) };
+    await select();
+    expect(app.followup.findInPage).toHaveBeenCalledWith(true);
+    expect(app.native.find).not.toHaveBeenCalled();
+    complete(true);
+    await Promise.resolve();
+    expect(app.native.find).toHaveBeenCalledOnce();
+    app.followup.findInPage.mockRejectedValueOnce(new Error("offline"));
+    await select();
+    expect(app.toast).toHaveBeenCalledWith({ message: "Earlier messages couldn’t be loaded.", tone: "error" });
+    expect(app.native.find).toHaveBeenCalledOnce();
+  });
+
   it("finds words with iOS' own search in a chat, not on the start screen", async () => {
     const p = await phone();
     let start = true;
@@ -655,5 +683,28 @@ describe("the iPhone chat editor", () => {
     setting = "off";
     p.document.getElementById("composerModelLabel").hidden = true;
     expect(await said("anthropic,deepseek", "Reviewers off")).toEqual({ reviewers: "", marks: "", named: "" });
+  });
+
+  it("says beside the reviewers of an own plan where it works, but not what is only a row of the options", async () => {
+    const p = await phone();
+    const at = { words: "website", tucked: false };
+    const checker = { on: true, short: "Claude checks", family: "anthropic" };
+    p.window.dispatchEvent(new p.window.Event("load"));
+    Object.assign(p.window.App, {
+      nativeModelMenu: () => ({ reviewers: { children: [{ title: "Off", run() {} }] } }), t: text => text,
+      planChecker: { view: () => checker },
+      connectAccess: { shown: () => at, nativeRow: () => ({ title: "Folder", detail: at.words, children: [{ title: "No folder", run() {} }] }) },
+    });
+    p.document.body.insertAdjacentHTML("beforeend", `<button id="composerModelPicker" class="own-plan"><span id="composerModelLabel">Claude checks</span></button>`);
+    const said = async () => { p.chat.sync(); await p.frame(); const { reviewers, named } = p.last(); return { reviewers, named }; };
+    const folder = async kind => JSON.stringify(await p.chat.menu({ channel: p.last().channel, revision: p.last().revision, kind })).includes("Folder");
+    expect(await said()).toEqual({ reviewers: "Claude checks", named: "Claude checks · website" });
+    expect([await folder("reviewers"), await folder("options")]).toEqual([true, true]);
+    Object.assign(at, { words: "Whole computer", tucked: true });
+    expect(await said()).toEqual({ reviewers: "Claude checks", named: "" });
+    expect([await folder("reviewers"), await folder("options")]).toEqual([false, true]);
+    // Nobody checks either: there is no line at all.
+    checker.on = false;
+    expect(await said()).toEqual({ reviewers: "", named: "" });
   });
 });

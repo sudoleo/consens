@@ -36,6 +36,7 @@ import { Next } from "./next.mjs";
 import { Cloud } from "./cloud.mjs";
 import { Pictures } from "./pictures.mjs";
 import { Planned } from "./planned.mjs";
+import { FolderTool } from "./folder_tool.mjs";
 import { AccessTool } from "./access_tool.mjs";
 import { PlannedTool } from "./planned_tool.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
@@ -169,7 +170,7 @@ export class App {
       file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
     });
     this.runs.news.telling = (run) => this.planned.telling(run);
-    this.runs.toolbox.parts.push(new AccessTool(this.runs), new ShowTool(this.runs), new PlannedTool(this.runs, this.planned));
+    this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });

@@ -235,9 +235,12 @@ final class ChatSession {
     }
 
     func helper(_ id: String, index: Int) {
-        guard let rows = controls?.helpers?.rows, index >= -1, index < rows.count,
-            rows[max(index, 0)].id == id
-        else { return }
+        guard let helpers = controls?.helpers else { return }
+        if index == -2 {
+            guard helpers.dismiss != nil, helpers.rows.last?.id == id else { return }
+        } else {
+            guard index >= -1, index < helpers.rows.count, helpers.rows[max(index, 0)].id == id else { return }
+        }
         haptics?.play(.light)
         deliver(.helper, choice: (id, index))
     }

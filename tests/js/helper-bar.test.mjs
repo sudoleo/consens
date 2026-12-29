@@ -177,6 +177,23 @@ describe("App.helperBar", () => {
     expect(page).toHaveBeenCalledOnce();
   });
 
+  it("keeps a follow-up free of finished assignments even after switching chats", () => {
+    const { window, names, gone } = boot({ kept: "open" });
+    const first = [helper(1, "done"), helper(2, "done"), helper(3, "done")];
+    const again = state => window.App.helperBar.follow({ key: "run-1", running: true,
+      events: [step(first), step([helper(1, state, { request: "again" })], "again/tool")] });
+    again("running");
+    expect(names()).toEqual(["Helper 1"]);
+    gone();
+    again("running");
+    expect(names()).toEqual(["Helper 1"]);
+    again("done");
+    expect(names()).toEqual(["Helper 1"]);
+    first[1].state = "running";
+    again("running");
+    expect(names()).toEqual(["Helper 1", "Helper 2"]);
+  });
+
   it("shows every one of many, each once, and one mark per maker", () => {
     const { window, follow, names, find, bar } = boot({ kept: "open" });
     const many = Array.from({ length: 12 }, (_, index) => helper(index + 1, "running", { provider: index % 2 ? "chatgpt" : "claude" }));
