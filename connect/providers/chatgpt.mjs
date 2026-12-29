@@ -165,7 +165,13 @@ export class ChatGPTTurn {
       finish(event);
     };
     this.answer = new Answer(emit);
-    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    // The log and the message stream arrive independently. A step can
+    // be named before the last words that introduce it. Only the newest
+    // status belongs under those words once the message is complete.
+    this.drafts = new Drafts({ shown: (file) => shownPath(workspace, file), emit: (draft) => {
+      if (this.writing) this.pendingDraft = draft;
+      else emit(draft);
+    } });
     this.printing = new Printing({
       emit,
       // Of a command nobody was told about, or one that is over, the page has no step to write into.
@@ -196,6 +202,7 @@ export class ChatGPTTurn {
     else if (method === "item/started" || method === "item/completed") this.item(params.item || {}, method === "item/completed");
     else if (method === "item/agentMessage/delta") {
       this.open = params.itemId;
+      this.writing = true;
       this.answer.add(params.delta);
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
@@ -270,10 +277,15 @@ export class ChatGPTTurn {
         this.answer.add(item.text);
       }
       this.open = item.id;
+      this.writing = !completed;
       // Codex says of a message whether it is the answer or comes before a step. A file it writes next takes a minute, and until then the words would stand there as the answer.
       if (completed && item.phase === "commentary") {
         this.spoken = this.answer.text;
         this.answer.setAside();
+      }
+      if (completed && this.pendingDraft) {
+        this.emit(this.pendingDraft);
+        this.pendingDraft = null;
       }
       return;
     }
@@ -298,10 +310,8 @@ export class ChatGPTTurn {
 
   /** A piece of a call the model is still writing (drafting.mjs). */
   drafting({ begin, kind, name, add, piece, end }) {
-    if (begin) {
-      this.answer.setAside();
-      this.drafts.begin(begin, kind, name);
-    } else if (add) this.drafts.add(add, piece);
+    if (begin) this.drafts.begin(begin, kind, name);
+    else if (add) this.drafts.add(add, piece);
     else if (end) this.drafts.end(end);
   }
 

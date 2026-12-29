@@ -4793,7 +4793,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `PUT /chats/{chat}/turns/{turn}/task-checks` (eine Anfrage je Turn
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
-- **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
+- **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `move`, `settle`,
   `pending`, `rewrite`, `lit`, `prepare`) steuert Takt und „Licht“ einer gestreamten
   Agent-Antwort. `prepare` legt die Regeln für Text und Quellen nach dem Laden
   im Leerlauf an. Ablauf
@@ -9523,7 +9523,15 @@ bleibt bei der Statuszeile (`tells`; einmal begonnen, gilt es für den ganzen La
 geschrieben werden, können die Antwort sein oder eine weitere Notiz. Deshalb bleibt
 alles Erzählte über ihnen stehen, nur Plan und Statuszeile machen ihnen Platz; folgt
 ein Schritt (`<Schritt>/retract` und `/note`), übernimmt die Notiz ihre Stelle im selben
-Bild. Eine Nachricht des Nutzers kommt unter das, was da ist, und bleibt dort (`converse`).
+Bild. Bei passendem Text übergibt `project` den sichtbaren Markdown-Absatz
+vor dem Leeren an `writeWords`. `App.streamReveal.move` nimmt die Textknoten,
+die Hervorhebung und den Schreibtakt mit. Die letzten Wörter laufen in der
+Notiz aus. Ändert sich ihr Inhalt, hat die aktuelle Fassung Vorrang. Auch
+die Detailansicht behält nach früheren Schritten
+die Formatierung und den Platz der Notiz. `foldPast` fasst die früheren
+Schritte beim Schreiben so zusammen wie beim Eintreffen des nächsten Schritts.
+
+Eine Nachricht des Nutzers kommt unter das, was da ist, und bleibt dort (`converse`).
 Ab der Lesebestätigung bis zur nächsten Mitteilung des Agenten zeigt die kompakte
 Ansicht dort den tatsächlichen Schritt oder „Vom Agenten gelesen“. Die Zusammenfassung
 der Modellüberlegungen bleibt währenddessen in den aufklappbaren Details. Auch die Zeile eines
@@ -9610,7 +9618,17 @@ nicht zu zeigen. Auch bei langsamer Verbindung oder großem Anhang bleibt es
 dabei: Ein „Sending…“ nach drei Sekunden ohne Server-Antwort gab es kurz und
 ist wieder weg (Max 2026-11-11: „Analysiere deiner Nachricht springt zu wird
 gesendet. Das ergibt keinen Sinn“); die nächste Zeile nach „Analyzing“ ist ein
-Schritt des Modells. **Der Schritt steht, sobald das Modell ihn benennt**
+Schritt des Modells.
+
+Bei Codex kommen Werkzeugentwurf
+und Nachricht über zwei getrennte Kanäle. `ChatGPTTurn` hält während der
+Nachricht den jüngsten Entwurfsstatus zurück. Erst `item/completed` mit
+`phase: "commentary"` macht die vollständige Zwischenmeldung zur Notiz.
+`Writer.aside` behält die letzte Notiz des aktuellen Schritts auch dann
+im Speicher, wenn die Liste des Turns voll ist. So kann eine weitere
+Notiz desselben Schritts den bisherigen Text in der Live-Ansicht ergänzen.
+
+**Der Schritt steht, sobald das Modell ihn benennt**
 (seit 2026-11-23): Der Status `tool_call` aus `AgentCompletion.stream` trägt
 `tool`, den Namen des ersten Aufrufs, sobald dessen Argumente beginnen
 (`_named_call`: dann ist der Name ganz, auch wenn ein Anbieter ihn in Stücken
@@ -21853,27 +21871,14 @@ an der finalen Quellennummerierung; der Review-Pass baut dieselbe Geometrie.
 Was schon sichtbar ist, bewegt sich nicht mehr: Claim-Marken (`.cx-claim`)
 haben keinen horizontalen Innen-/Außenabstand mehr, der Überstand ist ein
 `box-shadow` in Markenfarbe (`--cx-paint`, `--cx-bleed`; `cx-join-*` lassen die
-innere Seite weg), Filter/Ausblenden setzen auch `box-shadow: none`. Die
-Fortschrittszeilen über der Antwort (`.agent-progress`) weichen, sobald
-Antworttext steht und kein Tool läuft (eine Präambel vor einem laufenden Tool
-zählt nicht); die App-Prüfung der fertigen Antwort (`audit_answer`, bis
-2026-10-31 `judge_answer`/`answerChecks`) holt sie nicht zurück –
-bis 2026-10-12 klappten sie dafür ein zweites Mal auf und zu. Seit 2026-10-30
-(Max: „das Bild springt die ganze Zeit, wenn das Reasoning erscheint“) übergeben
-sie an die Antwort (`handoff`): Sie blenden in `HANDOFF_MS` (160 ms) aus, und
-die Antwort erscheint dort, wo sie standen; vorher verschwanden sie im Frame
-der ersten Antwortwörter. Seit 2026-11-05 (P6) geschieht beides zugleich
-(Überblenden statt Nacheinander): `handoff` nimmt die Zeilen aus dem Fluss,
-wo sie stehen (negativer `margin-bottom` aus ihrer Höhe und ihrem oberen Rand,
-`.agent-progress`), die ersten Wörter kommen sofort unter ihrem Ausblenden an
-ihre Stelle, und ihr Verschwinden (`clearPreview`, ein Timer) bewegt nichts
-mehr; kommen die Zeilen zurück (ein Werkzeug nach einer Vorrede), stellt
-`endHandoff` den Rand zurück. Vom 2026-10-30 bis 2026-11-05 wartete die
-Antwort die 160 ms ab: mit getaktetem Text ihr erster Buchstabe
-(`App.streamReveal.hold`), ohne ihn unsichtbar
-(`#agentAnswerBody.is-awaiting-trace`). Am 2026-10-30 verbarg die erste Fassung
-die Antwort auch mit Takt, und ihr erster Brocken (`ANSWER_HOLD_CHARS`, 300
-Zeichen) lief in 0,15 s ungesehen ein: das Licht schien zu fehlen.
+innere Seite weg), Filter/Ausblenden setzen auch `box-shadow: none`. Die Fortschrittszeilen über der Antwort
+(`.agent-progress`) geben den Platz für die ersten sichtbaren Wörter frei
+(`render` und `renderActivity` in `agent-activity.js`). In der kompakten
+Ansicht bleibt das bisher Erzählte stehen, solange die Antwort noch eine
+Zwischenmeldung werden kann. Die Detailansicht behält in diesem Fall
+auch die bisherigen Arbeitsschritte über dem Text (`writingSteps`).
+Eine fertige Antwort übernimmt den Platz mit `closeTale` und `foldAbove`.
+Die Regeln für den Wechsel zu einer Notiz stehen oben unter „Ruhige Live-Zeile“.
 Die Bewegung der Live-Zeilen steuert `settle(view, change, start)`
 (FLIP). Unveränderte einfache Absätze am Anfang der Vorschau überspringt
 die Messung. Eine einzelne getaktete Denkzeile misst sie erst, wenn der

@@ -64,6 +64,47 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(lit()).toBe(0);
   });
 
+  it("lets a spoken update finish in the same paragraph while another answer starts", () => {
+    const { document, el, reveal, paint, run, tick, lit } = boot();
+    const update = document.createElement("div");
+    document.body.prepend(update);
+    const text = "**Anfang** bleibt an seinem Platz und die letzten beiden Wörter kommen noch.";
+    reveal.stream(el, text, paint);
+    run(96);
+    const paragraph = el.firstElementChild, bold = paragraph.querySelector("strong");
+    const visible = paragraph.textContent;
+    expect(visible).not.toContain("kommen noch.");
+    expect(reveal.move(el, update, text)).toBe(true);
+    expect(el.childNodes).toHaveLength(0);
+    expect(update.firstElementChild).toBe(paragraph);
+    expect(paragraph.textContent).toBe(visible);
+    expect(lit()).toBeGreaterThan(0);
+    reveal.stream(el, "Neue Antwort.", paint);
+    tick(8);
+    expect(paragraph.textContent).not.toContain("kommen noch.");
+    run(1500);
+    expect(update.querySelectorAll("p")).toHaveLength(1);
+    expect(update.querySelector("strong")).toBe(bold);
+    expect(paragraph.textContent).toBe(text.replaceAll("**", ""));
+    expect(el.textContent.trim()).toBe("Neue Antwort.");
+    expect(update._streamReveal).toBeUndefined();
+    expect(lit()).toBe(0);
+  });
+
+  it("never moves mismatched words or overwrites a newer version of the note", () => {
+    const { window, document, el, reveal, paint, run } = boot();
+    const update = document.createElement("div");
+    document.body.prepend(update);
+    reveal.stream(el, ANSWER, paint);
+    run(64);
+    expect(reveal.move(el, update, "Another message.")).toBe(false);
+    expect(el.firstChild).not.toBeNull();
+    expect(reveal.move(el, update, ANSWER)).toBe(true);
+    window.injectMarkdown(update, "Revised text.", []);
+    run(1000);
+    expect(update.textContent.trim()).toBe("Revised text.");
+  });
+
   it("leaves no live range behind that every later word would have to move", () => {
     const { window, document, el, reveal, paint, run, lit } = boot();
     const live = vi.spyOn(document, "createRange");
