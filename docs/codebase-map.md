@@ -2862,12 +2862,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Zeilen zum Verbinden. `ring()` nutzt dieselbe jüngste Messung je Anbieter und
   `subscription`. Ohne diese Kennung zählt jeder Rechner für sich, auch bei gleicher
   gekürzter Adresse. `pace()` rechnet, ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
-- **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`): eine Zeile
-  (`App.toast`, Knopf „Limits“), wenn der Topf der nächsten Nachricht auf höchstens 10 %
+- **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`) zeigt Anbieter
+  und Zeitraum über Restanteil und Auffüllzeit (`App.toast` mit `heading` und `mark`).
+  Ein Klick führt zu „Limits“. Der Hinweis erscheint, wenn das Kontingent der nächsten Nachricht auf höchstens 10 %
   fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
   `sidebar-quota.js` ruft sie mit dem Stand des Rings. Einmal je Fenster, gemerkt bis zu
   dessen Auffüllen (`localStorage` `consensio:low-limits`); nie bei veraltetem Stand,
-  verstecktem Tab oder solange eine andere Meldung steht. Leer sagt die Karte.
+  verstecktem Tab oder solange eine andere Meldung steht. Ein neuer Stand aktualisiert den
+  sichtbaren Hinweis. Ein Wechsel des Kontingents oder dessen Ende schließt ihn.
+  Ist das Kontingent leer, bietet die Karte am Eingabefeld Alternativen an.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
   (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
   abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:

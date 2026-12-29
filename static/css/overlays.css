@@ -1155,6 +1155,35 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
 }
 
+/* A short heading and its value stay together, even beside a phone keyboard. */
+.toast.has-heading:has(> .toast-action:not([hidden])) {
+  --toast-air: 0;
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 11px 12px 11px 16px;
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+.toast.has-heading .limits-mark,
+.toast.has-heading .limits-mark :is(img, svg, .model-mark) { width: 22px; height: 22px; }
+.toast-heading { display: block; font-size: 14px; font-weight: var(--font-weight-medium); }
+.toast-message { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.toast.has-heading .toast-action {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 10px; font-size: 13px; font-weight: var(--font-weight-medium);
+}
+.toast.has-heading .toast-action::before { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
+.toast.has-heading .toast-action::after {
+  content: ""; width: 6px; height: 6px; transform: rotate(45deg);
+  border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor;
+}
+@media (max-width: 440px) {
+  .toast.has-heading:has(> .toast-action:not([hidden])) { gap: 9px; padding: 9px 12px; }
+  .toast.has-heading .toast-action { min-height: 32px; padding: 4px; gap: 0; font-size: 0; color: var(--ink-2); }
+  .toast.has-heading .toast-message { font-size: 12px; }
+}
+
 @media (forced-colors: active) {
   .toast { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
 }

@@ -1258,7 +1258,13 @@
       foot.append(severalRow(select));
       // Said before the question goes out: several answers draw on the same rest.
       const rest = several && window.App.limits?.ring(side.plan, currentPart(select, side).device.id);
-      if (rest?.state === 'low') foot.append(given(el('p', 'model-picker-plan-note', `${rest.label} ${window.App.t('Each model uses some of it.')}`)));
+      if (rest?.state === 'low') {
+        const note = given(el('p', 'model-picker-plan-note'));
+        const period = rest.window === 'five_hour' ? window.App.t('5-hour limit') : window.App.t('Weekly limit');
+        note.append(el('strong', 'model-picker-limit', window.App.t('{window}: {share} left', { window: period, share: rest.left })),
+          window.App.t('All selected models share this limit.'));
+        foot.append(note);
+      }
       state.menu.append(foot);
     }
   }

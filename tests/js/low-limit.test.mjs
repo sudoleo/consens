@@ -20,7 +20,10 @@ function boot({ kept = null, online = true } = {}) {
       w.Date = Date;
       if (kept) w.localStorage.setItem("consensio:low-limits", kept);
       w.auth = { currentUser: { uid: "u1" } };
-      const toast = Object.assign((options) => { page.toasts.push(options); }, { current: () => page.showing });
+      const toast = Object.assign((options) => {
+        page.toasts.push(options);
+        return { update: vi.fn(changes => Object.assign(options, changes)), cancel: vi.fn(() => { options.closed = true; }) };
+      }, { current: () => page.showing });
       w.App = { runMode: { effective: () => "agent" }, toast, usageLimit: { openLimits: page.open },
         connect: { PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, allowed: () => [], status: () => "ready", composer: () => page.pick, usage,
           devices: () => [{ id: "mac", online, lastSeen: "", providers: { claude: { state: "ready", usage: usage(), usageAt: new Date().toISOString() } } }] } };
@@ -39,23 +42,57 @@ describe("App.lowLimit", () => {
     const { day, said, page } = boot();
     await day(0.3); await day(0.11);
     expect(said()).toEqual([]);
-    await day(0.09); await day(0.04); await day(0);
-    expect(said()).toEqual([expect.stringMatching(/^9% of today’s allowance left, full again at \d\d:\d\d$/)]);
+    await day(0.09);
+    expect(page.toasts[0].heading).toBe("consens.io · Daily allowance");
+    expect(said()).toEqual([expect.stringMatching(/^9% left · Full again at \d\d:\d\d$/)]);
     page.toasts[0].action.onAction();
     expect(page.open).toHaveBeenCalledOnce();
+    await day(0.04);
+    expect(said()).toEqual([expect.stringMatching(/^4% left/)]);
+    await day(0);
+    expect(page.toasts[0].closed).toBe(true);
     vi.setSystemTime(NOW + 13 * HOUR);
     await day(0.08);
     expect(said()).toHaveLength(2);
   });
 
   it("says it the same way for a window of the user's plan, once although its time differs by moments", async () => {
-    const { plan, said } = boot();
+    const { plan, said, page } = boot();
     await plan(0.1);
+    expect(page.toasts[0].heading).toBe("Claude · 5-hour limit");
     await plan(0.05, new Date(NOW + 2 * HOUR + 4000).toISOString());
-    expect(said()).toEqual(["Your Claude plan has 10% of its five-hour limit left. Full again 14:00."]);
+    expect(said()).toEqual(["5% left · Full again 14:00"]);
+    await plan(0.7);
     vi.setSystemTime(NOW + 2.1 * HOUR);
     await plan(0.07, iso(7));
     expect(said()).toHaveLength(2);
+  });
+
+  it("dismisses a weekly notice as soon as the user switches plans", async () => {
+    const { plan, day, page } = boot();
+    page.week.left = 0.06;
+    await plan(0.55);
+    expect(page.toasts[0]).toMatchObject({ heading: "Claude · Weekly limit", message: "6% left · Full again 14:00" });
+    page.pick = null;
+    await day(0.88);
+    expect(page.toasts[0].closed).toBe(true);
+    await plan(0.55);
+    expect(page.toasts).toHaveLength(1);
+  });
+
+  it("does not show the previous plan when lazy loading finishes after switching", async () => {
+    const { plan, day, page, w } = boot();
+    const pending = Promise.withResolvers(), lowLimit = w.App.lowLimit;
+    w.App.lowLimit = { tell: () => null };
+    w.App.later = { ready: () => false, load: vi.fn(() => pending.promise) };
+    await plan(0.06);
+    expect(w.App.later.load).toHaveBeenCalledOnce();
+    page.pick = null;
+    await day(0.8);
+    w.App.lowLimit = lowLimit;
+    pending.resolve();
+    await pending.promise;
+    expect(page.toasts).toEqual([]);
   });
 
   it("speaks only of what answers the next message", async () => {

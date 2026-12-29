@@ -92,10 +92,16 @@
   }
 
   // Asked for once: a page that cannot load it still has the ring.
-  var low = null;
+  var low = null, pendingLimit = null;
   function tellLow(shown) {
-    low = low || (window.App.later ? window.App.later.load("low-limit", { quiet: true }) : Promise.resolve());
-    low.then(function () { if (window.App.lowLimit) window.App.lowLimit.tell(shown); });
+    pendingLimit = shown;
+    if (!window.App.later || window.App.later.ready?.("low-limit")) {
+      window.App.lowLimit?.tell(shown, mark);
+    } else if (shown && !low) {
+      // The selected model can change while the notification code downloads.
+      low = window.App.later.load("low-limit", { quiet: true });
+      low.then(function () { window.App.lowLimit?.tell(pendingLimit, mark); });
+    }
   }
 
   function renderRing(view) {
@@ -105,12 +111,14 @@
     var plan = planInUse();
     // Guests and a still-loading account have no number: no ring at all.
     if (!view && !plan) {
+      tellLow(null);
       setHidden(trigger, true);
       if (trigger.hasAttribute("data-state")) trigger.removeAttribute("data-state");
       return;
     }
     var shown = plan ? window.App.limits.ring(plan.plan, plan.device) : {
       share: view.share, state: view.state, pot: view.stale ? "" : "consens", until: Date.now() + view.reset.ms,
+      plan: "consens", provider: "consens.io", left: view.percent, full: window.App.t("Full again at {time}", { time: view.reset.clock }),
       label: window.App.t("{percent} of today’s allowance left, full again at {time}", { percent: view.percent, time: view.reset.clock })
         + (view.stale ? " " + window.App.t("(last confirmed value)") : ""),
     };
@@ -122,7 +130,7 @@
     }
     setAttr(trigger, "title", shown.label);
     setAttr(trigger, "aria-label", shown.label);
-    if (shown.pot && shown.state !== "old" && window.App.limits && window.App.limits.scarce(shown.share)) tellLow(shown);
+    tellLow(shown.pot && shown.state !== "old" && window.App.limits?.scarce(shown.share) ? shown : null);
   }
 
   // --- What the window says ------------------------------------------------
