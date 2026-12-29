@@ -1336,7 +1336,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   **Ein Chat, der ohne diese Seite weiterging** (anderes Gerät, wartende Nachricht),
   wird nicht mehr aus ihrem eigenen Lauf gezeigt: `outrun(id, {request, turn})`
   (`account-line.js`, `connect-tasks.js`, `connect-outbox.js`) sagt es, und das
-  nächste Öffnen holt den gespeicherten Stand.
+  nächste Öffnen holt den gespeicherten Stand. Eine konkrete neue Antwort
+  entwertet den Stand auch im gerade sichtbaren Chat und in anderen Tabs,
+  falls der Leser vor der Aktualisierung den Chat wechselt.
   **Welcher Chat gewollt ist, entscheidet eine einzige Zählung:** Jede Absicht
   (Zeile, Zurück/Vor, neuer Chat, Senden) erhöht sie sofort, noch vor der
   ersten Anfrage, und jede späte Antwort, die Ansicht, Feld oder Verlauf ändert,

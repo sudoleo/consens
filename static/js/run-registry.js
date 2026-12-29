@@ -750,8 +750,8 @@
   // The chat went on without this page (another device, connect-outbox.js), so
   // no run of it here shows it as it is now. `request`, `turn`: whose answer
   // that was; one of this page's own changes nothing. Without a chat: the page
-  // was away and cannot tell which. The one on screen is brought up to date
-  // by whoever says so.
+  // was away and cannot tell which. A specific receipt invalidates even the
+  // visible snapshot: the reader may leave before its refresh completes.
   function outrun(bookmarkId, { request = "", turn = "" } = {}) {
     const id = cleanId(bookmarkId);
     if (id && !request && !turn) return;
@@ -759,7 +759,7 @@
     const answer = context => context.consensus?.completedTurn?.turn_id || context.consensus?.completedTurn?.id;
     if (there.some(context => (request && context.requestIdentity === request) || (turn && answer(context) === turn))) return;
     there.forEach(context => {
-      if (!EXECUTING.has(context.status) && context.runId !== visibleRunId) context.metadata.outrun = true;
+      if (!EXECUTING.has(context.status) && (id || context.runId !== visibleRunId)) context.metadata.outrun = true;
     });
   }
 
