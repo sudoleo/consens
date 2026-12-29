@@ -16028,7 +16028,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `earlierRequests` (SHA-256) die Kennungen fest. Nach einem Abbruch liest `recover` den letzten gespeicherten
   Zeitplan und ergänzt den Ausgang des abgebrochenen Laufs. Ein beim Anlegen
   während der Kontoprüfung verstrichener Einzeltermin ergibt `time_over`.
-  `rhythm.mjs` berechnet die Vorschau in der Quellzeitzone. Ändert sich
+  `rhythm.mjs` berechnet die Vorschau in der Quellzeitzone. Bei fremden Zonen
+  überspringt die Vorschau ausfallende Uhrzeiten und zählt doppelte nur einmal. Ändert sich
   der Zeitabstand im Jahresverlauf, muss die Zeit beim Übernehmen gewählt werden.
   `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
   Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt

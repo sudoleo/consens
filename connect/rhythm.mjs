@@ -117,12 +117,17 @@ export function nextOf({ minutes, hours, dates, months, days }, after, offsetAt 
     const weekday = days.includes(day.getUTCDay() || 7);
     // Cron takes either where both are given.
     if (dates.length && days.length ? !date && !weekday : (dates.length && !date) || (days.length && !weekday)) continue;
+    // Start before a possible clock change so a repeated hour is counted only once.
+    const before = offsetAt?.(day.getTime() - DAY * MINUTE);
     for (const hour of hours) {
       for (const minute of minutes) {
         const wall = day.getTime() + (hour * 60 + minute) * MINUTE;
         if (offsetAt && wall - offset * MINUTE <= after) continue;
-        const at = offsetAt ? wall - offsetAt(wall - offset * MINUTE) * MINUTE
+        const source = offsetAt?.(wall - before * MINUTE);
+        const at = offsetAt ? wall - source * MINUTE
           : new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour, minute).getTime();
+        // A missing hour has no matching instant in the source zone.
+        if (offsetAt && source !== before && offsetAt(at) !== source) continue;
         if (at > after) return at;
       }
     }

@@ -20890,11 +20890,14 @@ function nextOf({ minutes, hours, dates, months, days }, after, offsetAt = null)
     const date = dates.includes(day2.getUTCDate());
     const weekday = days.includes(day2.getUTCDay() || 7);
     if (dates.length && days.length ? !date && !weekday : dates.length && !date || days.length && !weekday) continue;
+    const before = offsetAt?.(day2.getTime() - DAY6 * MINUTE);
     for (const hour of hours) {
       for (const minute of minutes) {
         const wall = day2.getTime() + (hour * 60 + minute) * MINUTE;
         if (offsetAt && wall - offset * MINUTE <= after) continue;
-        const at2 = offsetAt ? wall - offsetAt(wall - offset * MINUTE) * MINUTE : new Date(day2.getUTCFullYear(), day2.getUTCMonth(), day2.getUTCDate(), hour, minute).getTime();
+        const source = offsetAt?.(wall - before * MINUTE);
+        const at2 = offsetAt ? wall - source * MINUTE : new Date(day2.getUTCFullYear(), day2.getUTCMonth(), day2.getUTCDate(), hour, minute).getTime();
+        if (offsetAt && source !== before && offsetAt(at2) !== source) continue;
         if (at2 > after) return at2;
       }
     }
