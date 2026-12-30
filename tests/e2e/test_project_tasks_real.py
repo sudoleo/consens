@@ -152,9 +152,9 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     page.wait_for_timeout(600)
     assert abs(asks.bounding_box()["height"] - height) < 1
     if view == DESKTOP:
-        # Among all chats the project is one row.
+        # Among all chats the entry Projects says it.
         comes(lambda: listed(page), [[LOOKED, "", ""]])
-        expect(page.locator(".project-row .chat-state")).to_have_text("Braucht dich")
+        expect(page.locator("#sidebarProjects")).to_have_accessible_name("Projekte, eins braucht dich")
         snap(page, f"aufgaben-1-liste-{tag}")
     page.evaluate(WATCH, ".order-tasks .tasks-row")
     computer.let("step")
@@ -210,7 +210,7 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     assert leaps(page) < 1.5
 
     if view == DESKTOP:
-        expect(page.locator(".project-row .chat-state")).to_have_text("Arbeitet")
+        expect(page.locator("#sidebarProjects")).to_have_accessible_name("Projekte, eins arbeitet")
         page.locator("#bookmarkSearchTrigger").click()
         page.locator("#chatSearch").fill("Versandkosten")
         until(lambda: any(row[0] == "Versandkosten im Warenkorb" for row in listed(page)))

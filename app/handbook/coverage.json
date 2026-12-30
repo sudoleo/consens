@@ -90,6 +90,7 @@
   "registrationLoginButton": "confirm-email",
   "linkConfirmButton": "link-expired",
   "googleLoginButton": "log-in",
+  "appleLoginButton": "log-in",
   "inAppOpenBrowser": "google-login-trouble",
   "inAppCopyLink": "google-login-trouble",
   "loginEmail": "log-in",
@@ -284,11 +285,15 @@
   "log-in": [
    "Account menu for {email}",
    "Ask once and see where leading AI models agree and where they don’t.",
+   "Continue with Apple",
    "Continue with Google",
    "Log in to send your question. It’s free.",
    "Log in to use Agent.",
    "No password needed. We’ll email you a link to log in.",
+   "Opening Apple…",
    "Telekom Mail",
+   "There is already an account with this email address. Log in the way you did before.",
+   "Waiting for Apple…",
    "Yahoo Mail",
    "Your password is set. Log in to start.",
    "Your session couldn’t be verified. Log in again.",
@@ -334,13 +339,16 @@
   "google-login-trouble": [
    "<0>Logging in with Google doesn’t work inside <1>this app</1>.</0> <2>Open consens.io in your browser (menu → “Open in browser”), or use your email below.</2>",
    "Close dialog",
+   "Logging in with Apple didn’t work this time. Try again, or use your email below.",
    "Logging in with Google didn’t work this time. Try again, or use your email below.",
    "Open consens.io in Chrome, or use your email below.",
    "Opening Google…",
+   "The Apple window closed before you were logged in. Try again, or use your email below.",
    "The Google window closed before you were logged in. Try again, or use your email below.",
    "This browser blocks what logging in with Google needs. Open consens.io in Safari or Chrome, or use your email below.",
    "Use the app’s ••• menu and choose “Open in browser”, or use your email below.",
    "Waiting for Google…",
+   "Your browser blocked the Apple window. Allow pop-ups for consens.io and try again, or use your email below.",
    "Your browser blocked the Google window. Allow pop-ups for consens.io and try again, or use your email below."
   ],
   "link-expired": [
@@ -1751,11 +1759,11 @@
    "A project needs a name.",
    "Invalid project id.",
    "New project",
-   "Off your history, still in Projects",
-   "Project is back in history.",
    "Project name",
    "Project options",
    "Project options: {name}",
+   "Projects, one has something new",
+   "Projects, one is working",
    "Projects, one needs you",
    "That project no longer exists.",
    "Your projects hold 2,000 chats from your computers. Take some out first."
@@ -1837,7 +1845,6 @@
    "Project deleted",
    "Project deleted. Its chats stay.",
    "Project not found",
-   "Show in history",
    "The chat could not be renamed.",
    "The project could not be deleted.",
    "The project could not be renamed.",
@@ -3386,6 +3393,7 @@
    "Account deletion could not be started safely. Please try again.",
    "Delete account",
    "Delete your account permanently?",
+   "Nothing was deleted. Confirm with Apple to delete your account.",
    "Permanently delete your account, your chats and all stored data. This can’t be undone.",
    "This account is being deleted.",
    "This chat couldn’t be deleted. Try again.",
@@ -5989,6 +5997,7 @@
   "templates/consensus-engine.html": "a public page of the website",
   "templates/help_connect.html": "the guide with pictures, which own-plan links to",
   "templates/imprint.html": "the binding text, linked",
+  "templates/support.html": "help outside the app, the handbook says the same",
   "templates/index.html": [
    "*"
   ],
@@ -6022,9 +6031,6 @@
   ],
   "static/js/project-page.js": [
    "project-page"
-  ],
-  "static/js/project-rows.js": [
-   "projects"
   ],
   "static/js/project-menu.js": [
    "project-page",

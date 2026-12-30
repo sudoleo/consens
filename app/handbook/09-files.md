@@ -2,10 +2,12 @@
 Attach files and photos, get documents and pictures made, look at them, and dictate.
 
 ## Attach files {#attach-files}
-words: upload, PDF, Word, docx, CSV, Excel, xlsx, Text, attachment, Datei hochladen, anhängen, Dokument, Anhang, drag and drop, reinziehen, Foto, Bild, paste, einfügen, screenshot, Foto schicken, Dokument schicken, PDF lesen lassen, send a photo, upload a document, Datei rein, wo lade ich hoch, Büroklammer, paperclip, how do I add a file, Rechnung hochladen, Vertrag prüfen lassen, Datei mitschicken
+words: upload, PDF, Word, docx, CSV, Excel, xlsx, Text, attachment, Datei hochladen, anhängen, Dokument, Anhang, drag and drop, reinziehen, Foto, Bild, paste, einfügen, screenshot, Foto schicken, Dokument schicken, PDF lesen lassen, Bild 1, Image 1, Bild im Text nennen, welches Bild, Nummer am Bild, refer to a picture, which picture, send a photo, upload a document, Datei rein, wo lade ich hoch, Büroklammer, paperclip, how do I add a file, Rechnung hochladen, Vertrag prüfen lassen, Datei mitschicken
 (+) at the message field → [[Files]], on a phone also [[Photos]] and [[Camera]]; or drag a file into the window, or paste a screenshot. Types: PDF, Word (.docx), TXT, MD, CSV, PNG, JPG, WebP.
 
 Up to {{ files_per_message }} files per message, {{ file_mb }} MB each; photos may have up to {{ picture_mb }} MB, the page makes them smaller. Pictures added to comments on selected passages count toward the same limit. Scroll the row sideways to see every file. If you choose too many at once, the first ones that fit stay in the field. Send the remaining files in another message.
+
+Each picture has a number on its thumbnail, and a mark such as "[Image 1]" appears in the text at the cursor. Move or repeat it to say which picture you mean; the models know it by that name.
 
 Even with a full message, the agent can open pictures and scanned PDFs already in this chat if the model supports them. It keeps up to {{ files_per_message }} additional visual files open at once.
 

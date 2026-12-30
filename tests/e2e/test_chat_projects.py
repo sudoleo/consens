@@ -141,20 +141,15 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     assert moved.value.ok, moved.value.text()
 
     expect(row.locator('.chat-place')).to_have_text('Thesis')
-    # One row stands for the chats of the project.
-    line = page.locator('#bookmarksContainer > .project-row')
-    expect(line).to_contain_text('Thesis')
-    expect(line.locator('.project-row-kind')).to_have_text('Project')
-    expect(line.locator('.project-row-kind')).to_be_visible()
+    # The chats of a project stand on its page, not in the list.
     expect(row).to_be_hidden()
     expect(other.locator('.chat-place')).to_be_hidden()
     stored = j.control('state')['collections']
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id
     assert 'project_id' not in stored['bookmarks'][second['bookmark']]['data']
-    # It stands where its last chat puts it.
     order = page.evaluate("() => [...document.getElementById('bookmarksContainer').children]"
-                          ".filter(n => n.offsetParent).map(n => n.dataset.id || n.dataset.project || n.textContent.trim())")
-    assert order[:3] == ['Today', second['bookmark'], project_id], order
+                          ".filter(n => n.offsetParent).map(n => n.dataset.id || n.textContent.trim())")
+    assert order[:2] == ['Today', second['bookmark']] and first['bookmark'] not in order, order
     page.locator('#appSidebar').screenshot(path=str(SHOTS / 'projects-sidebar-list.png'))
 
     # The same after a reload.
@@ -163,14 +158,14 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     _open_sidebar(page)
     expect(row.locator('.chat-place')).to_have_text('Thesis')
 
-    # A chat opened from the page of its project: the list beside it marks the project, and back leads to the project.
+    # A chat opened from the page of its project: the list beside it marks the entry Projects, and back leads to the project.
     entry.click()
     page.locator('#projectsPage .project-tile', has_text='Thesis').click()
     expect(page.locator('#projectPageTitle')).to_have_text('Thesis')
     page.locator('.project-results .project-entry-open').click()
     expect(page.locator('#projectPage')).to_be_hidden()
     expect(row).to_have_class(re.compile('is-active'))
-    expect(line).to_have_class(re.compile('is-around'))
+    expect(entry).to_have_class(re.compile('is-around'))
     expect(other).to_be_visible()
     page.go_back()
     expect(page.locator('#projectPageTitle')).to_be_visible()

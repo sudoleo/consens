@@ -142,7 +142,7 @@ describe('a picture the agent makes', () => {
     expect(quote.focusComposer).toHaveBeenCalledTimes(1);
     expect(connectMention.picture).toHaveBeenCalledTimes(1);
     attachments.exchange(draft);
-    expect(window.pendingAttachments[0].name).toBe(file().name);
+    expect(window.pendingAttachments[0].name).toBe(`Image 1 - ${file().name}`);
     expect(attachments.isImporting()).toBe(false);
     dom.window.close();
   });

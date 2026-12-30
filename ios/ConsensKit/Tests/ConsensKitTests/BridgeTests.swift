@@ -243,6 +243,12 @@ import UniformTypeIdentifiers
         #expect(try BridgeRequest.decode(request).get() == .appearance(scheme))
     }
 
+    @Test func signInWithAppleDecodesAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("sign-in-apple") as? [String: Any])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        #expect(try BridgeRequest.decode(request).get() == .signInWithApple)
+    }
+
     @Test func signInWithGoogleDecodesAsTheFixtureExpects() throws {
         let fixture = try #require(try Fixture.json("sign-in-google") as? [String: Any])
         let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
@@ -421,6 +427,15 @@ import UniformTypeIdentifiers
         ]
         let token = try #require(fixture["signedIn"]?["idToken"] as? String)
         replies["signedIn"] = .signedIn(idToken: token)
+        let apple = try #require(fixture["signedInApple"])
+        let words = try #require(apple["name"] as? String).split(separator: " ").map(String.init)
+        let identityToken = try #require(apple["idToken"] as? String)
+        let code = try #require(apple["code"] as? String)
+        let nonce = try #require(apple["nonce"] as? String)
+        let grant = AppleSignIn.Grant(
+            identityToken: Data(identityToken.utf8), authorizationCode: Data(code.utf8),
+            name: PersonNameComponents(givenName: words.first, familyName: words.last), nonce: nonce)
+        replies["signedInApple"] = .signedIn(try #require(grant))
         replies["drop"] = .shared(
             SharedItems(
                 id: "001798000000000-5E9D3C1A-0000-4000-8000-000000000001", text: "https://example.org/",

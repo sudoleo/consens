@@ -310,7 +310,7 @@ html.native-app {
   html.native-tabs-ready #appSidebar :is(#mobileSidebarViews, #editSystemPromptBtn, #sidebarToggleInner),
   html.native-tabs-ready body:not(.is-guest) #appSidebar .sidebar-settings { display: none; }
   html.native-tabs-ready .sidebar-search-box { margin-inline: 8px; }
-  html.native-tabs-ready :is(.sidebar-search-box input, .sidebar-search-box input:focus, .project-row-open > .folder-art) { background: var(--raise); }
+  html.native-tabs-ready :is(.sidebar-search-box input, .sidebar-search-box input:focus) { background: var(--raise); }
   html.native-tabs-ready body.keyboard-open #appSidebar { padding-bottom: 0; }
   /* Clip at the screen edge before the tray can widen WebKit's scroll
      area. The scroll view itself must still let the list move vertically. */
@@ -326,7 +326,7 @@ html.native-app {
      letting go settles. --swipe-exit: well past the screen's edge, so that iOS
      slows down where nobody sees it. */
   html.native-tabs-ready #bookmarksContainer:not(.is-selecting)
-    :is(.bookmark[data-id], .project-row[data-project]):not(.is-renaming, .is-pending, .is-deleting, .is-draft, .is-undo-pending, .is-ghost) {
+    .bookmark[data-id]:not(.is-renaming, .is-pending, .is-deleting, .is-draft, .is-undo-pending, .is-ghost) {
     --swipe-slot: 52px;
     --swipe-gap: 8px;
     --swipe-width: calc(3 * var(--swipe-slot) + 2 * var(--swipe-gap));
@@ -351,7 +351,6 @@ html.native-app {
       isolation: isolate;
       &::-webkit-scrollbar { display: none; }
     }
-    &.project-row { --swipe-width: calc(var(--swipe-slot) + 2 * var(--swipe-gap)); box-sizing: border-box; padding-inline: 8px; }
     &::before, &[data-pulls]::after { content: ""; position: absolute; inset-block: 0; pointer-events: none; }
     /* Closed, and the tint that says which chat is open. */
     &::before {
@@ -410,7 +409,7 @@ html.native-app {
   /* The row's place drives all of it. Letting go, a pull back and catching
      the row on its way need nothing of their own. A chat that leaves by a
      tap takes its three buttons along (data-swipe="tapped"). */
-  :is(.bookmark, .project-row):not([data-swipe="tapped"]) > .bookmark-swipe {
+  .bookmark:not([data-swipe="tapped"]) > .bookmark-swipe {
     --swipe-aside: calc(var(--swipe-width) + (var(--swipe-reach) - var(--swipe-width)) * .625);
     & > button:not(:only-of-type), & .swipe-dial > * {
       animation-timing-function: var(--ease-linear);

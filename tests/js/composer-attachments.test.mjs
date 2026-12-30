@@ -337,12 +337,65 @@ describe("composer attachment tray", () => {
     expect(paste("Bild 1.png\nwith a caption", [photo])).toBe(false);
     expect(paste('"C:\\Fotos\\Bild 1.png"\r\nZahlen.csv\r\n', [photo, csv])).toBe(true);
     await vi.waitFor(() => expect(window.App.attachments.isImporting()).toBe(false));
-    expect(field.value).toBe("Compare");
+    expect(field.value).toBe("Compare [Image 1] ");
     expect(window.getAttachmentsPayload()).toHaveLength(2);
     expect(window.getAttachmentsPayload()).toEqual(expect.arrayContaining([
-      { name: photo.name, mime: "image/png", size: 3, data: "cG5n" },
+      { name: "Image 1.png", mime: "image/png", size: 3, data: "cG5n" },
       { name: csv.name, mime: "text/plain", size: 3, data: "YSxi" }
     ]));
+  });
+
+  describe("pictures the text can point at", () => {
+    const png = (window, name = "image.png") => new window.File(["png"], name, { type: "image/png" });
+    const settled = window => vi.waitFor(() => expect(window.App.attachments.isImporting()).toBe(false));
+    const names = window => window.getAttachmentsPayload().map(file => file.name);
+
+    it("puts the mark at the caret and the same number on file and thumbnail", async () => {
+      const { window, document, field, paste } = agentPaste();
+      field.value = "Make this like that.";
+      field.setSelectionRange(9, 9);
+      expect(paste("", [png(window)])).toBe(true);
+      expect(field.value).toBe("Make this [Image 1] like that.");
+      field.setSelectionRange(field.value.length, field.value.length);
+      expect(paste("", [png(window, "Logo.png")])).toBe(true);
+      expect(field.value).toBe("Make this [Image 1] like that. [Image 2] ");
+      await settled(window);
+      expect(names(window)).toEqual(["Image 1.png", "Image 2 - Logo.png"]);
+      expect([...document.querySelectorAll("#attachmentBar .attachment-passage")].map(tag => [tag.textContent, tag.title]))
+        .toEqual([["1", "Image 1"], ["2", "Image 2"]]);
+    });
+
+    it("takes the marks of a removed picture along and leaves the others", async () => {
+      const { window, document, field, paste } = agentPaste();
+      paste("", [png(window), png(window)]);
+      expect(field.value).toBe("[Image 1] [Image 2] ");
+      await settled(window);
+      field.value = "[Image 1] is old, [Image 2] new, so not [Image 1] again";
+      document.querySelector("#attachmentBar .attachment-chip-remove").click();
+      expect(field.value).toBe("is old, [Image 2] new, so not again");
+      expect(names(window)).toEqual(["Image 2.png"]);
+    });
+
+    it("goes on counting after the pictures already sent in the chat", async () => {
+      const { window, document, field, paste } = agentPaste();
+      document.body.classList.remove("is-hero");
+      document.body.insertAdjacentHTML("beforeend", '<div class="message-attachments"><div class="attachment-chip is-image-tile" title="Bild 3 - Logo.png"></div></div>'
+        + '<div hidden><div class="message-attachments"><div class="attachment-chip is-image-tile" title="Image 8.png"></div></div></div>');
+      paste("", [png(window)]);
+      expect(field.value).toBe("[Image 4] ");
+      await settled(window);
+      expect(names(window)).toEqual(["Image 4.png"]);
+    });
+
+    it("leaves other files and the pictures of a passage alone", async () => {
+      const { window, field, paste } = agentPaste();
+      paste("", [new window.File(["a,b"], "Zahlen.csv", { type: "text/csv" })]);
+      window.App.quote = { link: () => "p1", numberOf: passage => passage === "p1" ? 1 : 0 };
+      paste("", [png(window, "shot.png")]);
+      await settled(window);
+      expect(field.value).toBe("");
+      expect(names(window)).toEqual(["Zahlen.csv", "shot.png"]);
+    });
   });
 
   it("uses only the named file, even with a preview and a second representation in items", async () => {
@@ -662,7 +715,7 @@ describe("composer attachment tray", () => {
       add(document).click();
       expect(document.getElementById("attachmentViewerModal").open).toBe(false);
       expect(window.App.quote.focusComposer).toHaveBeenCalledTimes(1);
-      await vi.waitFor(() => expect(window.getAttachmentsPayload()).toEqual([{ name: "shot.png", mime: "image/png", size: 4, data: window.btoa("shot") }]));
+      await vi.waitFor(() => expect(window.getAttachmentsPayload()).toEqual([{ name: "Image 1 - shot.png", mime: "image/png", size: 4, data: window.btoa("shot") }]));
       // The bytes the viewer shows are the ones that go: nothing is loaded twice.
       expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(1);
       window.App.attachments.openStored(PHOTO);
@@ -682,7 +735,7 @@ describe("composer attachment tray", () => {
       expect(document.querySelector("#attachmentBar .attachment-chip-size").textContent).toBe("Loading…");
       await vi.waitFor(() => expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(2));
       arrive({ blob: new window.Blob(["shot"], { type: "image/png" }), mime: "image/png" });
-      await vi.waitFor(() => expect(window.getAttachmentsPayload().map(file => file.name)).toEqual(["shot.png"]));
+      await vi.waitFor(() => expect(window.getAttachmentsPayload().map(file => file.name)).toEqual(["Image 1 - shot.png"]));
     });
 
     it("is offered for pictures only, and only where a message can be written", async () => {

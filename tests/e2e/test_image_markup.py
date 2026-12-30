@@ -126,7 +126,7 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         page.locator("#questionInput").fill("What is marked?")
         page.locator("#sendButton").tap()
         expect(page.locator("#agentAnswerBody")).to_contain_text("Marked.")
-        assert uploads == [{"name": "spot.png", "data": expected["data"]}]
+        assert uploads == [{"name": "Image 1 - spot.png", "data": expected["data"]}]
         assert runs[0]["file_ids"] == [fid] and "attachments" not in runs[0]
         for encoded in [marked, expected["data"]]:
             image = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")

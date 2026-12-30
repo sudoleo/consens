@@ -1247,7 +1247,7 @@ describe("draft markers", () => {
     // app-init.js redraws the card when the composer changes owners.
     app.window.App.agentChat.syncComposer();
     expect(app.input.value).toBe("Unsent follow-up");
-    expect(keys(app)).toEqual(["beta"]);
+    expect(keys(app)).toEqual([]);
     expect(app.leave()).not.toContain("synthetic-value");
     expect(app.drafts().beta).toBe("Unsent follow-up");
   });
@@ -1270,8 +1270,19 @@ describe("draft markers", () => {
     app.type("private follow-up");
     app.attach();
     await Promise.resolve();
-    expect(keys(app)).toEqual(["alpha", "gamma"]);
+    // The one in the field is no news: nothing in the sidebar moves for it.
+    expect(keys(app)).toEqual(["alpha"]);
+    expect(marked()).toEqual(["alpha"]);
+    // Until a page without the field stands in its place.
+    const page = open => {
+      app.document.body.classList.toggle("is-watch-view", open);
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:view-changed"));
+      return Promise.resolve();
+    };
+    await page(true);
     expect(marked()).toEqual(["alpha", "gamma"]);
+    await page(false);
+    expect(marked()).toEqual(["alpha"]);
     const menu = app.document.getElementById("chatDrafts");
     expect(menu.outerHTML).not.toMatch(/private|plan\.txt/);
     app.window.sendQuestion();
@@ -1279,8 +1290,9 @@ describe("draft markers", () => {
     expect(marked()).toEqual(["alpha"]);
     expect(keys(app)).toEqual(["alpha"]);
     app.uploads[0].refuse();
-    await vi.waitFor(() => expect(keys(app)).toEqual(["alpha", "gamma"]));
+    await vi.waitFor(() => expect(app.input.value).toBe("private follow-up"));
     app.show("alpha");
+    expect(keys(app)).toEqual(["gamma"]);
     app.type("");
     await Promise.resolve();
     expect(marked()).toEqual(["gamma"]);
@@ -1299,10 +1311,6 @@ describe("draft markers", () => {
     app.type("");
     composerDrafts.setMcp(["tool"]);
     expect(keys(app)).toEqual([]);
-    quote.set("Private citation");
-    expect(keys(app)).toEqual(["new"]);
-    quote.clear();
-    expect(keys(app)).toEqual([]);
     temporaryChat.arm(true);
     app.type("Temporary");
     app.attach();
@@ -1315,6 +1323,15 @@ describe("draft markers", () => {
     app.show("beta");
     composerDrafts.addFiles("alpha", [{ ...FILE, previewOnly: true }]);
     composerDrafts.addFiles("gamma", [FILE]);
+    expect(keys(app)).toEqual(["gamma"]);
+    app.document.getElementById("agentHold").remove();
+    app.show("delta");
+    quote.set("Private citation");
+    app.show("beta");
+    expect(keys(app).sort()).toEqual(["delta", "gamma"]);
+    app.show("delta");
+    quote.clear();
+    app.show("beta");
     expect(keys(app)).toEqual(["gamma"]);
   });
 
@@ -1382,8 +1399,11 @@ describe("draft markers", () => {
     app.window.__consensioAuthState = { known: true, uid: "owner" };
     app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: app.window.__consensioAuthState }));
     await Promise.resolve();
-    expect(shortcuts()).toEqual(["alpha", "new"]);
-    expect(keys(app)).toEqual(["alpha", "new"]);
+    expect(shortcuts()).toEqual(["alpha"]);
+    app.show("alpha");
+    await Promise.resolve();
+    expect(shortcuts()).toEqual(["new"]);
+    expect(keys(app)).toEqual(["new"]);
     app.window.auth.currentUser = { uid: "next" };
     expect(keys(app)).toEqual([]);
     app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { uid: "next" } }));
@@ -1392,7 +1412,7 @@ describe("draft markers", () => {
     expect(shortcuts()).toEqual([]);
     expect(app.document.querySelector(".bookmark[data-draft]")).toBeNull();
     app.type("next user's words");
-    expect(keys(app)).toEqual(["new"]);
+    expect(keys(app)).toEqual([]);
     app.registry.clearAll("logout");
     expect(keys(app)).toEqual([]);
   });
@@ -1907,7 +1927,6 @@ describe("the new chat of a project", () => {
     expect(input.value).toBe("For the shop");
     app.leave();
     expect(app.drafts()).toEqual({ new: "For the shop" });
-    expect([...window.App.composerDrafts.marked()]).toEqual(["new"]);
   });
 
   it("stands among the drafts under the project's name, which leads to its words", async () => {
@@ -1920,7 +1939,7 @@ describe("the new chat of a project", () => {
     }
     await app.settle();
     const entries = () => [...document.querySelectorAll("#chatDrafts button")];
-    expect(entries().map(button => button.textContent).sort()).toEqual(["New chat", "New project", "Shop"]);
+    expect(entries().map(button => button.textContent).sort()).toEqual(["New project", "Shop"]);
     expect(document.getElementById("chatDrafts").textContent).not.toMatch(/For the|Something/);
     for (const name of ["Shop", "New project"]) entries().find(button => button.textContent === name).click();
     expect(window.App.watch.openProject.mock.calls.map(([id]) => id)).toEqual(["Shop", ""]);

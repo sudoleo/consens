@@ -306,7 +306,7 @@ def test_in_a_chat_with_the_own_plan_the_message_allows_it(browser, phase4_serve
         page.wait_for_timeout(500)
         shot(page, f"abo-bild-fertig-{name}")
         page.locator(".agent-made-pictures").get_by_role("button", name="Ändern").click()
-        expect(field).to_have_value("@Bild ")
+        expect(field).to_have_value("@Bild [Bild 1] ")
         shot(page, f"abo-bild-aendern-{name}")
     finally:
         context.close()

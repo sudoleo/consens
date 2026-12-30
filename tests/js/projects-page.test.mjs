@@ -86,8 +86,9 @@ describe("the page Projects", () => {
     const { document } = boot([project("Garden", { used: NOW - 9 * DAY }), project("Lisbon"), project("Shop", { state: "works", used: NOW - 3 * DAY }), project("Taxes", { state: "needs", used: NOW - 5 * DAY }),
       project("Talk", { state: "done", used: NOW - 2 * HOUR }), project("Flat", { used: NOW - DAY }), project("Bike", { used: NOW - 3 * DAY })]);
     expect(tiles(document)).toEqual(["Taxes | Needs you", "Shop | Working", "Lisbon | Today", "Talk | Done", "Flat | Yesterday", "Bike | Saturday", "Garden | December 20"]);
-    // The whole tile is the button, and its name says how the project stands.
-    expect([...document.querySelectorAll("#projectsPageBody > li")].every((item) => item.children.length === 1 && item.firstElementChild.matches("button"))).toBe(true);
+    // The whole tile is the button, and its name says how the project stands. Beside it are only its options.
+    expect([...document.querySelectorAll("#projectsPageBody > li")].every((item) => item.children.length === 2 && item.firstElementChild.matches("button.project-tile") && item.lastElementChild.matches("button.project-options"))).toBe(true);
+    expect(document.querySelector(".project-options").getAttribute("aria-label")).toBe("Project options: Taxes");
     expect(document.querySelectorAll(".project-tile-sign:not([aria-hidden='true'])")).toHaveLength(0);
   });
 

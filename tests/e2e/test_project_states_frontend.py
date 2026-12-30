@@ -268,8 +268,6 @@ def test_the_page_of_a_project_in_every_state(browser, phase4_server, kind, view
         if kind == "viele":
             # A step without words of its own is not mentioned.
             expect(page.locator("#projectPageInner")).not_to_contain_text("an einem Schritt")
-            # The list of chats counts the same.
-            expect(page.locator(".project-row", has_text=NAME).locator(".chat-state")).to_have_text("5 arbeiten · 4 warten")
             # Only what a full memory or going easy holds back can be begun at once.
             page.locator("#projectPageWait").click()
             expect(page.locator("#projectPageWaiting > li")).to_have_count(3)

@@ -428,55 +428,15 @@ def test_on_a_phone_the_field_belongs_to_the_words(browser, phase4_server, name)
         context.close()
 
 
-def test_swiping_a_project_only_settles_its_history_entry(browser, phase4_server):
-    context, page = scene(browser, phase4_server, app=(390, 844, "light"))
-    try:
-        line = page.locator("#bookmarksContainer .project-row", has_text="roesterei-shop")
-        expect(line).to_be_visible()
-        finger = context.new_cdp_session(page)
-        box = line.bounding_box()
-        x, y = box["x"] + box["width"] - 50, box["y"] + box["height"] / 2
-        swipe(finger, page, (x, y), (x - 85, y + 3))
-        lift(finger)
-        tray = line.locator(".bookmark-swipe")
-        expect(tray.locator("button")).to_have_count(1)
-        expect(tray.get_by_role("button", name="Erledigt")).to_be_visible()
-        page.wait_for_function("row => { const still = window.__left === row.scrollLeft; window.__left = row.scrollLeft; return still && Math.abs(row.scrollLeft - 68) < 1; }", arg=line.element_handle())
-        swipe(finger, page, (x - 65, y), (20, y + 2))
-        expect(line).to_have_attribute("data-armed", "")
-        lift(finger)
-        expect(line).to_have_count(0)
-        expect(page.locator("#projectPage")).to_be_hidden()
-        page.locator("#appToasts .is-shown").get_by_role("button", name="Rückgängig").tap()
-        expect(line).to_be_visible()
-        state(page, "history")
-    finally:
-        context.close()
-
-
-def test_settle_a_project_from_history_and_restore_from_its_tile(browser, phase4_server):
+def test_a_project_is_hidden_from_its_tile_and_its_chats_stay(browser, phase4_server):
     computer = Scene(led=True)
     context, page = scene(browser, phase4_server, computer=computer)
     try:
-        line = page.locator("#bookmarksContainer .project-row", has_text="roesterei-shop")
-        press(page, line.locator(".project-options"))
-        menu = page.locator(".bookmark-menu .bookmark-menu-item")
-        expect(menu).to_have_text(["Erledigt", "Projekt ausblenden"])
-        press(page, menu.first)
-        expect(line).to_have_count(0)
-        expect(page.locator("#projectPage")).to_be_hidden()
-        press(page, page.locator("#appToasts .is-shown").get_by_role("button", name="Rückgängig"))
-        expect(line).to_be_visible()
-        press(page, line.locator(".project-options"))
-        press(page, menu.first)
-        expect(line).to_have_count(0)
         overview(page)
         tile = page.locator(".project-tiles > li", has_text="roesterei-shop")
         press(page, tile.locator(".project-options"))
-        expect(menu).to_have_text(["Wieder im Verlauf anzeigen", "Projekt ausblenden"])
-        press(page, menu.first)
-        expect(line).to_have_count(1)
-        press(page, tile.locator(".project-options"))
+        menu = page.locator(".bookmark-menu .bookmark-menu-item")
+        expect(menu).to_have_text(["Projekt ausblenden"])
         press(page, menu.last)
         expect(tile).to_have_count(0)
         expect(page.locator("#projectsPage")).to_be_visible()
@@ -549,14 +509,13 @@ def test_equal_names_say_what_tells_them_apart(browser, phase4_server):
     computer.reach = both
     context, page = scene(browser, phase4_server, "schmal-hell", computer)
     try:
-        expect(page.locator(".project-row", has_text="Werkstatt-PC")).to_be_visible()
         tiles = overview(page)
+        expect(tiles.filter(has_text="Werkstatt-PC")).not_to_have_count(0)
         snap(page, "gleiche-namen-schmal-hell")
         said = [" · ".join(parts) for parts in tiles.evaluate_all("""tiles => tiles.map(tile => ["name", "hint"].map(part => tile.querySelector(`.project-tile-${part}:not([hidden])`)?.textContent).filter(Boolean))""")]
         for name in ("consens · Projekte", "consens · Archiv", "wetterstation · MacBook Pro", "wetterstation · Werkstatt-PC", "roesterei-shop"):
             assert name in said, said
         assert len([name for name in said if re.match(r"Portugal im Mai · Seit \d", name)]) == 2, said
-        expect(page.locator(".project-row-name", has_text="Archiv")).to_have_text("consens · Archiv")
         # The same two in the choice of a folder.
         pick(page, OPUS)
         press(page, page.locator("#projectsPageNew"))

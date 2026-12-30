@@ -27,20 +27,21 @@ The examples on the empty page can be tapped; they fill the field and can be cha
 
 ## Create an account {#sign-up}
 words: register, registration, new account, sign up, registrieren, Konto anlegen, anmelden, neues Konto, Account erstellen, choose a password, Passwort festlegen, free account, brauche ich ein Konto, mitmachen, Registrierung, join, kann ich mich registrieren, Konto eröffnen, Account anlegen, Kreditkarte nötig, credit card needed
-[[Sign up]] at the top of the page, then either [[Continue with Google]] or an email address. For an email address consens sends a link; opening it logs the person in. No password is needed; whoever wants one sets it through [[Forgot password?]]. No payment details are asked for, and there is no waiting list for an account.
+[[Sign up]] at the top of the page, then [[Continue with Google]], [[Continue with Apple]] where it is offered, or an email address. For an email address consens sends a link; opening it logs the person in. No password is needed; whoever wants one sets it through [[Forgot password?]]. No payment details are asked for, and there is no waiting list for an account.
 
 Creating an account means agreeing to the terms (/terms). How data is handled is in the privacy notice (/privacy).
 
 ## Log in {#log-in}
-words: sign in, login, einloggen, anmelden, Google login, email link, magic link, password, Link per Mail, ohne Passwort, Anmeldung, reinkommen, komme nicht rein, get back in, Zugang, Login-Fenster, mit Google anmelden, Mail mit Link, how do I get in
-[[Log in]] at the top offers three ways:
+words: sign in, login, einloggen, anmelden, Google login, Apple login, mit Apple anmelden, sign in with Apple, Apple ID, email link, magic link, password, Link per Mail, ohne Passwort, Anmeldung, reinkommen, komme nicht rein, get back in, Zugang, Login-Fenster, mit Google anmelden, Mail mit Link, how do I get in
+[[Log in]] at the top offers these ways:
 - [[Continue with Google]];
+- [[Continue with Apple]], where the button is shown;
 - email address and password;
 - [[Use an email link]], then [[Email me a link]]: a link by email, no password needed. (Not offered when consens.io was opened from the phone's home screen.)
 
 If the connection fails while resending an email link, [[Send the link again]] is available as soon as you are back online.
 
-An account without a password can set one through [[Forgot password?]]. The three ways lead to the same account as long as the email address is the same.
+An account without a password can set one through [[Forgot password?]]. All ways lead to the same account as long as the email address is the same. Whoever chooses “Hide My Email” at Apple gets another address and with it a separate account.
 
 ## Confirm the email address {#confirm-email}
 words: verification, verify, confirmation mail, no email arrived, spam, resend, bestätigen, Bestätigungsmail, keine Mail bekommen, kommt nicht an, E-Mail kommt nicht, Bestätigungslink, unverified, Mail kommt nicht, warte auf Mail, registered but no mail, nichts bekommen, Bestätigung fehlt, didn't get the email, never received, Code kommt nicht, Aktivierung, activate account, spam folder
@@ -66,6 +67,12 @@ Usual reasons:
 - The Google window was closed too early: start again.
 
 It works without Google too: enter the same email address and use [[Use an email link]] or, for a password, [[Forgot password?]].
+
+## Apple login does not work {#apple-login-trouble}
+words: Apple window closed, Apple Anmeldung geht nicht, Apple Login klappt nicht, sign in with Apple fails, Apple Fenster, Hide My Email, E-Mail verbergen, private relay, Apple ID geht nicht, kein Apple Knopf
+- The Apple window was closed too early or blocked: allow pop-ups for consens.io and start again.
+- [[There is already an account with this email address. Log in the way you did before.]] Then use Google, the password or [[Use an email link]].
+- Chats are missing after logging in with Apple: “Hide My Email” makes a separate account. Log out and log in the way you did before.
 
 ## Login link expired or already used {#link-expired}
 words: email link invalid, link abgelaufen, Link funktioniert nicht, ungültig, already used, different browser, other device, Link in der Mail geht nicht mehr, Login-Link tot, link too old, Link schon benutzt

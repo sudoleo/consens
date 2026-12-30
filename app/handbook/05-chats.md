@@ -3,9 +3,9 @@ Finding, naming, tidying up and deleting chats, temporary chats, asking on the s
 
 ## Find a chat again {#find-chat}
 words: search, history, old chat, Suche, Verlauf, alte Chats, wiederfinden, verschwunden, chat missing, where are my chats, weg, find text, durchsuchen, altes Gespräch finden, wo ist mein Chat, can't find a conversation, letzten Monat gefragt, asked last month, Chat ist weg, chat disappeared, Unterhaltung suchen, frühere Frage, search old questions, look up
-Chats stand in the sidebar on every device with the account. On a phone, open it at the top left. If a chat belongs to a project, its name appears below the chat title in the full list. The search there looks at names and, from {{ search_chars }} letters on, inside the chats. ⌘K or Ctrl+K searches from anywhere.
+Chats stand in the sidebar on every device with the account. On a phone, open it at the top left. The chats of a project are not in the list: open [[Projects]] above it. The search there looks at names and, from {{ search_chars }} letters on, inside the chats. ⌘K or Ctrl+K searches from anywhere.
 
-If a chat is missing: it may be settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account.{% if has.own_plans %} What a project chat has handed out stands on the page of its project.{% endif %} Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
+If a chat is missing: it may be in a project (look under [[Projects]]), settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account.{% if has.own_plans %} What a project chat has handed out stands on the page of its project.{% endif %} Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
 
 One can also ask the agent: it looks through all chats of the account, however old, by what was said in them and by time, and can read one. Left out are temporary chats, chats with Google data and those on the own computer. In a chat on the own plan, the AI finds the chats on that computer and those at consens (not in a temporary chat).
 
@@ -63,7 +63,7 @@ While the page is in the background, the title of the browser tab says how the a
 
 ## Drafts {#drafts}
 words: unsent, Entwurf, draft lost, nicht gesendet, Text weg, unfinished message, angefangene Nachricht, Text verschwunden, getippt und weg, lost what I typed, angefangen zu schreiben, halbfertige Frage, noch nicht abgeschickt
-What is typed and not sent stays with its chat in this browser tab, also after a reload; the sidebar lists it under drafts. The new chat of each project and a new project keep their own words too. Closing the tab loses it, and drafts do not travel to other devices.
+What is typed and not sent stays with its chat in this browser tab, also after a reload; once you go to another chat, the sidebar lists it under [[Drafts]]. The new chat of each project and a new project keep their own words too. Closing the tab loses it, and drafts do not travel to other devices.
 
 Draft files stay with their chat too, except files from Google Drive and temporary chats. If the browser cannot save them, keep the tab open until you send them. If older drafts lose files to make room, consens warns you. Check their attachments before sending. When a reload restores more files than fit in one message, remove the extras and send them separately.
 

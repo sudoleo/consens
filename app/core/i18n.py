@@ -72,7 +72,7 @@ LANGUAGE_NAMES = {"en": "English", "de": "Deutsch"}
 # answer or a topic, which stays in the language it was written in.
 LOCALIZED_PATHS = frozenset({
     "/", "/about", "/ai-model-comparison", "/benchmark", "/consensus-engine",
-    "/demo/sunday-ride", "/help/connect", "/imprint", "/model-pulse", "/privacy", "/terms",
+    "/demo/sunday-ride", "/help/connect", "/imprint", "/model-pulse", "/privacy", "/support", "/terms",
 })
 LOCALE_PREFIX = {"de": "/de"}
 OG_LOCALE = {"en": "en_US", "de": "de_DE"}

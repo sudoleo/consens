@@ -713,7 +713,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 |---|---|
 | `agent.py` | `GET /agent/models` und `POST /agent`: Modellkatalog (jedes angemeldete Konto, Premium-Modelle Pro) aus den vollständigen Firestore-Anbieterlisten samt Reihenfolge, aktuellen Provider-Metadaten und konfiguriertem Standard und begrenzter Modell-/Tool-Lauf im bestehenden Chat oder samt Anlage des Chats (`new_chat`, siehe „Von Senden bis zur ersten Modellanfrage“). Strikte Auswahl, owner-gebundene IDs, SSE mit bestätigten Fortschritten, Tool-Ergebnissen/Quellen und aggregierter Usage. Alle angebotenen Chatmodelle nutzen den gemeinsamen Websuch-Builder mit begrenzten Exa-Ergebnissen; kein eigener Suchdienst. Vorrang für gemeldete Provider-Gesamtkosten, idempotente Schrittbelege, modellgebundene 429-Wartefrist und Wiederaufnahme fertiger Antworten. Helfer des Agenten (`delegate`, nur mit dem Admin-Schalter) mit eigenen Sitzungen, Seitenleiste und dem gemeinsamen Tageskonto; ergänzende `/agent/chats/{chat}/turns/{turn}/agents`-Detail-/Stop-Endpunkte, `GET /agent/chats/{chat}/turns/{turn}/work-log?after=&limit=` und `GET .../work-log/{seq}` (Arbeitsprotokoll, seit 2026-10-31 jedes Turns, lesbar für seinen Besitzer, siehe „Ein Modus“ → „Arbeitsprotokoll“), `POST /agent/chats/{chat}/requests/{request_id}/stop` (Stop per Request-Identität), `POST /agent/chats/{chat}/requests/{request_id}/notes` (Nachricht in den laufenden Lauf, jeder Agent-Lauf seit 2026-11-15, vorher nur mit VM; optional `now`) und `POST …/notes/{note_id}/now` („Send now“: bricht den laufenden Schritt für sie ab; 404 unbekannte Notiz, 409 `not_running`; siehe §4 „Nachsteuern während des Laufs“; Browser: `agent-chat.js` `steer`/`hurry`, sichtbare Warteschlange `#agentQueue`, Ungelesenes geht danach als nächste Nachricht), `POST /agent/chats/{chat}/requests/{request_id}/hold` (Entscheidung des Nutzers, wenn ein Prüfer die Arbeit pausiert hat: `continue`/`stop`/`steer`, seit 2026-10-26, seit 2026-11-07 mit der gesehenen `revision` der Karte; seit 2026-10-27 `deny` für eine Domain, um die der Agent bat, und seine eigene Frage; seit 2026-10-29 sonst 422 `invalid_action`, `agent_sessions.deniable`; seit 2026-10-30 `choose` mit `choice` (Index) auf der Auswahlkarte des Agenten, dort nur das, `stop` oder `steer`, `agent_sessions.check_answer`; siehe „Ein Modus“ → „Aussteuern“), `POST /agent/chats/{chat}/turns/{turn}/vm-restore` (Arbeitsplatz auf den Checkpoint vor dieser Nachricht, Konten mit VM (`vm_allowed`), seit 2026-10-26; seit 2026-10-27 nur Checkpoints, die `agent_workspace.restorable` erlaubt, sonst 409 `expired`), `POST /agent/chats/{chat}/turns/{turn}/share-result` (Pending-Snapshot einer fertigen Agent-Antwort fürs Teilen, seit 2026-10-21, siehe „Sharing“) sowie `GET /agent/chats/{chat}/live?request_id=…&after=<seq>` (prozesslokale Frames des laufenden Turns für puffernde Netze und Wiederverbinden, siehe §4 „Agent-Turns laufen ohne Verbindung weiter“). Der Turn läuft auf einem eigenen Thread (`agent_background.py`); die POST-Antwort ist nur ein Tail seiner Frames. Kein `/prepare` oder Memory-Kompressor; liest pro Turn einmal das Nutzer-Memory (Profil, Notiz, Einzel-Erinnerungen) und bietet nach Opt-in `update_memory` samt SSE-Event `memory` an (siehe §3 „Agent-Memory“); `compare_models` und die Prüfer der Antwort im gemeinsamen Tageskonto (siehe §4 „Agent · Beta“ und „Ein Modus“). `agent_preferences` im Body wird seit 2026-10-31 angenommen und ignoriert. `recover_only` startet nie einen Modellaufruf. `agent_settings.answer_mode` ist seit 2026-10-14 immer `merged` (der Agent schreibt die Antwort selbst); ältere Turns mit getrenntem Antwortschritt tragen `separate` oder kein Feld. Seit 2026-10-23 speichert jeder Agent-Turn den App-Kontext seiner Frage (`app_context`, nur am Dokument); spätere Nachrichten wiederholen die Frage damit byte-gleich (Prompt-Cache, siehe „Feste Cache-Punkte“). Seit 2026-11-03 ist der Kern `start_agent_turn(uid, payload, watch_run=None)`: `POST /agent` ruft ihn mit dem Konto aus dem Token, der Takt einer Agent-Watch (`agent_watches.start_run`) mit `watch_run` (ohne Senderate-Limit, nur die neuesten `agent_watches.HISTORY_CHARS` Zeichen des Chats über `AgentRunStore.messages(history_chars=…)`, `agent_watches.run_context` im App-Kontext, `DelegationLoop(watch_run=…)`, am Ende des Produzenten `agent_watches.turn_ended`); ein Lauf ohne Befund und ohne Ende aktualisiert den Seitenleisten-Eintrag nicht (`_quiet_watch_run`). |
 | `agent_changes.py` | `GET /agent/chats/{chat}/turns/{turn}/changes/{n}` (Zeilen einer im Arbeitsplatz geänderten Datei, ohne ihn zu wecken) und `POST /agent/chats/{chat}/turns/{turn}/undo` (zurücknehmen/wiederherstellen), siehe docs/agent-mode.md „Geänderte Dateien“ |
-| `pages.py` | HTML-Seiten + SEO: `/help/connect` (Anleitung zum eigenen Claude- oder ChatGPT-Abo, nur bei offenem Schalter, siehe `docs/connect.md`), `/` (Landing; wer eingeloggt ist, kommt beim direkten Aufruf — getippt, Lesezeichen, Suchtreffer, `Sec-Fetch-Site` `none`/`cross-site` — per 302 auf `/app`. Merker ist das identitätslose Cookie `consens_app=1`, das `auth-session-state.js` beim Login setzt und beim Logout löscht. Klicks innerhalb der Seite (Logo, „Product“, `/#watch`) und `/?home` zeigen weiter die Landing; die Antwort trägt `Vary: Cookie, Sec-Fetch-Site`), `/model-pulse` (öffentliche Best-answer-Raten mit Filtern; API `GET /api/model-pulse`), `/app` (Haupt-App; Tab-Titel `consens.io`, gleich `DEFAULT_APP_TITLE` in `app-core.js`; `noindex`, aber mit OG-/Twitter-Tags, weil die Adresse geteilt wird), `/app/watches` (gleiche App-Shell; watch.js öffnet anhand des Pfads das Watch-Dashboard), `POST /app` (seit 2026-10-29: Ziel aller Formulare der App-Shell — Login, Feedback, Memory-Eintrag —, falls eines abgeschickt wird, bevor sein Skript es übernimmt; liest den Inhalt nie, 303 zurück auf `/app`. Vorher hatten die Formulare kein `method`, ein GET schrieb E-Mail und Passwort in Adresse, Verlauf und Render-Log), `/admin` (inkl. Topics-Tab), `/admin/topics` (308-Kompatibilitätsredirect auf `/admin#topics`), `/admin/benchmark` (Benchmark-Run-Visualisierung), `/about`, `/ai-model-comparison`, `/consensus-engine` (nutzerfreundliche Consensus-Engine-Erklärung), `/privacy` `/imprint` `/terms` (dazu 301 von `/datenschutz` und `/impressum`), `robots.txt`, `sitemap*.xml`, `/manifest.webmanifest` und `/opensearch.xml` (seit 2026-11-16, gebaut in `app/core/web_app.py`: consens.io als installierbare App mit eigenem Fenster und als Suchkürzel; beide in der Sprache des Lesers über `request_language`, `Cache-Control: private`, `Vary: Accept-Language, Cookie`; Vertrag `#q=` in §8). Außerdem der öffentliche, familienaggregierte Best-answer-Zähler `GET /api/model-leaderboard` (60 s Browser-/CDN-Cache; `period=all|since-2026-08-31`; alle neun Familien einschließlich Nullständen, Kimi/GLM und Meta/Muse mit eigenem Verfügbarkeitsdatum aus `_LEADERBOARD_AVAILABLE_SINCE`). Beide Zeiträume nutzen zusätzlich einen serverseitigen 60-s-Cache mit serialisiertem Refresh pro Zeitraum/Prozess. Der gemeinsame Zeitraum zählt die datierten, deduplizierten `model_votes` ab 31.08.2026 über indexierte `count()`-Abfragen pro Familie; Modellkatalog und Counts werden im selben Read-only-Transaktionssnapshot gelesen. Solange der neue `model_votes`-Index aus `firestore.indexes.json` fehlt/aufbaut, greift nur für diesen Indexfehler der gecachte Legacy-Scan. Kontolöschungen entfernen weiterhin Votes aus dem Zeitraum, ohne Lifetime-Zähler zurückzusetzen; `/feedback` und `/check_keys` bleiben die weiteren internen Seiten-Routen (Key-Test nur für verifizierte Logins). Feedback ist persistent pro UID auf 30 Sekunden und 10/UTC-Tag begrenzt. Best-answer-Votes schreibt seit 2026-10-31 niemand mehr: bis 2026-10-25 der Browser-Consensus (`POST /vote`, entfernt), danach der Vergleichsmodus des Agenten (einmal pro Turn); `/model-pulse` und `/api/model-leaderboard` zeigen den Stand bis dahin (wie sie künftig gespeist werden, ist offen, siehe „Ein Modus“ in §4). |
+| `pages.py` | HTML-Seiten + SEO: `/help/connect` (Anleitung zum eigenen Claude- oder ChatGPT-Abo, nur bei offenem Schalter, siehe `docs/connect.md`), `/` (Landing; wer eingeloggt ist, kommt beim direkten Aufruf — getippt, Lesezeichen, Suchtreffer, `Sec-Fetch-Site` `none`/`cross-site` — per 302 auf `/app`. Merker ist das identitätslose Cookie `consens_app=1`, das `auth-session-state.js` beim Login setzt und beim Logout löscht. Klicks innerhalb der Seite (Logo, „Product“, `/#watch`) und `/?home` zeigen weiter die Landing; die Antwort trägt `Vary: Cookie, Sec-Fetch-Site`), `/model-pulse` (öffentliche Best-answer-Raten mit Filtern; API `GET /api/model-pulse`), `/app` (Haupt-App; Tab-Titel `consens.io`, gleich `DEFAULT_APP_TITLE` in `app-core.js`; `noindex`, aber mit OG-/Twitter-Tags, weil die Adresse geteilt wird), `/app/watches` (gleiche App-Shell; watch.js öffnet anhand des Pfads das Watch-Dashboard), `POST /app` (seit 2026-10-29: Ziel aller Formulare der App-Shell — Login, Feedback, Memory-Eintrag —, falls eines abgeschickt wird, bevor sein Skript es übernimmt; liest den Inhalt nie, 303 zurück auf `/app`. Vorher hatten die Formulare kein `method`, ein GET schrieb E-Mail und Passwort in Adresse, Verlauf und Render-Log), `/admin` (inkl. Topics-Tab), `/admin/topics` (308-Kompatibilitätsredirect auf `/admin#topics`), `/admin/benchmark` (Benchmark-Run-Visualisierung), `/about`, `/ai-model-comparison`, `/consensus-engine` (nutzerfreundliche Consensus-Engine-Erklärung), `/privacy` `/imprint` `/terms` `/support` (Hilfe und Kontakt, die Adresse für den App Store) (dazu 301 von `/datenschutz` und `/impressum`), `robots.txt`, `sitemap*.xml`, `/manifest.webmanifest` und `/opensearch.xml` (seit 2026-11-16, gebaut in `app/core/web_app.py`: consens.io als installierbare App mit eigenem Fenster und als Suchkürzel; beide in der Sprache des Lesers über `request_language`, `Cache-Control: private`, `Vary: Accept-Language, Cookie`; Vertrag `#q=` in §8). Außerdem der öffentliche, familienaggregierte Best-answer-Zähler `GET /api/model-leaderboard` (60 s Browser-/CDN-Cache; `period=all|since-2026-08-31`; alle neun Familien einschließlich Nullständen, Kimi/GLM und Meta/Muse mit eigenem Verfügbarkeitsdatum aus `_LEADERBOARD_AVAILABLE_SINCE`). Beide Zeiträume nutzen zusätzlich einen serverseitigen 60-s-Cache mit serialisiertem Refresh pro Zeitraum/Prozess. Der gemeinsame Zeitraum zählt die datierten, deduplizierten `model_votes` ab 31.08.2026 über indexierte `count()`-Abfragen pro Familie; Modellkatalog und Counts werden im selben Read-only-Transaktionssnapshot gelesen. Solange der neue `model_votes`-Index aus `firestore.indexes.json` fehlt/aufbaut, greift nur für diesen Indexfehler der gecachte Legacy-Scan. Kontolöschungen entfernen weiterhin Votes aus dem Zeitraum, ohne Lifetime-Zähler zurückzusetzen; `/feedback` und `/check_keys` bleiben die weiteren internen Seiten-Routen (Key-Test nur für verifizierte Logins). Feedback ist persistent pro UID auf 30 Sekunden und 10/UTC-Tag begrenzt. Best-answer-Votes schreibt seit 2026-10-31 niemand mehr: bis 2026-10-25 der Browser-Consensus (`POST /vote`, entfernt), danach der Vergleichsmodus des Agenten (einmal pro Turn); `/model-pulse` und `/api/model-leaderboard` zeigen den Stand bis dahin (wie sie künftig gespeist werden, ist offen, siehe „Ein Modus“ in §4). |
 | `chat.py` | Kern-LLM-Flow für Compare: `/prepare` und die aus `cfg.PROVIDERS[*].ask_endpoint` erzeugten `/ask_*`-Routen (aktuell zusätzlich `/ask_kimi` und `/ask_glm`). Alle `/ask_*`-Endpoints laufen über `handle_ask` + die deklarative Familien-Registry `ASK_PROVIDERS`; Transport und Credential sind für alle OpenRouter, `useOwnKeys` wählt optional `openrouter_key`. Eine Frage an `/ask_*` setzt keinen Chat fort: Kontextfelder (`context`, `chat_id`/`turn_id`/`context_version_id`) werden ignoriert. `/consensus` und `/resolve` sind seit 2026-10-25 entfernt; den Consensus fährt nur noch der Server (`consensus_pipeline`). |
 | `chat_branches.py` | `POST /agent/chats/{chat}/branch` (neuer Chat mit den Nachrichten bis zu einer Antwort), `GET`/`POST /agent/chats/{chat}/side` (der Seitenchat neben einem Chat); siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“. `POST /agent/chats/carried`: ein Gespräch vom Computer des Nutzers geht hier weiter (`services/carried_chats.py`, [Vertrag](connect.md#ein-gespräch-wechselt-die-seite)). |
 | `chat_history.py` | Owner-gebundene Chat-Persistenz: `POST/GET /chats` (der Browser legt hier nur Agent-Chats an, `execution_mode: "agent"`; seit 2026-11-01 mit `temporary: true` einen temporären, nur Agent, sonst 422, siehe §4 „Temporäre Chats“), `GET /chats/{chat_id}`, `DELETE /chats/{chat_id}` (dreistufige Kaskade über `ChatStore.delete_chat`; vor der Enumeration wird der Chat transaktional auf `deleting` gesetzt und zugleich ein dauerhafter `chat_deletion_jobs`-Auftrag angelegt, damit kein paralleler Turn als Subcollection-Waise nachrutschen kann und eine unterbrochene Kaskade vom Retention-Loop fortgesetzt wird; `deleting`-Chats sind in Liste, Detail und Turns bereits unsichtbar bzw. gesperrt). Seit 2026-10-21 hält `PUT /chats/{chat_id}/turns/{turn_id}/task-checks` (`{checked: [int]}`, Positionen 0–199, höchstens 200, sonst 422; UID-Budget `task_checks` 60) die angehakten Checklisten-Kästchen einer Antwort: `ChatStore.set_task_checks` ersetzt in einer Transaktion (Account-Tombstone, lebender Chat, Turn `completed`, sonst 404/409) das Feld `task_checks` am Turn, ohne `updated_at` von Chat oder Turn zu bewegen (die Chatliste ordnet sich nicht um); `turn_detail` reicht das Feld an Turn-Detail und Konversationsseiten durch (`static/js/task-checks.js`). Listen sind begrenzt und mit selbstenthaltenden, UID-/Ressourcen-gebundenen HMAC-Cursors paginiert (`updated_at` + Dokument-ID für Chats, `position` + Dokument-ID für Turns); Cursor-Dokumente werden nicht erneut als veränderliche Seitengrenze gelesen. Create-Chat serialisiert das Owner-Limit über `chat_state/quota`. `ChatStore.fail_turn` liest Chat, Turn und Account-Tombstone in derselben Transaktion und akzeptiert ausschließlich einen weiterhin `active` Chat. Alle `/chats`-Antworten erhalten über die Security-Middleware `private, no-store`. Agent-Turns entstehen und enden über `/agent`. Die Consensus-Turn-Routen (`POST/GET /chats/{id}/turns`, `GET …/turns/{turn}`, `POST …/context`) und `ChatStore.complete_turn` sind seit 2026-10-25 entfernt; gespeicherte Consensus-Chats liest der Browser aus ihrem Bookmark (`GET /bookmarks/{id}/conversation`). |
@@ -1215,7 +1215,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `chat-snooze.js` (Wiedervorlage), `inbox.js` (Leiste als Inbox), `project-rows.js` (die eine Zeile eines Projekts), `chat-about.js` (zweite Zeile eines Chats), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `chat-snooze.js` (Wiedervorlage), `inbox.js` (Leiste als Inbox), `chat-about.js` (zweite Zeile eines Chats), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
 Noch in `auth` folgen `app-core.js`, `early-send.js` und `kept-chats.js`. Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -1858,8 +1858,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `SharedItemsTests.swift`.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
-  Anheften, Löschen und Erledigt (`.bookmark-swipe`). Die Projektzeile bietet
-  mit `App.projectRows.swipe` nur Erledigt an.
+  Anheften, Löschen und Erledigt (`.bookmark-swipe`).
   Die Zeile ist ein waagerechter Scroller mit `scroll-snap-type: x mandatory`
   (`native-navigation.css`), iOS bewegt sie. Das Skript zeichnet kein Bild:
   Es setzt mit dem ersten `scroll` die Tasten ein (`data-swipe="open"`) und
@@ -2970,7 +2969,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `subscription`. Ohne diese Kennung zählt jeder Rechner für sich, auch bei gleicher
   gekürzter Adresse. `pace()` rechnet, ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
 - **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`) zeigt Anbieter
-  und Zeitraum über Restanteil und Auffüllzeit (`App.toast` mit `heading` und `mark`; die ganze Karte ist der Knopf). Mit `undo` statt `action` nimmt nur der beschriftete Knopf zurück, so beim Projekt, das aus dem Verlauf genommen wird (`project-rows.js`).
+  und Zeitraum über Restanteil und Auffüllzeit (`App.toast` mit `heading` und `mark`; die ganze Karte ist der Knopf). Mit `undo` statt `action` nimmt nur der beschriftete Knopf zurück.
   Ein Klick führt zu „Limits“. Der Hinweis erscheint, wenn das Kontingent der nächsten Nachricht auf höchstens 10 %
   fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
   `sidebar-quota.js` ruft sie mit dem Stand des Rings. Einmal je Fenster, gemerkt bis zu
@@ -5083,7 +5082,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
   `#attachmentBar` zeigt eine horizontal scrollbare Reihe. Auf Bildvorschauen
-  nennt `.attachment-passage` die Nummer der zugehörigen Textstelle. Hinweise
+  nennt `.attachment-passage` die Nummer der zugehörigen Textstelle, sonst die
+  des Bilds: Jedes Bild heißt „Image N“ (`numbered`, fortlaufend im Chat), und
+  `pointAt` setzt `[Image N]` an die Schreibmarke, damit der Text ein Bild
+  nennen kann. Die Nummer steckt im Dateinamen, weil jedes Modell den bekommt;
+  `unpoint` nimmt die Marken mit dem Bild wieder heraus. Hinweise
   zu Modell und Größe stehen außerhalb der scrollbaren Reihe.
   Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
   Ein abgebrochener Lesevorgang zählt als Lesefehler. Überschreitet ein Bild
@@ -5669,7 +5672,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` den sichtbaren laufenden Chat ans
   Seitenende und folgt dem wachsenden Inhalt (`attach("end")`). Das gilt schon
-  für die erste Frage und über den oberen Rand der Frage hinaus. Ändert sich
+  für die erste Frage und über den oberen Rand der Frage hinaus. Bei einer
+  Folgefrage im Agent-Chat sichert `preserveTurn()` vor dem Wechsel der
+  Antwort in den Verlauf die Scrollposition. Begrenzt der Browser sie während
+  des Umhängens, stellt der Chat sie vor dem Start der Bewegung wieder her.
+  Ändert sich
   dabei die Fenstergröße, folgt die Ansicht dem neuen Ende sofort. Sonst kann
   der Browser beim Drehen die Scrollposition begrenzen und dadurch das
   Mitlaufen wie bei manuellem Hochscrollen beenden. WebKit meldet die
@@ -11918,7 +11925,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
 - **Entwürfe in der Chatliste.** `App.composerDrafts.marked()` liefert pro Tab nur die
   Kennungen belegter Eingabefelder des bestätigten Kontos (Text, Zitat, Zeilenkommentar
-  oder fertiger Anhang). Temporäre Chats, Schlüssel, unveränderte Vorbelegungen,
+  oder fertiger Anhang), ohne den Entwurf, der gerade im Feld steht: Sonst schob der
+  erste Buchstabe die Liste nach unten. Auf Seiten ohne Feld (`consensio:view-changed`)
+  zählt er mit. Temporäre Chats, Schlüssel, unveränderte Vorbelegungen,
   Werkzeugauswahl und Sicherungskopien laufender Sendungen zählen nicht.
   `App.chatList.draftsChanged()` bündelt Änderungen von Feld, Zitaten und Dateien
   bis zum Ende des Feldwechsels und aktualisiert `data-draft` ohne Inbox-Sortierung
@@ -11961,14 +11970,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   jeweiligen Zeitabschnitt und unter den angehefteten. Suchergebnisse behalten ihre Reihenfolge. Eine neue
   Nachricht hebt den Platz auf, den ihr Chat so bekam (`release`). Die Dateizugriffe und die gespeicherte Projektzuordnung ändern sich dabei nie.
 - **Chatliste: Projekte.** Die Chats stehen in einer Liste nach Datum, egal bei welchem Anbieter; nichts ist eingerückt oder
-  zugeklappt. **Ein Projekt ist darin eine einzige Zeile** (`static/js/project-rows.js`, `App.projectRows`) anstelle seiner Chats: Name und
-  dauerhaft „Project“ in der zweiten Zeile, auch mit eigenem Ordnersymbol. Daneben zählt die Zeile aktive und wartende Aufgaben getrennt oder zeigt „Needs you“ bzw. „Done“ (`chatProjects.stateOf`). Sie steht bei „For you“, solange etwas jemanden braucht oder neu ist, bei „Running“, solange
-  etwas arbeitet, sonst nach dem Datum ihres letzten Chats, und führt auf die Projektseite. `chat-list.js` rechnet aus, welche Chats zu welchem Projekt gehören, gibt sie an `place()` und
-  klappt ihre Zeilen weg (`is-folded`). Eine eigene Zeile behalten angeheftete Chats; die Suche und „All chats“ zeigen jeden Chat für sich.
-  Die Aktion „Erledigt“ im Menü der Projektzeile oder Kachel lässt die Projektseite, ihre Chats und Aufgaben bestehen.
-  `App.projectRows` merkt sich Zeitpunkt und Status pro Konto auf diesem Gerät (`consensio.settledProjects.v1.<uid>`).
-  Neue Aktivität, „Rückgängig“ oder „Wieder im Verlauf anzeigen“ auf der Kachel holen die Zeile zurück.
-  `App.projectMenu.open` lädt bei Bedarf die Gruppe `tasks`. Das Menü beider Übersichten nutzt dieselben Lösch- und Ausblendefunktionen wie die Projektseite.
+  zugeklappt. **Projekte und ihre Chats stehen nicht darin**, sondern auf der Seite Projekte. `chat-list.js` rechnet aus, welche Chats zu welchem Projekt gehören (`arrange`), und
+  klappt ihre Zeilen weg (`is-folded`): Sie bleiben im DOM, weil Status, Suche und Projektseite sie lesen. Eine eigene Zeile behalten angeheftete Chats; die Suche und „All chats“ zeigen jeden Chat für sich.
+  `App.projectMenu.open` lädt bei Bedarf die Gruppe `tasks`. Das Menü der Kachel nutzt dieselben Lösch- und Ausblendefunktionen wie die Projektseite.
   Projekte gibt es in zwei Arten, die gleich aussehen und sich gleich verhalten: die des Kontos (`app/services/chat_projects.py`) und die, die ein
   Projektchat in einem Ordner auf den Rechnern des Nutzers begann (`connect-folders.js projects()`, Schlüssel `<Rechner>/<Ordner>`, Regeln in
   [connect.md](connect.md#projekte-in-einem-ordner)). `static/js/chat-projects.js` (`App.chatProjects`) hält beide. Ein Ordner ist nur der Ort: Was sonst darin arbeitet, auch eine geplante
@@ -11988,9 +11992,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Jede Chatzeile reserviert auch beim Laden aus dem lokalen Speicher dieselbe Höhe für Titel und
   zweite Zeile (`.chat-about`). Bei ruhenden Chats ohne Projekt stehen Titel und Abo gemeinsam in der Mitte (`.is-quiet`).
   Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
-  **Ein Projektchat steht für seine Aufgaben,** wo er selbst eine Zeile hat (angeheftet, in der Suche, in „All chats“). Was er verteilt hat, lässt „All chats“ weg (`connectTasks.partOf(meta)`, `App.inbox.chats`). Seine Zeile sagt, wie alles zusammen steht (`connectTasks.whole`): „Needs you“, wenn eine Aufgabe fragt oder abbrach und noch niemand in ihrem Chat war, sonst der Ring und statt der Uhr „2 of 4 done“, bis alles vorbei ist. Ist eine Aufgabe offen, ist die Zeile ihres Projekts
-  markiert (`.is-around`). Eigene Zeilen haben Aufgaben nur in der Suche (`dress(…, {apart})`) und angeheftet. „Tasks“ und die Projektseite nennen sie immer.
-  **Der Eintrag „Projects“** (`#sidebarProjects`, für alle Angemeldeten) öffnet die Seite Projekte und sonst nichts: In der Seitenleiste wird nichts angelegt und nichts verschachtelt. Er trägt einen Punkt, sobald ein Projekt jemanden braucht (`told()`).
+  **Ein Projektchat steht für seine Aufgaben,** wo er selbst eine Zeile hat (angeheftet, in der Suche, in „All chats“). Was er verteilt hat, lässt „All chats“ weg (`connectTasks.partOf(meta)`, `App.inbox.chats`). Seine Zeile sagt, wie alles zusammen steht (`connectTasks.whole`): „Needs you“, wenn eine Aufgabe fragt oder abbrach und noch niemand in ihrem Chat war, sonst der Ring und statt der Uhr „2 of 4 done“, bis alles vorbei ist. Ist eine Aufgabe offen, ist die Zeile ihres Projektchats
+  markiert (`.is-around`), ohne eine solche der Eintrag „Projects“. Eigene Zeilen haben Aufgaben nur in der Suche (`dress(…, {apart})`) und angeheftet. „Tasks“ und die Projektseite nennen sie immer.
+  **Der Eintrag „Projects“** (`#sidebarProjects`, für alle Angemeldeten) öffnet die Seite Projekte und sonst nichts: In der Seitenleiste wird nichts angelegt und nichts verschachtelt. Sein Zeichen sagt, wie die Projekte stehen (`told()`), das Wichtigste zuerst: Punkt, sobald eins jemanden braucht, sonst der Ring, solange eins arbeitet, sonst der grüne Haken für ein neues Ergebnis. Was nur wartet, hat keins.
+  Ist ein Chat offen, der wegen seines Projekts keine Zeile hat, ist der Eintrag markiert (`.is-around`).
   **Laden.** Seine Seite holt mit `bring(id)` (`GET /projects/{id}/bookmarks`) alle Chats eines eigenen Projekts; die
   älter sind als die geladenen Seiten, tragen `data-beyond` und warten in der Liste nach Datum auf „Load more“.
   Bringt eine Seite weniger als `BOOKMARK_MIN_NEW_ROWS` = 8 sichtbare Zeilen, lädt `loadBookmarks` von selbst bis
@@ -14077,7 +14082,7 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Fokus-Rückgabe an den Auslöser, Ein- und Ausblenden wie jedes Fenster).
 - **Login-Dialog (seit 2026-10-04, `static/firebase.js`, Stil allein in
   `static/css/auth-modal.css`):** ein Formular mit zwei Tabs (`#authTabLogin`
-  / `#authTabRegister`, Pfeiltasten), Google zuerst. Enter wechselt bei der Anmeldung
+  / `#authTabRegister`, Pfeiltasten), Apple (nur wo der Server es anbietet, `window.APPLE_SIGN_IN`) und Google zuerst. Enter wechselt bei der Anmeldung
   von ausgefüllter Mailadresse zum leeren Passwortfeld. Fehler stehen am
   zugehörigen Feld. Beim Absenden entscheidet `formEl.dataset.mode`:
   `login` (Passwort), `link` (Anmeldelink per Mail, seit 2026-11-16, unter dem
@@ -14189,7 +14194,10 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Absage beim Anmelden heißt nur „Email or password is not correct.“
   (`GOOGLE_SIGN_IN_UNAVAILABLE`). Mit der Fähigkeit holt die App Googles
   ID-Token (`App.native.signInWithGoogle`), und `startAppGoogleSignIn` meldet
-  sich damit per `signInWithCredential` an (`flow: "app"`). Tests:
+  sich damit per `signInWithCredential` an (`flow: "app"`). Apple geht
+  denselben Weg mit `sign-in.apple` und `startAppAppleSignIn`; im Browser mit
+  Popup oder Weiterleitung (`REDIRECT_KEY` merkt sich, zu wem). Einrichtung und
+  Widerruf beim Löschen: [ios-app.md](ios-app.md), „Mit Apple anmelden“. Tests:
   `tests/test_sign_in_links.py` (die Transaktion läuft dort wie in Prod über
   `firestore.transactional`, die Attrappe liefert nur `db.transaction()`),
   `tests/e2e/test_auth_dialog.py`, `tests/e2e/test_composer_invite.py`.
@@ -17292,7 +17300,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `connect-access.js autoWorkspace` lässt für normale Nachrichten mit Ordner den Rechner entscheiden
   (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
   Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Ab 24 Kopien läuft für diese Chats
-  die Bereinigung über `Coordination.room` neben dem Start. `Projects.spare` prüft rotierend
+  die Bereinigung über `Coordination.room` neben dem Start, auch bei der nachträglichen
+  Ordnerwahl über `work_in_folder`. `Projects.spare` prüft rotierend
   bis zu vier Kandidaten je Freigabe und kontrolliert vor dem Freigeben erneut den Leerlauf.
   `connect-strain.js` öffnet bei Ordnerwartezeiten die Aufgaben. Diese Kopien nutzen wie Aufgaben
   `Coordination.fresh/bring/recover` und `Projects.deliver`. Solange die Übernahme aussteht, liefert
@@ -18795,6 +18804,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   Kaskade werden E-Mail/sonstige Hilfsdaten entfernt und nur der UID-Tombstone
   noch zwei Stunden behalten. Der Maintenance-Loop wiederholt ausschließlich
   nicht quittierte Bereiche und entfernt abgelaufene completed Tombstones.
+  Der Bereich `apple_sign_in` beendet als Erstes den Zugang bei Apple
+  (`app/services/apple_sign_in.py`); `apple_grant` steht nur bis zum Abschluss im Auftrag.
   Schon beim Speichern des Auftrags trennt der Prozess die Connect-Leitungen.
   Eine parallel gelesene ältere Auth-Auskunft kann die lokale Sperre nicht
   aufheben. Die Bereiche für Connect und Push beenden Prüfungen bzw. wartende
@@ -20865,7 +20876,7 @@ zählen nicht):
   `webkit.messageHandlers.consens`; `native-bridge.js` macht daraus
   `App.native`. Fähigkeiten: `save-file`, `open-external`, `appearance`,
   `sign-in.google` (Googles ID-Token aus einem nativen Sheet; die Sitzung
-  bleibt beim Firebase-Web-SDK), `haptics`, `share`, `ready` (die Seite hat
+  bleibt beim Firebase-Web-SDK), `sign-in.apple` (ebenso, mit Apples Sheet), `haptics`, `share`, `ready` (die Seite hat
   gemalt), `pick-files`, `microphone`, `navigation` (die Seite meldet
   `{tab, visible, language}`, die App sendet `consens-native:navigate`
   mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),

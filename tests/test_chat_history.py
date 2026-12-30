@@ -363,7 +363,10 @@ class FakeChatDatabase:
         incoming = self.resolve_timestamps(data)
         if merge and ref.path in self.documents:
             # merge=True merges nested maps too, as Firestore does.
-            self.documents[ref.path] = _merge_maps(self.documents[ref.path], incoming)
+            merged = _merge_maps(self.documents[ref.path], incoming)
+            from firebase_admin import firestore
+            self.documents[ref.path] = {
+                key: value for key, value in merged.items() if data.get(key) is not firestore.DELETE_FIELD}
         else:
             self.documents[ref.path] = dict(incoming)
         self.write_log.append(("set", ref.path))

@@ -1,4 +1,4 @@
-// The "…" on the project page, its tile and its history row. Only the
+// The "…" on the project page and on its tile. Only the
 // project page has a title to edit and the controls for running tasks.
 //
 // Exports: window.App.projectMenu.open(button, id, {keyboard, place, chat, stop, overview})
@@ -16,8 +16,6 @@
     delete: "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12",
     out: "M4 4.5l15.5 15.5M9.9 6.2a9.6 9.6 0 0 1 2.1-.2c5 0 8 4.2 8.8 6a14 14 0 0 1-2.4 3.2M6.6 8a13.6 13.6 0 0 0-3.4 4c.8 1.8 3.8 6 8.8 6a9.4 9.4 0 0 0 4-.9M10 10.4a2.6 2.6 0 0 0 3.6 3.7",
     stop: "M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z",
-    settle: "M4 12l5 5L20 6",
-    restore: "M4 11a8 8 0 1 1 2 6M4 5v6h6",
   });
 
   function open(button, id, { keyboard = false, place = "", chat = false, stop = null, overview = false } = {}) {
@@ -29,10 +27,7 @@
     const menu = menus.openAt(button, button, App.t("Project options: {name}", { name: project.hint ? `${project.name} · ${project.hint}` : project.name }));
     // What a folder is called and what lies in it is the computer's.
     const entries = [];
-    if (overview) {
-      if (App.projectRows.settled(id)) entries.push(["restore", ICONS.restore, "Show in history"]);
-      else if (App.projectRows.hasRow(id)) entries.push(["settle", ICONS.settle, "Settle"]);
-    } else {
+    if (!overview) {
       if (chat) entries.push(["new", ICONS.newChat, "New chat"]);
       if (!folder) entries.push(["rename", ICONS.rename, "Rename"], ["instructions", App.projectInstructions?.icon, "Instructions"]);
       if (stop) entries.push(["stop", ICONS.stop, "Stop all"]);
@@ -57,10 +52,8 @@
       event.stopPropagation();
       const fromKeys = keyboard || event.detail === 0;
       // The others move the focus themselves: to a field, a dialog or Undo.
-      menus.close({ focus: fromKeys && ["restore", "stop"].includes(item.dataset.action) });
-      ({ settle: () => App.projectRows.setSettled(id, true, { keyboard: fromKeys }),
-        restore: () => App.projectRows.setSettled(id, false),
-        new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project),
+      menus.close({ focus: fromKeys && item.dataset.action === "stop" });
+      ({ new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project),
         instructions: () => App.projectInstructions?.open(id, { opener: button }), delete: () => projects.remove(id, { keyboard: fromKeys }) })[item.dataset.action]?.();
     });
     menu.tabIndex = -1;

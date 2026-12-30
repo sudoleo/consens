@@ -78,8 +78,8 @@ def test_history_opens_the_destination_before_the_local_read_and_can_be_supersed
         assert not page.evaluate("'Rome' in reads")
 
 
-def test_rows_of_chats_and_projects_end_at_the_edges_of_the_screen(browser, phase4_server):
-    """Wider ones push a project's "…" to the edge and its swipe tray beside the screen."""
+def test_rows_of_chats_end_at_the_edges_of_the_screen_and_a_project_has_none(browser, phase4_server):
+    """Wider ones push their swipe tray beside the screen."""
     with phone(browser, phase4_server, native_chat=True) as page:
         now = page.evaluate("Date.now()")
         page.route("**/bookmarks?*", lambda route: _json(route, {
@@ -89,10 +89,10 @@ def test_rows_of_chats_and_projects_end_at_the_edges_of_the_screen(browser, phas
         assert page.evaluate("() => window.loadBookmarks()")
         tap(page, "history")
         state(page, "history")
-        expect(page.locator("#bookmarksContainer .project-row")).to_be_visible()
+        expect(page.locator("#sidebarProjects")).to_be_visible()
         page.wait_for_function("() => document.querySelector('#appSidebar').getBoundingClientRect().left === 0")
-        rows = page.evaluate("""() => [...document.querySelectorAll('#bookmarksContainer :is(.bookmark[data-id], .project-row)')]
+        rows = page.evaluate("""() => [...document.querySelectorAll('#bookmarksContainer .bookmark[data-id]')]
           .filter(row => row.offsetParent).map(row => row.getBoundingClientRect()).map(box => [box.left, box.right])""")
         # The test's browser gives its scrollbar a place of its own.
-        assert len(rows) == 3 and all(row == rows[0] for row in rows), rows
+        assert len(rows) == 2 and all(row == rows[0] for row in rows), rows
         assert rows[0][0] == 0 and rows[0][1] <= page.viewport_size["width"], rows

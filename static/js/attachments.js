@@ -511,7 +511,15 @@
       const fallback = function () {
         chip.classList.remove("is-image-tile", "is-thumb-loading");
         img.replaceWith(icon);
+        chip.querySelector(".attachment-passage")?.remove();
       };
+      const number = pictureNumber(att.name);
+      if (number) {
+        // The name of the picture says it as well.
+        const tag = Object.assign(document.createElement("span"), { className: "attachment-passage", textContent: String(number) });
+        tag.setAttribute("aria-hidden", "true");
+        chip.append(tag);
+      }
       const known = att.fileId ? storedImages.get(att.fileId) : sentImages.get(att.localKey);
       if (typeof known === "string") {
         img.src = known;
@@ -762,7 +770,8 @@
     }
     function syncPassages() {
       for (const { att, chip } of chips) {
-        const number = window.App.quote?.numberOf?.(att.passage);
+        const passage = window.App.quote?.numberOf?.(att.passage);
+        const number = passage || pictureNumber(att.name);
         let tag = chip.querySelector(".attachment-passage");
         if (!number) { tag?.remove(); continue; }
         if (!tag) {
@@ -771,7 +780,7 @@
           chip.append(tag);
         }
         tag.textContent = String(number);
-        tag.title = translated("Passage {number}", { number });
+        tag.title = passage ? translated("Passage {number}", { number }) : pictureLabel(number);
         tag.setAttribute("role", "img");
         tag.setAttribute("aria-label", tag.title);
       }
@@ -799,6 +808,7 @@
           const index = chips.findIndex(item => item.chip === chip);
           if (index < 0 || window.pendingAttachments[index] !== att) return;
           window.pendingAttachments.splice(index, 1);
+          unpoint(att);
           renderAttachmentChips();
           const next = (chips.slice(index).find(item => !item.chip.hidden) || chips.findLast(item => !item.chip.hidden))?.chip.querySelector(".attachment-chip-remove");
           (next || trigger).focus({ preventScroll: true });
@@ -1038,6 +1048,52 @@
         + " are over the limit of " + limits.join(" / ") + " MB per file.";
     }
 
+    // The pictures of a message are numbered, so that its words can point at one: "[Image 2]" in the text is
+    // the file "Image 2.png". The number is part of the name, for that is what every model is told of a file,
+    // here, in a comparison and on the user's own computer.
+    const NUMBERED = /^(?:Image|Bild) (\d+)(?= - |\.[a-z]+$|$)/i;
+    // Names that say nothing: every clipboard picture and every photo of a camera has the same one.
+    const NAMELESS = /^(?:image|photo|pasted-image-\d+(?:-\d+)?|image-\d+(?:-\d+)?)$/i;
+    const pictureNumber = name => Number(NUMBERED.exec(name || "")?.[1]) || 0;
+    const pictureLabel = number => translated("Image {n}", { n: number });
+    function numbered(name, number) {
+      const dot = name.lastIndexOf("."), ending = dot > 0 ? name.slice(dot) : "";
+      // A picture that was in a message before brings its old number.
+      const stem = (dot > 0 ? name.slice(0, dot) : name).replace(/^(?:Image|Bild) \d+(?: - |$)/i, "");
+      return pictureLabel(number) + (!stem || NAMELESS.test(stem) ? "" : " - " + stem) + ending;
+    }
+    // It goes on through the chat: "Image 1" of a later message would be the second one of that name there.
+    function nextNumber(files, inChat) {
+      const sent = inChat && !document.body.classList.contains("is-hero")
+        ? [...document.querySelectorAll(".message-attachments .attachment-chip.is-image-tile")].filter(chip => !chip.closest("[hidden]"))
+        : [];
+      return Math.max(0, ...files.map(file => pictureNumber(file.name)), ...sent.map(chip => pictureNumber(chip.title))) + 1;
+    }
+    // Where the caret is. On the iPhone the app keeps it, and the page has it since the last keystroke.
+    function pointAt(slots) {
+      const numbers = slots.map(slot => pictureNumber(slot.name)).filter(Boolean);
+      if (!numbers.length || !questionInput || questionInput.disabled || questionInput.readOnly) return;
+      const { value, selectionEnd } = questionInput, at = selectionEnd ?? value.length;
+      questionInput.setSelectionRange(at, at);
+      const words = numbers.map(number => "[" + pictureLabel(number) + "]").join(" ");
+      const text = (at && !/\s/.test(value[at - 1]) ? " " : "") + words + (/\s/.test(value[at] || "") ? "" : " ");
+      if (window.App.composerKeys?.insert) window.App.composerKeys.insert(questionInput, text);
+      else replaceSelection(text, at, at);
+    }
+    // The words must not point at a picture that is not there.
+    function unpoint(att) {
+      const number = pictureNumber(att.name);
+      if (!number || !questionInput || questionInput.disabled || questionInput.readOnly) return;
+      const { value, selectionEnd } = questionInput;
+      const without = text => text.replace(new RegExp("\\[(?:Image|Bild) " + number + "\\] ?", "g"), "");
+      const next = without(value);
+      if (next === value) return;
+      const caret = without(value.slice(0, selectionEnd ?? value.length)).length;
+      questionInput.value = next;
+      questionInput.setSelectionRange(caret, caret);
+      questionInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+
     // Files can finish in any order. Each holds its
     // place in the list as a loading chip that can be removed, and the
     // finished file takes exactly that place.
@@ -1048,8 +1104,10 @@
       const index = list.indexOf(placeholder);
       if (index < 0) return false;
       list.splice(index, 1, ...(attachment ? [attachment] : []));
-      if (own === tray) renderAttachmentChips();
-      else {
+      if (own === tray) {
+        if (!attachment) unpoint(placeholder);
+        renderAttachmentChips();
+      } else {
         window.App?.draftFiles?.save();
         window.App?.chatList?.draftsChanged?.();
       }
@@ -1142,7 +1200,8 @@
           batch.missing.push({ index, name: batch.names[index] || translated("File {n}", { n: index + 1 }), reason: "unsupported" });
           return;
         }
-        const name = attachmentName(file, mime, source, index);
+        const given = attachmentName(file, mime, source, index);
+        let name = given;
         const sizeLimit = maxInputBytes(mime);
         if (file.size > sizeLimit) {
           oversize.push({
@@ -1163,6 +1222,9 @@
           return;
         }
         let slot = placeholder;
+        // A picture for a quoted passage belongs to that one already.
+        if (slot) { if (pictureNumber(slot.name)) name = slot.name; }
+        else if (mime.startsWith("image/") && !options?.passage) name = numbered(name, nextNumber(list, own === tray));
         if (!slot) {
           // Without a size: a photo's own is not the one that is sent.
           slot = { name, mime, size: 0, origin: options?.origin || null, from: options?.from, loading: true };
@@ -1170,7 +1232,7 @@
           edit?.added.add(slot);
           list.push(slot);
         }
-        slots.push({ file, mime, name, slot, index });
+        slots.push({ file, mime, name, given, slot, index });
       });
 
       for (const file of batch.missing) {
@@ -1181,7 +1243,10 @@
         if (placeholder) finishImport(own, placeholder);
         sayMissing(own, batch);
       }
-      if (slots.length && !placeholder && own === tray) renderAttachmentChips();
+      if (slots.length && !placeholder && own === tray) {
+        renderAttachmentChips();
+        pointAt(slots.map(({ slot }) => slot));
+      }
       slots.forEach(read);
 
       function failed(slot, index, name, reason = "read") {
@@ -1192,7 +1257,7 @@
         sayMissing(own, batch);
       }
 
-      async function read({ file, mime, name, slot, index }) {
+      async function read({ file, mime, name, given, slot, index }) {
         let shrunk, payload, data;
         try {
           if (mime.startsWith("image/") && typeof window.createImageBitmap === "function") {
@@ -1206,13 +1271,13 @@
           payload = shrunk ? shrunk.blob : file;
           // The server checks the incoming bytes before its own image processing.
           if (payload.size > ATTACH_MAX_BYTES) {
-            failed(slot, index, name, translated("“{name}” couldn’t be reduced enough to upload. The limit is {limit} MB per file.",
-              { name, limit: ATTACH_MAX_BYTES / (1024 * 1024) }));
+            failed(slot, index, given, translated("“{name}” couldn’t be reduced enough to upload. The limit is {limit} MB per file.",
+              { name: given, limit: ATTACH_MAX_BYTES / (1024 * 1024) }));
             return;
           }
           data = window.App.native?.pickedData?.(payload) || (await readDataUrl(payload)).split(",", 2)[1] || "";
         } catch {
-          failed(slot, index, name);
+          failed(slot, index, given);
           return;
         }
         if (!current(owner)) {
@@ -1220,7 +1285,7 @@
           return;
         }
         if (!data) {
-          failed(slot, index, name);
+          failed(slot, index, given);
           return;
         }
         const attachment = {
@@ -1278,8 +1343,11 @@
       const placeholder = { name: String(item.name || "File"), mime: item.mime || "", size: item.size || 0,
         origin: item.origin || null, from: item.from, loading: true };
       if (placeholder.mime.startsWith("image/")) placeholder.passage = window.App.quote?.link?.();
+      const picture = placeholder.mime.startsWith("image/") && !placeholder.passage;
+      if (picture) placeholder.name = numbered(placeholder.name, nextNumber(window.pendingAttachments, true));
       window.pendingAttachments.push(placeholder);
       renderAttachmentChips();
+      if (picture) pointAt([placeholder]);
       Promise.resolve().then(load).then(function (file) {
         const target = destination(own);
         if (!filesOf(target)?.includes(placeholder)) return;

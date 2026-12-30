@@ -17,7 +17,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, pages = [], status = {} } = {}) {
   const state = { requests: [], sent: {}, popups: [], lists: pages.slice(), devices: [{ id: MAC, name: "Mac", online: true }], tell: null };
-  const { window, document } = loadScripts(["static/js/project-rows.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js",
+  const { window, document } = loadScripts(["static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js",
     "static/js/connect-chats.js", "static/js/chat-select.js", "static/js/chat-about.js"], {
     body: `<input id="chatSearch"><div class="sidebar active"><div id="bookmarksContainer"></div></div>`,
     before(win) {
@@ -61,7 +61,7 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, pages = [], st
   await settle();
   const layout = () => [...document.getElementById("bookmarksContainer").children]
     .filter(node => !node.hidden && !node.classList.contains("is-folded"))
-    .map(node => node.dataset.id?.slice(-1) || node.querySelector(".project-row-name")?.textContent || node.textContent);
+    .map(node => node.dataset.id?.slice(-1) || node.textContent);
   const places = () => Object.fromEntries([...document.querySelectorAll(".bookmark")].map(row => [row.dataset.id.slice(-1), row.querySelector(".chat-place").textContent]));
   return { window, document, App, state, layout, places };
 }
@@ -107,11 +107,11 @@ describe("a computer's chat in a project", () => {
     expect(places()).toEqual({ a: "", b: "" });
   });
 
-  it("stands with the row of its project, and is paler while its computer is off", async () => {
+  it("stands in its project and not in the list, and is paler while its computer is off", async () => {
     const { App, state, layout, document } = await boot({ placed: { [LEASE]: TAX, [TRIP]: TAX } });
     state.sent = { [on(TRIP)]: Date.now() };
     App.chatList.sync();
-    expect(layout()).toEqual(["Today", "Tax"]);
+    expect(layout()).toEqual([]);
     state.devices[0].online = false;
     App.chatList.sync();
     expect(document.querySelectorAll(".in-project.is-away")).toHaveLength(2);

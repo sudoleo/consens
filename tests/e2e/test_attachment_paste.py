@@ -58,14 +58,14 @@ def test_table_photo_and_bare_names_reach_send_once(browser, phase4_server):
         expect(field).to_have_value("Gold\t2400")
         expect(page.locator("#attachmentBar")).to_be_hidden()
         paste("photo.png", "photo.png")
-        expect(page.locator("#attachmentBar .attachment-chip:not(.is-loading) .attachment-chip-name")).to_have_text("photo.png")
-        expect(field).to_have_value("Gold\t2400")
+        expect(page.locator("#attachmentBar .attachment-chip:not(.is-loading) .attachment-chip-name")).to_have_text("Image 1.png")
+        expect(field).to_have_value("Gold\t2400 [Image 1] ")
         paste("\nplan.pdf\nnotes.txt")
-        expected = "Gold\t2400\nplan.pdf\nnotes.txt"
+        expected = "Gold\t2400 [Image 1] \nplan.pdf\nnotes.txt"
         expect(field).to_have_value(expected)
         page.locator("#sendButton").click()
         expect(page.locator("#agentAnswerBody")).to_contain_text("Done.")
-        assert [(a["name"], base64.b64decode(a["data"])) for a in uploads] == [("photo.png", photo)]
+        assert [(a["name"], base64.b64decode(a["data"])) for a in uploads] == [("Image 1.png", photo)]
         assert [(q["question"], q["file_ids"]) for q in questions] == [(expected, [file_id])]
     finally:
         context.close()

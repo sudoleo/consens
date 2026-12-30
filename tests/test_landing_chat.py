@@ -113,7 +113,7 @@ def test_only_the_imprint_publishes_the_operator_name(home, prefix):
     name = provider.split("<strong>", 1)[1].split("</strong>", 1)[0].strip()
     assert name
     assert name.encode() not in i18n.client_bundle("de").body
-    for path in ("/", "/about", "/privacy", "/terms", "/ai-model-comparison", "/benchmark", "/consensus-engine"):
+    for path in ("/", "/about", "/privacy", "/support", "/terms", "/ai-model-comparison", "/benchmark", "/consensus-engine"):
         response = home.get(prefix + path)
         assert response.status_code == 200
         assert name not in response.text, path
@@ -216,7 +216,7 @@ def test_german_landing_keeps_the_language_for_the_question_and_sample_chat(home
     assert home.cookies["consens_lang"] == "de"
 
 
-@pytest.mark.parametrize("path", ["/about", "/privacy", "/terms", "/imprint", "/ai-model-comparison", "/benchmark", "/model-pulse", "/consensus-engine"])
+@pytest.mark.parametrize("path", ["/about", "/privacy", "/terms", "/imprint", "/support", "/ai-model-comparison", "/benchmark", "/model-pulse", "/consensus-engine"])
 def test_german_public_pages_keep_the_language_when_opening_the_app(home, path, monkeypatch):
     monkeypatch.setattr(pages, "_pulse_view", lambda params: pages.model_pulse.build_view([]))
     home.headers["accept-language"] = "en-US"

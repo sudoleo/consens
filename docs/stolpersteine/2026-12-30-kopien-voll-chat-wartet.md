@@ -1,6 +1,6 @@
 # Sind alle Kopien belegt, wartet ein zweiter Chat stumm auf den Projektordner
 
-- Status: Korrektur im Entwurf. Automatische Kopien können bei freiem Speicherplatz die Schwelle überschreiten. „Aufgaben ansehen“ führt bei Ordnerwartezeiten zur laufenden Arbeit.
+- Status: Korrektur für den Chatstart und die spätere Ordnerwahl über `work_in_folder`. Automatische Kopien können bei freiem Speicherplatz die Schwelle überschreiten. „Aufgaben ansehen“ führt bei Ordnerwartezeiten zur laufenden Arbeit.
 - Bereich: Connect
 - Bremse: hoch
 

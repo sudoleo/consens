@@ -332,8 +332,8 @@ class AttachmentPayloadTests(unittest.TestCase):
             attachments=self.parsed(PNG_BYTES, "img.png"),
         )
         content = request["payload"]["messages"][1]["content"]
-        self.assertEqual([block["type"] for block in content], ["text", "image_url"])
-        self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        self.assertEqual([block["type"] for block in content], ["text", "text", "image_url"])
+        self.assertTrue(content[2]["image_url"]["url"].startswith("data:image/png;base64,"))
 
     def test_mistral_sees_the_image_but_reads_a_pdf_as_text(self):
         # Mistral Small 2603 and Medium 3.5 take images on OpenRouter; only
@@ -346,7 +346,7 @@ class AttachmentPayloadTests(unittest.TestCase):
             attachments=self.parsed(PNG_BYTES, "img.png") + self.parsed(PDF_BYTES, "doc.pdf"),
         )
         content = request["payload"]["messages"][1]["content"]
-        self.assertEqual([block["type"] for block in content], ["text", "image_url"])
+        self.assertEqual([block["type"] for block in content], ["text", "text", "image_url"])
         self.assertNotIn("cannot view images", content[0]["text"])
         self.assertIn("doc.pdf", content[0]["text"])
 
@@ -372,7 +372,7 @@ class AttachmentPayloadTests(unittest.TestCase):
         )
         content = request["payload"]["messages"][1]["content"]
         types = [block["type"] for block in content]
-        self.assertEqual(types, ["text", "file", "image_url"])
+        self.assertEqual(types, ["text", "file", "text", "image_url"])
 
     def test_gemini_gets_openrouter_file_block(self):
         request = build_provider_payload(

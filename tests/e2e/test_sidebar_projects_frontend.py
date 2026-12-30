@@ -217,12 +217,10 @@ def test_every_chat_row_has_the_same_height_with_or_without_a_project(browser, p
         rows = page.evaluate(MEASURE)
         said = {row["words"]: row["place"] for row in rows}
         assert [said[title] for title in (HERE, AT_WORK, "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", ""]
-        # One row stands for the chats of a project.
+        # The chats of a project stand on its page.
         assert "Vier Tage Lissabon" not in said
-        expect(page.locator(".project-row", has_text="Portugal im Mai")).to_have_count(1)
         check_mixed_rows(rows, page.viewport_size["width"] < 700)
-        # A project's row is as high, and so is a chat before chat-about.js has written its second line.
-        assert set(page.locator("#bookmarksContainer > .project-row:visible").evaluate_all("rows => rows.map(row => row.offsetHeight)")) == {rows[0]["box"]["height"]}
+        # So is a chat before chat-about.js has written its second line.
         bare = page.evaluate("""() => { const row = [...document.querySelectorAll('#bookmarksContainer > .bookmark')].find(node => node.getClientRects().length);
           const at = () => [row.offsetHeight, row.querySelector('p').getBoundingClientRect().top - row.getBoundingClientRect().top];
           const parts = [...row.querySelectorAll(':scope > :is(.chat-about, .chat-sign)')], whole = at();
@@ -421,42 +419,5 @@ def test_the_sign_of_a_folder_is_painted_in_every_row(browser, phase4_server, ap
         # The sign of consens would vanish against the page and is turned around, in quiet rows too.
         assert any(sign["filter"] == "invert(1)" for sign in signs if not sign["open"]), signs
         snap(page, f"zeichen-{app[2]}")
-    finally:
-        context.close()
-
-
-@pytest.mark.parametrize("view", [(390, 844, "dark"), (390, 844, "light"), (320, 568, "dark"), None], ids=["dunkel", "hell", "klein", "desktop"])
-def test_a_project_taken_off_the_history_is_said_on_one_card(browser, phase4_server, view):
-    context, page = scene(browser, phase4_server, computer=Scene(led=True), app=view)
-    try:
-        page.wait_for_function("() => document.querySelector('.project-row .folder-art > img')")
-        rows = page.locator(".project-row")
-        before = rows.count()
-        for name in ("consens", "kundenportal-frontend-neu-2026"):
-            row = page.locator(".project-row", has=page.locator(".project-row-name", has_text=re.compile(f"^{name}$")))
-            page.evaluate("id => App.projectRows.setSettled(id, true)", row.get_attribute("data-project"))
-            expect(row).to_have_count(0)
-            toast = page.locator("#appToasts .toast.is-shown")
-            expect(toast.locator(".toast-heading")).to_have_text(name)
-            expect(toast.locator(".toast-message")).to_have_text("Nur noch unter „Projekte“")
-            expect(toast.locator(".folder-art > :is(img, svg)").first).to_be_attached()
-            page.wait_for_timeout(500)
-            snap(page, f"meldung-{name[:7]}-{view[0] if view else 'desktop'}-{view[2] if view else 'dunkel'}")
-            if not view and os.environ.get("AGENT_SCREENSHOTS"):
-                page.screenshot(path=f"{os.environ['AGENT_SCREENSHOTS']}/meldung-{name[:7]}-ganz.png")
-            undo = toast.get_by_role("button", name="Rückgängig")
-            assert toast.evaluate("""el => {
-                const box = part => el.querySelector(part).getBoundingClientRect();
-                const mark = box('.folder-art'), heading = box('.toast-heading'), message = box('.toast-message'), action = box('.toast-action');
-                return mark.right < heading.left && heading.bottom <= message.top && Math.max(heading.right, message.right) <= action.left
-                    && parseFloat(getComputedStyle(el.querySelector('.toast-action')).fontSize) >= 12
-                    && el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height <= 82; }""")
-            # Only its button takes it back, not a tap on the card.
-            toast.locator(".toast-heading").click()
-            page.wait_for_timeout(150)
-            expect(row).to_have_count(0)
-            undo.click()
-            expect(row).to_have_count(1)
-        assert rows.count() == before
     finally:
         context.close()

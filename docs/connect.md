@@ -4158,7 +4158,8 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
   und kann das Original noch zuordnen und prüfen, nennt es dem Agenten dessen Pfad für einen
   erneuten Aufruf. Aufträge nur für die Kopie bleiben im zugehörigen Chat.
   `folder_tool.mjs` prüft den realen lokalen Pfad, die Identität und die Freigabe und wartet vor dem
-  ersten Schreibzugriff auf die Bestandsaufnahme. Gleichzeitige Arbeit löst eine automatische Kopie aus.
+  ersten Schreibzugriff auf die Bestandsaufnahme. Gleichzeitige Arbeit löst bei genügend freiem Speicher auch ab 24 Kopien
+  eine automatische Kopie aus. Temporäre Chats dürfen den belegten Ordner weiterhin nicht wählen.
   Der laufende Prozess erhält den absoluten Arbeitsort samt Projektregeln. Pfadangaben für Änderungen
   werden relativ zum Ziel ausgewertet, relative Zugriffe des Prozesses weiter vom Startort aus.
   Die nächste Antwort startet direkt im Projekt oder seiner Kopie. Bestehende Anhänge bleiben im Chatordner.

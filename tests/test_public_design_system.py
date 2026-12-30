@@ -15,6 +15,7 @@ PUBLIC_TEMPLATES = (
     "privacy.html",
     "terms.html",
     "imprint.html",
+    "support.html",
     "share.html",
     "share_unavailable.html",
     "topics.html",

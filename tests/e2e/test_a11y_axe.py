@@ -28,7 +28,7 @@ AXE = Path(__file__).resolve().parents[2] / "node_modules" / "axe-core" / "axe.m
 
 PUBLIC_PAGES = (
     "/", "/de/", "/about", "/benchmark", "/consensus-engine", "/ai-model-comparison",
-    "/model-pulse", "/questions", "/topics", "/privacy", "/terms", "/imprint",
+    "/model-pulse", "/questions", "/topics", "/privacy", "/terms", "/imprint", "/support",
     "/no-such-page",
 )
 

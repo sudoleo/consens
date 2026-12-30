@@ -6238,7 +6238,8 @@
       registry.setStatus(context.runId, "running");
     };
     const originals = selected?.originals ?? originalsInTray();
-    const restoreReader = retry?.follow === false ? App.chatScroll?.preserveTurn?.() : null;
+    const keepPosition = retry ? retry.follow === false : basis && !recovery;
+    const restoreReader = keepPosition ? App.chatScroll?.preserveTurn?.() : null;
     if (registry.batch) registry.batch(begin); else begin();
     following = null;
     if (refused) {

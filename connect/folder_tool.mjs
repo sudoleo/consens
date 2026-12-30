@@ -44,7 +44,7 @@ export class FolderTool {
       if (!at || !runs.access.usable({ path: real }) || await remote(real)) return refused("Choose an existing, local project directory. Ask if the right one is unclear.");
       if (!current()) return refused("The chat is no longer available.");
       const busy = Boolean(runs.atWork(real));
-      if (busy && (runs.store.get(run.chat).temporary || runs.projects.full)) return refused("Another chat is working there. Do not write to the original. Wait until it is free.");
+      if (busy && (runs.store.get(run.chat).temporary || !runs.projects.copies.roomy())) return refused("Another chat is working there. Do not write to the original. Wait until it is free.");
       // Reserving before the first wait prevents a simultaneous admission from writing here.
       if (!busy) run.target = real;
       await runs.undo.quiet(real);
@@ -61,6 +61,7 @@ export class FolderTool {
       run.turn.agent_settings.project = publicProject(next);
       runs.tasks.listed(run.chat);
       if (busy) {
+        if (runs.projects.full === "copies_full") void runs.coordination?.room();
         const failed = await runs.projects.part(run.chat, () => !current());
         if (failed || !current()) {
           if (!run.stopping && !run.over) runs.stop(run.chat, run.request, failed || "cancelled");

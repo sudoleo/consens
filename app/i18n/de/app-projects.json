@@ -175,9 +175,6 @@
   "Allow for this task": "Für diese Aufgabe erlauben",
   "Always allow in this task": "Bei dieser Aufgabe immer erlauben",
   "Don’t ask again in this task": "Bei dieser Aufgabe nicht mehr fragen",
-  "Show in history": "Wieder im Verlauf anzeigen",
-  "Project is back in history.": "Das Projekt ist wieder im Verlauf.",
-  "Off your history, still in Projects": "Nur noch unter „Projekte“",
   "Project options": "Projekt-Optionen",
   "What should get done?": "Was soll passieren?",
   "Just write what you have in mind.": "Schreib einfach, was du vorhast.",
@@ -191,5 +188,7 @@
   "1 thing done": "1 Sache fertig",
   "{count} things done": "{count} Dinge fertig",
   "Projects, one needs you": "Projekte, eins braucht dich",
+  "Projects, one is working": "Projekte, eins arbeitet",
+  "Projects, one has something new": "Projekte, eins hat etwas Neues",
   "The project couldn’t be created. Your message goes out as a chat of its own.": "Das Projekt konnte nicht angelegt werden. Deine Nachricht geht als eigener Chat raus."
 }

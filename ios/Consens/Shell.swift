@@ -663,6 +663,11 @@ final class Shell {
             } catch {
                 return .refused(.failed)
             }
+        case .signInWithApple:
+            switch await AppleLogin.grant() {
+            case .success(let grant): return .signedIn(grant)
+            case .failure(let failure): return .refused(failure)
+            }
         case .signInWithGoogle:
             switch await GoogleLogin.idToken(google) {
             case .success(let token): return .signedIn(idToken: token)

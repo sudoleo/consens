@@ -191,6 +191,8 @@ def _openrouter_user_content(question: str, attachments: list[dict]) -> str | li
         mime = attachment["mime"]
         data_url = f"data:{mime};base64,{attachment['data']}"
         if mime in IMAGE_MIMES:
+            # The question can point at one of several pictures by its name ("[Image 2]").
+            content.append({"type": "text", "text": f"Attached image: {attachment['name']}"})
             content.append({"type": "image_url", "image_url": {"url": data_url}})
         else:
             content.append({

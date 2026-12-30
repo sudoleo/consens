@@ -29,7 +29,7 @@ from app.core.security import (
 from firebase_admin import firestore
 from google.api_core.exceptions import FailedPrecondition
 from google.cloud.firestore_v1.base_query import FieldFilter
-from app.services import connect_access, connect_handover, model_pulse, persistence_guard, starter_questions
+from app.services import apple_sign_in, connect_access, connect_handover, model_pulse, persistence_guard, starter_questions
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from app.services.llm.provider_runtime import (
     PROVIDER_KEY_CHECK_TIMEOUT_SECONDS,
@@ -238,6 +238,11 @@ def imprint(req: Request):
     response = templates.TemplateResponse(request=req, name="imprint.html")
     response.headers["X-Robots-Tag"] = "noindex, noarchive"
     return response
+
+# The App Store names this address for help (docs/ios-app.md).
+@router.get("/support", response_class=HTMLResponse)
+def support(req: Request):
+    return templates.TemplateResponse(request=req, name="support.html")
 
 @router.get("/terms", response_class=HTMLResponse)
 def terms(req: Request):
@@ -713,6 +718,7 @@ def read_root(request: Request):
         # Settings › Memory names the read-only MCP server of this site to
         # the user's other AI tools (memory-connections.js).
         "site_url": SITE_URL,
+        "apple_sign_in": apple_sign_in.offered(),
         **firebase_config
     })
     response.headers["X-Robots-Tag"] = "noindex, follow"
