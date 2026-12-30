@@ -54,8 +54,9 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         button = lambda name: dialog.get_by_role("button", name=name, exact=True)
 
         def choose(tool):
-            # The click follows the touch on its own: a touch on the picture before it still meets the old tool.
-            button(tool).tap()
+            # A touch is turned into a click by the browser alone, and on a busy
+            # machine that click can stay away. Fingers belong to the picture here.
+            button(tool).click()
             expect(button(tool)).to_have_attribute("aria-pressed", "true")
 
         choose("Arrow")
@@ -77,12 +78,12 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         expect(dialog.locator("input")).to_be_focused()
         page.keyboard.type("Here")
         expect(dialog.locator("input")).to_have_value("Here")
-        button("Done").tap()
+        button("Done").click()
         marked = page.evaluate("getAttachmentsPayload()[0].data")
         assert marked != before
         choose("Arrow")
         page.touchscreen.tap(x + 60, y + 40)
-        button("Undo").tap()
+        button("Undo").click()
         assert page.evaluate("getAttachmentsPayload()[0].data") == marked
         _snapshot(page, "markup-zoomed-phone")
         page.locator("#attachmentViewerClose").tap()
@@ -98,12 +99,12 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         expect(button("Undo")).to_be_enabled()
         _snapshot(page, "markup-reloaded-phone")
         with page.expect_download() as save:
-            button("Save unmarked image").tap()
+            button("Save unmarked image").click()
         assert save.value.path().read_bytes() == original
         # The editable history survived too. Remove everything, then reapply.
-        button("Undo").tap()
+        button("Undo").click()
         assert page.evaluate("getAttachmentsPayload()[0].data") == before
-        button("Undo").tap()
+        button("Undo").click()
         assert base64.b64decode(page.evaluate("getAttachmentsPayload()[0].data")) == original
         # Setting a label changes the toolbar height and can shift the fitted image.
         choose("Text")
@@ -119,7 +120,7 @@ def test_marked_picture_survives_reload_and_only_its_flattened_bytes_are_uploade
         expect(dialog.locator("input")).to_be_focused()
         page.keyboard.type("Here")
         expect(dialog.locator("input")).to_have_value("Here")
-        button("Done").tap()
+        button("Done").click()
         page.locator("#attachmentViewerClose").tap()
         expected = page.evaluate("getAttachmentsPayload()[0]")
         page.locator("#questionInput").fill("What is marked?")

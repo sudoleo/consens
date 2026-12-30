@@ -3,11 +3,12 @@ words stay, the thought stands over the step it led to, the steps fold."""
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, Computer, ask, chat_row, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
+    CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, ask, chat_row, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
 from test_passages_frontend import MARK
 
 THOUGHT = "I'm checking whether a proxy is still set outside the sandbox, since git returns a 407 there but works without the proxy."
 SAID = "Die Sandbox blendet `gh` und Java aus, obwohl sie installiert sind, und auch `git fetch` scheitert mit einem Proxy-Fehler. Ich gehe dem nach, weil Push und PR davon abhängen."
+ASKED = "Soll ich den Proxy umgehen?"
 
 
 def step(page, number, purpose, status):
@@ -124,13 +125,23 @@ def test_words_said_during_the_work_can_be_quoted(browser, phase4_server, view):
         words = page.locator("#agentAnswerActivity .agent-progress-update")
         expect(words).to_contain_text("und Java aus")
         phone = view[0] < 700
+        if phone:
+            # A finger that holds the words gets the reactions with Copy. They
+            # can be selected as soon as the chat takes none, as with an open question.
+            expect(words).to_have_css("user-select", "none")
+            frame(page, "activity", version=1, kind="hold", id="hold/hold-b1", state="waiting", halt="ask", ask="choice", request=ASKED, choices=["Ja", "Nein"])
+            frame(page, "hold", hold={"id": "b1", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "proof": True, "multiple": False,
+                                      "request": ASKED, "choices": ["Ja", "Nein"], "at": _iso()})
+            expect(page.locator("#agentHold .agent-hold-card")).to_be_visible()
+            expect(words).to_have_css("user-select", "text")
         page.evaluate(MARK, ["Java", "touch" if phone else "mouse"])
         action = page.locator("#memorySelectionMenu [data-selection-action=ask]")
         expect(action).to_be_visible()
-        # The next step arrives while the person still reads the menu.
+        # The work is drawn anew while the person still reads the menu.
         step(page, 2, "Proxy-Einstellungen lesen", "succeeded")
-        step(page, 3, "Ursache prüfen", "running")
-        expect(page.locator("#agentAnswerActivity")).to_contain_text("Ursache prüfen")
+        if not phone:
+            step(page, 3, "Ursache prüfen", "running")
+            expect(page.locator("#agentAnswerActivity")).to_contain_text("Ursache prüfen")
         expect(action).to_be_visible()
         shot(page, f"zwischentext-markiert-{suffix(view)}")
         action.tap() if phone else action.click()

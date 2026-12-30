@@ -365,6 +365,12 @@ function generated(dir, entries) {
 /** Candidates for automatic attachment only. Links are never followed. */
 export function snapshot(folder, shown) {
   const files = new Map();
+  // `shown` has the paths as the disk writes them. Windows may know the folder
+  // by a short name, and most Macs find it under any capital letters.
+  let real = folder;
+  try {
+    if (shown?.size) real = fs.realpathSync.native(folder);
+  } catch { /* gone: nothing is found in it either */ }
   let left = MAX_ENTRIES;
   const visit = (dir, depth) => {
     let entries;
@@ -388,9 +394,10 @@ export function snapshot(folder, shown) {
       if (!entry.isFile()) continue;
       try {
         const stat = fs.lstatSync(full);
-        if (shown?.get(full) === markOf(stat)) continue;
+        const name = path.relative(folder, full);
+        if (shown?.get(path.join(real, name)) === markOf(stat)) continue;
         const { size, mtimeMs, ino } = stat;
-        files.set(path.relative(folder, full), `${size} ${mtimeMs} ${ino}`);
+        files.set(name, `${size} ${mtimeMs} ${ino}`);
       } catch { /* gone again */ }
     }
     for (const child of children) {

@@ -144,7 +144,7 @@ def test_a_running_answer_reads_it_and_says_whose_it_is(browser, served, view):
     ended(page, "kennt jetzt die Versionsnummer")
 
     used = [json.loads(line) for line in (computer.folder / "used").read_text(encoding="utf-8").splitlines()]
-    assert [(one["failed"], "at work and reads your message" in one["text"]) for one in used] == [(False, True)]
+    assert [(one["failed"], "An answer is running. Your message is pending" in one["text"]) for one in used] == [(False, True)]
 
     if view is PHONE:
         page.evaluate("id => window.openBookmark(id)", build)

@@ -74,6 +74,17 @@ test("the final files include an image revised after its preview, only once per 
   assert.deepEqual([...bytes.values()], [first, first, final]);
 });
 
+test("a picture shown already is known again in a folder that has a second name", (t) => {
+  const { make, put, files, folder, store } = shelf(t);
+  const named = path.join(folder, "Shots"), other = path.join(folder, "SHOTS");
+  put("Shots/a.png");
+  if (!fs.existsSync(other)) return t.skip("this disk tells capital letters apart");
+  const { writer, turn } = make();
+  assert.ok(writer.pictures.show(path.join(named, "a.png"), "").picture);
+  Runs.prototype.collect.call({ store }, { writer, turn, chat: "c" }, other, new Map());
+  assert.equal(files.length, 1);
+});
+
 test("the words come in pieces, and the picture is there before them", (t) => {
   const { make, put, files, last } = shelf(t);
   put("shots/a b.png");

@@ -125,7 +125,7 @@ test("linked worktrees and test output stay on disk without crowding requested f
   assert.deepEqual(changedFiles(folder, before), [
     "requested.log", "zipped.zip", path.join("reports", "checks", "results.csv"), path.join("reports", "test-results", "chart.png"),
   ]);
-  assert.equal(String(takeResult(folder, "checks/browser.log")), "x");
+  assert.equal(String(takeResult(folder, path.join("checks", "browser.log"))), "x");
 });
 
 test("what an engine makes for itself is no result, a finished build is", (t) => {
