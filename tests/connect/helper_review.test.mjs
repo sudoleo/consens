@@ -219,6 +219,24 @@ test("the helper reports a final check alone when live reading could not start",
   assert.doesNotMatch(response, /reached the helper live/);
 });
 
+test("a later interruption does not erase the reviewer's completed live round", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  app.api.checks.room = async () => true;
+  drivers.claude.pace = 60;
+  drivers.chatgpt.pace = 20;
+  const chat = await newChat(server);
+  const asked = server.ask("POST", "/agent", question(chat, use(part("steps", { review: { model: GPT, depth: "along" } }))));
+  const child = await until(() => [...app.runs.running.values()].find(run => run.parent && run.watch?.read));
+  child.watch.stop("no_room");
+  const { turn, response } = last(await asked);
+  const [saved] = await turnsOf(server, helperOf(turn).id);
+  assert.equal(saved.agent_settings.live_review, "read");
+  assert.equal(saved.agent_settings.live_interrupted, true);
+  assert.equal(saved.agent_review.status, "succeeded");
+  assert.match(response, /Thorough: read along. Live review was interrupted after a completed round/);
+  assert.doesNotMatch(response, /Final review only/);
+});
+
 test("stopping the helper during the final review leaves the answer and stops its reviewer", async (t) => {
   const { server, app } = await computer(t);
   const chat = await newChat(server);

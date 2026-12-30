@@ -3453,8 +3453,10 @@ Hinweise ankamen; an der Antwort stehen sie als `findings` mit `on: "work"`.
 Was das Mitlesen erreicht hat, steht bei „Gründlich“ als `agent_settings.live_review` am Turn,
 festgehalten **vor** der Prüfung am Ende (`Checks.concluding`): `sent` (ein Hinweis kam an),
 `missed` (es gab einen, er kam nicht mehr an), `unavailable` (das Mitlesen brach ab), `read`
-(gelesen, kein Hinweis) oder `final` (die Antwort war vor der ersten Runde fertig). Die
-Prüfnachricht nennt es in einem Satz (`review-message.js`), und bei einer Folgefrage erfährt
+(gelesen, kein Hinweis) oder `final` (die Antwort war vor der ersten Runde fertig).
+Eine fertige Runde bleibt bei einem späteren Abbruch als gelesen vermerkt. Bei Helfern
+nennt der Bericht zusätzlich einen späteren Abbruch (`live_interrupted`) oder nur
+teilweise zugestellte Hinweise (`live_missed`). Die Prüfnachricht nennt es in einem Satz (`review-message.js`), und bei einer Folgefrage erfährt
 die KI, ob sie während der Arbeit einen Hinweis bekam (`followUp`). Ohne das Feld entscheidet
 die Oberfläche nach `delivered` an den Befunden.
 
