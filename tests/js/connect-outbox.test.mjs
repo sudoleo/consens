@@ -105,6 +105,13 @@ const plain = (text = "And in winter?", more = {}) => ({ text, files: [], model_
 const age = (base, hours) => { for (const value of base.records.values()) value.at -= hours * HOUR; };
 
 describe("App.connectOutbox", () => {
+  it("names the sleeping computer even when the automatic choice has no current status", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    page.window.App.connect.entry = () => ({ available: false, reason: "unknown", unavailable_reason: "Try again." });
+    await page.outbox.put(CHAT, message("One", { model_id: "plan:auto" }));
+    expect(page.row()?.label).toBe("Waits for your computer");
+  });
+
   it("takes a message only for a chat of a computer that is away", () => {
     const mac = computer();
     const page = boot(database(), mac);

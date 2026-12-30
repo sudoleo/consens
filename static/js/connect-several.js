@@ -31,7 +31,7 @@
 
   let ids = null;
   const select = () => document.getElementById("agentModelDropdown");
-  const base = () => { const entry = App.connect?.entry?.(select()?.value); return entry?.available ? entry : null; };
+  const base = () => { const entry = App.connect?.entry?.(select()?.value); return entry?.available && entry.plan !== "auto" ? entry : null; };
   const onDevice = device => (App.connect?.groups?.() || []).flatMap(group => group.models)
     .filter(model => model.available !== false && model.device_id === device);
 

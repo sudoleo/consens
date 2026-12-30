@@ -9,7 +9,8 @@
     if (!going) return null;
     const temporary = registry.getSelectedConversationIdentity()?.temporary;
     const project = ["folder", "all"].includes(App.connect.project(App.agentChat.openChat())?.access);
-    const plan = going.to && App.connect.PROVIDERS[App.connect.planOf(model)]?.name;
+    const plan = going.to && (model === "plan:auto" ? App.connect.automatic.labels(App.connect.automatic.providers(going.to))
+      : App.connect.PROVIDERS[App.connect.planOf(model)]?.name);
     return { ...(registry.isExecuting(registry.visible()?.runId) ? {} : { action: "handoff", label: "Preview" }),
       message: plan ? App.t("When you send, this conversation goes along to {computer} and {plan}.", { computer: App.connect.deviceName(going.to), plan })
       : temporary ? "When you send, this conversation goes along to consens.io. It stays temporary there."

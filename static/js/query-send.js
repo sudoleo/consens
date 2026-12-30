@@ -738,7 +738,7 @@
       if (window.validateInputText && !window.validateInputText()) return;
       // The account's first question asks once where it goes (ai-consent.js).
       const own = window.App.connect?.composer?.()?.plan;
-      if (window.App.aiConsent && !(await window.App.aiConsent.ensure({ plan: own ? window.App.connect.PROVIDERS[own].name : "" }))) return;
+      if (window.App.aiConsent && !(await window.App.aiConsent.ensure({ plan: own === "auto" ? window.App.connect.automatic.labels(window.App.connect.automatic.providers(window.App.agentChat.pick().device_id)) : own ? window.App.connect.PROVIDERS[own].name : "" }))) return;
       if (chosen !== registry.intent() || sameDraft?.() === false) return;
       // A Compare refusal still on screen was about the question that goes
       // now; an Agent run says its own refusal in its answer.

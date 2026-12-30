@@ -632,8 +632,8 @@
     const { files } = row;
     const away = row.plan && !offline() && deviceOf(row)?.online === false;
     const label = sending ? "Sending…" : row.stopped ? row.stopped : late(row) && !row.tried ? "Not sent"
-      : pick && !pick.available && !["offline", "loading"].includes(pick.reason) ? pick.unavailable_reason.replace(/\.$/, "")
-        : row.busy && !offline() ? "Waits until it can be sent"
+      : !away && pick && !pick.available && !["offline", "loading"].includes(pick.reason) ? pick.unavailable_reason.replace(/\.$/, "")
+        : !away && row.busy && !offline() ? "Waits until it can be sent"
           : files === 1 ? (away ? "Waits for your computer, with 1 file" : "Waits for the connection, with 1 file")
             : files ? t(away ? "Waits for your computer, with {count} files" : "Waits for the connection, with {count} files", { count: files })
               : away ? "Waits for your computer" : "Waits for the connection";

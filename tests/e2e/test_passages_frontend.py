@@ -358,8 +358,9 @@ def test_pictures_belong_to_their_passages(browser, phase4_server, name):
         if phone:
             page.locator(".passage-done").tap()
         else:
-            assert editor.evaluate("""el => el.getBoundingClientRect().bottom <=
-              document.querySelector(".input-section").getBoundingClientRect().top""")
+            # The bubble follows the growing field a frame later.
+            page.wait_for_function("""el => el.getBoundingClientRect().bottom <=
+              document.querySelector(".input-section").getBoundingClientRect().top""", arg=editor.element_handle(), timeout=5000)
             page.locator(".passage-bubble-done").click()
         expect(page.locator("#attachmentBar .attachment-passage")).to_have_text(["1", "2", "2", "2", "2"])
         bar = page.locator("#attachmentBar")

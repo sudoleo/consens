@@ -18,7 +18,7 @@ const DEVICES = [{ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: t
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
-async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 'provider_busy', access = [], before = null, devices = DEVICES } = {}) {
+async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 'provider_busy', access = [], before = null, devices = DEVICES, auto = null } = {}) {
   const calls = [];
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
@@ -35,6 +35,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
       before?.(w);
       w.fetch = vi.fn(async (url, options = {}) => {
         calls.push([options.method || 'GET', String(url)]);
+        if (auto && String(url).includes('/access')) return new Response(JSON.stringify(auto), { status: auto.balance ? 200 : 503 });
         const data = url === '/agent/connect' ? { enabled: true, devices }
           : String(url).endsWith('/chats') ? { chat: { id: CHAT } }
             : url === '/agent/models' ? { default_model_id: 'x', models: [{ id: 'x', label: 'X 3 Pro', provider: 'gemini', reasoning_efforts: ['default'] },
@@ -55,13 +56,60 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
   d.dispatchEvent(new w.Event('DOMContentLoaded'));
   if (given !== null) w.App.aiConsent.set('owner', given);
   w.App.connect.setAccess('owner', { claude: true });
+  if (auto) w.App.userSettings.set('agent_model', { model_id: 'plan:auto', reasoning_effort: 'default' });
   w.App.runMode.set('agent');
   await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
   await vi.waitFor(() => expect(d.getElementById('agentModelDropdown').disabled).toBe(false));
-  w.App.agentChat.choosePlan(PICK);
+  if (!auto) w.App.agentChat.choosePlan(PICK);
   const send = async words => { d.getElementById('questionInput').value = words; await w.App.agentChat.send(); };
   return { w, d, calls, streams, asked, send, field: d.getElementById('questionInput') };
 }
+
+describe("an automatic account pick", () => {
+  const bootAuto = (auto, options = {}) => boot({ auto, devices: [{ ...DEVICES[0], balance: 1, access: 1 }],
+    access: ["connect-key", "connect-access"], ...options });
+
+  it("keeps the pick on this device and in the account through a failed lookup and recovery", async () => {
+    const lane = { status: "failed" };
+    const { w, d } = await bootAuto(lane);
+    const check = () => {
+      expect(d.getElementById("agentModelDropdown").value).toBe("plan:auto#" + DEVICE);
+      expect(w.App.userSettings.get("agent_model")?.model_id).toBe("plan:auto");
+    };
+    check();
+    Object.assign(lane, { status: "ready", balance: { on: true, plans: ["claude"] } });
+    await w.App.connectAccess.refresh(DEVICE, { force: true });
+    check();
+    expect(w.App.agentChat.sendBlocker()).toBeFalsy();
+  });
+
+  it("uses a local fallback only after a confirmed off, without changing other devices", async () => {
+    const { w } = await bootAuto({ balance: { on: false, plans: [] } });
+    expect(w.App.agentChat.pick()).toMatchObject(PICK);
+    expect(w.App.userSettings.get("agent_model")?.model_id).toBe("plan:auto");
+  });
+
+  it("does not keep using a cached switch after the computer stops answering", async () => {
+    const lane = { balance: { on: true, plans: ["claude"] } };
+    const { w } = await bootAuto(lane);
+    expect(w.App.connect.entry("plan:auto").available).toBe(true);
+    delete lane.balance;
+    await w.App.connectAccess.refresh(DEVICE, { force: true });
+    expect(w.App.connect.entry("plan:auto").reason).toBe("unknown");
+    expect(w.App.agentChat.pick().model_id).toBe("plan:auto");
+  });
+
+  it.each([["copies_full", "There are too many project copies", "work-direct"],
+    ["access_changed", "This chat’s access has changed", "access"], ["provider_busy", "This model is busy right now", "retry"]])
+  ("keeps the card for %s before the provider is known", async (code, title, action) => {
+    const { w, d, send } = await bootAuto({ status: "ready", balance: { on: true, plans: ["claude"] } }, { ok: false, code });
+    await send("One");
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    const card = d.getElementById("agentPlanCard");
+    expect(card.textContent).toContain(title);
+    expect(card.querySelector('[data-action="' + action + '"]')).not.toBeNull();
+  });
+});
 
 describe('a model that nobody picked', () => {
   it('is the one of the new chat behind the page of a project, and of no other chat', async () => {

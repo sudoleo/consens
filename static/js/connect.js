@@ -145,6 +145,7 @@
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
       later: raw.later >= 1,
+      balance: raw.balance === 1,
       // Whether that can be ordered ahead for all of its chats.
       ahead: raw.later >= 2,
       // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
@@ -253,6 +254,7 @@
       state.status = "ready";
       state.loadedAt = Date.now();
       failures = 0;
+      for (const device of state.devices) if (device.balance && device.online) App.connectAccess?.refresh?.(device.id);
       if (state.devices.some(device => device.later)) App.later?.load("plan-later", { quiet: true });
       if (state.devices.some(device => device.load)) App.later?.load("computer-load", { quiet: true });
       return true;
@@ -341,6 +343,130 @@
     if (allowed.length) load();
   }
 
+  // Automatic is a choice on one computer, never a provider or a model for
+  // a comparison. Only its answers have an author.
+  const AUTO = "plan:auto";
+  // A plan at its limit is still signed in (connect/providers/index.mjs unready).
+  const connectedPlan = (device, plan) => device.providers[plan]?.models.length && ["ready", "limited"].includes(device.providers[plan].state);
+  const automaticDevices = () => state.devices.filter(device => device.balance && device.online && !device.updateRequired
+    && state.allowed.filter(plan => connectedPlan(device, plan)).length >= 2);
+  const automaticState = device => device?.balance && App.connectAccess?.of?.(device.id)?.balance;
+  const participants = device => state.allowed.filter(plan => known(device, plan));
+  const labels = (ids, makers = false) => new Intl.ListFormat(App.lang === "de" ? "de" : "en").format(ids.map(id => {
+    const { name, maker } = PROVIDERS[id];
+    return makers ? name + " (" + maker + ")" : name;
+  }));
+  function readBalance(raw) {
+    if (typeof raw?.on !== "boolean") return null;
+    const plans = key => state.allowed.filter(id => Array.isArray(raw[key]) && raw[key].includes(id));
+    return { on: raw.on, plans: plans("plans"), left_out: plans("left_out") };
+  }
+
+  function automaticStatus(device) {
+    if (["idle", "loading"].includes(state.status)) return "loading";
+    if (state.status !== "ready") return "unknown";
+    if (!device) return "gone";
+    if (!device.online) return "offline";
+    if (device.updateRequired || !device.balance) return "update";
+    const access = App.connectAccess?.of?.(device.id);
+    if (["idle", "loading"].includes(access?.status)) return "loading";
+    if (access?.status !== "ready" || !access.balance) return "unknown";
+    if (access.balance.on === false) return "off";
+    const plans = access.balance.plans.filter(plan => connectedPlan(device, plan));
+    if (!plans.length) return "unavailable";
+    // The computer accepts this message and waits for the first refill.
+    return plans.some(plan => !blocked(device, plan)) ? "" : "limited";
+  }
+
+  function automaticEntry(wanted) {
+    if (!state.allowed.length) return null;
+    const saved = remembered().device.auto;
+    // A computer that was disconnected has no say in where new chats go.
+    const id = wanted || (state.status !== "ready" || state.devices.some(item => item.id === saved) ? saved : "");
+    // The account remembers only the model. A quick “off” on one computer
+    // must not win while the one that has permission is still answering. One that is asleep holds nothing up.
+    const rank = ["", "limited", "unavailable", "loading", "unknown", "off", "offline", "update"];
+    const choices = id ? state.devices.filter(item => item.id === id) : state.devices;
+    const [first] = choices.map(device => ({ device, reason: automaticStatus(device) }))
+      .sort((a, b) => rank.indexOf(a.reason) - rank.indexOf(b.reason));
+    const { device, reason = automaticStatus(null) } = first || {};
+    const available = !reason || reason === "limited";
+    const why = () => {
+      if (reason === "offline") return t("{computer} isn’t reachable.", { computer: device.name });
+      if (reason === "update") return t("The consens app on {computer} is out of date.", { computer: device.name });
+      if (reason === "gone") return t("This computer is no longer connected.");
+      if (reason === "unknown") return device ? t("{computer} didn’t answer. Try again.", { computer: device.name }) : t("Your computers could not be loaded.");
+      return t("Automatic isn’t available. Choose a model.");
+    };
+    return { id: AUTO + "#" + (device?.id || id || ""), model_id: AUTO, device_id: device?.id || id || "", device, plan: "auto",
+      provider: AUTO, provider_label: t("Automatic"), label: t("Automatic"), reasoning_efforts: ["default"], reasoning_available: false,
+      available, reason, unavailable_reason: available || reason === "loading" ? "" : why() };
+  }
+
+  const pendingBalance = new Set();
+  async function setBalance(device, on, { confirmed = false, include = false } = {}) {
+    const id = device.id, access = App.connectAccess, owner = state.uid;
+    if (pendingBalance.has(id)) return false;
+    pendingBalance.add(id);
+    try {
+      if (on && !await access.refresh(id, { force: true })) throw new Error();
+      const lane = access.of(id);
+      const current = automaticDevices().find(item => item.id === id);
+      if (on && (!current || !lane?.balance)) throw new Error();
+      // The first /access reply may arrive after the click. Enabling again
+      // would also enrol accounts the person has not chosen to include.
+      if (on && lane.balance.on && (!include || !lane.balance.left_out.length)) return true;
+      const names = on && participants(current).join();
+      if (on && (!confirmed || names !== participants(device).join()) && !await App.confirm({ title: t("Use your plans automatically?"),
+        body: explanation(current), confirmLabel: lane.balance?.left_out.length
+          ? t("Include {plans}", { plans: labels(lane.balance.left_out) }) : t("Turn on") })) return false;
+      if (on && lane.devices?.some(item => item.state === "allowed") && !await access.ready(id)) return false;
+      if (!owner || owner !== state.uid || !lane || lane !== access.of(id)) return false;
+      if (on && !automaticDevices().some(item => item.id === id && participants(item).join() === names)) return false;
+      const response = await ask(id, "POST", "/balance", { on, lang: App.lang === "de" ? "de" : "en" },
+        { sign: on && lane.key.state === "allowed" });
+      const next = readBalance(response?.balance);
+      if (!next || next.on !== on) throw new Error();
+      if (owner !== state.uid || lane !== access.of(id)) return false;
+      lane.balance = next;
+      lane.seen = "";
+      emit();
+      return true;
+    } catch (error) {
+      if (owner === state.uid && error.name !== "AbortError") App.toast?.({ tone: "error", message: access.unproven(id, error.code)
+        || t("{computer} didn’t answer. Try again.", { computer: device.name }) });
+      return false;
+    } finally { pendingBalance.delete(id); }
+  }
+
+  function explanation(device) {
+    return t("consens chooses a plan for each task and can switch at a limit. Your conversations may go to these providers: {plans}.", { plans: labels(participants(device), true) });
+  }
+
+  function pending(failure, chat) {
+    if ((failure?.code || failure?.error_code) !== "limit_reached") return "";
+    const task = App.connectTasks?.get?.(chat);
+    const latest = task && ["later", "failed", "done"].includes(task.state);
+    const kind = latest ? task.balance : failure.balance;
+    const time = latest ? task.later : Date.parse(failure.later);
+    if (!time || !["moves", "waits"].includes(kind)) return "";
+    if (kind === "moves") return t("Limit reached. Continuing on another plan…");
+    return App.format.upcomingSentence(time, ["All plans are at their limit. Continuing at {time}.",
+      "All plans are at their limit. Continuing tomorrow at {time}.", "All plans are at their limit. Continuing on {day} at {time}."]);
+  }
+
+  const automatic = { pending, devices: automaticDevices, state: automaticState, set: setBalance, read: readBalance,
+    labels, explanation, providers: id => automaticState(state.devices.find(device => device.id === id))?.plans || [] };
+
+  function decision(raw) {
+    if (!record(raw) || !["started", "stays", "moved", "refilled", "waits"].includes(raw.kind)) return {};
+    const provider = PROVIDERS[raw.provider]?.name || text(raw.label, 80);
+    const reason = text(raw.reason, 160) || (raw.kind === "refilled" && provider
+      ? t("{provider} is available again. Continuing there.", { provider }) : "");
+    return { balance: { kind: raw.kind, reason, label: text(raw.label, 80),
+      ...(raw.asked === AUTO ? { asked: AUTO } : {}), ...(raw.kind === "waits" ? { until: text(raw.until, 40) } : {}) } };
+  }
+
   // --- The pick -------------------------------------------------------------
 
   // {uid, device: {provider: id}, label: {model_id: words}, efforts: {model_id:
@@ -357,7 +483,7 @@
 
   function remember(value) {
     const found = entry(value);
-    if (!state.allowed.length || (!found?.device && parse(value?.model_id))) return;
+    if (!state.allowed.length || (!found?.device && (found || parse(value?.model_id)))) return;
     const saved = remembered();
     saved.last[found?.plan || "consens"] = { model_id: value.model_id, reasoning_effort: value.reasoning_effort };
     if (found) {
@@ -374,6 +500,7 @@
   }
 
   function owns(id) {
+    if (id === AUTO) return true;
     const parsed = parse(id);
     return Boolean(parsed && state.allowed.includes(parsed.plan));
   }
@@ -475,6 +602,8 @@
   // The picker's view of a pick ({model_id, device_id}, or a key of the
   // picker "plan:chatgpt:gpt#device"); null for every other model.
   function entry(value) {
+    const auto = /^plan:auto(?:#([^#]+))?$/.exec(typeof value === "string" ? value : value?.model_id);
+    if (auto) return automaticEntry(auto[1] || value?.device_id);
     const parsed = parse(typeof value === "string" ? value : value?.model_id);
     if (!parsed || !state.allowed.includes(parsed.plan)) return null;
     const wanted = parsed.device || value?.device_id || "";
@@ -653,6 +782,8 @@
     // Switching chats can select a computer already known to be away.
     if ((pick?.reason === "offline" ? pick.device_id : "") !== offlineDevice) schedule();
     if (!pick) return null;
+    if (pick.plan === "auto") return { plan: "auto", family: "", families: [], count: 0, away: !pick.available,
+      device: pick.device_id, computer: pick.device?.name || "", words: pick.unavailable_reason || t("Automatic") };
     const provider = PROVIDERS[pick.plan];
     const away = !pick.available && pick.reason !== "loading";
     const several = App.connectSeveral?.chosen() || [];
@@ -686,16 +817,17 @@
     const code = failure?.code || failure?.error_code || "";
     if (failure?.plan === CONSENS) return helperCard(code, device, failure.cloud);
     const plan = PROVIDERS[failure?.plan] ? failure.plan : "";
-    if (!plan || !code) return null;
+    if (!code || (!plan && !device)) return null;
+    // An automatic request can be refused before a provider has been chosen.
     const provider = PROVIDERS[plan];
     const computer = text(failure.device_name) || t("Your computer");
-    const vars = { provider: provider.name, computer };
+    const vars = { provider: provider?.name, computer };
     const other = ["choose-model", "Choose another model"];
     // An answer that had begun goes on where it was; the message is not asked a second time.
     const resume = retry ? [["continue", "Continue"]] : [];
     const again = failure.resumable === true ? resume : retry ? [["retry", "Try again"]] : [];
     const partial = (title, body, actions = [...again, other]) => ({ title, tone: "partial", body, actions });
-    if (code === "limit_reached") {
+    if (provider && code === "limit_reached") {
       const reset = Date.parse(failure.resets_at || "");
       const free = freeAgain(failure.resets_at, plan, device);
       const next = retry ? continueWith(plan, device) : [other];
@@ -719,17 +851,17 @@
       return partial("Your computer isn’t reachable",
         t("{computer} is asleep, switched off or offline. Wake it up, then try again.", vars));
     }
-    if (code === "signed_out") {
+    if (provider && code === "signed_out") {
       return partial(t("{provider} is signed out", vars),
         t("Sign in to {provider} on {computer}, then send your message again.", vars),
         [[`connect:${plan}`, "Show how"], ...again, other]);
     }
-    if (code === "not_eligible") {
+    if (provider && code === "not_eligible") {
       return { title: t("This {provider} plan can’t be used here", vars), tone: "dispute",
         body: t("{provider} doesn’t allow this plan in other apps. An account from work or school may need an administrator’s approval.", vars),
         actions: [other] };
     }
-    if (code === "sandbox_unavailable") {
+    if (provider && code === "sandbox_unavailable") {
       return partial("The answer couldn’t start",
         plan === "gemini" ? t("Usually this is because the project has its own hooks, plugins, servers or agents. {program} would start them on {computer} without asking you, so nothing was run.", { ...vars, program: PROVIDERS.gemini.program })
           : t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars),
@@ -740,7 +872,7 @@
         t("Update it on {computer}, then try again. Your chats stay.", vars),
         [["connect-update", "Show how"], ...again, other]);
     }
-    if (code === "session_uncertain") {
+    if (provider && code === "session_uncertain") {
       return partial(t("{provider}’s answer broke off", vars),
         t("Some steps may have already taken effect. Check what changed before you continue. Nothing restarts automatically."),
         [...(failure.resumable === true ? resume : []), other]);
@@ -755,22 +887,22 @@
       return partial("This model needs a newer Claude Code",
         t("Open a terminal on {computer} and run “claude update”. Then try again.", vars));
     }
-    if (code === "declined") {
+    if (provider && code === "declined") {
       return partial(t("{provider} declined to go on", vars),
         t("The safeguards of {provider} stopped this answer. They are sometimes wrong. Put your message differently or choose another model.", vars),
         [other]);
     }
-    if (code === "cut_short") {
+    if (provider && code === "cut_short") {
       return partial("The answer got too long",
         failure.resumable === true ? t("{provider} stopped in the middle. “Continue” picks up from there.", vars) : t("{provider} stopped in the middle.", vars));
     }
     const direct = ["work-direct", "Work in the project directly"];
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
-      account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
-      provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
+      account_changed: provider && [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
+      provider_busy: [provider ? t("{provider} is busy right now", vars) : "This model is busy right now", [...again, other]],
       checkout_changed: ["The pull request or local changes could no longer be confirmed. No attempt was used.", []],
-      provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
+      provider_error: [provider ? t("{provider} couldn’t finish this answer", vars) : "This model couldn’t finish its answer", [...again, other]],
       not_resumable: ["This answer has gone on already", []],
       busy: [failure.same_chat ? "An answer is already running in this chat" : t("{computer} is busy right now", vars), again],
       disabled: ["Your own plans aren’t available right now", [other]],
@@ -784,7 +916,7 @@
       copy_incomplete: ["The project copy wasn’t finished", [["own-copy", "Create a copy and send"]], t("Nothing was sent. You can discard the copy in the project panel.")],
       copies_full: ["There are too many project copies", [direct, ...again], t("Discard one that a chat no longer needs.")],
       copy_large: ["This project is too large for a copy of its own", [direct]],
-      too_large: [t("This message is too large for {provider}", vars), [other]],
+      too_large: provider && [t("This message is too large for {provider}", vars), [other]],
       task_changed: ["The task was changed before this run could begin", []],
       source_unreadable: ["Couldn’t read the local Git commit", []],
       source_overtaken: ["The Git commit changed again before this run began", []],
@@ -1095,7 +1227,7 @@
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
   function readFailure(value, device, plan) {
-    return { ...only(value, FAILURE), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
+    return { ...only(value, FAILURE), ...(["moves", "waits"].includes(value.balance) ? { balance: value.balance } : {}), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
   }
 
   const planOfTurn = id => parse(id)?.plan || (String(id || "").startsWith(`${CONSENS}:`) ? CONSENS : "");
@@ -1191,7 +1323,7 @@
     const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
     if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};
-    turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated"]), ...App.connectSeveral?.read(settings), device_id: device,
+    turn.agent_settings = { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated"]), ...App.connectSeveral?.read(settings), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
@@ -1272,7 +1404,7 @@
       if (pictures.length) rest.pictures = pictures; else delete rest.pictures;
     }
     const rerouted = readRerouted(settings?.rerouted);
-    return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
+    return record(settings) ? { ...rest, settings: { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
   }
 
   function learn(id, raw) {
@@ -1295,7 +1427,7 @@
     gists.set(id, text(raw.gist, 200));
     if (raw.damaged === true) damaged.add(id); else damaged.delete(id);
     learn(id, raw.project);
-    return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300),
+    return { id, chat_id: id, ...decision(raw.balance), title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300),
       // Named there (connect/naming.mjs), by the person or by nobody: consens never names it (firebase.js KEPT_TITLE_SOURCES).
       title_source: raw.title_source === "generated" ? "generated" : "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
@@ -1317,6 +1449,7 @@
     if (!record(raw)) return raw;
     const data = only(raw, ["status", "response", "turn_id", "created", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
       "has_more", "next_cursor", "file", "files", "lines", "from", "cut", "seen", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
+    if (["moves", "waits"].includes(raw.balance)) data.balance = raw.balance;
     // The relay sends opaque bytes. Derive the preview from the computer's
     // file list so saved answers work too. HTML uses the sandbox for written
     // pages, with the same 2 MiB limit as a shared page (html_page.py).
@@ -1382,8 +1515,8 @@
 
   function failureWords(failure, device) {
     if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
-    const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
-    return view && (failure.plan || ["disk_full", "chat_damaged", "helper_unavailable", "image_unavailable", "cloud_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+    if (failure.code === "device_offline") return "Your computer isn’t reachable.";
+    return card(failure, { retry: false, device })?.title || "Your computer couldn’t do that. Try again.";
   }
 
   function readResponse(response, device, chat = "") {
@@ -1569,7 +1702,7 @@
   const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
 
   App.connect = {
-    handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    automatic, handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },

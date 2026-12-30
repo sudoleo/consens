@@ -275,6 +275,8 @@ class Line:
         self.usage = 0
         # Whether it opens the program of a plan while a message is still being written.
         self.warm = 0
+        # Whether it can balance the plans of its user.
+        self.balance = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

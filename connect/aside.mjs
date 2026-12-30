@@ -33,10 +33,14 @@ export function smallest(provider, models) {
 export async function askAside({ runs, reviews, providers, room, longest }, asked, { system, text, still, ended, model = null }) {
   const { chat, provider } = asked;
   const plan = CATALOG[provider].bare ? model || smallest(provider, providers.states[provider].models) : null;
-  if (!plan || !still() || runs.gate.refused({ to: provider, ...asked }, { soon: true }) || !await room().catch(() => false)) return null;
-  const asking = runs.asking(provider, () => asked);
+  if (!plan || !still() || runs.gate.refused({ to: provider, ...asked }, { soon: true })) return null;
   let timer;
   const over = Promise.race([ended, new Promise((resolve) => { timer = setTimeout(resolve, longest, null); })]);
+  if (!await Promise.race([room().catch(() => false), over])) {
+    clearTimeout(timer);
+    return null;
+  }
+  const asking = runs.asking(provider, () => asked);
   const opening = reviews.reader(chat, { provider, ...plan }, system, { once: true, search: false });
   try {
     const session = await Promise.race([opening, over]);

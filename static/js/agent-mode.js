@@ -441,7 +441,7 @@
     // greeting says there whose plan answers (composer.css .own-plan).
     const alone = Boolean(plan);
     document.body.classList.toggle("asks-own-plan", alone);
-    const words = alone ? plan.count ? window.App.t("{count} models", { count: plan.count }) : window.App.t(window.App.connect.PROVIDERS[plan.plan].short) : reviewing ? window.App.words.reviewing(count, setting) : "";
+    const words = plan?.plan === "auto" ? window.App.t("Automatic") : alone ? plan.count ? window.App.t("{count} models", { count: plan.count }) : window.App.t(window.App.connect.PROVIDERS[plan.plan].short) : reviewing ? window.App.words.reviewing(count, setting) : "";
     // Beside it stands who checks the plan's answers (plan-checker.js).
     // Several plans asked at once: who checks depends on the answer that is taken.
     const plans = new Set((window.App.connectSeveral?.chosen?.() || []).map(one => one.plan));

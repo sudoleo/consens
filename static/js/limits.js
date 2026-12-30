@@ -135,6 +135,8 @@
   // What the ring shows while a plan answers the next message: its window
   // that ends first. `share` is null as long as nobody knows.
   function ring(plan, device, now = Date.now()) {
+    // A choice across plans has no single quota to put on the ring.
+    if (plan === "auto") return { share: null, state: "old", label: t("Limits") };
     const provider = App.connect.PROVIDERS[plan].name;
     const selected = device && App.connect.devices().find(item => item.id === device);
     const key = selected && keyOf(selected, plan);

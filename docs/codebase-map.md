@@ -1900,7 +1900,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     der Monatsgruppen der Chatliste), `weekday(v, {style})` → „Monday“/„Mon“/„M“
     (die Tage im Zeitplan einer Watch), `time(v, {timeZone})` → „14:03“
     (24 h wie die Watch-Zeiten), `dateTime` → „Oct 19, 14:03“, `upcoming(v)` →
-    „today, 14:30“/„tomorrow, 09:00“/„Friday, 09:00“, `relative(v)` →
+    „today, 14:30“/„tomorrow, 09:00“/„Friday, 09:00“. `upcomingSentence(v, [heute, morgen, später], vars)`
+    wählt für die Wartezeit einen ganzen übersetzten Satz mit Uhrzeit und gegebenenfalls Tag. `relative(v)` →
     „just now“/„12m ago“/„3h ago“/„yesterday“/„4 days ago“/„on Oct 3“,
     `duration(ms, {minutes})` → „23s“/„3m 7s“/„1h 2m 5s“ bzw. „5h 12m“ (die
     eine Schreibweise für Zeitspannen: „Thought for“, Reset, Agent-Zeilen,
@@ -15665,6 +15666,22 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   die Reihenfolge in `usage-sums.js`, die mit `connect/spent.mjs` ausgemacht ist. Ein weiteres
   Abo braucht daneben sein Feld `plan_checker_<abo>` in `user-settings.js` und eigene Sätze,
   wo heute beide zusammen genannt sind.
+- [Abos von selbst ausgleichen](connect.md#abos-von-selbst-ausgleichen): `connect.automatic`
+  prüft `balance: 1` und zwei angemeldete Abos mit Modellen (auch `limited`) pro Rechner für den ersten Eintrag der
+  Modellauswahl (`model-picker.js`, auch das native Menü). `connect-access.js` liest
+  `balance` aus `/access`. Auswahl und Schalter in Verbindungen (`connect-approve.js`)
+  teilen `POST /balance`. Konten in `left_out` brauchen eine eigene Bestätigung.
+  `plan:auto#<device>` steht im Feld, `plan:auto` nur im Einzelauftrag. Bei einem
+  gespeicherten Chat stellt `agent-chat.js` die Wahl aus `balance.asked` wieder her
+  und nennt nur bei bestätigtem `balance.on === false` ein lokales Ersatzmodell.
+  Die Kontowahl bleibt erhalten. Ohne gemerkten Rechner hat ein eingeschalteter Vorrang.
+  Bei `offline` wartet die Nachricht eines bestehenden Chats in der Outbox, bei unbekanntem
+  Zugriff lässt sich der Status erneut abfragen. Sind alle zugelassenen Abos am Limit,
+  bleibt Senden möglich und der Rechner verwaltet das Warten. Ablehnungen vor der
+  Anbieterwahl zeigen die Fehlerkarte ohne erfundenen Anbieter. Die Antwort behält das tatsächliche Modell.
+  `connect-panel.js` zeigt den Grund als Text in „Dieser Chat“, die Antwort nur bei
+  `moved`, `refilled` oder `waits`. `moves` und `waits` aus Fehler oder `connect-tasks.js` ersetzen
+  die Limit-Karte durch eine Zeile mit der bestehenden Aktion `not-later`.
 - Abo-Chats heißen `pc_<device>_<chat>`. `App.connect.fetch` und `.stream` machen daraus
   die Adresse unter `/connect/d/…`, `null` heißt „kein Abo-Chat“. Was nicht in `ROUTES`
   steht, beantworten sie selbst mit 404: Ein Abo-Chat erreicht nie eine consens-Route.
@@ -16595,6 +16612,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `easy.mjs` (`Easy`): ob der Nutzer den Rechner schonen will und wie oft heute deshalb gewartet wurde (`easy.json` je Verbindung,
   [Vertrag](connect.md#rechner-schonen)). `App.goEasy` legt um; es wirkt in `slots.mjs` (`easy`, `reason`), `relief.mjs` (`spare`,
   `breath`). Tests: `tests/connect/easy.test.mjs`; Messung `scripts/measure_priority.mjs`.
+- Eigene Abos ausgleichen ([Vertrag](connect.md#abos-von-selbst-ausgleichen)), Schalter je Rechner, ab Werk aus. Die KI wählt Abo,
+  Modell und Denkaufwand, der Code nennt Tatsachen und Grenzen. `balance.mjs` (rein): `bounds`, `planFacts`, `GOALS`, `choiceRequest`,
+  `readChoice`, `fallback`. `balancer.mjs` (`Balancer`, `balance.json` je Verbindung): `message` für `plan:auto` (`Api.ask`), `handed` und
+  `chosen` für Helfer und Aufgaben (`helpers.mjs`, `Coordination.model`), `ahead`, `wanted` und `taken` für das Weitermachen
+  (`later.mjs`), `asReader` für `letters.mjs`, `barred` für Modelle, die der Agent nicht von sich aus nennen darf, `decide` stellt die kleine Frage über `aside.mjs`. `limits_tool.mjs` (`plan_limits`) zeigt jedem
+  Agenten dieselben Tatsachen. Route `POST /balance`; der Server reicht `hello.balance` weiter (`connect_state.balance_of`) und lässt `plan:auto` durch,
+  sobald ein Abo offen ist (`_model_allowed`), mehr weiß er nicht. Tests: `tests/connect/{balance,balancer,balanced_work,balance_consent}.test.mjs`; Güte
+  mit einem echten Modell nur von Hand: `tests/connect/balance_real.mjs` mit `balance_cases.mjs`.
 - `simulator.mjs` (`Simulators`, `Stage`: ein iOS-Gerät je Chat, Bilder, Finger, Tasten, wie lange es bleibt), `simulator_tool.mjs`
   (`run_in_simulator`, `use_simulator`, Rückfrage, Abstürze), `xcode.mjs` (`Xcode`: Geräte, Starten, Übersetzen des Hilfsprogramms) und
   `simulator.swift`, das `scripts/build_connect.mjs` als Text einbettet (`simulator_source.mjs`) ([Vertrag](connect.md#der-simulator)).

@@ -158,6 +158,12 @@ def auto_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def balance_of(value: object) -> int:
+    """Which form of balancing the user's own plans the program knows
+    (connect/balancer.mjs), 0 for none: then "plan:auto" means nothing there."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def load_of(value: object) -> int:
     """Which form of "how much of this computer is free" the program can tell
     (connect/gauges.mjs), 0 for none. From 2 on the person can have it spared
