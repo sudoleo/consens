@@ -181,8 +181,8 @@ Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
 weit über die anderen hinauswächst, wird geteilt (`browser*.test.mjs`).
 `tests/connect/no_fsync.mjs` schaltet `fsync` ab, das nur gegen einen Stromausfall schützt und
 auf dem Mac ein Drittel der Zeit kostete, und nimmt Proxys aus der Umgebung. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
-und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
-build:connect` auf dem Rechner mit dem Signierschlüssel (siehe „Eine Fassung veröffentlichen“ in [connect.md](connect.md)). Die Prüfung des eingecheckten Programms erfordert nur den öffentlichen Schlüssel. Unter Windows entfallen die Tests, die eine Shell brauchen.
+und richtet keinen Dienst ein. Nach einer Änderung an `connect/` muss niemand neu bauen, das geschieht einmal vor dem
+Veröffentlichen (siehe „Eine Fassung veröffentlichen“ in [connect.md](connect.md)). Schlägt der erste Test fehl, wurde die Version ohne Bau erhöht oder eine gebaute Datei verändert. Die Prüfung des eingecheckten Programms erfordert nur den öffentlichen Schlüssel. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
 **Störläufe von Hand.** Zwei Generatoren würfeln aus einem Startwert eine wiederholbare Folge
 aus Nachrichten, langen Antworten mit Plan und Helfern, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,
@@ -1020,7 +1020,7 @@ CONNECT_REAL=claude CONNECT_REAL_OUT=<Ordner> pwsh ./dev.ps1 check browser -Test
 ```
 
 `dry` nimmt einen Ersatz ohne Verbrauch, zuerst damit prüfen. `CONNECT_REAL_PROGRAM=<Datei>`
-nimmt ein anderes gebautes Programm als das in `static/connect`, etwa eines vor dem Signieren. `claude` stellt mit
+nimmt ein fertiges Programm, etwa das signierte in `static/connect`; ohne die Angabe wird es aus `connect/` frisch gebaut. `claude` stellt mit
 Haiku höchstens `CONNECT_REAL_MOST` Fragen (Vorgabe 12, ein Lauf braucht 7) und
 bricht vor der ersten ab, wenn schon mehr als 80 % eines Limits verbraucht sind.
 In `CONNECT_REAL_OUT` liegen danach `result.json` mit den Messwerten, Protokolle

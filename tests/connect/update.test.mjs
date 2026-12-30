@@ -15,7 +15,7 @@ import { listen, tell } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RESTART, Updater, newer, supervise, trusted } from "../../connect/update.mjs";
 import { VERSION } from "../../connect/version.mjs";
-import { bundle, describe } from "../../scripts/build_connect.mjs";
+import { broken, bundle, describe } from "../../scripts/build_connect.mjs";
 import { FakeServer, connected, newChat, question, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -32,11 +32,30 @@ function shop(manifest, bytes) {
   return { "/static/connect/manifest.json": () => [200, manifest], [`/static/connect/consens-connect-${manifest.version}.mjs`]: () => [200, bytes] };
 }
 
-test("the files in static/connect match the sources", () => {
+test("the program in static/connect is whole, signed and the version that is announced", () => {
   const { status, stderr } = spawnSync(process.execPath, ["scripts/build_connect.mjs", "--check"], { encoding: "utf8" });
   assert.equal(status, 0, stderr);
   const manifest = JSON.parse(fs.readFileSync("static/connect/manifest.json"));
   assert.ok(trusted(manifest), "Existing installations must be able to verify the shipped version.");
+});
+
+test("a program that computers would refuse is found before it is shipped, one that is only older is not", () => {
+  const out = tempDir(), bytes = Buffer.from("// an earlier state of connect/\n"), manifest = describe(bytes);
+  const put = (more = {}, content = bytes) => {
+    fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify({ ...manifest, ...more }));
+    fs.writeFileSync(path.join(out, manifest.file), content);
+  };
+  const signed = () => true;
+  assert.match(broken(out, signed), /cannot be read/);
+  put();
+  assert.equal(broken(out, signed), "");
+  assert.match(broken(out), /signature/);
+  put({}, Buffer.concat([bytes, Buffer.from(" ")]));
+  assert.match(broken(out, signed), /not the one that was signed/);
+  put({ version: "0.0.1" });
+  assert.match(broken(out, signed), /version\.mjs says/);
+  put({ file: "../x.mjs" });
+  assert.match(broken(out, signed), /signature/);
 });
 
 test("the desktop bundle starts on its own with the requested version", async () => {

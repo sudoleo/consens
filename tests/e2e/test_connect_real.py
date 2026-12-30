@@ -1,12 +1,12 @@
 """The whole way of an own plan once, for real: the built page, the app with
-its Firestore emulator, the shipped program and the Claude Code of this
+its Firestore emulator, the program as connect/ makes it now and the Claude Code of this
 computer. Only started by hand (docs/testing.md), because it uses up a little of
 the plan of whoever is signed in here:
 
     CONNECT_REAL=claude   the real Claude Code, at most CONNECT_REAL_MOST questions (12)
     CONNECT_REAL=dry      a stand-in that costs nothing, to try the way itself
     CONNECT_REAL_OUT      where result.json, the logs and the pictures go
-    CONNECT_REAL_PROGRAM  another built program than the one in static/connect
+    CONNECT_REAL_PROGRAM  another built program, such as the signed one in static/connect
 
 The program works in folders of its own and installs nothing.
 """
@@ -140,13 +140,15 @@ def lines(file):
 
 
 class Program:
-    """The shipped program in a home of its own, with the timed Claude Code."""
+    """The program in a home of its own, with the timed Claude Code."""
 
     def __init__(self, folder, out, base):
         self.home, self.files, self.out, self.base, self.process = folder / "home", folder / "files", out, base, None
         self.home.mkdir(mode=0o700)
-        shipped = json.loads((ROOT / "static/connect/manifest.json").read_text(encoding="utf-8"))
-        self.entry = Path(os.environ.get("CONNECT_REAL_PROGRAM") or ROOT / "static/connect" / shipped["file"]).resolve()
+        # Between two releases the one in static/connect is older than what is to be tried.
+        self.entry = Path(os.environ.get("CONNECT_REAL_PROGRAM") or folder / "consens-connect.mjs").resolve()
+        if not os.environ.get("CONNECT_REAL_PROGRAM"):
+            subprocess.run([shutil.which("node"), str(ROOT / "scripts/build_connect.mjs"), "--out", str(self.entry)], cwd=ROOT, check=True, timeout=60)
         between = folder / "claude"
         between.mkdir()
         self.timed = between / "timed.jsonl"

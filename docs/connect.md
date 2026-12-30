@@ -5996,10 +5996,14 @@ jeden Abruf Pflicht.
    und den ausgegebenen öffentlichen Teil in `connect/release-key.mjs` eintragen.
    Solange er leer ist, aktualisiert sich kein Programm. Geht die Datei verloren,
    müssen alle Rechner das Installationsskript noch einmal ausführen.
-2. `connect/version.mjs` erhöhen, dann `npm run build:connect` und die Dateien einchecken. Der Bau nutzt
+2. **Einmal vor dem Veröffentlichen, nicht nach jeder Änderung:** `connect/version.mjs` erhöhen, dann `npm run build:connect` und die Dateien einchecken. Der Bau nutzt
    `CONSENS_CONNECT_SIGNING_KEY` oder die Datei `~/.consens-release/connect-signing-key.pem` außerhalb des Projekts.
    Für unveränderte Bytes bleibt die gültige Signatur erhalten. Ohne gültige Signatur bricht der Bau vor dem Schreiben ab.
-   `node scripts/build_connect.mjs --check` braucht nur den öffentlichen Schlüssel.
+   Bis dahin liegt in `static/connect` die letzte veröffentlichte Fassung, auch wenn `connect/` schon weiter ist. Die Version
+   steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
+   `node scripts/build_connect.mjs --check` läuft mit den Tests und prüft mit dem öffentlichen Schlüssel, dass die Fassung dort
+   vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass sie dem Stand von `connect/`
+   entspricht. Das gehört vor jeden Deploy.
 3. Mit dem Deploy nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
 
 **Eine neue Fassung von Codex oder Node**: Version und Prüfsummen in

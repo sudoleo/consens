@@ -2,8 +2,10 @@
  * Builds the program users run on their own computers (connect/) into
  * static/connect/: one readable file and the manifest that vouches for it.
  *
- *   node scripts/build_connect.mjs              build
- *   node scripts/build_connect.mjs --check      fail when static/connect does not match connect/
+ *   node scripts/build_connect.mjs              build and sign, once before a release
+ *   node scripts/build_connect.mjs --check      fail when what lies in static/connect is not whole and signed
+ *   node scripts/build_connect.mjs --check --release   also fail when connect/ has changed since: asked before a deploy
+ *   node scripts/build_connect.mjs --out F      only the program as connect/ is now, unsigned, for a test
  *   node scripts/build_connect.mjs --new-key F  make the release key once, in a file outside this repository
  *
  * Only a build signs. Verification on a checkout or in CI needs no private key.
@@ -58,8 +60,30 @@ function newKey(file) {
   console.log(`Private key: ${target}\nPut this into connect/release-key.mjs as RELEASE_KEY:\n${publicPart(privateKey)}`);
 }
 
+/** Why computers would not take the program that lies in `out`, or "". Between two releases it is older than connect/. */
+export function broken(out = OUT, trusts = trusted) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json"), "utf8"));
+    if (manifest.version !== VERSION) return `connect/version.mjs says ${VERSION}, the built program is ${manifest.version}. A new version is built when it is raised`;
+    if (manifest.file !== bundleName(VERSION) || !trusts(manifest)) return "Its signature is missing or invalid";
+    const bytes = fs.readFileSync(path.join(out, manifest.file));
+    return bytes.length === manifest.size && createHash("sha256").update(bytes).digest("hex") === manifest.sha256 ? "" : "The file is not the one that was signed";
+  } catch (error) {
+    return `It cannot be read (${error.code || error.name})`;
+  }
+}
+
 async function main(argv) {
   if (argv[0] === "--new-key") return newKey(argv[1]);
+  if (argv[0] === "--out") return fs.writeFileSync(path.resolve(argv[1]), await bundle());
+  if (argv.includes("--check") && !argv.includes("--release")) {
+    const why = broken();
+    if (why) {
+      console.error(`static/connect: ${why}. Run npm run build:connect on the signing computer.`);
+      process.exitCode = 1;
+    }
+    return undefined;
+  }
   const bytes = await bundle();
   const manifestFile = path.join(OUT, "manifest.json");
   const old = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, "utf8")) : {};
@@ -71,7 +95,7 @@ async function main(argv) {
   if (!manifest.signature && old.sha256 === manifest.sha256 && old.version === VERSION) manifest.signature = old.signature;
   const bundleFile = path.join(OUT, manifest.file);
   if (!trusted(manifest)) {
-    console.error(check ? "Connect release signature missing or invalid. Run npm run build:connect on the signing computer."
+    console.error(check ? "The program in static/connect is not the one connect/ makes now, or not signed. Raise connect/version.mjs and run npm run build:connect on the signing computer."
       : "Connect needs its release key. Set CONSENS_CONNECT_SIGNING_KEY or place the matching key in ~/.consens-release/connect-signing-key.pem.");
     process.exitCode = 1;
     return;
@@ -79,7 +103,7 @@ async function main(argv) {
   if (check) {
     const same = JSON.stringify(old) === JSON.stringify(manifest) && fs.existsSync(bundleFile) && fs.readFileSync(bundleFile).equals(bytes);
     if (!same) {
-      console.error("static/connect does not match connect/. Run: npm run build:connect");
+      console.error("connect/ has changed since the program was built. Raise connect/version.mjs and run: npm run build:connect");
       process.exitCode = 1;
     }
     return undefined;

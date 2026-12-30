@@ -498,7 +498,7 @@ try {
             elseif ($plan.ios) { Write-Host '[dev] Not started here: the iPhone app needs a Mac with Xcode; the CI checks it (job ios).' }
             foreach ($call in @($plan.not_started | Where-Object { $_ })) { Write-Host "[dev] Not started here: $call" }
             # Last: without the signature, which only one computer can give, it always fails, and nothing else may go untested for that.
-            if ($plan.connect) { Invoke-DevStep 'Signed program for own plans (build: npm run build:connect on the signing computer)' $npm @('run', 'test:connect') }
+            if ($plan.connect) { Invoke-DevStep 'Program for own plans' $npm @('run', 'test:connect') }
             if ($iosFailure) { throw $iosFailure }
         }
         'frontend' {
