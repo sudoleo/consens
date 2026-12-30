@@ -14895,9 +14895,12 @@ var Balancer = class _Balancer {
     const { id } = asked2, began = Date.now(), folder = Boolean(access && access !== "own");
     const text6 = choiceRequest({ able, task, why, had: origin?.label || origin?.model, wants, folder, now: began, zone, lang: this.lang });
     let found = null, code2 = "failed", outcome2 = "failed";
-    let timer;
+    let timer, over = false;
     const late = new Promise((resolve) => {
-      timer = setTimeout(resolve, longest, null);
+      timer = setTimeout(() => {
+        over = true;
+        resolve(null);
+      }, longest);
     });
     try {
       const result = await Promise.race([late, askAside({ runs: runs4, reviews, providers, room, longest }, {
@@ -14907,7 +14910,7 @@ var Balancer = class _Balancer {
         ground: groundNow({ chat, place: { ...OWN, id: publicProject(runs4.store.get(chat)).id, path: "" } })
       }, { system: DECIDING, text: text6, still: () => this.on && this.holds(id), ended: late })]);
       found = result?.k === "done" ? readChoice(result.text, able) : null;
-      outcome2 = found ? "chosen" : result?.k === "done" ? "invalid" : Date.now() - began >= longest ? "late" : result ? "failed" : "unasked";
+      outcome2 = found ? "chosen" : result?.k === "done" ? "invalid" : over ? "late" : result ? "failed" : "unasked";
       code2 = result?.code || "";
     } catch (error) {
       code2 = error?.code || error?.name || code2;

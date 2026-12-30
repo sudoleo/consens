@@ -226,15 +226,16 @@ export class Balancer {
     const { id } = asked, began = Date.now(), folder = Boolean(access && access !== "own");
     const text = choiceRequest({ able, task, why, had: origin?.label || origin?.model, wants, folder, now: began, zone, lang: this.lang });
     let found = null, code = "failed", outcome = "failed";
-    let timer;
+    let timer, over = false;
     // Also what askAside waits for before it asks, such as a look at the memory.
-    const late = new Promise((resolve) => { timer = setTimeout(resolve, longest, null); });
+    // A timer can go off a millisecond before the clock says so, hence `over`.
+    const late = new Promise((resolve) => { timer = setTimeout(() => { over = true; resolve(null); }, longest); });
     try {
       const result = await Promise.race([late, askAside({ runs, reviews, providers, room, longest }, {
         chat, provider: id, who: this.who[id], ground: groundNow({ chat, place: { ...OWN, id: publicProject(runs.store.get(chat)).id, path: "" } }),
       }, { system: DECIDING, text, still: () => this.on && this.holds(id), ended: late })]);
       found = result?.k === "done" ? readChoice(result.text, able) : null;
-      outcome = found ? "chosen" : result?.k === "done" ? "invalid" : Date.now() - began >= longest ? "late" : result ? "failed" : "unasked";
+      outcome = found ? "chosen" : result?.k === "done" ? "invalid" : over ? "late" : result ? "failed" : "unasked";
       code = result?.code || "";
     } catch (error) {
       code = error?.code || error?.name || code;

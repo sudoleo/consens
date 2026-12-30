@@ -273,8 +273,10 @@ test("nobody waits for a chat that goes on by itself, so the small model has mor
   await until(async () => (await turns(chat)).length === 3);
   await idle();
   assert.deepEqual([planOf((await turns(chat)).at(-1)), (await turns(chat)).at(-1).agent_settings.balance.by], ["chatgpt", "ai"]);
-  // The person waits for this one.
-  assert.equal((await say(await newChat(server), "hi")).frames.at(-1).data.turn.agent_settings.balance.by, "fallback");
+  // The person waits for this one. A timer can go off before the clock has come as far: here it stands still.
+  const another = await newChat(server), stands = Date.now(), clock = t.mock.method(Date, "now", () => stands);
+  assert.equal((await say(another, "hi")).frames.at(-1).data.turn.agent_settings.balance.by, "fallback");
+  clock.mock.restore();
   for (const driver of Object.values(drivers)) driver.titles = async () => "no idea";
   app.balancer.longest = 3000;
   await say(await newChat(server), "hi");
