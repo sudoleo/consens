@@ -191,7 +191,7 @@ describe("folders on the user's computers", () => {
         win.App = {
           t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]), motion: { reduced: () => true },
           connect: { chat: (id) => { const [, device, own] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return own ? { device, chat: own } : null; },
-            project: (id) => state.projects[id] || null, deviceName: (id) => (id === MAC ? "Mac" : "PC"),
+            project: (id) => state.projects[id] || null, deviceName: (id) => (id === MAC ? "Mac" : "PC"), devices: () => state.devices || [],
             entry: (id) => ({ device_id: String(id).split("#")[1] }), firstReady: (plans, device) => ({ model_id: "m", device_id: device }) },
           connectAccess: { of: (id) => ({ folders: Object.entries(called).map(([key, name]) => ({ id: key, name, place: places[key] })) }), next: () => state.next, choose: (...given) => { state.picked.push(given); state.next = { device: given[2], id: given[1].id, access: "folder" }; }, along: (chat) => state.along.push(chat), blank: () => state.along.push("nowhere"), inside: (device, folder) => state.inside.push([device, folder]) },
           connectTasks: { sentAt: (id) => state.sent[id] || 0 },
@@ -226,7 +226,7 @@ describe("folders on the user's computers", () => {
 
   it("says on the row of a project what is going on in it, and stands with the open chats while something is", async () => {
     const chats = [{ id: plan(1), timestamp: NOW, coordinates: true }, { id: plan(2), timestamp: NOW - 1000, task: { by: plan(1) } }, { id: plan(3), timestamp: NOW - 2000, task: { by: plan(1) } }, { id: "c", timestamp: NOW - 500 }];
-    const { window, document, seen } = await shelf(chats, { projects: Object.fromEntries([1, 2, 3].map((n) => [plan(n), inFolder(WEB, "shop")])), inbox: true });
+    const { window, document, state, seen } = await shelf(chats, { projects: Object.fromEntries([1, 2, 3].map((n) => [plan(n), inFolder(WEB, "shop")])), inbox: true });
     const stands = {}, { chatAbout, chatList } = window.App;
     window.App.chatAbout = { ...chatAbout, standing: (row) => ({ state: stands[row.dataset.id] || "" }) };
     const said = () => {
@@ -238,7 +238,20 @@ describe("folders on the user's computers", () => {
     Object.assign(stands, { [plan(2)]: "running", [plan(3)]: "queued" });
     expect(said()).toEqual(["works", "1 working · 1 waiting", true]);
     stands[plan(2)] = "later";
-    expect(said()).toEqual(["works", "2 waiting", true]);
+    // Where nothing works no sign turns, and it stands with the open chats all the same.
+    expect(said()).toEqual(["waits", "2 waiting", true]);
+    expect([document.querySelector(".project-row .spinner"), window.App.chatProjects.stateOf(window.App.chatProjects.all()[0].id)]).toEqual([null, "waits"]);
+    stands[plan(3)] = "";
+    expect(said().slice(0, 2)).toEqual(["waits", "Waiting"]);
+    // Another plan takes it over at once.
+    window.App.connectTasks.line = () => "";
+    window.App.connectTasks.get = (id) => (id === plan(2) ? { balance: "moves" } : null);
+    expect(said().slice(0, 2)).toEqual(["works", "Working"]);
+    // Nobody knows what became of it on a computer that went away.
+    stands[plan(2)] = "running";
+    state.devices = [{ id: MAC, online: false }];
+    expect(said().slice(0, 2)).toEqual(["waits", "Waiting"]);
+    state.devices = [];
     Object.assign(stands, { [plan(2)]: "running", [plan(3)]: "running" });
     expect(said()).toEqual(["works", "2 working", true]);
     // The project chat waits for them, and counts only where it works alone.

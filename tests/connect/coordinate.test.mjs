@@ -936,7 +936,8 @@ test("on the lock screen an order is one entry, which waits where a task asks", 
   app.runs.stop(a, app.runs.running.get(a).request);
   await until(() => !app.runs.running.has(a) && !app.runs.running.has(main));
   assert.deepEqual(all(), [[main, "working"]]);
-  // What the person goes on with themselves is theirs again.
+  // What the person goes on with themselves is theirs again. Stopped before its copy is complete, it would take no further message.
+  await until(() => app.runs.running.get(b)?.begun);
   app.runs.stop(b, app.runs.running.get(b).request);
   await one.quiet();
   const own = one.say(b, "steps hush");

@@ -1,7 +1,7 @@
 // The page Projects (/app/projects): a tile for each project of either kind
 // (chat-projects.js), above them the way to begin another. A tile says its
 // name and in one word how the project stands. What needs the person comes
-// first, then what is at work, then what was used last. That order is the one
+// first, then what is at work, what waits, and what was used last. That order is the one
 // of the moment the page was opened and the computers had answered, so nothing
 // changes its place under a finger. Also the way from this page into a project and back as a phone goes
 // it, by a tap and by the finger. watch.js puts the pages in the chat's place.
@@ -20,8 +20,8 @@
   const node = id => document.getElementById(id);
   const isOpen = () => node("projectsPage")?.hidden === false;
   const phone = window.matchMedia?.("(max-width: 640px)");
-  const WORDS = Object.freeze({ needs: "Needs you", works: "Working", done: "Done" });
-  const RANK = Object.freeze({ needs: 0, works: 1 });
+  const WORDS = Object.freeze({ needs: "Needs you", works: "Working", waits: "Waiting", done: "Done" });
+  const RANK = Object.freeze({ needs: 0, works: 1, waits: 2 });
 
   const tiles = new Map();         // id -> its <li>
   let order = null;                // ids as they stood when the page was opened
@@ -63,7 +63,7 @@
     }
     return list;
   }
-  const inTurn = (one, other) => (RANK[one.state] ?? 2) - (RANK[other.state] ?? 2) || other.used - one.used;
+  const inTurn = (one, other) => (RANK[one.state] ?? 3) - (RANK[other.state] ?? 3) || other.used - one.used;
 
   function make(id) {
     const item = document.createElement("li"), tile = Object.assign(document.createElement("button"), { type: "button", className: "project-tile" });

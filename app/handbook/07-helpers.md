@@ -17,7 +17,7 @@ On a wide window the small button at the right of that line ([[Show the helpers 
 
 Once all helpers have stopped working, tap × ([[Hide finished helpers]]) to hide the line. When a helper starts again, only the new group and anyone still working appear. Previous results stay in the steps of the finished answer, and in the panel under [[Earlier]].
 
-Each uses the limit of the plan its model belongs to, so several at once use it up faster. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.
+Each uses the limit of the plan its model belongs to, so several at once use it up faster. The person can name a model and how much it thinks for each helper, and ask what their plans have left. A helper on a consens model works at consens and uses the daily allowance; it can only be stopped, but the model for its next orders can be chosen. Some helpers only read. [[This helper can’t receive messages while it works. You can stop it.]] applies to some kinds of helper.
 
 ## Choose a review level for a helper {#plan-helper-review}
 words: reviewer for a helper, live review, Quick, Normal, Thorough, Prüfer für Helfer, Prüfstufe, live mitlesen, Gründlich, Schnell, Prüfer anhalten

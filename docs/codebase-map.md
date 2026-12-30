@@ -5064,6 +5064,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
+  `#attachmentBar` zeigt eine horizontal scrollbare Reihe. Auf Bildvorschauen
+  nennt `.attachment-passage` die Nummer der zugehörigen Textstelle. Hinweise
+  zu Modell und Größe stehen außerhalb der scrollbaren Reihe.
   Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
   Ein abgebrochener Lesevorgang zählt als Lesefehler. Überschreitet ein Bild
   nach der Kompression das Dateilimit, nennt die App Datei und Grenze und
@@ -5083,6 +5086,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fällt das Nachladen aus, meldet der Loader den Fehler und der Import gibt
   den Platz frei. `attachment-image.js` nutzt `createImageBitmap` wegen der
   Bildquellenrichtlinie und gibt den Bitmap-Speicher vor der JPEG-Kodierung frei.
+  Damit nicht fünf Kamerafotos gleichzeitig dekodiert im Speicher liegen,
+  werden Bilder auch im Browser nacheinander verkleinert.
   Nur ein kleineres JPEG mit höchstens 1568 px Kantenlänge ersetzt das Bild.
   Kleine Screenshots und Bilder ohne verfügbaren Decoder bleiben unverändert.
   Der Server
@@ -5956,7 +5961,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wartet Senden auf Bestätigung. Während der Auswahl (`runRegistry.choose`) kann eine wartende
   Nachricht ankommen. Ihre automatische Anzeige wartet auf die Entscheidung (`whenDecided`).
   Für Anhänge zu consens.io gelten `App.attachments.acceptsMime` und `maxFiles` je Frage
-  entsprechend `normalize_attachment_meta`. Bei langen Verläufen lädt `prepare` ältere
+  entsprechend `normalize_attachment_meta`. Die Übergabe kopiert bis zu fünf Dateien
+  zu consens.io und lässt so bei zehn Uploads pro Minute Platz für eine weitere
+  volle Nachricht. Zum Rechner gehen bis zu zehn Dateien. Bei langen Verläufen lädt `prepare` ältere
   Seiten bis zum ersten erreichbaren Beitrag. Ist der Anfang bekannt, zeigt die
   Vorschau den Auftrag mit Nutzerergänzungen zur Bestätigung. Bei einer Lücke
   reserviert `fitting` Platz für den Auszug ohne Dateien und den jüngsten Austausch.
@@ -7289,11 +7296,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     im Browser ihren Platz über ihre Worte wieder, die neueste Antwort zuerst.
   - In eine laufende Antwort gehen sie im Browser mit (`agent-chat.js` `steer`, `compose`
     statt `withLines`); ein Kommentar genügt dort als Nachricht. Über `NOTE_CHARS` (4000)
-    wartet die Nachricht auf das Ende. In der App bleiben sie für die nächste Frage liegen.
+    wartet die Nachricht auf das Ende. In der App bleiben Stellen ohne zugehörige
+    Bilder für die nächste Frage liegen.
   Die eigenen Kommentare stehen mit `↳ [n]` vor dem ersten Zitatmarker,
   die zugehörigen Auszüge als `[n]` dahinter. Fortsetzungen beginnen mit
   `›`. So bleiben fremde Worte außerhalb von `agent_memory.user_words`.
-  Ein einzelnes Zitat ohne Kommentar behält das einfache Format.
+  Ein einzelnes Zitat ohne Kommentar oder Bild behält das einfache Format.
+  `App.passages.passageButton` baut den Knopf für jede Stelle.
+  `App.attachments.bindPassage` bindet Auswahl, Einfügen und Ziehen an die
+  Kommentarblase, die Zeile oder den Dialog. Dessen Abbruch verwirft dort
+  hinzugefügte Bilder. Im Hauptfeld gilt die mit `claim` gewählte Stelle.
+  `App.quote.link` und `numberOf` verbinden `item.link` und `file.passage`
+  lokal auch bei Umnummerierung, Dateinamen-Dubletten und nach dem Laden
+  aus `draft-files.js`. Die Kennung geht nie an das Modell. `compose` schreibt
+  unter die zitierte Stelle hinter dem Marker etwa `📎 Image 1, Image 3`,
+  gezählt in der Bildfolge der Nachricht. `split` liest dies als `item.images`.
+  `join` versetzt Bildnummern beim Zusammenführen im Postausgang, `draft`
+  und `unpack` ordnen sie beim Zurückholen den Dateien der Nachricht zu.
+  In der App gehen Stellen mit verknüpften Bildern auch beim Nachsteuern mit.
   `App.quote.split(text)` trennt die gesendete Nachricht wieder in
   `{typed, quote}` und gegebenenfalls `items` mit je `text` und `comment`.
   `App.fillQuestionText` (app-core.js,
@@ -11957,17 +11977,20 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
 - **Seite Projekte** (`static/js/projects-page.js`, `App.projectsPage`, Gruppe `tasks`, `/app/projects`, `#projectsPage`,
   `body.is-projects-view`; Aussehen `tasks.css`). Gleich große Kacheln, zwei je Zeile am Handy, drei am Mac, die ganze Kachel ein Knopf, für beide Arten von Projekten;
   „New project“ (`#projectsPageNew`) steht als Knopf neben der Überschrift. Eine Kachel sagt den Namen und ein Wort (`stateOf(id)`: Needs you, Working,
-  Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu einen Punkt oder den Kreis der Arbeit; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
-  Die Reihenfolge (braucht jemanden, arbeitet, zuletzt benutzt) ist die beim Öffnen (`anew()`), nach einem Neustart die, sobald die Rechner geantwortet haben (`ready()`, höchstens `SETTLES_MS`, oder bis eine Hand auf der Seite ist): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
+  Waiting, wenn nichts arbeitet und etwas wartet, Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu einen Punkt oder den Kreis der Arbeit; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
+  Die Reihenfolge (braucht jemanden, arbeitet, wartet, zuletzt benutzt) ist die beim Öffnen (`anew()`), nach einem Neustart die, sobald die Rechner geantwortet haben (`ready()`, höchstens `SETTLES_MS`, oder bis eine Hand auf der Seite ist): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
   Ein Name bricht nur zwischen Wörtern und hinter einem Bindestrich: `widest()` misst den breitesten Teil ohne Umbruch (`--widest`), und die Schrift wird etwas kleiner; erst was auch in der kleinsten Schrift nicht in die Kachel passt, wird getrennt (`has-long-word`).
   **Der Weg hinein und zurück.** `App.watch.openProjects()` und `openProject(id)`; ohne `id` ist es die Seite „New project“. Jede Seite ist ein Eintrag im Verlauf und merkt sich, wo sie stand (`stoodAt`). Am Handy schiebt
   `slide()` die Projektseite über die Kacheln und wieder weg, mit ihrem Feld; ein Finger, der nach rechts zieht, nimmt sie mit.
   Aus einem Chat des Projekts führt derselbe Zug auf die Projektseite (`leadsHome()`, `chatProjects.homeOf(chat)`), nicht in den Verlauf; an beiden Stellen öffnet er die Seitenleiste nicht (`app-init.js opensFrom`). Beide Seiten zeichnet der Start aus dem Gemerkten (`app-bootstrap.js`, `SEED_KEYS`).
   Tests: `tests/js/projects-page.test.mjs`, `tests/e2e/test_projects_frontend.py`.
 - **Projektseite** (`static/js/project-page.js`, `App.projectPage`, nachgeladene Gruppe `tasks`, `/app/project#<Projekt>`,
-  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), dazwischen die Sprechblase „Open project chat“ (`#projectPageChat`) in den steuernden Chat.
+  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), dazwischen die Sprechblase „Open project chat“ (`#projectPageChat`) in den steuernden Chat. Ein Punkt daran (`has-news`) heißt: Er hat etwas gesagt, das keine Zeile auf der Seite hat, weil seine Aufgaben noch arbeiten.
   Darunter der Name, ein Satz zum Stand, offene Fragen, das neueste Ergebnis, was arbeitet und die früheren Ergebnisse (`lists()`). Kein Teil steht ohne Inhalt da; Überschriften hat nur der Screenreader.
-  - **Der Satz** (`#projectPageStanding`, `sentence()`): was arbeitet und wer jemanden braucht, sonst was wartet, „Nothing is working right now“ (etwas ist nicht fertig) oder seit wann alles fertig ist.
+  - **Der Satz** (`#projectPageStanding`, `sentence()`): was arbeitet und wer jemanden braucht, sonst was wartet (am Limit mit der Uhrzeit, `waits()`), „Nothing is working right now“ (etwas ist nicht fertig) oder seit wann alles fertig ist.
+    Er behauptet nur, was die Rechner gesagt haben (`quietness()`, `connectTasks.heard(devices)`): Bis dahin bleibt die Zeile leer, nach `HEARS_WITHIN_MS` oder ohne Verbindung heißt es „… isn’t reachable“; „All done“ bleibt auch dann wahr, außer dem Projekt fehlen Chats (`chatProjects.absent()`), die ein ausgeschalteter Rechner nicht liefert.
+    Arbeit auf einem Rechner, der weg ist, steht als `away` unter dem Wartenden; was ein anderes Abo gleich übernimmt (`balance: "moves"`), arbeitet (`chatProjects.nowOf`). Eine hier beantwortete Frage zählt sofort als Arbeit.
+    Die Lagen stehen als Tabelle in `tests/js/project-page.test.mjs`, deutsch und englisch.
     Steht darin dieselbe Zeit wie am neuesten Ergebnis, fehlt sie dort.
   Beim Scrollen sammelt die Seite Aktualisierungen bis 120 ms nach der letzten Bewegung. Beim Verschieben misst und animiert sie nur sichtbare Zeilen.
   - **Was jemanden braucht** (`#projectPageAsks`): die Frage selbst, mit denselben Karten und Knöpfen wie im Chat beantwortbar (`App.orderAsks.follow` und `draw`, wer zuerst fragte, zuerst). Über einer Freigabe steht der Name der
@@ -13526,10 +13549,16 @@ Entwuerfe und gespeicherte Nachrichten zeigen keine bearbeitbaren Datei-Chips.
 `css/composer-attachments.css` gestaltet ausschliesslich den Composer-Tray;
 Vorschau und Entfernen sind getrennte native Buttons.
 Frontend `attachments.js` baut Payload; Backend `app/services/llm/attachments.py`
-validiert: max **2** Dateien, serverseitig je **5 MB** und zusammen höchstens
-**6 MB** (Compare prüft die Summe ohne Bilder, die der Server erst verkleinert,
-schon beim Senden, `query-send.js` `beginContext`, und lässt Frage und Dateien
-im Feld; Agent lädt jede Datei einzeln hoch und kennt keine Summe), MIMEs PDF/DOCX/TXT/PNG/JPEG/WebP
+validiert maximal **5** Dateien. `MAX_ATTACHMENTS` gilt für Metadaten,
+Vergleiche, Agent und über `#attachmentBar[data-max-files]` für den ganzen
+Composer samt Drive, Entwürfen, Warteschlange, Outbox und Weitergabe.
+Connect prüft dieselbe Grenze in `api.mjs` (`FILES`). `runs.mjs` berücksichtigt
+bis zu zehn einschließlich früherer Dateien, die aktuellen zuerst.
+Pro Datei gelten serverseitig **5 MB**. Im Vergleich gilt zusätzlich
+`MAX_ATTACHMENT_TOTAL_BYTES` (**6 MB**, `data-compare-bytes`). Der Browser
+prüft die Summe einschließlich bereits verkleinerter Bilder beim Moduswechsel
+und vor dem Senden (`query-send.js`, `beginContext`). Frage und Dateien bleiben
+bei Überschreitung im Feld. Agent lädt jede Datei einzeln hoch. Erlaubte MIMEs PDF/DOCX/TXT/PNG/JPEG/WebP
 (TXT umfasst auch die UI-Endungen MD und CSV; gelesen als UTF-8, UTF-16 mit
 BOM oder Windows-1252 wie CSV aus deutschem Excel, `agent_file_extract.decode_text`,
 für Anhänge und Agent-Dateien gleich). Word- und Textdateien werden
@@ -16549,6 +16578,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `easy.mjs` (`Easy`): ob der Nutzer den Rechner schonen will und wie oft heute deshalb gewartet wurde (`easy.json` je Verbindung,
   [Vertrag](connect.md#rechner-schonen)). `App.goEasy` legt um; es wirkt in `slots.mjs` (`easy`, `reason`), `relief.mjs` (`spare`,
   `breath`). Tests: `tests/connect/easy.test.mjs`; Messung `scripts/measure_priority.mjs`.
+- Eigene Abos ausgleichen ([Vertrag](connect.md#abos-von-selbst-ausgleichen)), Schalter je Rechner, ab Werk aus. Die KI wählt Abo,
+  Modell und Denkaufwand, der Code nennt Tatsachen und Grenzen. `balance.mjs` (rein): `bounds`, `planFacts`, `GOALS`, `choiceRequest`,
+  `readChoice`, `fallback`. `balancer.mjs` (`Balancer`, `balance.json` je Verbindung): `message` für `plan:auto` (`Api.ask`), `handed` und
+  `chosen` für Helfer und Aufgaben (`helpers.mjs`, `Coordination.model`), `ahead`, `wanted` und `taken` für das Weitermachen
+  (`later.mjs`), `asReader` für `letters.mjs`, `barred` für Modelle, die der Agent nicht von sich aus nennen darf, `decide` stellt die kleine Frage über `aside.mjs`. `limits_tool.mjs` (`plan_limits`) zeigt jedem
+  Agenten dieselben Tatsachen. Route `POST /balance`; der Server reicht `hello.balance` weiter (`connect_state.balance_of`) und lässt `plan:auto` durch,
+  sobald ein Abo offen ist (`_model_allowed`), mehr weiß er nicht. Tests: `tests/connect/{balance,balancer,balanced_work,balance_consent}.test.mjs`; Güte
+  mit einem echten Modell nur von Hand: `tests/connect/balance_real.mjs` mit `balance_cases.mjs`.
 - `simulator.mjs` (`Simulators`, `Stage`: ein iOS-Gerät je Chat, Bilder, Finger, Tasten, wie lange es bleibt), `simulator_tool.mjs`
   (`run_in_simulator`, `use_simulator`, Rückfrage, Abstürze), `xcode.mjs` (`Xcode`: Geräte, Starten, Übersetzen des Hilfsprogramms) und
   `simulator.swift`, das `scripts/build_connect.mjs` als Text einbettet (`simulator_source.mjs`) ([Vertrag](connect.md#der-simulator)).

@@ -123,6 +123,20 @@ class Project(Scene):
         self.give(*RESULTS[1][:1], gist=RESULTS[1][1], minutes=-31)
         self.give("Alte Fotos löschen", "stopped", minutes=-50)
 
+    def limit(self):
+        """All of it goes on by itself once the plan is free again, and the project chat has said so."""
+        self.lead("Zwei Aufgaben sind verteilt. Das Limit ist gerade erreicht.", minutes=-4, state="done")
+        for index in range(2):
+            self.give(AT_WORK[index], "failed", minutes=-3, told={"code": "limit_reached", "later": _iso(days=3 + index), "resets_at": _iso(days=3 + index)})
+        self.give(*RESULTS[1][:1], gist=RESULTS[1][1], minutes=-31)
+
+    def aus(self):
+        """The computer is off: nothing of its chats comes."""
+        self.lead("Zwei Aufgaben sind verteilt.", minutes=-9)
+        self.give(AT_WORK[0], "running", minutes=-4)
+        self.give(*RESULTS[1][:1], gist=RESULTS[1][1], minutes=-31)
+        self.work = []
+
     def fertig(self):
         self.lead("Alle vier Aufgaben sind fertig. Die Startseite ist neu, die alten Links führen ans Ziel und das Kontaktformular kommt an.", minutes=-22, state="done")
         for index, (title, gist) in enumerate(RESULTS[:4]):
@@ -144,10 +158,10 @@ class Project(Scene):
                   gist="Drei Angebote liegen vor. Das günstigste kostet 18.400 €, enthält aber keine Entsorgung; mit Entsorgung liegt der Betrieb aus Farchant mit 19.950 € vorn und kann im…")
 
     def kacheln(self):
-        """All projects at once: one asks, one works, one is done, one has a long name."""
+        """All projects at once: one asks, one works, one waits, one is done, one has a long name."""
         self.frage()
         for number, (name, state, titles) in enumerate([("Umzug nach Leipzig", "running", ["Umzugsfirmen vergleichen", "Nachsendeauftrag vorbereiten", "Halteverbot beantragen"]),
-                                                        ("Steuer 2026", "done", ["Belege sortieren"]), (LONG_NAME, "", ["Angebote einholen"])]):
+                                                        ("Gartenfest", "queued", ["Zelt anfragen"]), ("Steuer 2026", "done", ["Belege sortieren"]), (LONG_NAME, "", ["Angebote einholen"])]):
             project = f"p_kachel{number:06d}"
             self.beside.append({"id": project, "name": name, "instructions": False, "created_at": _iso(days=-9)})
             for title in titles:
@@ -180,6 +194,8 @@ STATES = {
     "viele": ("5 Aufgaben arbeiten", 0, 3, ["2 weitere", "4 warten", "3 fertig"], 3),
     "frage": ("2 Aufgaben arbeiten, eine braucht dich", 1, 2, ["2 fertig"], 2),
     "fehler": ("2 Aufgaben brauchen dich", 2, 0, ["1 fertig", "1 nicht fertig"], 1),
+    "limit": (re.compile(r"^Limit erreicht, weiter geht es am \w+ um \d\d:\d\d$"), 0, 0, ["2 warten", "1 fertig"], 1),
+    "aus": (re.compile(" ist nicht erreichbar$"), 0, 0, [], 0),
     "fertig": (re.compile("^Alles fertig seit "), 0, 0, ["4 fertig"], 5),
     "zwanzig": (re.compile("^Alles fertig seit "), 0, 0, ["20 fertig"], 5),
     "lang": ("Eine Aufgabe arbeitet", 0, 1, ["1 wartet", "1 fertig"], 1),
@@ -189,6 +205,7 @@ VIEWS = {"mac-hell": (1280, 900, "light"), "mac-dunkel": (1280, 900, "dark"), "h
 
 def opened(browser, server, kind, view, path=f"/app/project#{ID}"):
     computer = Project(kind)
+    computer.devices[0]["online"] = kind != "aus"
     context, page = open_app(browser, server, computer, VIEWS[view], before=f"window.__firstTasks = {json.dumps(computer.work)};{TASKS}", handheld=VIEWS[view][0] < 700, path=path)
     page.wait_for_function("() => App.connectTasks?.connected?.() && App.connectTasks.heard()")
     return context, page
@@ -241,6 +258,10 @@ def test_the_page_of_a_project_in_every_state(browser, phase4_server, kind, view
             expect(page.locator("#projectPageTitle")).to_be_visible()
         fits = "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
         assert page.evaluate(fits)
+        # What the project chat says meanwhile is only a dot at the way to it.
+        way = page.locator("#projectPageChat")
+        if way.is_visible():
+            expect(way).to_have_accessible_name("Projektchat öffnen, neue Antwort" if kind == "limit" else "Projektchat öffnen")
         if kind == "viele":
             # A step without words of its own is not mentioned.
             expect(page.locator("#projectPageInner")).not_to_contain_text("an einem Schritt")
@@ -278,6 +299,8 @@ def test_all_projects_at_a_glance(browser, phase4_server, view):  # noqa: F811
         # Opened by its address, too, the one that needs somebody stands first.
         expect(tiles.first).to_have_accessible_name(f"{NAME} Braucht dich")
         expect(tiles.nth(1)).to_have_accessible_name("Umzug nach Leipzig Arbeitet")
+        expect(tiles.nth(2)).to_have_accessible_name("Gartenfest Wartet")
+        expect(tiles.nth(2).locator(".spinner")).to_have_count(0)
         snap(page, f"nachher-kacheln-{view}")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:

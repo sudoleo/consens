@@ -126,6 +126,8 @@ _placing: set[asyncio.Future] = set()
 _CHAT = re.compile(r"[0-9a-f]{32}")
 # Where the user answers what an answer on their computer asks them.
 HOLD = "agent/chats/{chat}/requests/{request}/hold"
+# The computer balances the user's own plans (connect/balancer.mjs).
+_PLAN_AUTO = "plan:auto"
 _PLAN_MODEL = re.compile(rf"plan:{connect_access.ONE_OF_THEM}:[^\s]{{1,140}}")
 
 
@@ -304,6 +306,7 @@ def list_computers(request: Request):
                    **({"load": line.load} if line is not None and line.load else {}),
                    **({"usage": line.usage} if line is not None and line.usage else {}),
                    **({"warm": line.warm} if line is not None and line.warm else {}),
+                   **({"balance": line.balance} if line is not None and line.balance else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
@@ -718,6 +721,7 @@ async def computer_line(websocket: WebSocket):
     line.load = connect_state.load_of(hello.get("load"))
     line.usage = connect_state.usage_of(hello.get("usage"))
     line.warm = connect_state.warm_of(hello.get("warm"))
+    line.balance = connect_state.balance_of(hello.get("balance"))
     # Before anybody can send on the line: the program ends one on which something comes ahead of the welcome.
     cloud = await _cloud_of(line)
     refused = hub.register(line, since)
@@ -1131,6 +1135,9 @@ def _fields(body: bytes) -> dict:
 def _model_allowed(payload: dict, providers) -> str | None:
     """Why a message may not go out, by its code."""
     several = payload.get("models")
+    if payload.get("model_id") == _PLAN_AUTO and several is None:
+        # The computer picks among the plans open here, the only ones it was told of.
+        return None if providers else "disabled"
     asked = [payload, *(several if isinstance(several, list) else [])]
     models = [_PLAN_MODEL.fullmatch(str(one.get("model_id") or "")) if isinstance(one, dict) else None for one in asked]
     if None in models:

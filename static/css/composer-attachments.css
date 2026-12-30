@@ -3,12 +3,16 @@
 #attachmentBar {
   min-width: 0;
   gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 #attachmentBar[hidden],
 #attachmentBar .attachment-chip[hidden] { display: none; }
 #attachmentBar .attachment-chip {
   display: flex;
-  flex: 0 1 280px;
+  flex: 0 0 min(240px, 85%);
   min-width: 0;
   max-width: 100%;
   gap: 0;
@@ -61,7 +65,28 @@
   outline: var(--focus-ring);
   outline-offset: -3px;
 }
-#attachmentBar .attachment-provider-notice {
+#attachmentBar .attachment-picture {
+  position: relative;
+  flex: none;
+  & .attachment-chip-preview { flex: none; padding: 3px; }
+  & .attachment-chip-meta { display: none; }
+  & .attachment-chip-thumb, & .attachment-chip-icon { width: 40px; height: 40px; }
+}
+.attachment-passage {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  min-width: 18px;
+  line-height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--ground);
+  text-align: center;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  pointer-events: none;
+}
+#attachmentProviderNotice {
   margin: 0;
   padding: 0 2px;
   background: transparent;
@@ -73,8 +98,6 @@
    a little inside the curve of the field without narrowing the text. */
 @media (max-width: 640px) {
   .chat-input-container > #attachmentBar:not([hidden]) { margin-inline: 4px; padding: 2px 0 0; }
-  #attachmentBar .attachment-chip { flex: 1 1 calc(50% - 4px); }
-  #attachmentBar .attachment-chip:only-child { flex-grow: 0; flex-basis: 100%; }
   #attachmentBar .attachment-chip-preview { gap: 6px; padding-inline: 6px; }
   #attachmentBar .attachment-chip-name { font-size: var(--font-size-xs); }
 }

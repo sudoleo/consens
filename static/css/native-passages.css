@@ -272,7 +272,7 @@ html:root dialog.passage-sheet.modal[data-presentation="sheet"] > .modal-content
     overflow: hidden;
   }
   & textarea {
-    grid-column: 1 / -1;
+    grid-column: 1 / 3;
     field-sizing: content;
     width: 100%;
     box-sizing: border-box;
@@ -296,4 +296,49 @@ html:root dialog.passage-sheet.modal[data-presentation="sheet"] > .modal-content
     & textarea { font-size: clamp(16px, 1em, 30px) !important; }
     & .passage-words { font: -apple-system-subheadline; line-height: 1.4; }
   }
+}
+
+.passage-attach, .passage-image {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.passage-attach svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+@media (hover: hover) and (pointer: fine) {
+  .passage-attach:hover { background: var(--hover); }
+}
+.passage-row .passage-attach { width: 44px; height: 44px; margin-top: 6px; }
+.is-picture-target { outline: var(--focus-ring); outline-offset: -2px; }
+.passage-images {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-top: 6px;
+}
+.passage-images:empty, .passage-problem:empty { display: none; }
+.passage-problem { color: var(--ink); font-size: var(--font-size-sm); padding: 8px; }
+.passage-image {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  background: var(--well);
+  & img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+  & .close-icon { position: absolute; top: 0; right: 0; background: var(--raise); border-radius: 50%; width: 16px; height: 16px; }
 }

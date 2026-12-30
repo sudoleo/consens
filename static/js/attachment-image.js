@@ -36,13 +36,13 @@
     }
   }
 
-  // A single camera photo can occupy most of WebKit's decoding budget.
-  // Keep the other originals compressed until its bitmap has been released.
+  // Five decoded camera photos can exceed a browser tab's memory budget.
+  // Keep the other originals compressed until the bitmap has been released.
   let reading = Promise.resolve();
-  function shrinkOnPhone(file, name) {
+  function shrinkInOrder(file, name) {
     const next = reading.then(() => shrink(file, name));
     reading = next.then(() => {}, () => {});
     return next;
   }
-  window.App.attachmentImage = Object.freeze({ shrink: window.App.native?.can?.("pick-files") ? shrinkOnPhone : shrink });
+  window.App.attachmentImage = Object.freeze({ shrink: shrinkInOrder });
 })();

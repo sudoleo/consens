@@ -76,8 +76,8 @@ def test_full_tray_cancel_then_retry_over_selection(browser, phase4_server):
     try:
         _open(page)
         page.locator("#attachFileInput").set_input_files([
-            {"name": name, "mimeType": "text/plain", "buffer": b"one"} for name in ("a.txt", "b.txt")])
-        expect(page.locator("#attachmentBar .attachment-chip")).to_have_count(2)
+            {"name": name, "mimeType": "text/plain", "buffer": b"one"} for name in ("a.txt", "b.txt", "c.txt", "d.txt", "e.txt")])
+        expect(page.locator("#attachmentBar .attachment-chip")).to_have_count(5)
         field = page.locator("#questionInput")
         field.fill("vor ALT danach")
         field.evaluate("el => el.setSelectionRange(4, 7)")

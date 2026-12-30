@@ -138,6 +138,8 @@ ROUTES = (
     Route("POST", "load/easy", body="json"),
     # Whether the AI may use the computer itself (connect/computer_leave.mjs).
     Route("POST", "computer", body="json"),
+    # Whether the app picks among the user's own plans (connect/balancer.mjs).
+    Route("POST", "balance", body="json"),
     Route("POST", "schedules", body="json"),
     Route("POST", "schedules/open", body="json"),
     Route("GET", "planned"),

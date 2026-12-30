@@ -32,8 +32,7 @@
   function uid() { return window.auth?.currentUser?.uid || ''; }
   function popup(message) { App.showPopup?.(message); }
   function slots() {
-    const max = Number(App.attachments?.maxFiles) || 2;
-    return max - (window.pendingAttachments || []).length;
+    return App.attachments.freeSlots();
   }
 
   // ---- Visibility: Agent chats on installations with a picker -----------
@@ -115,7 +114,7 @@
     if (!stillHere()) return;
     const picker = window.google.picker;
     const free = slots();
-    if (free <= 0) { popup(`You can attach up to ${Number(App.attachments?.maxFiles) || 2} files per question.`); return; }
+    if (free <= 0) { popup(App.attachments.limitMessage()); return; }
     const view = new picker.DocsView(picker.ViewId.DOCS)
       .setMimeTypes([...FILES, ...Object.keys(EXPORTS)].join(','))
       .setIncludeFolders(true).setSelectFolderEnabled(false)
@@ -172,7 +171,7 @@
     event.stopPropagation();
     App.closeAttachMenu?.();
     if (!uid()) { App.askToLogIn?.('Log in to add files.', { trigger: event.currentTarget, source: 'drive' }); return; }
-    if (slots() <= 0) { popup(`You can attach up to ${Number(App.attachments?.maxFiles) || 2} files per question.`); return; }
+    if (slots() <= 0) { popup(App.attachments.limitMessage()); return; }
     const stillHere = App.attachments.watchDraft();
     if (settings && ready()) begin(stillHere);
     else beginSoon(stillHere);

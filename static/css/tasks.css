@@ -160,7 +160,7 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 }
 .project-tile-name, .project-tile-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .project-tile-name.has-long-word { hyphens: auto; hyphenate-limit-chars: 8 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
-/* As large as its widest word allows (projects-page.js measure). */
+/* As large as its widest word allows (projects-page.js widest). */
 .project-tile-name {
   padding-right: var(--sign-room); font-size: 1.125rem; font-weight: 600; line-height: 1.28;
   font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
@@ -189,6 +189,7 @@ li[data-state="works"] .project-tile-sign { bottom: 18px; width: 14px; height: 1
 }
 .project-back { padding: 0 10px 0 4px; }
 .project-way[hidden] { display: none; }
+.project-way.has-news::after { content: ""; position: absolute; top: calc(50% - 13px); right: calc(50% - 13px); width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 :is(.project-back, .project-way) svg { width: 20px; height: 20px; }
 :is(.project-back, .project-way):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .project-way[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
@@ -200,7 +201,7 @@ li[data-state="works"] .project-tile-sign { bottom: 18px; width: 14px; height: 1
 .project-start-left { position: fixed; z-index: 4; pointer-events: none; }
 .project-page h1.is-long { font-size: 1.375rem; letter-spacing: -.02em; }
 .project-page h1 { hyphens: auto; hyphenate-limit-chars: 12 5 5; }
-.project-standing { margin: 6px 0 0; color: var(--ink-2); font-size: 1.0625rem; line-height: 1.45; }
+.project-standing { min-height: 1.45em; margin: 6px 0 0; color: var(--ink-2); font-size: 1.0625rem; line-height: 1.45; }
 body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 /* Its name as a field (project-menu.js startRename). */
 .project-head.is-renaming > h1 { display: none; }

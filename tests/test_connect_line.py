@@ -316,7 +316,7 @@ def test_the_list_only_advertises_file_features_while_supported(server, name):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "coordinates", "installs", "git", "carried", "auto", "browser", "simulator", "load", "usage", "warm"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "coordinates", "installs", "git", "carried", "auto", "browser", "simulator", "load", "usage", "warm", "balance"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -585,6 +585,18 @@ def test_a_computer_hears_within_seconds_what_may_check_by_itself(server, monkey
     older = Computer(server, computer.token)
     assert older.next("welcome") and "check" not in listed()["devices"][0]
     older.close()
+
+
+def test_the_computer_picks_among_the_plans_that_are_open(server):
+    computer = server.connected(hello={"balance": 1})
+    server.ask(computer, "POST", "agent", json=message(model_id="plan:auto"))
+    _, body = computer.request()
+    assert json.loads(body)["model_id"] == "plan:auto"
+    # Not as one of several, and by no other name.
+    for wrong in ({"models": [{"model_id": "plan:auto"}]}, {"model_id": "plan:auto:x"}):
+        refused = server.ask(computer, "POST", "agent", json=message(**wrong)).result(5)
+        assert refused.json()["code"] == "model_unavailable"
+    assert router_module._model_allowed({"model_id": "plan:auto"}, []) == "disabled"
 
 
 def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server, monkeypatch):
@@ -1151,7 +1163,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
     ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
     ("POST", f"planned/{CHAT}/run", {"request": FILE, "proof": {}}), ("DELETE", f"planned/{CHAT}", None),
-    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("GET", "load", None), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}), ("POST", "load/easy", {"on": True, "proof": {}}),
+    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("GET", "load", None), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}), ("POST", "load/easy", {"on": True, "proof": {}}), ("POST", "balance", {"on": True, "lang": "de", "proof": {}}),
     ("POST", "usage", {}), ("POST", "usage/history", {"plan": "claude", "on": True, "revision": "one"}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "computer", {"on": True, "proof": {}}),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),

@@ -19,7 +19,6 @@
   }
 
   // --- ATTACHMENTS (every signed-in account) ---
-  const ATTACH_MAX_FILES = 2;
   const ATTACH_MAX_BYTES = 5 * 1024 * 1024;
   // Bilder werden vor dem Hochladen verkleinert, deshalb darf HIER mehr
   // reinkommen als rausgeht: ein Handyfoto hat 4-8 MB und soll nicht abgelehnt
@@ -78,6 +77,9 @@
     const questionInput = document.getElementById("questionInput");
     if (!trigger || !menu || !uploadOption || !fileInput || !bar) return;
 
+    const ATTACH_MAX_FILES = Number(bar.dataset.maxFiles);
+    const compareBytes = Number(bar.dataset.compareBytes);
+
     // Every import belongs to the tray of the draft it was added to. The tray
     // on the composer keeps its files in window.pendingAttachments
     // (``files`` is null); one put aside with its chat (exchange) keeps them
@@ -119,13 +121,32 @@
         notice.className = "attachment-provider-notice";
         notice.setAttribute("role", "status");
         notice.setAttribute("aria-live", "polite");
-        bar.appendChild(notice);
+        bar.after(notice);
       }
       if (notice.dataset.words !== words) {
         notice.dataset.words = words;
         notice.textContent = words;
         notice.title = attachmentBlockMessage(families);
       }
+    }
+
+    function syncLimitNotice() {
+      const compare = !(window.App?.agentMode?.isAgentComposer?.() ?? window.App?.agentChat?.isSelected?.());
+      const files = chips.filter(({ chip, att }) => !chip.hidden && !att.previewOnly && att.data).map(({ att }) => att);
+      const warning = files.length > ATTACH_MAX_FILES ? limitMessage()
+        : compare && files.reduce((total, file) => total + file.size, 0) > compareBytes
+          ? translated("The attachments are too large together. The limit is 6 MB per question.") : "";
+      let notice = document.getElementById("attachmentLimitNotice");
+      if (warning) {
+        if (!notice) {
+          notice = document.createElement("p");
+          notice.id = "attachmentLimitNotice";
+          notice.className = "attachment-provider-notice";
+          notice.setAttribute("role", "status");
+          bar.after(notice);
+        }
+        notice.textContent = warning;
+      } else notice?.remove();
     }
 
     function syncAttachmentCompatibility() {
@@ -135,6 +156,7 @@
       const paused = families.filter(({ checkId }) =>
         selectionBeforeAttachment.get(checkId) ?? document.getElementById(checkId)?.checked);
       renderProviderNotice(paused, incompatible);
+      syncLimitNotice();
       const message = attachmentBlockMessage(families);
 
       (window.App?.modelPrefs || []).forEach(family => {
@@ -356,21 +378,24 @@
     // camera and files first as soon as pictures are accepted.
     if (sources.photos && !sources.native) fileInput.accept = DOCUMENT_ACCEPT;
 
-    function freeSlots(own = tray) {
+    function freeSlots(own = tray, edit) {
       // A sent photo stays recoverable until its receipt. It already belongs
       // to another message and must not consume a slot in this draft.
       const reserved = own === tray ? window.App.agentChat?.waitingAttachments?.() : null;
-      return ATTACH_MAX_FILES - filesOf(own).length + (reserved?.length || 0) - own.reads;
+      const files = filesOf(own);
+      const replacing = edit ? files.filter(file => edit.removed.has(file)).length : 0;
+      return ATTACH_MAX_FILES - files.length + replacing + (reserved?.length || 0) - own.reads;
     }
 
     // source: "camera", "photos" or "files".
-    async function pick(source) {
+    async function pick(source, target = {}) {
       const telemetry = source === "files" ? "picker" : source;
       if (!canAttach()) {
         showAttachmentSignIn(telemetry);
         return;
       }
       const owner = importSession();
+      const passage = target.passage || window.App.quote?.link?.();
       setMenuOpen(false);
       if (!sources.native) {
         const input = source === "camera" ? cameraInput : source === "photos" ? photoInput : fileInput;
@@ -378,17 +403,18 @@
         // event. Keep its draft alive, but never block Send on that event.
         endPicker(input);
         tray.picks = (tray.picks || 0) + 1;
-        pickers.set(input, { tray, owner });
+        pickers.set(input, { tray, owner, passage, ...target });
         input.click();
         return;
       }
-      if (freeSlots() <= 0) {
+      const count = freeSlots(tray, target.edit);
+      if (count <= 0) {
         sayAttachmentProblem(limitMessage());
         return;
       }
       // The app sends a file over the largest one the page takes without its
       // bytes; addFiles names it as too large.
-      const own = tray, count = freeSlots();
+      const own = tray;
       own.reads++;
       let files;
       try {
@@ -402,8 +428,8 @@
       } finally {
         destination(own).reads--;
       }
-      const target = destination(own);
-      if (current(owner) && filesOf(target)) addFiles(files, { source: telemetry, tray: target });
+      const next = destination(own);
+      if (current(owner) && filesOf(next)) addFiles(files, { source: telemetry, tray: next, passage, ...target });
     }
 
     queueOption?.addEventListener("click", function () {
@@ -734,6 +760,23 @@
       }
       if (bar.hidden === any) bar.hidden = !any;
     }
+    function syncPassages() {
+      for (const { att, chip } of chips) {
+        const number = window.App.quote?.numberOf?.(att.passage);
+        let tag = chip.querySelector(".attachment-passage");
+        if (!number) { tag?.remove(); continue; }
+        if (!tag) {
+          tag = document.createElement("span");
+          tag.className = "attachment-passage";
+          chip.append(tag);
+        }
+        tag.textContent = String(number);
+        tag.title = translated("Passage {number}", { number });
+        tag.setAttribute("role", "img");
+        tag.setAttribute("aria-label", tag.title);
+      }
+    }
+
     function renderAttachmentChips() {
       const items = window.pendingAttachments;
 
@@ -743,6 +786,7 @@
         const kept = before.findIndex(item => item.att === att && item.state.every((value, i) => value === state[i]));
         if (kept >= 0) return before.splice(kept, 1)[0];
         const chip = buildAttachmentChip(att);
+        chip.classList.toggle("attachment-picture", att.mime.startsWith("image/") && !att.error && !isDriveFile(att));
 
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";
@@ -771,6 +815,7 @@
       }
 
       syncQueued();
+      syncPassages();
       syncAttachmentCompatibility();
       // Files arriving from the picker/paste must stay visible on mobile,
       // even if the composer collapsed while the file was being read.
@@ -812,7 +857,10 @@
         return true;
       },
       freeSlots,
-      syncQueued,
+      limitMessage,
+      syncQueued() { syncQueued(); syncLimitNotice(); },
+      syncPassages,
+      bindPassage,
       detachForMessage: detachForMessage,
       // True while a picked/pasted/dropped file of the CURRENT draft is still
       // being read. Send paths refuse to go out then, so a file can never
@@ -972,6 +1020,7 @@
     // A file that cannot come along is said at the composer, once for the
     // whole drop, instead of one browser window per file.
     function sayAttachmentProblem(message) {
+      if (window.App.passages?.showProblem?.(message)) return;
       if (window.App?.composerNotice) {
         window.App.composerNotice.show(message, { tone: "error", duration: 9000 });
       } else {
@@ -989,7 +1038,7 @@
         + " are over the limit of " + limits.join(" / ") + " MB per file.";
     }
 
-    // Files are read side by side and finish in any order. Each holds its
+    // Files can finish in any order. Each holds its
     // place in the list as a loading chip that can be removed, and the
     // finished file takes exactly that place.
     function finishImport(original, placeholder, attachment) {
@@ -1011,7 +1060,7 @@
       if (window.App?.t) return window.App.t(text, params);
       return text.replace(/\{(\w+)\}/g, (whole, key) => params?.[key] ?? whole);
     }
-    const limitMessage = () => translated("You can attach up to {0} files per question.", { 0: ATTACH_MAX_FILES });
+    function limitMessage() { return translated("You can attach up to {0} files per question.", { 0: ATTACH_MAX_FILES }); }
     const MISSING_NAMED = 3;
 
     // What of one selection is missing, and why. ``batch.missing``: the files
@@ -1061,6 +1110,8 @@
 
     function addFiles(files, options) {
       const placeholder = options?.placeholder;
+      const edit = options?.edit;
+      if (edit?.cancelled) return;
       const source = options && options.source ? options.source : "picker";
       const imagesOnly = !!(options && options.imagesOnly);
       if (!files.length) return;
@@ -1106,7 +1157,7 @@
           batch.missing.push({ index, name, reason: "empty" });
           return;
         }
-        if (!placeholder && freeSlots(own) <= 0) {
+        if (!placeholder && freeSlots(own, edit) <= 0) {
           // A pasted picture has no name of its own, only a place.
           batch.missing.push({ index, name: batch.names[index] || translated("File {n}", { n: index + 1 }), reason: "limit" });
           return;
@@ -1115,6 +1166,8 @@
         if (!slot) {
           // Without a size: a photo's own is not the one that is sent.
           slot = { name, mime, size: 0, origin: options?.origin || null, from: options?.from, loading: true };
+          if (options?.passage && mime.startsWith("image/")) slot.passage = options.passage;
+          edit?.added.add(slot);
           list.push(slot);
         }
         slots.push({ file, mime, name, slot, index });
@@ -1176,6 +1229,8 @@
           size: payload.size,
           data
         };
+        if (slot.passage) attachment.passage = slot.passage;
+        edit?.added.add(attachment);
         if (options?.origin) attachment.origin = options.origin;
         if (options?.from) attachment.from = options.from;
         if (!finishImport(own, slot, attachment)) { batch.total--; return; }
@@ -1222,6 +1277,7 @@
       }
       const placeholder = { name: String(item.name || "File"), mime: item.mime || "", size: item.size || 0,
         origin: item.origin || null, from: item.from, loading: true };
+      if (placeholder.mime.startsWith("image/")) placeholder.passage = window.App.quote?.link?.();
       window.pendingAttachments.push(placeholder);
       renderAttachmentChips();
       Promise.resolve().then(load).then(function (file) {
@@ -1283,7 +1339,7 @@
         const picker = endPicker(input);
         const own = picker && destination(picker.tray);
         if (picker && (!current(picker.owner) || !filesOf(own))) return;
-        addFiles(files, { source, tray: own });
+        addFiles(files, { ...picker, source, tray: own, passage: picker ? picker.passage : window.App.quote?.link?.() });
       });
     });
 
@@ -1385,28 +1441,50 @@
     }
 
     function pasteImages(files) {
-      addFiles(files, { source: "paste", imagesOnly: true });
+      addFiles(files, { source: "paste", imagesOnly: true, passage: window.App.quote?.link?.() });
     }
 
     window.App.attachments.pasteLongText = pasteLongText;
     window.App.attachments.pasteImages = pasteImages;
-    window.App.attachments.add = (files, source) => addFiles(files, { source });
+    window.App.attachments.add = (files, source) => addFiles(files, { source, passage: window.App.quote?.link?.() });
 
     // A nonempty text takes precedence over its preview (including Office
     // cells without RTF or HTML). Leave ordinary edits and undo to the browser.
-    function paste(clipboard) {
+    function paste(clipboard, target) {
       const text = String(clipboard?.getData?.("text/plain") || "");
       let files = [...new Set(transferFiles(clipboard))];
       if (text.trim()) {
         files = files.length && !isOfficeText(clipboard) ? namedFiles(text, files) : [];
-        if (!files.length) return pasteLongText(text) === true;
+        if (!files.length) return !target && pasteLongText(text) === true;
       }
       if (!files.length && !Array.from(clipboard?.items || []).some(item => item.kind === "file")) return false;
-      if (files.length) addFiles(files, { source: "paste" });
+      if (files.length) addFiles(files, { source: "paste", passage: target ? window.App.quote.link(target.item) : window.App.quote?.link?.(), imagesOnly: !!target, edit: target?.edit });
       else sayAttachmentProblem("The file could not be read. Please try again.");
       return true;
     }
     window.App.attachments.paste = paste;
+
+    // These editors live outside the main field, including in a modal. Bind
+    // the picker to the passage at the click, before a chat or selection changes.
+    function bindPassage(button, zone, item, edit) {
+      button.addEventListener("click", () => pick("photos", { passage: window.App.quote.link(item), imagesOnly: true, edit }));
+      zone.addEventListener("paste", event => {
+        if (!event.defaultPrevented && paste(event.clipboardData, { item, edit })) event.preventDefault();
+      });
+      for (const type of ["dragenter", "dragover", "drop"]) zone.addEventListener(type, event => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        clearDragState();
+        event.dataTransfer.dropEffect = "copy";
+        zone.classList.toggle("is-picture-target", type !== "drop");
+        if (type === "drop") addFiles(transferFiles(event.dataTransfer),
+          { source: "drop", passage: window.App.quote.link(item), imagesOnly: true, edit });
+      });
+      zone.addEventListener("dragleave", event => {
+        if (!zone.contains(event.relatedTarget)) zone.classList.remove("is-picture-target");
+      });
+    }
 
     if (questionInput) {
       questionInput.addEventListener("paste", function (event) {
@@ -1454,7 +1532,7 @@
         const takes = takesDrop(event);
         const files = transferFiles(event.dataTransfer);
         clearDragState();
-        if (takes) addFiles(files, { source: "drop", imagesOnly: false });
+        if (takes) addFiles(files, { source: "drop", passage: window.App.quote?.link?.() });
       });
 
       window.addEventListener("dragend", function () {

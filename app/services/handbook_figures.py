@@ -56,6 +56,7 @@ def _fixed() -> dict[str, str]:
                               connect_devices, dictation, live_board, mcp_connections, memory_connections, memory_import,
                               persistence_guard, push_devices, saved_prompts, share_snapshots, sign_in_links,
                               telegram_watch, user_settings)
+    from app.services.llm.attachments import MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES
     connect, page = "connect/", "static/js/"
     hours = lambda delta: _grouped(delta.total_seconds() / 3600)
     return {name: value if isinstance(value, str) else _grouped(value) for name, value in {
@@ -75,7 +76,8 @@ def _fixed() -> dict[str, str]:
         "project_instruction_chars": chat_projects.MAX_INSTRUCTIONS_CHARS,
         "project_plan_chats": chat_projects.MAX_PLAN_CHATS,
         # Files
-        "files_per_message": _source(page + "attachments.js", "ATTACH_MAX_FILES"),
+        "files_per_message": MAX_ATTACHMENTS,
+        "compare_file_mb": _mb(MAX_ATTACHMENT_TOTAL_BYTES),
         "file_mb": _mb(_source(page + "attachments.js", "ATTACH_MAX_BYTES")),
         "picture_mb": _mb(_source(page + "attachments.js", "IMAGE_MAX_INPUT_BYTES")),
         "free_files": agent_files.UPLOAD_QUOTAS["free"][0],

@@ -175,6 +175,10 @@ class ParseAttachmentsTests(unittest.TestCase):
 
         self.assertEqual(ctx.exception.status_code, 400)
 
+    def test_five_images_fit_one_question(self):
+        data = {"attachments": [make_attachment(f"{i}.png", PNG_BYTES) for i in range(5)]}
+        self.assertEqual(len(parse_attachments(data, attachments_allowed=True)), 5)
+
     def test_attachment_count_limit_is_enforced(self):
         data = {"attachments": [make_attachment() for _ in range(MAX_ATTACHMENTS + 1)]}
         with self.assertRaises(HTTPException) as ctx:
@@ -460,8 +464,8 @@ class BookmarkAttachmentMetaTests(unittest.TestCase):
         self.assertEqual(result, [{"name": "ok.png", "mime": "image/png", "size": 0}])
 
     def test_list_is_capped_and_non_list_becomes_empty(self):
-        many = [{"name": f"f{i}.png", "mime": "image/png", "size": 1} for i in range(5)]
-        self.assertEqual(len(self.sanitize(many)), 2)
+        many = [{"name": f"f{i}.png", "mime": "image/png", "size": 1} for i in range(MAX_ATTACHMENTS + 1)]
+        self.assertEqual(self.sanitize(many), many[:MAX_ATTACHMENTS])
         self.assertEqual(self.sanitize("garbage"), [])
 
     def test_browser_type_variants_survive_as_their_canonical_type(self):

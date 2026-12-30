@@ -1974,7 +1974,7 @@
       const basis = registry.getSelectedConversationBasis(), away = moving();
       const draft = questionField()?.value || "", selected = messageFiles(openChat());
       if (selected === null) App.showPopup?.(checkPausedFiles);
-      else if (away && basis) App.handoffGate.prepare(basis, away, App.quote?.compose?.(draft) ?? draft, null, selected?.originals ?? originalsInTray(), route, true);
+      else if (away && basis) App.handoffGate.prepare(basis, away, App.quote?.compose?.(draft, selected?.originals) ?? draft, null, selected?.originals ?? originalsInTray(), route, true);
     }
     else if (action === 'access') App.connectAccess?.open();
     else if (action === 'access-folders') App.connectAccess?.open('folders');
@@ -2666,10 +2666,12 @@
     return !context?.metadata?.agentReview?.versions?.length && !(registry.isVisible(context?.runId) && moving());
   }
   // Passages of an answer with the user's comments are a message without any
-  // other words. In the iPhone app they wait for the next question instead.
+  // other words. Native passages normally wait for the next question.
+  // Never send a picture separately from the passage it was attached to.
   const passages = () => {
-    const draft = App.native ? "" : App.quote?.snapshot?.() || "";
-    return Array.isArray(draft) || typeof draft === "string" ? draft : draft.quote;
+    const draft = App.quote?.snapshot?.() || "";
+    const items = draft?.lines ? draft.quote : draft;
+    return !App.native || window.pendingAttachments?.some(file => App.quote?.numberOf?.(file.passage)) ? items : "";
   };
   const passagesSay = () => Array.isArray(passages()) && passages().some(({ comment }) => comment.trim());
   // The server cuts a message into a running response there (USER_NOTE_CHARS),
@@ -2683,14 +2685,15 @@
     const payload = available?.payload ?? window.getAttachmentsPayload?.() ?? [];
     const keys = available?.keys ?? attachedNow(payload);
     const reserved = queuedFiles(queueOf(context));
-    if (!reserved.length) return { keys, payload };
+    const originals = available?.originals ?? originalsInTray();
+    if (!reserved.length) return { keys, payload, originals };
     const fresh = keys.map(key => {
       const index = reserved.indexOf(key);
       if (index < 0) return true;
       reserved.splice(index, 1);
       return false;
     });
-    return { keys: keys.filter((_, i) => fresh[i]), payload: payload.filter((_, i) => fresh[i]) };
+    return { keys: keys.filter((_, i) => fresh[i]), payload: payload.filter((_, i) => fresh[i]), originals: originals.filter((_, i) => fresh[i]) };
   }
   function hasNewFiles(context) {
     if (App.attachments?.isImporting?.()) return true;
@@ -2763,7 +2766,7 @@
     if (available === null) { App.showPopup?.(checkPausedFiles); return true; }
     const files = available?.keys || [];
     if (App.attachments?.overLimit?.(files)) return true;
-    if (!text.trim() && !passagesSay() && files.length) {
+    if (!text.trim() && !passages().length && files.length) {
       text = App.attachments?.messageText?.(available.payload) || available.payload.map(file => file.name).join(", ");
     }
     input.value = "";
@@ -2781,7 +2784,7 @@
       ? files.map(key => key.slice(3)) : null;
     const quoted = passages().length > 0;
     if (quoted) {
-      text = App.quote.compose(text);
+      text = App.quote.compose(text, available?.originals);
       App.quote.clear();
     } else if (App.lineNotes?.has()) {
       text = App.quote.withLines(text);
@@ -3256,9 +3259,18 @@
     return start.length > 60 ? `${start.slice(0, 59)}…` : start;
   }
   // Several messages as one draft (composer-quote.js unpack).
-  const unpacked = items => {
+  const unpacked = (items, source) => {
     const spoken = items.flatMap(item => item.spoken || []);
-    return { ...(App.quote?.unpack?.(items.map(item => item.text), spoken) || { text: items.map(item => item.text).join("\n\n") }), ...heard({ spoken }) };
+    const batches = [];
+    if (items.some(item => Array.isArray(item.files) && item.files.length)) {
+      const originals = source || originalsInTray();
+      const keys = source ? attachedNow(source, source) : attachedNow();
+      for (const item of items) {
+        const files = Array.isArray(item.files) ? item.files.map(key => originals[keys.indexOf(key)]) : [];
+        batches.push(files.every(Boolean) ? files : []);
+      }
+    }
+    return { ...(App.quote?.unpack?.(items.map(item => item.text), spoken, batches) || { text: items.map(item => item.text).join("\n\n") }), ...heard({ spoken }) };
   };
   // Waiting messages that can't go out after their response, back in their
   // chat (composer-drafts.js), and the line that says so leads there.
@@ -5936,7 +5948,7 @@
       return false;
     };
     // Files without words go out under their names (attachments.js messageText).
-    const message = paused ? draft : retry ? String(retry.question || "") : String(App.quote?.compose?.(draft) ?? draft);
+    const message = paused ? draft : retry ? String(retry.question || "") : String(App.quote?.compose?.(draft, selected?.originals) ?? draft);
     const question = message.trim() ? message : !retry && !paused && App.attachments?.messageText?.(selected?.originals);
     if (!question) return;
     const settings = recovery?.config.agentSettings || {
@@ -6155,7 +6167,7 @@
         App.attachments?.detachForMessage?.(selected.originals);
       }
     } else if (!recovery && !retry) {
-      if (originals.some(file => file.markup)) markedUploads.set(context, originals);
+      if (originals.some(file => file.markup || file.passage)) markedUploads.set(context, originals);
       App.composerDrafts?.sending?.(context, originals);
       emptyField(input, originals);
     }
@@ -6174,7 +6186,7 @@
       if (left?.length) {
         const keys = queuedFiles(left);
         restoreUploadErrors(originals, files);
-        App.composerDrafts?.giveBack(context, { ...unpacked(left), files: originals.filter((_, i) => keys.includes(uploadKeys[i])) });
+        App.composerDrafts?.giveBack(context, { ...unpacked(left, originals), files: originals.filter((_, i) => keys.includes(uploadKeys[i])) });
       }
       sentInAnotherTab(context);
       return true;

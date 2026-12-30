@@ -91,6 +91,12 @@ describe("the page Projects", () => {
     expect(document.querySelectorAll(".project-tile-sign:not([aria-hidden='true'])")).toHaveLength(0);
   });
 
+  it("says that a project waits, without a sign that turns, after what works", () => {
+    const { document } = boot([project("Trip", { state: "waits" }), project("Shop", { state: "works", used: NOW - DAY }), project("Flat")]);
+    expect(tiles(document)).toEqual(["Shop | Working", "Trip | Waiting", "Flat | Today"]);
+    expect([...document.querySelectorAll(".project-tile")].map((tile) => Boolean(tile.querySelector(".spinner")))).toEqual([true, false, false]);
+  });
+
   it("moves nothing while it is looked at, and sorts anew when it is opened again", async () => {
     const { document, state, changed, page } = boot([project("Lisbon"), project("Shop", { used: NOW - DAY })]);
     const [, shop] = document.querySelectorAll(".project-tile");

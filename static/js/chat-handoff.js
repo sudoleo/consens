@@ -32,7 +32,7 @@
   // Under the megabyte that both sides take, with room for the signature.
   const MOST_BYTES = 900000;
   // consens takes ten files a minute, and this message may bring some itself.
-  const MOST_FILES = { here: 4, computer: 10 };
+  const COMPUTER_FILES = 10;
   const FILE_BYTES = 5 * 1024 * 1024;
   const FILES_MS = 45000;
   const HEX = /^[0-9a-f]{32}$/;
@@ -86,10 +86,11 @@
     const settings = turn.agent_settings || {};
     const label = settings.several && !settings.picked ? settings.several.map(one => one.label).join(", ") : settings.label || App.agentChat.modelLabel(settings.model_id);
     // What the user added while it was being answered is no step of the work.
-    const added = (Array.isArray(turn.agent_activity) ? turn.agent_activity : []).filter(item => item?.from_user && item.text).map(item => String(item.text));
+    const added = (Array.isArray(turn.agent_activity) ? turn.agent_activity : []).filter(item => item?.from_user && item.text);
     const names = turn.plan_chat || turn.answer_origin === "plan" ? App.planShare?.names(turn) : null;
     // The quote marker must come after all of the user's own words.
-    const question = added.length ? App.quote.join([String(turn.question), ...added]) : String(turn.question);
+    const question = added.length ? App.quote.join([String(turn.question), ...added.map(item => String(item.text))],
+      [turn.attachments, ...added.map(item => item.note_files)]) : String(turn.question);
     const answer = String(turn.consensus || "");
     const completed = turn.status === "completed" || (turn.status === "pending" && turn.agent_answer_fixed === true);
     if (Math.max(question.length, answer.length) > TEXT_CHARS - 10 || turn.sources?.length > 50) shortened.add(idOf(turn));
@@ -222,7 +223,7 @@
 
   // A file is copied once, under its original id. Attachments have priority.
   function selection(turns, files, to, folder, full) {
-    const most = to ? MOST_FILES.computer : MOST_FILES.here;
+    const most = to ? COMPUTER_FILES : App.attachments.maxFiles;
     const shortened = new Set();
     const { sent, quote, long } = fitting(turns, shortened), queue = [], left = [];
     const originals = new Map(turns.map(turn => [idOf(turn), turn]));
