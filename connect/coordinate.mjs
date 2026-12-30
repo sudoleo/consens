@@ -37,6 +37,7 @@ import { randomBytes } from "node:crypto";
 
 import { publicProject } from "./access.mjs";
 import { agree } from "./agreed.mjs";
+import { brings } from "./combine.mjs";
 import { FAILURES, taskMeta } from "./frames.mjs";
 import { carries } from "./letters.mjs";
 import { pictureOf } from "./picture_file.mjs";
@@ -239,7 +240,7 @@ export class Coordination {
     const letter = { id: randomBytes(6).toString("hex"), kind: "task", to: chat.id, from: { chat: from, title: main.title || "" }, text: task, at: Date.now(), right };
     this.store.save({
       ...chat, title_source: "generated", project, guide: main.guide, ...(auto ? { keyed: true, allowed: this.runs.withAuto(undefined, main.allowed.auto.device) } : {}),
-      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish }, serves: [this.orderOf(run)], owes: [{ to: from, right, timezone, letters: [letter.id] }],
+      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish, brings: true }, serves: [this.orderOf(run)], owes: [{ to: from, right, timezone, letters: [letter.id] }],
     });
     let code;
     try {
@@ -339,7 +340,7 @@ export class Coordination {
   /** The last answer in an automatic copy whose changes have to be brought over, or null. A stopped or broken one goes nowhere by itself: half of the work is not what anybody asked for. */
   fresh(id) {
     const chat = this.store.known(id);
-    if (!chat?.twin || (!chat.started_by && chat.apart !== "automatic") || chat.by_hand || chat.archived_at || !chat.turn_count) return null;
+    if (!brings(chat) || chat.archived_at || !chat.turn_count) return null;
     const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
     return turn?.status === "completed" && (chat.brought?.turn !== turn.id || chat.brought.state === "waits") ? turn : null;
   }

@@ -87,6 +87,8 @@ const small = (file, most = 64 * 1024) => {
     return "";
   }
 };
+/** On a Mac Git says every name composed, and the disk as it was once written. Both name the same file there. */
+const spelled = (name) => (process.platform === "darwin" ? name.normalize("NFC") : name);
 const parts = (text) => text.split("\0").slice(0, -1);
 
 /** A tracked directory can become a separate repository. Cache only for one listing. */
@@ -621,11 +623,13 @@ export class Repository {
    * Which of `names` a copy has committed and pushed, and from which branch:
    * they reach the folder it was made of through Git, so they must not be
    * written there as well, where they would stand in the way of a pull.
+   * `unknown`: gone from the copy, and the project's Git never knew them. No
+   * pull takes those away, and Git has no version of them either.
    */
   async pushed(folder, names, original, known) {
-    const gone = new Set();
+    const gone = new Set(), unknown = new Set();
     let branch = "";
-    if (!this.program || !known.length) return { names: gone, branch };
+    if (!this.program || !known.length) return { names: gone, unknown, branch };
     const inner = known.map((name) => path.dirname(name)).map((name) => (name === "." ? "" : name.split(path.sep).join("/"))).sort((a, b) => b.length - a.length);
     const left = new Set(names);
     for (const repository of inner) {
@@ -637,14 +641,17 @@ export class Repository {
       const kept = await this.inside(place, async (ask, { names: refs }) => {
         const far = [...refs.tips("remotes")], { commit } = refs.head;
         if (refs.git !== git || !commit || commit === before || !far.length || (await ask("rev-list", "--max-count=1", commit, "--not", ...far.slice(-MOST_TIPS))).trim()) return null;
-        const open = new Set(parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")).map((line) => line.slice(3)));
-        return new Set([...parts(await ask("ls-files", "-z")), ...mine.map((name) => name.slice(inside.length)).filter((name) => !fs.lstatSync(path.join(place, name), { throwIfNoEntry: false }))].filter((name) => !open.has(name)));
+        const open = new Set(parts(await ask("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")).map((line) => spelled(line.slice(3))));
+        const missing = mine.map((name) => name.slice(inside.length)).filter((name) => !fs.lstatSync(path.join(place, name), { throwIfNoEntry: false }));
+        const tracked = missing.length ? new Set(parts(await this.inside(path.join(original, repository), (there) => there("ls-files", "-z")).catch(() => null) || "").map(spelled)) : null;
+        for (const name of missing) if (!tracked.has(spelled(name)) && !open.has(spelled(name))) unknown.add(inside + name);
+        return new Set([...parts(await ask("ls-files", "-z")), ...missing.filter((name) => !unknown.has(inside + name))].map(spelled).filter((name) => !open.has(name)));
       }).catch(() => null);
       if (!kept) continue;
-      for (const name of mine) if (kept.has(name.slice(inside.length))) gone.add(name);
+      for (const name of mine) if (kept.has(spelled(name.slice(inside.length)))) gone.add(name);
       branch ||= headOf(git);
     }
-    return { names: gone, branch };
+    return { names: gone, unknown, branch };
   }
 
   /** Whether Git would commit the file with exactly this text: on Windows it writes other line ends into the folder than it keeps, and those are no change. */

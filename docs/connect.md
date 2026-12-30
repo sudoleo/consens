@@ -1095,7 +1095,11 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
 - Arbeitet gerade jemand im Ordner selbst, steht `state: "waits"` da: Der Bericht geht schon hinaus, und die Änderungen folgen, sobald der Ordner frei ist.
 - Haben beide Seiten dieselbe Stelle geändert, bleibt das Projekt, wie es ist (`clash`). Der Bericht bittet den Projektchat, die Aufgabe beides in ihrer Kopie
   zusammenführen zu lassen; danach geht das Ergebnis hinüber. Den Nutzer fragt erst, was dabei etwas aus dem Projekt entfernen würde, und was geschützt ist (`asks`).
+  Bei einer Aufgabe darf eine Zeile dafür die Wörter beider Seiten enthalten. Eine zurückgesetzte Zahl oder Einrückung zählt als entfernt, auch wenn dieselben Wörter
+  anderswo in der Datei stehen (`difference.mjs overruled`).
 - Was die Aufgabe selbst committet und gepusht hat, kommt über Git ins Projekt und wird nicht zusätzlich hineingeschrieben (`pushed`).
+  Fehlt danach in der Kopie eine Datei, die Git im Projekt nicht kennt, nimmt sie kein Pull weg. Darüber entscheidet der Nutzer (`asks`).
+- Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
 - Sind alle 24 Plätze für Kopien belegt, weicht die älteste einer Aufgabe, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
 
