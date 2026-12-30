@@ -546,6 +546,7 @@
         question: turn.question, reveal, ended: true });
       App.answerCopy?.button(body, { eligible: true });
       bringAlong(body);
+      App.reactions?.button(body, body._reacts);
       place(view);
       // The pressed button is gone: the keyboard stays where it was.
       if (held && !holds()) {

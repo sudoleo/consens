@@ -31,15 +31,15 @@ If a file was changed again since, only this answer's part is taken out where th
 ## Two chats in one project: copies {#plan-copies}
 words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated, stale copy, old tests, Kopie veraltet, Projektstand, Tests in der Kopie
 needs: own_plans
-Connect chooses where to work when you send a message. If another chat is using the project folder, Connect can give this chat its own copy. After a successful answer, Connect applies changes without conflicts when the folder is free. Changes pushed to Git arrive through Git. The folder menu shows [[{folder} · copy]].
+When another chat uses the folder, Connect can give this chat a copy ([[{folder} · copy]]). Before finishing, the same model can check proposed merges without tools on supported plans. Connect rechecks both versions before applying compatible changes when the folder is free. Pushed changes arrive through Git.
 
-When you reuse a copy, consens warns if a changed project file differs from the copy or if it cannot finish comparing the files. The check leaves both folders alone. Tests cover only the copy. Compare both versions before applying changes. To test the current project separately, start a new chat in the project and keep the old copy until your work is safe.
+Open the notice below the answer for decisions. The chat panel holds the files. Check interrupted work before applying it. Only you can change protected files. On older versions, [[In a copy of its own]] keeps changes separate.
 
-On older versions, [[In a copy of its own]] keeps changes separate. In the summary below the answer, [[Bring into the project]] applies available changes. For conflicts, choose [[Have the AI combine them]]. [[Take the files out of the project again]] undoes the transfer. [[Bring into the copy]] applies the chosen answer to this chat’s copy. [[Discard the copy]] deletes everything unique to it. Commits stay in the copy until pushed or merged.
+[[Bring into the project]] applies available files. For conflicts, choose [[Have the AI combine them]]. [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. [[Discard the copy]] deletes unique work after confirmation. Push or merge commits first.
 
-The list skips build and test output in folders the project already ignored, as well as ignored Firebase debug logs. These stay in the copy when changes go into the project.
+Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Compare them first, or test the project in a new chat. Ignored build and test output and ignored Firebase debug logs stay behind.
 
-Up to {{ copies }} copies on a computer, projects of up to {{ copy_files }} files. If a copy is missing (for example on a disconnected drive), reconnect the drive or [[Create a new copy]].
+Up to {{ copies }} copies per computer and {{ copy_files }} files per project. If a copy is missing, reconnect its drive or [[Create a new copy]].
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen

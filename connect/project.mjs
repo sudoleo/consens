@@ -12,11 +12,11 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { promisify } from "node:util";
 
+import { cloned, copyNew } from "./clone.mjs";
 import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
 import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
@@ -28,7 +28,6 @@ import { createWorkspace, folded, markOf, openNoLinks, openPlain, openWorkspace,
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 40_000;
 const AT_ONCE = 64;
-const CLONE_LIMIT = 30_000;
 /** Belong to a computer and not to a project: in the copy, because programs need them, but never compared. */
 const HEAVY = new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
 /** Say what a program or an agent may do from now on, so no agent takes them over. */
@@ -162,7 +161,7 @@ function output(name, ignored, marks) {
 const worktrees = (name) => name === path.join(".claude", "worktrees");
 
 /** Copies of its own for each of the entries, file by file. */
-async function copyEach(source, target, names, wanted = () => true, check) {
+async function copyEach(source, target, names, wanted, { check, base } = {}) {
   let dirs = [];
   const files = [];
   const put = async (name, entry) => {
@@ -184,16 +183,30 @@ async function copyEach(source, target, names, wanted = () => true, check) {
       for (const entry of await fs.promises.readdir(path.join(source, dir), { withFileTypes: true })) await put(path.join(dir, entry.name), entry);
     });
   }
-  await each(files, async ([name, entry]) => {
-    check?.();
-    const [from, to] = [path.join(source, name), path.join(target, name)];
-    if (entry.isSymbolicLink()) await fs.promises.symlink(await fs.promises.readlink(from), to);
-    else if (entry.isFile()) {
-      await fs.promises.copyFile(from, to, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
-      const { atime, mtime } = await fs.promises.stat(from);
-      await fs.promises.utimes(to, atime, mtime);
+  // Keep the same filters for the comparison copy and leave room for
+  // cancellation and folder checks between batches.
+  const share = base && process.platform === "darwin";
+  const batch = share ? 1024 : files.length;
+  for (let at = 0; at < files.length; at += batch) {
+    const part = files.slice(at, at + batch);
+    let done = [];
+    if (share) {
+      check();
+      const pairs = part.map(([name]) => [path.join(source, name), path.join(target, name)]);
+      done = await cloned(pairs, { bytes: part.reduce((total, [name]) => total + base.get(posix(name)).size, 0) });
+      check();
     }
-  });
+    await each(part.filter((_, index) => !done[index]), async ([name, entry]) => {
+      check?.();
+      const [from, to] = [path.join(source, name), path.join(target, name)];
+      if (entry.isSymbolicLink()) await fs.promises.symlink(await fs.promises.readlink(from), to);
+      else if (entry.isFile()) {
+        await copyNew(from, to);
+        const { atime, mtime } = await fs.promises.stat(from);
+        await fs.promises.utimes(to, atime, mtime);
+      }
+    });
+  }
 }
 
 /**
@@ -257,20 +270,6 @@ function ownRepository(folder, name) {
   } catch {
     return false;
   }
-}
-
-/** macOS clones a whole folder in one step, a hundred thousand files in the time of a few. Node cannot ask for that, but a script every Mac can run does. */
-const CLONE = "ObjC.bindFunction('clonefile', ['int', ['char*', 'char*', 'int']]); function run(given) { return JSON.parse(given[0]).map(([from, to]) => $.clonefile(from, to, 1)).join(); }";
-
-/** The names that could be cloned as a whole. */
-async function cloned(source, target, names) {
-  if (process.platform !== "darwin" || !names.length) return [];
-  const pairs = names.map((name) => [path.join(source, name), path.join(target, name)]);
-  const said = await new Promise((resolve) => {
-    execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", CLONE, JSON.stringify(pairs)], { timeout: CLONE_LIMIT, env: { LANG: "en_US.UTF-8" } }, (error, out) => resolve(error ? "" : out.trim()));
-  });
-  const done = said.split(",");
-  return names.filter((_, index) => done[index] === "0");
 }
 
 /**
@@ -496,9 +495,9 @@ export class Copies {
         if (entry.name === ".claude" && fs.existsSync(path.join(source, ".claude", "worktrees"))) continue;
         names.push(entry.name);
       }
-      const whole = new Set(await cloned(source, folder, names));
+      const whole = await cloned(names.map((name) => [path.join(source, name), path.join(folder, name)]), { whole: true });
       both();
-      const rest = names.filter((name) => !whole.has(name));
+      const rest = names.filter((_, index) => !whole[index]);
       if (rest.length) await copyEach(source, folder, rest, both);
       if (fs.existsSync(path.join(source, ".claude")) && !fs.existsSync(path.join(folder, ".claude"))) await copyEach(source, folder, [".claude"], (name) => both() && !worktrees(name));
       both();
@@ -546,8 +545,8 @@ export class Copies {
     fs.mkdirSync(this.path(id, "base"));
     const small = ({ size, plain }) => plain && size <= MAX_TEXT;
     await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => {
-      return entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : small(own.get(posix(name)) || {});
-    }, check);
+      return entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : entry.isFile() && small(own.get(posix(name)) || {});
+    }, { check, base: own });
     for (const [name, file] of own) {
       copy.marks[name] = file.mark;
       // Looking into them would take longer than all the rest. The project's own is the same as long as nobody has touched it.
@@ -846,10 +845,14 @@ export class Copies {
   }
 
   /** For the page and the agent. `left`: ignored differences kept only in the copy. */
-  async changes(id, may = always) {
+  async changes(id, may = always, checkPushed = false) {
     const copy = this.get(id);
-    const { found, left } = await this.changed(copy, may);
-    return { files: found.map((one) => ({ ...this.shown(one), seen: this.stamp(copy, one) })), left };
+    const { found, left, now, closed } = await this.changed(copy, may);
+    // A previous push is only a hint. Suppress the decision only if Git still
+    // accounts for every outstanding change and the copy has not moved on.
+    const safe = checkPushed && !closed && may() && await this.checked(copy, now, found.map(one => one.name));
+    return { files: found.map((one) => ({ ...this.shown(one), seen: this.stamp(copy, one) })), left,
+      ...(safe?.left?.length === 0 && may() ? { published: true } : {}) };
   }
 
   /** The project's file as it is now, and as it would be with this change. */

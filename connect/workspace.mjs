@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
+import { copier } from "./clone.mjs";
 import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 
@@ -45,19 +46,20 @@ function pathOf(handle, stat, full) {
 
 /**
  * Everything the new folder `target` gets from `source`. On a disk that can
- * share the content of files (APFS, Btrfs) it costs no room. A link that leads
+ * share file contents we try a clone before copying bytes. A link that leads
  * out and a file with a second name stay behind: their content may be from
  * elsewhere, and a copy could no longer be told from a file of the chat.
  * `still` throws once one of the two is another folder than at the beginning.
  */
 export async function copyWorkspace(source, target, still = () => {}) {
   const visit = async (dir, here) => {
+    const copy = copier(here);
     const from = path.join(source, dir);
     const entries = await fs.promises.readdir(from, { withFileTypes: true });
     here();
     if (fs.realpathSync(from) !== from) return;
     for (let at = 0; at < entries.length; at += COPIED_AT_ONCE) {
-      const done = await Promise.allSettled(entries.slice(at, at + COPIED_AT_ONCE).filter((entry) => !entry.isDirectory()).map((entry) => copyEntry(source, target, path.join(dir, entry.name), entry, here)));
+      const done = await Promise.allSettled(entries.slice(at, at + COPIED_AT_ONCE).filter((entry) => !entry.isDirectory()).map((entry) => copyEntry(source, target, path.join(dir, entry.name), entry, here, copy)));
       const failed = done.filter(({ status }) => status === "rejected").map(({ reason }) => reason);
       // Whatever else went wrong: what somebody else put there must stay.
       if (failed.length) throw failed.find(({ code }) => code === "EEXIST") || failed[0];
@@ -86,7 +88,7 @@ const realFolder = (folder) => {
   }
 };
 
-async function copyEntry(source, target, name, entry, still) {
+async function copyEntry(source, target, name, entry, still, copy) {
   const to = path.join(target, name);
   if (entry.isSymbolicLink()) {
     const link = await fs.promises.readlink(path.join(source, name));
@@ -109,7 +111,7 @@ async function copyEntry(source, target, name, entry, still) {
     const stat = fs.fstatSync(handle);
     if (!plain(stat)) return;
     still();
-    await fs.promises.copyFile(pathOf(handle, stat, path.join(source, name)), to, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+    await copy(pathOf(handle, stat, path.join(source, name)), to, stat.size);
     still();
     await fs.promises.utimes(to, stat.atime, stat.mtime);
   } finally {
@@ -313,7 +315,7 @@ export async function copyPlain(folder, name, to, most) {
   try {
     const stat = fs.fstatSync(handle);
     if (stat.size > most) throw Object.assign(new Error("large"), { code: "too_large" });
-    await fs.promises.copyFile(pathOf(handle, stat, path.join(folder, name)), to, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+    await copier()(pathOf(handle, stat, path.join(folder, name)), to, stat.size);
     await fs.promises.chmod(to, 0o600);
     return fs.statSync(to).size;
   } finally {

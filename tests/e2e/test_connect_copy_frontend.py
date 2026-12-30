@@ -5,7 +5,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 from test_connect_access import FILES, WEBSITE, FOLDERS, Station, open_saved
-from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, frame, open_app, phase4_server, pick, settled, turn, unfold  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, frame, open_app, phase4_server, pick, settled, turn  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
 from test_connect_undo_frontend import VIEWS, WIDTHS, picture
 
@@ -200,23 +200,17 @@ def test_a_new_chat_with_no_competition_skips_the_copy_switch(browser, phase4_se
 def test_the_project_gets_the_files_and_gives_them_back(browser, phase4_server, view):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, view, LACKS, commits=2)
     try:
-        expect(box.locator(".agent-changes-title")).to_have_text("3 Dateien noch nicht im Projekt")
-        rows, line = box.locator(".agent-changes-item:visible"), box.locator(".file-fold")
-        expect(rows).to_have_count(0)
-        expect(box.locator(".copy-foot")).to_be_hidden()
-        expect(box.locator(".agent-changes-action")).to_be_hidden()
+        expect(box).to_contain_text("Möchtest du die übrigen Änderungen")
+        expect(box.locator(".agent-changes-item, .copy-foot")).to_have_count(0)
         expect(box.locator("button:visible")).to_have_count(1)
-        box.scroll_into_view_if_needed()
         fits(page)
         picture(page, "4-noch-nicht", view)
-        line.click()
-        expect(rows).to_have_count(3)
-        expect(box.locator(".copy-foot")).to_be_visible()
+        box.locator(".copy-decision").click()
+        box = page.locator("#connectPanel")
+        expect(box).to_have_attribute("data-level", "missing")
+        expect(box.locator(".agent-changes-item:visible")).to_have_count(3)
         expect(box).to_contain_text("2 Commits bleiben in der Kopie.")
         picture(page, "4b-dateien", view)
-        line.click()
-        expect(rows).to_have_count(0)
-        unfold(box)
         box.get_by_role("button", name="Ins Projekt übernehmen").click()
         expect(box).to_contain_text("3 Dateien sind jetzt im Projekt.")
         back = box.get_by_role("button", name="Übernahme zurücknehmen")
@@ -236,11 +230,12 @@ def test_conflicts_and_replacements_stay_inside_the_list(browser, phase4_server,
     lacks = [{**LACKS[0], "open": "clash"}, {**LACKS[1], "replaces": True}, LACKS[2]]
     context, page, station, box = opened(browser, phase4_server, view, lacks, stays={FILES[0]["path"]: "clash", FILES[2]["path"]: "denied"})
     try:
-        rows = box.locator(".agent-changes-item")
-        expect(box.locator(".file-fold")).to_have_attribute("aria-expanded", "false")
-        expect(rows).to_have_count(0)
-        expect(box.locator(".agent-changes-action")).to_be_hidden()
-        unfold(box)
+        expect(box).to_contain_text("Welche der überschneidenden Änderungen")
+        expect(box.locator(".agent-changes-item, .copy-foot")).to_have_count(0)
+        box.locator(".copy-decision").click()
+        box = page.locator("#connectPanel")
+        expect(box).to_have_attribute("data-level", "missing")
+        rows = box.locator(".agent-changes-item:visible")
         expect(rows).to_have_count(3)
         expect(rows.nth(0)).to_contain_text("Auch im Projekt geändert")
         expect(rows.nth(1)).to_contain_text("Ersetzt Änderungen im Projekt")
@@ -256,7 +251,7 @@ def test_conflicts_and_replacements_stay_inside_the_list(browser, phase4_server,
         picture(page, "7-eine-bleibt", view)
         # Only what clashes is left: the chat's own AI is asked, on a click.
         station.lacks, station.stays = lacks[:1], {}
-        page.evaluate("chat => App.connectCopy.follow(document.querySelector('.several-missing'), document.querySelector('.several-missing')._copy.spec)")
+        box.locator(".copy-foot:visible").evaluate("node => { while (!node._copy) node = node.parentElement; return App.connectCopy.follow(node, node._copy.spec); }")
         box.get_by_role("button", name="Von der KI zusammenführen lassen").click()
         page.wait_for_function("() => Boolean(window.__frame)")
         assert page.evaluate("() => window.__asked[0].body.question") == "Führe die Änderungen mit denen im Projekt zusammen."
@@ -305,7 +300,8 @@ def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa
 def test_a_replacement_copy_needs_a_new_confirmation_even_with_the_same_count(browser, phase4_server):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, (390, 844, "light"), LACKS, unsaved={"files": 3, "git": False})
     try:
-        unfold(box)
+        box.locator(".copy-decision").click()
+        box = page.locator("#connectPanel .connect-panel-level.is-below")
         box.get_by_role("button", name="Kopie verwerfen").click()
         dialog = page.locator("#appConfirmDialog")
         expect(dialog).to_contain_text("3 Dateien gibt es nur in dieser Kopie.")
@@ -394,7 +390,7 @@ def test_a_drive_returning_during_confirmation_leaves_the_copy_in_place(browser,
         expect(dialog).to_be_visible()
         station.missing, station.lacks = False, LACKS
         dialog.get_by_role("button", name="Neue Kopie erstellen").click()
-        expect(box).to_contain_text("Ins Projekt übernehmen")
+        expect(box).to_contain_text("Möchtest du die übrigen Änderungen")
         assert station.asked_for == [("replace", {}), ("replace", {"sure": True, **CONSENT})]
         assert not page.evaluate("() => window.__asked?.length")
     finally:

@@ -16,6 +16,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 
+import { copier } from "./clone.mjs";
 import { count, difference, textOf } from "./difference.mjs";
 import { BRANCH, gitOf, headOf, start } from "./folder.mjs";
 import { keptBack, realFolder } from "./places.mjs";
@@ -370,11 +371,15 @@ export class Repository {
       fs.writeFileSync(path.join(own, "HEAD"), commit ? `${commit}\n` : "ref: refs/heads/none\n");
       const plain = [...settings].filter(([key, value]) => PLAIN.has(key) && /^[\w-]{0,20}$/.test(value)).map(([key, value]) => { const at = key.indexOf("."); return `[${key.slice(0, at)}]\n\t${key.slice(at + 1)} = ${value}\n`; });
       fs.writeFileSync(path.join(own, "config"), `[core]\n\trepositoryformatversion = ${settings.has("extensions.objectformat") ? 1 : 0}\n\tbare = false\n${plain.join("")}`);
+      const copy = copier();
       for (const [from, name] of [[git, "index"], [names.common, "shallow"], [names.common, "info/exclude"], [names.common, "info/attributes"], [git, "info/sparse-checkout"], ...fs.readdirSync(git).filter((name) => /^sharedindex\.[0-9a-f]+$/.test(name)).map((name) => [git, name])]) {
         try {
-          fs.copyFileSync(path.join(from, name), path.join(own, name), fs.constants.COPYFILE_FICLONE);
+          const file = path.join(from, name);
+          const stat = fs.lstatSync(file);
+          if (!stat.isFile()) throw new Error("git file");
+          await copy(file, path.join(own, name), stat.size);
           // Git only trusts what it noted of a file before the index was written: a newer copy would hide a change of the same second.
-          if (name === "index") fs.utimesSync(path.join(own, name), new Date(), new Date(Math.floor(fs.statSync(path.join(from, name)).mtimeMs / 1000) * 1000));
+          if (name === "index") fs.utimesSync(path.join(own, name), new Date(), new Date(Math.floor(stat.mtimeMs / 1000) * 1000));
         } catch (error) {
           if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
         }
