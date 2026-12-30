@@ -1,7 +1,7 @@
 """The iPhone chat and the keyboard should travel together in both directions."""
 from playwright.sync_api import expect
 
-from test_ios_navigation import phone, surface
+from test_ios_navigation import command, keyboard, phone, surface
 from test_phase4_frontend import phase4_server  # noqa: F401
 
 
@@ -314,3 +314,45 @@ def test_a_message_sent_into_the_run_from_far_up_arrives_above_the_keyboard(brow
         _, _, top, bottom, field = frames[-1]
         assert 0 < top and bottom <= field < page.viewport_size["height"] - 328, frames[-1]
         expect(page.locator("#agentQueue")).to_be_hidden()
+
+
+def test_native_followup_keeps_the_last_answer_in_view_while_sending(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        page.route("**/chats", lambda route: route.fulfill(json={"chat": {"id": "a" * 32, "execution_mode": "agent"}}))
+        page.add_style_tag(content="html, body { overflow-anchor: none; }")
+        page.evaluate(r"""() => {
+            window.requests = 0;
+            window.streamSSERequest = async (_url, body, signal, handlers) => {
+                if (++requests > 1) return new Promise(() => {});
+                const text = 'Take the train to Rome and continue on foot.\n\n'.repeat(60);
+                handlers.delta.append(text);
+                return {ok:true, data:{chat_id:'a'.repeat(32), turn_id:'b'.repeat(32), response:text,
+                    turn:{id:'b'.repeat(32), question:body.question, consensus:text, status:'completed',
+                        execution_mode:'agent', sources:[], model_answers:{}, agent_settings:{model_id:body.model_id}},
+                    bookmark_meta:{id:body.bookmark_id,title:body.question,query:body.question,mode:'Agent',has_consensus:true}}};
+            };
+        }""")
+        assert command(page, "send", text="Which route?")
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'", timeout=5000)
+        keyboard(page, 328)
+        assert command(page, "edit", text="And then?")
+        page.wait_for_function("() => scrollY > 1500 && document.scrollingElement.scrollHeight - innerHeight - scrollY < 2", timeout=5000)
+        frames = page.evaluate("""async () => {
+            const {channel, revision} = snapshots.at(-1), positions = [scrollY];
+            // Force a layout pass while WebKit swaps the live answer for its history entry.
+            const panel = document.getElementById('agentAnswer');
+            panel.replaceWith = function (...nodes) {
+                Element.prototype.replaceWith.apply(this, nodes);
+                void document.scrollingElement.scrollHeight;
+            };
+            if (!App.nativeChat.receive({channel, revision, action:'send', text:'And then?'})) throw Error('send');
+            const start = performance.now();
+            do {
+                await new Promise(requestAnimationFrame);
+                positions.push(scrollY);
+            } while (performance.now() - start < 600);
+            return positions;
+        }""")
+        assert page.evaluate("requests") == 2
+        assert min(frames) >= frames[0] - 2, frames
+        expect(page.locator("#threadAskText")).to_be_in_viewport()
