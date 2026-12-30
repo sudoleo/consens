@@ -11019,10 +11019,27 @@ Die Leiste (`reaction-bar.js`) gehört nicht zum Start: `paint` holt die Gruppe
 (`compose`) nennt die gemeinten Wörter und sagt dem Modell, was es tun soll.
 Daran erkennt ihn `read` wieder: `agent-activity.js` nimmt solche Notizen in
 `renderActivity` aus den Ereignissen (`split`) und setzt `data-reaction` an die
-Wörter (`paint`), auch nach dem Neuladen. Gespeichert wird nichts Eigenes, und
+Wörter (`paint`), auch nach dem Neuladen. Das Zeichen steht am Ende der ersten
+Zeile (`firstLine`), gemessen von einem `ResizeObserver` in `--reaction-x/-y`.
+Es hat keine CSS-Animation: `renderActivity` setzt Zeilen neu ein, und jedes
+Mal liefe sie von vorn. Nur der eigene Tipp blendet es ein (`painted`).
+Gespeichert wird nichts Eigenes, und
 Server wie Computer-Programm sehen eine gewöhnliche Nachricht.
 `metadata.reactions` hält, was diese Seite gerade getan hat; zurücknehmen geht
 über `DELETE …/notes/{id}`, solange sie ungelesen ist.
+Leiste und Zeichen reichen bis dorthin, wo die Uhrzeit des Texts steht:
+`tooltip.js` fragt `App.reactionBar.box` und setzt sie dahinter.
+Unter fertigen Antworten setzt `App.reactions.button` (nach
+`App.chatBranch.button`, auch in `thread-history.js`) einen Knopf als letzte
+Aktion der Leiste. Dort liest kein Lauf mehr mit: 👍 markiert nur, in
+`localStorage` (`consensio.answerReactions.v1`, die letzten 200, je Konto).
+👎 und 🤔 schickt `agentChat.tell` als gewöhnliche Nachricht über den Weg der
+zurückgestellten (`resumeMessages`, `item.direct`), der Entwurf im Feld bleibt.
+Bei einer früheren Antwort nennt die Nachricht deren Anfang. Am Handy stehen die
+drei im Blatt von „…“ (`_menuRow`, `answer-copy.js`), sobald dort „In neuem Chat
+weitermachen“ wartet. Im Handy-Browser tritt der Knopf ohne Zeichen zurück, wo
+die Zeile keinen Platz hat: unter früheren kurzen Antworten und neben
+`.plan-check`; deshalb steht er im DOM immer hinter diesem.
 
 **Nachsteuern während des Laufs** (wie in Claude Code; jeder Agent-Lauf seit
 2026-11-15, Details `docs/agent-mode.md` „Eingreifen“): Eine Nachricht, die

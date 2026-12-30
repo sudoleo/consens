@@ -654,8 +654,8 @@
     },
     {
       "name": "reaction-bar",
-      "note": "The bar with 👍 👎 🤔. reactions.js quietly loads it with the first words of a running agent that can be reacted to.",
-      "provides": { "reactionBar": { "until": { "painted": null } } },
+      "note": "The bar with 👍 👎 🤔. reactions.js quietly loads it with the first words of a running agent that can be reacted to and with the first finished answer, whose button is here too.",
+      "provides": { "reactionBar": { "until": { "painted": null, "button": null, "box": null } } },
       "files": ["static/js/reaction-bar.js"]
     },
     {

@@ -351,7 +351,8 @@
     menu.className = "bookmark-menu answer-more-menu";
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", "More actions");
-    menu.append(...cells.map(cell => moreItem(cell, more)));
+    // A cell can bring more than a word (reaction-bar.js).
+    menu.append(...cells.map(cell => cell._menuRow?.(closeMore) || moreItem(cell, more)));
     App.popover?.register(menu, { close: () => closeMore() });
     App.popover?.opened(menu, { trigger: more });
     App.popover?.menuKeys?.(menu, { close: () => closeMore(), opener: more });

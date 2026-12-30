@@ -1,6 +1,10 @@
 {
   "Failed": "Fehlgeschlagen",
   "React to this message": "Auf diese Nachricht reagieren",
+  "React to this answer": "Auf diese Antwort reagieren",
+  "👎 This is the wrong direction. Think it over again and tell me briefly what you suggest instead.": "👎 Das ist die falsche Richtung. Denk noch einmal neu nach und sag mir kurz, was du stattdessen vorschlägst.",
+  "🤔 Please explain this again, briefly and in plain words.": "🤔 Erklär mir das bitte noch einmal, kurz und in einfachen Worten.",
+  "The agent is still working. Try again when it is done.": "Der Agent arbeitet noch. Versuch es noch einmal, wenn er fertig ist.",
   "Looks right": "Passt",
   "Wrong direction": "Falsche Richtung",
   "Explain this": "Erklär mir das",
@@ -717,6 +721,7 @@
   "{count} steps": "{count} Schritte",
   "Waits until the file is written": "Wartet, bis die Datei geschrieben ist",
   "Waits for the running command": "Wartet auf den laufenden Befehl",
+  "Waits until the agent has finished writing the command": "Wartet, bis der Agent den Befehl fertig geschrieben hat",
   "Waits for the search": "Wartet auf die Suche",
   "Waits for the other models": "Wartet auf die anderen Modelle",
   "Waits for the current step": "Wartet auf den laufenden Schritt",

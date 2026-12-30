@@ -1565,43 +1565,66 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-progress > :is(.agent-progress-update, .agent-progress-step, .agent-notify-offer):first-child,
 .agent-progress > .agent-notify-offer:first-child + .agent-progress-step { margin-top: var(--space-2); }
 .agent-progress > .agent-progress-steps { margin: 0 0 var(--space-2); }
-/* The user's reaction to what the agent said (reactions.js), at the upper right
-   corner of the words and outside their flow: no line moves for it. */
-[data-reaction] { position: relative; width: fit-content; max-width: 100%; }
+/* The user's reaction to what the agent said (reactions.js), at the end of the
+   first line and outside its flow: no line moves for it. No CSS animation: the
+   run puts its lines in anew, and each time it would start again. */
+[data-reaction] { position: relative; }
 [data-reaction]::after {
-  content: attr(data-reaction); position: absolute; right: -20px; top: -7px; font-size: 15px; line-height: 1;
-  animation: agent-reaction-in var(--dur-state) var(--ease-out);
+  content: attr(data-reaction); position: absolute; left: var(--reaction-x, 100%); top: var(--reaction-y, -7px); font-size: 15px; line-height: 1;
 }
-@keyframes agent-reaction-in { from { opacity: 0; transform: scale(.6); } }
 .agent-reactions {
-  display: flex; gap: 2px; position: fixed; z-index: 1600; padding: 3px; border: 1px solid var(--line-soft); border-radius: var(--radius-pill);
+  display: flex; position: fixed; z-index: 1600; padding: 3px; border: 1px solid var(--line-soft); border-radius: var(--radius-pill);
   background: var(--well); box-shadow: var(--lift); animation: agent-reactions-in var(--dur-press) var(--ease-out);
+  transition: opacity var(--dur-press) var(--ease-standard);
 }
+.agent-reactions.is-leaving { opacity: 0; pointer-events: none; }
+/* The way from the words to the bar belongs to it. */
+.agent-reactions::before { content: ""; position: absolute; z-index: -1; inset: -12px; }
 .agent-reactions button {
-  display: grid; place-items: center; width: 32px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-pill);
-  background: transparent; font-size: 15px; line-height: 1; cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard);
+  display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-pill);
+  background: transparent; font-size: 18px; line-height: 1; cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), transform var(--dur-press) var(--ease-out);
 }
 .agent-reactions button[aria-pressed="true"] { background: var(--hover); }
 .agent-reactions button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.agent-reactions button:active { transform: scale(.92); }
-@media (hover: hover) and (pointer: fine) { .agent-reactions button:hover { background: var(--hover); } }
+@media (hover: hover) and (pointer: fine) { .agent-reactions button:hover { background: var(--hover); transform: scale(1.12); } }
+.agent-reactions button:active { transform: scale(.94); }
 @keyframes agent-reactions-in { from { opacity: 0; transform: translateY(3px); } }
 .agent-reactions.is-touch { padding: 4px; }
 .agent-reactions.is-touch button { width: 48px; height: 44px; font-size: 22px; }
+/* Under a finished answer: a button beside Copy and Share, or its mark. */
+:is(.agent-review, .agent-watch-pill-row) > .agent-react-pill { flex: 0 0 auto; order: 2; width: 36px; height: 36px; border-radius: 50%; color: var(--ink-2); }
+.agent-react-pill .share-pill-icon { width: 16px; height: 16px; }
+.agent-react-pill[data-mark] .share-pill-icon { display: none; }
+.agent-react-pill[data-mark]::after { content: attr(data-mark); font-size: 16px; line-height: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .agent-react-pill { transition: opacity var(--dur-press) var(--ease-standard); }
+  .agent-answer:not(:hover, .has-key-focus) .agent-react-pill:not([data-mark], [aria-expanded="true"]) { opacity: 0; }
+}
+@media (max-width: 640px) {
+  :is(.agent-review, .agent-watch-pill-row) > .agent-react-pill { position: relative; left: -13px; order: 6; width: 44px; height: 44px; margin: -6px 0; color: var(--ink-3); }
+  .agent-react-pill.agent-react-waits:not([data-mark]) { display: none; }
+  /* An earlier short reply shares one line with three actions: the button
+     waits for a mark there, and the line then makes room for it. */
+  .thread-history-answer > .agent-watch-pill-row > .agent-react-pill:not([data-mark]) { display: none; }
+  /* The offer to have the answer checked needs that room, too. */
+  .plan-check:not(:empty) ~ .agent-react-pill:not([data-mark]) { display: none; }
+  .thread-history-answer.has-reaction { --answer-row: 176px; }
+  html.native-chat .agent-react-pill[data-mark] { display: inline-flex !important; }
+}
+.agent-reactions-row { display: flex; justify-content: space-evenly; padding: 4px 8px 8px; border-bottom: 1px solid var(--line-soft); }
+.agent-reactions-row button { width: 64px; height: 52px; border: 0; border-radius: var(--radius-pill); background: transparent; font-size: 28px; line-height: 1; }
+.agent-reactions-row button[aria-pressed="true"] { background: var(--hover); }
 .agent-reactions-copy { position: relative; margin-left: 5px; color: var(--ink-2); }
 .agent-reactions-copy::before { content: ""; position: absolute; left: -4px; top: 11px; bottom: 11px; width: 1px; background: var(--line); }
 .agent-reactions-copy svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.agent-reactions-open[data-reaction]::after { visibility: hidden; }
 /* The words a finger holds, lit without moving them. */
 .agent-progress > .agent-progress-update.agent-reactions-held { border-radius: var(--radius-xs); background: var(--hover); box-shadow: 0 0 0 8px var(--hover); }
-@media (max-width: 640px) { [data-reaction]::after { right: -15px; top: -12px; } }
 @media (pointer: coarse) {
   /* Keep text selectable wherever there is no long-press menu with Copy. */
   #agentAnswerActivity .agent-progress > .agent-progress-update[data-can-react] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
-/* Apart from each other: only so can the build move the bar's rule to its group. */
-@media (prefers-reduced-motion: reduce) { [data-reaction]::after { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .agent-reactions { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .agent-reactions, .agent-reactions button { animation: none; transition: none; } }
 /* The told work as the finished answer takes over (closeTale): its last lines
    go under the answer's edge as that glides up. */
 .agent-tale-gone { position: absolute; top: 100%; left: 0; right: 0; overflow: clip; pointer-events: none; }
@@ -2870,14 +2893,14 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 @media screen and (min-width: 360px) and (max-width: 640px) {
   .thread-history-answer:has(> .agent-watch-pill-row):has(> .agent-answer-activity > .agent-activity.is-brief):not(:has(.agent-inline-models, .agent-user-messages:not([hidden]), .agent-corrections)) {
     display: grid;
-    grid-template-columns: 132px minmax(0, 1fr);
+    grid-template-columns: var(--answer-row, 132px) minmax(0, 1fr);
     & > * { grid-column: 1 / -1; }
     & > .consensus-answer-body { grid-row: 1; }
     & > .agent-answer-activity { grid-row: 2; margin-top: 6px; }
     & > .agent-answer-activity > .agent-activity { margin: 0; }
     & > .agent-answer-activity > .agent-activity > summary {
       margin-left: auto;
-      max-width: calc(100% - 132px);
+      max-width: calc(100% - var(--answer-row, 132px));
       width: fit-content;
       min-width: 44px;
       font-size: var(--font-size-ui);
