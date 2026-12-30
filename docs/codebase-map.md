@@ -5669,7 +5669,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` den sichtbaren laufenden Chat ans
   Seitenende und folgt dem wachsenden Inhalt (`attach("end")`). Das gilt schon
-  für die erste Frage und über den oberen Rand der Frage hinaus. Ändert sich
+  für die erste Frage und über den oberen Rand der Frage hinaus. Bei einer
+  Folgefrage im Agent-Chat sichert `preserveTurn()` vor dem Wechsel der
+  Antwort in den Verlauf die Scrollposition. Begrenzt der Browser sie während
+  des Umhängens, stellt der Chat sie vor dem Start der Bewegung wieder her.
+  Ändert sich
   dabei die Fenstergröße, folgt die Ansicht dem neuen Ende sofort. Sonst kann
   der Browser beim Drehen die Scrollposition begrenzen und dadurch das
   Mitlaufen wie bei manuellem Hochscrollen beenden. WebKit meldet die
