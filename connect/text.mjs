@@ -23,9 +23,10 @@ function systemLanguage() {
  * compared: relative to the chat's folder, with "/" on every system. One
  * outside is never mistaken for a file in it, and where it lies stays here.
  */
-export function shownPath(folder, file, paths = path) {
+export function shownPath(folder, file, paths = path, working) {
   if (typeof file !== "string") return "";
-  const relative = slashed(paths.relative(folder, paths.resolve(folder, file)), paths);
+  // A program opened before work_in_folder still resolves relative paths from its original directory.
+  const relative = slashed(paths.relative(working?.() || folder, paths.resolve(folder, file)), paths);
   return relative === ".." || relative.startsWith("../") || paths.isAbsolute(relative) ? `…/${paths.basename(file)}` : relative;
 }
 

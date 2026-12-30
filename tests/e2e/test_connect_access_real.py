@@ -148,7 +148,12 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         menu.locator('[data-key="all"]').click()
         assert person.sees(lambda now: now["question"]) == "access"
         person.does("grant", level="all")
-        expect(chip).to_contain_text("Ganzer Computer", timeout=10000)
+        expect(chip).to_have_count(0, timeout=10000)
+        page.locator("#attachTrigger").click()
+        option = page.locator("#attachPlaceOption")
+        expect(option).to_contain_text("Ganzer Computer")
+        option.click()
+        settled(menu)
         menu.locator('[data-key="choose"]').click()
         assert person.sees(lambda now: now["question"]) == "folder"
         person.does("folder", path=str(project))

@@ -110,7 +110,7 @@ export function alongside(run, { runs, reviews, providers, room, wish, whose }) 
   const findings = new Findings();
   const { gate } = runs;
   const watch = new Watch({
-    log,
+    log, reviewReads: Boolean(run.parent && check.liveHints),
     open: () => reviews.reader(run.chat, { ...check, who: watch.who }, alongInstructions(new Date(), check.own)),
     first: () => {
       const { earlier, question, files } = reviewMaterial(turn, reviews.before(turn));
@@ -127,7 +127,7 @@ export function alongside(run, { runs, reviews, providers, room, wish, whose }) 
       if (run.over || run.stopping) return;
       if (!watch.read) run.writer.handle({ k: "hint", id: "round", text: "The reviewer checked the work so far." });
       watch.read = true;
-      if (check.mend && marks.length) {
+      if ((check.mend || check.liveHints) && marks.length) {
         findings.heard(label, marks);
         run.session?.offerHints?.();
       }
@@ -139,7 +139,7 @@ export function alongside(run, { runs, reviews, providers, room, wish, whose }) 
     },
   });
   watch.findings = findings;
-  if (check.mend) {
+  if (check.mend || check.liveHints) {
     run.hints = (handoff) => {
       if (run.over || run.stopping) return null;
       const due = findings.offer();

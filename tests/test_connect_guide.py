@@ -245,6 +245,8 @@ def test_unfinished_copy_help_names_the_action_in_the_chat(client, switches, pre
     switches("all", "all", "all")
     page = client.get(prefix + "/help/connect").text
     assert action in between(page, '<p id="copy_incomplete">', "</p>")
+    direct = "Direkt im Projekt arbeiten" if prefix else "Work in the project directly"
+    assert direct in between(page, '<p id="copy_large">', "</p>")
 
 
 def test_a_second_plan_is_told_only_where_there_is_one(client, switches, monkeypatch):

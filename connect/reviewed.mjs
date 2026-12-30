@@ -45,6 +45,7 @@ export function reviewTold(turn) {
 
 /** Who will read an answer that is still being written, or "". `label` names a model of a plan. */
 export function reviewAhead({ check, turn }, label, what = "its answer") {
+  if (check?.provider && check.depth === "along") return `${label(check.provider, check.model)} is set to read along and review ${what} at the end.`;
   if (check?.provider) return `${label(check.provider, check.model)} reviews ${what} afterwards.`;
   return check || turn.agent_settings.check === "consens" ? `Models of consens review ${what} afterwards.` : "No reviewer is set for this answer.";
 }

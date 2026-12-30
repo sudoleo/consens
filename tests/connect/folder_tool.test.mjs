@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { shownPath } from "../../connect/text.mjs";
+import { callTool } from "./fake_driver.mjs";
+import { granted, newChat, question, until } from "./helpers.mjs";
+
+const ALL = { access: "all", id: "" };
+const select = (folder) => "use " + JSON.stringify([["work_in_folder", { path: folder }]]);
+
+async function start(t) {
+  const setup = await granted(t);
+  const { app, server, browser, user } = setup;
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(user, "website-")));
+  const chat = await newChat(server);
+  const ask = (text, project = ALL, id = chat) => browser.send(server, "POST /agent", question(id, text, { project }));
+  const live = async () => {
+    const done = ask("hush");
+    const run = await until(() => { const r = app.runs.running.get(chat); return r?.begun && r.entry?.door && r; });
+    const call = async (target) => (await callTool(run.entry.door, "tools/call", { name: "work_in_folder", arguments: { path: target } })).message.result;
+    const finish = async () => { app.runs.stop(chat, run.request); await done; };
+    return { run, call, finish };
+  };
+  return { ...setup, original: setup.folder, chat, folder, ask, live };
+}
+
+test("a signed whole-computer answer binds once, without granting a folder to other chats", async (t) => {
+  const { app, server, chat, folder, ask, drivers, project, original } = await start(t);
+  fs.writeFileSync(path.join(folder, "AGENTS.md"), "Use this project only.");
+  const { chosen, folders } = app.access.shown("", {});
+  await ask(select(folder));
+  const bound = app.store.get(chat).project;
+  assert.equal(bound.name, path.basename(folder));
+  assert.equal(bound.access, "all");
+  assert.ok(bound.id);
+  assert.deepEqual(app.access.shown("", {}).chosen, chosen);
+  assert.deepEqual(app.access.shown("", {}).folders, folders);
+  assert.equal(app.runs.placeOf(chat), folder);
+  assert.match(drivers.claude.log.at(-1).instructions, /work_in_folder/);
+  const turn = app.store.turn(chat, 1);
+  assert.match(turn.assistant_response, /Use this project only/);
+  assert.equal(turn.agent_settings.project.id, bound.id);
+  assert.equal(turn.agent_settings.project.path, undefined);
+  assert.throws(() => app.access.place({}, { ...bound, access: "folder" }), { code: "folder_unknown" });
+  assert.throws(() => app.access.place(app.store.get(chat), { ...ALL, id: original }), { code: "project_fixed" });
+  assert.equal((await server.ask("PATCH", "/chats/" + chat + "/access", { access: "folder" })).status, 409);
+  await ask("hello", bound);
+  const next = drivers.claude.log.at(-1);
+  assert.equal(next.workspace, folder);
+  assert.doesNotMatch(next.instructions, /call work_in_folder/);
+  assert.match(next.instructions, /Use this project only/);
+  app.access.grant("folder");
+  assert.equal(app.access.path(bound.id), "");
+  assert.equal(app.runs.placeOf(chat), "");
+  assert.equal(app.access.path(original), project);
+  assert.equal(await app.access.addFolder(folder), "");
+  assert.equal(app.access.path(bound.id), folder);
+});
+
+test("the first answer can edit in the found project and the change is reversible", async (t) => {
+  const { chat, app, folder, live, server, browser } = await start(t);
+  const file = path.join(folder, "receipt.txt");
+  fs.writeFileSync(file, "before");
+  const { run, call, finish } = await live();
+  const cwd = run.folder;
+  assert.equal((await call(folder)).isError, false);
+  assert.equal(app.runs.atWork(folder).chat, chat);
+  assert.equal(run.folder, folder);
+  assert.equal((await call(folder)).isError, true);
+  assert.equal(shownPath(cwd, "receipt.txt", path, () => run.folder), "…/receipt.txt");
+  assert.equal(shownPath(cwd, file, path, () => run.folder), "receipt.txt");
+  fs.writeFileSync(file, "after");
+  run.writer.handle({ k: "tool", id: "patch", name: "edit", path: "receipt.txt", state: "succeeded" });
+  await finish();
+  const turn = app.store.turn(chat, 1);
+  assert.equal(turn.changes.files[0].path, "receipt.txt");
+  assert.equal(turn.changes.files[0].undo, true);
+  await browser.at(server, app.store.get(chat).project).ask("POST", "/agent/chats/" + chat + "/turns/" + turn.id + "/undo", { back: true });
+  assert.equal(fs.readFileSync(file, "utf8"), "before");
+});
+
+test("a concurrent writer triggers an automatic copy, and a known folder keeps its id", async (t) => {
+  const { chat, app, project, original, ask, server } = await start(t);
+  const other = await newChat(server), working = ask("hush", { ...ALL, id: original }, other);
+  const writer = await until(() => { const r = app.runs.running.get(other); return r?.begun && r; });
+  try {
+    await ask(select(project));
+    const picked = app.store.get(chat);
+    assert.equal(picked.project.id, original);
+    assert.equal(picked.apart, "automatic");
+    assert.ok(picked.twin?.folder);
+    assert.notEqual(picked.twin.folder, project);
+    assert.equal(app.runs.placeOf(chat), picked.twin.folder);
+    assert.match(app.store.turn(chat, 1).assistant_response, /isolated copy/);
+  } finally {
+    app.runs.stop(other, writer.request);
+    await working;
+  }
+});
+
+test("replacing a directory needs a new explicit grant, which reopens the existing chat", async (t) => {
+  const { app, chat, folder, ask } = await start(t);
+  await ask(select(folder));
+  const { id } = app.store.get(chat).project;
+  fs.renameSync(folder, folder + "-old");
+  fs.mkdirSync(folder);
+  assert.equal(app.runs.placeOf(chat), "");
+  assert.equal(await app.access.addFolder(folder), "");
+  assert.equal(app.access.path(id), folder);
+  assert.equal(app.runs.placeOf(chat), folder);
+});
+
+test("an oversized automatic copy can be retried directly once the writer leaves", async (t) => {
+  const { app, chat, project, original, server, ask } = await start(t);
+  const other = await newChat(server), working = ask("hush", { ...ALL, id: original }, other);
+  const writer = await until(() => { const r = app.runs.running.get(other); return r?.begun && r; });
+  t.mock.method(app.runs.projects.copies, "make", async () => { throw Object.assign(new Error("large"), { code: "project_large" }); });
+  try {
+    await ask(select(project));
+    assert.equal(app.store.turn(chat, 1).agent_failure.code, "copy_large");
+    assert.equal(app.store.get(chat).apart, undefined);
+    assert.equal(app.store.get(chat).twin, undefined);
+  } finally {
+    app.runs.stop(other, writer.request);
+    await working;
+  }
+  await ask("hello", app.store.get(chat).project);
+  assert.equal(app.store.turn(chat, 2).status, "completed");
+  assert.equal(app.runs.placeOf(chat), project);
+});
+
+test("helpers wait while a working directory is being reserved", async (t) => {
+  const { app, live, folder } = await start(t);
+  const { run, call, finish } = await live();
+  const gate = Promise.withResolvers();
+  t.mock.method(app.runs.undo, "quiet", () => gate.promise);
+  const picking = call(folder);
+  try {
+    await until(() => run.locating && run.target === folder);
+    const reply = await callTool(run.entry.door, "tools/call",
+      { name: "delegate", arguments: { tasks: [{ title: "Test", task: "hi" }] } }, { id: 21 });
+    assert.ok(reply.message.result.isError);
+    assert.match(reply.message.result.content[0].text, /work_in_folder/);
+    assert.equal(run.helpers.length, 0);
+  } finally {
+    gate.resolve();
+    await picking;
+    await finish();
+  }
+});
+
+test("no redirection through a revoked, missing or protected path or after editing", async (t) => {
+  const { app, live, folder, original, project, user } = await start(t);
+  app.access.removeFolder(original);
+  const { run, call, finish } = await live();
+  for (const bad of [user, project, path.join(user, "absent"), "relative", run.folder]) assert.ok((await call(bad)).isError, bad);
+  fs.writeFileSync(path.join(run.folder, "made.txt"), "mine");
+  assert.ok((await call(folder)).isError);
+  assert.equal(run.place.id, "");
+  await finish();
+});

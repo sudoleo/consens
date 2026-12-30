@@ -37,8 +37,8 @@ const REASON = 400;
 const size = (entry) => [entry.command, entry.output, entry.said, entry.thought, entry.task, entry.result, ...(entry.files || []).map(({ lines }) => lines)].reduce((sum, text) => sum + (text?.length || 0), 0);
 
 export class Rounds {
-  constructor({ now = Date.now(), most = MOST_ROUNDS } = {}) {
-    Object.assign(this, { last: now, most, gap: GAP, count: 0, foreign: false });
+  constructor({ now = Date.now(), most = MOST_ROUNDS, reviewReads = false } = {}) {
+    Object.assign(this, { last: now, most, reviewReads, gap: GAP, count: 0, foreign: false });
   }
 
   /** Whether a round is due for what `log` holds that is new. */
@@ -49,9 +49,13 @@ export class Rounds {
     const passed = now - this.last;
     const first = !this.count;
     if ((first || passed >= SOONEST) && this.urgent(fresh, steps)) return true;
-    if (steps.length >= (first ? FIRST.steps : STEPS)) return true;
-    // Reading and searching alone needs nobody to look at it.
-    if (!steps.length) return false;
+    // A helper explicitly assigned a thorough reviewer may spend its whole
+    // task inspecting code. Count completed reads without treating a search
+    // as an urgent change or waking a reviewer for ordinary chat browsing.
+    const count = this.reviewReads ? fresh.filter(entry => !entry.running &&
+      (acted(entry) || entry.looks || ["read", "view", "search", "fetch"].includes(entry.what))).length : steps.length;
+    if (count >= (first ? FIRST.steps : STEPS)) return true;
+    if (!count) return false;
     return passed >= (first ? FIRST.gap : this.gap) || fresh.reduce((sum, entry) => sum + size(entry), 0) >= CHARS;
   }
 

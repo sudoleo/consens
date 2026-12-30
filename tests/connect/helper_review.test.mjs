@@ -153,3 +153,122 @@ test("what the person keeps from the models stays with them, but not that there 
   assert.equal(reviewState(turn({ status: "failed" }, { reviewers: [{ ...reviewers[0], status: "failed", failure: { code: "limit_reached" } }] })).startsWith("A review by ChatGPT did not come about: "), true);
   assert.equal(reviewState({ status: "failed" }), "");
 });
+
+for (const [model, label] of [[GPT, "GPT Test"], ["plan:claude:sonnet", "Claude Sonnet"]]) {
+  test(`${label} reaches a working Opus helper and returns its thorough review once`, async (t) => {
+    const { server, app, drivers } = await computer(t);
+    app.api.checks.room = async () => true;
+    drivers.claude.pace = 60;
+    drivers.chatgpt.pace = 20;
+    const chat = await newChat(server);
+    const task = model === GPT ? "sourced steps" : "sourced steps inspect only";
+    const asked = server.ask("POST", "/agent", question(chat, use(part(task, { model: OPUS, review: { model, depth: "along" } }))));
+    const child = await until(() => [...app.runs.running.values()].find(run => run.parent));
+    const { turn, response } = last(await asked);
+    assert.match(response, /Thorough: findings reached the helper live/);
+    assert.equal(child.session.hints.length, 1);
+    assert.match(child.session.hints[0], /That is no step/);
+    const [saved] = await turnsOf(server, helperOf(turn).id);
+    assert.equal(saved.agent_settings.live_review, "sent");
+    assert.equal(saved.agent_review.status, "succeeded");
+    assert.equal(saved.agent_review.depth, "along");
+    assert.deepEqual(steps(turn).map(step => [step.status, step.label]), [["succeeded", label]]);
+    assert.equal(new Set(reviews(drivers).map(log => log.id)).size, 1);
+    assert.equal(turn.agent_review, undefined);
+  });
+}
+
+test("quick and normal are explicit choices, including for a helper that goes on", async (t) => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const { turn, response } = last(await server.ask("POST", "/agent", question(chat, use(
+    part("command and edit", { review: { model: GPT, depth: "answer" } }),
+    ["message_helper", { helper: 1, message: "command and edit", review: { model: GPT, depth: "work" } }],
+    ["wait_for_helpers", {}],
+  ))));
+  const [one, two] = await turnsOf(server, helperOf(turn).id);
+  assert.deepEqual([one.agent_review.depth, two.agent_review.depth], ["answer", "work"]);
+  assert.match(response, /Normal: review at the end/);
+  const logs = reviews(drivers).map(row => JSON.parse(row.text));
+  assert.equal(logs.length, 2);
+  assert.ok(!logs[0].work);
+  assert.ok(logs[1].work.some(entry => entry.command === "python3 sum.py"));
+});
+
+test("an unavailable live reviewer never silently turns into a quick review", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  app.api.checks.depths = ["work"];
+  const { response } = last(await server.ask("POST", "/agent", question(chat, use(part("hi", { review: { model: GPT, depth: "along" } })))));
+  assert.match(response, /REFUSED .*review depth is unavailable/);
+  assert.equal(reviews(drivers).length, 0);
+});
+
+test("the helper reports a final check alone when live reading could not start", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  app.api.checks.room = async () => false;
+  drivers.claude.pace = 50;
+  const chat = await newChat(server);
+  const { turn, response } = last(await server.ask("POST", "/agent", question(chat, use(
+    part("sourced steps", { review: { model: OPUS, depth: "along" } }),
+  ))));
+  const [saved] = await turnsOf(server, helperOf(turn).id);
+  assert.equal(saved.agent_settings.live_review, "unavailable");
+  assert.equal(saved.agent_review.status, "succeeded");
+  assert.match(response, /Live review unavailable. Final review only./);
+  assert.doesNotMatch(response, /reached the helper live/);
+});
+
+test("a later interruption does not erase the reviewer's completed live round", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  app.api.checks.room = async () => true;
+  drivers.claude.pace = 60;
+  drivers.chatgpt.pace = 20;
+  const chat = await newChat(server);
+  const asked = server.ask("POST", "/agent", question(chat, use(part("steps", { review: { model: GPT, depth: "along" } }))));
+  const child = await until(() => [...app.runs.running.values()].find(run => run.parent && run.watch?.read));
+  child.watch.stop("no_room");
+  const { turn, response } = last(await asked);
+  const [saved] = await turnsOf(server, helperOf(turn).id);
+  assert.equal(saved.agent_settings.live_review, "read");
+  assert.equal(saved.agent_settings.live_interrupted, true);
+  assert.equal(saved.agent_review.status, "succeeded");
+  assert.match(response, /Thorough: read along. Live review was interrupted after a completed round/);
+  assert.doesNotMatch(response, /Final review only/);
+});
+
+test("stopping the helper during the final review leaves the answer and stops its reviewer", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, use(part("pause", { review: { model: GPT, depth: "work" } }))));
+  const reading = await until(() => [...app.runs.running.values()].find(run => run.review && run.session));
+  assert.ok(reading.following);
+  assert.equal(app.runs.stop(reading.chat, reading.following), true);
+  const { turn, response } = last(await answer.finish());
+  const [saved] = await turnsOf(server, helperOf(turn).id);
+  assert.equal(saved.status, "completed");
+  assert.equal(saved.agent_review.status, "cancelled");
+  assert.match(response, /did not come about/);
+  assert.doesNotMatch(response, /Normal: review at the end/);
+  await until(() => app.runs.idle);
+});
+
+test("thorough review pauses the helper and waits for the person", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  app.api.checks.room = async () => true;
+  drivers.claude.pace = 60;
+  drivers.chatgpt.pace = 20;
+  const chat = await newChat(server);
+  const asked = server.ask("POST", "/agent", question(chat, use(part("risky steps", { review: { model: GPT, depth: "along" } }))));
+  const child = await until(() => [...app.runs.running.values()].find(run => run.parent && run.holds?.hold));
+  const card = child.holds.hold;
+  assert.equal(card.kind, "safety");
+  assert.equal(card.reviewer, "GPT Test");
+  assert.equal(child.parent.one.helper.waiting, true);
+  const choice = await server.ask("POST", `/agent/chats/${child.chat}/requests/${child.request}/hold`, { id: card.id, action: "continue" });
+  assert.equal(choice.status, 200);
+  const { turn } = last(await asked);
+  const [saved] = await turnsOf(server, helperOf(turn).id);
+  assert.equal(saved.agent_activity.find(event => event.kind === "hold").state, "continue");
+  assert.equal(saved.agent_review.status, "succeeded");
+});

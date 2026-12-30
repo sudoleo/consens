@@ -1,0 +1,83 @@
+/** A chat-wide working directory is separate from permission to read the computer. */
+import { publicProject } from "./access.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
+import { projectRules } from "./instructions.mjs";
+import { realFolder, remote } from "./places.mjs";
+import { changedFiles } from "./workspace.mjs";
+
+const refused = (reason) => ({ parts: [reason], failed: true });
+const TOOL = {
+  name: "work_in_folder",
+  description: "Set this chat's working folder once, before edits or delegation. Find the existing project read-only using the person's request. If several folders fit or none is clear, ask which one. Skip this for general questions, downloads, scratch work or work across projects. Wait for the result before changing anything. Use the returned working directory, which may be an isolated copy.",
+  inputSchema: {
+    type: "object", additionalProperties: false, required: ["path"],
+    properties: { path: { type: "string", description: "Absolute path of the existing project directory on this computer." } },
+  },
+  annotations: { title: "Set working folder", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+};
+
+export class FolderTool {
+  constructor(runs) { this.runs = runs; }
+
+  tools(entry) { return entry.locates ? [TOOL] : []; }
+
+  async call(entry, _name, input, gone) {
+    const { runs } = this, run = runs.running.get(entry.chat);
+    const current = () => run && run.entry === entry && !gone.aborted && runs.may(run) && runs.store.get(entry.chat)?.signed;
+    if (!current() || !entry.locates || run.unprompted || run.parent || run.side || run.several || run.coordinator || !run.device ||
+        run.place.access !== "all" || run.place.id || run.locating) return refused("This chat cannot choose another working folder.");
+    runs.underWay(run);
+    run.came = true;
+    run.locating = true;
+    try {
+      const real = realFolder(input?.path), at = real && identityOf(real);
+      if (!at || !runs.access.usable({ path: real }) || await remote(real)) return refused("Choose an existing, local project directory. Ask if the right one is unclear.");
+      if (!current()) return refused("The chat is no longer available.");
+      const busy = Boolean(runs.atWork(real));
+      if (busy && (runs.store.get(run.chat).temporary || runs.projects.full)) return refused("Another chat is working there. Do not write to the original. Wait until it is free.");
+      // Reserving before the first wait prevents a simultaneous admission from writing here.
+      if (!busy) run.target = real;
+      await runs.undo.quiet(real);
+      if (!current() || !sameFolder(at, identityOf(real))) return refused("The folder or permission changed.");
+      if (run.helpers.length || runs.edited(run).size || !run.before || changedFiles(run.folder, run.before).length) {
+        return refused("Work has already begun. Keep this answer in its original folder.");
+      }
+      const project = runs.access.locate(real, at, run.device);
+      const chat = runs.store.get(run.chat);
+      const next = { ...chat, project, allowed: undefined, ...(busy ? { apart: "automatic" } : {}) };
+      runs.store.save(next);
+      run.place = { ...project, path: real };
+      run.at = at;
+      run.turn.agent_settings.project = publicProject(next);
+      runs.tasks.listed(run.chat);
+      if (busy) {
+        const failed = await runs.projects.part(run.chat, () => !current());
+        if (failed || !current()) {
+          if (!run.stopping && !run.over) runs.stop(run.chat, run.request, failed || "cancelled");
+          return refused("Could not prepare an isolated copy. Do not edit the original.");
+        }
+      }
+      const folder = runs.folder(run.chat);
+      run.target = run.folder = folder;
+      run.lies = busy ? identityOf(folder) : at;
+      run.before = null;
+      run.placed = new Map();
+      if (run.changing) runs.changes.drop(run.changing);
+      run.changing = runs.changes?.begin({ chat: run.chat, turn: run.turn.id, folder });
+      await Promise.race([run.changing?.ready, run.halted]);
+      if (!current()) return refused("Permission or the directory changed. Stop work.");
+      const rules = projectRules(folder).map(({ name, text }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text);
+      return { parts: [
+        "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Existing attachments remain there. Files created there are no longer attached automatically. Future answers start in the working folder.",
+        ...(busy ? ["This is an isolated copy. Work only here. The app applies non-conflicting edits to the project automatically."] : []),
+        ...rules,
+      ] };
+    } catch (error) {
+      if (run.place.id && !run.over && !run.stopping) runs.stop(run.chat, run.request, "folder_gone");
+      return refused("The working folder could not be set. Do not edit it. Ask the person which local folder to use.");
+    } finally {
+      if (!run.place.id) run.target = "";
+      run.locating = false;
+    }
+  }
+}

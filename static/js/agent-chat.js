@@ -5934,7 +5934,7 @@
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
       const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
-        ...(own ? { check, device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project, false) ? { own_copy: true } : {}) }
+        ...(own ? { check, device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project) ? { own_copy: true } : {}) }
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
         .finally(() => { putAside = false; });
       if (stored) {
@@ -5951,7 +5951,7 @@
     // The project chat reads the folder and works beside it, so it needs no copy.
     const coordinates = Boolean(planProject) && !several.length && (retry ? retry.coordinates === true : !home && App.chatProjects?.leads?.() === true);
     const choosePlace = planProject && !coordinates && !App.chatProjects?.handsOut?.(home) && !retry?.resume && !retry?.alone;
-    const ownCopy = choosePlace && App.connectAccess.ownCopy(own.device_id, home || "", planProject, false);
+    const ownCopy = choosePlace && App.connectAccess.ownCopy(own.device_id, home || "", planProject);
     const autoWorkspace = choosePlace && !ownCopy && !paused && !several.length && following?.text !== draft
       && App.connectAccess.autoWorkspace?.(own.device_id, home || "", planProject);
     // Starting a temporary chat changes the draft key itself.
