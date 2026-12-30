@@ -672,6 +672,11 @@
    "{count} messages between helpers",
    "{label} is unavailable right now. Using {label2} for your next message."
   ],
+  "react-while-working": [
+   "React to this message",
+   "The agent has already read your reaction.",
+   "Your reaction didn’t arrive. Try again."
+  ],
   "stop": [
    "Send now, while an answer is being written",
    "Stop the answer",
@@ -5069,7 +5074,8 @@
    "log-in",
    "plan-answer-failed",
    "quote-passage",
-   "gmail-calendar"
+   "gmail-calendar",
+   "react-while-working"
   ],
   "static/js/agent-corrections.js": [
    "corrections"
@@ -5916,6 +5922,9 @@
    "watch-problems",
    "watch-limits",
    "scheduled-page"
+  ],
+  "static/js/reaction-bar.js": [
+   "react-while-working"
   ]
  },
  "untold": {

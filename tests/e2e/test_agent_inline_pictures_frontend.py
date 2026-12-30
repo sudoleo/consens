@@ -487,3 +487,33 @@ def test_wide_picture_fits_both_on_direct_open_and_after_paging(browser, phase4_
         assert abs(direct["box"]["width"] - paged["box"]["width"]) <= 1
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_single_picture_opens_at_once_with_what_the_chat_shows(browser, phase4_server, width):
+    """The full file can be seconds away on the user's computer: the picture
+    that stands in the chat opens before it, at its place, and stays there."""
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=width < 600)
+    try:
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate("""() => {
+          const draw = (width, height) => { const canvas = Object.assign(document.createElement('canvas'), {width, height});
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = '#357a65'; ctx.fillRect(0, 0, width, height); return canvas; };
+          window.__small = draw(320, 180).toDataURL();
+          App.agentWorkspace = { ...App.agentWorkspace, pictureOnPage: () => window.__small,
+            openFile: () => new Promise(resolve => { window.__arrives = () => draw(1280, 720).toBlob(blob => resolve({ blob, mime: 'image/png' })); }) };
+          const picture = { fileId: 'c'.repeat(32), mime: 'image/png', name: 'chart.png', width: 1280, height: 720, title: 'Chart' };
+          App.attachments.openStored({ ...picture, gallery: [picture], index: 0 });
+        }""")
+        image = page.locator("#attachmentViewerBody > .attachment-viewer-image")
+        expect(image).to_be_visible()
+        expect(page.locator(".attachment-viewer-loading")).to_have_count(0)
+        assert image.evaluate("img => img.src === window.__small")
+        page.wait_for_function("() => !document.getElementById('attachmentViewerModal').getAnimations({subtree: true}).length")
+        before = image.bounding_box()
+        page.evaluate("window.__arrives()")
+        page.wait_for_function("() => document.querySelector('#attachmentViewerBody > .attachment-viewer-image').naturalWidth === 1280")
+        after = image.bounding_box()
+        assert all(abs(before[key] - after[key]) <= 1 for key in before), (before, after)
+    finally:
+        context.close()
