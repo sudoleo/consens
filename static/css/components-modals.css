@@ -2763,7 +2763,7 @@ span.settings-row-chevron {
 
   /* Let go, a row waits a moment: with the page it opens, it keeps its tint. */
   #systemPromptModal[data-presentation="page"] :is(.settings-account-row, .settings-limits-card, .settings-side-row, .settings-nav-item):not(:active, [data-settings-going]) {
-    transition: background-color var(--dur-press) var(--ease-standard) 80ms;
+    transition: background-color var(--dur-press) var(--ease-standard) var(--dur-press);
   }
 
   /* A card of its own: tinted from its own ground, not from the page's, or it
