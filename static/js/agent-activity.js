@@ -650,7 +650,7 @@
       if (from < 4 || passed) { landed(); reveal(node); return; }
       node.classList.add('is-flying');
       const frames = nativeChat() ? [{ translate: `0 ${from}px` }, { translate: '0 0' }]
-        : [{ translate: `0 ${Math.min(from, RISE_PX)}px`, opacity: 0 }, { opacity: 0, offset: .3 }, { translate: '0 0', opacity: 1 }];
+        : [{ translate: `0 ${Math.min(from, RISE_PX)}px`, opacity: 0 }, { opacity: 0, offset: .4 }, { translate: '0 0', opacity: 1 }];
       if (!motion(node, frames, landed, nativeChat() ? App.motion?.ms('light') ?? 560 : moveMs(view))) landed();
     });
   }
@@ -719,47 +719,9 @@
     return [...summary.children].map(part => part.textContent.trim()).filter(Boolean).join(' ')
       || summary.textContent;
   }
-  function settle(view, change, start = 0) {
-    const preview = view.preview;
-    // Lines on their way out keep their exit: settling them would cancel it.
-    // On the phone a second step can arrive during the height animation,
-    // leaving half a command behind the clip. Fade the lines in place.
-    const quiet = nativeChat() || view.previewExit || offscreenUpdate || quietMotion?.matches || view.details.open
-      || preview.hidden || !preview.isConnected || !preview.childElementCount;
-    if (quiet) { change(); return false; }
-    const was = shown(preview, start);
-    const { height: from, top: origin } = preview.getBoundingClientRect();
-    const before = lineTops(view, origin, start);
-    // When only a status well below the screen makes way, its slide
-    // and the height animation would force a second layout for nothing.
-    // Keep a margin for a reader scrolling towards the new paragraph.
-    const status = view.previewNodes.get('current-status');
-    const below = start && before.size === 1 && before.has(status)
-      && view.previewMotion?.playState !== 'running' && !document.body.classList.contains('chat-scroll-following')
-      && origin + before.get(status) > window.innerHeight * 1.5;
-    change();
-    if (below && preview.lastElementChild === status && preview.children[start]?.tagName === 'P') return true;
-    if (preview.hidden || shown(preview, start) === was) return true;
-    // Each motion starts again from where it stands now.
-    cancelMotion(view.previewMotion);
-    view.previewMotion = null;
-    for (const node of before.keys()) { cancelMotion(node._slide); node._slide = null; }
-    const now = preview.getBoundingClientRect();
-    const to = now.height;
-    // Measure the surviving lines together. Starting a slide between
-    // measurements forces another style calculation for the next line.
-    const slides = [], removed = [];
-    let distance = Math.abs(to - from);
-    for (const [node, top] of before) {
-      if (node.parentNode === preview) {
-        const shift = top - (node.getBoundingClientRect().top - now.top);
-        if (Math.abs(shift) < .5) continue;
-        distance = Math.max(distance, Math.abs(shift));
-        slides.push({ node, shift });
-      } else if ((!node.isConnected || !node.getClientRects().length) && !node.classList.contains('agent-notify-offer')) {
-        removed.push({ node, top });
-      }
-    }
+  const left = node => (!node.isConnected || !node.getClientRects().length) && !node.classList.contains('agent-notify-offer');
+  // Lines that left, each with the place it had in the preview, fade there.
+  function leave(preview, removed) {
     // Read every departing line's type in one style pass. A probe has
     // to stand in the preview even when its line went into a closed fold.
     for (const line of removed) {
@@ -790,6 +752,55 @@
       // Without motion the fade ends at once, and the ghost with it.
       motion(ghost, [{ opacity: 1 }, { opacity: 0 }], () => { ghost.remove(); }, SETTLE_MS * .6);
     }
+  }
+  function settle(view, change, start = 0) {
+    const preview = view.preview;
+    // Lines on their way out keep their exit: settling them would cancel it.
+    const quiet = view.previewExit || offscreenUpdate || quietMotion?.matches || view.details.open
+      || preview.hidden || !preview.isConnected || !preview.childElementCount;
+    if (quiet) { change(); return false; }
+    // In the thread the page takes its new height at once and what is in view
+    // glides. Growing the height instead pushed the status down behind the
+    // field until the page had scrolled after it.
+    if (App.threadGlide?.fits(preview)) {
+      App.threadGlide.run(preview, change, gone => leave(preview, gone.filter(line => left(line.node))));
+      return true;
+    }
+    if (nativeChat()) { change(); return true; }
+    const was = shown(preview, start);
+    const { height: from, top: origin } = preview.getBoundingClientRect();
+    const before = lineTops(view, origin, start);
+    // When only a status well below the screen makes way, its slide
+    // and the height animation would force a second layout for nothing.
+    // Keep a margin for a reader scrolling towards the new paragraph.
+    const status = view.previewNodes.get('current-status');
+    const below = start && before.size === 1 && before.has(status)
+      && view.previewMotion?.playState !== 'running' && !document.body.classList.contains('chat-scroll-following')
+      && origin + before.get(status) > window.innerHeight * 1.5;
+    change();
+    if (below && preview.lastElementChild === status && preview.children[start]?.tagName === 'P') return true;
+    if (preview.hidden || shown(preview, start) === was) return true;
+    // Each motion starts again from where it stands now.
+    cancelMotion(view.previewMotion);
+    view.previewMotion = null;
+    for (const node of before.keys()) { cancelMotion(node._slide); node._slide = null; }
+    const now = preview.getBoundingClientRect();
+    const to = now.height;
+    // Measure the surviving lines together. Starting a slide between
+    // measurements forces another style calculation for the next line.
+    const slides = [], removed = [];
+    let distance = Math.abs(to - from);
+    for (const [node, top] of before) {
+      if (node.parentNode === preview) {
+        const shift = top - (node.getBoundingClientRect().top - now.top);
+        if (Math.abs(shift) < .5) continue;
+        distance = Math.max(distance, Math.abs(shift));
+        slides.push({ node, shift });
+      } else if (left(node)) {
+        removed.push({ node, top });
+      }
+    }
+    leave(preview, removed);
     if (distance < .5) return true;
     const { duration, easing } = view.flying ? { duration: moveMs(view) } : foldTiming(distance);
     for (const { node, shift } of slides) {
@@ -3485,6 +3496,7 @@
         fixed++;
       }
     }
+    let appearing = false;
     const update = () => {
       let fold = view.previewNodes.get('vm-fold');
       if (folded) {
@@ -3539,6 +3551,7 @@
           // Read a moment ago as the answer's first words, in this place.
           if (view.details.open || (item.kind === 'said' && wasAnswer(events, events[item.at]))) { /* no arrival */ }
           else if (item.kind === 'message') arrive(view, p, item.message);
+          else if (!appearing && App.threadGlide?.fits(view.preview)) App.threadGlide.enter(p);
           else reveal(p, { lift: !nativeChat() });
         } else place(item, p);
         if (['review', 'vm', 'hold', 'start', 'offer', 'message', 'pictures', 'said', 'steps', 'letters', 'reports'].includes(item.kind)) {
@@ -3599,7 +3612,7 @@
         view.previewMotion = null;
         view.previewExit = false;
       }
-      const appearing = view.preview.hidden || !view.preview.childElementCount;
+      appearing = view.preview.hidden || !view.preview.childElementCount;
       hide(view.preview, false);
       view.preview.removeAttribute('aria-hidden');
       if (view.preview.inert) view.preview.inert = false;

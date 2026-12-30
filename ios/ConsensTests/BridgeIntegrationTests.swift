@@ -54,7 +54,6 @@ import WebKit
             window.selections = [];
             window.addEventListener("consens-native:navigate", event => {
                 selections.push(event.detail.tab);
-                window.previewed = event.detail.previewed;
             });
             await App.native.setNavigation({tab: "chat", visible: true, language: "de"});
             return true;
@@ -63,9 +62,7 @@ import WebKit
         #expect(shell.navigation?.language == .de)
         await shell.select(.history)
         _ = try await shell.page.callJavaScript("await App.native.ready(); return true")
-        await shell.select(.watches, previewed: true)
-        let previewed = try await shell.page.callJavaScript("return window.previewed") as? Bool
-        #expect(previewed == true)
+        await shell.select(.watches)
         // The page can veto the change, for instance while opening a dialog.
         #expect(shell.navigation?.tab == .chat)
         _ = try await shell.page.callJavaScript(
@@ -95,9 +92,6 @@ import WebKit
         #expect(shell.landing == .watches)
         try await report(.history, in: shell)
         #expect(shell.landing == nil)
-        // The page never ticks: the app did, under the tap.
-        let ticks = try await shell.page.callJavaScript("return taps.every(tap => tap.previewed)") as? Bool
-        #expect(ticks == true)
     }
 
     @Test func aTabThePageRefusesLosesItsMark() async throws {

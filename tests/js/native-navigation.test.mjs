@@ -54,7 +54,7 @@ function bar({ state = "complete", start = true } = {}) {
   return {
     window, document, setNavigation, haptic, focus, settle, goes,
     // As the app sends it, and what it reads from the answer.
-    tap(tab, detail = { previewed: true }, cancelable = true) {
+    tap(tab, detail = {}, cancelable = true) {
       return !window.dispatchEvent(
         new window.CustomEvent("consens-native:navigate", { cancelable, detail: { tab, ...detail } }));
     },
@@ -295,11 +295,11 @@ describe("a tap on the iPhone tab bar", () => {
     expect(kept.tab()).toBe("profile");
   });
 
-  it("keeps working in an app that neither ticks nor asks for an answer", async () => {
+  it("keeps working in an app that does not ask for an answer, and never ticks", async () => {
     const p = bar();
-    p.tap("history", { previewed: false }, false);
+    p.tap("history", {}, false);
     expect(p.tab()).toBe("history");
-    expect(p.haptic.mock.calls).toEqual([["selection"]]);
+    expect(p.haptic).not.toHaveBeenCalled();
   });
 
   it("is taken while the tab's files are on their way, with one message, and given back when they fail", async () => {

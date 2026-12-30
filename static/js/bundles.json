@@ -94,6 +94,10 @@
           "note": "App.dictated: which words of a message field came from the microphone. dictation.js writes them, composer-drafts.js and agent-chat.js carry them with a draft or a message. Before composer-drafts.js, which marks the draft it restores."
         },
         {
+          "file": "static/js/tab-keep.js",
+          "note": "App.tabKeep: drafts and waiting messages of a tab outlive it (localStorage, same account, seven days); the next new page takes them over. After native-bridge.js and auth-session-state.js, before composer-drafts.js, which asks it while it loads."
+        },
+        {
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },
@@ -159,6 +163,10 @@
         {
           "file": "static/js/native-chat.js",
           "note": "The iPhone editor and toolbar use the navigation and composer state before the Firebase download. Actions stay with the page."
+        },
+        {
+          "file": "static/js/composer-tray.js",
+          "note": "The glide of attachments, quote and waiting messages over the iPhone app's field. After native-chat.js, whose field it stands on, and motion.js; does nothing in a browser."
         },
         {
           "file": "static/js/native-entry.js",
@@ -301,6 +309,10 @@
           "note": "App.readingPlace: a chat opens again where it was being read, also after a reload. chat-scroll.js opened() takes the place; firebase.js openBookmark and watch.js say when the chat is left or covered."
         },
         "static/js/chat-scroll.js",
+        {
+          "file": "static/js/thread-glide.js",
+          "note": "App.threadGlide: what is in view glides to its new place when a live line joins or leaves. agent-activity.js settle() runs its changes through it, chat-scroll.js toEndNow() scrolls in the same step."
+        },
         {
           "file": "static/js/disclosure.js",
           "note": "App.disclosure: every <details> opens and closes its height softly (one delegated click listener). Modules that move their own <details> stop the click."

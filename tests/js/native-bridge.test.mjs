@@ -347,36 +347,16 @@ describe("App.saveFile", () => {
 });
 
 describe("App.haptic", () => {
-  it("is there in a browser and does nothing there", () => {
-    const { window } = loadScripts(["static/js/native-bridge.js"]);
-    window.navigator.vibrate = vi.fn();
-    expect(window.App.haptic("success")).toBeUndefined();
-    expect(window.navigator.vibrate).not.toHaveBeenCalled();
-  });
-
-  it("plays a known kind in the app, one impulse per 40 ms", async () => {
+  it("is there for every module and makes nothing vibrate, in the app and in a browser", async () => {
+    const browser = loadScripts(["static/js/native-bridge.js"]).window;
+    browser.navigator.vibrate = vi.fn();
+    expect(browser.App.haptic("success")).toBeUndefined();
+    expect(browser.navigator.vibrate).not.toHaveBeenCalled();
     const { window, postMessage } = inApp();
     await new Promise(resolve => window.setTimeout(resolve, 0));
     postMessage.mockClear();
-    let now = 1000;
-    window.performance.now = () => now;
     window.App.haptic("selection");
-    now += 39;
-    window.App.haptic("selection");
-    now += 1;
-    window.App.haptic("success");
-    window.App.haptic("rumble");
-    expect(postMessage.mock.calls.map(([message]) => message.payload.kind)).toEqual(["selection", "success"]);
-  });
-
-  it("never throws, also when the app fails", async () => {
-    const { window, postMessage } = inApp();
-    postMessage.mockImplementation(() => { throw new Error("gone"); });
-    expect(() => window.App.haptic("light")).not.toThrow();
-    postMessage.mockImplementation(async () => replies.refused);
-    window.performance.now = () => 1e9;
-    expect(() => window.App.haptic("medium")).not.toThrow();
-    await new Promise(resolve => window.setTimeout(resolve, 0));
+    expect(postMessage).not.toHaveBeenCalled();
   });
 });
 

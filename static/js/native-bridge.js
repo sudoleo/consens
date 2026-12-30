@@ -22,8 +22,6 @@
   const App = (window.App = window.App || {});
   const SPOKEN = 1;
   // Taps closer than this blur into one buzz on the Taptic Engine.
-  const HAPTIC_GAP_MS = 40;
-  const HAPTIC_KINDS = new Set(["selection", "light", "medium", "success", "warning", "error"]);
 
   function connect() {
     const manifest = window.consensNative;
@@ -215,19 +213,10 @@
     return Promise.resolve();
   };
 
-  // A moment the person should feel: "selection" (a choice changed),
-  // "light" (a switch, a sheet that snaps), "medium" (sending), "success",
-  // "warning", "error". Nothing in a browser; never throws, never waits.
-  let lastHaptic = -Infinity;
-  App.haptic = function (kind) {
-    if (!App.native || !App.native.can("haptics") || !HAPTIC_KINDS.has(kind)) return;
-    const now = performance.now();
-    if (now - lastHaptic < HAPTIC_GAP_MS) return;
-    lastHaptic = now;
-    try {
-      App.native.haptic(kind).catch(() => {});
-    } catch (_) { /* a bridge that failed is no reason to stop the page */ }
-  };
+  // Nothing vibrates, in the app or in a browser. The modules still name the
+  // moments ("selection", "light", "medium", "success", "warning", "error"),
+  // and this is the one place that decides what comes of them.
+  App.haptic = function () {};
 
   // The system's share sheet for a text and/or a link: true once the person
   // shared, false if they closed it or nothing can share here. Never rejects.

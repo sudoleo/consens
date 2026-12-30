@@ -3,7 +3,13 @@
    dot alone, also when it is close. */
 .computer-strain { --strain-air: 6px; display: flex; align-items: flex-start; gap: 10px; color: var(--ink-2); font-size: var(--font-size-ui); line-height: 1.45; text-align: left; }
 .computer-strain[hidden] { display: none; }
-.agent-composer-notice.computer-strain { flex-wrap: nowrap; align-items: flex-start; gap: 10px; margin: 0 0 6px; padding: 2px 4px 2px 12px; font-size: var(--font-size-ui); animation: computer-strain-in var(--dur-layer, 240ms) var(--ease-out, ease-out); }
+/* Above the field it is one line at every width: the words give way, never the button. */
+.agent-composer-notice.computer-strain { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0 0 4px; padding: 0 4px 0 12px; color: var(--ink-3); font-size: var(--font-size-ui); animation: computer-strain-in var(--dur-layer, 240ms) var(--ease-out, ease-out); }
+.agent-composer-notice > .computer-strain-words { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-composer-notice > .computer-strain-acts { flex: none; }
+.agent-composer-notice > .computer-strain-dot { margin-top: 0; }
+/* Starting it is the one thing to decide there. The rest stands on Tasks and under Limits. */
+@media (max-width: 640px) { .agent-composer-notice[data-waits] .computer-strain-act ~ .computer-strain-act { display: none; } }
 @keyframes computer-strain-in { from { opacity: 0; } }
 /* Beside the first line, however many there are. */
 .computer-strain-dot { width: 7px; height: 7px; flex: none; margin-top: calc(var(--strain-air) + 0.725em - 3.5px); border-radius: 50%; background: var(--ink); }
@@ -11,7 +17,7 @@
 .computer-strain[data-level="easy"] > .computer-strain-dot { background: var(--ink-3); }
 .computer-strain-words { flex: 1 1 auto; min-width: 0; padding: var(--strain-air) 0; overflow-wrap: anywhere; }
 .computer-strain-acts { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; }
-.computer-strain-acts > .computer-strain-act { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.computer-strain-list .computer-strain-act { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .computer-strain :is(.computer-strain-act, .computer-strain-hide) { flex: none; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink); cursor: pointer; font: inherit; font-weight: var(--font-weight-medium); }
 .computer-strain .computer-strain-act.is-quiet { color: var(--ink-2); font-weight: inherit; }
 .computer-strain .computer-strain-hide { display: grid; place-items: center; width: 32px; padding: 0; color: var(--ink-3); }
@@ -53,15 +59,18 @@ dialog.modal.strain-dialog > .modal-content.strain-sheet .strain-section > .stra
 .strain-allow { margin-top: 12px; }
 @media (max-width: 640px) {
   dialog.modal.strain-dialog[data-presentation="sheet"] > .modal-content.strain-sheet { width: 100%; max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px)); padding: 0 20px max(env(safe-area-inset-bottom, 0px), 24px); }
-  .agent-composer-notice.computer-strain, .computer-strain-list > .computer-strain { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; padding-right: 0; }
-  .agent-composer-notice.computer-strain[hidden], .computer-strain-list > .computer-strain[hidden] { display: none; }
+  .computer-strain-list > .computer-strain { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; padding-right: 0; }
+  .computer-strain-list > .computer-strain[hidden] { display: none; }
   /* The words get the whole width, and what can be done stands below them. */
-  .computer-strain-acts { grid-row: 2; grid-column: 2 / -1; margin: calc(var(--strain-air) * -1) 0 0 -8px; }
+  .computer-strain-list .computer-strain-acts { grid-row: 2; grid-column: 2 / -1; margin: calc(var(--strain-air) * -1) 0 0 -8px; }
 }
 @media (pointer: coarse) {
   .computer-strain { --strain-air: 11px; }
-  .computer-strain :is(.computer-strain-act, .computer-strain-hide), .strain-stop { min-height: 44px; }
+  .computer-strain-list :is(.computer-strain-act, .computer-strain-hide), .strain-stop { min-height: 44px; }
   .computer-strain .computer-strain-hide { width: 40px; }
+  /* The line stays as low as it looks. The finger gets its room beyond it. */
+  .computer-strain button { position: relative; }
+  .agent-composer-notice.computer-strain button::after { content: ""; position: absolute; inset: -6px 0; }
   .strain-stop { margin: -6px 0; }
 }
 @media (prefers-reduced-motion: reduce) { .agent-composer-notice.computer-strain { animation: none; } .strain-share > i { transition: none; } }

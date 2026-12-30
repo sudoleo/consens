@@ -1979,8 +1979,8 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Wisch vom linken Rand führt nie zu einer Zurück-Seite; die Geste
       gehört der Seite. Zwei Finger zoomen die Seite nicht; Bilder im Chat
       zoomen weiter.
-- [ ] Haptik, nur am Gerät: wo das Web `App.haptic` ruft, ein kurzer
-      Impuls, nie ein Brummen; schnelle Folgen verschwimmen nicht.
+- [ ] Nur am Gerät: Tab wechseln, senden, stoppen, Entwurf hochziehen und
+      kopieren vibrieren nicht.
 - [ ] Teilen, wo das Web `App.share` ruft: das Teilen-Sheet der App mit
       Text und Link; Schließen zeigt keinen Fehler.
 - [ ] Ein Link zu einer fremden Seite (Seitenleiste → GitHub) öffnet ein

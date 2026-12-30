@@ -1739,9 +1739,12 @@ endete. Anhalten (`SIGSTOP`) hilft nicht: Der Speicher bliebe belegt, während V
 erfährt niemand. Hält sich der Rechner zwei Minuten ruhig, verschwindet es und kommt frühestens nach 20 Minuten wieder.
 Ältere Programme senden es nie.
 
-- Eine Zeile über dem Feld, nur in Chats dieses Rechners, und eine auf der Seite „Aufgaben“ (`connect-strain.js`):
-  „Auf deinem Mac wird der Arbeitsspeicher knapp. consens hat 2,1 GB freigemacht.“ „Dein Mac“ heißt nur ein einziger
-  verbundener Rechner, der einer ist. Sie öffnet nichts und lässt sich ausblenden, bis es etwas Neues gibt.
+- Eine Zeile auf der Seite „Aufgaben“ (`connect-strain.js`): „Auf deinem Mac wird der Arbeitsspeicher knapp. consens hat
+  2,1 GB freigemacht.“ „Dein Mac“ heißt nur ein einziger verbundener Rechner, der einer ist. Sie öffnet nichts und lässt sich
+  ausblenden, bis es etwas Neues gibt.
+- Ein Chat erfährt davon nur, wenn es ihn selbst trifft: Seine Nachricht wartet („Arbeitsspeicher knapp · Trotzdem starten“),
+  oder etwas aus ihm wurde beendet („Befehl mit 9 GB beendet · Details“). Über dem Feld steht das in genau einer Zeile, auf
+  jeder Breite; am Telefon bleibt beim Warten nur „Trotzdem starten“.
 - **„Details“** zeigt die drei größten anderen Programme mit Name und Größe, denn sie zu beenden hilft am meisten, und darunter,
   was consens belegt, mit „Stoppen“. Alle Balken messen am größten Eintrag. Technische Namen (`launchd_sim`, `node`) übersetzt
   die Seite (`KNOWN` in `connect-strain.js`). Ohne Erlaubnis für die Namen steht consens zuerst.

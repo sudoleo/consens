@@ -441,6 +441,18 @@
     trail.at = now;
     return trail.y;
   }
+  // The same end in one step, for a line that glides in by itself
+  // (thread-glide.js). Only for a page that is following already, or that
+  // is being opened there. False where the reader stays where they are.
+  function toEndNow() {
+    if (jump === "open" && valid() && !occupied()) { alignOpening(updateReserve()); return true; }
+    if (!attached || !valid() || occupied()) return false;
+    updateReserve();
+    const end = maxTop();
+    if (end - window.scrollY > .5) write(end);
+    trail = null;
+    return true;
+  }
   function followStep(now) {
     attachFrame = 0;
     if (!attached) return;
@@ -1112,6 +1124,6 @@
   function returnTo(where, id) { pendingPlace = typeof where === "function" ? { where, id } : null; }
   // Whether the reader is at the end, or on the way there.
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor, syncButton: () => syncButton(),
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, toEndNow, holdLine, returnTo, atEnd, fitFloor, syncButton: () => syncButton(),
     stopNative, writing: () => { if (jump && !following()) pause(); } };
 })(window, document);

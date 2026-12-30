@@ -13,14 +13,6 @@ final class ChatSession {
         case edit, height, paste, send, stop, demo, options, dictate, model, history, project, new, top, latest,
             temporary, login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry,
             helper, plan
-
-        fileprivate var feedback: HapticKind? {
-            switch self {
-            case .send: .medium
-            case .stop, .dictate: .light
-            default: nil
-            }
-        }
     }
 
     private(set) var controls: ChatControls?
@@ -30,7 +22,6 @@ final class ChatSession {
     @ObservationIgnored private(set) var draft = ""
     @ObservationIgnored private(set) var caret: Int?
     @ObservationIgnored weak var field: UITextView?
-    @ObservationIgnored weak var haptics: Haptics?
     @ObservationIgnored private var delivery: Task<Void, Never>?
     @ObservationIgnored private var outgoing: Task<Void, Never>?
     @ObservationIgnored private var photos: Task<Void, Never>?
@@ -223,14 +214,8 @@ final class ChatSession {
         deliver(.height)
     }
 
-    /// A finger landed on the control for `action`.
-    func touched(_ action: Action) {
-        if let feedback = action.feedback { haptics?.prepare(feedback) }
-    }
-
     func togglePlan(_ key: String, open: Bool) {
         guard let plan = controls?.plan, plan.key == key, plan.open == open else { return }
-        haptics?.play(.light)
         deliver(.plan, choice: (key, open ? 1 : 0))
     }
 
@@ -241,7 +226,6 @@ final class ChatSession {
         } else {
             guard index >= -1, index < helpers.rows.count, helpers.rows[max(index, 0)].id == id else { return }
         }
-        haptics?.play(.light)
         deliver(.helper, choice: (id, index))
     }
 
@@ -257,7 +241,6 @@ final class ChatSession {
         } else if action == .send || action == .stop {
             guard submit.rawValue == action.rawValue else { return }
         }
-        if let feedback = action.feedback { haptics?.play(feedback) }
         if delivery != nil {
             if [.send, .stop, .dictate].contains(action) {
                 delivery?.cancel()
@@ -291,7 +274,6 @@ final class ChatSession {
         case .voiceRetry: guard voice.phase == .retry else { return }
         default: return
         }
-        haptics?.play(.light)
         deliver(action)
     }
 

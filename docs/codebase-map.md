@@ -1568,6 +1568,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bereich braucht dafür nichts Eigenes, wohl aber einen Blick in den
   Datenschutzhinweis („Browser storage and cookies“). Es wirft nie: `put` sagt
   `false`, `get` `null`. Tests: `tests/js/device-store.test.mjs`.
+- **`tab-keep.js`** (Head-Bundle, vor `composer-drafts.js`, `App.tabKeep`: `note`, `take`) — Entwürfe und wartende
+  Nachrichten überstehen auch das Ende des Tabs. sessionStorage geht verloren, wenn iOS die App beendet oder der Tab
+  zugeht. Darum steht je Tab eine Kopie in localStorage (nur für dasselbe Konto, höchstens sieben Tage), und ein neuer Tab übernimmt, was ein geschlossener hinterließ.
+  Lesen `composer-drafts.js` (auch später mit `readLate()`, wenn das Konto erst nach dem Start feststeht),
+  `draft-files.js` und `agent-chat.js` (`readPending`: Was lange her ist, geht nicht mehr von selbst hinaus, sondern
+  steht mit einem Hinweis wieder im Feld seines Chats). Test: `tests/js/tab-keep.test.mjs`.
 - **`draft-files.js`** (Head-Bundle, `App.draftFiles`) — die Dateien der
   Entwürfe überstehen das Neuladen im Bereich `drafts` (je Tab ein Eintrag,
   höchstens 5, 7 Tage). Welcher Eintrag zum Tab gehört, steht in
@@ -1670,8 +1676,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `haptic`, `share`, `ready`, Vertrag in §8
   und [ios-app.md](ios-app.md)). Immer da, auch im Browser:
   **`App.haptic(kind)`** (`selection|light|medium|success|warning|error`;
-  ohne App nichts, nie `navigator.vibrate`, wirft nie, höchstens ein Impuls je
-  40 ms) und **`App.share({title, text, url})`** → `Promise<boolean>` (das
+  löst nichts aus, consens vibriert nicht: Die Aufrufer benennen nur die
+  Momente) und **`App.share({title, text, url})`** → `Promise<boolean>` (das
   Teilen-Sheet der App, sonst `navigator.share`, sonst `false`; lehnt nie ab).
   `App.composerReady()` meldet einmalig nach zwei Animationsframes `ready`,
   sobald `composer-invite.js` das Feld eingerichtet hat. Damit nimmt die
@@ -5587,10 +5593,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der Thread auf 56 px in `--ground` auf (`.input-section::before`, Maske mit
   weicher Kurve statt 28 px linear). Die iPhone-App lässt den Verlauf
   erst hinter dem Feld auslaufen. Das eingeklappte Feld lässt die Schrift
-  schwach durchscheinen, außer bei reduzierter Transparenz. Haptik über
-  `App.haptic?.()`: Senden `medium`, Stopp `light` (`query-send.js`),
-  Kopieren `success` (`answer-copy.js`), Tipp auf eine Marke `selection`
-  (`agent-chat.js`).
+  schwach durchscheinen, außer bei reduzierter Transparenz. Nichts
+  davon vibriert (`App.haptic`, `native-bridge.js`).
 - **Thread-Layout: Composer unten (2026-07-27)** — ab dem ersten Lauf liest
   sich `/app` als Thread: Frage oben, Lauf, Antwort, Modellantworten, Composer
   am unteren Bildrand. Das DOM behaelt die Reihenfolge Input → Consensus →
@@ -5687,6 +5691,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeile. Beim Senden klappt das leere, nicht mehr fokussierte Feld vor
   der Zielmessung ein, damit der Bildlauf nicht unterwegs zurückspringt.
   `decideRow` ruft es beim ersten Zeichnen der Nachricht (`item.goes`).
+  Kommt oder geht eine Zeile der laufenden Antwort, bewegt `thread-glide.js` (`App.threadGlide`: `fits`, `run`, `enter`)
+  den Verlauf: Die Seite steht sofort fertig da und am Ende (`toEndNow()`), dann gleiten die sichtbaren Blöcke per
+  `transform` von ihrem alten Platz an den neuen. Was darunter steht, die Statuszeile, rührt sich nicht. Folgt die
+  nächste Zeile sofort, übernimmt sie Weg und Tempo der vorigen. Kommt mehr als 0,6 Fensterhöhen auf einmal, etwa beim
+  Öffnen mitten im Lauf, gleitet nichts, es blendet nur ein. Wer woanders liest, merkt nichts. Dialoge und Nebenchat
+  haben ihren eigenen Bildlauf und den bisherigen Weg in `agent-activity.js settle`. Test:
+  `tests/js/thread-glide.test.mjs`.
   Antwortet `reach` mit `false` (Markierung, Dialog, kein Element im Verlauf),
   wartet die Nachricht als Zeile über dem Eingabefeld.
   Wer während der Arbeit hochscrollt, unterbricht das Mitlaufen; wer wieder ans
@@ -9235,6 +9246,9 @@ dem ursprünglichen Fehler. Ausnahme (Option `unsent`): Hat der Server auf den
 POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
 das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
 denselben Body einmal neu. `client_request_id` verhindert einen zweiten Turn.
+Was beim Öffnen mitten im Lauf fehlt, kommt in mehreren Antworten (`more`). `agent-live.js` sammelt sie und gibt sie
+zusammen weiter (`deliverMissed`, spätestens nach `MISSED_MOST_MS`): Der Verlauf wird einmal gezeichnet, nicht Stück
+für Stück.
 Bei 401 erneuert `probeTurn` das Token desselben Kontos für eine reine
 Statusabfrage. Ein Timeout mit HTTP 408, eine Portalseite oder eine leere
 Erfolgsantwort liefern keinen Zustellbeleg (`deferred`). Das Puffernetz
@@ -16993,7 +17007,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit, im Projektchat auch seine Aufgaben nicht: Was sie fragen, steht dort über dem Feld.
   Eine Aufgabe, die fertig wurde, während ihr Auftrag weiterläuft (`quiet`), auch nicht.
 - `connect-strain.js` (`App.connectStrain`: `draw`, `open`; Gruppe `connect-strain`, die `connect-tasks.js` leise lädt, sobald
-  ein Rechner von wenig Speicher berichtet) zeichnet die Zeile über dem Feld und auf `#tasksPage` und die Ansicht `#strainDialog`
+  ein Rechner von wenig Speicher berichtet) zeichnet die Zeile auf `#tasksPage`, eine kurze über dem Feld eines Chats, den es selbst trifft, und die Ansicht `#strainDialog`
   ([Vertrag](connect.md#wenn-der-rechner-kämpft)). Den Stand hält `connect-tasks.js` (`strain(device)`, `front()`, `begin(id)` für
   „Trotzdem starten“). Auf dem iPhone endet der Verlauf des Chats oberhalb eines sichtbaren
   Hinweises (`native-navigation.css`). `native-chat.js` rechnet seine Höhe auch ohne

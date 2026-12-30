@@ -980,9 +980,6 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & body:not(.is-hero) .input-section::before {
       --thread-fade: linear-gradient(transparent, rgb(0 0 0 / .35) 22px, rgb(0 0 0 / .82) 52px, #000 84px);
     }
-    & body:not(.is-hero) .app-mobile-header::before {
-      --header-fade: linear-gradient(to top, transparent, rgb(0 0 0 / .6) 28px, #000 68px);
-    }
     & body.is-hero:not(.direct-comparison-active) .hero-greeting {
       font-weight: 600;
       letter-spacing: -0.025em;

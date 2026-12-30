@@ -4094,39 +4094,25 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     height: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* The fade appears only once something scrolls beneath it
-     (mobile-header.js sets .is-scrolled); on an empty start screen it would
-     dissolve nothing into nothing. Solid ground behind the whole bar, so no
-     line of the answer reads between the buttons (a half transparent band
-     looks washed out, neither surface nor free text),
-     then a short fade, gone 20px below it. */
+  /* Solid ground behind the whole bar, and a hairline where it ends: a line
+     of the answer is either there to read or behind the bar, never washed
+     out in between. It appears once something scrolls beneath it
+     (mobile-header.js sets .is-scrolled); on an empty start screen there is
+     nothing to part. */
   .app-mobile-header::before {
     content: "";
     position: absolute;
-    inset: 0 0 -20px;
+    inset: 0;
     z-index: -1;
     pointer-events: none;
     background: var(--ground);
-    -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 24px), transparent 100%);
-    mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 24px), transparent 100%);
+    box-shadow: 0 .5px 0 var(--line);
     opacity: 0;
     transition: opacity var(--dur-state) var(--ease-standard);
   }
 
   .app-mobile-header.is-scrolled::before { opacity: 1; }
   .app-mobile-header.is-edge-set::before { transition: none; }
-
-  /* Mirror the composer's fade in the app. Anchor the stops to the lower
-     edge so a taller status bar never changes the contrast behind the title. */
-  @media not (prefers-reduced-transparency: reduce) {
-    html.native-app body:not(.is-hero) .app-mobile-header::before {
-      bottom: -12px;
-      --header-fade: linear-gradient(to top, transparent, rgb(0 0 0 / .22) 12px,
-        rgb(0 0 0 / .88) 30px, rgb(0 0 0 / .96) 42px, #000 68px);
-      -webkit-mask-image: var(--header-fade);
-      mask-image: var(--header-fade);
-    }
-  }
 
   .app-mobile-header .app-nav-float,
   body.is-sidebar-collapsed .app-mobile-header .app-nav-float {

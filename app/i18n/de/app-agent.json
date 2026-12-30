@@ -1286,6 +1286,7 @@
   "Open picture": "Bild öffnen",
   "Not sent: “{text}”. You had opened another chat before the response ended.": "Nicht gesendet: „{text}“. Du hattest einen anderen Chat geöffnet, bevor die Antwort fertig war.",
   "Not sent: “{text}”. It didn’t arrive.": "Nicht gesendet: „{text}“. Sie kam nicht an.",
+  "Not sent: “{text}”. It is in the field of its chat.": "Nicht gesendet: „{text}“. Die Nachricht steht im Eingabefeld ihres Chats.",
   "Not sent: “{text}”. The response it waited for is no longer there.": "Nicht gesendet: „{text}“. Die Antwort, auf die sie gewartet hat, gibt es nicht mehr.",
   "Install": "Installieren",
   "Installing packages…": "Installiert Pakete…",

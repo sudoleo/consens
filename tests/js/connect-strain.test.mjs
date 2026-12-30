@@ -43,54 +43,51 @@ function boot({ devices = [{ id: MAC, platform: "macos" }], front = chat(1), key
 const tick = async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
 const tight = (more = {}) => ({ level: "tight", since: "a", freed: 0, ended: [], ...more });
 
-describe("App.connectStrain, the line", () => {
-  it("says what is and what consens did, and goes by itself", () => {
-    const { say, words, bar } = boot();
+describe("App.connectStrain, above the field", () => {
+  const command = (more = {}) => ({ kind: "command", chat: HEX(1), bytes: 9 * GB, ...more });
+
+  it("leaves a chat alone that is not concerned, however short the memory is", () => {
+    const { say, bar } = boot();
+    say({ [MAC]: tight({ level: "critical", freed: GB, easy: false }) });
     expect(bar()).toBeNull();
-    say({ [MAC]: tight({ freed: 2.13 * GB }) });
-    expect(words()).toBe("Your Mac is low on memory. consens freed 2.1 GB.");
-    say({ [MAC]: tight() });
-    expect(words()).toBe("Your Mac is low on memory.");
-    say({ [MAC]: tight({ level: "critical", freed: GB, ended: [{ kind: "command", bytes: 9 * GB }] }) });
-    expect(words()).toBe("Your Mac is almost out of memory. consens ended a command that used 9 GB. The answer goes on.");
-    say({ [MAC]: tight({ ended: [{ kind: "command", bytes: GB }, { kind: "project", bytes: 60 * 1024 ** 2 }] }) });
-    expect(words()).toBe("Your Mac is low on memory. consens stopped a project that used 60 MB.");
-    say({});
+    say({ [MAC]: tight({ ended: [command({ chat: HEX(2) })] }) });
+    expect(bar()).toBeNull();
+    say({ [MAC]: tight() }, { [chat(1)]: { state: "running", short: "" } });
     expect(bar()).toBeNull();
   });
 
-  it("names the computer where several are connected, or where it is no Mac", () => {
-    const { say, words, state } = boot({ devices: [{ id: MAC, platform: "macos" }, { id: PC, platform: "windows" }] });
-    say({ [MAC]: tight() });
-    expect(words()).toBe("MacBook Pro is low on memory.");
-    state.front = chat(1, PC);
-    say({ [MAC]: tight() });
-    expect(words()).toBe("");
-    state.devices = [{ id: PC, platform: "windows" }];
-    say({ [PC]: tight({ level: "critical" }) });
-    expect(words()).toBe("Office PC is almost out of memory.");
+  it("says in a few words what of this chat was ended, and goes by itself", () => {
+    const { say, words, bar, button } = boot();
+    say({ [MAC]: tight({ easy: false, ended: [command(), command({ chat: HEX(2), bytes: GB })] }) });
+    expect(words()).toBe("Command using 9 GB ended");
+    expect(button("Details")).toBeDefined();
+    expect(button("Go easy on this computer")).toBeUndefined();
+    say({ [MAC]: tight({ ended: [command(), command({ kind: "project", bytes: 60 * 1024 ** 2 })] }) });
+    expect(words()).toBe("Project using 60 MB stopped");
+    say({});
+    expect(bar()).toBeNull();
   });
 
   it("stays away from the start screen and from a chat that works elsewhere", () => {
     const { say, bar, document, state } = boot();
     document.body.classList.add("is-hero");
-    say({ [MAC]: tight() });
+    say({ [MAC]: tight({ ended: [command()] }) });
     expect(bar()).toBeNull();
     document.body.classList.remove("is-hero");
     state.front = "f".repeat(32);
-    say({ [MAC]: tight() });
+    say({ [MAC]: tight({ ended: [command()] }) });
     expect(bar()).toBeNull();
   });
 
   it("offers a message that waits its start, and cannot be put away meanwhile", () => {
     const { say, words, button, state } = boot();
     say({ [MAC]: tight({ freed: GB }) }, { [chat(1)]: { state: "queued", short: "memory" } });
-    expect(words()).toBe("Your Mac is low on memory. This starts as soon as there is room.");
+    expect(words()).toBe("Low on memory");
     expect(button("Hide")).toBeUndefined();
     button("Start anyway").click();
     expect(state.begin.mock.calls).toEqual([[chat(1)]]);
     say({ [MAC]: tight({ freed: GB }) }, { [chat(1)]: { state: "running", short: "" } });
-    expect(button("Start anyway")).toBeUndefined();
+    expect(words()).toBe("");
     say({}, { [chat(1)]: { state: "queued", short: "folder" } });
     expect(words()).toBe("");
     // In line for another reason: nothing to say of memory.
@@ -101,7 +98,7 @@ describe("App.connectStrain, the line", () => {
   it("says of one that waits to spare the computer that it does, also where nothing is short", () => {
     const { say, words, bar, button } = boot();
     say({}, { [chat(1)]: { state: "queued", short: "easy" } });
-    expect(words()).toBe("Go easy on this computer is on. This answer is waiting for a free slot.");
+    expect(words()).toBe("Going easy on your computer");
     expect(button("Start anyway")).toBeDefined();
     expect(bar().dataset.level).toBe("easy");
     expect([button("Details"), button("Hide"), button("Go easy on this computer")]).toEqual([undefined, undefined, undefined]);
@@ -121,38 +118,77 @@ describe("App.connectStrain, the line", () => {
     expect(off.hidden).toBe(true);
   });
 
-  it("offers to spare the computer from now on while that is off", async () => {
-    const { say, button, state } = boot();
+  it("stays away once hidden, until something new was ended", () => {
+    const { say, bar, button } = boot();
+    say({ [MAC]: tight({ ended: [command()] }) });
+    button("Hide").click();
+    expect(bar()).toBeNull();
+    say({ [MAC]: tight({ level: "critical", freed: GB, ended: [command()] }) });
+    expect(bar()).toBeNull();
+    say({ [MAC]: tight({ ended: [command({ bytes: GB })] }) });
+    expect(bar()).not.toBeNull();
+  });
+});
+
+describe("App.connectStrain, the page Tasks", () => {
+  function listed(options) {
+    const made = boot({ front: "", ...options });
+    const page = made.document.getElementById("tasksPage");
+    page.hidden = false;
+    const all = () => [...page.querySelectorAll(".computer-strain:not([hidden])")];
+    return { ...made, all, lines: () => all().map((node) => node.querySelector(".computer-strain-words").textContent), press: (label) => made.button(label, all()[0]) };
+  }
+
+  it("says what is and what consens did, and goes by itself", () => {
+    const { say, lines } = listed();
+    say({ [MAC]: tight({ freed: 2.13 * GB }) });
+    expect(lines()).toEqual(["Your Mac is low on memory. consens freed 2.1 GB."]);
     say({ [MAC]: tight() });
-    expect(button("Go easy on this computer")).toBeUndefined();
+    expect(lines()).toEqual(["Your Mac is low on memory."]);
+    say({ [MAC]: tight({ level: "critical", freed: GB, ended: [{ kind: "command", bytes: 9 * GB }] }) });
+    expect(lines()).toEqual(["Your Mac is almost out of memory. consens ended a command that used 9 GB. The answer goes on."]);
+    say({ [MAC]: tight({ ended: [{ kind: "command", bytes: GB }, { kind: "project", bytes: 60 * 1024 ** 2 }] }) });
+    expect(lines()).toEqual(["Your Mac is low on memory. consens stopped a project that used 60 MB."]);
+    say({});
+    expect(lines()).toEqual([]);
+  });
+
+  it("names a computer that is no Mac", () => {
+    const { say, lines } = listed({ devices: [{ id: PC, platform: "windows" }] });
+    say({ [PC]: tight({ level: "critical" }) });
+    expect(lines()).toEqual(["Office PC is almost out of memory."]);
+  });
+
+  it("offers to spare the computer from now on while that is off", async () => {
+    const { say, press, state } = listed();
+    say({ [MAC]: tight() });
+    expect(press("Go easy on this computer")).toBeUndefined();
     say({ [MAC]: tight({ easy: false }) });
-    button("Go easy on this computer").click();
+    press("Go easy on this computer").click();
     await tick();
     expect(state.goEasy.mock.calls).toEqual([[MAC, true]]);
     expect(state.toast.mock.calls.at(-1)[0].message).toBe("consens is now going easy on MacBook Pro. You can turn that off under Limits.");
     say({ [MAC]: tight({ easy: true }) });
-    expect(button("Go easy on this computer")).toBeUndefined();
-    say({ [MAC]: tight({ easy: false }) }, { [chat(1)]: { state: "queued", short: "memory" } });
-    expect(button("Go easy on this computer")).toBeUndefined();
+    expect(press("Go easy on this computer")).toBeUndefined();
     state.goEasy.mockResolvedValue("no");
-    say({ [MAC]: tight({ easy: false }) }, {});
-    button("Go easy on this computer").click();
+    say({ [MAC]: tight({ easy: false }) });
+    press("Go easy on this computer").click();
     await tick();
     expect(state.toast.mock.calls.at(-1)[0]).toEqual({ message: "no", tone: "error" });
   });
 
   it("stays away once hidden, until something new is to be said", () => {
-    const { say, bar, button } = boot();
+    const { say, lines, press } = listed();
     say({ [MAC]: tight() });
-    button("Hide").click();
-    expect(bar()).toBeNull();
+    press("Hide").click();
+    expect(lines()).toEqual([]);
     say({ [MAC]: tight({ freed: GB }) });
-    expect(bar()).toBeNull();
+    expect(lines()).toEqual([]);
     say({ [MAC]: tight({ level: "critical" }) });
-    expect(bar()).not.toBeNull();
-    button("Hide").click();
+    expect(lines().length).toBe(1);
+    press("Hide").click();
     say({ [MAC]: tight({ since: "b" }) });
-    expect(bar()).not.toBeNull();
+    expect(lines().length).toBe(1);
   });
 
   it("stands on the page Tasks once for each computer that struggles", () => {
@@ -180,7 +216,7 @@ describe("App.connectStrain, the view", () => {
 
   async function opened(options) {
     const made = boot(options);
-    made.say({ [MAC]: tight() });
+    made.say({ [MAC]: tight({ ended: [{ kind: "command", chat: HEX(1), bytes: GB }] }) });
     made.button("Details").click();
     await tick();
     const dialog = made.document.getElementById("strainDialog");

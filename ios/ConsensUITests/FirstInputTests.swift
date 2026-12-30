@@ -325,7 +325,8 @@ import XCTest
             XCTAssertLessThanOrEqual(wide.maxY, options.frame.minY + 1)
             XCTAssertLessThan(wide.minX, options.frame.midX)
             XCTAssertGreaterThan(wide.maxX, send.frame.midX)
-            XCTAssertEqual(wide.maxY, send.frame.minY, accuracy: 1)
+            // The room under the text lies outside the scrolling view.
+            XCTAssertEqual(wide.maxY + 4, send.frame.minY, accuracy: 1)
             question.typeKey("\n", modifierFlags: [])
             let sent = "Sent " + lines.replacingOccurrences(of: "\n", with: "|")
             XCTAssertTrue(app.buttons[sent].waitForExistence(timeout: Self.answer))

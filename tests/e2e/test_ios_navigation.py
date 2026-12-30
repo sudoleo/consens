@@ -966,18 +966,17 @@ def test_the_slide_starts_before_history_takes_the_page_over(browser, phase4_ser
         assert settled(page, False) == behind
 
 
-def test_native_tab_slide_does_not_repeat_the_selection_haptic(browser, phase4_server):
+def test_a_change_of_tab_is_not_felt(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         page.evaluate("""event => {
             window.ticks = [];
             App.haptic = kind => ticks.push(kind);
-            dispatchEvent(new CustomEvent(event, {detail: {tab: "history", previewed: true}}));
+            dispatchEvent(new CustomEvent(event, {detail: {tab: "history"}}));
         }""", NAVIGATION["event"])
         state(page, "history")
-        assert page.evaluate("ticks") == []
         tap(page, "chat")
         state(page, "chat")
-        assert page.evaluate("ticks") == ["selection"]
+        assert page.evaluate("ticks") == []
 
 
 def test_native_editor_respects_sheets_tab_switches_and_width_changes(browser, phase4_server):
@@ -1245,6 +1244,8 @@ def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(
         expect(update).to_have_text("Ich vergleiche die Zahlen mit dem Vorjahr.")
         step = host.locator(".agent-current-status")
         expect(step).to_be_visible()
+        # The line rises into its room, the step under it stays (thread-glide.js).
+        page.wait_for_function("() => !document.querySelector('#agentAnswerActivity .agent-progress-update').getAnimations().length")
         assert update.bounding_box()["y"] + update.bounding_box()["height"] <= step.bounding_box()["y"]
         # A long press on it or in the empty page marked the nearest block grey.
         for quiet in (step, page.locator("#agentAnswer"), page.locator("#appMain")):

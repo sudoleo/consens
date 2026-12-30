@@ -90,9 +90,6 @@ struct AppTabBar: View {
         .frame(height: CGFloat(BridgeManifest.current.tabBarHeight))
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, 16)
-        .sensoryFeedback(.selection, trigger: preview) { old, new in
-            new != nil && (old ?? marked) != new
-        }
         // A system gesture can cancel the drag without calling onEnded.
         .onChange(of: sliding) { if !sliding { slide = nil } }
         .accessibilityElement(children: .contain)
@@ -115,7 +112,7 @@ struct AppTabBar: View {
                     tab != marked
                 else { return }
                 // Mark the choice in this event, before the preview goes away.
-                Task.immediate { await shell?.select(tab, previewed: true) }
+                Task.immediate { await shell?.select(tab) }
             }
     }
 }
@@ -161,7 +158,7 @@ private struct TabButtons: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
         }
-        .buttonStyle(TabPress(reduceMotion: reduceMotion, touched: { shell?.touchedTab() }))
+        .buttonStyle(TabPress(reduceMotion: reduceMotion))
         .accessibilityIdentifier("navigation.\(tab.rawValue)")
         .accessibilityAddTraits(current == tab ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
@@ -176,7 +173,6 @@ private struct TabButtons: View {
 
 private struct TabPress: ButtonStyle {
     let reduceMotion: Bool
-    let touched: () -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -184,7 +180,6 @@ private struct TabPress: ButtonStyle {
             .animation(
                 reduceMotion || configuration.isPressed ? nil : .easeOut(duration: 0.14), value: configuration.isPressed
             )
-            .onChange(of: configuration.isPressed) { if configuration.isPressed { touched() } }
     }
 }
 

@@ -206,7 +206,7 @@
     if (!record(raw) || !["tight", "critical"].includes(raw.level)) return null;
     const bytes = value => (Number.isFinite(value) && value > 0 ? value : 0);
     return { level: raw.level, easy: typeof raw.easy === "boolean" ? raw.easy : null, since: text(raw.since, 40), freed: bytes(raw.freed),
-      ended: (Array.isArray(raw.ended) ? raw.ended : []).slice(-3).map(one => ({ kind: one?.kind === "project" ? "project" : "command", bytes: bytes(one?.bytes) })) };
+      ended: (Array.isArray(raw.ended) ? raw.ended : []).slice(-3).map(one => ({ kind: one?.kind === "project" ? "project" : "command", chat: text(one?.chat, 32), bytes: bytes(one?.bytes) })) };
   }
   // What draws it comes with the first word of it.
   const wantsStrain = () => [...lines.values()].some(({ strain, tasks }) => strain || [...tasks.values()].some(({ short }) => short && short !== "folder"));

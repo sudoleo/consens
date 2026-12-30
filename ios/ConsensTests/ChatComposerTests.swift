@@ -214,25 +214,28 @@ import UIKit
         #expect(shades == shades.sorted() && Set(shades).count > 8)
     }
 
-    @Test func aSecondTapOnTheHandleKeepsTheTextFreeOfItsFadeUntilItRests() async throws {
+    @Test func aLongDraftShowsWholeLinesAndNoFade() throws {
         let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)
         dock.update(try controls(.thread), launching: false)
         let window = try show(dock)
         defer { window.isHidden = true }
         let field = try #require(chat.field)
-        field.text = String(repeating: "Wien 🚞\n", count: 12)
+        field.text = (1...14).map { "Zeile \($0)" }.joined(separator: "\n")
         dock.textViewDidChange(field)
         dock.layoutIfNeeded()
-        let handle = try #require(dock.subviews.compactMap { $0 as? DraftHandle }.first)
-        #expect(field.layer.mask != nil)
-        handle.sendActions(for: .touchUpInside)
-        #expect(field.layer.mask == nil)
-        try await Task.sleep(for: .milliseconds(120))
-        handle.sendActions(for: .touchUpInside)
-        try await until { field.layer.mask != nil }
-        // The fade has the final height. Over a moving field it cuts lines off.
-        #expect(field.layer.animationKeys() ?? [] == [])
+        #expect(field.isScrollEnabled && field.layer.mask == nil)
+        let font = try #require(field.font)
+        let line = (font.lineHeight + font.leading).rounded()
+        let shown = field.bounds.height / line
+        #expect(abs(shown - shown.rounded()) * line < 1.5)
+        // Let go halfway through a line: it rests at the edge of one.
+        var target = CGPoint(x: 0, y: line * 3 + line * 0.4)
+        dock.scrollViewWillEndDragging(field, withVelocity: .zero, targetContentOffset: &target)
+        #expect(abs(target.y - line * 3) < 1.5)
+        target.y = 10_000
+        dock.scrollViewWillEndDragging(field, withVelocity: .zero, targetContentOffset: &target)
+        #expect(abs(target.y - (field.contentSize.height - field.bounds.height)) < 0.5)
     }
 
     @Test(arguments: [false, true], [false, true])
@@ -587,7 +590,8 @@ import UIKit
         let line = String(repeating: "M", count: Int(compact.width / advance) + 2)
         let wide = enter(line)
         #expect(wide.width > compact.width)
-        #expect(abs(wide.maxY - compact.minY - 1) < 0.5)
+        // The room under the text lies outside the scrolling view.
+        #expect(abs(wide.maxY + 4 - compact.minY - 1) < 0.5)
         #expect(enter(line + "M").width == wide.width)
         #expect(enter("Hallo 👋") == compact)
         #expect(enter("A\n").width == wide.width)

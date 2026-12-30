@@ -60,6 +60,7 @@
   // server's keepalive comes every 15 s, so longer silence means it is dead.
   const STREAM_QUIET_MS = 20000;
   const REQUEST_TIMEOUT_MS = 10000;
+  const MISSED_MOST_MS = 1500;
   // Unreachable (no network, or the server answers for a computer that is
   // away, 5xx): the pauses grow up to this. Someone looking at the page sees
   // the run go on within seconds of the computer's return; `online` and a
@@ -242,6 +243,17 @@
       if (++gone >= MAX_GONE && Date.now() - goneSince >= goneMs) { finish(null); return; }
       schedule();
     }
+    // What was missed comes in pages and is handed over together: page by
+    // page a long run went past whoever had just opened its chat.
+    const missed = [];
+    let missedSince = 0;
+    function deliverMissed() {
+      missedSince = 0;
+      for (const frame of missed.splice(0)) {
+        if (stopped) return;
+        deliver(...frame);
+      }
+    }
     async function pollOnce() {
       let data = null, busy = false, network = false;
       try {
@@ -257,6 +269,7 @@
           data = response.ok ? await response.json() : null;
         } finally { clearTimeout(timer); }
       } catch (_) { data = null; network = true; } finally { controller = null; }
+      if (data?.known !== true || !polling) deliverMissed();
       if (stopped || !polling) return;
       if (network) {
         // Offline, asleep or a broken connection: no verdict on the turn.
@@ -284,10 +297,10 @@
         // Lasting state from the dropped frames first, in order, then the text.
         for (const frame of Array.isArray(reset.frames) ? reset.frames : []) {
           if (frame?.type === 'final' || frame?.type === 'error') continue;
-          deliver(frame?.type, frame?.data, frame?.seq);
+          missed.push([frame?.type, frame?.data, frame?.seq]);
         }
         cursor = Math.max(cursor, Number(reset.seq));
-        deliver('reset', { text: typeof reset.text === 'string' ? reset.text : '' }, reset.seq);
+        missed.push(['reset', { text: typeof reset.text === 'string' ? reset.text : '' }, reset.seq]);
       }
       if (reset || data.events?.length) followSince = Date.now();
       for (const event of Array.isArray(data.events) ? data.events : []) {
@@ -297,13 +310,21 @@
         if (event?.type === 'final' || event?.type === 'error') {
           // The same terminal frame the stream would deliver, so the run
           // ends exactly as it would have with a working stream.
+          deliverMissed();
           finish({ ok: true, status: 200, data: event.data || {}, streamed: true });
           return;
         }
-        deliver(event?.type, event?.data, event?.seq);
+        missed.push([event?.type, event?.data, event?.seq]);
       }
       cursor = Math.max(cursor, Number(data.last_seq) || 0);
-      if (data.more) { schedule(0); return; }
+      if (data.more) {
+        missedSince ||= Date.now();
+        if (Date.now() - missedSince >= MISSED_MOST_MS) deliverMissed();
+        schedule(0);
+        return;
+      }
+      deliverMissed();
+      if (stopped || !polling) return;
       if (data.done) {
         // Ended without a terminal frame in the buffer: ask for the saved
         // answer instead of waiting for the proxy to release the stream.

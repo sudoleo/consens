@@ -83,7 +83,6 @@ final class Shell {
     @ObservationIgnored private var glide: GlideStop?
     @ObservationIgnored private var chatScroll: ChatScroll?
     @ObservationIgnored private var selectionMenu: SelectionMenu?
-    @ObservationIgnored private var haptics: Haptics?
     @ObservationIgnored private var keyboard: KeyboardRelay?
     @ObservationIgnored private var keyboardDelivery: Task<Void, Never>?
     @ObservationIgnored private var transparency: TransparencyRelay?
@@ -204,7 +203,6 @@ final class Shell {
     /// "Try again" in the offline view.
     func retry() {
         guard phase.failed, !retrying else { return }
-        haptics?.play(.light)
         reconnect()
     }
 
@@ -304,8 +302,6 @@ final class Shell {
         glide = GlideStop(webView.scrollView)
         chatScroll?.stop()
         chatScroll = ChatScroll(webView.scrollView)
-        haptics = Haptics(view: webView)
-        chat.haptics = haptics
         keyboard = KeyboardRelay(
             webView: webView, tell: { [weak self] motion in self?.tell(motion) },
             dismissed: { [weak self] in self?.blurField() })
@@ -545,16 +541,10 @@ final class Shell {
         Task { [page] in _ = try? await page.callJavaScript("document.activeElement?.blur?.()") }
     }
 
-    /// A finger landed on the bar.
-    func touchedTab() {
-        haptics?.prepare(.selection)
-    }
-
     /// Everything up to the first wait happens within the tap: the mark,
-    /// its tick and the keyboard do not depend on how busy the page is, or
-    /// on whether it is there yet. `previewed`: sliding across the bar has
-    /// already ticked.
-    func select(_ tab: AppNavigation.Tab, previewed: Bool = false) async {
+    /// and the keyboard do not depend on how busy the page is, or on whether
+    /// it is there yet.
+    func select(_ tab: AppNavigation.Tab) async {
         launchDictation.invalidate()
         // The page can answer by itself now, even if it has not named its
         // controls. Before that `leaveStart` hands it the last tap.
@@ -565,7 +555,6 @@ final class Shell {
         tap += 1
         if tab != marked {
             landing = tab
-            if !previewed { haptics?.play(.selection) }
         } else if tab == .chat {
             if launching || chat.controls?.visible == true {
                 chat.focusStart(launching: launching)
@@ -588,11 +577,10 @@ final class Shell {
             return
         }
         // A modal can open between touch-down and delivery. The page checks
-        // again, and cancels the event when it takes the tap. It always
-        // gets `previewed`, as its own tick would be the second one.
+        // again, and cancels the event when it takes the tap.
         let taken =
             try? await page.callJavaScript(
-                "return !window.dispatchEvent(new CustomEvent(name, {cancelable: true, detail: {tab, previewed: true}}))",
+                "return !window.dispatchEvent(new CustomEvent(name, {cancelable: true, detail: {tab}}))",
                 arguments: ["name": AppNavigation.eventName, "tab": tab.rawValue]) as? Bool
         guard self.tap == tap else { return }
         answeredTap = tap
@@ -687,8 +675,8 @@ final class Shell {
                 if case .cancelled = error { return .refused(.cancelled) }
                 return .refused(.failed)
             }
-        case .haptic(let kind):
-            haptics?.play(kind)
+        // The app does not vibrate. Pages that still ask are answered.
+        case .haptic:
             return .done()
         case .navigation(let state):
             navigation = state

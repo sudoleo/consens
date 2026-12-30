@@ -95,7 +95,7 @@
   const behind = target => target === "history" && !listOpen();
 
   // True once the tap is taken: done, or kept until the page is wired.
-  function select(target, previewed = false) {
+  function select(target) {
     const tab = coming?.target || current();
     if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return false;
     waiting = null;
@@ -105,11 +105,9 @@
       return true;
     }
     if (!wired) {
-      waiting = { target, previewed };
+      waiting = { target };
       return true;
     }
-    // The app has already ticked, under the tap or at each stop of a slide.
-    if (!previewed) App.haptic("selection");
     return go(target);
   }
 
@@ -175,11 +173,11 @@
         wired = true;
         picker?.removeEventListener("click", chooseModels);
         if (!waiting) return;
-        const { target, previewed } = waiting;
+        const { target } = waiting;
         waiting = null;
         const busy = document.hidden || editor.contains(document.activeElement);
         if (target !== picker) {
-          if (busy || !select(target, previewed)) restate();
+          if (busy || !select(target)) restate();
           return;
         }
         if (!busy && picker.closest(".hero-greeting") && picker.getClientRects().length
@@ -232,7 +230,7 @@
     done.addEventListener("pointerdown", event => event.preventDefault());
     done.addEventListener("click", () => document.activeElement?.blur());
     window.addEventListener("consens-native:navigate", event => {
-      if (select(event.detail?.tab, event.detail?.previewed === true)) event.preventDefault();
+      if (select(event.detail?.tab)) event.preventDefault();
     });
     window.addEventListener("pageshow", event => {
       if (event.persisted) restate();

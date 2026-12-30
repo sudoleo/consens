@@ -55,6 +55,10 @@ def tight(**more):
     return {"level": "tight", "since": _iso(minutes=-1), "freed": int(2.1 * GB), **more}
 
 
+# Something of the open chat was ended: that is what a chat hears of.
+CUT = [{"kind": "command", "chat": LEASE, "bytes": 11 * GB}]
+
+
 def strain(page, now):
     page.evaluate("strain => window.__tasks({ strain })", now)
 
@@ -91,7 +95,7 @@ def test_in_the_app_the_answer_never_shows_through_the_memory_notice(browser, ph
         expect(last).to_be_visible()
         page.wait_for_function("() => snapshots.at(-1)?.surface === 'thread'")
         line = page.locator(LINE)
-        strain(page, tight(freed=0))
+        strain(page, tight(ended=CUT))
         expect(line).to_be_visible()
         page.wait_for_function("""() => snapshots.at(-1).trayHeight >=
             document.querySelector('.input-section .computer-strain').getBoundingClientRect().height - 1""")
@@ -131,19 +135,20 @@ def test_one_quiet_line_and_who_holds_the_memory_behind_it(browser, phase4_serve
         where = "() => [...document.querySelectorAll('p, li')].find(el => el.textContent.includes('Paragraf 12')).getBoundingClientRect().y"
         field = "() => document.querySelector('.input-section .chat-input-container').getBoundingClientRect().y"
         before = page.evaluate(where), page.evaluate(field)
-        strain(page, tight())
-        expect(line).to_contain_text("Auf deinem Mac wird der Arbeitsspeicher knapp. consens hat 2,1 GB freigemacht.")
+        strain(page, tight(level="critical", easy=False, ended=[{"kind": "command", "chat": SHOP, "bytes": 11 * GB}]))
+        page.wait_for_timeout(300)
+        expect(line).to_have_count(0)
+        strain(page, tight(easy=False, ended=CUT))
+        expect(line.locator(".computer-strain-words")).to_have_text("Befehl mit 11 GB beendet")
+        expect(line.get_by_role("button", name="Rechner schonen")).to_have_count(0)
+        assert line.bounding_box()["height"] <= 36, "one line at every width"
         page.wait_for_timeout(300)
         assert page.evaluate(field) == before[1], "the field stays where it is"
         assert page.evaluate(where) == before[0], "what is being read stays where it is"
         assert fits(page)
         expect(page.locator("dialog[open]")).to_have_count(0)
         assert not any(path.endswith("/load") for _, path in station.calls), "nobody asked yet"
-        shot(page, f"zeile-knapp-{tag}")
-        strain(page, tight(level="critical", ended=[{"kind": "command", "chat": SHOP, "bytes": 11 * GB}]))
-        expect(line).to_contain_text("fast kein Arbeitsspeicher mehr frei. consens hat einen Befehl beendet, der 11 GB belegt hat. Die Antwort läuft weiter.")
-        assert fits(page)
-        shot(page, f"zeile-kritisch-{tag}")
+        shot(page, f"zeile-beendet-{tag}")
 
         line.get_by_role("button", name="Details").click()
         expect(dialog).to_be_visible()
@@ -188,7 +193,9 @@ def test_a_question_that_waits_says_for_what_and_starts_on_a_click(browser, phas
         waiting = task(0xc6, "Was kostet eine Wärmepumpe im Altbau?", "queued", request=request, short="memory", since=_iso(minutes=-2))
         waiting["id"] = chat
         page.evaluate("data => window.__tasks(data)", {"strain": tight(level="critical"), "tasks": [waiting]})
-        expect(line).to_contain_text("Deine Nachricht startet, sobald wieder Platz ist.")
+        expect(line.locator(".computer-strain-words")).to_have_text("Arbeitsspeicher knapp")
+        assert line.bounding_box()["height"] <= 36, "one line at every width"
+        assert line.locator(".computer-strain-words").evaluate("node => node.scrollWidth <= node.clientWidth"), "nothing is cut off"
         expect(page.get_by_role("log", name="Zwischenstände")).to_contain_text("Startet, sobald Arbeitsspeicher frei ist")
         expect(line.get_by_role("button", name="Ausblenden")).to_have_count(0)
         assert fits(page)
@@ -242,7 +249,7 @@ def test_a_device_nobody_allowed_there_sees_no_names(browser, phase4_server):
     dialog = page.locator("#strainDialog")
     try:
         open_chat(page)
-        strain(page, tight())
+        strain(page, tight(ended=CUT))
         page.locator(LINE).get_by_role("button", name="Details").click()
         expect(dialog.locator(".strain-row")).to_have_count(5)
         expect(dialog).to_contain_text("Die Namen sieht nur ein Gerät, das du dort erlaubt hast.")
@@ -252,7 +259,7 @@ def test_a_device_nobody_allowed_there_sees_no_names(browser, phase4_server):
         # Put away, it comes back with something new alone.
         page.locator(LINE).get_by_role("button", name="Ausblenden").click()
         expect(page.locator(LINE)).to_be_hidden()
-        strain(page, {**tight(), "since": _iso()})
+        strain(page, {**tight(ended=CUT), "since": _iso()})
         expect(page.locator(LINE)).to_be_visible()
     finally:
         context.close()
@@ -262,11 +269,15 @@ def test_a_device_nobody_allowed_there_sees_no_names(browser, phase4_server):
 def test_the_line_offers_to_spare_the_computer_and_a_question_says_that_it_waits_for_it(browser, phase4_server, view):
     station, tag = Struggling(), suffix(view)
     context, page = begin(browser, phase4_server, view, station)
-    line = page.locator(LINE)
+    line, listed = page.locator(LINE), page.locator("#tasksPage .computer-strain")
     try:
         open_chat(page)
+        chat = page.evaluate("App.connectTasks.front()")
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#sidebarTasks").click()
         strain(page, tight(easy=False))
-        spare = line.get_by_role("button", name="Rechner schonen")
+        spare = listed.get_by_role("button", name="Rechner schonen")
         expect(spare).to_be_visible()
         assert fits(page)
         shot(page, f"schalter-zeile-{tag}")
@@ -277,18 +288,21 @@ def test_the_line_offers_to_spare_the_computer_and_a_question_says_that_it_waits
         strain(page, tight(easy=True))
         expect(spare).to_be_hidden()
 
-        chat = page.evaluate("App.connectTasks.front()")
+        page.evaluate("id => window.openBookmark(id)", chat)
         waiting = {**task(1, "Mietvertrag prüfen", "queued", request="req-9", short="easy", since=_iso(minutes=-1)), "id": chat.split("_")[-1]}
         page.evaluate("data => window.__tasks(data)", {"strain": None, "tasks": [waiting]})
-        expect(line).to_contain_text("„Rechner schonen“ ist an. Diese Antwort wartet, bis ein Platz frei wird.")
-        off = line.get_by_role("button", name="„Rechner schonen“ ausschalten")
-        expect(off).to_be_in_viewport()
+        expect(line.locator(".computer-strain-words")).to_have_text("Rechner wird geschont")
+        assert line.bounding_box()["height"] <= 36, "one line at every width"
         expect(line.get_by_role("button", name="Details")).to_have_count(0)
         assert fits(page)
         shot(page, f"schalter-wartet-{tag}")
         line.get_by_role("button", name="Trotzdem starten").click()
         page.wait_for_timeout(300)
         assert len(station.begun) == 1
+        off = line.get_by_role("button", name="„Rechner schonen“ ausschalten")
+        if view[0] < 700:
+            expect(off).to_have_count(0)
+            return
         off.click()
         expect(page.get_by_text("„Rechner schonen“ ist auf", exact=False)).to_be_visible()
         assert station.eased == [True, False]

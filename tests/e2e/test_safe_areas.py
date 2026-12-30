@@ -62,8 +62,7 @@ def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase
         low, high = image.getextrema()
         assert high - low <= 6, (low, high)
 
-        # The same line passes faintly behind the native header. The top
-        # edge by the status bar stays opaque.
+        # In the app the bar is as solid: no line fades out behind it.
         # The app takes the system font (native-navigation.css). Chromium has
         # no iPhone face, and Linux's is far wider and darker, so Inter, which
         # SF's metrics follow, stands in, as CDP stands in for the insets.
@@ -80,7 +79,7 @@ def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase
         page.evaluate("document.querySelector('#mobileChatTitle .app-mobile-title-text').style.visibility = 'hidden'")
         image = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("L")
         low, high = image.getextrema()
-        assert 6 < high - low < 110, (low, high)
+        assert high - low <= 6, (low, high)
         page.evaluate("""() => {
             document.querySelector('#mobileChatTitle .app-mobile-title-text').style.removeProperty('visibility');
             document.documentElement.classList.remove('native-app');

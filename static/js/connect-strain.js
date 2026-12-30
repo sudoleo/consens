@@ -1,8 +1,9 @@
 // App.connectStrain: a computer of the user's that runs short of memory
-// (docs/connect.md, "Wenn der Rechner kämpft"). One quiet line says so, in the
-// chats that work there and on the page Tasks, with what consens has done
-// about it already, and offers to spare the computer from now on
-// (computer-load.js). A click shows who holds the memory. connect-tasks.js hears
+// (docs/connect.md, "Wenn der Rechner kämpft"). The page Tasks says so in one
+// quiet line, with what consens has done about it already, and offers to spare
+// the computer from now on (computer-load.js). A chat only hears of it when it
+// is concerned itself: its message waits, or something of its own was ended.
+// A click shows who holds the memory. connect-tasks.js hears
 // it from the computer and loads this file with the first word of it.
 //
 // The names of the user's other programs are read for that view alone. They
@@ -15,7 +16,7 @@
   const t = (words, vars) => App.t(words, vars);
   const GB = 1024 ** 3, MB = 1024 ** 2;
 
-  // computer -> what of it the user has put away: it comes back with something new.
+  // computer or chat -> what of it the user has put away: it comes back with something new.
   const hidden = new Map();
   let bar = null;
   let host = null;
@@ -53,14 +54,18 @@
     return { mac, computer: connect.deviceName(device) };
   }
 
-  // `waits`: why the message on screen has not begun, "memory" or "easy", "" where it has.
-  function sentences(device, strain, waits) {
-    if (waits === "easy") return t("Go easy on this computer is on. This answer is waiting for a free slot.");
-    const how = shortage(device, strain);
-    const last = strain?.ended?.at(-1);
+  // On the page Tasks: what is, and what consens did about it.
+  function sentences(device, strain) {
+    const last = strain.ended?.at(-1);
     const done = last ? (last.kind === "project" ? t("consens stopped a project that used {size}.", { size: size(last.bytes) }) : t("consens ended a command that used {size}. The answer goes on.", { size: size(last.bytes) }))
-      : strain?.freed ? t("consens freed {size}.", { size: size(strain.freed) }) : "";
-    return [how, waits ? t("This starts as soon as there is room.") : done].filter(Boolean).join(" ");
+      : strain.freed ? t("consens freed {size}.", { size: size(strain.freed) }) : "";
+    return [shortage(device, strain), done].filter(Boolean).join(" ");
+  }
+  // Above the field there is room for a few words: the answer itself says the rest.
+  // `waits`: why the message on screen has not begun, "memory" or "easy", "" where it has.
+  function brief(waits, last) {
+    if (waits) return waits === "easy" ? t("Going easy on your computer") : t("Low on memory");
+    return last.kind === "project" ? t("Project using {size} stopped", { size: size(last.bytes) }) : t("Command using {size} ended", { size: size(last.bytes) });
   }
   function shortage(device, strain) {
     const { mac, computer } = place(device);
@@ -69,7 +74,7 @@
   }
 
   // What the user has put away is this very message, and a worse one is another.
-  const mark = (strain, waits) => JSON.stringify([strain?.since || "", strain?.level || "", strain?.ended?.length || 0, waits]);
+  const mark = strain => JSON.stringify([strain.since || "", strain.level || "", strain.ended?.length || 0]);
 
   function lineOf(className) {
     const node = el("div", `computer-strain ${className}`);
@@ -81,7 +86,7 @@
     const easy = press("computer-strain-act", "Go easy on this computer", () => spare(node._device, easy));
     const off = press("computer-strain-act", "Stop limiting parallel work", () => spare(node._device, off, false));
     const more = press("computer-strain-act is-quiet", "Details", () => open(node._device, more));
-    const hide = press("computer-strain-hide", "", () => { hidden.set(node._device, node._mark); draw(); });
+    const hide = press("computer-strain-hide", "", () => { hidden.set(node._key, node._mark); draw(); });
     hide.setAttribute("aria-label", "Hide");
     hide.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
     const acts = el("span", "computer-strain-acts");
@@ -102,39 +107,41 @@
     } finally { button.disabled = false; }
   }
 
-  // Shows the line, or takes it away for "nothing to say".
-  function fill(node, device, chat, waits) {
-    const strain = device ? tasks.strain(device) : null;
-    const now = mark(strain, waits);
-    const shows = Boolean(device && (strain || waits)) && hidden.get(device) !== now;
-    if (!shows) { node.hidden = true; return; }
-    Object.assign(node, { _device: device, _chat: chat, _mark: now });
+  // Shows the line, or takes it away when the user has put exactly this away.
+  function fill(node, { device, chat = "", waits = "", words, now }) {
+    const key = chat || device;
+    if (hidden.get(key) === now && !waits) { node.hidden = true; return; }
+    const strain = tasks.strain(device);
+    const { start, off, easy, more, hide } = node._parts;
+    Object.assign(node, { _device: device, _chat: chat, _key: key, _mark: now });
+    node.toggleAttribute("data-waits", Boolean(waits));
     node.dataset.level = waits === "easy" ? "easy" : strain?.level || "tight";
-    write(node._parts.words, sentences(device, strain, waits));
-    node._parts.start.hidden = !waits;
-    node._parts.off.hidden = waits !== "easy" || !App.computerLoad?.goEasy;
-    // With a message that waits there is something nearer to decide.
-    node._parts.easy.hidden = Boolean(waits) || strain?.easy !== false || !App.computerLoad?.goEasy;
-    node._parts.more.hidden = !strain && waits === "easy";
+    write(node._parts.words, words);
+    start.hidden = !waits;
+    off.hidden = waits !== "easy" || !App.computerLoad?.goEasy;
+    easy.hidden = Boolean(chat) || strain?.easy !== false || !App.computerLoad?.goEasy;
+    more.hidden = waits === "easy";
     // What waits is the user's own message: that is not put away.
-    node._parts.hide.hidden = Boolean(waits);
+    hide.hidden = Boolean(waits);
     node.hidden = false;
   }
 
-  // Above the field, in a chat that works on that computer.
+  // Above the field, in a chat that is concerned itself.
   function drawBar() {
     const id = document.body.classList.contains("is-hero") ? "" : tasks.front();
     const own = id ? connect.chat(id) : null;
     const task = own ? tasks.get(id) : null;
     const waits = task?.state === "queued" && task.short !== "folder" ? task.short || "" : "";
-    if (!own || !(tasks.strain(own.device) || waits)) { if (bar) bar.hidden = true; return; }
+    const ended = own && !waits ? (tasks.strain(own.device)?.ended || []).filter(item => item.chat === own.chat) : [];
+    if (!waits && !ended.length) { if (bar) bar.hidden = true; return; }
     if (!bar?.isConnected) {
       const field = document.querySelector(".input-section > .chat-input-container");
       if (!field) return;
       bar = lineOf("agent-composer-notice");
       (document.getElementById("agentHold") || field).before(bar);
     }
-    fill(bar, own.device, id, waits);
+    const now = JSON.stringify([tasks.strain(own.device)?.since || "", ended.map(({ bytes }) => bytes)]);
+    fill(bar, { device: own.device, chat: id, waits, words: brief(waits, ended.at(-1)), now });
   }
 
   // On the page Tasks: one line for each computer that struggles.
@@ -149,7 +156,10 @@
     }
     while (host.children.length > struggling.length) host.lastChild.remove();
     while (host.children.length < struggling.length) host.append(lineOf(""));
-    struggling.forEach((device, i) => fill(host.children[i], device, "", ""));
+    struggling.forEach((device, i) => {
+      const strain = tasks.strain(device);
+      fill(host.children[i], { device, words: sentences(device, strain), now: mark(strain) });
+    });
   }
 
   function draw() {

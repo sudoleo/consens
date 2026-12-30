@@ -19,12 +19,15 @@ SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" 
 
 # Every line of the chat by itself, frame by frame: where it stood on the page, once it had come in. How far the
 # page was scrolled counts apart (`__at`).
-WATCH = """() => { const seen = window.__lines = new Map(); window.__at = [];
+# A line's place in the page. Where the page follows its end, a line glides there by
+# `transform` (thread-glide.js), which is no move of its place.
+WATCH = """() => { const glides = node => { let y = 0; for (; node; node = node.parentElement) {
+    const own = getComputedStyle(node).transform; if (own !== 'none') y += new DOMMatrix(own).m42; } return y; }; const seen = window.__lines = new Map(); window.__at = [];
   const look = () => { const now = performance.now();
     for (const node of document.querySelectorAll('#threadAsk, .agent-progress > :not(.agent-current-status), #agentAnswerBody > *')) {
       const box = node.getBoundingClientRect(); if (!box.height) continue;
       const kept = seen.get(node) || { words: '', from: now, tops: new Set() }; seen.set(node, kept);
-      kept.words = node.textContent.trim().slice(0, 60); if (now - kept.from > 700) kept.tops.add(Math.round(box.top + scrollY)); }
+      kept.words = node.textContent.trim().slice(0, 60); if (now - kept.from > 700) kept.tops.add(Math.round(box.top - glides(node) + scrollY)); }
     if (window.__at.at(-1)?.[1] !== Math.round(scrollY)) window.__at.push([window.__phase, Math.round(scrollY)]); requestAnimationFrame(look); }; look(); }"""
 LINES = "() => [...window.__lines.values()].map(line => [line.words, [...line.tops]])"
 

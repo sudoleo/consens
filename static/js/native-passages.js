@@ -134,7 +134,8 @@
     count.hidden = n < 2;
     count.setAttribute("aria-label", App.t("Show all {count} passages", { count: n }));
     box.classList.toggle("has-stack", n > 1);
-    if (grew && !App.motion?.reduced?.()) {
+    // The first one comes in with the tray (composer-tray.js).
+    if (grew && n > 1 && !App.motion?.reduced?.()) {
       box.animate([{ transform: "translateY(7px) scale(.97)", opacity: .5 },
         { transform: "translateY(-1px) scale(1.005)", opacity: 1, offset: .7 }, { transform: "none" }],
         { duration: App.motion.ms("state"), easing: App.motion.ease("standard") });

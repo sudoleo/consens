@@ -4,7 +4,7 @@ Die App verbindet die SwiftUI-Tab-Leiste und den Chat-Kopf mit einem nativen
 UIKit-Textfeld. Eine gemeinsame `WebPage` für `https://www.consens.io/app`
 zeigt den Verlauf, die Nachrichten, die Modellwahl und die Prüfung.
 iOS übernimmt außerdem Google-Anmeldung, Dateien und Fotos, externe Links
-in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild. Von außen führen
+in Safari, Teilen, Tastatur und Erscheinungsbild. Von außen führen
 Siri, Kurzbefehle, das Menü des App-Symbols und geöffnete Dateien hinein.
 Geteiltes aus anderen Apps nimmt eine Erweiterung an. Später kommen
 Apple-Login und Universal Links dazu.
@@ -84,7 +84,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `WebSignIn`
   (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
-  `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `TransparencyRelay`, `Haptics`,
+  `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `TransparencyRelay`,
   `NetworkWatch`, `StartPages` (die aufgehobene Seite), `AppTabBar`, `Shortcuts` (App Intents) und `Door`
   (was von außen kommt, bis die Hülle es nimmt).
 - **Icon, Zeichen und Farben** erzeugt `scripts/render_brand_assets.py` aus
@@ -317,7 +317,8 @@ sucht sie im Fenster):
 - **Beendet iOS den Prozess der Seite**, öffnet die App den Chat wieder, der
   zu sehen war (`chat` in `chat-controls`, `/app#chat=<id>`: Die Kennung
   erreicht keinen Server). Ohne `chat` stünde danach der Start da. Den Entwurf
-  bringt die Seite selbst zurück. Endet der Prozess binnen einer Minute öfter
+  bringt die Seite selbst zurück, auch wenn iOS die ganze App beendet hat
+  (`tab-keep.js`). Endet der Prozess binnen einer Minute öfter
   als dreimal (`Shell.endLimit`), lädt die App nicht weiter: Es steht „consens
   ist nicht erreichbar“ da, und **Erneut versuchen** öffnet den
   Startbildschirm statt desselben Chats.
@@ -638,6 +639,7 @@ von `App.popover` oder `App.modalDialog` ist.
   Tasten mit je 16 pt Rand. Den Wechsel zurück entscheidet weiter der Platz
   zwischen den Tasten. So bleibt eine Frage, die nur oben einzeilig ist,
   beim nächsten Zeichen stabil. Die untere Tastenzeile bleibt an ihrem Ort.
+  Der Text im Feld endet oben und unten an einer klaren Kante, ohne Verlauf.
   Dynamische Schrift, Eingabemethoden und das Rückgängigmachen bleiben bei
   UIKit. Die lokale Darstellung reagiert auf jede Eingabe. Erste Eingabe
   und Leeren gehen sofort an die Seite, weitere Änderungen werden bis zu
@@ -664,6 +666,8 @@ von `App.popover` oder `App.modalDialog` ist.
   Tastatur ändern sich Höhe und Platz für den Griff stufenlos.
   `trayHeight` im Aufruf `chat-controls`
   reserviert optional Platz für Zitate, Anhänge und die Warteschlange.
+  Kommt oder geht dort etwas, wächst das Feld in einer Bewegung, und
+  `composer-tray.js` trägt den Inhalt auf demselben Weg mit.
   Die Seite erhält die Zielhöhe beim Einrasten. Bei reduzierter Bewegung
   entfällt das Nachfedern.
 - Für ein Zitat einen Absatz oder einen einfachen Listenpunkt nach links
@@ -957,9 +961,8 @@ App-Version**.
   (`shell.css`; sie steht in der App unten in den Einstellungen). Eine App
   mit einer Brücke, die die Seite nicht spricht, bekommt die Seite des
   Browsers.
-- Immer da, auch im Browser: `App.haptic(kind)` (ohne die Fähigkeit nichts,
-  nie `navigator.vibrate`; wirft nie; höchstens ein Impuls je 40 ms, dichter
-  verschwimmen sie in der Taptic Engine) und `App.share({title, text, url})`
+- Immer da, auch im Browser: `App.haptic(kind)` (die eine Stelle für
+  spürbare Rückmeldung; sie löst nichts aus, denn consens vibriert nicht) und `App.share({title, text, url})`
   (`Promise<boolean>`, nie abgelehnt: das Teilen-Sheet der App, im Browser
   `navigator.share`, sonst `false`; ein relativer Link wird absolut).
 - Anfrage `{v: 1, type, payload}`, Antwort `{ok: true, ...}` oder `{ok:
@@ -987,7 +990,7 @@ App-Version**.
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
 | `web-sign-in` | `{url}` (nur `https`) | `{callback}`: die Adresse `consens-sign-in://callback?…`, bei der die Anmeldung endete | `App.native.webSignIn(url)`: Anmeldung bei einem Dienst unter „Eigene Werkzeuge“, bei GitHub, Gmail und Google Kalender (`App.mcpSignIn.inApp`, `agent-mcp-sign-in.js`); unten |
-| `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
+| `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | angenommen, ohne Wirkung: Die App vibriert nicht. Ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
 | `shared-items` | `{action: "take"}`, `{action: "done", id}` oder `{action: "clear"}` | `take`: `{id, text?, files}` wie bei `pick-files`, ohne `id`, wenn nichts mehr wartet; sonst `{}` | `App.native.sharedItems(action, id)`; `native-shared.js` (oben, „Aus anderen Apps teilen“) |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
@@ -1515,7 +1518,7 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
 - **Xcode-Version wechseln:** lokal und in der CI zusammen, mit dieser Seite
   und einem grünen `check ios` (Runner-Label, `DEVELOPER_DIR`, Simulatorname
   in `scripts/check_ios.py`).
-- Von Hand ([smoke-checklist.md](smoke-checklist.md)): Kamera und Haptik
+- Von Hand ([smoke-checklist.md](smoke-checklist.md)): Kamera
   (nur am Gerät), echte Anmeldung, Teilen-Sheet, echte Tastatur und
   Hardware-Tastatur, das Widget am Gerät.
 

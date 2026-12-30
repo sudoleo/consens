@@ -11,7 +11,7 @@
 //
 // The words and what they quote or comment on survive a reload in this tab
 // (sessionStorage), under the account they belong to, and the files with them
-// (draft-files.js). Tool choices stay in memory, all of a temporary chat's
+// (draft-files.js). A closed tab leaves them to the next one (tab-keep.js). Tool choices stay in memory, all of a temporary chat's
 // draft too, and a guest's question has its own place (app-bootstrap.js).
 //
 // A session that ended without a logout in this browser (a login that ran out,
@@ -370,7 +370,7 @@
       // Blocked or full. The record before would bring back words sent since.
       try { window.sessionStorage.removeItem(STORE_KEY); } catch (_) { /* blocked */ }
       return !record;
-    }
+    } finally { App.tabKeep?.note(STORE_KEY); }
   }
 
   // The chat a reload finds in the list: the server has it.
@@ -557,17 +557,37 @@
     else if (kept.chat) window.openBookmark?.(kept.chat, { quiet: true, unasked: true });
   }
 
+  // Nobody could say yet whose page this is: read once that is known.
+  let unread = false;
+  function readLate() {
+    if (!unread || !uidNow()) return;
+    follow();
+    read();
+    const waiting = drafts.get(owner.key);
+    if (!waiting || typed().trim()) return;
+    drafts.delete(owner.key);
+    put(waiting);
+  }
   function read() {
     let record = null;
     try { record = JSON.parse(window.sessionStorage.getItem(STORE_KEY) || "null"); } catch (_) { /* blocked or broken */ }
     account = uidNow();
-    if (!account || record?.uid !== account || !Array.isArray(record.drafts)) return;
-    for (const entry of record.drafts.slice(-MAX_DRAFTS)) {
+    unread = !account;
+    if (unread) return;
+    const mine = one => (one?.uid === account && Array.isArray(one.drafts) ? one.drafts : []);
+    // What closed tabs left behind, or the app before iOS ended it. Words for
+    // no chat yet are only expected back for a day.
+    const left = (App.tabKeep?.take(STORE_KEY) || []).flatMap(({ at, value }) => {
+      try { return mine(JSON.parse(value)).filter(([key]) => key !== NEW || Date.now() - at < ASIDE_MS); } catch (_) { return []; }
+    });
+    for (const entry of [...left, ...mine(record)].slice(-MAX_DRAFTS)) {
       if (typeof entry?.[0] === "string" && typeof entry[1] === "string") keep(entry[0], { text: entry[1], quote: entry[2] || "", tray: null,
         ...(Array.isArray(entry[3]) ? { spoken: entry[3].filter(piece => typeof piece === "string") } : {}) });
     }
   }
   read();
+  // They are this tab's now, also if it closes before anything is typed.
+  if (drafts.size) document.addEventListener("DOMContentLoaded", () => save(), { once: true });
 
   // app-bootstrap.js, before the first paint: the draft of the chat that opens.
   function first() {
@@ -599,6 +619,7 @@
       else App.pasteGuard?.cancel();
     }
     const back = !account;
+    if (back) readLate();
     account = event.detail?.uid || "";
     if (back || !account) takeBack(account);
     save();

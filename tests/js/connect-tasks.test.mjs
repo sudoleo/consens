@@ -74,7 +74,7 @@ describe("App.connectTasks", () => {
     const heard = vi.fn();
     tasks.subscribe(heard);
     streams[0].say({ strain: { level: "tight", since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", chat: HEX(1), bytes: 3e9 }, { kind: "else", bytes: "x" }] } });
-    expect(tasks.strain(MAC)).toEqual({ level: "tight", easy: null, since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", bytes: 3e9 }, { kind: "command", bytes: 0 }] });
+    expect(tasks.strain(MAC)).toEqual({ level: "tight", easy: null, since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", chat: HEX(1), bytes: 3e9 }, { kind: "command", chat: "", bytes: 0 }] });
     expect(load.mock.calls).toEqual([["connect-strain", { quiet: true }]]);
     expect(heard).toHaveBeenLastCalledWith({});
     // Whatever else moves leaves it standing, and only its own word takes it away.

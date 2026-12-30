@@ -2517,20 +2517,41 @@
   // Long enough for a long VM run (2 h) with a pause for the user (30 min).
   const PENDING_PLAN_RUNS = 50;
   const PENDING_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+  // Words that wait for an answer are the user's: kept for as long as a draft.
+  // After a day they no longer go out by themselves (resumePending).
+  const PENDING_WORDS_MS = 7 * 24 * 60 * 60 * 1000;
+  const WAITS_MOST_MS = 24 * 60 * 60 * 1000;
   let resumedFor = null;
+  let inheritedFor = "";
   function pendingKey(uid) { return `agent_pending_runs_${uid}`; }
-  function readPending(uid) {
+  function pendingIn(value) {
     try {
-      const list = JSON.parse(sessionStorage.getItem(pendingKey(uid)) || '[]');
+      const list = JSON.parse(value || '[]');
       return Array.isArray(list) ? list.filter(item => item && typeof item === 'object' && item.body
-        && Date.now() - Number(item.at) < PENDING_MAX_AGE_MS) : [];
+        && Date.now() - Number(item.at) < (item.queue?.length ? PENDING_WORDS_MS : PENDING_MAX_AGE_MS)) : [];
     } catch (_) { return []; }
+  }
+  function readPending(uid) {
+    let own = [];
+    try { own = pendingIn(sessionStorage.getItem(pendingKey(uid))); } catch (_) { return []; }
+    if (inheritedFor === uid) return own;
+    inheritedFor = uid;
+    // What closed tabs left behind (tab-keep.js). In a browser an answer that
+    // only runs on is found in the chat list; the app comes back to it.
+    const known = new Set(own.map(item => item.body.client_request_id));
+    const left = (App.tabKeep?.take(pendingKey(uid)) || []).flatMap(({ value }) => pendingIn(value))
+      .filter(item => !known.has(item.body.client_request_id) && (App.native || item.queue?.length || item.failed));
+    if (!left.length) return own;
+    const list = newestPending([...left, ...own]);
+    writePending(uid, list);
+    return list;
   }
   function writePending(uid, list) {
     try {
       if (list.length) sessionStorage.setItem(pendingKey(uid), JSON.stringify(list));
       else sessionStorage.removeItem(pendingKey(uid));
     } catch (_) { /* private mode: no resume after reload */ }
+    App.tabKeep?.note(pendingKey(uid));
   }
   // Read the device zone afresh on each send. Temporal avoids constructing
   // and initializing a locale formatter in the first click.
@@ -3352,32 +3373,44 @@
     if (pausedOwner !== uid) {
       pausedOwner = uid;
       pausedChats.clear();
-      try {
-        const saved = JSON.parse(sessionStorage.getItem(PAUSED_KEY) || "null");
-        if (saved?.uid === uid && Array.isArray(saved.chats)) {
-          // A withdrawal in a different tab must also remove the reserved files.
-          for (const [id, items, bookmark] of saved.chats) pausedChats.set(id, { items: restoreQueue(items, { includeWithdrawn: true }), bookmark });
-          syncPausedReceipts();
+      const readIn = value => {
+        const saved = JSON.parse(value || "null");
+        if (saved?.uid !== uid || !Array.isArray(saved.chats)) return;
+        // A withdrawal in a different tab must also remove the reserved files.
+        for (const [id, items, bookmark] of saved.chats) {
+          const here = pausedChats.get(id)?.items || [];
+          const more = restoreQueue(items, { includeWithdrawn: true }).filter(item => !here.some(other => other.noteId === item.noteId));
+          pausedChats.set(id, { items: [...here, ...more], bookmark });
         }
-      } catch (_) { /* no storage */ }
+      };
+      const left = App.tabKeep?.take(PAUSED_KEY) || [];
+      for (const { value } of left) try { readIn(value); } catch (_) { /* broken */ }
+      try { readIn(sessionStorage.getItem(PAUSED_KEY)); } catch (_) { /* no storage */ }
+      if (left.length) savePaused();
+      if (pausedChats.size) syncPausedReceipts();
     }
     return pausedChats.get(chat)?.items || [];
   }
   function keepPaused(chat, items, bookmark = pausedChats.get(chat)?.bookmark) {
     if (items.length) pausedChats.set(chat, { items, bookmark });
     else pausedChats.delete(chat);
+    savePaused();
+    renderQueue();
+  }
+  function savePaused() {
     try {
       const chats = [...pausedChats].map(([id, entry]) => [id, entry.items.map(savedItem), entry.bookmark]);
       if (chats.length) sessionStorage.setItem(PAUSED_KEY, JSON.stringify({ uid: pausedOwner, chats }));
       else sessionStorage.removeItem(PAUSED_KEY);
     } catch (_) { /* private mode: available on this page */ }
-    renderQueue();
+    App.tabKeep?.note(PAUSED_KEY);
   }
   window.addEventListener("consensio:run-registry-change", event => {
     if (event.detail?.type !== "cleared") return;
     pausedOwner = "";
     pausedChats.clear();
     try { sessionStorage.removeItem(PAUSED_KEY); } catch (_) { /* no storage */ }
+    App.tabKeep?.note(PAUSED_KEY);
   });
   const interrupted = turn => ["cancelled", "interrupted", "run_interrupted"].includes(turn?.agent_failure?.code || turn?.error_code || turn?.code);
   // A chat can be deleted from the sidebar after a reload without opening it.
@@ -4932,6 +4965,15 @@
         if (state === "lost") {
           dropPending(uid, record);
           returnLost(record, waiting);
+          continue;
+        }
+        // Nothing from yesterday starts by itself, as with a message that
+        // waited for the network (connect-outbox.js).
+        const old = waiting.length > 0 && state !== "running" && Date.now() - Number(record.at) >= WAITS_MOST_MS;
+        if (old) {
+          dropPending(uid, record);
+          returnWaiting({ metadata: {}, config: {}, bookmark: { id: record.body.bookmark_id, released: !record.followup && state === "over" } },
+            waiting, App.t("Not sent: “{text}”. It is in the field of its chat.", { text: queueStart(waiting) }));
           continue;
         }
         if (state === "over" || (state === "long over" && !waiting.length)) {

@@ -40,9 +40,15 @@
       if (value) sessionStorage.setItem(TAB_KEY, JSON.stringify(value));
       else sessionStorage.removeItem(TAB_KEY);
     } catch (_) { /* without it nothing is found again */ }
+    App.tabKeep?.note(TAB_KEY);
   }
   function marker() {
     try { return JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { return null; }
+  }
+  // A closed tab leaves its files to the next one, as its words (tab-keep.js).
+  const left = App.tabKeep?.take(TAB_KEY).pop();
+  if (left && !marker()) {
+    try { mark(JSON.parse(left.value)); } catch (_) { /* broken */ }
   }
   let mine = marker();
   if (!mine || typeof mine.tab !== "string" || mine.uid !== uidNow()) mine = null;
