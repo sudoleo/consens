@@ -146,6 +146,58 @@ describe("Settings pages under a quick second tap", () => {
     expect(p.last(3)).toEqual([[p.pane, 400, 0], [ghost, 200, -120], [p.side, -60, -120]]);
   });
 
+  it("holds a slide until the new page is painted, never one that a finger let go", async () => {
+    const p = await boot();
+    const played = [];
+    const animate = p.window.Element.prototype.animate;
+    p.window.Element.prototype.animate = function (...args) {
+      return Object.assign(animate.apply(this, args), { pause: () => played.push("held"), play: () => played.push("runs") });
+    };
+    p.section();
+    expect(played).toEqual(["held", "held"]);
+    expect(p.side.querySelector("[data-settings-tab]").hasAttribute("data-settings-going")).toBe(true);
+    await vi.waitFor(() => expect(played).toEqual(["held", "held", "runs", "runs"]));
+    p.motions.forEach(motion => motion.finish());
+    await settle();
+    expect(p.document.querySelector("[data-settings-going], [data-settings-top]")).toBeNull();
+  });
+
+  it("keeps the height a pane was seen at when the bar above grows or shrinks", async () => {
+    const p = await boot();
+    const layout = p.document.querySelector(".settings-layout");
+    const content = p.document.querySelector(".settings-modal-content");
+    Object.defineProperties(layout, { offsetHeight: { value: 600 },
+      offsetTop: { get: () => (content.dataset.settingsLevel === "0" ? 68 : 56) } });
+    const frames = [];
+    const animate = p.window.Element.prototype.animate;
+    p.window.Element.prototype.animate = function (keys, options) {
+      frames.push([this, ...keys.map(key => key.transform)]);
+      return animate.call(this, keys, options);
+    };
+    content.dataset.settingsLevel = "0";
+    p.section();
+    expect(frames).toEqual([[p.pane, "translateX(400px)", "translateX(0px)"],
+      [p.side, "translateX(0px) translateY(12px)", "translateX(-120px) translateY(12px)"]]);
+    p.motions.forEach(motion => motion.finish());
+    await settle();
+    p.back();
+    expect(frames.slice(2)).toEqual([[p.pane, "translateX(0px) translateY(-12px)", "translateX(400px) translateY(-12px)"],
+      [p.side, "translateX(-120px)", "translateX(0px)"]]);
+  });
+
+  it("shows in the picture of a page only what the page showed", async () => {
+    const p = await boot();
+    p.document.head.insertAdjacentHTML("beforeend", "<style>#hiddenById { display: none; }</style>");
+    p.document.getElementById("displaySettingsSection").insertAdjacentHTML("beforeend", '<p id="hiddenById" class="secret">No</p>');
+    p.section();
+    p.motions.forEach(motion => motion.finish());
+    await settle();
+    p.page();
+    const [ghost] = p.ghosts();
+    expect(ghost.querySelector(".secret").style.display).toBe("none");
+    expect(ghost.style.visibility).toBe("");
+  });
+
   it("takes no frame while closed, reads its values at rest and has them as it opens", async () => {
     const p = await boot();
     const value = p.document.querySelector(".settings-nav-value");

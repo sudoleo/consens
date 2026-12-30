@@ -35,7 +35,8 @@
   function left() {
     return App.connect.allowed().map(plan => {
       const device = App.connect.devices().find(item => item.online && App.connect.leftOf(item, plan));
-      return device ? `${App.connect.PROVIDERS[plan].name} ${App.connect.leftOf(device, plan).words}` : "";
+      // On a phone the line wraps between two plans, not inside "67 % left".
+      return device ? `${App.connect.PROVIDERS[plan].name} ${App.connect.leftOf(device, plan).words}`.replaceAll(" ", "\u00a0") : "";
     }).filter(Boolean).join(" · ");
   }
 

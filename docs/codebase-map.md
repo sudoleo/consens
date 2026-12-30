@@ -3131,6 +3131,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dem Kürzen nutzt er den freien Platz neben der schmaleren Schaltfläche.
   Beim Zurückwischen bleibt der erste Finger zuständig. Drehen und Abbruch
   lösen die Verschiebung der Seiten, ohne den nächsten Tipp zu verwerfen.
+  Ein Seitenwechsel hält an, bis die neue Seite gezeichnet ist. Solange er
+  läuft, trägt die Ansicht `data-settings-moving`, die obere Seite
+  `data-settings-top` (Schatten) und die gewählte Zeile
+  `data-settings-going` (Tönung). `ghostOf` legt ein Standbild der
+  verlassenen Seite darunter. Räumt eine Seite sich beim Zurückgehen selbst
+  um, entsteht es vorher (`keepPicture`).
   Bis 640 px Breite ist Settings ein Stapel aus drei Ebenen, Attribut
   `data-settings-level` an `.settings-modal-content`. Ebene 0 ist
   `.settings-side`: großer Titel, Suche, Kontozeile `#settingsAccountRow`

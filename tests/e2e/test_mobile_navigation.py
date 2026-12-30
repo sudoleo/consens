@@ -612,7 +612,13 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
           .filter(el => el.offsetParent && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent)""")
         assert no_overflow == [], no_overflow
 
-        page.locator('#settingsAccountRow').click()
+        # The overview stays in the picture until the page above has covered it.
+        assert page.evaluate("""() => {
+          document.querySelector('#settingsAccountRow').click();
+          const content = document.querySelector('#systemPromptModal .settings-modal-content');
+          return !content.hasAttribute('data-settings-moving')
+            || getComputedStyle(content.querySelector('.settings-side')).visibility === 'visible';
+        }""")
         expect(dialog).to_have_attribute('data-settings-level', '1')
         for selector in ('#settingsAccountIdentity', '#settingsPlanRow', '#settingsArchiveRow', '#settingsLogoutRow',
                          '[data-settings-open-page="settingsQuota"]', '#deleteAccountSetting'):

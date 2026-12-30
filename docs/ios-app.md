@@ -416,9 +416,17 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   die Seite dahinter gezeichnet ist, und gleitet dann vom Anfang an hinaus
   (`historySlides` in `firebase.js`). Der Chat entsteht erst, wenn sie läuft.
   Baut die Seite ihn vorher auf, fehlt im ersten Bild schon die halbe
-  Strecke. Die Ladezeilen verblassen, und was der Schirm vom Chat zeigt, steigt Absatz für Absatz 14 px hoch und
-  blendet ein (`chatArrives` in `firebase.js`). Ein Chat, der sofort da ist,
+  Strecke. Die Ladezeilen verblassen, und was der Schirm vom Chat zeigt,
+  steigt Absatz für Absatz 14 px hoch und blendet ein (`chatArrives` in
+  `firebase.js`). Ein Chat, der sofort da ist,
   blendet nur kurz ein. Mit „Bewegung reduzieren“ steht er gleich da.
+- **Die Seiten im Profil** gleiten von rechts herein, die Seite darunter zieht
+  ein Stück mit (`settings-phone.js`). Die Bewegung wartet, bis die neue Seite
+  gezeichnet ist. Die gewählte Zeile bleibt so lange getönt. Der Seitenkopf
+  ist im Profil höher als auf den Unterseiten, deshalb behält jede Seite beim
+  Gleiten die Höhe, in der sie zu sehen war. `.settings-layout` schneidet mit
+  `overflow: clip`: Bei `hidden` rollte WebKit die Seite zum Textfeld, das den
+  Cursor bekam, und sie stand bis zum Ende neben dem Schirm.
 - **Der Chat lässt sich nicht seitlich schieben.** Tabellen, Code, Formeln und
   Diagramme reichen von Rand zu Rand und geben an ihren Enden nicht nach
   (`overscroll-behavior-x: none`), sonst sieht es aus, als rutsche die Seite.

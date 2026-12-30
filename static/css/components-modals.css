@@ -1765,6 +1765,8 @@ dialog#chatArchiveDialog[open] { display: flex; }
   body.keyboard-open #systemPromptModal[data-presentation="page"],
   body.keyboard-open #chatArchiveDialog[data-presentation="page"] {
     height: var(--keyboard-height, 100%);
+    /* The page ends where the keyboard will stand, before it is there. */
+    box-shadow: 0 50vh 0 var(--app-surface);
   }
 
   #systemPromptModal[data-presentation="page"] .settings-modal-content,
@@ -2485,7 +2487,11 @@ span.settings-row-chevron {
   #systemPromptModal[data-presentation="page"] .settings-layout {
     position: relative;
     display: block;
+    /* clip, not hidden: a field that takes the focus while its page still
+       comes in made WebKit scroll the layout sideways to it, and the page
+       stood beside the screen until the slide was over. */
     overflow: hidden;
+    overflow: clip;
   }
 
   #systemPromptModal[data-presentation="page"] :is(.settings-side, .settings-body) {
@@ -2512,9 +2518,12 @@ span.settings-row-chevron {
     transform: translateX(-30%);
   }
 
-  #systemPromptModal[data-presentation="page"] [data-settings-moving] :is(.settings-side, .settings-body) {
+  /* As strong as the rule above: without the class the overview vanished the
+     moment a page came in, and stayed away under the finger going back. */
+  #systemPromptModal[data-presentation="page"] .settings-modal-content[data-settings-moving] :is(.settings-side, .settings-body) {
     visibility: visible;
   }
+  #systemPromptModal[data-presentation="page"] [data-settings-top] { box-shadow: -14px 0 28px -14px rgb(0 0 0 / .2); }
 
   #systemPromptModal[data-presentation="page"] .settings-side {
     padding: 0 0 calc(32px + env(safe-area-inset-bottom, 0px));
@@ -2748,8 +2757,19 @@ span.settings-row-chevron {
   }
 
   #systemPromptModal[data-presentation="page"] .settings-nav-name { font-weight: var(--font-weight-medium); }
-  #systemPromptModal[data-presentation="page"] :is(.settings-account-row, .settings-limits-card, .settings-side-row, .settings-nav-item):not([hidden]):active {
+  #systemPromptModal[data-presentation="page"] :is(.settings-account-row, .settings-limits-card, .settings-side-row, .settings-nav-item):not([hidden]):is(:active, [data-settings-going]) {
     background-color: var(--selected);
+  }
+
+  /* Let go, a row waits a moment: with the page it opens, it keeps its tint. */
+  #systemPromptModal[data-presentation="page"] :is(.settings-account-row, .settings-limits-card, .settings-side-row, .settings-nav-item):not(:active, [data-settings-going]) {
+    transition: background-color var(--dur-press) var(--ease-standard) 80ms;
+  }
+
+  /* A card of its own: tinted from its own ground, not from the page's, or it
+     is gone for a moment as the tint fades. */
+  #systemPromptModal[data-presentation="page"] .settings-limits-card:not([hidden]):is(:active, [data-settings-going]) {
+    background-color: color-mix(in srgb, var(--ink) var(--selected-mix, 10%), var(--ground));
   }
 
   /* The legal pages, quiet under the last group. */

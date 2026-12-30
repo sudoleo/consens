@@ -261,8 +261,9 @@ html.native-app {
   html.native-tabs-ready #appSidebar[data-goes-to="profile"] {
     transition: transform 0s var(--ease-linear) var(--dur-state);
   }
-  /* The glyph stands on the edge the chats' names stand on. */
-  html.native-tabs-ready #appSidebar .sidebar-tasks-open { padding-left: 18px; }
+  /* The glyph stands on the edge the chats' names stand on, the tint of the
+     open page as wide as that of an open chat. */
+  html.native-tabs-ready #appSidebar .sidebar-tasks-open { width: calc(100% - 16px); margin-inline: 8px; padding-left: 10px; }
   html.native-tabs-ready #appSidebar .native-history-header {
     display: flex;
     flex: none;
@@ -472,6 +473,8 @@ html.native-app {
     padding-top: var(--watch-head);
     & .wd-head { padding-inline: 4px; }
   }
+  /* Its title on the line of those of the other tabs. */
+  html.native-tabs-ready :is(.tasks-page, .chats-page) .watch-page-inner { padding-inline: 4px; }
   html.native-tabs-ready .watch-page.is-empty {
     & .wd-head {
       position: static;
@@ -787,6 +790,12 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     justify-content: center;
     margin-inline: 12px;
     & :is(.settings-back-label, .wd-back-label) { display: none; }
+    &:active { opacity: .68; }
+  }
+  /* The way out of a page stands as round on the right as Back on the left. */
+  html.native-tabs-ready dialog.modal[data-presentation="page"] > .modal-content > .close-button {
+    right: 16px;
+    border-radius: 50%;
     &:active { opacity: .68; }
   }
   html.native-tabs-ready dialog.wd-detail[data-presentation="page"] {

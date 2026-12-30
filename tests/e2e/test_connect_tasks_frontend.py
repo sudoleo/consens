@@ -129,7 +129,7 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
         expect(listed.get_by_role("heading")).to_have_text(["Aufgaben", "Braucht dich", "Arbeitet", "Wartet", "Fertig"])
         expect(listed.locator('[data-state="running"] .tasks-words').last).to_have_text(re.compile("auswertung.js"))
         expect(listed.locator('[data-state="failed"] .tasks-words')).to_contain_text("aufgebraucht")
-        expect(listed.locator("#tasksPageLeft")).to_have_text(re.compile(r"Claude 39.% übrig · ChatGPT 39.% übrig"))
+        expect(listed.locator("#tasksPageLeft")).to_have_text(re.compile(r"Claude\s39.%\sübrig · ChatGPT\s39.%\sübrig"))
         assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
         toggle = page.locator("#toggleSidebarButton")
         assert toggle.get_attribute("data-news") == "you"

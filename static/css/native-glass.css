@@ -207,7 +207,8 @@ html.native-app:not(.raw-display) body {
   html.native-app.native-tabs-ready:not(.raw-display) body {
     & :is(#nativeHistoryHeader #newRunButton, #nativeKeyboardDone, #watchDashNew),
     & #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden]),
-    & dialog.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close {
+    & dialog.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close,
+    & dialog.modal[data-presentation="page"] > .modal-content > .close-button {
       border: 0;
       background: var(--glass-fill);
       box-shadow: inset 0 0 0 .5px var(--glass-edge), inset 0 1px 0 var(--glass-shine), 0 2px 12px rgb(0 0 0 / .07);

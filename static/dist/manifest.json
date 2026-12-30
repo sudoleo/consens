@@ -1,5 +1,5 @@
 {
-  "sources": "1db406c3f128",
+  "sources": "5a4c46471e3e",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -958,7 +958,7 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.c95c4f9a3c69.js",
+      "src": "/static/dist/later-tasks.3f5531b78a99.js",
       "style": "/static/dist/later-tasks.4360bf211ffd.css"
     },
     {
@@ -973,8 +973,8 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.2cb36fee7b96.js",
-      "style": "/static/dist/later-settings.f49857441c00.css"
+      "src": "/static/dist/later-settings.d606d495aeb6.js",
+      "style": "/static/dist/later-settings.97dfd0644a79.css"
     },
     {
       "name": "connect-setup",
@@ -1117,7 +1117,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.5b76dbe347d5.css",
+    "app": "/static/dist/app.3863efabf2be.css",
     "home": "/static/dist/home.49e48c38296a.css",
     "landing": "/static/dist/landing.a309bdcf33e1.css",
     "public": "/static/dist/public.796df8361562.css"
@@ -1125,7 +1125,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "ed92ec2cd3a6",
+      "hash": "cca3e8f5dfbd",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1252,8 +1252,8 @@
     }
   },
   "previous_assets": [
+    "app.5b76dbe347d5.css",
     "app.5d93eb35f5e0.css",
-    "app.e1c0fa258fff.css",
     "app.ec21847448db.js",
     "app.88dc8af76f41.js",
     "auth.46eb19c7d6ca.js",
@@ -1377,10 +1377,10 @@
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",
     "later-selection.1424e7011633.js",
+    "later-settings.f49857441c00.css",
     "later-settings.75b22c2f1dfa.css",
-    "later-settings.1b7c45e3a249.css",
+    "later-settings.2cb36fee7b96.js",
     "later-settings.30c965ec15ce.js",
-    "later-settings.4109f496b55e.js",
     "later-share.f7bee1e69f62.css",
     "later-share.8d0c22894e97.css",
     "later-share.3bc21fd58033.js",
@@ -1393,8 +1393,8 @@
     "later-sidebar-drafts.147e4ef48ad6.js",
     "later-tasks.964f04623ee7.css",
     "later-tasks.f07ceb3dbc23.css",
+    "later-tasks.c95c4f9a3c69.js",
     "later-tasks.856c4a6bdc9d.js",
-    "later-tasks.e80431ee9af6.js",
     "later-usage.109bac852bbb.css",
     "later-usage.c527cf2befe9.css",
     "later-usage.9b728a9a5405.js",
