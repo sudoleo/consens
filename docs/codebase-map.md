@@ -15663,7 +15663,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Cookie, entweder eine App im Arbeitsplatz oder eine `View`. Was im Rahmen anders ist, steht in
   `connect_view_pages.py` (Kopfzeilen, Cookies, eigene Seiten, `static/js/project-point.js`).
   Nichts davon wird gespeichert. `hub.on_drop` und das Abschalten beenden auch diese Leitungen.
-  Die CSP von `/app` erlaubt dafür als einzige Seite den App-Host in `frame-src`.
+  Die CSP erlaubt den App-Host in `frame-src` nur unter `/app` und `/app/…`: Ein Chat, der von einer dieser Seiten
+  aus geöffnet wird, behält die Regel der geladenen Seite.
 - Der Browser neben dem Chat ([Vertrag](connect.md#der-browser-neben-dem-chat)): `WS /connect/screen` (`connect_screens.py serve`)
   trägt Bilder und Eingaben zwischen der Seite und dem Browser der KI auf dem Rechner, als eine Verbindung der
   Leitung für Projekte (`ViewLines.open(..., screen=True)`), ungelesen. Die Freigabe kommt vom Rechner:

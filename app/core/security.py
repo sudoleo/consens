@@ -151,6 +151,8 @@ class CustomSecurityMiddleware:
             or path.startswith("/agent/connect/")
         )
 
+        app_page = path == "/app" or path.startswith("/app/")
+
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 headers = _ResponseHeaders(message.get("headers", []))
@@ -196,10 +198,11 @@ class CustomSecurityMiddleware:
                     # measures those by this policy, too: there X-Frame-Options
                     # alone keeps every page from framing it. 'self' would
                     # switch that header off.
-                    + ("" if path == "/app" or path.startswith("/app/") else "frame-ancestors 'none'; ")
+                    + ("" if app_page else "frame-ancestors 'none'; ")
                     + "frame-src 'self' blob: https://accounts.google.com https://*.google.com https://*.gstatic.com https://*.firebaseapp.com https://*.web.app"
                     # Projects on the user's own computer, in the chat's view (connect_views.py).
-                    + (f" {agent_apps.origin()}" if path == "/app" and agent_apps.origin() else "") + ";"
+                    # On every page of the app: a chat opened from one keeps the policy it was loaded with.
+                    + (f" {agent_apps.origin()}" if app_page and agent_apps.origin() else "") + ";"
                 )
                 # The OAuth callback renders its own nonce-based policy.
                 route_csp = headers.get(b"content-security-policy")

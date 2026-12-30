@@ -1,4 +1,6 @@
+import os
 import unittest
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, Response
@@ -68,6 +70,14 @@ class SecurityHeadersTests(unittest.TestCase):
             self.assertEqual(policy["form-action"], "'self'")
             self.assertIn("blob:", policy["frame-src"])
             self.assertEqual(self._raw(path, b"x-frame-options"), [b"DENY"])
+
+    def test_every_page_of_the_app_may_show_a_project_and_no_other_page(self):
+        # A chat opened from Projects or All chats keeps the policy of the page it was loaded as.
+        with patch.dict(os.environ, {"AGENT_APP_HOST": "apps.example"}):
+            for path in ("/app", "/app/tasks", "/app/usage", "/app/chats", "/app/project", "/app/projects", "/app/watches"):
+                self.assertIn("https://apps.example", self._policy(path)["frame-src"].split(), path)
+            for path in ("/", "/s/abc", "/admin", "/apple"):
+                self.assertNotIn("https://apps.example", self._policy(path)["frame-src"].split(), path)
 
     def test_oauth_callback_keeps_its_own_policy(self):
         self.assertEqual(
