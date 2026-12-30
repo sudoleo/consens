@@ -317,7 +317,7 @@
     // Only the newest answer of a chat has the list of its own copy.
     const newest = own && App.connect.project?.(chat)?.copy && ![...lists].some(list => list.own && list.chat === chat && list.at > at);
     if (newest) for (const list of lists) if (list.own && list.chat === chat && list.turn !== id) drop(list);
-    put(body, "_apart", newest ? { key: keyOf("copy"), own: true, at, chat, answer: chat, turn: id, bring: () => App.agentChat.bringOver(App.t("Combine the changes with those made in the project."), id) } : null);
+    put(body, "_apart", newest ? { key: keyOf("copy"), own: true, inline: true, stopped: turn.status !== "completed", at, chat, answer: chat, turn: id, bring: () => App.agentChat.bringOver(App.t("Combine the changes with those made in the project."), id) } : null);
     // A choice the computer refused is taken back, and another one can follow in the same turn.
     put(body, "_missing", helper ? { key: keyOf(picked), chat, answer: App.connect.chatId(own.device, picked), turn: id,
       bring: () => App.agentChat.bringOver(App.t("Bring the changes from {name}’s answer into the project.", { name: helper.label }), id) } : null);
@@ -345,8 +345,8 @@
   }
   window.addEventListener("online", () => { for (const list of lists) if (list.lost && list.host.isConnected) look(list); });
   // What of it still waits, for the panel beside the chat (connect-panel.js).
-  const waiting = chat => [...lists].filter(list => list.chat === chat && list.host.isConnected && list.host._changes?.count)
-    .map(list => ({ list, own: list.own === true, answer: list.answer, files: list.host._changes.count }));
+  const waiting = chat => [...lists].filter(list => list.chat === chat && list.host.isConnected && (list.host._changes?.count || list.host._copy?.summary))
+    .map(list => ({ list, own: list.own === true, answer: list.answer, files: list.host._copy?.summary?.files ?? list.host._changes?.count ?? 0 }));
 
   window.addEventListener("consensio:auth-state", () => { ids = null; lists.forEach(drop); });
   App.connectSeveral = Object.freeze({ STEP, on, offered, set, again, together, marked, blocked, flip, chosen, read, helpersIn, undecided, wordsOf, fitting, taken, render, renderTurn, missing, waiting, follows });

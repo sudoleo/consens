@@ -30,6 +30,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import path from "node:path";
 
+import { approved } from "./combine.mjs";
 import { replaced, textOf } from "./difference.mjs";
 import { alike, look, sumOf } from "./exchange.mjs";
 import { identityOf } from "./identity.mjs";
@@ -359,11 +360,13 @@ export class Projects {
     const allowed = this.permission(id);
     const actions = () => chat.copy && !allowed() ? { detached: true } : this.taken(chat);
     if (chat.settled) return { ...EMPTY, ...actions() };
-    const { files, left } = await this.copies.changes(copyOf(chat), allowed);
+    const pushed = Boolean(chat.twin && !chat.by_hand && chat.brought?.pushed && chat.brought.turn === chat.turns.at(-1));
+    const { files, left, published } = await this.copies.changes(copyOf(chat), allowed, pushed);
     const lost = new Set(chat.replaces || []);
     return {
       files: files.map((file) => (lost.has(file.path) && !file.open ? { ...file, replaces: true } : file)), left, ...actions(),
       ...(chat.twin ? { own: true, commits: this.copies.commits(chat.twin.id) } : {}),
+      ...(published ? { published } : {}),
     };
   }
 
@@ -407,14 +410,14 @@ export class Projects {
    */
   take(id, how) { return this.alone(id, () => this.bring(id, how)); }
 
-  async bring(id, { undo, names = null }) {
+  async bring(id, { undo, names = null, decisions = null }) {
     await undo.settled(id);
     if (!this.reached(id)) no("access_denied");
     const { project, folder } = this.copies.get(copyOf(this.store.get(id)));
-    return undo.reserve(id, project, folder, (reservation) => this.transfer(id, undo, names, reservation));
+    return undo.reserve(id, project, folder, (reservation) => this.transfer(id, undo, names, reservation, decisions));
   }
 
-  async transfer(id, undo, names, reservation) {
+  async transfer(id, undo, names, reservation, decisions) {
     if (!this.reached(id)) no("access_denied");
     this.sync(id, undo);
     const chat = this.store.get(id);
@@ -434,7 +437,17 @@ export class Projects {
     let bytes = 0;
     for (const one of found) {
       if (names && !names.has(one.name)) continue;
-      const { open = "" } = this.copies.why(one);
+      let { open = "" } = this.copies.why(one);
+      // Reconstruct from the versions under reservation. No answer from a model
+      // is ever used as file contents. A new edit invalidates the decision.
+      if (open === "clash" && decisions?.size) {
+        const joined = approved(decisions, one, this.copies.stamp(copy, one));
+        if (joined !== null) {
+          open = "";
+          one.how = "join";
+          one.joined = joined;
+        }
+      }
       const [before, mine] = open ? [] : [look(copy.project, one.was), look(copy.folder, one.name)];
       const odd = [before, mine].find((side) => typeof side === "string");
       const why = open || (odd === "name" ? "clash" : odd) || (!thisOne(one.there, before) || !thisOne(one.mine, mine) ? "changed" : "")
@@ -506,16 +519,20 @@ export class Projects {
       if (!this.reached(id)) no("access_denied");
       const copy = copyOf(this.store.get(id)), { files } = await this.copies.changes(copy, this.permission(id));
       const { names: pushed, branch } = await this.copies.pushed(copy, files.map((file) => file.path));
-      const replaces = new Set(this.store.get(id).replaces || []), clash = [], asks = [];
+      const chat = this.store.get(id);
+      const replaces = new Set(chat.replaces || []), clash = [], asks = [];
+      const decisions = chat.combined?.twin === copy && chat.combined.turn === chat.turns.at(-1)
+        ? new Map(chat.combined.files.map(file => [file.name, file])) : null;
       let names = new Set(), done = 0;
-      for (const { path: name, open } of files) {
+      for (const { path: name, open, seen } of files) {
         if (pushed.has(name)) continue;
-        if (open === "clash") clash.push(name);
+        if (open === "clash" && decisions?.get(name)?.seen === seen && !replaces.has(name)) names.add(name);
+        else if (open === "clash") clash.push(name);
         else if (open || replaces.has(name)) asks.push(name);
         else names.add(name);
       }
       while (names.size) {
-        const steps = await this.bring(id, { undo, names });
+        const steps = await this.bring(id, { undo, names, decisions });
         const more = new Set(steps.filter(({ why }) => why === "rest").map((step) => step.path)), over = steps.filter((step) => step.done).length;
         done += over;
         for (const step of steps) if (!step.done && step.why !== "rest") (step.why === "clash" ? clash : asks).push(step.path);

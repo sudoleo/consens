@@ -173,6 +173,14 @@ test("what a task has pushed comes through Git, and only the rest is written int
   await one.quiet();
   assert.deepEqual([one.read("a.txt"), one.read("left.txt")], [lines(), "left\n"]);
   assert.match(one.reports().at(-1), /\(1 file\)\..*it has pushed \(its branch is main\)/);
+  const changes = () => one.server.ask("GET", `/agent/chats/${one.named("Task").id}/changes`);
+  assert.equal((await changes()).json.published, undefined);
+  git(folder, "add", "notes.txt", "left.txt");
+  git(folder, "commit", "-m", "three");
+  git(folder, "push", "origin", "main");
+  assert.equal((await changes()).json.published, true);
+  fs.writeFileSync(path.join(folder, "new.txt"), "not pushed");
+  assert.equal((await changes()).json.published, undefined);
 });
 
 test("an old copy the project has all of makes room for the next one, and without room the task works in the project folder", async (t) => {
@@ -218,4 +226,94 @@ test("a reviewer reads what came of the tasks, not that they are at work", async
   assert.deepEqual([turns[1].interim, turns[1].agent_review], [true, undefined]);
   assert.equal(turns.at(-1).agent_settings.from_chats[0].title, "Task");
   assert.deepEqual([turns.at(-1).interim, turns.at(-1).agent_review?.source], [undefined, "plan"]);
+});
+
+/** One chat is using the project, another finishes in a copy. The comparison
+ * can be made now even though the actual transfer has to wait for the first. */
+async function simultaneous(t, decide, { base = {}, copy = {}, other = {} } = {}) {
+  const one = await setup(t, { files: { "a.txt": "red blue green\n", ...base } });
+  const { app, server, say, project, drivers } = one;
+  const writer = await newChat(server), chat = await newChat(server);
+  const writing = say(writer, "steps hush");
+  await until(() => app.runs.running.get(writer)?.begun);
+  const requests = [];
+  app.checks.room = async () => true;
+  drivers.claude.titles = text => {
+    requests.push(JSON.parse(text));
+    return decide(one, chat);
+  };
+  const working = say(chat, work(50, { "a.txt": "black blue green\n", ...copy }), { auto_workspace: true });
+  await until(() => app.store.get(chat)?.twin);
+  for (const [file, text] of Object.entries({ "a.txt": "red blue white\n", ...other })) fs.writeFileSync(path.join(project, file), text);
+  const finish = async () => {
+    app.runs.stop(writer, app.runs.running.get(writer).request);
+    await writing;
+    await one.quiet();
+  };
+  return { ...one, chat, working, finish, requests };
+}
+
+test("the answering model can accept independent edits on one line before the turn ends, with no tools or extra turn", async (t) => {
+  const side = await simultaneous(t, (one, id) => {
+    assert.ok(one.app.runs.running.get(id));
+    return "[0]";
+  });
+  const { chat, working, finish, requests, drivers, app, read, browser, server, folder } = side;
+  await working;
+  await until(() => app.store.get(chat).brought?.state === "waits");
+  assert.deepEqual(requests.map(batch => batch.map(file => file.name)), [["a.txt"]]);
+  assert.match(JSON.stringify(requests), /black blue white/);
+  const [check] = drivers.claude.named;
+  assert.equal(check.commands, false);
+  assert.equal(check.review, true);
+  assert.equal(check.search, false);
+  assert.equal(check.model, drivers.claude.log.at(-1).model);
+  assert.equal(app.store.get(chat).turn_count, 1);
+  assert.equal(read("a.txt"), "red blue white\n");
+  await finish();
+  assert.equal(read("a.txt"), "black blue white\n");
+  const { json } = await server.ask("GET", `/agent/chats/${chat}/changes`);
+  assert.deepEqual(json.files, []);
+  assert.ok(json.taken.id);
+  await browser.at(server, { access: "all", id: folder }).ask("POST", `/agent/chats/${chat}/copy/back`, { take: json.taken.id });
+  assert.equal(read("a.txt"), "red blue white\n");
+});
+
+test("a later edit invalidates approval, and protected files never reach the question", async (t) => {
+  const side = await simultaneous(t, () => "[0]", {
+    base: { "AGENTS.md": "red blue green\n" }, copy: { "AGENTS.md": "black blue green\n" }, other: { "AGENTS.md": "red blue white\n" },
+  });
+  await side.working;
+  assert.deepEqual(side.requests.map(batch => batch.map(file => file.name)), [["a.txt"]]);
+  fs.writeFileSync(path.join(side.project, "a.txt"), "red blue NEW\n");
+  await side.finish();
+  assert.equal(side.read("a.txt"), "red blue NEW\n");
+  assert.equal(side.read("AGENTS.md"), "red blue white\n");
+  const { json } = await side.server.ask("GET", `/agent/chats/${side.chat}/changes`);
+  assert.deepEqual(json.files.map(f => f.open).sort(), ["clash", "guarded"]);
+});
+
+test("an invalid reply supplies no code, approves nothing and leaves the decision in the list", async (t) => {
+  const side = await simultaneous(t, () => '[0,"untrusted text"]');
+  await side.working;
+  await side.finish();
+  assert.equal(side.requests.length, 1);
+  assert.equal(side.read("a.txt"), "red blue white\n");
+  assert.deepEqual(side.app.store.get(side.chat).brought.clash, ["a.txt"]);
+});
+
+test("stop during comparison keeps the work in its copy and never delivers it", async (t) => {
+  let reply;
+  const side = await simultaneous(t, () => new Promise(resolve => { reply = resolve; }));
+  await until(() => reply);
+  const { app, chat } = side;
+  app.runs.stop(chat, app.runs.running.get(chat).request);
+  reply("[0]");
+  await side.working;
+  await side.finish();
+  assert.equal(side.read("a.txt"), "red blue white\n");
+  assert.equal(side.read("a.txt", app.store.get(chat).twin.folder), "black blue green\n");
+  assert.equal(app.store.get(chat).combined, undefined);
+  const { json } = await side.server.ask("GET", `/agent/chats/${chat}/changes`);
+  assert.equal(json.files[0].open, "clash");
 });
