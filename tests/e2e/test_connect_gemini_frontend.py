@@ -149,8 +149,8 @@ def test_the_menu_of_the_iphone_app_has_it_too(browser, phase4_server):  # noqa:
     try:
         pick(page, FLASH)
         menu = page.evaluate(NATIVE_MENU)
-        assert {(row["title"], row["mark"], row["detail"]) for row in menu["picks"]["children"]} >= {
-            ("Gemini 3.5 Flash", "gemini", "Gemini-Abo")}
+        assert {(row["title"], row["mark"], row["detail"].replace("\u00a0", " ")) for row in menu["picks"]["children"]} >= {
+            ("Gemini 3.5 Flash", "gemini", "Gemini · 50 % übrig")}
         whole = next(row for row in menu["picks"]["children"] if row["children"])
         assert "Nutzt dein Gemini-Abo" in [row["title"] for row in whole["children"]]
         assert "50 %" in menu["limits"]["detail"]
