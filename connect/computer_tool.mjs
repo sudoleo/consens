@@ -235,6 +235,12 @@ export class ComputerTools {
   allow(on) {
     this.choice.set(on);
     if (!on) this.computer.quit();
+    else this.prepare();
+  }
+
+  /** On Windows its part is made once, which takes a while: better now than in the first answer. */
+  prepare() {
+    if (this.computer.platform === "win32") this.computer.ask("state", {}).catch(() => {});
   }
 
   /** What Settings shows: null where this computer cannot be used at all. */

@@ -40,6 +40,7 @@ COMMAND = {"id": "b00000000001", "timeout_seconds": 43200, "kind": "access", "pr
 OUTSIDE = {**COMMAND, "id": "b00000000005", "access": {**COMMAND["access"], "command": "brew install imagemagick", "why": "", "outside": True}}
 INSIDE = {**COMMAND, "id": "b00000000006", "access": {**COMMAND["access"], "command": "rm -rf *", "why": "", "folder": "src/pages"}}
 NETWORK = {"id": "b00000000002", "timeout_seconds": 43200, "kind": "access", "proof": True, "access": {"kind": "network", "host": "registry.npmjs.org"}}
+ITSELF = {"id": "b00000000008", "timeout_seconds": 43200, "kind": "access", "proof": True, "access": {"kind": "computer"}}
 PAGE = {**NETWORK, "id": "b00000000005", "access": {"kind": "network", "host": "developer.mozilla.org", "page": True}}
 LOADS = {**NETWORK, "id": "b00000000007", "access": {"kind": "network", "host": "fonts.gstatic.com", "page": True, "loads": True, "whole": True}}
 PLAIN = {"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "proof": True, "multiple": False,
@@ -306,8 +307,8 @@ def test_each_level_of_the_menu_says_what_it_holds(browser, phase4_server):
 
 
 @VIEWS
-@pytest.mark.parametrize("hold, name", [(COMMAND, "2-befehl"), (NETWORK, "2b-adresse"), (PAGE, "2g-seite"), (PLAIN, "2c-frage"), (ROWS, "2d-frage-mehrere")],
-                         ids=["command", "network", "page", "plain", "rows"])
+@pytest.mark.parametrize("hold, name", [(COMMAND, "2-befehl"), (NETWORK, "2b-adresse"), (PAGE, "2g-seite"), (ITSELF, "2h-computer"), (PLAIN, "2c-frage"), (ROWS, "2d-frage-mehrere")],
+                         ids=["command", "network", "page", "itself", "plain", "rows"])
 def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, name):
     context, page, station = start(browser, phase4_server, view)
     try:
@@ -333,6 +334,10 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         elif hold is PAGE:
             expect(card.locator(".agent-hold-title")).to_have_text("Darf Claude Seiten von developer.mozilla.org lesen?")
             card.get_by_role("button", name="Für diesen Chat erlauben").click()
+        elif hold is ITSELF:
+            expect(card.locator(".agent-hold-title")).to_have_text("Darf die KI diesen Computer selbst bedienen?")
+            expect(card.locator(".agent-hold-always")).to_have_count(0)
+            card.get_by_role("button", name="Erlauben", exact=True).click()
         elif hold is PLAIN:
             card.locator(".agent-ask-choice").nth(2).click()
         else:
@@ -352,7 +357,7 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         shown = hashlib.sha256(json.dumps(given, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         assert said.get("shown") == (None if hold is NETWORK else shown)
         assert {name: said[name] for name in ("action", "choice", "choices") if name in said} == {
-            "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000005": {"action": "continue"}, "b00000000003": {"action": "choose", "choice": 2},
+            "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000005": {"action": "continue"}, "b00000000008": {"action": "continue"}, "b00000000003": {"action": "choose", "choice": 2},
             "b00000000004": {"action": "choose", "choices": [0, 2]}}[hold["id"]]
     finally:
         context.close()
@@ -1266,16 +1271,23 @@ class Habits(Station):
     def __init__(self, **more):
         super().__init__({**device(), "later": 2, "load": 2}, **more)
         self.tools = [dict(item) for item in TOOLS]
-        self.auto = self.easy = False
+        self.auto = self.easy = self.uses = False
 
     def list(self, key):
-        return {**super().list(key), "later": {"auto": self.auto}, "easy": {"on": self.easy}}
+        return {**super().list(key), "later": {"auto": self.auto}, "easy": {"on": self.easy}, "computer": {"on": self.uses}}
 
     def reach(self, route):
         path = route.request.url.split("/connect/d/", 1)[1].split("/", 1)[1]
         if path == "later":
             self.auto = route.request.post_data_json["auto"]
             return _json(route, {"auto": self.auto})
+        if path == "computer":
+            body = route.request.post_data_json
+            refusal = self.check("POST /computer", body) if body["on"] else None
+            if refusal:
+                return _json(route, {"error": "x", **refusal}, refusal["status"])
+            self.uses = body["on"]
+            return _json(route, {"computer": {"on": self.uses}})
         if path == "load/easy":
             self.easy = route.request.post_data_json["on"]
             return _json(route, {"easy": {"on": self.easy, "times": 0, "ms": 0}})
@@ -1299,9 +1311,15 @@ def test_settings_sort_what_belongs_to_a_computer(browser, phase4_server, view):
         expect(settings.locator(".connect-group")).to_have_count(3)
         expect(settings).not_to_contain_text("undefined")
         # Drawn anew with each look at the computer, so each is looked up at the moment itself.
-        later, easy = (settings.get_by_role("switch", name=name) for name in ("Nach einem Limit weiter", "Rechner schonen"))
+        uses, later, easy = (settings.get_by_role("switch", name=name) for name in ("KI darf diesen Computer bedienen", "Nach einem Limit weiter", "Rechner schonen"))
         expect(easy).to_be_visible()
         picture(page, "12-verbindungen", view)
+        expect(uses).not_to_be_checked()
+        uses.click()
+        expect(uses).to_be_checked()
+        assert station.uses
+        uses.click()
+        expect(uses).not_to_be_checked()
         later.click()
         expect(later).to_be_checked()
         easy.click()

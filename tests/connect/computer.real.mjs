@@ -147,6 +147,7 @@ try {
     const up = performance.now();
     await computer.ask("state").catch((error) => console.log(error.message, computer.said));
     console.log(`the ${time} start ${Math.round(up - from)} ms, its first answer ${Math.round(performance.now() - up)} ms`);
+    if (computer.hands?.said) console.log(computer.hands.said);
     if (time === "first") { computer.quit(); await sleep(1000); }
   }
   for (const [name, check] of Object.entries(checks)) {

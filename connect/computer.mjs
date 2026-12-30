@@ -78,9 +78,12 @@ const boot = (file) => [
   "$there = $false",
   "if (Test-Path -LiteralPath $file) { try { [void][Reflection.Assembly]::LoadFrom($file); $there = $true } catch { } }",
   "$fresh = \"$file.$PID.dll\"",
-  `try { if (-not $there) { try { Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} -OutputAssembly $fresh; Move-Item -Force -LiteralPath $fresh $file; [void][Reflection.Assembly]::LoadFrom($file) } `
+  `try { if (-not $there) { try { Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} -OutputAssembly $fresh; `
+    // A virus scanner holds what is new for a moment. Then this start runs with it under its first name.
+    + `for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $fresh); $i++) { try { Move-Item -Force -LiteralPath $fresh $file } catch { [Console]::Error.WriteLine($_.Exception.Message); Start-Sleep -Milliseconds 250 } } `
+    + `if (Test-Path -LiteralPath $fresh) { [void][Reflection.Assembly]::LoadFrom($fresh) } else { [void][Reflection.Assembly]::LoadFrom($file) } } `
     // A folder that takes no program: then it is made anew each time.
-    + `catch { Remove-Item -Force -LiteralPath $fresh -ErrorAction SilentlyContinue; Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} } } } `
+    + `catch { [Console]::Error.WriteLine($_.Exception.Message); Remove-Item -Force -LiteralPath $fresh -ErrorAction SilentlyContinue; Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} } } } `
     + "catch { [Console]::Out.WriteLine('{\"ready\":false}'); [Console]::Error.WriteLine($_.Exception.Message); foreach ($one in $_.TargetObject) { [Console]::Error.WriteLine($one) }; exit 1 }",
   "[ConsensHands]::Run()",
 ].join("; ");

@@ -204,6 +204,12 @@ public static class ConsensHands {
     if (front == target.Handle) return true;
     return front != IntPtr.Zero && Belongs(Read(front), target);
   }
+  /** Start, search and the like lie over everything and let nothing in front of them until they are closed. */
+  static bool Flyout(IntPtr window) {
+    uint process;
+    if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out process) == 0) return false;
+    try { return new[] { "SearchHost", "SearchApp", "StartMenuExperienceHost", "ShellExperienceHost" }.Contains(Process.GetProcessById((int)process).ProcessName); } catch (Exception) { return false; }
+  }
   static void Bring(Window target) {
     // Windows lets no program send keys or clicks to one with more rights than its own, and says nothing about it.
     if (Higher(target.Process)) throw Fail("elevated", target.App);
@@ -212,6 +218,7 @@ public static class ConsensHands {
     for (int tries = 0; tries < 6; tries += 1) {
       // Only the program that got the last input may put a window in front.
       if (tries == 0) Send(Moved(0, 0, 1));
+      if (Flyout(GetForegroundWindow())) { Send(Stroke(0x1B, true)); Send(Stroke(0x1B, false)); Thread.Sleep(250); }
       if (tries == 2) { Send(Stroke(0x12, true)); Send(Stroke(0x12, false)); }
       var front = GetForegroundWindow();
       uint process, other = front == IntPtr.Zero ? 0 : GetWindowThreadProcessId(front, out process), self = GetCurrentThreadId();
