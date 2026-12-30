@@ -346,6 +346,14 @@ def test_pictures_belong_to_their_passages(browser, phase4_server, name):
         if phone:
             expect(editor.locator("img")).to_have_count(4)
             expect(page.locator(".passage-sheet [role=status]")).to_contain_text("5")
+            pictures = editor.locator(".passage-image")
+            pictures.first.press("Enter")
+            expect(pictures.first).to_be_focused()
+            assert editor.locator("textarea").evaluate(transfer, ["paste", list(photo)])
+            expect(editor.locator("img")).to_have_count(4)
+            expect(pictures.first).to_be_focused()
+            expect(page.locator("#attachmentLimitNotice")).to_have_count(0)
+            expect(page.locator(".passage-sheet [role=status]")).to_be_empty()
         shot(page, f"{name}-bilder")
         if phone:
             page.locator(".passage-done").tap()

@@ -177,22 +177,40 @@
     for (const row of sheet.querySelectorAll(".passage-row")) {
       const item = items[Number(row.dataset.index)];
       const files = item.link ? window.pendingAttachments.filter(file => file.passage === item.link && !photoEdit.removed.has(file)) : [];
-      row.querySelector(".passage-images").replaceChildren(...files.map(file => {
+      const strip = row.querySelector(".passage-images");
+      const buttons = files.map(file => {
+        const kept = photoEdit.buttons.get(file);
+        if (kept) return kept;
         const remove = button("passage-image", () => {
+          const next = remove.nextElementSibling || remove.previousElementSibling;
           photoEdit.removed.add(file);
           sheet.querySelector(".passage-problem").textContent = "";
           showPhotos();
+          (next && !next.disabled ? next : row.querySelector(".passage-attach")).focus();
         });
-        remove.setAttribute("aria-label", App.t("Remove {name}", { name: file.name }));
+        photoEdit.buttons.set(file, remove);
         if (file.data) {
+          remove.setAttribute("aria-label", App.t("Remove {name}", { name: file.name }));
           const image = document.createElement("img");
           image.src = "data:" + file.mime + ";base64," + file.data;
           image.alt = "";
           remove.append(image);
-        } else remove.disabled = true;
-        remove.insertAdjacentHTML("beforeend", App.closeIcon());
+          remove.insertAdjacentHTML("beforeend", App.closeIcon());
+        } else {
+          remove.disabled = true;
+          remove.title = App.t("Loading {name}…", { name: file.name });
+          remove.setAttribute("aria-label", remove.title);
+          remove.textContent = "…";
+        }
         return remove;
-      }));
+      });
+      // Reparenting even the same button would drop keyboard focus.
+      for (const old of [...strip.children]) if (!buttons.includes(old)) old.remove();
+      let next = strip.firstElementChild;
+      for (const button of buttons) {
+        if (button === next) next = next.nextElementSibling;
+        else strip.insertBefore(button, next);
+      }
     }
   }
   window.addEventListener("consensio:attachments-change", showPhotos);
@@ -273,7 +291,7 @@
     if (!items.length || sheet?.open || (chosen && !items.includes(chosen))) return;
     App.quote.settle();
     sheet ??= editor();
-    photoEdit = { added: new WeakSet(), removed: new Set() };
+    photoEdit = { added: new WeakSet(), removed: new Set(), buttons: new WeakMap() };
     sheet.querySelector(".passage-problem").textContent = "";
     reading = App.composerKeyboard?.room() ? null : { width: innerWidth, top: scrollY };
     tint([]);
@@ -301,7 +319,9 @@
           if (file.passage === item.link) photoEdit.removed.add(file);
         }
         sheet.querySelector(".passage-problem").textContent = "";
+        const next = row.nextElementSibling || row.previousElementSibling;
         row.remove();
+        (next?.querySelector(".passage-remove") || sheet.querySelector(".passage-done")).focus();
         if (!list.childElementCount) list.textContent = App.t("No passages selected");
       });
       remove.setAttribute("aria-label", label("Remove passage {number}", index + 1));
@@ -332,7 +352,7 @@
   window.addEventListener("consensio:auth-state", ({ detail }) => {
     if (items.length && owner && (owner.uid !== detail?.uid || owner.generation !== detail?.generation)) App.quote.clear();
   });
-  App.passages = { enabled, render, edit, schedule, passageButton, showProblem };
+  App.passages = { enabled, render, edit, schedule, passageButton, showProblem, removing: file => photoEdit?.removed.has(file) };
   // A draft can stand in the field before this is there (composer-quote.js).
   if (App.quote.has()) App.quote.set(App.quote.snapshot());
 })();

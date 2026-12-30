@@ -901,6 +901,7 @@
    "Something went wrong. Try again.",
    "Taking it back…",
    "The agent already has this message.",
+   "The browser couldn’t save this message for later. Storage may be full or blocked. Your draft is still here. Try again when connected.",
    "The connection is taking too long. Try again.",
    "The exact model wasn’t recorded for this older chat.",
    "The key did not reach your workspace. Try again.",
@@ -923,6 +924,7 @@
    "This part couldn’t be loaded. Check your connection and try again.",
    "This question is already over.",
    "This request is still running.",
+   "Together with the waiting message, that’s more than {count} files. Send this message separately once the first one goes out.",
    "Too many agent requests. Please wait.",
    "Too many bookmark saves. Please slow down.",
    "Too many chat requests. Please slow down.",
@@ -1660,6 +1662,10 @@
    "Done, not opened yet",
    "Open inbox",
    "Waiting for this folder to be free"
+  ],
+  "drafts": [
+   "Draft storage is full. Some older drafts lost their files. Attach them again before sending.",
+   "The browser couldn’t save your draft files. Send them before you reload or close this tab."
   ],
   "notifications": [
    "<0>Notify me when it’s done</0> <1>Tells you when a message is answered or waits for you.</1>",
@@ -5550,6 +5556,9 @@
    "dictation",
    "dictation-auto-send",
    "dictation-problems"
+  ],
+  "static/js/draft-files.js": [
+   "drafts"
   ],
   "static/js/early-send.js": [
    "message-not-sent",

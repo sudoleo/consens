@@ -124,6 +124,21 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(sent[0].body.turns[0].question).toBe("Q1\n\nIn euros");
   });
 
+  it("numbers pictures across the question and two additions, skipping documents", async () => {
+    const files = ["image/jpeg", "text/plain", "image/png", "image/webp"].map((mime, i) =>
+      ({ id: hex(i + 10), name: "same", status: "ready", size: 5, mime }));
+    const { carry, context, sent, window } = boot({ files });
+    const { quote } = window.App;
+    const caption = text => {
+      quote.set([{ text, comment: "", link: text }]);
+      return quote.compose("", [{ mime: "image/png", data: "QQ==", passage: text }]);
+    };
+    await carry(context([turn(1, { question: caption("First"), attachments: files.slice(0, 2),
+      agent_activity: ["Second", "Third"].map((text, i) => ({ from_user: true, text: caption(text), note_files: [files[i + 2]] })) })]));
+    const [carried] = sent[0].body.turns;
+    expect(quote.split(carried.question).items.map(item => item.images)).toEqual([[1], [2], [3]]);
+  });
+
   it("keeps additions outside a quotation, including a quotation without a question", async () => {
     const { carry, sent, context, window } = boot();
     const { frame, split } = window.App.quote;

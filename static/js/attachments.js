@@ -132,7 +132,7 @@
 
     function syncLimitNotice() {
       const compare = !(window.App?.agentMode?.isAgentComposer?.() ?? window.App?.agentChat?.isSelected?.());
-      const files = chips.filter(({ chip, att }) => !chip.hidden && !att.previewOnly && att.data).map(({ att }) => att);
+      const files = chips.filter(({ chip, att }) => !chip.hidden && !att.previewOnly && att.data && !window.App.passages?.removing?.(att)).map(({ att }) => att);
       const warning = files.length > ATTACH_MAX_FILES ? limitMessage()
         : compare && files.reduce((total, file) => total + file.size, 0) > compareBytes
           ? translated("The attachments are too large together. The limit is 6 MB per question.") : "";
@@ -384,7 +384,7 @@
       const reserved = own === tray ? window.App.agentChat?.waitingAttachments?.() : null;
       const files = filesOf(own);
       const replacing = edit ? files.filter(file => edit.removed.has(file)).length : 0;
-      return ATTACH_MAX_FILES - files.length + replacing + (reserved?.length || 0) - own.reads;
+      return Math.max(0, ATTACH_MAX_FILES - files.length + replacing + (reserved?.length || 0) - own.reads);
     }
 
     // source: "camera", "photos" or "files".

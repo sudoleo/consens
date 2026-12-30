@@ -274,7 +274,8 @@ class _SeesImages(dict):
         return {'architecture': {'input_modalities': ['image']}}
 
 
-def test_turn_sends_a_file_at_one_place_and_downloads_it_once(setup, monkeypatch):
+@pytest.mark.parametrize('opened', [False, True])
+def test_turn_sends_a_file_at_one_place_and_downloads_it_once(setup, monkeypatch, opened):
     """The image stays at one place, not after the newest tool result (a new
     place means no prompt cache), and is downloaded once, not for every call."""
     from app.services.agent_runs import AgentRunStore
@@ -302,7 +303,11 @@ def test_turn_sends_a_file_at_one_place_and_downloads_it_once(setup, monkeypatch
     downloads = []
     original = files.objects.get
     files.objects.get = lambda key: downloads.append(key) or original(key)
-    loop.file_context = FileContext(files, UID, loop.chat_id, [meta['id']])
+    selected = [files.upload(UID, loop.chat_id, {'name': f'{i}.txt', 'data': 'YWJj'})['id']
+                for i in range(5)] if opened else [meta['id']]
+    loop.file_context = FileContext(files, UID, loop.chat_id, selected)
+    if opened:
+        loop.file_context.read(ReadFileArgs(file_id=meta['id']), cancellation=ProviderCancellation())
     list(loop.run())
     assert store.get_turn(UID, loop.chat_id, loop.turn_id)['status'] == 'completed'
     assert len(steps) == 3 and len(script.prompts) >= 4
@@ -310,7 +315,7 @@ def test_turn_sends_a_file_at_one_place_and_downloads_it_once(setup, monkeypatch
         block = messages[loop.turn_start]
         assert block['role'] == 'user' and block['content'][-1]['type'] == 'image_url'
         assert messages[:loop.turn_start + 1] == steps[0][:loop.turn_start + 1]
-    assert all(messages[-1]['content'][-1]['type'] == 'image_url' for messages in script.prompts)
+    assert all(messages[-1]['content'][-1]['type'] == ('text' if opened else 'image_url') for messages in script.prompts)
     assert len(downloads) == 1
 
 
@@ -459,14 +464,19 @@ def test_native_pdf_only_when_it_fits_the_model_window(setup, monkeypatch):
     assert small['type'] == 'text' and 'too large' in small['text']
 
 
-def test_model_reads_never_evict_the_user_selection(setup):
+def test_model_reads_never_evict_the_user_selection(setup, monkeypatch):
     files, chat = setup
     out = io.BytesIO(); Image.new('RGB', (10, 10)).save(out, 'PNG')
     selected = [upload(files, chat, f'note {i}')['id'] for i in range(5)]
     image = files.upload('owner', chat, {'name': 'p.png', 'data': base64.b64encode(out.getvalue()).decode()})
     ctx = FileContext(files, 'owner', chat, selected)
     ctx.read(ReadFileArgs(file_id=image['id']), cancellation=ProviderCancellation())
+    monkeypatch.setattr('app.services.llm.agent_model_metadata.snapshot', _SeesImages)
+    evidence = ctx.messages([], AgentModel())[-1]['content']
+    assert [block['type'] for block in evidence] == ['text'] * 6 + ['image_url']
     assert ctx.selection() == selected
+    with pytest.raises(FileUnavailable, match='at most five'):
+        ctx.messages([], AgentModel(), file_ids=[*selected, image['id']])
     ctx.file_ids = selected[:2]
     assert ctx.selection() == [*selected[:2], image['id']]
 

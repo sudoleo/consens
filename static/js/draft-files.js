@@ -173,6 +173,9 @@
         if (written !== now || tab !== place.tab || uidNow() !== uid) return;
         if (kept) mark(place);
         else if (!named) mark(null);
+        if (!kept || marker()?.tab !== tab) {
+          App.showPopup?.("The browser couldn’t save your draft files. Send them before you reload or close this tab.");
+        }
       });
   }
 

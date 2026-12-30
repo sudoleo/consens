@@ -278,6 +278,18 @@ describe("App.connectOutbox", () => {
     expect(quote.compose(back.text, back.files)).toBe(joined);
   });
 
+  it("stores five full files, then explains when the outbox itself is full", async () => {
+    const page = boot(database(), computer());
+    page.window.App.attachments.maxFiles = 5;
+    const size = 5 * 1024 * 1024;
+    const files = Array.from({ length: 5 }, (_, i) => ({ name: i + ".pdf", size, data: "A".repeat(4 * Math.ceil(size / 3)) }));
+    const refused = vi.fn();
+    expect(await page.outbox.put(CHAT, message("First", { files }))).toBe(true);
+    expect(await page.outbox.put("", message("Second", { files }), { refused })).toBe(false);
+    expect(refused).toHaveBeenCalledWith(expect.stringMatching(/storage|space/i));
+    expect(page.row().text).toBe("First");
+  });
+
   it("does not take a message it has no room for", async () => {
     const page = boot(database(), computer());
     const file = { name: "a", data: "A" };

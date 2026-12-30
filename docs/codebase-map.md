@@ -1495,9 +1495,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „Ändern“ reserviert Datei und Bild-Erwähnung gemeinsam.
   Jeder Tausch schickt ein `input`-Ereignis, damit Höhe, Senden-Knopf und
   Diktat mitgehen. Nichts anderes leert oder füllt das Feld beim
-  Chatwechsel. Höchstens 20 Entwürfe, Dateien zusammen bis 60 MB (base64),
-  die ältesten verlieren sie zuerst; `cleared` (Abmeldung, Kontowechsel)
-  vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
+  Chatwechsel. Höchstens 20 Entwürfe, für Dateien einschließlich der Originale
+  markierter Bilder stehen 60 × 1024² Base64-Zeichen zur Verfügung. Die zuletzt
+  abgelegte Dateiauswahl bleibt auch dann vollständig, wenn sie allein mehr Platz
+  braucht. Verdrängt sie Dateien älterer Entwürfe, erscheint ein Hinweis.
+  `cleared` (Abmeldung, Kontowechsel) vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
   anderer wirklich steht.
   **Neuladen:** Die Texte und was sie zitieren oder kommentieren (`App.quote.snapshot()`;
   nie temporäre Chats) stehen im sessionStorage
@@ -1577,9 +1579,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   während des Uploads und der Vorbereitung eines Vergleichs beim Entwurf.
   `files()` gibt sie bis zum Versand des Modellauftrags an den Dateispeicher.
   Bei Sitzungsablauf darf `setAside` noch die Dateien des bisherigen Kontos sichern.
-  Kommen bei einer Ablehnung mehr als zwei lokale Dateien zusammen, stellt
-  `addFiles` sie in einer leeren Ablage vollständig wieder her. `overLimit`
-  verlangt vor dem Senden eine Auswahl. Reservierte Dateien früherer
+  `addFiles` holt auch neben einer laufenden Auswahl alle Dateien zurück.
+  Bei mehr als fünf Dateien für dieselbe Nachricht zeigt `#attachmentLimitNotice`
+  die Grenze und `overLimit` verlangt vor dem Senden eine Auswahl. Reservierte Dateien früherer
   Nachrichten zählen nur für die Nachricht, zu der sie gehören.
   Ein aus einem anderen Chat gestoppter Vergleich gibt in der Vorbereitungsphase
   Text und Anhänge an seinen eigenen Entwurf zurück.
@@ -1606,10 +1608,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   den Upload. `stored` und `restored` übernehmen bei markierten Bildern auch
   `markup` in den lokalen Entwurf und in die Rückgabe nach erneuter Anmeldung
   desselben Kontos (`copy`). `composerDrafts.drop` meldet auch während des Lesens gelöschte
-  Chats. Bei der Wiederherstellung zählt `composerDrafts.addFiles` laufende
-  Lesevorgänge zum Dateilimit, im Feld über `App.attachments.freeSlots()`,
-  im Hintergrund über `tray.reads`. Platzhalter belegen bereits einen Platz
-  in der Dateiliste. Nie gespeichert werden Dateien temporärer Chats und aus
+  Chats. `App.attachments.freeSlots()` berücksichtigt Platzhalter und offene
+  Auswahlen und meldet auch bei Überschreitung der Grenze null freie Plätze.
+  Misslingt die Ablage im Browser oder fehlt der Verweis im Tab, warnt
+  `draftFiles` vor dem Verlust beim Neuladen. Nie gespeichert werden Dateien temporärer Chats und aus
   Google Drive. Für ein ausdrücklich angefordertes Neuladen liest `flush()`
   hinter ausstehenden Schreibvorgängen den Eintrag zurück und prüft Konto,
   Tab-Verweis, Chat-Zuordnung, Ablauf und aktuelle Anhangskennungen. Tests:
@@ -7305,7 +7307,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `App.passages.passageButton` baut den Knopf für jede Stelle.
   `App.attachments.bindPassage` bindet Auswahl, Einfügen und Ziehen an die
   Kommentarblase, die Zeile oder den Dialog. Dessen Abbruch verwirft dort
-  hinzugefügte Bilder. Im Hauptfeld gilt die mit `claim` gewählte Stelle.
+  hinzugefügte Bilder. Im Dialog hält `photoEdit.buttons` die Knöpfe je
+  Datei stabil, auch wenn ein anderes Bild fertig lädt. `passages.removing`
+  nimmt zum Entfernen vorgemerkte Bilder aus der Grenzprüfung heraus.
+  Im Hauptfeld gilt die mit `claim` gewählte Stelle.
   `App.quote.link` und `numberOf` verbinden `item.link` und `file.passage`
   lokal auch bei Umnummerierung, Dateinamen-Dubletten und nach dem Laden
   aus `draft-files.js`. Die Kennung geht nie an das Modell. `compose` schreibt
@@ -7313,6 +7318,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gezählt in der Bildfolge der Nachricht. `split` liest dies als `item.images`.
   `join` versetzt Bildnummern beim Zusammenführen im Postausgang, `draft`
   und `unpack` ordnen sie beim Zurückholen den Dateien der Nachricht zu.
+  `filesForNote` findet sie anhand der lokalen Kennungen auch im offenen
+  Warte-Dialog. Nach einem Chatwechsel liefert `composerDrafts.originalsFor`
+  dazu die Ablage des Ursprungschats.
   In der App gehen Stellen mit verknüpften Bildern auch beim Nachsteuern mit.
   `App.quote.split(text)` trennt die gesendete Nachricht wieder in
   `{typed, quote}` und gegebenenfalls `items` mit je `text` und `comment`.
@@ -11202,7 +11210,9 @@ pausiert. Text und Zitate im Feld bleiben beim Fortsetzen unberührt.
 
 Auch in einer laufenden Agent-Antwort macht ein frischer Anhang aus „Stop“ wieder „Send“. `app-init.js` aktualisiert bei
 `consensio:attachments-change` die Web- und iPhone-Taste. `agent-chat.js` ermittelt in `freshFiles`, was diese Nachricht mitnimmt.
-`attachments.syncQueued` blendet die reservierten Kacheln bis zum Empfang oder Zurückziehen aus. Sie belegen keinen der zwei Plätze der nächsten Nachricht.
+`agentChat.waitingAttachments` findet reservierte Dateien laufender und pausierter Nachrichten.
+`attachments.syncQueued` blendet ihre Kacheln bis zum Empfang oder Zurückziehen aus.
+Sie belegen keinen der fünf Plätze der nächsten Nachricht.
 Mehrere vorgemerkte Bildnachrichten mit eigenen Datei-IDs gehen über `pauseMessages` und `resumeMessages` einzeln in Reihenfolge hinaus, solange der Chat offen ist und die vorherige Antwort erfolgreich war. Bei `note_images`
 überträgt `sendPictures` die Bilder einzeln über Connect und reicht die Kennungen gemeinsam mit dem Text weiter
 ([Bildnachrichten](connect.md#bildnachrichten)). Die Quittung `from_user` entfernt nur die zugehörigen Entwurfsdateien.
@@ -15672,7 +15682,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
   bei consens gleich. Jeder neue Chat hat einen eigenen Eintrag (`new:<Kennung>`), jeder Eintrag
-  sein Konto und dessen Anmeldung. `alike` prüft beim Zusammenlegen auch
+  sein Konto und dessen Anmeldung. Die gemeinsame Grenze von 40 Millionen
+  JSON-Zeichen lässt Platz für fünf Dateien à 5 MiB in Base64 samt Metadaten.
+  `put` meldet dem Eingabefeld über `refused`, wenn das Speichern scheitert oder
+  beide Nachrichten zusammen mehr als fünf Dateien hätten. Die wartende
+  Nachricht bleibt dabei bestehen. `alike` prüft beim Zusammenlegen auch
   Prüfer, Anweisungen, Vergleichsmodelle, Weitergabe der Befunde, Vorschläge,
   ersetzten Turn, Zeitzone und MCP-Server. Bei Abweichung bleibt der zweite Text im Feld.
   Nach jeder bestätigten Datei sichert die Outbox deren ID und Metadaten.
@@ -21519,8 +21533,10 @@ Scans ohne Text bleiben ausdrücklich als unvollständig erkennbar. Kein OCR.
 ihn in den Modi `pdf-text` und `docx-text` (siehe Attachments). Word-XML liest
 überall `parse_xml` (expat ohne DTD und Entities).
 `FileContext` ergänzt `read_file`, gezielte Auszüge und native Bilder bei
-expliziter Modellfähigkeit. Von `read_file` geöffnete Bilder ergänzen die
-Nutzerauswahl (`selection()`), verdrängen sie aber nie. Native PDFs werden nur
+expliziter Modellfähigkeit. Das Hauptmodell erhält über `messages(file_ids=None)`
+neben der Nutzerauswahl bis zu fünf weitere Bilder oder gescannte PDFs,
+die es zuletzt über `read_file` geöffnet hat. Die gemeinsame Auswahl
+(`selection()`) bleibt auf fünf Dateien begrenzt, mit Vorrang für die Nutzerauswahl. Native PDFs werden nur
 gesendet, wenn ihre seitenbasierte Tokenreservierung ins Kontextfenster passt.
 Vergleiche erhalten die Auswahl (oder ihre `file_ids`), Worker nur explizite
 `file_ids`; Prüfer bekommen die Dateien der Nachricht mit. Private Bilddaten
@@ -21528,8 +21544,8 @@ werden nur im flüchtigen Provider-Payload ergänzt, mit konservativer
 Tokenreservierung und tatsächlicher Usage-Abrechnung. Seit 2026-10-15 (Audit
 A6) steht der Dateiblock des Hauptmodells direkt hinter der Frage der Nachricht
 (`DelegationLoop.turn_start` als `anchor`, Auszugssuche mit der Frage), nicht
-hinter dem neuesten Tool-Ergebnis: In jedem Schritt derselbe Block an derselben
-Stelle, also aus dem Prompt-Cache statt jedes Mal voll bezahlt. Vergleichs- und
+hinter dem neuesten Tool-Ergebnis. Solange die geöffneten Dateien gleich bleiben,
+steht derselbe Block an derselben Stelle für den Prompt-Cache bereit. Vergleichs- und
 andere Worker-Aufrufe hängen ihn weiter ans Ende ihres eigenen Prompts.
 `FileContext` (eine Instanz pro Turn) lädt Bild-/PDF-Bytes einmal pro Turn
 (`_raw`, gebunden an den SHA-256 des Datensatzes); die Metadaten liest jeder

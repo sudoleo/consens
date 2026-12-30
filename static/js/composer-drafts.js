@@ -31,8 +31,8 @@
   // With the project's id: its new chat. Without one: a project that begins (chat-projects.js startsIn).
   const PROJECT = "project:";
   const MAX_DRAFTS = 20;
-  // Files wait in memory only (base64). Beyond this the drafts put aside
-  // longest ago lose theirs.
+  // A full draft can exceed this budget with the originals of marked pictures.
+  // Always keep the most recent tray with files, even across text-only drafts.
   const MAX_FILE_CHARS = 60 * 1024 * 1024;
   const STORE_KEY = "consensio.composerDrafts.v1";
   const MAX_STORED_CHARS = 200000;
@@ -194,12 +194,23 @@
     drafts.delete(key);
     if (!holds(draft)) return;
     drafts.set(key, draft);
-    while (drafts.size > MAX_DRAFTS) forgetDraft(drafts.keys().next().value);
+    let lost = false;
+    while (drafts.size > MAX_DRAFTS) {
+      const oldest = drafts.keys().next().value;
+      if (drafts.get(oldest).tray?.files?.length) lost = true;
+      forgetDraft(oldest);
+    }
     let left = MAX_FILE_CHARS;
     for (const kept of [...drafts.values()].reverse()) {
-      left -= chars(kept.tray);
-      if (left < 0 && kept.tray) { kept.tray.files = null; kept.tray = null; }
+      const size = chars(kept.tray);
+      if (left === MAX_FILE_CHARS || size <= left) left -= size;
+      else if (size) {
+        lost = true;
+        kept.tray.files = null;
+        kept.tray = null;
+      }
     }
+    if (lost) App.showPopup?.("Draft storage is full. Some older drafts lost their files. Attach them again before sending.");
   }
 
   // The older message first, as in the field (agent-chat.js flushQueue).
@@ -404,19 +415,14 @@
   }
   function addFiles(key, some) {
     for (const file of some) { excludedFiles.add(file); restoredFiles.add(file); }
-    const limit = App.attachments?.maxFiles || 0;
-    // Keep an overfull draft intact for the user to choose from. Do not
-    // displace a file that has already started loading in the meantime.
-    const fit = room => room === limit ? some : some.slice(0, room);
+    // A restore can race a new pick and can include several queued
+    // messages. Let the tray flag any excess instead of losing files.
     if (key !== owner.key) {
       const draft = drafts.get(key) || { text: "", quote: "", tray: null };
-      const room = limit - (draft.tray?.files?.length || 0) - (draft.tray?.reads || 0);
-      if (room > 0) keep(key, merge(draft, { files: fit(room) }));
+      keep(key, merge(draft, { files: some }));
       return;
     }
-    const room = App.attachments?.freeSlots?.() ?? limit - (window.pendingAttachments?.length || 0);
-    if (room <= 0) return;
-    window.pendingAttachments.unshift(...fit(room));
+    window.pendingAttachments.unshift(...some);
     window.renderAttachmentChips();
   }
 
@@ -724,6 +730,11 @@
     lift,
     land,
     files,
+    originalsFor(run) {
+      const { key } = placeOf(run);
+      const originals = key === owner.key ? window.pendingAttachments : drafts.get(key)?.tray?.files;
+      return (originals || []).filter(file => !file.previewOnly && file.data);
+    },
     sending,
     addFiles,
     discardFiles(key, matches) {
