@@ -339,7 +339,24 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    return [App.planLater?.row?.(device, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
+    return [usesIt(device, own, parts), App.planLater?.row?.(device, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
+  }
+
+  // Whether the AI may use the computer itself, with mouse and keyboard
+  // (connect/computer_leave.mjs). On, it reaches everything there, so a computer
+  // that knows its browsers wants to hear it from one of them.
+  function usesIt(device, own, { switchRow }) {
+    if (typeof own.computer !== "boolean") return null;
+    return switchRow(device, "computer", "Let the AI use this computer", "It sees the screen, clicks and types in your programs when you ask for it.", own.computer, async on => {
+      try {
+        await App.connect.ask(device.id, "POST", "/computer", { on }, { sign: on && own.key.state === "allowed" });
+      } catch (error) {
+        const computer = App.connect.deviceName(device.id);
+        App.toast?.({ tone: "error", message: access.unproven(device.id, error?.code) || (error?.code === "disk_full" ? App.t("{computer} couldn’t save this, because it has no storage space left.", { computer })
+          : App.t("{computer} didn’t answer. Try again.", { computer })) });
+      }
+      await access.refresh(device.id, { force: true });
+    });
   }
 
   connect.subscribe(change => {

@@ -1,0 +1,27 @@
+/**
+ * Stands in for the part of the system that sees and uses the computer
+ * (connect/computer_mac.js, computer_windows.cs). How the computer is stands in
+ * the file that is its first argument, read anew for each request. What it was
+ * told goes, a line each, into the second.
+ */
+import fs from "node:fs";
+import readline from "node:readline";
+
+const [world, heard] = process.argv.slice(2);
+const say = (words) => process.stdout.write(`${JSON.stringify(words)}\n`);
+
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, do: what, ...more } = JSON.parse(line);
+  const now = JSON.parse(fs.readFileSync(world, "utf8"));
+  fs.appendFileSync(heard, `${JSON.stringify([what, more])}\n`);
+  if (now.dies === what) process.exit(3);
+  if (now.silent === what) return;
+  const error = now.errors?.[what];
+  if (error) return say({ id, ok: false, error: error[0], detail: error[1] || "" });
+  const answers = {
+    state: now.state, windows: { screens: now.screens, windows: now.windows }, pointer: { x: 0, y: 0, still: now.still },
+    parts: { parts: now.parts, menus: ["File"], cut: false },
+    picture: { x: 100, y: 50, across: 800, down: 600, w: 400, h: 300, data: "UElD", sharp: more.sharp ? { w: 800, h: 600, data: "U0hBUlA=" } : null },
+  };
+  return say({ id, ok: true, ...(answers[what] || {}) });
+}).on("close", () => process.exit(0));

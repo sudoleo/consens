@@ -28,6 +28,7 @@ function asked(hold, full) {
   const detail = text => full ? withoutSecrets(text) : line(text, 1000);
   if (access?.kind === "command") return `may it run this command: ${detail(access.command)}${access.why ? ` (${line(access.why)})` : ""}`;
   if (access?.kind === "network") return `may it reach ${line(access.host)}`;
+  if (access?.kind === "computer") return "may the AI use this computer itself, with mouse and keyboard";
   if (access?.kind === "cloud") return `may it give this to the cloud computer: ${line(access.title)}`;
   const options = choices.map((choice, index) => {
     const description = full && hold.options?.[index]?.description;

@@ -52,6 +52,9 @@ function zoneOf(timezone) {
 /** So that the model neither says it has no computer nor takes this one for the cloud's. */
 const HERE = "This chat runs on the person's own computer, in the program consens has there. Other chats in consens can have a workspace in the cloud; this one has the person's computer instead.";
 
+/** What it can do there is said by the tools (computer_tool.mjs). */
+const COMPUTER = "You can see and use this computer itself, any program on it, as the person would: `look_at_computer` shows the windows and what stands in them, `use_computer` clicks, types and presses keys. Do not write scripts of your own for that. Say in a few words what you are about to do before you take the mouse, for the person may be at work there.";
+
 /** The switch does not say what it belongs to, so nobody would find it by themselves. */
 const permissions = (name) => `macOS lets the person decide whether what you run may control the computer, record the screen or open protected folders. In System Settings > Privacy & Security, consens is listed as ${JSON.stringify(name)}.`;
 
@@ -198,7 +201,7 @@ export function projectRules(folder) {
  * `copies`: the question names folders that may be read for it. `skills`: those
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
  * neither program can be told to load only some of them. `browser`: the tools of
- * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs.
+ * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs, `computer`: those of computer_tool.mjs.
  * `listed`: the name macOS shows for this program (listed.mjs). `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
@@ -207,7 +210,7 @@ export function projectRules(folder) {
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy = "", coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy = "", coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, computer = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -233,6 +236,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE : ""}` : "",
     simulator ? SIMULATOR : "",
+    computer ? COMPUTER : "",
     "Cite the web pages you used as Markdown links.",
     skillsText(skills),
     ...rules.map(({ name, text }) => `\nThe rules of this project, from its ${name}. What the person asks for comes first:\n<project_rules>\n${text}\n</project_rules>`),

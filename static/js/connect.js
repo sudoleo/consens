@@ -1154,6 +1154,7 @@
     if (access.kind === "command" && typeof access.command === "string") {
       return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}) } };
     }
+    if (access.kind === "computer") return { ...hold, access: { kind: "computer" } };
     if (access.kind === "cloud" && text(access.title)) return { ...hold, access: { kind: "cloud", title: text(access.title, 300), task: typeof access.task === "string" ? access.task : "" } };
     return null;
   }
