@@ -50,7 +50,7 @@
       return { ...card, title: comingOf(later),
         body: auto ? t("Your {provider} plan is free again then. The chat continues by itself, as you set it for {computer}, if that is on and connected.", vars)
           : t("Your {provider} plan is free again then. The chat continues once, if {computer} is on and connected.", vars),
-        calm: true, past: { title: card.title, body: card.body }, actions: [["not-later", "Don’t continue"], ...ways.slice(0, 1),
+        calm: true, actions: [["not-later", "Don’t continue"], ...ways.slice(0, 1),
           ...(!auto && later - Date.now() <= DAY && setOf(device) === false ? [["always-later", "Always continue by itself"]] : []), ...ways.slice(1), ...card.actions.filter(action => action.href)] };
     }
     const time = free({ ...failure, id, code: "limit_reached" });

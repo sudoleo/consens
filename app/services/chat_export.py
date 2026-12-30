@@ -10,7 +10,7 @@ import re
 from zoneinfo import ZoneInfo
 
 from app.core import i18n
-from app.services import share_snapshots
+from app.services import quote_refs, share_snapshots
 from app.services.agent_memory import QUOTE_ONLY_PREFIX, QUOTE_TYPED_MARKER
 from app.services.chat_store import TURN_PAGE_SIZE_MAX, turn_detail
 
@@ -93,7 +93,7 @@ def _answer(text, sources) -> str:
             return match.group(0)
         return " ".join(f"[{each}]({urls[each]})" for each in ids)
 
-    text = str(text or "").replace("\r\n", "\n")
+    text = quote_refs.strip(str(text or "").replace("\r\n", "\n"))
     parts, end = [], 0
     for code in _CODE_RE.finditer(text):
         parts += [_prose(text[end:code.start()], cited), code.group(0)]

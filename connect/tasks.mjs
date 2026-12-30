@@ -11,6 +11,7 @@
  * `suggested` has what the person may write next in a chat (next.mjs).
  */
 import { bookmarkMeta, iso } from "./frames.mjs";
+import { withoutRefs } from "./quote_refs.mjs";
 
 const SETTLE = 40;
 /** What a task is doing changes many times a second; nobody reads that fast. */
@@ -34,7 +35,7 @@ const SOURCE = /^(?:<[a-z!?/]|[{}\]]|\[\s*(?:$|["'{[])|"[^"]*"\s*:)/i;
 /** What a finished answer begins with, as one plain line for the lists. */
 export function gistOf(answer) {
   // Far enough to find the sentence under a drawing.
-  const lines = String(answer || "").slice(0, 60_000).replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(DRAWN, "\n").replace(DATA, "\n")
+  const lines = withoutRefs(String(answer || "").slice(0, 60_000)).replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(DRAWN, "\n").replace(DATA, "\n")
     .split("\n").map((line) => line.trim()).filter((line) => !SOURCE.test(line));
   const said = lines.find((line) => line && !/^(?:#{1,6}\s|\||[-*_=]{3,}$|!\[)/.test(line)) || lines.find((line) => /^#{1,6}\s/.test(line))
     // Only a table or code: its own words then, for an answer never has nothing to say.

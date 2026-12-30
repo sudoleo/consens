@@ -1,0 +1,20 @@
+{
+  "_comment": "The marks a model sets at what answers a quoted passage (quote_refs). Shared by static/js/quote-refs.js, connect/quote_refs.mjs and app/services/quote_refs.py.",
+  "strip": [
+    ["Plain [1] text.", "Plain [1] text."],
+    ["↳ [1] Kept.", "Kept."],
+    ["Intro\n\n↳ [2]\nLater.", "Intro\n\nLater."],
+    ["1. ↳ [1] **Line**: x\n2. **↳ [2] Quote**", "1. **Line**: x\n2. **Quote**"],
+    ["## ↳ [1] [3] Both", "## Both"],
+    ["- ↳ [1], [2]: Both", "- Both"],
+    ["He wrote ↳ [1] there.", "He wrote ↳ [1] there."],
+    ["↳ Not a mark", "↳ Not a mark"]
+  ],
+  "numbered": [
+    ["Look\n\n↳ [1] why?\n\nQuoted from the previous answer:\n“[1] One\n[2] Two”", true],
+    ["Please comment on this passage from the previous answer:\n“[1] One\n› more\n[2] Two”", true],
+    ["Look\n\nQuoted from the previous answer:\n“One passage”", false],
+    ["Look\n\n↳ [1] why?\n\nQuoted from the previous answer:\n“[1] One”", false],
+    ["A list:\n[1] One\n[2] Two", false]
+  ]
+}

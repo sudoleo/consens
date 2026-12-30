@@ -26,6 +26,7 @@ import html
 import re
 from html.parser import HTMLParser
 
+from app.services import quote_refs
 from app.services.public_markdown import (
     SOURCE_RUN_RE,
     render_public_markdown,
@@ -104,7 +105,7 @@ def _merge_adjacent_runs(md_text: str) -> str:
 
 
 def _tree(md_text, sources, excluded_sources) -> _Node:
-    text = _merge_adjacent_runs(strip_chat_framing(md_text))
+    text = _merge_adjacent_runs(strip_chat_framing(quote_refs.strip(md_text)))
     parser = _Tree()
     parser.feed(render_public_markdown(text, sources or [], excluded_sources=excluded_sources))
     parser.close()

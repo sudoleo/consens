@@ -37,7 +37,7 @@ import app.core.config as cfg
 from app.core import i18n
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
-from app.services import connect_access, drift_signal, link_credentials, opinion_map, persistence_guard
+from app.services import connect_access, drift_signal, link_credentials, opinion_map, persistence_guard, quote_refs
 from app.services.review_places import places_of
 
 PENDING_COLLECTION = "pending_results"
@@ -670,7 +670,7 @@ def build_pending_result(uid, question, consensus_md, differences_data,
                          model_labels, consensus_model, model_responses=None, answer_provenance=None):
     """Baut das pending_results-Dokument; None, wenn Pflichtfelder fehlen."""
     question = _clip(link_credentials.strip(str(question or "")), MAX_QUESTION_CHARS)
-    consensus_md = link_credentials.strip(str(consensus_md or "")).strip()
+    consensus_md = link_credentials.strip(quote_refs.strip(consensus_md)).strip()
     if not uid or not question or not consensus_md:
         return None
     if len(consensus_md) > MAX_CONSENSUS_CHARS:

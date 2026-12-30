@@ -449,6 +449,7 @@
    "Previous model unavailable. Selected {label} for your next message.",
    "Reload models",
    "Starts a new chat",
+   "The conversation so far was too long to hand over to {model}.",
    "The models are still loading",
    "The running response keeps its settings. Changes apply to your next message.",
    "This chat stays where it began. Start a new chat for this model.",
@@ -458,6 +459,10 @@
    "{from} isn’t available in your plan right now, so {to} answered.",
    "{model} answers through your {provider} plan",
    "{model} answers through your {provider} plan on {computer}",
+   "{model} got the conversation so far.",
+   "{model} got the last message and its answer. What came before was too long.",
+   "{model} got the last {count} messages and their answers. What came before was too long.",
+   "{model} got what was said since its last answer.",
    "{selectedCount} models selected"
   ],
   "reasoning": [
@@ -1053,7 +1058,8 @@
    "Remove passage {number}",
    "Remove the quoted passage",
    "Selected passages",
-   "Show all {count} passages"
+   "Show all {count} passages",
+   "Show quote: {quote}"
   ],
   "reviewers": [
    "<0>Reviewers</0> <1>Other AIs check the Agent’s work and mark doubtful passages in its answers.</1>",
@@ -3438,7 +3444,6 @@
   "connect-computer": [
    "A connection is already being set up in the consens app. Finish it there first.",
    "Being set up",
-   "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line.",
    "Claude: Connect could not check Claude Code without readable settings.",
    "Confirm your account in consens on your Mac.",
    "Confirm your account in consens on your PC.",
@@ -3482,9 +3487,11 @@
    "Open a terminal, paste this line, press Enter and confirm your account.",
    "Open consens in your downloads",
    "Open it there and confirm your account. Then it goes on here by itself.",
+   "Open the consens app on your PC. If you set it up in PowerShell, run this line there and leave the window open.",
    "Open the email on your computer",
    "Paste this command and press Enter",
    "Paste this command and press Return",
+   "Paste this line into Terminal on {computer}. Press Enter and sign in with your Claude plan in the browser.",
    "Preparing your line…",
    "Press Command and Space, then search for “Terminal”.",
    "Press the Windows key and search for “PowerShell”.",
@@ -3494,6 +3501,7 @@
    "Set up for {account}, currently without a connection to consens.io.",
    "Sign-in open on your Mac",
    "Sign-in open on your PC",
+   "Starting Connect. Keep this window open for now.",
    "Stop at any time",
    "The AI's reason: {why}",
    "The code has ten characters, for example K7QXM-3PRTA.",
@@ -3516,6 +3524,7 @@
    "What happens on my PC?",
    "What happens on your Mac",
    "What happens on your PC",
+   "Windows hasn’t confirmed the background start. Connect will run in this window. Leave it open and continue on consens.io.",
    "You choose where the AI works",
    "Your Mac has to be on and online for answers.",
    "Your Mac is being connected",
@@ -3534,13 +3543,14 @@
    "{provider} is being set up on {computer}."
   ],
   "plan-sign-in": [
+   "After you sign in, this window updates automatically.",
    "Already verified? Give Google a moment, then sign in again with the same account. If you haven’t finished, open verification below.",
    "Chat history",
    "ChatGPT: Sign-in saved. Validity was not checked online.",
    "ChatGPT: not signed in. Sign in: {command} login",
    "Claude, ChatGPT and Gemini",
    "Claude: Claude Code is not installed. Instructions: https://code.claude.com/docs/en/setup",
-   "Claude: no Claude plan signed in. Sign in: claude auth login",
+   "Claude: no Claude plan signed in. Sign in: {login}",
    "Continue in the browser on {computer}.",
    "Continue with ChatGPT",
    "Downloading OpenAI's ChatGPT program, about 150 MB.",
@@ -3563,6 +3573,7 @@
    "Opening the browser on {computer}…",
    "Other account",
    "Sign in again to get a new verification link from Google.",
+   "Sign in to Claude",
    "Sign in to Google again. If Google asks you to verify your account, finish that step first.",
    "Sign in with a command",
    "Sign out of ChatGPT?",
@@ -3674,7 +3685,7 @@
   "allow-device": [
    "Allow for this chat",
    "Allow once",
-   "Allow this browser right away? {name} Say yes only if consens.io in front of you shows the same number: {number} Connecting works without it as well. Allow? (y/n, Enter = no)",
+   "Allow this browser right away? {name} Say yes only if consens.io in front of you shows the same number: {number} Type y to allow or n to skip (Enter = no)",
    "Allow this device",
    "Allow this device on {computer} first.",
    "Allow this device on {computer} once first. After that you decide here, also when you’re away.",
@@ -3710,9 +3721,9 @@
    "Show code",
    "Some messages here came from a browser that wasn’t allowed on {computer}. This chat keeps its own folder.",
    "Take one away: {command} devices remove <number>",
-   "The browser is not allowed. You can do that later on consens.io.",
    "The device couldn’t be removed. Try again.",
    "The folder couldn’t be removed. Try again.",
+   "This browser hasn’t been approved. You can allow it on consens.io under Settings → Connections → This device.",
    "This browser is too old for it.",
    "This device is allowed on {computer}.",
    "This device isn’t allowed yet",
@@ -3999,7 +4010,6 @@
    "The copy is gone. This chat works in the project now.",
    "The copy or project has changed. Check again before discarding.",
    "The folders or access have changed. Check the project and its copy again.",
-   "The project has changed. This working copy differs from the current project. Tests here cover only the copy. Compare both versions before applying changes.",
    "The working copy is missing",
    "The working copy is missing. If its drive is disconnected, reconnect it first.",
    "There was too much for one click. The next one goes on.",
@@ -4012,7 +4022,6 @@
    "Working copy",
    "Works in a copy of its own",
    "Your project has other changes at the same place. The AI has to combine them.",
-   "consens couldn’t fully compare the working copy with the project. Tests here cover only the copy. Check the project before applying changes.",
    "{count} commits stay in the copy."
   ],
   "plan-git": [
@@ -4686,6 +4695,7 @@
    "It may be asleep or switched off.",
    "Last reachable {when}",
    "One moment, then it goes on.",
+   "PC already on?",
    "The computer does not fall asleep by itself when plugged in.",
    "The computer falls asleep after {minutes} minutes without input. After that consens.io cannot reach it. An answer in progress keeps it awake.",
    "The computer is registered but cannot reach consens.io yet. It keeps trying by itself.",
@@ -4845,13 +4855,13 @@
    "macOS may show “node” when consens requests access to a folder. Other apps use node too. Only allow access if you expected this folder."
   ],
   "plan-setup-trouble": [
-   "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line.",
    "Connect cannot read the pairing details. Check read permissions for device.json and left.json.",
    "Everything is ready",
    "Five computers are already connected to your account. Disconnect one in the settings on consens.io first.",
    "Five computers are already connected to your account. Disconnect one of them in the settings on consens.io.",
    "Invalid settings in settings.json. Check the JSON format.",
    "Pairing details are damaged. Check device.json and left.json.",
+   "Paste this line into PowerShell on {computer}. Press Enter and sign in with your Claude plan in the browser.",
    "That did not work. Please try again.",
    "The folder {home} cannot be written to. Check that it belongs to you, then try again.",
    "The line is valid for one more minute.",
@@ -5896,6 +5906,9 @@
   ],
   "static/js/temporary-chat.js": [
    "temporary-chat"
+  ],
+  "static/js/quote-back.js": [
+   "quote-passage"
   ],
   "static/js/model-switch.js": [
    "choose-model"

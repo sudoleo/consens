@@ -71,6 +71,7 @@ def attach(page, name):
 
 
 def pick(page, own):
+    page.wait_for_function("own => [...document.querySelector('#agentModelDropdown').options].some(option => !option.disabled && option.value.startsWith('plan:claude') === own)", arg=own)
     page.evaluate(PICK, own)
 
 

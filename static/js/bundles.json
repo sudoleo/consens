@@ -323,6 +323,10 @@
           "file": "static/js/answer-shapes.js",
           "note": "AnswerShapes: figures, two sides, timeline, bars and steps drawn from plain Markdown. Before markdown-stream.js, which asks it for every render; the public pages load the same file (partials/answer_blocks.html)."
         },
+        {
+          "file": "static/js/quote-refs.js",
+          "note": "App.quoteRefs: takes the marks out of an answer that say which quoted passage a part answers. Before markdown-stream.js, which asks it for every render. Its first mark loads quote-back."
+        },
         "static/js/markdown-stream.js",
         {
           "file": "static/js/task-checks.js",
@@ -649,6 +653,13 @@
       "wakes": [["pointerdown", ".demo-chip"]],
       "provides": {"demoScenario": {"waits": ["read"]}},
       "files": ["static/js/demo-scenario.js"]
+    },
+    {
+      "name": "quote-back",
+      "note": "The line over a part of an answer that leads back to the quoted passage. quote-refs.js quietly loads it with the first mark in an answer.",
+      "files": [
+        "static/js/quote-back.js"
+      ]
     },
     {
       "name": "text-bands",

@@ -134,7 +134,7 @@
     reader.deciding = "";
     // Decided, here or somewhere else, or the answer it belonged to is over.
     if (ok || ["hold_over", "not_running"].includes(code)) {
-      reader.decided(hold.id);
+      reader.decided(hold.id, ok ? { action, ...more } : null);
       if (!ok) App.holdGuard.late(tried);
     }
     else reader.trouble = App.connectAccess.refused(reader.device, code);

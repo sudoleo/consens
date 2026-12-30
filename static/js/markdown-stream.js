@@ -707,6 +707,7 @@ function renderMarkdownFragment(md, { growing = false } = {}) {
     const adopted = fragment.ownerDocument === document ? fragment : document.adoptNode(fragment);
     liftPictureLines(adopted);
     enhanceTaskLists(adopted);
+    window.App?.quoteRefs?.place(adopted, growing);
     window.AnswerShapes?.steps(adopted, { growing });
     nestModelHeadings(adopted);
     window.AnswerShapes?.directions(adopted);
@@ -1123,7 +1124,7 @@ function morphMarkdown(el, md, { decorate } = {}) {
 // The reader's selection inside `root`, kept across `change` as positions in
 // its prose. Claim badges and source pills are drawn on top of the text and
 // may come and go with the change, so their text does not count.
-const SELECTION_SKIP = ".claim-badge, .src-ref, .src-ref-sep";
+const SELECTION_SKIP = ".quote-mark, .claim-badge, .src-ref, .src-ref-sep";
 
 function proseNodes(root) {
   const nodes = [];

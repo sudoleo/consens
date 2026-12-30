@@ -925,6 +925,33 @@ test("the pictures of a task stand with it, and the chat that coordinates can sh
   assert.equal(app.store.get(main).pictures, undefined, "only a task has them on its row");
 });
 
+test("what the person answered a task stands at it, and nowhere else", async (t) => {
+  const one = await setup(t);
+  const { app } = one;
+  await one.give([{ title: "A", task: "choose" }]);
+  const a = one.named("A").id;
+  const run = await until(() => app.runs.running.get(a)?.holds.hold && app.runs.running.get(a));
+  const { hold } = run.holds;
+  assert.notEqual(app.runs.decide(a, run.request, hold.id, { action: "choose", choice: 99 }), "");
+  assert.equal(app.store.get(a).decided, undefined, "an answer that does not count is none");
+  assert.equal(app.runs.decide(a, run.request, hold.id, { action: "choose", choice: 1 }), "");
+  assert.equal(app.runs.decide(a, run.request, hold.id, { action: "choose", choice: 1 }), "", "the same click again");
+  // The result names the question, so the fake asks the same in the project chat.
+  const own = await until(() => app.runs.running.get(one.main)?.holds.hold && app.runs.running.get(one.main));
+  assert.equal(app.runs.decide(one.main, own.request, own.holds.hold.id, { action: "choose", choice: 0 }), "");
+  await one.quiet();
+  assert.equal(app.store.get(one.main).decided, undefined, "only a task has them on its row");
+  const row = (await one.server.ask("GET", "/bookmarks")).json.bookmarks.find(({ title }) => title === "A").task;
+  assert.deepEqual(row.decided.map(({ id, question, answer }) => [id, question, answer]), [[hold.id, hold.request, hold.choices[1]]]);
+  // In its own words, and never what was allowed.
+  const asks = { id: "q2", kind: "ask", request: "Which?", choices: ["Red", "Blue"] };
+  app.coordination.decided(a, asks, { action: "steer", text: " Neither. " });
+  app.coordination.decided(a, { ...asks, id: "q3" }, { action: "choose", choices: [1, 0, 1] });
+  app.coordination.decided(a, { id: "x", kind: "access", access: { kind: "command", command: "rm -r build" } }, { action: "continue" });
+  app.coordination.decided(a, asks, { action: "deny" });
+  assert.deepEqual(app.store.get(a).decided.slice(1).map(({ id, answer }) => [id, answer]), [["q2", "Neither."], ["q3", "Blue, Red"]]);
+});
+
 test("on the lock screen an order is one entry, which waits where a task asks", async (t) => {
   const one = await setup(t);
   const { app, main } = one, { standing } = app.runs;

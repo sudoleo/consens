@@ -815,7 +815,7 @@
       // a scheduled run's message says the Watch sent it (thread-history.js).
       if (!own) App.agentWatch?.opened?.(basis.chatId);
       App.followup?.markWatchRun?.(byId('threadAsk'), basis.currentTurn, basis.chatId);
-      App.modelSwitch?.ranOn(byId('threadAsk'), basis.currentTurn?.agent_settings, { live: true });
+      App.modelSwitch?.ranOn(byId('threadAsk'), basis.currentTurn?.agent_settings, { live: true, turn: basis.currentTurn });
       // Not in a temporary chat: a share keeps a copy for 30 days.
       App.answerShare?.button?.(mainAnswerBody(), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
@@ -1001,7 +1001,6 @@
     host.dataset.signature = signature;
     host.hidden = !card;
     host.dataset.tone = card?.tone || "";
-    host._past = card?.past || null;
     if (!card) { host.replaceChildren(); return; }
     const title = createElement("h3");
     title.className = "plan-card-title";
@@ -1465,12 +1464,11 @@
       // The next request makes the offer to continue this answer obsolete.
       App.connectMore?.under(panel.querySelector("#agentAnswerBody"), null);
       // What was still to come no longer does: a new message takes its place.
-      const card = panel.querySelector("#agentPlanCard");
-      if (card?._past) {
-        card.querySelector(".plan-card-title > :last-child").replaceWith(App.connect.title(createElement("span"), card._past.title));
-        card.querySelector(".plan-card-body").textContent = card._past.body;
-      }
+      // Why it did not finish is one quiet line from now on, the same as after a reload.
+      const card = panel.querySelector("#agentPlanCard"), error = panel.querySelector("#agentAnswerError");
       panel.querySelectorAll("#agentPlanCard :is(.plan-card-actions, .plan-card-offer, .plan-card-now)").forEach(part => part.remove());
+      const shown = [card, error].find(part => part && !part.hidden), line = shown && App.followup.failureLine?.(turn);
+      if (line) shown.replaceWith(line);
       panel.querySelector("#agentRecover")?.remove();
       // Only the newest turn's answers can be taken.
       panel.querySelectorAll(".several-take").forEach(button => button.remove());
@@ -1511,7 +1509,7 @@
       // A Watch's quiet run folds with its neighbours, as a rebuilt history's
       // does; its message keeps its line and time, the saved turn's.
       App.followup.markWatchRun?.(ask, turn, chatId);
-      App.modelSwitch?.ranOn(ask, turn.agent_settings);
+      App.modelSwitch?.ranOn(ask, turn.agent_settings, { turn });
       if (App.followup.quietWatchRun?.(turn)) node.classList.add("is-watch-quiet");
       node.append(ask, panel);
       return node;
@@ -1668,7 +1666,7 @@
     // The user's own message carries no "Scheduled Watch run" line. One that
     // was sent for them says so from the start: its run may wait for their word.
     App.followup?.markWatchRun?.(byId('threadAsk'), state.completedTurn || context.metadata.watchRun || null, context.metadata.chatId);
-    App.modelSwitch?.ranOn(byId('threadAsk'), state.completedTurn?.agent_settings || context.metadata.agentSettings, { live: true });
+    App.modelSwitch?.ranOn(byId('threadAsk'), state.completedTurn?.agent_settings || context.metadata.agentSettings, { live: true, turn: state.completedTurn, answers: running && Boolean(answer) });
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.

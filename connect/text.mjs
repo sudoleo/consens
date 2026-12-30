@@ -99,14 +99,6 @@ const MESSAGES = {
     "consens zeigt dieses Bild nicht, weil der Pfad geschützt ist. Ordner wie .claude und .git können Zugangsdaten oder Einstellungen enthalten. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
     "consens can’t show this image from a protected path. Folders such as .claude and .git can contain credentials or settings. You can attach a safe image directly in the chat.",
   ],
-  "copy.changed": [
-    "Das Projekt hat sich geändert. Diese Arbeitskopie weicht vom aktuellen Projektstand ab. Tests hier gelten nur für die Kopie. Vergleiche beide Stände, bevor du Änderungen übernimmst.",
-    "The project has changed. This working copy differs from the current project. Tests here cover only the copy. Compare both versions before applying changes.",
-  ],
-  "copy.unchecked": [
-    "consens konnte die Arbeitskopie nicht vollständig mit dem Projekt vergleichen. Tests hier gelten nur für die Kopie. Prüfe den Projektstand, bevor du Änderungen übernimmst.",
-    "consens couldn’t fully compare the working copy with the project. Tests here cover only the copy. Check the project before applying changes.",
-  ],
   "balance.go_on": ["Das Abo davor ist aufgebraucht, du machst hier weiter. Mach dort weiter, wo die Arbeit steht.", "The plan before is used up and you take over here. Continue where the work stands."],
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],

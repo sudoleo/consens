@@ -276,11 +276,11 @@
   // What its computer says of it now comes first. Once somebody has read how it ended, its entry still knows (`how`).
   // One that was at work goes on until the computer says otherwise; of one whose computer is away nobody knows.
   function given({ id, title, task }) {
-    const { pictures } = task, now = App.connectTasks.get(id);
-    if (now) return { ...now, pictures, ...(now.state === "done" ? { state: "rest", how: "done" } : {}) };
+    const { pictures, decided } = task, now = App.connectTasks.get(id);
+    if (now) return { ...now, pictures, decided, ...(now.state === "done" ? { state: "rest", how: "done" } : {}) };
     const there = App.connect.devices().find(device => device.id === App.connect.chat(id)?.device)?.online;
-    if (task.state === "running" && there && !App.connectTasks.heard()) return { id, title, pictures, state: "running", plan: "", since: Date.parse(task.begun) || 0, ended: 0 };
-    return { id, title, pictures, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
+    if (task.state === "running" && there && !App.connectTasks.heard()) return { id, title, pictures, decided, state: "running", plan: "", since: Date.parse(task.begun) || 0, ended: 0 };
+    return { id, title, pictures, decided, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
   }
 
   // ---- One line for many ---------------------------------------------------------------

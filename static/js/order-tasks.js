@@ -70,6 +70,12 @@
     if (moves) slide([row], false, () => {});
   }
 
+  // The question of the task, or what was answered (order-asks.js), and then its pictures.
+  function below(task, line, quiet) {
+    App.orderAsks?.row(task, line, quiet);
+    pictures(task, line, quiet);
+  }
+
   let serial = 0;
   function make(turn) {
     const box = node("div", "order-tasks"), rows = Object.assign(node("div", "order-rows"), { hidden: true });
@@ -79,7 +85,7 @@
     const count = App.taskRows.counter(rows.id);
     box.append(count, rows);
     // `open`: its rows are there. `folded`: the answers on the way are not.
-    const host = { node: box, count, rows, body: null, turn, open: false, folded: null, drawn: false, list: App.taskRows.list(rows, [["open", ""]], { state: App.taskRows.word, signed: () => true, below: pictures }) };
+    const host = { node: box, count, rows, body: null, turn, open: false, folded: null, drawn: false, list: App.taskRows.list(rows, [["open", ""]], { state: App.taskRows.word, signed: () => true, below }) };
     count.addEventListener("click", () => {
       if (opened.has(turn.id)) opened.delete(turn.id); else opened.add(turn.id);
       draw(host, { asked: true });
@@ -157,6 +163,8 @@
         if (one.matches(".thread-watch-run")) one.parentElement.toggleAttribute("data-order-close", hide);
       }
       turn?.toggleAttribute("data-order-close", close);
+      // A question in one of the rows goes over the field with them, and comes back.
+      App.orderAsks?.look();
     };
     const parts = [...goes, ...comes], above = !asked && parts.length > 0 && parts.every(one => one.getBoundingClientRect().bottom <= 0);
     if (first || above || !parts.length) {

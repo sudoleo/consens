@@ -79,4 +79,57 @@ describe("App.modelSwitch", () => {
     expect(lines()).toEqual([["threadAsk", "Claude Opus 5.6→Claude Sonnet 5.6"]]);
     dom.window.close();
   });
+
+  const FAILED = { status: "failed", consensus: "", error_code: "provider_error", agent_failure: { code: "provider_error", plan: "gemini", error: "Gemini couldn’t finish this answer." }, agent_activity: [{ kind: "status" }] };
+  const reasonOn = document => document.querySelector(".agent-failure-line");
+  function withActivity(app) {
+    app.window.App.agentActivity = { renderTurn: host => host.append(app.document.createElement("details")) };
+    return app;
+  }
+
+  it("opens to why the model before did not finish and what the next one got", () => {
+    const { followup, document, dom } = withActivity(boot());
+    followup.renderStoredTurns([turn("a", GEMINI, FAILED), turn("b", OPUS, { agent_handoff: { turns: 1, of: 1, back: false, files: ["offer.pdf"], missing: ["old.txt"] } })]);
+    const line = document.querySelector("button.thread-switch"), detail = document.getElementById(line.getAttribute("aria-controls"));
+    expect([line.getAttribute("aria-expanded"), detail.hidden]).toEqual(["false", true]);
+    line.click();
+    expect([line.getAttribute("aria-expanded"), detail.hidden]).toEqual(["true", false]);
+    expect([...detail.children].map(node => node.textContent)).toEqual(["Gemini couldn’t finish this answer.", "Claude Opus 5.6 got the conversation so far.", "With it: offer.pdf"]);
+    // A gap is said without a click.
+    expect(document.querySelector(".thread-switch-missing").textContent).toBe("Claude Opus 5.6 didn’t get old.txt.");
+    expect(reasonOn(document).hidden).toBe(true);
+    dom.window.close();
+  });
+
+  it("claims nothing the computer did not write down", () => {
+    const { followup, document, dom } = boot();
+    followup.renderStoredTurns([turn("a", GEMINI), turn("b", OPUS)]);
+    expect(document.querySelector(".thread-switch").tagName).toBe("P");
+    expect(document.querySelector(".thread-switch-detail, .thread-switch-missing")).toBeNull();
+    followup.renderStoredTurns([turn("c", GEMINI), turn("d", OPUS, { agent_handoff: { turns: 2, of: 7, back: false, files: [], missing: [] } })]);
+    expect(document.querySelector(".thread-switch-detail").textContent).toBe("Claude Opus 5.6 got the last 2 messages and their answers. What came before was too long.");
+    dom.window.close();
+  });
+
+  it("keeps the reason in view until another model answers, and where something remains for the person", () => {
+    const { followup, ask, modelSwitch, document, dom } = withActivity(boot());
+    followup.renderStoredTurns([turn("a", GEMINI, FAILED)]);
+    ask.hidden = false;
+    modelSwitch.ranOn(ask, OPUS, { live: true });
+    expect(reasonOn(document).hidden).toBe(false);
+    modelSwitch.ranOn(ask, OPUS, { live: true, answers: true });
+    expect(reasonOn(document).hidden).toBe(true);
+    // The next one failed as well.
+    modelSwitch.ranOn(ask, OPUS, { live: true, turn: turn("b", OPUS, FAILED) });
+    expect(reasonOn(document).hidden).toBe(false);
+    ask.hidden = true;
+    for (const more of [{ agent_failure: { ...FAILED.agent_failure, code: "session_uncertain" }, error_code: "session_uncertain" }, { consensus: "Half of it" }]) {
+      followup.renderStoredTurns([turn("c", GEMINI, { ...FAILED, ...more }), turn("d", OPUS)]);
+      expect(reasonOn(document).hidden).toBe(false);
+    }
+    // The same model goes on: no line could take it.
+    followup.renderStoredTurns([turn("e", GEMINI, FAILED), turn("f", GEMINI)]);
+    expect(reasonOn(document).hidden).toBe(false);
+    dom.window.close();
+  });
 });

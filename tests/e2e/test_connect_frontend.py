@@ -2421,7 +2421,139 @@ def test_a_line_says_where_another_model_goes_on(browser, phase4_server, view):
         # On one line, inside the column.
         box, column = line.bounding_box(), page.locator("#threadAsk").bounding_box()
         assert box["height"] < 40 and box["x"] >= column["x"] - 1 and box["x"] + box["width"] <= column["x"] + column["width"] + 1
+        # The answer that broke off is one line, and why is said where the other model goes on.
+        old = page.locator("#threadHistory .thread-history-turn").last
+        expect(old.locator(".plan-card, .agent-failure-line:visible")).to_have_count(0)
+        expect(line).to_have_attribute("aria-expanded", "false")
         shot(page, f"model-switch-{suffix(view)}")
+        line.press("Enter")
+        expect(page.locator(".thread-switch-detail")).to_have_text("Claude konnte diese Antwort nicht fertigstellen.")
+        shot(page, f"model-switch-offen-{suffix(view)}")
+        page.evaluate("window.__end()")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_line_says_what_the_next_model_got(browser, phase4_server, view):
+    """As its computer wrote it down. An ordinary change of the model has no failure, before a reload or after it."""
+    chat = CHATS[0]["id"]
+    turns = [turn(1, "Welche Frist gilt für die Kündigung?", "Drei Monate zum Monatsende.", "claude"),
+             turn(2, "Und bei Eigenbedarf?", "Dieselben Fristen.", "chatgpt", agent_handoff={"turns": 1, "of": 1, "files": ["Mietvertrag.pdf"]}),
+             turn(3, "Prüf das Foto noch einmal", "Das Foto fehlt mir.", "claude", agent_handoff={"turns": 1, "of": 1, "back": True, "missing": ["Zählerstand.jpg"]})]
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, turns={chat: turns}), view)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        lines = page.locator(".thread-switch")
+        expect(lines).to_have_count(2)
+        expect(page.locator(".agent-failure-line, .plan-card:visible")).to_have_count(0)
+        # What is missing stands there unasked, the rest behind the line.
+        expect(page.locator(".thread-switch-missing")).to_have_text(re.compile("Zählerstand.jpg"))
+        expect(page.locator(".thread-switch-detail:visible")).to_have_count(0)
+        lines.first.click()
+        expect(page.locator(".thread-switch-detail").first).to_contain_text("Mietvertrag.pdf")
+        shot(page, f"model-switch-uebergabe-{suffix(view)}")
+        lines.first.click()
+        expect(page.locator(".thread-switch-detail:visible")).to_have_count(0)
+    finally:
+        context.close()
+
+
+THREE = """kommunizier das an die andere Session
+
+↳ [1] vor allem finde ich komisch, dass da ein Fehler steht
+↳ [2] gutes Finding
+↳ [3] gute Idee
+
+Quoted from the previous answer:
+“[1] Mein Urteil: Die Linie aus deiner anderen Session unbedingt behalten. Die Details würde ich erst auf Nachfrage zeigen.
+[2] Aber was passiert, wenn ich dir zehn Minuten später darauf antworte und du längst vergessen hast, worauf sich mein Absatz bezieht?
+[3] Die entsprechende Aufgabenzeile verwandelt sich direkt in die Frage.”"""
+ANSWER = """Ich habe alle drei Punkte weitergegeben.
+
+1. ↳ [1] **Modellwechsel:** Die Fehlermeldung kam aus den Testdaten. Sie wird zu einer Zeile.
+2. ↳ [2] **Zitate:** Der Wortlaut steht künftig direkt am Absatz.
+3. ↳ [3] **Projektfragen:** Die Zeile wird zur Frage.
+
+↳ [9] Beim nächsten Release ist alles dabei."""
+
+
+@VIEWS
+def test_each_part_of_an_answer_leads_back_to_the_quote_it_answers(browser, phase4_server, view):
+    chat, phone = CHATS[0]["id"], view[0] < 700
+    turns = [turn(1, "Was hast du gefunden?", "Drei Dinge.", "claude"), turn(2, THREE, ANSWER, "claude"), turn(3, "Danke", "Gern.", "claude")]
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, turns={chat: turns}), view)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        answer = page.locator(".thread-history-answer-body", has_text="Modellwechsel")
+        refs = answer.locator(".quote-ref:visible")
+        expect(refs).to_have_count(3)
+        # Each stands at its own item, and none is made up for a number the message does not have.
+        assert refs.evaluate_all("all => all.map(one => [one.dataset.words.slice(0, 11), one.closest('li').innerText.trim().split(':')[0]])") == [
+            ["Mein Urteil", "Modellwechsel"], ["Aber was pa", "Zitate"], ["Die entspre", "Projektfragen"]]
+        expect(answer).not_to_contain_text("↳")
+        field = page.locator("#questionInput")
+        field.fill("Mein Entwurf")
+        second = refs.nth(1)
+        second.scroll_into_view_if_needed()
+        page.wait_for_timeout(400)
+        where = lambda: [page.evaluate("() => window.scrollY"), answer.bounding_box(), page.evaluate("() => document.documentElement.scrollHeight")]
+        before, pop = where(), page.locator(".quote-pop")
+        shot(page, f"zitat-1-{suffix(view)}")
+        # Held it shows, let go it is gone.
+        box = second.bounding_box()
+        page.mouse.move(box["x"] + 30, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        expect(pop).to_contain_text("worauf sich mein Absatz bezieht?")
+        page.wait_for_timeout(450)
+        assert where() == before
+        page.mouse.up()
+        expect(pop).to_have_count(0)
+        # A tap or a click keeps it.
+        second.tap() if phone else second.click()
+        expect(pop).to_contain_text("Du: gutes Finding")
+        page.wait_for_timeout(300)
+        frame_of, view_box = pop.bounding_box(), page.viewport_size
+        assert frame_of["x"] >= 0 and frame_of["x"] + frame_of["width"] <= view_box["width"] and frame_of["y"] >= 0
+        assert frame_of["x"] == pytest.approx(second.bounding_box()["x"], abs=60 if phone else 1.5)
+        assert where() == before
+        shot(page, f"zitat-2-{suffix(view)}")
+        page.keyboard.press("Escape")
+        expect(pop).to_have_count(0)
+        # By the keyboard as well.
+        refs.first.focus()
+        page.keyboard.press("Enter")
+        expect(pop).to_contain_text("Mein Urteil")
+        page.keyboard.press("Escape")
+        expect(pop).to_have_count(0)
+        expect(refs.first).to_be_focused()
+        expect(field).to_have_value("Mein Entwurf")
+    finally:
+        context.close()
+
+
+def test_a_quote_shows_while_the_answer_is_still_written(browser, phase4_server):
+    chat = CHATS[0]["id"]
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, turns={chat: [turn(1, "Was hast du gefunden?", "Drei Dinge.", "claude")]}), PHONE_DARK)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Drei Dinge")
+        ask(page, THREE)
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        body, refs = page.locator("#agentAnswerBody"), page.locator("#agentAnswerBody .quote-ref:visible")
+        frame(page, "delta", text="Erledigt.\n\n↳ [2")
+        expect(body).to_contain_text("Erledigt.")
+        page.wait_for_timeout(300)
+        expect(body).not_to_contain_text("↳")
+        frame(page, "delta", text="] Der Wortlaut steht am Absatz")
+        expect(refs).to_have_count(1)
+        refs.click()
+        pop = page.locator(".quote-pop")
+        expect(pop).to_contain_text("zehn Minuten")
+        frame(page, "delta", text=", und er **bleibt** dort offen, während ich schreibe.\n\nWeiter.")
+        expect(body).to_contain_text("Weiter.")
+        expect(pop).to_contain_text("zehn Minuten")
+        expect(refs).to_have_count(1)
         page.evaluate("window.__end()")
     finally:
         context.close()

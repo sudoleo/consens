@@ -2285,6 +2285,17 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   font-size: var(--font-size-xs);
   line-height: 1.6;
 }
+button.thread-switch { width: 100%; padding: 0; border: 0; background: none; font-family: inherit; text-align: inherit; cursor: pointer; }
+button.thread-switch:focus-visible { outline: var(--focus-ring); outline-offset: 4px; border-radius: var(--radius-sm); }
+/* A finger gets its 44 px without the line taking them in the column. */
+@media (pointer: coarse) { button.thread-switch { position: relative; } button.thread-switch > .thread-switch-models::after { content: ""; position: absolute; inset: -12px 0; } }
+.thread-switch-chevron { width: 12px; height: 12px; margin-left: 2px; transition: rotate var(--dur-state) var(--ease-standard); }
+.thread-switch[aria-expanded="true"] .thread-switch-chevron { rotate: 180deg; }
+@media (prefers-reduced-motion: reduce) { .thread-switch-chevron { transition: none; } }
+.thread-switch-detail, .thread-switch-missing { align-self: stretch; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--font-size-xs); line-height: 1.6; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.thread-switch-detail { color: var(--ink-3); }
+.thread-switch-detail > p { margin: 0; }
+.thread-switch-missing { color: var(--ink); }
 .thread-switch::before, .thread-switch::after { content: ""; flex: 1 1 var(--space-4); height: 1px; background: var(--line); }
 .thread-switch-models { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--space-2); min-width: 0; }
 .thread-switch-model { display: inline-flex; align-items: center; gap: 6px; }
@@ -2935,3 +2946,31 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
     }
   }
 }
+
+/* ---- Back to the quoted words (quote-back.js) ------------------------------
+   Over what answers a passage: the beginning of the quote, drawn from an
+   attribute so that the answer's own text stays its own. */
+.quote-ref {
+  position: relative; display: block; box-sizing: border-box; width: fit-content; max-width: 100%; overflow: hidden; margin: 0 0 2px; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-3);
+  cursor: pointer; font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); letter-spacing: normal; line-height: 22px; text-align: left; text-overflow: ellipsis; white-space: nowrap;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.quote-ref[hidden] { display: none; }
+/* The quote is placed by it, and a finger rests on it. */
+button.quote-ref:active { transform: none; }
+.quote-ref::before { content: "↳ " attr(data-words) / ""; }
+.quote-ref:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+.quote-ref[aria-expanded="true"] { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .quote-ref:hover { color: var(--ink); } }
+/* Its line is lower than a finger, and what is around it takes no press of its own. */
+@media (pointer: coarse) { .quote-ref { margin: -9px 0 -7px; padding: 9px 0; } }
+.quote-pop {
+  position: absolute; top: 0; left: 0; z-index: 5; box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 40px)); max-height: min(320px, 42svh); overflow-y: auto; overscroll-behavior: contain; padding: 12px 15px; border-radius: 14px;
+  background: var(--ground); box-shadow: 0 0 0 1px var(--line-soft), 0 6px 24px rgb(0 0 0 / .16); color: var(--ink); font-size: var(--font-size-sm); line-height: var(--line-height-ui);
+}
+body.dark-mode .quote-pop { background: #2e2e2e; box-shadow: 0 6px 24px rgb(0 0 0 / .45); }
+.quote-pop > p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.quote-pop > .quote-pop-comment { margin-top: 8px; color: var(--ink-3); }
+@media (prefers-reduced-motion: no-preference) { .quote-pop { animation: quote-pop-in var(--dur-press) var(--ease-out); }
+}
+@keyframes quote-pop-in { from { opacity: 0; } }

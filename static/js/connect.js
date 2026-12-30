@@ -1297,6 +1297,13 @@
     return { used: Math.min(raw.used, raw.window), window: raw.window, ...(raw.shortened === true ? { shortened: true } : {}) };
   }
 
+  // What a model got of the chat as it took over (connect/instructions.mjs handedOver).
+  function readHandoff(raw) {
+    if (!record(raw) || !Number.isInteger(raw.turns) || !Number.isInteger(raw.of) || raw.turns < 0 || raw.of < raw.turns) return null;
+    const names = list => (Array.isArray(list) ? list : []).filter(name => typeof name === "string" && name).slice(0, 50).map(name => name.slice(0, 200));
+    return { turns: raw.turns, of: raw.of, back: raw.back === true, files: names(raw.files), missing: names(raw.missing) };
+  }
+
   // Another model answered than the one that was chosen, and why.
   function readRerouted(raw) {
     return record(raw) && text(raw.to, 80) ? { from: text(raw.from, 80), to: text(raw.to, 80), why: raw.why === "declined" ? "declined" : "unavailable" } : null;
@@ -1333,7 +1340,8 @@
     if (record(settings.chosen)) turn.agent_settings.chosen = { ...only(settings.chosen, ["model_id", "reasoning_effort"]), device_id: device };
     if (settings.check === "consens") turn.agent_settings.check = "consens";
     if (["sent", "missed", "read", "unavailable", "final"].includes(settings.live_review)) turn.agent_settings.live_review = settings.live_review;
-    const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context);
+    const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context), handoff = readHandoff(raw.agent_handoff);
+    if (handoff) turn.agent_handoff = handoff;
     if (rerouted) turn.agent_settings.rerouted = rerouted;
     if (context) turn.agent_context = context;
     const project = readProject(settings.project), changes = readChanges(raw.changes), hold = readHold(raw.hold, device);
@@ -1365,8 +1373,11 @@
   // A chat that a project chat began (connect/coordinate.mjs): by which one, for which of its orders, whether the person has written in it, how its last answer ended, and what it told while it worked.
   function readGiven(raw, device) {
     const by = record(raw) ? chatId(device, raw.by) : "", pictures = readPictures(raw?.pictures);
-    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), ...(raw.taken === true ? { taken: true } : {}), state: text(raw.state, 20), code: text(raw.code, 40), ...(pictures.length ? { pictures } : {}), ...(readUpdates(raw.updates).length ? { updates: readUpdates(raw.updates) } : {}) } : null;
+    return by ? { by, serves: (Array.isArray(raw.serves) ? raw.serves : []).map(id => text(id, 64)), begun: text(raw.begun, 40), ...(raw.taken === true ? { taken: true } : {}), state: text(raw.state, 20), code: text(raw.code, 40), ...(pictures.length ? { pictures } : {}), ...(readUpdates(raw.updates).length ? { updates: readUpdates(raw.updates) } : {}), ...(readDecided(raw.decided).length ? { decided: readDecided(raw.decided) } : {}) } : null;
   }
+  // What the person answered the task, the newest of it (connect/coordinate.mjs).
+  const readDecided = raw => (Array.isArray(raw) ? raw : []).filter(one => record(one) && text(one.id, 64) && text(one.answer)).slice(-5)
+    .map(({ id, question, answer }) => ({ id: text(id, 64), question: text(question, 600), answer: text(answer, 600) }));
   // `pictures` are ids of those the task has shown.
   const readUpdates = raw => (Array.isArray(raw) ? raw : []).filter(one => record(one) && text(one.text)).slice(-12)
     .map(({ id, at, text: words, pictures }) => ({ id: text(id, 64), at: text(at, 40), text: text(words, 400), pictures: (Array.isArray(pictures) ? pictures : []).filter(one => /^[0-9a-f]{32}$/.test(one)).slice(0, 4) }));

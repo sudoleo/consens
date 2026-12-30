@@ -112,7 +112,7 @@
   // several answers with Enter after them. Only a question: a permission and
   // a pause never go through on a single key.
   // An answered card on its way out has no id any more (agent-chat.js leaveHold).
-  const QUESTION = ":is(#agentHold[data-id], #orderHold):not([hidden]) .agent-ask-card:not(.is-leaving):is(.is-choice, .is-question)";
+  const QUESTION = ":is(#agentHold[data-id], #orderHold, .order-ask-now.is-keyed):not([hidden]) .agent-ask-card:not(.is-leaving):is(.is-choice, .is-question)";
   const ANSWERS = ".agent-hold-actions > .agent-ask-choice, .agent-ask-row";
   function number(card) {
     if (!card.matches(".agent-ask-card:is(.is-choice, .is-question)")) return;

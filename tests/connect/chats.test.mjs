@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { withHistory } from "../../connect/instructions.mjs";
+import { handedOver, withHistory } from "../../connect/instructions.mjs";
 import { attachmentsFor } from "../../connect/providers/chatgpt.mjs";
 import { computer, frames, held, newChat, question, sleep, until } from "./helpers.mjs";
 
@@ -368,6 +368,26 @@ test("a record that fits its model no longer and cannot be shortened gives way t
     assert.equal((await ask("third")).type, "final");
     assert.ok(!drivers.claude.log.at(-1).text.includes("earlier_in_this_chat"));
   }
+});
+
+test("a turn says what another provider got of the chat as it took over, and nothing where the same one goes on", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server), handed = (position) => app.store.turn(chat, position).agent_handoff;
+  await server.ask("POST", "/agent", question(chat, "one"));
+  await server.ask("POST", "/agent", question(chat, "and now"));
+  assert.equal(handed(2), undefined);
+  await server.ask("POST", "/agent", question(chat, "go on", { model_id: "plan:chatgpt:gpt-test" }));
+  assert.deepEqual(handed(3), { turns: 2, of: 2 });
+  await server.ask("POST", "/agent", question(chat, "back"));
+  assert.deepEqual(handed(4), { turns: 1, of: 1, back: true });
+});
+
+test("a file that is no longer there and turns that were too long are named as such", () => {
+  const files = [{ name: "a.pdf", placed: "a-1.pdf" }, { name: "b.pdf" }, { name: "a.pdf", open: true }];
+  assert.deepEqual(handedOver({ count: 5, files }, 2, false), { turns: 2, of: 5, files: ["a.pdf"], missing: ["b.pdf"] });
+  const counted = {}, turn = (words, length) => ({ question: words, assistant_response: "x".repeat(length), agent_settings: {} });
+  withHistory([turn("one", 150_000), turn("two", 90_000)], "now", "", counted);
+  assert.equal(counted.told, 1);
 });
 
 test("a model that gets only the end of a long chat is told so", () => {

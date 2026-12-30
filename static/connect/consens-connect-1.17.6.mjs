@@ -2022,7 +2022,7 @@ function bookmarkMeta(chat) {
     ...chat.started_by ? { task: taskMeta(chat) } : {}
   };
 }
-function taskMeta({ started_by: { chat: by, taken: taken3 }, serves = [], created_at: begun, running, closed: closed2, pictures = [], updates = [] }) {
+function taskMeta({ started_by: { chat: by, taken: taken3 }, serves = [], created_at: begun, running, closed: closed2, pictures = [], updates = [], decided = [] }) {
   return {
     by,
     serves,
@@ -2030,7 +2030,8 @@ function taskMeta({ started_by: { chat: by, taken: taken3 }, serves = [], create
     ...taken3 ? { taken: true } : {},
     ...running ? { state: "running" } : closed2 || {},
     ...pictures.length ? { pictures: pictures.map(({ id, width, height, title, svg }) => ({ id, width, height, title, ...svg ? { svg } : {} })) } : {},
-    ...updates.length ? { updates } : {}
+    ...updates.length ? { updates } : {},
+    ...decided.length ? { decided } : {}
   };
 }
 var FRAME_BYTES = 8e5;
@@ -2065,6 +2066,13 @@ function errorFrame(chat, turn) {
   };
 }
 
+// connect/quote_refs.mjs
+var PASSAGES = /(?:^|\n\n)(?:Quoted from the previous answer|Please comment on this passage from the previous answer):\n“\[1\] [\s\S]*\n\[2\] /;
+var NOTE = "\n\n[The passages in this message are numbered. Begin each paragraph, heading or list item of your answer that answers one of them with its number, as in `↳ [2]`, or `↳ [1] [3]` where it answers two. The app turns that into a line that shows the person the quoted words. Mark each passage once, where its answer begins, and nothing that belongs to no passage in particular.]";
+var quoteNote = (question) => PASSAGES.test(String(question || "")) ? NOTE : "";
+var MARKS = /^([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)]|#{1,6})[ \t]+)*(?:\*\*|__)?)↳(?: ?,? ?\[\d{1,2}\])+[ \t]*(?:[:.–—-][ \t]+)?(?:\n(?=\S))?/gm;
+var withoutRefs = (text6) => text6.includes("↳") ? text6.replace(MARKS, "$1") : text6;
+
 // connect/tasks.mjs
 var SETTLE = 40;
 var PACE = 400;
@@ -2080,7 +2088,7 @@ var DRAWN = /<(svg|style|script|head)(?=\s+[\w:-]+\s*=|\s*>\s*(?:<|\n))[\s\S]*?(
 var DATA = /^[{[][ \t]*\n[\s\S]*?\n[}\]];?[ \t]*$/gm;
 var SOURCE = /^(?:<[a-z!?/]|[{}\]]|\[\s*(?:$|["'{[])|"[^"]*"\s*:)/i;
 function gistOf(answer) {
-  const lines2 = String(answer || "").slice(0, 6e4).replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(DRAWN, "\n").replace(DATA, "\n").split("\n").map((line8) => line8.trim()).filter((line8) => !SOURCE.test(line8));
+  const lines2 = withoutRefs(String(answer || "").slice(0, 6e4)).replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(DRAWN, "\n").replace(DATA, "\n").split("\n").map((line8) => line8.trim()).filter((line8) => !SOURCE.test(line8));
   const said5 = lines2.find((line8) => line8 && !/^(?:#{1,6}\s|\||[-*_=]{3,}$|!\[)/.test(line8)) || lines2.find((line8) => /^#{1,6}\s/.test(line8)) || String(answer || "").slice(0, 4e3).replace(/^```.*$/gm, "").replace(/[|`]|-{3,}/g, " ");
   return short(said5.replace(/^(?:#{1,6}|>|[-*+]|\d{1,3}[.)])\s+/, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, ""));
 }
@@ -4235,8 +4243,8 @@ var ADDED_CHARS = 5e4;
 var cutText = (text6, room) => text6.length > room ? `${text6.slice(0, room).toWellFormed()} […]` : text6;
 var endOf = (text6, room) => text6.length > room ? `[…] ${text6.slice(-room).toWellFormed()}` : text6;
 var byWhom = ({ label, several, picked } = {}) => several && !picked ? `${several.map((one) => one.label).join(", ")}, side by side` : label || "another model";
-function withHistory(turns, question, cut5 = "") {
-  const earlier = told(turns).replace(/<\/?earlier_in_this_chat>/gi, (tag) => tag.replace("<", "&lt;"));
+function withHistory(turns, question, cut5 = "", count7 = {}) {
+  const earlier = told(turns, count7).replace(/<\/?earlier_in_this_chat>/gi, (tag) => tag.replace("<", "&lt;"));
   return [...earlier ? [`<earlier_in_this_chat>
 ${earlier}
 </earlier_in_this_chat>`] : [], ...cut5 ? [cut5] : [], question].join("\n\n");
@@ -4335,7 +4343,13 @@ function requestExcerpt(turn) {
   const first = [turn.question, ...notes].join("\n\n");
   return first.length > 4e3 ? `${first.slice(0, 2e3).toWellFormed()} […] ${first.slice(-2e3).toWellFormed()}` : first;
 }
-function told(turns) {
+var HANDED_FILES = 50;
+function handedOver(missed2, told7, back3) {
+  const names5 = (files) => [...new Set(files.map(({ name }) => name))].slice(0, HANDED_FILES);
+  const here = names5(missed2.files.filter(({ placed: placed3 }) => placed3)), gone2 = names5(missed2.files.filter(({ placed: placed3 }) => !placed3)).filter((name) => !here.includes(name));
+  return { turns: told7, of: missed2.count, ...back3 ? { back: true } : {}, ...here.length ? { files: here } : {}, ...gone2.length ? { missing: gone2 } : {} };
+}
+function told(turns, counted = {}) {
   const raw = Array.isArray(turns);
   const { recent, count: count7 } = raw ? { recent: turns.toReversed(), count: turns.length } : turns;
   let room = HISTORY_CHARS;
@@ -4351,6 +4365,7 @@ function told(turns) {
   const quote = original && parts2.length < count7 && count7 > 1 ? `[Original request, historical quotation] ${original}` : "";
   while (room < quote.length && parts2.length > 1) room += parts2.pop().length;
   parts2.reverse();
+  counted.told = parts2.length;
   const left2 = count7 - parts2.length;
   if (left2) parts2.unshift(left2 === 1 ? "[The first message and its answer are too long to stand here]" : `[The first ${left2} messages and their answers are too long to stand here]`);
   if (quote && room >= quote.length) parts2.unshift(quote);
@@ -6382,14 +6397,6 @@ var MESSAGES = {
   "picture.protected": [
     "consens zeigt dieses Bild nicht, weil der Pfad geschützt ist. Ordner wie .claude und .git können Zugangsdaten oder Einstellungen enthalten. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
     "consens can’t show this image from a protected path. Folders such as .claude and .git can contain credentials or settings. You can attach a safe image directly in the chat."
-  ],
-  "copy.changed": [
-    "Das Projekt hat sich geändert. Diese Arbeitskopie weicht vom aktuellen Projektstand ab. Tests hier gelten nur für die Kopie. Vergleiche beide Stände, bevor du Änderungen übernimmst.",
-    "The project has changed. This working copy differs from the current project. Tests here cover only the copy. Compare both versions before applying changes."
-  ],
-  "copy.unchecked": [
-    "consens konnte die Arbeitskopie nicht vollständig mit dem Projekt vergleichen. Tests hier gelten nur für die Kopie. Prüfe den Projektstand, bevor du Änderungen übernimmst.",
-    "consens couldn’t fully compare the working copy with the project. Tests here cover only the copy. Check the project before applying changes."
   ],
   "balance.go_on": ["Das Abo davor ist aufgebraucht, du machst hier weiter. Mach dort weiter, wo die Arbeit steht.", "The plan before is used up and you take over here. Continue where the work stands."],
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
@@ -13909,7 +13916,7 @@ import path47 from "node:path";
 var REVIEW_STATES = ["succeeded", "partial", "failed", "cancelled"];
 var REVIEWERS = 9;
 var CLAIMS = 200;
-var MARKS = 200;
+var MARKS2 = 200;
 var ENDS2 = ["completed", "failed", "stopped"];
 var object = (value) => value && typeof value === "object" ? value : {};
 var list2 = (value, most) => Array.isArray(value) ? value.slice(0, most).map(object) : [];
@@ -13938,7 +13945,7 @@ function placed2(claims, answer) {
 function foreignReview(given2, answer) {
   const { reviewers, claims, unplaced } = object(given2);
   const all = Array.isArray(claims) ? placed2(list2(claims, CLAIMS), answer) : [];
-  const nowhere = all.filter(([, place3]) => !place3).flatMap(([{ anchor, dissent }]) => list2(dissent, MARKS).map((one) => ({ ...one, quote: anchor })));
+  const nowhere = all.filter(([, place3]) => !place3).flatMap(([{ anchor, dissent }]) => list2(dissent, MARKS2).map((one) => ({ ...one, quote: anchor })));
   return {
     reviewers: list2(reviewers, REVIEWERS).map((reviewer) => ({
       provider: text(reviewer.provider, 40),
@@ -13954,10 +13961,10 @@ function foreignReview(given2, answer) {
         audit: true,
         kind: KINDS.includes(claim.kind) ? claim.kind : "doubtful",
         agree: [],
-        dissent: list2(claim.dissent, MARKS).map((one) => mark(one, answer)),
+        dissent: list2(claim.dissent, MARKS2).map((one) => mark(one, answer)),
         ...filled({ sentence_id: id, anchor_occurrence: occurrence })
       })),
-      unplaced: [...list2(unplaced, MARKS), ...nowhere].map((one) => mark(one, answer)),
+      unplaced: [...list2(unplaced, MARKS2), ...nowhere].map((one) => mark(one, answer)),
       process: []
     } : {}
   };
@@ -16417,6 +16424,8 @@ var PICTURES3 = 40;
 var PICTURES_NAMED = 12;
 var UPDATES = 12;
 var UPDATE_CHARS = 400;
+var DECIDED = 5;
+var DECIDED_CHARS = 600;
 var NAMED3 = 12;
 var REFUSED2 = {
   busy: "this computer has as many chats at work as it takes; one has to end first",
@@ -16534,6 +16543,16 @@ var Coordination = class _Coordination {
     if (!chat?.started_by) return;
     const one = { id: randomBytes10(6).toString("hex"), at: (/* @__PURE__ */ new Date()).toISOString(), text: text6.slice(0, UPDATE_CHARS).toWellFormed(), ...pictures.length ? { pictures } : {} };
     this.store.keep({ ...chat, updates: [...chat.updates || [], one].slice(-UPDATES) });
+    this.runs.tasks.listed(id);
+  }
+  /** What the person answered a task: it stands with the task in the chat that gave it (order-tasks.js). A yes to a command or an address is no such answer. */
+  decided(id, { id: hold, kind, request, choices = [] }, { action, choice, choices: several, text: text6 }) {
+    const chat = this.store.known(id);
+    if (!chat?.started_by || kind !== "ask") return;
+    const answer = action === "choose" ? (Array.isArray(several) ? [...new Set(several)] : [choice]).map((index) => choices[index]).filter(Boolean).join(", ") : action === "steer" ? String(text6).trim() : "";
+    if (!answer) return;
+    const one = { id: hold, at: (/* @__PURE__ */ new Date()).toISOString(), question: request.slice(0, DECIDED_CHARS).toWellFormed(), answer: answer.slice(0, DECIDED_CHARS).toWellFormed() };
+    this.store.keep({ ...chat, decided: [...chat.decided || [], one].slice(-DECIDED) });
     this.runs.tasks.listed(id);
   }
   /** Which model a task gets. The one place that decides it, right before its chat begins. */
@@ -16925,7 +16944,7 @@ function reviewAhead({ check, turn }, label, what = "its answer") {
 
 // connect/work_told.mjs
 var TAIL2 = 2e3;
-var MARKS2 = { completed: "[x]", in_progress: "[>]" };
+var MARKS3 = { completed: "[x]", in_progress: "[>]" };
 var line4 = (text6, most = 300) => shortened(withoutSecrets(String(text6 || "").replace(/\s+/g, " ").trim()), most).replace(/\n/g, " ");
 var passed = (from, now2) => {
   const seconds2 = Math.max(0, Math.round((now2 - from) / 1e3));
@@ -16953,7 +16972,7 @@ function workTold(turn, { run: run2 = null, folder = "", most, full: full2 = fal
   if (run2?.holds?.open) parts2.push(`It waits for the person since ${passed(Date.parse(run2.holds.hold.at), now2)}. Asked: ${asked(run2.holds.hold, full2)}`);
   const plan = planOf3(turn);
   if (plan.length) parts2.push(`Its plan:
-${plan.map(({ content, status }) => `${MARKS2[status] || "[ ]"} ${line4(content)}`).join("\n")}`);
+${plan.map(({ content, status }) => `${MARKS3[status] || "[ ]"} ${line4(content)}`).join("\n")}`);
   const helpers = helpersOf(turn);
   if (helpers.length) parts2.push(`Its helpers:
 ${helpers.map(({ id, title, label, state, step: step2, gist }) => `- ${line4(title)} (${label}): ${state}${state === "running" && step2 ? `, ${line4(step2.command || step2.path || step2.text || step2.name)}` : ""}${gist ? `. ${line4(gist)}` : ""}${reviewed2(id) ? ` ${reviewed2(id)}` : ""}`).join("\n")}`);
@@ -25434,7 +25453,7 @@ var STOP_LIMIT = 15e3;
 var LAST_WORDS2 = 2e3;
 var PLAN_TURNS = 5;
 var LISTED_QUESTION3 = 500;
-var MARKS3 = 20;
+var MARKS4 = 20;
 var CAME = ["text", "aside", "tool", "wrote", "note"];
 var BEFORE = ["status", "unstarted", "retry", "rerouted"];
 var repeatedLimit = (run2, said5) => run2.refused && said5.code === "limit_reached" && (!said5.resets_at || said5.resets_at <= run2.refused.resets_at);
@@ -26038,7 +26057,7 @@ var Runs = class {
     if (!code2) this.closeWarm(run2.chat);
     return code2;
   }
-  /** A reused copy can miss changes even when there is nothing to bring over. */
+  /** A reused copy can miss changes even when there is nothing to bring over. Only the model hears of it (copyNote): it compares, the person can do nothing about it. */
   async checkProject(run2, twin) {
     try {
       const copy2 = this.projects.copies.get(twin.id);
@@ -26051,8 +26070,6 @@ var Runs = class {
       this.log("compare_failed", { chat: run2.chat, error: error.code || error.name });
       run2.copyStatus = "unchecked";
     }
-    if (!run2.copyStatus || run2.stopping || run2.over) return;
-    run2.writer.activity("copy", "note", "progress", { text: say("copy." + run2.copyStatus, this.known.value.language), noted_at: (/* @__PURE__ */ new Date()).toISOString() });
   }
   /** What the answer changed in its folder, for the turn. */
   async compared(run2) {
@@ -26178,8 +26195,12 @@ var Runs = class {
     const { action, choice, choices, text: text6 } = answer;
     const said5 = JSON.stringify([id, action, choice, choices, action === "steer" ? text6 : void 0]);
     if (run2.decided === said5) return "";
+    const { hold } = run2.holds;
     const wrong2 = run2.holds.decide(id, answer);
-    if (!wrong2) run2.decided = said5;
+    if (!wrong2) {
+      run2.decided = said5;
+      this.coordination.decided(chatId, hold, answer);
+    }
     return wrong2;
   }
   /** What a chat may do right now, for something the person asks of it beside its answers. What it lost already is nothing to hold it to. */
@@ -26712,12 +26733,13 @@ ${undone}`}${run2.clashes ? `
 
 ${run2.clashes.note}` : ""}${run2.missing ? `
 
-${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, auto)}${words7 ? "" : plannedNote(run2.planned)}${words7 ? "" : fixingNote(run2.fixing)}${words7 ? "" : pageNote(run2.page, (id) => Boolean(this.store.get(id)))}`;
+${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, auto)}${words7 ? "" : plannedNote(run2.planned)}${words7 || run2.letters ? "" : quoteNote(turn.question)}${words7 ? "" : fixingNote(run2.fixing)}${words7 ? "" : pageNote(run2.page, (id) => Boolean(this.store.get(id)))}`;
     const carried = new Map(missed2.files.filter((file) => file.placed).map((file) => [file.id, file]));
     for (const file of own2) carried.delete(file.id);
     const recent = [...carried.values()].slice(Math.max(0, carried.size + own2.length - MOST_FILES3));
     const attached = [...own2, ...recent].slice(0, MOST_FILES3).map((file) => ({ name: file.placed, source: this.attached(run2, file) })).filter(({ source }) => fs44.existsSync(source));
-    const whole3 = withHistory(missed2, question + notes, cut5);
+    const counted = {}, whole3 = withHistory(missed2, question + notes, cut5, counted);
+    const takesOver = last && !words7 && !run2.side && !run2.parent && !run2.several && missed2.count > 0 && last.provider !== provider2;
     let listening = true, dispatched = false;
     const begin2 = async () => {
       if (!listening || run2.over) return { k: "failed", code: "interrupted" };
@@ -26744,6 +26766,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       if (refused20) return refused20;
       this.dispatch(run2, Date.now());
       dispatched = true;
+      if (takesOver) turn.agent_handoff = handedOver(missed2, counted.told, (known4?.seen || 0) > 0);
       return null;
     };
     const asking = entry3.session.ask(words7 || (beside ? [besideText, beside.pending, whole3].filter(Boolean).join("\n\n") : whole3), (event) => {
@@ -27360,7 +27383,7 @@ ${keptFiles(kept, path46.basename(folder), this.known.value.language)}`);
   }
   discard(entry3) {
     entry3.door?.close();
-    if (entry3.tmp) this.marks = [...this.marks.filter((tmp) => tmp !== entry3.tmp), entry3.tmp].slice(-MARKS3);
+    if (entry3.tmp) this.marks = [...this.marks.filter((tmp) => tmp !== entry3.tmp), entry3.tmp].slice(-MARKS4);
     entry3.session.close();
     const gone2 = Promise.resolve(entry3.session.gone).then(() => {
       this.clear(entry3);
@@ -29328,7 +29351,7 @@ var TOOL = /^[0-9a-f]{12}$/;
 var RUN = /^[0-9a-f]{16}$/;
 var ACTIONS = ["continue", "always", "deny", "choose", "steer"];
 var REQUEST3 = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-var NOTE = /^[0-9a-f]{12,32}$/;
+var NOTE2 = /^[0-9a-f]{12,32}$/;
 var QUESTION_CHARS = 2e5;
 var NOTE_CHARS6 = 4e3;
 var NOTES = 20;
@@ -30369,7 +30392,7 @@ var Api = class {
     const text6 = typeof words7 === "string" ? words7.trim() : "";
     const note = body.note_id === void 0 ? randomBytes25(6).toString("hex") : body.note_id;
     if (!text6) return refuse3(422, "invalid_request", "Write a message first.");
-    if (!REQUEST3.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request) || typeof note !== "string" || !NOTE2.test(note)) return refuse3(422, "invalid_request");
     if (text6.length > NOTE_CHARS6) return refuse3(413, "too_large");
     const gone2 = () => refuse3(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.takenBack.has(this.noteKey(id, request, note))) return gone2();
@@ -30409,7 +30432,7 @@ var Api = class {
    * only after this counts as taken back.
    */
   async withdraw(_request, id, request, note) {
-    if (!REQUEST3.test(request) || !NOTE.test(note)) return refuse3(422, "invalid_request");
+    if (!REQUEST3.test(request) || !NOTE2.test(note)) return refuse3(422, "invalid_request");
     if (!await this.runs.withdraw(id, request, note)) return refuse3(409, "note_read", "The model already has this message.");
     const key = this.noteKey(id, request, note);
     this.takenBack.set(key, true);
@@ -32610,7 +32633,7 @@ var TIMES2 = { load: 2e4, hangs: 8e3, settle: 5e3 };
 var LONGEST11 = 24 * 36e5;
 var MOST_WINDOWS = 8;
 var MOST_NOTES = 20;
-var NOTE2 = 400;
+var NOTE3 = 400;
 var MOST_WAIT = 10;
 var LED = 5e3;
 var REPEAT = { first: 400, then: 50 };
@@ -32620,7 +32643,7 @@ var SHARP_QUALITY = 82;
 var sleep = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms).unref?.();
 });
-var cut4 = (text6, limit = NOTE2) => {
+var cut4 = (text6, limit = NOTE3) => {
   const flat4 = String(text6 ?? "").replace(/\s+/g, " ").trim();
   return flat4.length > limit ? `${flat4.slice(0, limit - 1).toWellFormed()}…` : flat4;
 };

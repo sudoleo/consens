@@ -823,7 +823,7 @@
       // Watch, not from the user typing it then. A run that found nothing
       // folds into one line with its quiet neighbours (foldQuietRuns).
       if (agentTurn) this.markWatchRun(question, turnData, chatId);
-      window.App.modelSwitch?.ranOn(question, agentTurn ? turnData.agent_settings : null);
+      window.App.modelSwitch?.ranOn(question, agentTurn ? turnData.agent_settings : null, { turn: agentTurn ? turnData : null });
       if (agentTurn && this.quietWatchRun(turnData)) turn.classList.add("is-watch-quiet");
 
       // Anhaenge bleiben an ihrer Nachricht, auch wenn der Turn in den
@@ -864,6 +864,17 @@
         },
         fold: () => window.App.syncQuestionFold?.(question, questionText)
       };
+    },
+
+    // Why the answer of an earlier turn did not finish: one quiet line, null where there is nothing to say.
+    failureLine(turnData) {
+      // One of the user's own plan has a code instead of a sentence.
+      const plan = window.App.connect?.card?.(turnData.agent_failure, { retry: false });
+      const failureText = window.App.planOffer?.spent(turnData.agent_failure?.code) ? "The day’s allowance was used up." : plan ? [window.App.t(plan.title).replace(/([^.!?])$/, "$1."), plan.body].filter(Boolean).join(" ") : turnData.agent_failure?.error && (window.App.agentReview?.failureNote?.(
+        turnData.agent_failure, turnData.agent_review, turnData.consensus || '') ?? turnData.agent_failure.error);
+      // Else which limit of its message the answer ended at, if any (agent-review.js wrapUpNote).
+      const noteText = failureText || window.App.agentReview?.wrapUpNote?.(turnData)?.text;
+      return noteText ? Object.assign(createElement("p"), { className: failureText ? "agent-review-note agent-failure-line" : "agent-review-note", textContent: noteText }) : null;
     },
 
     // The answer of `turn`, off the page. far-turns.js has it built again for
@@ -928,19 +939,8 @@
         window.App.planReview?.sync(turnData);
         window.App.agentActivity?.renderTurn(activity, turnData);
         answer.insertBefore(activity, answerBody);
-        // One of the user's own plan has a code instead of a sentence.
-        const plan = window.App.connect?.card?.(turnData.agent_failure, { retry: false });
-        const failureText = window.App.planOffer?.spent(turnData.agent_failure?.code) ? "The day’s allowance was used up." : plan ? [window.App.t(plan.title).replace(/([^.!?])$/, "$1."), plan.body].filter(Boolean).join(" ") : turnData.agent_failure?.error && (window.App.agentReview?.failureNote?.(
-          turnData.agent_failure, turnData.agent_review, turnData.consensus || '') ?? turnData.agent_failure.error);
-        // Else which limit of its message the answer ended at, if any
-        // (agent-review.js wrapUpNote): one quiet line, as for a failure.
-        const noteText = failureText || window.App.agentReview?.wrapUpNote?.(turnData)?.text;
-        if (noteText) {
-          const failure = createElement("p");
-          failure.className = "agent-review-note";
-          failure.textContent = noteText;
-          answer.append(failure);
-        }
+        const note = this.failureLine(turnData);
+        if (note) answer.append(note);
         window.App.agentReview?.render(answerBody, turnData.agent_review,
           {sources: turnSources, events: turnData.agent_activity, key: turnData.id || turnData.turn_id, question: turnData.question,
             ended: turnData.status !== "pending"});
