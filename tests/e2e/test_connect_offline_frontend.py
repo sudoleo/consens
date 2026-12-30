@@ -339,7 +339,7 @@ def test_a_browser_that_stores_nothing_works_as_before(browser, phase4_server):
         read_chat(page)
         computer.switch(page, False)
         write(page, "Bleibt das?")
-        expect(page.locator("body")).to_contain_text("Diese Nachricht kann nicht auf deinen Computer warten.")
+        expect(page.locator("body")).to_contain_text("Der Speicher ist möglicherweise voll oder gesperrt. Dein Entwurf bleibt erhalten.")
         expect(page.locator("#questionInput")).to_have_value("Bleibt das?")
         expect(page.locator(WAITING)).to_have_count(0)
         computer.switch(page, True)

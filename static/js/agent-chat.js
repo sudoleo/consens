@@ -71,6 +71,9 @@
     const saved = context?.consensus.completedTurn?.agent_settings || context?.metadata.agentSettings
       || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn?.agent_settings;
     if (context && registry.isExecuting(context.runId)) return { value: context.config.agentSettings || saved, source: "run" };
+    if (saved?.balance?.asked === "plan:auto" && !saved.chosen) {
+      return { value: { model_id: "plan:auto", device_id: saved.device_id, reasoning_effort: "default" }, source: "chat" };
+    }
     if (saved) return { value: saved.chosen || saved, source: "chat" };
     const preferred = App.userSettings.get("agent_model");
     if (preferred) return { value: preferred, source: "account" };
@@ -138,6 +141,12 @@
     const side = chatSide();
     if (side === "") return null;
     const named = App.connect.entry(side ? { ...value, device_id: side } : value);
+    if (named?.model_id === "plan:auto" && named.reason === "unavailable") {
+      // A stale preference cannot send a conversation to another computer.
+      const id = named.device_id;
+      const fallback = id && (App.connect.firstReady(undefined, id) || App.connect.firstKnown(id));
+      if (fallback) return fallback;
+    }
     return named || (side ? App.connect.firstReady(undefined, side) || App.connect.firstKnown(side) : null);
   }
   // What the picker's own value (or a setting's model id) stands for.
@@ -218,6 +227,12 @@
   const repairNotices = new Set();
   function repairSelection(previous, source, current) {
     if (!previous.model_id) return;
+    if (previous.model_id === "plan:auto" && current.model_id !== previous.model_id && isPlanId(current.model_id)) {
+      selections.set(selectionKey(), current);
+      if (source === "account") rememberSelection(current, { derived: true });
+      App.toast?.({ message: App.t("Automatic isn’t available. Your next message will use {model}.", { model: modelLabel(current.model_id) }) });
+      return;
+    }
     // A plan's pick is nothing to repair, and one that rests while a consens
     // chat is open stays the pick for new chats.
     if (isPlanId(previous.model_id) && App.connect?.owns?.(previous.model_id)) return;
@@ -1046,7 +1061,8 @@
     const actionsEl = byId('agentAnswerErrorActions');
     const text = error?.text || '';
     if (errorEl) {
-      if (errorEl.textContent !== window.App.t(text)) errorEl.textContent = text;
+      errorEl.toggleAttribute("data-i18n-skip", Boolean(error?.given));
+      if (errorEl.textContent !== (error?.given ? text : window.App.t(text))) errorEl.textContent = text;
       errorEl.hidden = !text;
       // A limit the response reached is no failure: said, not announced.
       errorEl.setAttribute('role', error?.calm ? 'status' : 'alert');
@@ -1080,6 +1096,13 @@
     // there; without any, the same message starts again.
     const again = !retry ? [] : failure?.resumable === true ? [['continue', 'Continue']] : [['retry', 'Retry']];
     if (device || isPlanId(model)) {
+      if (model === "plan:auto" && ["signed_out", "account_changed", "model_unavailable"].includes(code)) {
+        const words = code === "model_unavailable" ? "Automatic isn’t available. Choose a model."
+          : "The account for this chat isn’t available. Sign back in or choose a model yourself.";
+        return { text: words, actions: [["choose-model", "Choose another model"]] };
+      }
+      const balancing = !unsent && App.connect?.automatic?.pending(failure, openChat());
+      if (balancing) return { text: balancing, bare: true, calm: true, actions: [["not-later", "Don’t continue"]] };
       const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
         { retry, unsent, answered: Boolean(String(text || "").trim()), device });
       if (card) return { card: (retry && !unsent && App.planLater?.shown(card, failure, openChat())) || card };
@@ -1207,7 +1230,14 @@
   // work. The day's reset only for a response of today's (UTC) allowance.
   function wrapUpNotice(turn, { resume = true } = {}) {
     const note = App.agentReview?.wrapUpNote?.(turn);
-    if (!note) return '';
+    if (!note) {
+      const choice = turn?.agent_settings?.balance;
+      if (choice && (["moved", "waits"].includes(choice.kind) || (choice.kind === "refilled" && choice.reason))) {
+        const words = choice.reason || (choice.kind === "moved" ? App.t("Switched to {model}.", { model: choice.label }) : App.t("Waiting for a plan to refill."));
+        return { text: words, given: true, calm: true };
+      }
+      return "";
+    }
     if (note.reason === 'allowance' && endedToday(turn)) {
       return { text: `This response ended early because today’s allowance is nearly used up. It resets at ${resetTime()}.`, calm: true };
     }
@@ -1696,7 +1726,7 @@
       : running ? { chatId: context.metadata.chatId || context.basis?.chatId, running: true } : null);
     App.connectPanel?.follow(own ? { chat: context.metadata.chatId || context.basis?.chatId, key: context.runId, running,
       past: () => [...(context.basis?.historyTurns || []), context.basis?.currentTurn],
-      turn: running ? null : state.completedTurn, events: context.metadata.agentActivity } : null);
+      turn: running ? null : state.completedTurn, balance: context.metadata.agentSettings?.balance, events: context.metadata.agentActivity } : null);
     App.planBar?.follow({ key: context.runId, running, events: context.metadata.agentActivity, waiting: Boolean(openHold(context)) });
     App.helperBar?.follow(own ? { key: context.runId, running, device: planRun(context), events: context.metadata.agentActivity,
       away: context.metadata.reconnecting === true && context.metadata.offline === true } : null);
@@ -5744,6 +5774,7 @@
     context.consensus.error = { message: reason, code,
       ...(planRun(context) ? { plan: App.connect?.planOf?.(context.config.agentSettings?.model_id),
         device_name: App.connect?.deviceName?.(planRun(context)), resets_at: failure.resets_at,
+        ...(failure.balance ? { balance: failure.balance, later: failure.later } : {}),
         ...(code === "busy" && App.connectTasks?.another?.(context.bookmark.id, context.requestIdentity) ? { same_chat: true } : {}) } : {}),
       required_tokens: failure.required_tokens, available_tokens: failure.available_tokens,
       ...(failure.unattended ? { unattended: true } : {}) };
@@ -5964,8 +5995,8 @@
     // computer, and nobody at consens reviews them.
     const own = isPlanId(settings.model_id) ? App.connect?.entry?.(settings) : null;
     // A project prompt, upload or token refresh can outlive the visible chat.
-    const check = own ? App.planChecker?.wish?.(own.plan, own.device_id) ?? null : null;
-    const lineup = own && App.planReview?.lineup?.();
+    const check = own && own.plan !== "auto" ? App.planChecker?.wish?.(own.plan, own.device_id) ?? null : null;
+    const lineup = own && own.plan !== "auto" && App.planReview?.lineup?.();
     if (!own && !hasValidComparisonSelection(comparisonModels)) {
       App.showPopup?.(comparisonRequirement('before'));
       return;
@@ -5976,10 +6007,11 @@
       App.showPopup?.(own?.unavailable_reason || "Choose an available agent model before sending."); return;
     }
     // Also on a retry the picker decides, which has the same models again (failRun).
-    const several = !own || retry?.resume || retry?.alone ? [] : App.connectSeveral?.chosen() || [];
+    const several = !own || own.plan === "auto" || retry?.resume || retry?.alone ? [] : App.connectSeveral?.chosen() || [];
     // The way to the user's computer has no gate at the server: the same yes
     // as for every other message is asked for here, also on a retry.
-    for (const plan of new Set(own ? [own, ...several].map(entry => entry.plan) : [])) {
+    const plans = own?.plan === "auto" ? App.connect.automatic.providers(own.device_id) : own ? [own, ...several].map(entry => entry.plan) : [];
+    for (const plan of new Set(plans)) {
       if (!(await App.aiConsent?.ensure?.({ certain: true, plan: App.connect.PROVIDERS[plan].name })) || asked() !== clicked) return;
     }
     let basis = retry ? retry.basis || null : registry.getSelectedConversationBasis();
@@ -6396,6 +6428,10 @@
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
     answering: () => Boolean(registry.visible() && registry.isExecuting(registry.visible().runId)),
+    pickAutomatic(id) {
+      const choice = { model_id: "plan:auto", device_id: id, reasoning_effort: "default" };
+      if (canUse() && App.connect.entry(choice)?.available) take(choice);
+    },
     pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo, recentModels,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),

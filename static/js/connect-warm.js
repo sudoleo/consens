@@ -32,7 +32,7 @@
     if (!agent?.isSelected() || agent.answering() || App.aiConsent?.needed() || App.connectSeveral?.chosen().length) return null;
     const pick = agent.pick(), own = pick && App.connect.entry(pick);
     const device = own?.available && App.connect.devices().find(item => item.id === own.device_id);
-    if (!device?.warm) return null;
+    if (!device?.warm || own.plan === "auto") return null;
     const chat = registry.getSelectedConversationIdentity()?.chatId || "";
     if (chat ? App.connect.chat(chat)?.device !== own.device_id || App.connect.isTemporary(chat) : App.temporaryChat?.armed() || App.temporaryChat?.unanswered()) return null;
     // What a new chat's project has to say reaches the computer with its first message, and so does the wish for a copy.

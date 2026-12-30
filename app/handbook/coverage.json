@@ -3819,6 +3819,19 @@
    "Your {provider} plan has {share} of its weekly limit left.",
    "{name}: this plan cannot be used here."
   ],
+  "plan-balance": [
+   "All plans are at their limit. Continuing at {time}.",
+   "Automatic isn’t available. Choose a model.",
+   "Automatic isn’t available. Your next message will use {model}.",
+   "Balance plans automatically",
+   "Limit reached. Continuing on another plan…",
+   "The account for this chat isn’t available. Sign back in or choose a model yourself.",
+   "Use your plans automatically?",
+   "Waiting for a plan to refill.",
+   "consens chooses a plan for each task and can switch at a limit.",
+   "consens chooses a plan for each task and can switch at a limit. Your conversations may go to these providers: {plans}.",
+   "{provider} is available again. Continuing there."
+  ],
   "plan-approvals": [
    "A device is waiting for your yes: {command} asks",
    "A question is waiting for you on {computer}.",
@@ -3871,6 +3884,7 @@
    "The agent asks before a step",
    "The models answered",
    "The models are answering…",
+   "The selected model runs commands and opens pages without asking. Commands can also reach files outside the folder.",
    "This answer does not fit the question.",
    "This was declined on {computer}. You can ask again in an hour.",
    "You allowed it for all chats",

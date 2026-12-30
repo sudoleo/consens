@@ -339,7 +339,23 @@
   function habits(device, parts) {
     const own = device.online && !device.updateRequired ? access.of(device.id) : null;
     if (own?.status !== "ready") return [];
-    return [usesIt(device, own, parts), App.planLater?.row?.(device, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
+    return [usesIt(device, own, parts), balanceRow(device, parts), App.planLater?.row?.(device, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
+  }
+
+  function balanceRow(device, parts) {
+    const automatic = connect.automatic, current = automatic?.state(device);
+    if (!current || (!current.on && !automatic.devices().includes(device))) return null;
+    const row = parts.switchRow(device, "balance", "Balance plans automatically",
+      "consens chooses a plan for each task and can switch at a limit.", current.on, on => automatic.set(device, on));
+    if (current.left_out.length && automatic.devices().includes(device)) {
+      const ways = parts.node("div", "connect-access-list connect-plan-ways");
+      ways.append(parts.action(device, "include", t("Include {plans}", { plans: automatic.labels(current.left_out) }), async () => {
+        await automatic.set(device, true, { include: true });
+        parts.rerender();
+      }));
+      row.append(ways);
+    }
+    return row;
   }
 
   // Whether the AI may use the computer itself, with mouse and keyboard

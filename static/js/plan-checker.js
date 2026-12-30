@@ -171,7 +171,7 @@
   function writer() {
     const { connect } = App;
     const now = connect?.composer?.();
-    if (!now?.device || connect.status() !== "ready") return null;
+    if (!now?.device || now.plan === "auto" || connect.status() !== "ready") return null;
     const device = connect.devices().find(item => item.id === now.device);
     return device ? { plan: now.plan, device, name: connect.PROVIDERS[now.plan].name } : null;
   }

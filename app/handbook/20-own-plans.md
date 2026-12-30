@@ -62,7 +62,7 @@ words: second computer, zweiter Computer, mehrere Rechner, laptop and desktop, s
 needs: own_plans
 Up to {{ computers }} computers per account: [[Settings]] → [[Connections]] → [[Connect another computer]], on that computer. Each has its own sign-ins, folders and chats; a chat stays on the computer where it began. The choice of the model shows which computer answers. Computers can be given a name in their menu.
 
-To go on elsewhere, choose a model of the other computer (or of consens) in the chat: on sending, the conversation goes along into a new chat there, with attached and made files up to {{ plan_file_mb }} MB each (only a few, and not every type); the project folder does not. If something stays behind, consens shows it before sending.
+To go on elsewhere, choose a model of the other computer (or of consens) in the chat: on sending, the conversation goes along into a new chat there, with attached and made files up to {{ plan_file_mb }} MB each (only a few, and not every type); the project folder does not. Pictures added while the answer was running go along with their passages. If there are too many, the most recent ones take priority. Before sending, consens lists the files that stay behind.
 
 ## What consens sees of these chats {#plan-privacy}
 words: privacy, stored, Datenschutz, gespeichert, wo liegen die Chats, who can read, server, sieht consens meine Dateien, password, sicher, data, könnt ihr mitlesen, seht ihr meinen Code, do you see my code, liest consens mit, mitlesen auf meinem Rechner, sieht ihr meine Dateien, is my code uploaded, landet mein Code bei euch, what leaves my computer

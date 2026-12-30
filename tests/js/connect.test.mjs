@@ -935,3 +935,52 @@ it.each(['token', 'signature'])('drops a history grant when the account changes 
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   expect(calls).toEqual([]);
 });
+
+describe("Automatic on the user's own plans", () => {
+  const pick = { model_id: "plan:auto", device_id: DEVICE };
+  it("only offers a capable computer with two ready plans, and needs its own agreement", async () => {
+    const { w, connect } = await boot([computer(), computer({ id: "one", balance: 1, providers: { claude: ready() } }),
+      computer({ id: "two", balance: 1 })]);
+    const lane = { status: "ready", balance: { on: false, plans: [], left_out: [] } };
+    w.App.connectAccess = { of: () => lane };
+    expect(connect.automatic.devices().map(device => device.id)).toEqual(["two"]);
+    expect(connect.entry(pick)?.available).toBe(false);
+    expect(connect.entry("plan:auto#two")?.available).toBe(false);
+    lane.balance = { on: true, plans: ["claude", "chatgpt"], left_out: [] };
+    expect(connect.entry("plan:auto#two")).toMatchObject({ model_id: "plan:auto", device_id: "two", available: true });
+    expect(connect.entry(pick)?.available).toBe(false);
+    expect(connect.groups().flatMap(g => g.models).some(model => model.model_id === "plan:auto")).toBe(false);
+  });
+
+  it("does not grant access to a new account when the first status arrives during selection", async () => {
+    const { w, connect, calls } = await boot([computer({ balance: 1 })]);
+    const lane = { status: "loading", key: { state: "unknown" } };
+    w.App.connectAccess = { of: () => lane, refresh: async () => {
+      Object.assign(lane, { status: "ready", balance: { on: true, plans: ["claude"], left_out: ["chatgpt"] } });
+      return true;
+    } };
+    const [device] = connect.automatic.devices();
+    const selected = await connect.automatic.set(device, true, { confirmed: true });
+    expect(calls.map(call => call.url)).toEqual([]);
+    expect(selected).toBe(true);
+    expect(connect.automatic.providers(device.id)).toEqual(["claude"]);
+  });
+
+  it("sends auto only to the computer and reads the real model, plain reason and pending switch", async () => {
+    const { connect } = await boot([computer({ balance: 1 })]);
+    const { frame, payload } = connect.stream("/agent", { ...pick, chat_id: OWN, question: "Test" });
+    expect(payload.model_id).toBe("plan:auto");
+    const model_id = "plan:claude:m1";
+    const balance = { asked: "plan:auto", model_id, provider: "claude", kind: "moved", reason: "<b>Quota</b>", extra: "drop" };
+    const result = frame("final", { chat_id: CHAT, bookmark_meta: { id: CHAT, balance },
+      turn: { id: "t", agent_settings: { model_id, balance }, agent_failure: { code: "limit_reached", balance: "moves" } } });
+    expect(result.turn.agent_settings.balance).toMatchObject({ asked: "plan:auto", kind: "moved", reason: balance.reason });
+    expect(result.turn.agent_settings.balance.extra).toBeUndefined();
+    expect(result.turn.agent_settings.selection.model_id).toBe(model_id);
+    expect(result.bookmark_meta.balance).toEqual(result.turn.agent_settings.balance);
+    expect(result.turn.agent_failure.balance).toBe("moves");
+    const error = frame("error", { code: "limit_reached", balance: "moves", later: iso(Date.now() + HOUR) });
+    expect(connect.automatic.pending(error, OWN)).toContain("another plan");
+    expect(frame("error", { code: "limit_reached", balance: "other" }).balance).toBeUndefined();
+  });
+});

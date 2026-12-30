@@ -78,7 +78,7 @@ def beside(browser, world, chat):
 
 def test_the_new_chat_stands_in_the_same_project_with_its_instructions(page, browser, world):
     italy = project(page, "Italy", "Answer in three sentences.")
-    page.evaluate("id => App.chatProjects.arm(id)", italy)
+    page.evaluate("id => App.chatProjects.newChat(id)", italy)
     pick(page, False)
     ask(page, "Where to in May?")
     settled(page)

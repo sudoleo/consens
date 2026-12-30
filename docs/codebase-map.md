@@ -5970,7 +5970,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Vorschau den Auftrag mit Nutzerergänzungen zur Bestätigung. Bei einer Lücke
   reserviert `fitting` Platz für den Auszug ohne Dateien und den jüngsten Austausch.
   Erst `carry` übermittelt den gewählten Verlauf. Gelesene Nachträge stehen
-  über den Zitaten (`App.quote.join`). Bei laufender Gegenprüfung gilt die
+  über den Zitaten (`App.quote.join`). Bilder aus `note_files` zählen bei der Übergabe zu den
+  Anhängen der Frage. Die jüngsten haben Vorrang. Die Vorschau nennt fehlende Dateien,
+  `join` nummeriert die mitgenommenen Bilder in Lesereihenfolge. Bei laufender Gegenprüfung gilt die
   fixierte Antwort als fertig. `carried_chats.py` begrenzt ihren Endzeitpunkt
   auf das Intervall zwischen Frage und Übernahme. Auf dem Rechner übernimmt
   `connect/instructions.mjs` den Auszug auch beim schrittweisen Lesen der Historie. Wechselt nach der Rückkehr
@@ -15662,6 +15664,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   die Reihenfolge in `usage-sums.js`, die mit `connect/spent.mjs` ausgemacht ist. Ein weiteres
   Abo braucht daneben sein Feld `plan_checker_<abo>` in `user-settings.js` und eigene Sätze,
   wo heute beide zusammen genannt sind.
+- [Abos von selbst ausgleichen](connect.md#abos-von-selbst-ausgleichen): `connect.automatic`
+  prüft `balance: 1` und zwei bereite Abos pro Rechner für den ersten Eintrag der
+  Modellauswahl (`model-picker.js`, auch das native Menü). `connect-access.js` liest
+  `balance` aus `/access`. Auswahl und Schalter in Verbindungen (`connect-approve.js`)
+  teilen `POST /balance`. Konten in `left_out` brauchen eine eigene Bestätigung.
+  `plan:auto#<device>` steht im Feld, `plan:auto` nur im Einzelauftrag. Bei einem
+  gespeicherten Chat stellt `agent-chat.js` die Wahl aus `balance.asked` wieder her
+  und nennt bei Ausfall das Ersatzmodell. Die Antwort behält das tatsächliche Modell.
+  `connect-panel.js` zeigt den Grund als Text in „Dieser Chat“, die Antwort nur bei
+  `moved`, `refilled` oder `waits`. `moves` und `waits` aus Fehler oder `connect-tasks.js` ersetzen
+  die Limit-Karte durch eine Zeile mit der bestehenden Aktion `not-later`.
 - Abo-Chats heißen `pc_<device>_<chat>`. `App.connect.fetch` und `.stream` machen daraus
   die Adresse unter `/connect/d/…`, `null` heißt „kein Abo-Chat“. Was nicht in `ROUTES`
   steht, beantworten sie selbst mit 404: Ein Abo-Chat erreicht nie eine consens-Route.
