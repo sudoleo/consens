@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { Computer } from "../../connect/computer.mjs";
@@ -34,7 +34,7 @@ const shots = [];
 const run = { entry, chat: "c1", turn: { id: "t1" }, over: false, stopping: "", writer: { handle() {} }, holds: { ask: async () => ({ action: "continue" }) } };
 const runs = { running: new Map([["c1", run]]), underWay() {}, may: () => true, log: (...said) => console.log("log", ...said), store: { saveFile: (_chat, one, bytes) => shots.push(bytes), dropFile() {} } };
 // In front of a real person nobody waits two minutes for a yes.
-const tools = new ComputerTools(runs, computer, { way: () => "free", leaves: () => false }, { times: { allows: 1000 } });
+const tools = new ComputerTools(runs, computer, { way: () => "free", leaves: () => false }, { times: { allows: 1000 }, leave: { on: true } });
 let last = "";
 const call = async (name, input = {}) => {
   const from = performance.now();
@@ -133,13 +133,20 @@ const checks = {
 };
 
 let wrong = 0;
+if (!mac) for (const words of ["1", "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Web.Extensions"]) {
+  const from = performance.now();
+  spawnSync(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", words]);
+  console.log(`PowerShell alone (${words.slice(0, 8)}) ${Math.round(performance.now() - from)} ms`);
+}
 try {
   for (let i = 0; i < 100 && !fs.existsSync(file); i += 1) await sleep(200);
   await sleep(500);
   for (const time of ["first", "next"]) {
     const from = performance.now();
+    await computer.start().catch((error) => console.log(error.message, computer.said));
+    const up = performance.now();
     await computer.ask("state").catch((error) => console.log(error.message, computer.said));
-    console.log(`the ${time} start ${Math.round(performance.now() - from)} ms`);
+    console.log(`the ${time} start ${Math.round(up - from)} ms, its first answer ${Math.round(performance.now() - up)} ms`);
     if (time === "first") { computer.quit(); await sleep(1000); }
   }
   for (const [name, check] of Object.entries(checks)) {
@@ -154,8 +161,11 @@ try {
     }
   }
 } finally {
+  const { child } = computer.hands || {};
   computer.quit();
   killTree(window.pid);
+  // Windows removes no folder with a program in it that still runs.
+  if (child && child.exitCode === null) await Promise.race([new Promise((resolve) => { child.once("close", resolve); }), sleep(5000)]);
 }
 console.log(wrong ? `${wrong} of ${Object.keys(checks).length} failed` : "all good");
 process.exit(wrong ? 1 : 0);

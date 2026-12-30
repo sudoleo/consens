@@ -6,8 +6,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { Computer } from "../../connect/computer.mjs";
+import { ComputerLeave } from "../../connect/computer_leave.mjs";
 import { ComputerTools } from "../../connect/computer_tool.mjs";
-import { sleep, tempDir, until } from "./helpers.mjs";
+import { Holds } from "../../connect/holds.mjs";
+import { granted, sleep, tempDir, until } from "./helpers.mjs";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake_computer.mjs");
 const FAST = { calm: 100, patience: 200, allows: 300, looks: 30, opens: 700, rests: 1, keeps: 60_000 };
@@ -33,12 +35,13 @@ function desk(t, { platform = "darwin", times = {}, ...world } = {}) {
   return { computer, set, opened, all, did: () => all().filter(([what]) => !["begin", "state", "windows", "parts", "picture", "pointer"].includes(what)) };
 }
 
-function answer(place, { chat = "c1", way = "free", leaves = false, says = () => ({ action: "continue" }), ...options } = {}) {
+const leave = (on) => ({ on, set(next) { this.on = next; } });
+function answer(place, { chat = "c1", way = "free", leaves = false, choice = leave(true), says = () => ({ action: "continue" }), ...options } = {}) {
   const [events, asked, files] = [[], [], []];
   const entry = { chat };
-  const run = { entry, chat, turn: { id: "t1" }, over: false, stopping: "", writer: { handle: (event) => events.push(event) }, holds: { ask: async (request) => { asked.push(request.command); return says(request); } } };
+  const run = { entry, chat, turn: { id: "t1" }, over: false, stopping: "", writer: { handle: (event) => events.push(event) }, holds: { ask: async (request) => { asked.push(request.computer ? "computer" : request.command); return says(request); } } };
   const runs = { running: new Map([[chat, run]]), underWay() {}, may: () => true, log() {}, store: { saveFile: (_chat, file) => files.push(file), dropFile() {} } };
-  const tools = new ComputerTools(runs, place.computer, { way: () => way, leaves: () => leaves }, { times: FAST, lang: "en", listed: "consens", ...options });
+  const tools = new ComputerTools(runs, place.computer, { way: () => way, leaves: () => leaves }, { times: FAST, lang: "en", listed: "consens", leave: choice, ...options });
   const call = async (name, input = {}, gone = new AbortController().signal) => {
     const { parts, failed } = await tools.call(entry, name, input, gone);
     return { text: parts[0], failed, picture: parts.find((one) => one.type === "image") };
@@ -194,7 +197,7 @@ test("a stopped answer stops the mouse, and the next one lets go of the button f
 });
 
 test("a part of the system that hangs or ends is said and begins anew", async (t) => {
-  const place = desk(t, { silent: "parts", times: { answers: 150 } });
+  const place = desk(t, { silent: "parts", times: { answers: 1000 } });
   const { look } = answer(place);
   assert.match((await look()).text, /did not answer in time/);
   place.set({ silent: "", dies: "picture" });
@@ -225,4 +228,80 @@ test("under the name of an old installation it says that consens moves, and asks
   assert.ok(failed);
   assert.match(text, /end it now/);
   assert.ok(closed.all().every(([, more]) => !more.ask));
+});
+
+test("nobody has allowed it at first: the first chat asks, whatever it may do, and the choice counts for all", async (t) => {
+  const place = desk(t);
+  const choice = leave(null);
+  const late = answer(place, { choice, says: () => ({ action: "timeout" }) });
+  assert.match((await late.look()).text, /did not answer whether the AI may use this computer/);
+  assert.deepEqual([choice.on, late.asked, place.all().length], [null, ["computer"], 0]);
+  const one = answer(place, { choice, way: "locked", leaves: true });
+  assert.match(one.tools.tools({})[0].description, /has not decided yet/);
+  await one.look();
+  await one.look();
+  // The yes to the first question is one for this answer as well.
+  assert.deepEqual([choice.on, one.asked], [true, ["computer"]]);
+  one.tools.end(one.run);
+  const two = answer(place, { choice, chat: "c2" });
+  assert.equal((await two.look()).failed, false);
+  assert.deepEqual(two.asked, []);
+});
+
+test("a no counts as well, and the switch turned off stops at the next step", async (t) => {
+  const place = desk(t);
+  const choice = leave(null);
+  const no = answer(place, { choice, says: () => ({ action: "deny" }) });
+  assert.match((await no.look()).text, /has not allowed the AI to use this computer/);
+  assert.match((await no.look()).text, /Do not look for another way/);
+  assert.deepEqual([choice.on, no.asked, no.events.at(-1).reason, place.all().length], [false, ["computer"], "off", 0]);
+  no.tools.allow(true);
+  await no.look();
+  const uses = no.use({ do: "key", key: "Enter" }, { do: "wait", seconds: 0.2 }, { do: "key", key: "Tab" });
+  await until(() => place.did().length === 1);
+  no.tools.allow(false);
+  assert.match((await uses).text, /has not allowed/);
+  assert.equal(place.did().length, 1);
+  assert.deepEqual([no.tools.shown(), answer(desk(t, { platform: "linux" })).tools.shown()], [{ on: false }, null]);
+});
+
+test("what cannot be written down is no yes", async (t) => {
+  const place = desk(t);
+  const { look } = answer(place, { choice: { on: null, set() { throw Object.assign(new Error("full"), { code: "ENOSPC" }); } } });
+  assert.match((await look()).text, /could not write down/);
+  assert.equal(place.all().length, 0);
+});
+
+test("an old installation moves only once the computer may be used", async (t) => {
+  const wanted = [];
+  const { look } = answer(desk(t), { choice: leave(false), ownName: { want: () => wanted.push(1) } });
+  await look();
+  assert.deepEqual(wanted, []);
+});
+
+test("Full auto and what a chat was allowed before never answer it, and a reviewer never gets it", async () => {
+  const shown = [];
+  const holds = (more) => new Holds({ show: (hold) => hold && shown.push(hold), free: () => true, offers: () => true, ...more });
+  const one = holds();
+  const waits = one.ask({ computer: true });
+  one.settle();
+  assert.deepEqual([shown[0].access, shown[0].auto, shown[0].proof], [{ kind: "computer" }, undefined, true]);
+  assert.equal(one.decide(shown[0].id, { action: "always" }), "invalid");
+  assert.equal(one.decide(shown[0].id, { action: "continue" }), "");
+  assert.deepEqual(await waits, { action: "continue" });
+  assert.deepEqual(await holds({ readOnly: true }).ask({ computer: true }), { action: "deny" });
+});
+
+test("the switch comes over the line, on only from an approved browser, and is kept", async (t) => {
+  const setup = await granted(t, { hosts: { computer: { platform: "darwin" } } });
+  const { app, server, browser } = setup;
+  const shown = async () => (await server.ask("GET", "/access")).json.computer;
+  assert.deepEqual(await shown(), { on: false });
+  assert.equal((await server.ask("POST", "/computer", { on: true })).status, 403);
+  assert.equal((await browser.send(server, "POST /computer", { on: true })).status, 200);
+  assert.deepEqual(await shown(), { on: true });
+  assert.equal(new ComputerLeave({ file: app.runs.computer.choice.file }).on, true);
+  assert.equal((await server.ask("POST", "/computer", { on: false })).status, 200);
+  assert.equal((await server.ask("POST", "/computer", { on: "yes" })).status, 422);
+  assert.deepEqual(await shown(), { on: false });
 });

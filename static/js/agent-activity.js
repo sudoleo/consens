@@ -1593,8 +1593,8 @@
     drag: ['Dragging', 'Dragged'], type: ['Typing into', 'Typed into'], key: ['Pressing', 'Pressed'], scroll: ['Scrolling', 'Scrolled'],
     menu: ['Choosing from the menu', 'Chose from the menu'], place: ['Moving the window', 'Moved the window'] };
   const computerEnds = { not_allowed: 'Waiting for your permission in the settings of the Mac', locked: 'The screen is locked',
-    away: 'Nobody is signed in at the computer', taken: 'Another chat is using the mouse',
-    elevated: 'This program runs as administrator', blocked: 'Windows blocks what this needs' };
+    away: 'Nobody is logged in at the computer', taken: 'Another chat is using the mouse',
+    off: 'Turned off in Settings', elevated: 'This program runs as administrator', blocked: 'Windows blocks what this needs' };
   // Steps that show a screen they looked at: their picture is a file of the chat on the user's own computer.
   const looksAt = item => ['browser', 'simulator', 'computer'].includes(item.name);
   const verbsOf = item => (item.name === 'browser' ? browserVerbs[item.action] : item.name === 'simulator' ? simulatorVerbs[item.action] : item.name === 'computer' ? computerVerbs[item.action] : vmVerbs[item.name]);
@@ -2210,10 +2210,12 @@
     outside: ['The AI asks to run a command outside the folder', 'The AI asked to run a command outside the folder'],
     network: ['The AI asks to open {host}', 'The AI asked to open {host}'],
     loads: ['The project asks to load from {host}', 'The project asked to load from {host}'],
-    cloud: ['The AI asks to use your cloud computer', 'The AI asked to use your cloud computer'] };
+    cloud: ['The AI asks to use your cloud computer', 'The AI asked to use your cloud computer'],
+    computer: ['The AI asks to use this computer itself', 'The AI asked to use this computer itself'] };
   const accessStates = { command: { ...planWaits, continue: 'You allowed it once', always: 'You allowed it for this chat' },
     network: { ...planWaits, continue: 'You allowed it for this chat', always: 'You allowed it for this chat' },
-    cloud: { ...planWaits, continue: 'You allowed it for this chat' } };
+    cloud: { ...planWaits, continue: 'You allowed it for this chat' },
+    computer: { ...planWaits, continue: 'You allowed it for all chats' } };
   function updatePlanHold(node, item) {
     const signature = stamp(item);
     if (node._signature === signature) return;

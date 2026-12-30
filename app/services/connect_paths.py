@@ -136,6 +136,8 @@ ROUTES = (
     Route("POST", "load/free", body="json"),
     # Whether the person wants the computer spared (connect/easy.mjs).
     Route("POST", "load/easy", body="json"),
+    # Whether the AI may use the computer itself (connect/computer_leave.mjs).
+    Route("POST", "computer", body="json"),
     Route("POST", "schedules", body="json"),
     Route("POST", "schedules/open", body="json"),
     Route("GET", "planned"),

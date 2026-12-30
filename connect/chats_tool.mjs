@@ -343,7 +343,7 @@ export class ChatTools {
 
   waitingForPerson(run) {
     const { hold, request } = run.holds?.open || {};
-    const what = { command: "running a command", network: "network access", cloud: "using the cloud computer" }[hold?.access?.kind];
+    const what = { command: "running a command", network: "network access", cloud: "using the cloud computer", computer: "using mouse and keyboard of this computer" }[hold?.access?.kind];
     const reason = what || (request?.halt ? "continuing after a reviewer paused the work" : !hold ? "a helper's question" : "");
     return `waits for an answer of the person${reason ? ` about ${reason}` : ""}`;
   }

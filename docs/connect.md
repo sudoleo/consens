@@ -4582,7 +4582,12 @@ Die KI eines Chats sieht und benutzt jedes Programm auf dem Computer wie der Men
 - **Der Teil des Systems** ist Quelltext im Programm, ohne Download und ohne Xcode: auf dem Mac `computer_mac.js` in `osascript`
   (JXA), auf Windows `computer_windows.cs`, das Windows PowerShell bei jedem Start übersetzt. Beide sprechen eine
   JSON-Zeile je Anfrage und Antwort, enden nach 3 Minuten ohne Anfrage und lassen vorher los, was sie halten.
-- **Wer gefragt wird.** Frei ist es nur, wo Befehle frei laufen (`all`, Full Auto). Sonst wird der Nutzer einmal je Antwort gefragt.
+- **Der Schalter** (`computer_leave.mjs`, `computer.json` je Verbindung) steht am Anfang auf „nicht entschieden“. Dann fragt der erste Chat,
+  der den Computer sehen oder bedienen will, mit einer eigenen Art von Frage (`access.kind: "computer"`). Full Auto beantwortet sie nie,
+  und am Computer selbst steht sie nicht: Ein Fenster dort könnte die KI anklicken. Ja und Nein gelten für alle Chats; ohne Antwort
+  bleibt es offen. `POST /computer {on}` legt um (Einschalten unterschrieben, sobald Browser freigegeben sind), `GET /access` nennt
+  `computer: {on}` auf Mac und Windows. Ausschalten beendet den Teil des Systems sofort. Der Umzug von „node“ beginnt erst danach.
+- **Wer sonst gefragt wird.** Frei ist es dann nur, wo Befehle frei laufen (`all`, Full Auto). Sonst wird der Nutzer einmal je Antwort gefragt.
   Chats ohne Befehle und eingesperrte, in denen niemand gefragt wird, haben die Werkzeuge nicht. Helfer, Prüfer und
   Nebenfragen auch nicht.
 - **Eine Maus.** Ein Chat hat sie bis zum Ende seiner Antwort oder bis er sie 2 Minuten nicht benutzt (`holder`). Vor jedem Schritt muss

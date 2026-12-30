@@ -25,6 +25,7 @@ import { Later } from "./later.mjs";
 import { Letters } from "./letters.mjs";
 import { Looks } from "./looks.mjs";
 import { Computer } from "./computer.mjs";
+import { ComputerLeave } from "./computer_leave.mjs";
 import { ComputerTools } from "./computer_tool.mjs";
 import { Simulators } from "./simulator.mjs";
 import { SimulatorTools } from "./simulator_tool.mjs";
@@ -160,7 +161,7 @@ export class App {
     this.runs.toolbox.parts.push(this.runs.simulator);
     // On the pages of consens the person answers what the AI may do.
     this.computer = new Computer({ dir: paths.computer, closed: [new URL(device.base).hostname.toLowerCase()], log, ...hosts.computer });
-    this.runs.computer = new ComputerTools(this.runs, this.computer, projects, { ownName });
+    this.runs.computer = new ComputerTools(this.runs, this.computer, projects, { ownName, leave: new ComputerLeave({ file: path.join(device.dir, "computer.json") }) });
     this.runs.toolbox.parts.push(this.runs.computer);
     this.spent = new Spent({ paths, device, home, allowed: [], current: () => connectedAs(paths, device), strained: () => this.strain.level > 0, log, ...hosts.spent });
     for (const [id, driver] of Object.entries(drivers)) driver.onSpent = (model, parts) => this.spent.note(id, model, parts);
@@ -421,8 +422,8 @@ export class App {
 
   /** What a person at this computer can decide, for its window and its terminal. */
   local() {
-    // A yes to the cloud computer has to reach consens, so it is said on the page alone (cloud.mjs).
-    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open && !run.holds.hold.reviewer && run.holds.hold.access?.kind !== "cloud").map(({ chat, request, provider, holds: { hold, folder } }) => {
+    // A yes to the cloud computer has to reach consens, so it is said on the page alone (cloud.mjs). So is the choice about this computer itself: a window here is what the AI would click on.
+    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open && !run.holds.hold.reviewer && !["cloud", "computer"].includes(run.holds.hold.access?.kind)).map(({ chat, request, provider, holds: { hold, folder } }) => {
       const { title, temporary } = this.store.get(chat) || {};
       return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
     });

@@ -118,6 +118,7 @@ export class Api {
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
+      ["POST", "/computer", this.letUse],
       ["POST", "/schedules", this.scheduled],
       ["POST", "/schedules/open", this.openRun],
       ["GET", "/planned", this.listPlanned],
@@ -1026,6 +1027,15 @@ export class Api {
     return json(200, { easy: this.easy.shown() });
   }
 
+  /** Whether the AI may use this computer itself (computer_leave.mjs). On, it reaches everything there, so an approved browser says so. */
+  letUse(asked) {
+    const { on } = asked.json;
+    if (typeof on !== "boolean" || !this.runs.computer?.shown()) return refuse(422, "invalid_request");
+    if (on) this.access.admit(asked, { always: this.access.state.devices.length > 0 });
+    this.runs.computer.allow(on);
+    return json(200, { computer: this.runs.computer.shown() });
+  }
+
   /** What holds the memory. The names of the person's other programs are for an approved browser alone (load.mjs). */
   async shownLoad(asked) {
     const { others } = asked.json;
@@ -1119,7 +1129,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on } });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
   }
 
   /** What a person at the computer has to type where no window opens. */
