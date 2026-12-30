@@ -17,8 +17,17 @@ import XCTest
         /// A missed gesture must fail the load, never silently open the gate.
         private let gate = DispatchGroup()
 
-        @MainActor private func launchHoldingResponse(_ app: XCUIApplication, until interaction: () -> Void) {
+        /// The local request must last as long as waitForPage, even without
+        /// an intentional delay. WebKit can start late on a cold CI simulator.
+        @MainActor private func localApp(_ server: NWListener) throws -> XCUIApplication {
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
             app.launchEnvironment["CONSENS_HELD_RESPONSE"] = "1"
+            return app
+        }
+
+        @MainActor private func launchHoldingResponse(_ app: XCUIApplication, until interaction: () -> Void) {
             gate.enter()
             defer { gate.leave() }
             app.launch()
@@ -29,9 +38,7 @@ import XCTest
             continueAfterFailure = false
             let server = try serveInput()
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             app.launch()
             let field = tapWebField(in: app)
             expectFocus(in: app)
@@ -51,9 +58,7 @@ import XCTest
             continueAfterFailure = false
             let server = try serveInput(navigation: true)
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             app.launchArguments = [
                 "-AppleLanguages", "(en)", "-UIPreferredContentSizeCategoryName",
                 "UICTContentSizeCategoryAccessibilityXXXL",
@@ -93,9 +98,7 @@ import XCTest
             continueAfterFailure = false
             let server = try serveInput(nativeEditor: true, helpers: true)
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             app.launch()
             waitForPage(in: app)
             tapCenter(of: app.textViews["chat.question"], in: app)
@@ -127,9 +130,7 @@ import XCTest
             continueAfterFailure = false
             let server = try serveInput(navigation: true)
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             app.launch()
             let chat = app.buttons["navigation.chat"]
             let profile = app.buttons["navigation.profile"]
@@ -159,9 +160,7 @@ import XCTest
             continueAfterFailure = false
             let server = try serveInput(navigation: true, gliding: true)
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             app.launch()
             waitForPage(in: app)
             app.swipeUp(velocity: .fast)
@@ -179,9 +178,7 @@ import XCTest
                 gate.wait(timeout: .now() + 60) == .success
             }
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             let model = app.buttons["chat.model"]
             let history = app.buttons["navigation.history"]
             app.launch()
@@ -225,9 +222,7 @@ import XCTest
             continueAfterFailure = false
             let server = try serveInput(nativeEditor: true, selection: true)
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             app.launchArguments = ["-AppleLanguages", "(en)"]
             app.launch()
             // WebKit can expose the text while the launch cover is still
@@ -251,9 +246,7 @@ import XCTest
             let online = Mutex(false)
             let server = try serveInput { online.withLock { $0 } }
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
             app.launch()
             let retry = app.buttons["launch.retry"]
@@ -276,9 +269,7 @@ import XCTest
                 gate.wait(timeout: .now() + 60) == .success
             }
             defer { server.cancel() }
-            let port = try XCTUnwrap(server.port)
-            let app = XCUIApplication()
-            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let app = try localApp(server)
             let question = app.textViews["chat.question"]
             let send = app.buttons["chat.submit"]
             launchHoldingResponse(app) {

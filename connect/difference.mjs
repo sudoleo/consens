@@ -250,8 +250,8 @@ export function difference(before, after) {
  * equal lines leave open which of them one side changed, all of them count as
  * that place: taken for two changes, one deletion would happen twice.
  */
-export function join(base, mine, there) {
-  const texts = [base, mine, there].map(linesOf);
+export function join(base, mine, there, split = linesOf) {
+  const texts = [base, mine, there].map(split);
   const [b, m, t] = numbered(...texts);
   const edits = [...stretches(b, m, certain(b, m)).map((one) => ({ one, side: 1 })), ...stretches(b, t, certain(b, t)).map((one) => ({ one, side: 2 }))]
     .sort((x, y) => x.one[0] - y.one[0] || x.one[1] - y.one[1]);

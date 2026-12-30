@@ -1425,9 +1425,11 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   letzten Ziffer wieder her. Die nächste Eingabe muss dort landen. Ein
   weiterer Fall startet mit gemerktem Start. Bei diesen beiden Tests hält
   der lokale Server alle Antworten bis zur Eingabe oder zum Tipp zurück.
-  Nur dafür verlängert die Debug-App mit `CONSENS_HELD_RESPONSE=1` auf
-  `127.0.0.1` die Anfragefrist von 15 auf 90 Sekunden. Nach 60 Sekunden
-  ohne Freigabe antwortet der Testserver mit einem Fehler. Die
+  Für alle lokalen Testseiten verlängert die Debug-App mit `CONSENS_HELD_RESPONSE=1` auf
+  `127.0.0.1` die Anfragefrist von 15 auf 90 Sekunden. Damit wartet die Anfrage
+  bei einem langsamen WebKit-Start so lange wie der Test auf die lokale Seite.
+  Ohne Freigabe antwortet der Testserver bei zurückgehaltenen Antworten nach
+  60 Sekunden mit einem Fehler. Die
   Tests nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.

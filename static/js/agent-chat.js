@@ -809,6 +809,7 @@
           && Boolean(String(basis.consensus || '').trim()) });
       App.chatBranch?.button?.(mainAnswerBody(), { turnId: basis.currentTurn?.id || basis.turnId,
         eligible: App.chatBranch?.copies?.(basis.chatId, basis.currentTurn) && basis.temporary !== true && basis.currentTurn?.status === 'completed' });
+      App.reactions?.button(mainAnswerBody(), { turnId: turnIdOf(basis.currentTurn), eligible: basis.currentTurn?.status === 'completed' });
       App.agentGithub?.render(mainAnswerBody(), { key: `${basis.chatId}:${basis.turnId}`,
         proposal: basis.currentTurn?.status === 'completed' ? basis.currentTurn.agent_pull_request : null,
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId });
@@ -838,6 +839,7 @@
       App.watch?.answerButton?.(mainAnswerBody(), {});
       App.answerShare?.button?.(mainAnswerBody(), {});
       App.chatBranch?.button?.(mainAnswerBody(), {});
+      App.reactions?.button(mainAnswerBody());
       App.agentSettings?.render(mainAnswerBody(), {});
       App.agentGithub?.render(mainAnswerBody(), {});
     }
@@ -1447,6 +1449,8 @@
         resources._answerBody = panel.querySelector("#agentAnswerBody");
         App.agentWorkspace?.renderTurnResources?.(resources, turn.turn_id || turn.id, turn.agent_activity);
       }
+      const words = panel.querySelector("#agentAnswerBody");
+      if (words?._reacts) words._reacts.older = true;
       for (const el of [ask, ...ask.querySelectorAll("[id]"), panel, ...panel.querySelectorAll("[id]")]) {
         if (contract.has(el.id)) el.removeAttribute("id");
       }
@@ -1658,6 +1662,7 @@
     // The chat goes on from here in a new one (chat-branch.js).
     App.chatBranch?.button?.(answerBody, { turnId: state.completedTurn?.id,
       eligible: App.chatBranch?.copies?.(context.metadata.chatId, state.completedTurn) && context.config.temporary !== true && stands && state.completedTurn?.status === 'completed' });
+    App.reactions?.button(answerBody, { turnId: turnIdOf(state.completedTurn), eligible: stands && state.completedTurn?.status === 'completed' });
     // A settings change the Agent prepared: its card, applied with one click.
     // Keyed like the saved chat's view (chat:turn), so applying or dismissing
     // holds when the chat is opened again.
@@ -3429,6 +3434,7 @@
   const startingNotes = new Set();
   function canStartPaused(chat, item, all) {
     if (!idleHere(chat)) return false;
+    if (item.direct) return true;
     const queue = pausedFor(chat);
     return all ? queue[0] === item : queue.includes(item);
   }
@@ -3446,6 +3452,16 @@
     return user === window.auth?.currentUser && registry.intent() === intent
       && canStartPaused(chat, item, all) && !sentNotes().has(item.noteId)
       && window.userCanAskQuestions?.() !== false && !resumeBlocker(item);
+  }
+  // Sends words nobody typed (reaction-bar.js). What stands in the field stays.
+  async function tell(text) {
+    const chat = openChat(), before = registry.visible()?.runId;
+    if (!chat || !idleHere(chat)) {
+      App.showPopup?.("The agent is still working. Try again when it is done.");
+      return false;
+    }
+    await resumeMessages(chat, { direct: true, key: ++queueSerial, noteId: newNote(), text });
+    return registry.visible()?.runId !== before;
   }
   async function resumeMessages(chat, item, { all = false } = {}) {
     if (!canStartPaused(chat, item, all) || startingNotes.has(item)) return;
@@ -6074,7 +6090,7 @@
       try {
         context = registry.create({
           // A message that waited goes out by itself.
-          question, mode: "Agent", basis, followup: Boolean(basis), unasked: Boolean(waited),
+          question, mode: "Agent", basis, followup: Boolean(basis), unasked: Boolean(waited && !paused?.item.direct),
           historyTurns: turns,
           attachments: retry ? [] : selected?.payload ?? window.getAttachmentsPayload?.() ?? [],
           attachmentMeta: retry ? retry.attachmentMeta : App.attachments?.messageMeta?.(selected?.originals) || [],
@@ -6358,7 +6374,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun, messageMenu, canReact, react, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
+    looksAgent, begun, messageMenu, canReact, react, tell, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,

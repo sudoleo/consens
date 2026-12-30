@@ -670,6 +670,16 @@ describe("a message that waits for the end", () => {
     expect(label()).toBe("Waits for the running command");
   });
 
+  it("tells a command that is still being written from one that runs", async () => {
+    const { w } = await boot();
+    const { waitsFor } = w.App.agentActivity;
+    for (const name of ["vm_exec", "vm_install_packages"]) {
+      const written = { kind: "status", status: "working", tool: name };
+      expect(waitsFor([written])).toBe("Waits until the agent has finished writing the command");
+      expect(waitsFor([written, { kind: "tool", id: "one", name, status: "running" }])).toBe("Waits for the running command");
+    }
+  });
+
   it("takes one of several and leaves the others", async () => {
     const { say, button, words, w, ended, field } = await boot();
     await say("One");

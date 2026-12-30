@@ -642,6 +642,7 @@
    "Stop the current step and give the agent this message now ({nowShortcut})",
    "The agent asked to reach {domain}",
    "The agent asked you to take over the browser",
+   "The agent is still working. Try again when it is done.",
    "The agent waited while you had the browser",
    "The agent waits until you hand it back.",
    "The response ended before a model call started. Send a new message to try again.",
@@ -656,6 +657,7 @@
    "Waits for the current step",
    "Waits until the agent has finished thinking",
    "Waits until the agent has finished writing",
+   "Waits until the agent has finished writing the command",
    "Waits until the file is written",
    "Worker session is not runnable",
    "Working in the workspace…",
@@ -674,9 +676,12 @@
    "{label} is unavailable right now. Using {label2} for your next message."
   ],
   "react-while-working": [
+   "React to this answer",
    "React to this message",
    "The agent has already read your reaction.",
-   "Your reaction didn’t arrive. Try again."
+   "Your reaction didn’t arrive. Try again.",
+   "👎 This is the wrong direction. Think it over again and tell me briefly what you suggest instead.",
+   "🤔 Please explain this again, briefly and in plain words."
   ],
   "stop": [
    "Send now, while an answer is being written",

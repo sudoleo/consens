@@ -61,7 +61,9 @@ Waiting messages stand above the field and can be changed or removed until they 
 words: reaction, emoji, thumbs up, thumbs down, Daumen hoch, Daumen runter, Reaktion, reagieren, tapback, 👍, 👎, 🤔, Zustimmung, bestätigen, falscher Weg, unklar, ohne zu schreiben, Zwischenmeldung
 While the agent works, one tap tells it what you think of something it just said. On a computer, move the mouse over the text; on a phone, press it for a moment. 👍 [[Looks right]]: it goes on without replying. 👎 [[Wrong direction]]: it thinks again and says what it does instead. 🤔 [[Explain this]]: it explains the point briefly.
 
-The agent reads it before its next step, and the emoji stays at the text. Press the same one again to take it back, as long as the agent has not read it. After the answer has ended, write a message instead.
+The agent reads it before its next step, and the emoji stays at the text. Press the same one again to take it back, as long as the agent has not read it. Pointing at the text also shows, behind the emojis, when the agent said it.
+
+A finished answer has the same three. On a computer they open at the smiley beside [[Copy]] and Share when you move the mouse over the answer; on a phone they stand at the smiley under the answer or at the top of the "…" menu. In a phone's browser the smiley is missing under earlier short answers, and as long as the answer can still be checked by another AI: the row has no room for it. 👍 only marks the answer, and only in this browser. 👎 and 🤔 send a message at once: the agent thinks again, or explains it in plain words. That is a new answer and counts like one. What you were writing in the field stays there.
 
 ## Stop an answer {#stop}
 words: cancel, abort, halt, abbrechen, stoppen, anhalten, Stopp, Escape, beenden, hört nicht auf, hör auf, falsche Richtung, make it stop, Knopf zum Anhalten, Antwort abbrechen, redet zu viel, stop talking, stop generating

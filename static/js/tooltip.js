@@ -158,7 +158,11 @@
       const start = document.getElementById("appSidebar")?.getBoundingClientRect().right || 0;
       const y = Math.max(8, box.top - size.height - 2);
       positions.length = 0;
-      if (x <= end) positions.push({ left: x, top });
+      // The reactions open at the end of the first line and stay there as a
+      // mark (reactions.js): the time stands behind them.
+      const mark = element.dataset.reaction ? box.left + parseFloat(element.style.getPropertyValue("--reaction-x")) + 28 : 0;
+      const beside = Math.max(x, mark || 0, (App.reactionBar?.box?.(element)?.right || 0) + 8);
+      if (beside <= end) positions.push({ left: beside, top });
       if (box.left - size.width - 12 >= start) positions.push({ left: box.left - size.width - 12, top });
       positions.push({ left: Math.min(end, box.right - size.width), top: y });
     }
@@ -302,5 +306,10 @@
     window.addEventListener("blur", hide);
   }
 
-  App.tooltip = { init, show, hide, answerTime };
+  // Something came to stand where the line is.
+  function settle(element) {
+    if (element === target && tip?.classList.contains("visible") && !place(element)) hide();
+  }
+
+  App.tooltip = { init, show, hide, settle, answerTime };
 })();

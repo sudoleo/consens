@@ -106,13 +106,15 @@ def begin_project(page, words):
     """A new project that works in the shop's folder, begun with these words."""
     to_projects(page).first.click()
     expect(page.locator("#projectPageNewTitle")).to_be_visible()
-    # Where it works is chosen where every new chat has it, and not taken from the last one.
-    folder = page.locator("#composerAccess")
-    expect(folder).to_have_text("Ordner wählen")
+    # With whole-computer access the folder choice lives in the plus menu.
     page.wait_for_function("() => !document.body.classList.contains('is-paging')")
-    folder.click()
+    page.locator("#attachTrigger").click()
+    option = page.locator("#attachPlaceOption")
+    expect(option).to_contain_text("Ganzer Computer")
+    expect(page.locator("#composerAccess")).to_have_count(0)
+    option.click()
     page.locator("#connectPlaceMenu").get_by_text("roesterei-shop", exact=True).click()
-    expect(folder).to_have_text("roesterei-shop")
+    expect(page.locator("#composerAccess")).to_have_text("roesterei-shop")
     page.locator("#questionInput").fill(words)
 
 
