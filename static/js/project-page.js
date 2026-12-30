@@ -4,7 +4,8 @@
 // the person, answered right there; the newest result, large enough to judge
 // it; what is at work, and behind counts what waits and what is done, also once
 // it was read; and what came before, a line each. Once nothing works or waits,
-// the counts stand last. A result is what came of a
+// the counts stand last. A check settles what is over, as in the sidebar
+// (chat-settle.js), and the newest result takes a reaction (reaction-bar.js). A result is what came of a
 // chat, or the last a task posted while it still works (connect/chats_tool.mjs
 // post_update): each chat has one row. What runs at set times is no part of it: it has the page
 // Scheduled.
@@ -342,6 +343,7 @@
 
   // ---- What is at work, and what came of the rest --------------------------------------
 
+  const SETTLE = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.5 12.3l2.4 2.4 4.6-4.9";
   const entries = new Map();       // chat, task result or individual update -> its row
   const keyFor = item => item.key || item.id;
   function makeEntry(item) {
@@ -355,8 +357,9 @@
     const start = Object.assign(element("button", "project-entry-start project-pill"), { type: "button", hidden: true, textContent: App.t("Start anyway") });
     // The list it stands in was open because nothing worked. It stays open for the next one.
     start.addEventListener("click", () => { chosen = openGroup() || chosen; App.connectTasks.begin(item.id); });
-    row.append(open, start);
-    const made = { node: row, sign, name, time, line, words, start, state: null, pictures: "" };
+    const ways = element("div", "project-entry-ways");
+    row.append(open, start, ways);
+    const made = { node: row, sign, name, time, line, words, start, ways, settle: null, react: null, state: null, pictures: "" };
     entries.set(keyFor(item), made);
     return made;
   }
@@ -400,6 +403,8 @@
       sign.classList.toggle("visually-hidden", fresh);
       sign.setAttribute("aria-label", App.t(running ? "Working" : "Done, not opened yet"));
     }
+    dressWays(made, item, large);
+    row.classList.toggle("is-plain", made.line.hidden);
     const pictures = works(item) ? [] : large ? item.shown : (item.shown || []).slice(-1), key = pictures.map(picture => picture.id).join(), kept = row.querySelector(".project-entry-pictures");
     const broken = kept?.querySelector(".is-failed") && App.connect.devices().find(device => device.id === App.connect.chat(item.id)?.device)?.online;
     // The newest one's open large; in a small row a press on them is one on the row, which opens the chat.
@@ -415,6 +420,51 @@
     const among = file => ({ gallery, index: gallery.findIndex(one => one.fileId === file) });
     frames.append(...pictures.map(picture => App.agentWorkspace.pictureTile(item.id, { ...picture, title: picture.title || item.title }, among, all)));
     row.append(frames);
+  }
+  // What is over can go. The project chat stays: it is the field at the foot, and with it the project's thread.
+  const settles = item => !item.lead && !works(item) && !NEEDS.includes(item.state) && item.state !== "away" && !item.key?.startsWith("news ")
+    && App.bookmarkUi?.canSettle?.(item.id) === true;
+  const says = item => item.gist || item.said;
+  // A running answer hears its reactions in its chat, and a computer that is off hears none.
+  const reacts = item => !item.key && ["", "done"].includes(item.state) && Boolean(says(item)) && computerOf(item)?.online !== false;
+  function dressWays(one, item, large) {
+    const may = settles(item);
+    if (may && !one.settle) {
+      one.settle = Object.assign(element("button", "project-entry-settle"), { type: "button", title: App.t("Settle") });
+      one.settle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SETTLE}"/></svg>`;
+      one.settle.addEventListener("click", event => settle(one, item.id, event));
+      // A key held down settles one, not all of them.
+      one.settle.addEventListener("keydown", event => { if (event.repeat && event.key === "Enter") event.preventDefault(); });
+      one.ways.append(one.settle);
+    } else if (!may && one.settle) { one.settle.remove(); one.settle = null; }
+    one.settle?.setAttribute("aria-label", App.t("Settle {name}", { name: nameOf(item) }));
+    const react = large && reacts(item);
+    if (react && App.later?.ready("reaction-bar") === false) App.later.load("reaction-bar", { quiet: true }).then(there => { if (there) schedule(); });
+    else if (react && App.reactionBar?.pill) {
+      // Named by its words: another answer of the chat has no mark yet.
+      const spec = { turnId: `${item.id} ${App.reactions.quoteOf(says(item))}`, tell: text => tell(item.id, text) };
+      one.react = App.reactionBar.pill(one.react, spec, "project-entry-react");
+      if (one.react.parentNode !== one.ways) one.ways.prepend(one.react);
+    } else if (one.react) { one.react.remove(); one.react = null; }
+    one.node.dataset.ways = String(one.ways.childElementCount);
+  }
+  // The next row comes to stand under the resting pointer: until it stands there a click at the same place is the second
+  // half of a double click, not a wish.
+  let deaf = null, onward = "";
+  const SAME_PLACE = 12;
+  function settle(one, chat, event) {
+    const keyboard = event.detail === 0;
+    const rows = [...node("projectPageInner").querySelectorAll(".project-entry")].filter(row => row.checkVisibility?.() !== false && row.querySelector(".project-entry-settle"));
+    const at = rows.indexOf(one.node), next = rows[at + 1] || rows[at - 1];
+    onward = keyboard ? [...entries].find(([, other]) => other.node === next)?.[0] || "" : "";
+    if (!keyboard) deaf = { until: performance.now() + (App.motion?.ms?.("layer") ?? 320) + 60, x: event.clientX, y: event.clientY };
+    App.bookmarkUi.settleChats([chat], { stay: true });
+    schedule();
+  }
+  // What a reaction says goes to the chat of the result, where the answer to it comes.
+  async function tell(chat, text) {
+    await go(chat);
+    return shown() === chat && !registry().opening() ? App.agentChat.tell(text) : false;
   }
   const rowsOf = (items, large = false) => items.map(item => {
     const made = entries.get(keyFor(item)) || makeEntry(item);
@@ -500,6 +550,9 @@
     const ours = Boolean(node("projectPageInner").contains(held));
     change();
     const gone = one => !one?.isConnected || Boolean(one.closest("[hidden]"));
+    const next = onward && gone(row) ? entries.get(onward) : null;
+    if (gone(row)) onward = "";
+    if (next?.settle) { next.settle.focus({ preventScroll: true }); return; }
     if (!ours || !gone(held) || ![held, document.body].includes(document.activeElement)) return;
     (gone(row) ? node("projectPageTitle") : row.querySelector(".project-entry-open")).focus({ preventScroll: true });
   }
@@ -727,14 +780,14 @@
     for (const map of [cards, answered, entries]) map.clear();
   }
 
-  // Into one of its chats, from which Back leads here.
+  // Into one of its chats, from which Back leads here. Resolves once it is there.
   function go(chat) {
     const there = shown() === chat && !registry().opening();
     if (!there && touch()) {
       // The local store can take several frames. Leave the project painted
       // until the chosen chat or its own loading view can replace it.
       const from = id;
-      window.openBookmark?.(chat, { fromProject() {
+      return window.openBookmark?.(chat, { fromProject() {
         if (!isOpen() || id !== from || idOfPath() !== from) return false;
         laid = null;
         App.watch.onward(chat);
@@ -743,14 +796,15 @@
         App.nativeChat?.prepareThread?.();
         return true;
       } });
-      return;
     }
     laid = null;
     App.watch.onward(chat);
     if (there) {
       App.nativeChat?.prepareThread?.();
       App.chatScroll?.opened?.({ running: works(App.connectTasks.get(chat) || {}) });
-    } else window.openBookmark?.(chat);
+      return true;
+    }
+    return window.openBookmark?.(chat);
   }
 
   // The empty string is the page where the first message creates a project.
@@ -866,6 +920,15 @@
     event.stopPropagation();
     node("questionInput")?.blur();
   }, true);
+
+  for (const type of ["pointerdown", "click"]) {
+    node("projectPageInner")?.addEventListener(type, event => {
+      if (event.pointerType === "touch" || !deaf || performance.now() >= deaf.until || (type === "click" && !event.detail)
+        || Math.hypot(event.clientX - deaf.x, event.clientY - deaf.y) > SAME_PLACE) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+  }
 
   node("projectPageBack")?.addEventListener("click", () => App.watch.openProjects({ anew: false }));
   node("projectPageChat")?.addEventListener("click", () => {

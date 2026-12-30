@@ -42,6 +42,8 @@ export const WHY = {
   covered: "{detail} lies over this place.",
   not_front: "{detail} did not come to the front.",
   lost_front: "another window came to the front meanwhile, so the rest was not typed. {detail} characters or keys had been sent.",
+  wrong_field: "the cursor does not stand in {detail}, or did not stay there, so nothing was typed. Look where it is now.",
+  lost_field: "the cursor left the field meanwhile, so the rest was not typed. {detail} characters had been sent. Look at what stands there before you type anything again.",
   persons: "this belongs to {detail}: a question or a page that only the person answers and uses. Leave it to them.",
   secret: "this is a password field. The person types it themselves.",
   elevated: "{detail} runs with administrator rights, and Windows lets no other program use it. The person does this part.",
@@ -218,9 +220,9 @@ export class Computer {
   }
 
   /** An app by its name, or an address with what the person has for it. */
-  async open({ app, address }, gone) {
+  async open({ app, address, behind = false }, gone) {
     if (this.platform === "win32") return this.ask("open", app ? { app } : { address }, gone);
-    const opens = (...args) => this.run("/usr/bin/open", args, { env: childEnv(), timeout: 20_000 });
+    const opens = (...args) => this.run("/usr/bin/open", [...(behind ? ["-g"] : []), ...args], { env: childEnv(), timeout: 20_000 });
     let { code, stderr } = await opens(...(app ? ["-a", app] : [address]));
     if (code !== 0 && app && /unable to find application/i.test(stderr)) {
       const file = await this.shownAs(app);

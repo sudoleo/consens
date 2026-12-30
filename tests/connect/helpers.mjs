@@ -96,7 +96,7 @@ export class FakeServer {
   }
 
   constructor({ providers = ["claude", "chatgpt"], checks = ALL_CHECKS, depths = ["work", "along"], greet = true, window = 256 * 1024, pages = {}, greeting = {} } = {}) {
-    Object.assign(this, { providers, checks, depths, greet, window, pages, greeting, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
+    Object.assign(this, { providers, checks, depths, greet, window, pages, greeting, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [], left: [] });
     this.http = http.createServer((request, response) => this.page(request, response)).listen(0, "127.0.0.1");
     this.wss = new WebSocketServer({ server: this.http, maxPayload: 1024 * 1024 });
     this.wss.on("connection", (socket, request) => {
@@ -122,6 +122,7 @@ export class FakeServer {
     const text = body.toString();
     const address = request.url.split("?")[0];
     this.asked.push(address);
+    if (address === "/connect/device") this.left.push(request.headers.authorization);
     if (this.painter && address.startsWith("/connect/images")) {
       this.painter.answer(request, address, body, response);
       return;

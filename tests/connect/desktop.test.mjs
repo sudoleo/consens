@@ -458,6 +458,27 @@ for (const host of ["desktop", "cli"]) {
   });
 }
 
+for (const host of ["desktop", "cli"]) {
+  test(`a computer connected anew leaves no second entry at consens (${host})`, async (t) => {
+    const one = await app(t, { paired: true, pages: replacement });
+    await one.is("ready");
+    if (host === "desktop") {
+      one.program.connectWith(CODE);
+      await one.at("confirm");
+      one.program.receive("confirm all");
+      await until(() => readDevice(one.paths)?.id === "d2" && one.server.left.length);
+      await one.is("ready");
+    } else {
+      await one.program.stop();
+      assert.equal(await main(["pair", CODE, "--home", one.paths.home, "--base", one.server.base, "--no-service"], {
+        ask: async () => "yes", print: () => {}, env: { LANG: "en", CONSENS_FILES: one.paths.files },
+      }), 0);
+    }
+    assert.equal(readDevice(one.paths).id, "d2", "the new one stays");
+    assert.deepEqual(one.server.left, [`Bearer ${TOKEN}`]);
+  });
+}
+
 test("revoking the old connection while its replacement waits for access leaves no history", async (t) => {
   const { program, paths, files, at } = await withHistory(t, replacement);
   const gate = Promise.withResolvers();

@@ -28,7 +28,7 @@ A chat on the own plan is deleted from that computer. Files it made stay in its 
 
 ## Settle a chat (archive) {#settle}
 words: archive, archivieren, done, erledigt, erledigen, Archiv, aufräumen, unarchive, zurückholen, clean up, Ordnung, tidy, ablegen, Liste zu voll, zu viele Chats, aus der Liste nehmen ohne löschen, put away, hide a chat, weglegen, wegräumen, alte Chats aufräumen, declutter, liste sauber
-[[Settle]] in the menu “…” of a chat means: done with it. The chat leaves the list but is not deleted, and [[Undo]] takes it back.
+[[Settle]] in the menu “…” of a chat{% if has.own_plans %}, or the check at a result on a project’s page,{% endif %} means: done with it. The chat leaves the list but is not deleted, and [[Undo]] takes it back.
 
 Settled chats are under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]] (account menu, on a phone [[Settings]] → [[Account]]){% if has.inbox %}; the search finds them too{% endif %}. [[Unarchive]] or simply a new question in it brings it back.
 

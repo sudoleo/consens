@@ -22,6 +22,9 @@ bind("AXUIElementSetAttributeValue", "int", ["id", "id", "id"]);
 bind("AXUIElementSetMessagingTimeout", "int", ["id", "float"]);
 bind("AXValueCreate", "id", ["int", "void *"]);
 bind("CGWindowListCopyWindowInfo", "id", ["int", "int"]);
+bind("AXUIElementCopyElementAtPosition", "int", ["id", "float", "float", "id *"]);
+// Not documented, but the only sure tie between an element and its window: two windows of a browser can lie at the same place.
+bind("_AXUIElementGetWindow", "int", ["id", "unsigned int *"]);
 bind("getppid", "int", []);
 bind("CGSessionCopyCurrentDictionary", "id", []);
 // The event as a plain pointer: named as an object, its text is dropped without a word.
@@ -39,7 +42,7 @@ const CANNOT_COMPLETE = -25204;
 const UTF16 = 2483028224;
 /** Questions of the system and of consens. Only the person answers those. */
 const PERSONS = new Set(["com.apple.SecurityAgent", "com.apple.UserNotificationCenter", "com.apple.accessibility.universalAccessAuthWarn", "com.apple.coreauthd", "com.apple.LocalAuthentication.UIAgent", "com.apple.loginwindow", "io.consens.desktop", "io.consens.app"]);
-const CHROMIUM = /^(com\.google\.Chrome|com\.microsoft\.edgemac|com\.brave\.Browser|com\.vivaldi\.Vivaldi|com\.operasoftware\.Opera|company\.thebrowser\.|org\.chromium\.)/;
+const CHROMIUM = /^(com\.google\.chrome|com\.microsoft\.edgemac|com\.brave\.Browser|com\.vivaldi\.Vivaldi|com\.operasoftware\.Opera|company\.thebrowser\.|org\.chromium\.)/i;
 
 class Failed extends Error {
   constructor(code, detail = "") { super(code); this.code = code; this.detail = detail; }
@@ -186,22 +189,61 @@ function elementOf(pid) {
   $.AXUIElementSetMessagingTimeout(app, ANSWERS_WITHIN);
   return app;
 }
+const numberOf = (element) => { try { const ref = Ref(); return $._AXUIElementGetWindow(element, ref) === 0 ? Number(ref[0]) : 0; } catch { return 0; } };
 const near = (a, b) => ["x", "y", "w", "h"].every((side) => Math.abs(a[side] - b[side]) < 3);
+
+/** The bar of a browser's search, a bubble: windows for the system, but part of the one they lie on. A dialog is none. */
+const helps = new Map();
+function helper(one, target) {
+  if (one.pid !== target.pid || one.id === target.id || one.layer !== 0 || one.x < target.x - 40 || one.y < target.y - 40 || one.x + one.w > target.x + target.w + 40 || one.y + one.h > target.y + target.h + 40) return false;
+  if (!helps.has(one.id)) {
+    const element = itemsOf(elementOf(one.pid), "AXWindows").find((each) => numberOf(each) === one.id);
+    // Not there yet, or already gone: asked again the next time.
+    if (!element) return false;
+    helps.set(one.id, words(get(element, "AXSubrole")) === "AXUnknown" && truth(get(element, "AXModal")) !== true && truth(get(element, "AXMain")) !== true);
+  }
+  return helps.get(one.id);
+}
+/** What of its own program lies on it, in front first. */
+const helpersOf = (target, all = layers()) => all.slice(0, Math.max(0, all.findIndex(({ id }) => id === target.id))).filter((one) => helper(one, target));
 
 /** The windows of the programs, in front first. Without leave to see the screen the system hides their titles, so those come from the elements. */
 function windows() {
   const front = frontPid();
   const named = new Map();
-  return layers().filter(({ layer, w, h }) => layer === 0 && w > 40 && h > 40).slice(0, 60).map(({ id, pid, app, title, x, y, w, h }) => {
-    if (!title && !named.has(pid)) named.set(pid, itemsOf(elementOf(pid), "AXWindows").map((element) => ({ rect: rectOf(element), title: words(get(element, "AXTitle")) })));
-    return { id, pid, app, file: fileOf(pid), title: title || named.get(pid).find(({ rect }) => rect && near(rect, { x, y, w, h }))?.title || "", x, y, w, h, front: pid === front };
+  const all = layers().filter(({ layer, w, h }) => layer === 0 && w > 40 && h > 40);
+  return all.filter((one, index) => !all.slice(index + 1).some((under) => helper(one, under))).slice(0, 60).map(({ id, pid, app, title, x, y, w, h }) => {
+    if (!title && !named.has(pid)) named.set(pid, itemsOf(elementOf(pid), "AXWindows").map((element) => ({ number: numberOf(element), rect: rectOf(element), title: words(get(element, "AXTitle")) })));
+    return { id, pid, app, file: fileOf(pid), title: title || (named.get(pid).find(({ number }) => number === id) || named.get(pid).find(({ number, rect }) => !number && rect && near(rect, { x, y, w, h })))?.title || "", x, y, w, h, front: pid === front };
   });
 }
 function windowElement(target) {
   const app = elementOf(target.pid);
   const all = itemsOf(app, "AXWindows");
+  const sure = all.find((element) => numberOf(element) === target.id);
+  if (sure) return sure;
   const fits = all.filter((element) => { const rect = rectOf(element); return rect && near(rect, target); });
   return fits.find((element) => target.title && words(get(element, "AXTitle")) === target.title) || fits[0] || (all.length === 1 ? all[0] : null) || get(app, "AXFocusedWindow");
+}
+/**
+ * While the bar of its search has the cursor, Chrome names nothing else in its window. At its place the page is still
+ * there: this goes up from it to the last element its own parent does not name.
+ */
+function hidden(target, lying) {
+  for (const [across, down] of [[0.5, 0.6], [0.2, 0.8], [0.8, 0.9]]) {
+    const place = { x: target.x + target.w * across, y: target.y + target.h * down };
+    const ref = Ref();
+    if (lying.some((one) => lies(place, one)) || $.AXUIElementCopyElementAtPosition(elementOf(target.pid), place.x, place.y, ref) !== 0 || !there(ref[0])) continue;
+    let element = ref[0];
+    if (numberOf(element) !== target.id) continue;
+    for (let i = 0; i < 80; i += 1) {
+      const up = get(element, "AXParent");
+      if (!up || words(get(element, "AXRole")) === "AXWindow") break;
+      if (!itemsOf(up).some((one) => one.isEqual(element))) return element;
+      element = up;
+    }
+  }
+  return null;
 }
 /** The target as it stands now. */
 const current = (id) => layers().find((each) => each.id === id) || fail("no_window");
@@ -227,7 +269,10 @@ function wake(pid) {
   const manual = $.AXUIElementSetAttributeValue(app, $("AXManualAccessibility"), $(true)) === 0;
   const chromium = CHROMIUM.test(bundleOf(pid));
   if (chromium) $.AXUIElementSetAttributeValue(app, $("AXEnhancedUserInterface"), $(true));
-  if (manual || chromium) pause(900);
+  if (!manual && !chromium) return;
+  // Chrome begins with it only after two seconds.
+  const page = (element, depth) => depth < 14 && (words(get(element, "AXRole")) === "AXWebArea" ? itemsOf(element).length > 0 : itemsOf(element).some((child) => page(child, depth + 1)));
+  for (const until = Date.now() + 3000; Date.now() < until && !itemsOf(app, "AXWindows").some((window) => page(window, 0));) breathe(100);
 }
 /** With it switched on, windows of these programs move and resize slower. */
 function sleep() {
@@ -237,7 +282,14 @@ function sleep() {
 
 function bring(target) {
   if (persons(target)) fail("persons", target.app);
-  const above = () => frontPid() === target.pid && layers().find(({ layer }) => layer === 0)?.id === target.id;
+  raise(target);
+}
+function raise(target) {
+  const above = () => {
+    if (frontPid() !== target.pid) return false;
+    const all = layers().filter(({ layer }) => layer === 0);
+    return all.slice(0, all.findIndex(({ id }) => id === target.id) + 1).every((one) => one.id === target.id || helper(one, target));
+  };
   for (let tries = 0; tries < 3; tries += 1) {
     if (above()) return;
     const app = running(target.pid) || fail("no_window");
@@ -250,7 +302,7 @@ function bring(target) {
       if (above()) return;
     }
   }
-  // A panel of the same program may lie above. What counts is that keys arrive there.
+  // A dialog of the same program may lie above. What counts is that keys arrive there; `clear` sees to the mouse.
   if (frontPid() !== target.pid) fail("not_front", target.app);
 }
 
@@ -406,10 +458,13 @@ function middle(part) {
   return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
 }
 /** What a press at a place would hit has to be the window that is meant, or a menu of its program. The Dock has a clear window over the whole screen. */
-function clear(place, target) {
+function clear(place, target, part = null) {
   const hit = layers().find((one) => one.layer < 1000 && one.app !== "Window Server" && !(one.app === "Dock" && one.h > 400) && lies(place, one));
   if (hit && persons(hit)) fail("persons", hit.app);
   if (target && (!hit || hit.pid !== target.pid)) fail("covered", hit ? hit.app : "");
+  if (!target || hit.id === target.id || hit.layer > 0) return;
+  // Another window of the same program. What lies on this one belongs to it, but a page is never in there.
+  if (!helper(hit, target) || part?.site) fail("covered", hit.title || hit.app);
 }
 /** The page an element or a place belongs to: that of the innermost one of the last look which lies there. */
 function siteAt(place) {
@@ -443,6 +498,116 @@ const aim = (id) => {
 const focused = (pid) => get(elementOf(pid), "AXFocusedUIElement");
 const isSecret = (element) => Boolean(element) && words(get(element, "AXSubrole")) === "AXSecureTextField";
 const noSecret = (field) => { if (isSecret(field)) fail("secret"); };
+/** What is needed to know an element again: a page can draw it anew between two moments. */
+function known(element, site = null) {
+  if (!element) return null;
+  let page = site;
+  for (let up = element, i = 0; page === null && up && i < 60; i += 1) {
+    if (words(get(up, "AXRole")) === "AXWebArea") { const address = get(up, "AXURL"); page = isA(address, $.NSURL) ? ObjC.unwrap(address.absoluteString) : words(address) || "?"; }
+    up = get(up, "AXParent");
+  }
+  return { element, role: words(get(element, "AXRole")), name: words(get(element, "AXTitle")) || words(get(element, "AXDescription")) || words(get(element, "AXPlaceholderValue")), rect: rectOf(element), site: page || "" };
+}
+function same(one, meant) {
+  if (!one || !meant) return false;
+  if (one.isEqual(meant.element)) return true;
+  const rect = rectOf(one);
+  if (!rect || !meant.rect || words(get(one, "AXRole")) !== meant.role) return false;
+  const now = known(one);
+  return now.name === meant.name && now.site === meant.site && Math.abs(rect.x - meant.rect.x) < 4 && Math.abs(rect.y - meant.rect.y) < 4 && Math.abs(rect.w - meant.rect.w) < 4;
+}
+const SETTLES = 90;
+const REACHES = 700;
+const QUIETLY = 250;
+/** Waits until the cursor stands in the field that is meant and stays there. Pages send it on, or draw the field anew. */
+function reach(pid, meant, within = REACHES) {
+  let since = 0;
+  let last = null;
+  for (const until = Date.now() + within; ;) {
+    const now = focused(pid);
+    if (same(now, meant)) {
+      if (!last || !now.isEqual(last)) since = Date.now();
+      if (Date.now() - since >= SETTLES) return { ...meant, element: now, rect: rectOf(now) || meant.rect };
+      last = now;
+    } else last = null;
+    if (Date.now() > until) fail("wrong_field", meant.name);
+    breathe(15);
+  }
+}
+/** The field in which the AI last knew the cursor: from a look, or from what it wrote itself. Its own keys and presses may send it on. */
+let cursor = null;
+const keepCursor = (target) => {
+  const element = focused(target.pid);
+  cursor = element && WRITTEN.has(words(get(element, "AXRole"))) ? { ...known(element), window: target.id } : null;
+};
+
+/** What was written without a sign of it. It can still show up, and must not be typed a second time. */
+let late = null;
+const RANGE = 4;
+const textOf = (element) => words(get(element, "AXValue"));
+const childless = (element) => itemsOf(element).length === 0;
+/**
+ * Writes without the keyboard: the program is told what its field holds, wherever its window lies, and the person goes on
+ * undisturbed. False where that cannot be done, with nothing written: then only the keyboard is left.
+ */
+function writeQuietly(target, part, text, replaces) {
+  const { element, site } = part;
+  const role = words(get(element, "AXRole"));
+  late = null;
+  // A tabulator goes on to the next field, and Enter in a line of its own sends it.
+  if (!WRITTEN.has(role) || text.includes("\t") || (role !== "AXTextArea" && /[\r\n]/.test(text))) return false;
+  // Tried with Chrome and what is built on it. Other browsers do not tell their pages.
+  const page = Boolean(site) && there(get(element, "ChromeAXNodeId"));
+  if (page ? !childless(element) : Boolean(site) || CHROMIUM.test(bundleOf(target.pid))) return false;
+  const meant = known(element, site);
+  if ($.AXUIElementSetAttributeValue(element, $("AXFocused"), $(true)) !== 0) return false;
+  // Behind another window of its program it has no cursor to show. What is written goes to this element all the same,
+  // unless the page has drawn it anew.
+  let field = null;
+  try { field = reach(target.pid, meant, QUIETLY); } catch (error) {
+    if (error.code !== "wrong_field" || !rectOf(element)) return false;
+    field = meant;
+  }
+  noSecret(field.element);
+  const before = textOf(field.element);
+  const wanted = replaces ? text : before + text;
+  if (wanted === before) return true;
+  if (page) $.AXUIElementSetAttributeValue(field.element, $("AXValue"), $(wanted));
+  else {
+    // As a person types it, so the program hears of it. Its value set from outside would change without a word.
+    const range = $.NSMakeRange(replaces ? 0 : $(before).length, replaces ? $(before).length : 0);
+    const data = $.NSMutableData.dataWithLength(16);
+    $.NSValue.valueWithRange(range).getValueSize(data.mutableBytes, 16);
+    if ($.AXUIElementSetAttributeValue(field.element, $("AXSelectedTextRange"), $.AXValueCreate(RANGE, data.bytes)) !== 0) return false;
+    if (text) $.AXUIElementSetAttributeValue(field.element, $("AXSelectedText"), $(text));
+    else $.AXUIElementSetAttributeValue(field.element, $("AXValue"), $(""));
+  }
+  let asks = Date.now() + 200;
+  for (const until = Date.now() + (page ? 1500 : 800); textOf(field.element) !== wanted && Date.now() < until;) {
+    breathe(15);
+    // Chrome reports nothing of a page that lies hidden, until something else is wanted of it.
+    if (page && Date.now() > asks) {
+      $.AXUIElementSetAttributeValue(field.element, $("AXFocused"), $(true));
+      asks = Date.now() + 200;
+    }
+    // Changed into something else, the field has its own idea of what fits, and waiting would not help.
+    if (page && textOf(field.element) !== before) { breathe(120); break; }
+  }
+  const now = textOf(field.element);
+  if (now === before) {
+    late = { element: field.element, wanted };
+    return false;
+  }
+  // An editor that was empty looked like a plain field. It shows the words and tells its page nothing of them.
+  if (page && !childless(field.element)) {
+    $.AXUIElementSetAttributeValue(field.element, $("AXValue"), $(before));
+    pause(60);
+    return false;
+  }
+  cursor = { ...field, window: target.id };
+  return true;
+}
+
 /** Whether what is typed now arrives where it may. */
 function mayType(target) {
   const field = focused(target.pid);
@@ -452,10 +617,13 @@ function mayType(target) {
   if (under) mine(under);
 }
 
-/** Buttons and menus of the system do what they do without the mouse. In a page only a real press is one. */
+/** Buttons and menus of the system do what they do without the mouse. So do those of a page in Chrome, for which that is a press by the person. */
 const PRESSED = new Set(["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXMenuBarItem", "AXDisclosureTriangle"]);
+/** A list that opens would lie over whatever the person has in front. */
+const IN_PAGES = new Set(["AXButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXDisclosureTriangle"]);
 function pressed(part) {
-  if (part.site || !PRESSED.has(words(get(part.element, "AXRole")))) return false;
+  const role = words(get(part.element, "AXRole"));
+  if (part.site ? !IN_PAGES.has(role) || !there(get(part.element, "ChromeAXNodeId")) : !PRESSED.has(role)) return false;
   const ref = Ref();
   if ($.AXUIElementCopyActionNames(part.element, ref) !== 0 || !there(ref[0]) || !plain(ref[0]).includes("AXPress")) return false;
   const code = $.AXUIElementPerformAction(part.element, $("AXPress"));
@@ -516,13 +684,17 @@ const DO = {
     const bar = get(elementOf(target.pid), "AXMenuBar");
     const menus = itemsOf(bar);
     const element = windowElement(target);
-    const found = read([...menus.filter((item) => truth(get(item, "AXSelected"))), ...(element ? [element] : [])], desk());
+    const lying = helpersOf(target);
+    const whole = (lying.length && hidden(target, lying)) || element;
+    const found = read([...menus.filter((item) => truth(get(item, "AXSelected"))), ...lying.map(windowElement), whole].filter(Boolean), desk());
+    keepCursor(target);
     return { ...found, menus: menus.map((item) => words(get(item, "AXTitle"))).filter((name) => name && name !== "Apple"), front: frontPid() === target.pid };
   },
   /** With the windows its program has open above it: menus, lists and hints. */
   above({ window }) {
     const target = aim(window);
-    return { window: target, above: layers().filter((one) => one.pid === target.pid && one.layer > 0 && one.layer < 1000 && one.w < 3000), front: frontPid() === target.pid };
+    const all = layers();
+    return { window: target, above: [...helpersOf(target, all), ...all.filter((one) => one.pid === target.pid && one.layer > 0 && one.layer < 1000 && one.w < 3000)], front: frontPid() === target.pid };
   },
   /** `x`, `y`, `across` and `down` say which part of the desktop it shows. */
   picture({ window, screen, longest = 1400, sharp = 0 }) {
@@ -531,28 +703,48 @@ const DO = {
       return { ...shot({ screen }, longest, sharp), x: one.x, y: one.y, across: one.w, down: one.h };
     }
     const { window: target, above, front } = DO.above({ window });
-    if (!front || layers().find(({ layer }) => layer === 0)?.id !== target.id) return { ...shot({ window }, longest, sharp), x: target.x, y: target.y, across: target.w, down: target.h };
+    const top = layers().find(({ id, layer }) => layer === 0 && !above.some((one) => one.id === id));
+    if (!front || top?.id !== target.id) return { ...shot({ window }, longest, sharp), x: target.x, y: target.y, across: target.w, down: target.h };
     // Its menus are windows of their own, so what is taken is that part of the screen.
     const all = [target, ...above];
     const [x, y] = [Math.min(...all.map((one) => one.x)), Math.min(...all.map((one) => one.y))];
     const area = meet({ x, y, w: Math.max(...all.map((one) => one.x + one.w)) - x, h: Math.max(...all.map((one) => one.y + one.h)) - y }, desk()) || fail("no_picture");
     return { ...shot({ area }, longest, sharp), x: area.x, y: area.y, across: area.w, down: area.h };
   },
-  pointer() { return { ...pointer(), still: still() }; },
+  /** `top`: the window in front, which is the one the person works in while they do. */
+  pointer() {
+    const front = frontPid();
+    return { ...pointer(), still: still(), front, top: layers().find(({ layer, pid }) => layer === 0 && pid === front)?.id || 0 };
+  },
+  /** Gives the person back the window they had in front, and their mouse, unless they have taken either themselves. */
+  back({ window, top, x, y }) {
+    const target = current(window);
+    // A menu would close.
+    if (layers().some((one) => one.pid === target.pid && one.layer > 0 && one.layer < 1000 && one.w < 3000)) return { waits: true };
+    if (frontPid() !== target.pid) return {};
+    const theirs = layers().find(({ id }) => id === top);
+    if (theirs) raise(theirs);
+    if (still() > 300) mouse(MOVED, { x, y });
+    return {};
+  },
   bring({ window }) { bring(aim(window)); return {}; },
-  click({ window, button = "left", count = 1, held = [], time = 0, ...where }) {
+  /** `quiet`: true only if it goes without mouse, keyboard and the window in front, else it says so and does nothing. False once that was tried. */
+  click({ window, button = "left", count = 1, held = [], time = 0, quiet = null, ...where }) {
     const target = aim(window);
+    let part = null;
     const mods = held.map((one) => modifier(String(one).toLowerCase()) || fail("no_key", String(one)));
     if (Number.isInteger(where.part)) {
-      const part = partOf(where.part);
+      part = partOf(where.part);
       mine(part);
       if (truth(get(part.element, "AXEnabled")) === false) fail("part_off", part.name);
-      if (button === "left" && count === 1 && !mods.length && !time && pressed(part)) return { quiet: true };
+      if (quiet !== false && button === "left" && count === 1 && !mods.length && !time && pressed(part)) { cursor = null; return { quiet: true }; }
     }
+    if (quiet) return { quiet: false };
     bring(target);
     const place = spot(where, target);
-    clear(place, target);
+    clear(place, target, part);
     click(place, { button, count, held: mods, time });
+    cursor = null;
     return {};
   },
   hover({ window, ...where }) {
@@ -569,6 +761,7 @@ const DO = {
     const from = spot(where, target);
     const to = spot({ part, x, y }, null);
     clear(from, target);
+    cursor = null;
     glide(from);
     pause(60);
     holds = { button: "left", place: from };
@@ -600,21 +793,70 @@ const DO = {
     pause(200);
     return {};
   },
-  /** `replaces`: in place of what the field holds. */
-  type({ window, text, replaces = false }) {
+  /** `replaces`: in place of what the field holds. `part` or a place: the field that is meant, else that with the cursor. */
+  type({ window, text, replaces = false, quiet = null, ...where }) {
     const target = aim(window);
+    const named = Number.isInteger(where.part);
+    let part = named ? partOf(where.part) : null;
+    if (part) {
+      mine(part);
+      if (part.secret || isSecret(part.element)) fail("secret");
+      if (truth(get(part.element, "AXEnabled")) === false) fail("part_off", part.name);
+      if (!rectOf(part.element)) fail("part_gone", part.name);
+    } else if (!Number.isFinite(where.x) && cursor?.window === target.id) {
+      if (!same(focused(target.pid), cursor)) fail("wrong_field", cursor.name);
+      mine(cursor);
+      mayType(target);
+      // Quietly it goes to the end, so the cursor has to stand there.
+      const at = /value = location:(\d+) length:(\d+)/.exec(ObjC.unwrap(get(cursor.element, "AXSelectedTextRange")?.description) || "");
+      if (replaces || (at && Number(at[1]) + Number(at[2]) === textOf(cursor.element).length && Number(at[2]) === 0)) part = cursor;
+    }
+    if (part && quiet !== false && writeQuietly(target, part, text, replaces)) return { quiet: true };
+    if (quiet) return { quiet: false };
     bring(target);
+    if (late && part && late.element.isEqual(part.element)) {
+      pause(200);
+      if (textOf(part.element) === late.wanted) return {};
+    }
+    late = null;
+    let field = part && WRITTEN.has(words(get(part.element, "AXRole"))) ? known(part.element, part.site) : null;
+    if (named || Number.isFinite(where.x)) {
+      const place = spot(where, target);
+      clear(place, target, part);
+      // A place in the picture of a field means that field.
+      if (!field) {
+        const under = [...kept].reverse().find(({ element }) => { const rect = WRITTEN.has(words(get(element, "AXRole"))) && rectOf(element); return rect && lies(place, rect); });
+        if (under) field = known(under.element, under.site);
+      }
+      click(place, { button: "left", count: 1, held: [], time: 0 });
+    }
+    if (field) field = reach(target.pid, field);
+    else {
+      pause(SETTLES);
+      const element = focused(target.pid);
+      field = element ? known(element) : null;
+    }
     mayType(target);
+    const sure = (done) => {
+      if (frontPid() !== target.pid) fail("lost_front", String(done));
+      const now = focused(target.pid);
+      noSecret(now);
+      if (field && !same(now, field)) fail("lost_field", String(done));
+    };
     if (replaces) {
       press(chord("command+a"));
       pause(60);
+      sure(0);
       press({ code: KEYS.backspace, held: [] });
       pause(60);
     }
-    write(text, (done) => {
-      if (frontPid() !== target.pid) fail("lost_front", String(done));
-      noSecret(focused(target.pid));
-    });
+    // A tabulator goes on to the next field, which is then the one that is meant.
+    text.split(/(?<=\t)/).reduce((sent, piece) => {
+      if (sent) { const element = focused(target.pid); field = element ? known(element) : null; }
+      write(piece, (done) => sure(sent + done));
+      return sent + [...piece].length;
+    }, 0);
+    keepCursor(target);
     return {};
   },
   key({ window, keys, time = 0 }) {
@@ -629,10 +871,12 @@ const DO = {
       press(stroke, time);
       pause(60);
     }
+    cursor = null;
     return {};
   },
   menu({ window, path }) {
     const target = aim(window);
+    cursor = null;
     bring(target);
     const simple = (name) => name.replace(/(\.\.\.|…)$/, "").trim().toLowerCase();
     let level = get(elementOf(target.pid), "AXMenuBar") || fail("no_menu", path[0]);

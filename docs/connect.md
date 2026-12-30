@@ -197,7 +197,8 @@ Eintrag und Token sind sofort weg, eine offene Leitung endet mit `bye revoked`. 
 eine Wiederholung ist erlaubt: Ein schon entferntes Token bekommt 401 `revoked`, genau
 wie ein unbekanntes oder ungültiges, und mehr erfährt niemand. Der Weg geht auch bei
 geschlossenem Schalter, höchstens 20-mal je Minute und Adresse. 503 heißt: nicht
-getrennt, später noch einmal.
+getrennt, später noch einmal. Das Programm meldet so auch seine alte Kopplung ab, wenn es
+neu gekoppelt wird: Sonst bliebe derselbe Rechner als zweiter, unerreichbarer in der Liste.
 
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
 devices: [Device], apps: {mac?, mac_intel?, windows?}, mail, help?: true}`; `DELETE /agent/connect/devices/{id}`;
@@ -4733,8 +4734,24 @@ Die KI eines Chats sieht und benutzt jedes Programm auf dem Computer wie der Men
 - **Wer sonst gefragt wird.** Frei ist es dann nur, wo Befehle frei laufen (`all`, Full Auto). Sonst wird der Nutzer einmal je Antwort gefragt.
   Chats ohne Befehle und eingesperrte, in denen niemand gefragt wird, haben die Werkzeuge nicht. Helfer, Prüfer und
   Nebenfragen auch nicht.
-- **Eine Maus.** Ein Chat hat sie bis zum Ende seiner Antwort oder bis er sie 2 Minuten nicht benutzt (`holder`). Vor jedem Schritt muss
-  der Nutzer 1 s nichts berührt haben; nach 15 s gibt der Schritt auf (`busy`). Eigene Eingaben zählen nicht als seine.
+- **Im Hintergrund, wo es geht (Mac).** Der Nutzer arbeitet weiter, die KI in einem Fenster dahinter (`quietly`, `quiet: true`): Klick auf eine
+  Marke per `AXPress`, Text in ein Feld per Wert (Chrome und Verwandte, erkannt an `ChromeAXNodeId`) oder Auswahl (Programme des Systems),
+  Scrollen zu einer Marke. Danach liest der Teil des Systems das Feld zurück. Eine verdeckte Seite meldet sich erst, wenn man sie noch einmal
+  anspricht. Text ohne sichtbare Wirkung wird vor dem Tippen erneut gelesen, damit er nicht doppelt dasteht. Nur das Fenster, das der Nutzer
+  gerade vorn hat, wartet auch dafür auf seine Ruhe.
+- **Was nach vorn muss.** Klicks auf eine Stelle, Tasten, `hover`, `drag`, Scrollen um Pixel, Menüs, Editoren einer Seite (`contenteditable`),
+  Auswahllisten einer Seite und Text in Safari und Firefox. Davor muss der Nutzer 1 s nichts berührt haben; nach 15 s gibt der Schritt auf (`busy`).
+  War er in der letzten Minute am Rechner (`works`), bekommt er danach Fenster und Mausplatz zurück (`giveBack`, `back`), bei einem offenen Menü erst
+  nach dem nächsten Aufruf. `open` öffnet dann hinter seinem Fenster (`open -g`), `window` holt auf dem Mac nie etwas nach vorn.
+  Auf Windows gehen alle Schritte über Maus und Tastatur.
+- **Das richtige Feld (Mac).** `type` mit Marke gilt genau diesem Element (`reach`, `same`: dasselbe Element oder, neu gezeichnet, eines mit
+  gleicher Rolle, gleichem Namen, gleicher Seite und Stelle). Steht der Cursor woanders, wird nichts getippt (`wrong_field`); springt er beim Tippen
+  weg, endet es (`lost_field`). Ohne Marke gilt das Feld, in dem der Cursor beim letzten Blick stand.
+- **Fenster, die zu einem anderen gehören (Mac).** Die Suchleiste eines Browsers ist ein eigenes Fenster und trotzdem Teil der Seite (`helper`):
+  Sie wird mitgelesen, aber nie zum Ziel. Solange sie den Cursor hat, nennt Chrome seine Seite nicht; `hidden` findet sie über eine Stelle im Fenster.
+  Element und Fenster verbindet `_AXUIElementGetWindow`, denn zwei Fenster eines Browsers können gleich liegen. Ein anderes Fenster desselben Programms
+  über der Stelle weist `clear` ab.
+- **Eine Maus.** Ein Chat hat sie bis zum Ende seiner Antwort oder bis er sie 2 Minuten nicht benutzt (`holder`). Eigene Eingaben zählen nicht als die des Nutzers.
 - **Was die KI nicht darf.** Kennwortfelder, Seiten von consens, Fragen des Systems und Fenster des Programms selbst weist der Teil des
   Systems ab, nicht der Prompt. Ein Kennwortfeld auch dann, wenn erst ein Tabulator im selben Text dorthin führt.
 - **Wie lange Marken gelten.** Der Teil des Systems kennt nur die Elemente des letzten Blicks, gleich welcher Chat ihn tat, und nach seinem
@@ -4751,7 +4768,8 @@ wurde, steht nicht darin. Die Bilder sind Dateien des Chats (`origin.source: "co
 
 Tests: `tests/connect/computer.test.mjs` und `own_name.test.mjs` mit Ersatz für das System. Auf einem echten Bildschirm prüfen
 `tests/connect/computer.real.mjs` und `own_name.real.mjs` im Job `computer` von `.github/workflows/desktop.yml` (allein mit
-`gh workflow run desktop.yml -f computer=true`).
+`gh workflow run desktop.yml -f computer=true`). `computer_form.real.mjs <Chromium>` füllt von Hand gestartet ein Formular in einem eigenen
+Browser, auch hinter einem fremden Fenster, und nennt die Zeiten.
 
 ### Dateien unter der Antwort
 

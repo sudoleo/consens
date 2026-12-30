@@ -21,10 +21,14 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const error = now.errors?.[what];
   if (error) return say({ id, ok: false, error: error[0], detail: error[1] || "" });
   if (what === "parts") kept = now.parts;
+  // `then`: what a step changes in this world.
+  if (now.then?.[what]) fs.writeFileSync(world, JSON.stringify({ ...now, ...now.then[what], then: null }));
   const marks = [more.part, more.to_part].filter(Number.isInteger);
   if (marks.some((one) => !kept[one])) return say({ id, ok: false, error: "no_part", detail: "" });
   const answers = {
-    state: now.state, windows: { screens: now.screens, windows: now.windows }, pointer: { x: 0, y: 0, still: now.still },
+    state: now.state, windows: { screens: now.screens, windows: now.windows }, pointer: { x: 7, y: 8, still: now.still, top: (now.windows.find(({ front }) => front) || now.windows[0])?.id || 0 },
+    // `loud`: what only goes with mouse and keyboard.
+    ...(more.quiet && now.loud ? { [what]: { quiet: false } } : {}), back: { waits: now.menu === true },
     parts: { parts: now.parts, menus: ["File"], cut: false },
     picture: { x: 100, y: 50, across: 800, down: 600, w: 400, h: 300, data: "UElD", sharp: more.sharp ? { w: 800, h: 600, data: "U0hBUlA=" } : null },
   };

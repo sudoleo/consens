@@ -6,7 +6,11 @@
 // A finished answer has no run that could read a note. 👍 only marks it, in this
 // browser; 👎 and 🤔 go out as the person's next message (agent-chat.js tell).
 //
-// App.reactionBar: { painted, button, box }
+// App.reactionBar: { painted, button, pill, box }
+//   pill(was, spec, className)   the button by itself, for an answer that stands
+//     somewhere else (project-page.js). `spec`: turnId, what its mark is kept
+//     under, and tell(text), which sends words to its chat and resolves with
+//     whether they went out
 (function () {
   const App = window.App = window.App || {};
   const HOLD_MS = 450, HOLD_SLOP = 10, REST_MS = 120, LEAVE_MS = 280, EDGE = 8, MARK = 12;
@@ -163,12 +167,12 @@
   function draw(pill) {
     const mark = kept().get(pill._answerBody._reacts?.turnId) || "";
     if (mark) pill.dataset.mark = mark; else delete pill.dataset.mark;
-    pill.parentNode.parentNode?.classList?.toggle("has-reaction", Boolean(mark));
+    pill.parentNode?.parentNode?.classList?.toggle("has-reaction", Boolean(mark));
     const name = App.reactions.KINDS.find(([emoji]) => emoji === mark)?.[1];
     pill.setAttribute("aria-label", name ? `${App.t("React to this answer")}: ${App.t(name)}` : App.t("React to this answer"));
   }
   async function choose(body, emoji) {
-    const pill = body._reactPill, { turnId, older } = body._reacts || {};
+    const pill = body._reactPill, { turnId, older, tell = App.agentChat?.tell } = body._reacts || {};
     if (!pill || !turnId) return;
     const before = kept().get(turnId) || "";
     const set = mark => { keep(turnId, mark); draw(pill); };
@@ -180,7 +184,7 @@
     if (!words) return;
     // The chat went on from it: the message says which answer is meant.
     const about = older ? `\n\n“${App.reactions.quoteOf(body.textContent)}…”` : "";
-    if (await App.agentChat?.tell?.(words + about) !== true) set(before);
+    if (await tell?.(words + about) !== true) set(before);
   }
   // On a phone "…" holds what the row has no room for (answer-copy.js): there
   // the three stand in its sheet themselves, not behind one more tap.
@@ -193,10 +197,10 @@
     for (const button of row.children) { button.setAttribute("role", "menuitem"); button.tabIndex = -1; }
     return row;
   }
-  function createPill(body) {
+  function createPill(body, className = "consensus-share-pill") {
     const pill = document.createElement("button");
     pill.type = "button";
-    pill.className = "consensus-share-pill agent-react-pill";
+    pill.className = `${className} agent-react-pill`;
     pill.dataset.section = "react";
     pill.innerHTML = SMILE;
     pill.setAttribute("aria-haspopup", "true");
@@ -208,6 +212,12 @@
       if (!event.detail) bar?.node.querySelector("button")?.focus();
     });
     return pill;
+  }
+  function pill(was, spec, className) {
+    const body = was?._answerBody || {};
+    body._reacts = spec;
+    draw(body._reactPill ||= createPill(body, className));
+    return body._reactPill;
   }
   function button(body, { turnId = "", eligible = false } = {}) {
     const row = body._copyPill?.parentNode;
@@ -283,5 +293,5 @@
     if (window.matchMedia?.("(pointer: coarse)").matches && offered(event.target)) event.preventDefault();
   });
 
-  App.reactionBar = { painted, button, box };
+  App.reactionBar = { painted, button, pill, box };
 })();

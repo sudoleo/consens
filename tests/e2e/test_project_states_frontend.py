@@ -180,6 +180,9 @@ class Project(Scene):
         if found := re.search(r"/([0-9a-f]{30}[0-9a-f]{2})$", path):
             if "files" in path or "pictures" in path:
                 return route.fulfill(content_type="image/png", body=picture(int(found[1], 16)))
+        if path.endswith("/archive"):
+            chat = next(row for row in self.rows if row["id"] in path)
+            return _json(route, {"status": "success", "bookmark": {**chat, "archived": json.loads(route.request.post_data)["archived"]}})
         for chat, hold in self.holds.items():
             if chat in path and path.endswith("/conversation"):
                 return _json(route, {"status": "success", "chat_id": chat, "turns": [], "has_more": False, "next_cursor": None,
@@ -287,6 +290,62 @@ def test_the_page_of_a_project_in_every_state(browser, phase4_server, kind, view
             page.set_viewport_size({"width": 320, "height": 640})
             assert page.evaluate(fits)
             snap(page, f"nachher-lang-320-{view}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_what_is_over_can_be_settled_and_the_newest_takes_a_reaction(browser, phase4_server, view):  # noqa: F811
+    context, page = opened(browser, phase4_server, "zwanzig", view)
+    archived, mouse = [], view.startswith("mac")
+    try:
+        page.on("request", lambda request: archived.append(json.loads(request.post_data)["archived"]) if request.url.endswith("/archive") else None)
+        results = page.locator(".project-results > li .project-from-name")
+        expect(results.nth(3)).to_be_visible()
+        first, second, main, third = results.all_text_contents()[:4]
+        row = lambda name: page.locator(".project-results > li", has=page.get_by_text(name, exact=True))
+        # The project chat is the field at the foot, and nobody puts that away by the way.
+        expect(row(main).locator(".project-entry-ways > button")).to_have_count(0)
+        # A finger cannot point at a row, so its check is always there.
+        check = row(third).locator(".project-entry-settle")
+        expect(check).to_have_accessible_name(f"„{third}“ als erledigt markieren")
+        expect(check).to_have_css("opacity", "0" if mouse else "1")
+        if mouse:
+            row(third).hover()
+            expect(check).to_have_css("opacity", "1")
+        # What has a picture stands like what has none, and no sign lies on the words or the time of its row.
+        lefts = page.locator(".project-results > li .project-from-name").evaluate_all("nodes => nodes.map(node => Math.round(node.getBoundingClientRect().left))")
+        assert len(set(lefts)) == 1, lefts
+        assert page.evaluate("""() => [...document.querySelectorAll('.project-results > li')].filter(one => {
+          const signs = [...one.querySelectorAll('.project-entry-ways > button')].map(node => node.getBoundingClientRect());
+          return ['.project-entry-time', '.project-entry-words', '.project-from-name'].some(part => { const node = one.querySelector(part), range = document.createRange(); range.selectNodeContents(node);
+            const box = node.getBoundingClientRect(), text = range.getBoundingClientRect(), right = Math.min(box.right, text.right);
+            return text.width && signs.some(sign => sign.left + 7 < right && sign.right > box.left && sign.top + 7 < text.bottom && sign.bottom - 7 > text.top); });
+        }).map(one => one.innerText)""") == []
+        snap(page, f"erledigen-{view}")
+        expect(page.locator(".project-entry-react")).to_have_count(1)
+
+        press = lambda node: node.click() if mouse else node.tap()
+        press(check)
+        expect(row(third)).to_have_count(0)
+        snap(page, f"erledigt-{view}")
+        press(page.get_by_role("button", name="Rückgängig"))
+        expect(row(third)).to_have_count(1)
+        assert archived == [True, False]
+        # The newest goes, and the next one takes its place, large and with what one can do with it.
+        press(row(first).locator(".project-entry-settle"))
+        expect(page.locator("#projectPageNewest .project-from-name")).to_have_text(second)
+        expect(page.locator("#projectPageNewest .project-entry-ways > button")).to_have_count(2)
+
+        pill = page.locator(".project-entry-react")
+        pill.hover() if mouse else pill.tap()
+        bar = page.locator(".agent-reactions")
+        expect(bar).to_be_visible()
+        page.wait_for_timeout(400)
+        snap(page, f"reagieren-{view}")
+        press(bar.get_by_text("👍"))
+        expect(pill).to_have_attribute("data-mark", "👍")
+        snap(page, f"reagiert-{view}")
     finally:
         context.close()
 

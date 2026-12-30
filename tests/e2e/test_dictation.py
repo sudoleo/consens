@@ -348,6 +348,86 @@ def test_what_ends_a_desktop_recording(browser, phase4_server, action):
         context.close()
 
 
+def test_the_processor_is_there_before_the_press_and_only_sound_is_a_recording(browser, phase4_server):
+    # A microphone that is open at once and gives zeros for a while, as those of phones do.
+    warms_up = TONE.replace("tone.connect(destination);", """const volume = new GainNode(source, { gain: 0 });
+    tone.connect(volume).connect(destination);
+    volume.gain.setValueAtTime(0, 0);
+    volume.gain.setValueAtTime(1, source.currentTime + .4);""")
+    seen = """
+    window.phases = [];
+    document.addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
+        const phase = document.querySelector(".dictation-bar").dataset.phase;
+        if (phases.at(-1)?.phase !== phase) phases.push({ phase, time: performance.now(), sound: window.captureNode?.audibleSamples || 0, faint: dictationMeter.style.opacity });
+    }).observe(document.querySelector(".dictation-bar"), { attributes: true }));
+    """
+    loaded = []
+
+    def routes(page):
+        page.on("request", lambda request: loaded.append(request.url) if "/audio/dictation" in request.url else None)
+        page.route("**/user_status", lambda r: _json(r, {"dictation": True, "audio_consent": True, "ai_consent": True, "agent_access": True}))
+
+    context, page = _real_firebase_page(browser, phase4_server, init_script=warms_up + seen, before_goto=routes)
+    try:
+        expect(page.locator("#dictate")).to_be_visible()
+        page.wait_for_function("() => performance.getEntriesByType('resource').some(one => one.name.includes('/audio/dictation'))")
+        assert loaded and page.evaluate("window.microphoneStarts") == 0
+        page.evaluate("() => { App.haptic = kind => { window.felt = [...(window.felt || []), kind]; }; }")
+        page.locator("#dictate").click()
+        expect(page.locator("#dictationStop")).to_be_visible()
+        waiting, recording = page.evaluate("phases")
+        assert (waiting["phase"], waiting["faint"], recording["phase"], recording["faint"]) == ("waiting", "0.25", "recording", "")
+        assert recording["time"] - waiting["time"] > 250
+        assert page.evaluate("window.felt") == ["light"]
+        page.locator("#dictationCancel").click()
+        assert page.evaluate("track.readyState") == "ended"
+    finally:
+        context.close()
+
+
+def test_the_trace_of_the_sound_glides_also_when_the_sound_comes_in_bunches(browser, phase4_server):
+    # Four portions at once, as on a busy computer. The page still sees each of them.
+    bunched = """
+    const hears = Object.getOwnPropertyDescriptor(MessagePort.prototype, "onmessage");
+    Object.defineProperty(MessagePort.prototype, "onmessage", { ...hears, set(listener) {
+        const held = [];
+        hears.set.call(this, listener && !(this instanceof Worker) ? event => {
+            if (!(event.data instanceof Float32Array)) return listener(event);
+            held.push(event);
+            if (held.length === 4) held.splice(0).forEach(listener);
+        } : listener);
+    } });
+    window.traces = [];
+    const clear = CanvasRenderingContext2D.prototype.clearRect, bar = CanvasRenderingContext2D.prototype.roundRect;
+    CanvasRenderingContext2D.prototype.clearRect = function(...at) { if (this.canvas.id === "dictationMeter") traces.push({ time: performance.now(), x: null }); return clear.apply(this, at); };
+    CanvasRenderingContext2D.prototype.roundRect = function(x, ...at) { if (this.canvas.id === "dictationMeter") traces.at(-1).x ??= x; return bar.call(this, x, ...at); };
+    """
+    def routes(page):
+        page.route("**/user_status", lambda r: _json(r, {"dictation": True, "audio_consent": True, "ai_consent": True, "agent_access": True}))
+
+    context, page = _real_firebase_page(browser, phase4_server, init_script=TONE + bunched, before_goto=routes)
+    try:
+        page.locator("#dictate").click()
+        wait_for_sound(page)
+        # By then it knows how much it has to keep in hand.
+        page.wait_for_timeout(1200)
+        page.evaluate("() => { traces.length = 0; }")
+        page.wait_for_function("() => traces.length && traces.at(-1).time - traces[0].time > 1500", timeout=8000)
+        # How far the bars go to the left from one frame to the next, a bar being 12 wide.
+        ways = page.evaluate("() => traces.slice(1).map((now, i) => (((traces[i].x - now.x) % 12) + 12) % 12)")
+        times = page.evaluate("() => traces.slice(1).map((now, i) => now.time - traces[i].time)")
+        speeds = sorted(way / time for way, time in zip(ways, times, strict=True) if 4 < time < 40)
+        assert len(speeds) > 30, times
+        # 12 for each 2048 samples of 48 kHz (or 44.1) are 0.26 to 0.28 a millisecond.
+        assert speeds[len(speeds) // 10] > 0.1 and speeds[-len(speeds) // 10] < 0.6, speeds
+        page.locator("#dictationCancel").click()
+        count = page.evaluate("() => traces.length")
+        page.wait_for_timeout(200)
+        assert page.evaluate("() => traces.length") <= count + 1
+    finally:
+        context.close()
+
+
 def test_desktop_tone_does_not_send_and_muting_releases_capture(browser, phase4_server):
     uploads = []
 
@@ -395,12 +475,16 @@ def test_failed_capture_never_sends_or_replaces_the_draft(browser, phase4_server
     script = TONE + """
         const tone = navigator.mediaDevices.getUserMedia;
         navigator.mediaDevices.getUserMedia = async () => {
-            const stream = await tone();
+            // The first thing the tone does is to make a context of its own.
+            window.toning = true;
+            const opens = tone();
+            window.toning = false;
+            const stream = await opens;
             if (window.startMuted) Object.defineProperty(track, 'muted', {value: true});
             return stream;
         };
         window.AudioContext = class extends AudioContext {
-            constructor() { super(); window.recorder ??= this; }
+            constructor() { super(); if (!window.toning) window.recorder ??= this; }
         };
     """
     if reason == "mute-in-speech":

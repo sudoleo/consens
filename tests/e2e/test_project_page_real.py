@@ -54,6 +54,7 @@ def served(tmp_path):
         {"ask": "Die Datenschutzseite ist auf dem neuesten Stand.", "answer": "Auch die Datenschutzseite ist fertig: Google Analytics steht dort nicht mehr."},
         {"ask": "Die Anmeldung zum Newsletter geht wieder.", "answer": DONE},
         {"ask": "sind jetzt 70 % kleiner.", "answer": "Auch die Produktfotos sind verkleinert."},
+        {"ask": "👎", "answer": "Was stört dich daran?"},
         # An order of one task, whose result brings about another one.
         {"ask": ROAST, "answer": "Ich lasse den Text schreiben.", "uses": [["start_chat", {"title": "Text zur neuen Röstung", "task": "Beschreibe die neue Röstung."}]]},
         {"ask": "Beschreibe die neue Röstung.", "answer": "### Neue Röstung\n\nSie schmeckt nach **Kakao** und Nuss."},
@@ -248,6 +249,25 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     snap(page, f"projekt-5-zusammengeklappt-{tag}")
     page.go_back()
     comes(lambda: reads(page)[0], done)
+    # A result that is done with leaves the page, and the project chat has no check: the project would go with it.
+    settles = page.locator(".project-results .project-entry-settle")
+    count = settles.count()
+    assert count == len(reads(page)) - 1
+    page.locator(".project-results .project-entry", has_text="Produktfotos verkleinern").hover()
+    page.locator(".project-results .project-entry", has_text="Produktfotos verkleinern").locator(".project-entry-settle").click()
+    expect(settles).to_have_count(count - 1)
+    until(lambda: not [line for line in reads(page) if line.startswith("Produktfotos")])
+    # A reaction to the newest is a message in the chat it is from.
+    page.locator(".project-results .project-entry").first.hover()
+    pill = page.locator(".project-results .project-entry-react")
+    expect(pill).to_have_count(1)
+    pill.hover() if view[0] > 1000 else pill.tap()
+    expect(page.locator(".agent-reactions")).to_be_visible()
+    page.wait_for_timeout(400)
+    page.locator('.agent-reactions [data-emoji="👎"]').click()
+    expect(page.locator("#projectPage")).to_be_hidden()
+    ended(page, "Was stört dich daran?")
+    snap(page, f"projekt-6-reagiert-{tag}")
     assert page.failures == []
     page.context.close()
 

@@ -368,6 +368,8 @@ export class Desktop {
         const paired = await this.next(async () => {
           // What still works for the connection before ends first, and what that one was allowed is over.
           await this.close();
+          // Otherwise it stays in the list at consens as one more computer, which is never there.
+          if (previous) release(previous);
           if (this.attempt !== attempt) {
             await this.leave(device);
             return;
