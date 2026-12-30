@@ -145,6 +145,7 @@
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
       later: raw.later >= 1,
+      balance: raw.balance === 1,
       // Whether that can be ordered ahead for all of its chats.
       ahead: raw.later >= 2,
       // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
@@ -253,6 +254,7 @@
       state.status = "ready";
       state.loadedAt = Date.now();
       failures = 0;
+      for (const device of state.devices) if (device.balance && device.online) App.connectAccess?.refresh?.(device.id);
       if (state.devices.some(device => device.later)) App.later?.load("plan-later", { quiet: true });
       if (state.devices.some(device => device.load)) App.later?.load("computer-load", { quiet: true });
       return true;
@@ -341,6 +343,99 @@
     if (allowed.length) load();
   }
 
+  // Automatic is a choice on one computer, never a provider or a model for
+  // a comparison. Only its answers have an author.
+  const AUTO = "plan:auto";
+  const automaticDevices = () => state.devices.filter(device => device.balance && device.online && !device.updateRequired
+    && state.allowed.filter(plan => device.providers[plan]?.models.length && !blocked(device, plan)).length >= 2);
+  const automaticState = device => device?.balance && App.connectAccess?.of?.(device.id)?.balance;
+  const participants = device => state.allowed.filter(plan => known(device, plan));
+  const labels = (ids, makers = false) => new Intl.ListFormat(App.lang === "de" ? "de" : "en").format(ids.map(id => {
+    const { name, maker } = PROVIDERS[id];
+    return makers ? name + " (" + maker + ")" : name;
+  }));
+  function readBalance(raw) {
+    if (typeof raw?.on !== "boolean") return null;
+    const plans = key => state.allowed.filter(id => Array.isArray(raw[key]) && raw[key].includes(id));
+    return { on: raw.on, plans: plans("plans"), left_out: plans("left_out") };
+  }
+
+  function automaticEntry(wanted) {
+    const id = wanted || remembered().device.auto;
+    const device = id ? state.devices.find(item => item.id === id) : automaticDevices()[0] || (state.devices.length === 1 ? state.devices[0] : null);
+    const access = device?.balance && App.connectAccess?.of?.(device.id);
+    const loading = ["idle", "loading"].includes(state.status) || (device?.online && ["idle", "loading"].includes(access?.status));
+    const on = !loading && device?.online && !device.updateRequired && access?.balance?.on
+      && access.balance.plans.some(plan => device.providers[plan]?.models.length && !blocked(device, plan));
+    return { id: AUTO + "#" + (device?.id || id || ""), model_id: AUTO, device_id: device?.id || id || "", device, plan: "auto",
+      provider: AUTO, provider_label: t("Automatic"), label: t("Automatic"), reasoning_efforts: ["default"], reasoning_available: false,
+      available: Boolean(on), reason: on ? "" : loading ? "loading" : "unavailable",
+      unavailable_reason: on || loading ? "" : t("Automatic isn’t available. Choose a model.") };
+  }
+
+  const pendingBalance = new Set();
+  async function setBalance(device, on, { confirmed = false, include = false } = {}) {
+    const id = device.id, access = App.connectAccess, owner = state.uid;
+    if (pendingBalance.has(id)) return false;
+    pendingBalance.add(id);
+    try {
+      if (on && !await access.refresh(id, { force: true })) throw new Error();
+      const lane = access.of(id);
+      const current = automaticDevices().find(item => item.id === id);
+      if (on && (!current || !lane?.balance)) throw new Error();
+      // The first /access reply may arrive after the click. Enabling again
+      // would also enrol accounts the person has not chosen to include.
+      if (on && lane.balance.on && (!include || !lane.balance.left_out.length)) return true;
+      const names = on && participants(current).join();
+      if (on && (!confirmed || names !== participants(device).join()) && !await App.confirm({ title: t("Use your plans automatically?"),
+        body: explanation(current), confirmLabel: lane.balance?.left_out.length
+          ? t("Include {plans}", { plans: labels(lane.balance.left_out) }) : t("Turn on") })) return false;
+      if (on && lane.devices?.some(item => item.state === "allowed") && !await access.ready(id)) return false;
+      if (!owner || owner !== state.uid || !lane || lane !== access.of(id)) return false;
+      if (on && !automaticDevices().some(item => item.id === id && participants(item).join() === names)) return false;
+      const response = await ask(id, "POST", "/balance", { on, lang: App.lang === "de" ? "de" : "en" },
+        { sign: on && lane.key.state === "allowed" });
+      const next = readBalance(response?.balance);
+      if (!next || next.on !== on) throw new Error();
+      if (owner !== state.uid || lane !== access.of(id)) return false;
+      lane.balance = next;
+      lane.seen = "";
+      emit();
+      return true;
+    } catch (error) {
+      if (owner === state.uid && error.name !== "AbortError") App.toast?.({ tone: "error", message: access.unproven(id, error.code)
+        || t("{computer} didn’t answer. Try again.", { computer: device.name }) });
+      return false;
+    } finally { pendingBalance.delete(id); }
+  }
+
+  function explanation(device) {
+    return t("consens chooses a plan for each task and can switch at a limit. Your conversations may go to these providers: {plans}.", { plans: labels(participants(device), true) });
+  }
+
+  function pending(failure, chat) {
+    if ((failure?.code || failure?.error_code) !== "limit_reached") return "";
+    const task = App.connectTasks?.get?.(chat);
+    const latest = task && ["later", "failed", "done"].includes(task.state);
+    const kind = latest ? task.balance : failure.balance;
+    const time = latest ? task.later : Date.parse(failure.later);
+    if (!time || !["moves", "waits"].includes(kind)) return "";
+    if (kind === "moves") return t("Limit reached. Continuing on another plan…");
+    return t("All plans are at their limit. Continuing at {time}.", { time: until(time) });
+  }
+
+  const automatic = { pending, devices: automaticDevices, state: automaticState, set: setBalance, read: readBalance,
+    labels, explanation, providers: id => automaticState(state.devices.find(device => device.id === id))?.plans || [] };
+
+  function decision(raw) {
+    if (!record(raw) || !["started", "stays", "moved", "refilled", "waits"].includes(raw.kind)) return {};
+    const provider = PROVIDERS[raw.provider]?.name || text(raw.label, 80);
+    const reason = text(raw.reason, 160) || (raw.kind === "refilled" && provider
+      ? t("{provider} is available again. Continuing there.", { provider }) : "");
+    return { balance: { kind: raw.kind, reason, label: text(raw.label, 80),
+      ...(raw.asked === AUTO ? { asked: AUTO } : {}), ...(raw.kind === "waits" ? { until: text(raw.until, 40) } : {}) } };
+  }
+
   // --- The pick -------------------------------------------------------------
 
   // {uid, device: {provider: id}, label: {model_id: words}, efforts: {model_id:
@@ -357,7 +452,7 @@
 
   function remember(value) {
     const found = entry(value);
-    if (!state.allowed.length || (!found?.device && parse(value?.model_id))) return;
+    if (!state.allowed.length || (!found?.device && (found || parse(value?.model_id)))) return;
     const saved = remembered();
     saved.last[found?.plan || "consens"] = { model_id: value.model_id, reasoning_effort: value.reasoning_effort };
     if (found) {
@@ -374,6 +469,7 @@
   }
 
   function owns(id) {
+    if (id === AUTO) return true;
     const parsed = parse(id);
     return Boolean(parsed && state.allowed.includes(parsed.plan));
   }
@@ -475,6 +571,8 @@
   // The picker's view of a pick ({model_id, device_id}, or a key of the
   // picker "plan:chatgpt:gpt#device"); null for every other model.
   function entry(value) {
+    const auto = /^plan:auto(?:#([^#]+))?$/.exec(typeof value === "string" ? value : value?.model_id);
+    if (auto) return automaticEntry(auto[1] || value?.device_id);
     const parsed = parse(typeof value === "string" ? value : value?.model_id);
     if (!parsed || !state.allowed.includes(parsed.plan)) return null;
     const wanted = parsed.device || value?.device_id || "";
@@ -653,6 +751,8 @@
     // Switching chats can select a computer already known to be away.
     if ((pick?.reason === "offline" ? pick.device_id : "") !== offlineDevice) schedule();
     if (!pick) return null;
+    if (pick.plan === "auto") return { plan: "auto", family: "", families: [], count: 0, away: !pick.available,
+      device: pick.device_id, computer: pick.device?.name || "", words: pick.unavailable_reason || t("Automatic") };
     const provider = PROVIDERS[pick.plan];
     const away = !pick.available && pick.reason !== "loading";
     const several = App.connectSeveral?.chosen() || [];
@@ -1095,7 +1195,7 @@
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
   function readFailure(value, device, plan) {
-    return { ...only(value, FAILURE), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
+    return { ...only(value, FAILURE), ...(["moves", "waits"].includes(value.balance) ? { balance: value.balance } : {}), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
   }
 
   const planOfTurn = id => parse(id)?.plan || (String(id || "").startsWith(`${CONSENS}:`) ? CONSENS : "");
@@ -1191,7 +1291,7 @@
     const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
     if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};
-    turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated"]), ...App.connectSeveral?.read(settings), device_id: device,
+    turn.agent_settings = { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated"]), ...App.connectSeveral?.read(settings), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
@@ -1272,7 +1372,7 @@
       if (pictures.length) rest.pictures = pictures; else delete rest.pictures;
     }
     const rerouted = readRerouted(settings?.rerouted);
-    return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
+    return record(settings) ? { ...rest, settings: { ...decision(settings.balance), ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
   }
 
   function learn(id, raw) {
@@ -1295,7 +1395,7 @@
     gists.set(id, text(raw.gist, 200));
     if (raw.damaged === true) damaged.add(id); else damaged.delete(id);
     learn(id, raw.project);
-    return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300),
+    return { id, chat_id: id, ...decision(raw.balance), title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300),
       // Named there (connect/naming.mjs), by the person or by nobody: consens never names it (firebase.js KEPT_TITLE_SOURCES).
       title_source: raw.title_source === "generated" ? "generated" : "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
@@ -1317,6 +1417,7 @@
     if (!record(raw)) return raw;
     const data = only(raw, ["status", "response", "turn_id", "created", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
       "has_more", "next_cursor", "file", "files", "lines", "from", "cut", "seen", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
+    if (["moves", "waits"].includes(raw.balance)) data.balance = raw.balance;
     // The relay sends opaque bytes. Derive the preview from the computer's
     // file list so saved answers work too. HTML uses the sandbox for written
     // pages, with the same 2 MiB limit as a shared page (html_page.py).
@@ -1569,7 +1670,7 @@
   const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
 
   App.connect = {
-    handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    automatic, handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },

@@ -101,6 +101,7 @@
       autoFolder: raw?.auto_folder === true,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
+      balance: connect.automatic?.read(raw?.balance),
       // Whether the user has it spared (computer-load.js), likewise.
       // Whether the AI may use the computer itself; null where it cannot or nobody knows.
       computer: typeof raw?.computer?.on === "boolean" ? raw.computer.on : null,
@@ -140,7 +141,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.computer, own.autoFolder]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy, own.computer, own.balance, own.autoFolder]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -227,13 +228,15 @@
   // Nobody is asked in the chat any more (docs/connect.md "Full Auto"). For a chat that has begun the computer keeps
   // it; for a new one it is remembered here like the level, and goes with the first message (`project.auto`).
 
-  const planNow = () => connect.planOf(connect.entry(App.agentChat?.pick?.())?.id);
+  const planNow = () => connect.entry(App.agentChat?.pick?.())?.plan;
   // Only where a question could come at all. Not known yet: in a folder there is always one, for pages of the web.
   const wouldAsk = (id, access) => Boolean(deviceOf(id)?.auto) && (access === "folder" || (access === "own" && lane(id).commands?.[planNow()]?.own === "asks"));
   // As it was last switched for a new chat. Until then it is on in a folder, but only where the person gave the AI the
   // whole computer: a command it runs unasked reaches as far.
   const startsAuto = (id, { access, auto }) => wouldAsk(id, access) && (auto ?? (access === "folder" && lane(id).most === "all"));
-  const autoWords = plan => t("{provider} runs commands and opens pages without asking. Commands can also reach files outside the folder.", { provider: connect.PROVIDERS[plan]?.name || "Claude" });
+  const autoWords = plan => plan === "auto"
+    ? t("The selected model runs commands and opens pages without asking. Commands can also reach files outside the folder.")
+    : t("{provider} runs commands and opens pages without asking. Commands can also reach files outside the folder.", { provider: connect.PROVIDERS[plan]?.name || "Claude" });
 
   // Resolves to "" once it is so, else to why not in words; null where the person took the approval back.
   async function setAuto(on, { device, chat } = place() || {}) {

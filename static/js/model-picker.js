@@ -622,7 +622,14 @@
     // answers, with its mark.
     const plan = planOf(select);
     const several = plan ? window.App.connectSeveral?.chosen() || [] : [];
-    if (plan) {
+    if (plan === "auto") {
+      displayLabel = window.App.t("Automatic");
+      displayTitle = ariaLabel = displayLabel;
+      level = "";
+      state.displayButton?.querySelector(".model-picker-display-mark")?.remove();
+      if (state.displayButton) delete state.displayButton.dataset.ownPlan;
+      state.displayButton?.classList.remove("is-away");
+    } else if (plan) {
       const { name } = window.App.connect.PROVIDERS[plan];
       const families = [...new Set((several.length ? several.map(model => model.plan) : [plan]).map(id => window.App.connect.PROVIDERS[id].family))];
       const { t } = window.App;
@@ -1025,7 +1032,7 @@
   }
 
   // The plan of the current choice; "" for a model of consens.
-  const planOf = select => (hasRail(select) && window.App.connect.planOf(select.value)) || '';
+  const planOf = select => (hasRail(select) && (select.value.startsWith('plan:auto#') ? 'auto' : window.App.connect.planOf(select.value))) || '';
   const consensGroups = select => Array.from(select.querySelectorAll('optgroup')).filter(group => !group.dataset.modelPlan);
 
   // What scrolls: the panel beside the rail; in a sheet the sheet itself.
@@ -1084,6 +1091,49 @@
     return boxes;
   }
 
+  function automaticMark() {
+    const mark = el('span', 'model-picker-family-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3c1 6 3 8 9 9-6 1-8 3-9 9-1-6-3-8-9-9 6-1 8-3 9-9Z"/></svg>';
+    return mark;
+  }
+
+  // The first choice and its permission share one button. A later account
+  // has its own button and can never be included by just choosing Automatic.
+  async function pickAutomatic(device, { confirmed = false, include = false } = {}) {
+    const { connect, agentChat, runRegistry } = window.App;
+    const automatic = connect.automatic, before = runRegistry?.intent?.(), user = connect.user();
+    if ((!automatic.state(device)?.on || include) && !await automatic.set(device, true, { confirmed, include })) return;
+    if (before === runRegistry?.intent?.() && user === connect.user()) agentChat.pickAutomatic(device.id);
+  }
+
+  function drawAutomatic(select, state, devices) {
+    const { t, connect } = window.App;
+    const automatic = connect.automatic;
+    const head = el('div', 'model-picker-plan-head');
+    head.append(el('p', 'model-picker-plan-title', 'Automatic'));
+    if (select.dataset.elsewhere === 'plans') head.append(el('p', 'model-picker-plan-note', 'Starts a new chat'));
+    for (const device of devices) {
+      const current = automatic.state(device);
+      const active = select.value === 'plan:auto#' + device.id;
+      if (devices.length > 1) head.append(given(el('strong', '', device.name)));
+      const note = current?.on ? automatic.labels(current.plans) : automatic.explanation(device);
+      head.append(given(el('p', 'model-picker-plan-note', note)));
+      if (!active && (!current?.on || current.plans.length)) {
+        const label = current?.on ? 'Use Automatic' : 'Turn on and use';
+        head.append(sideAction(select, state, label, () => pickAutomatic(device, { confirmed: true }), 'automatic-' + device.id));
+      }
+      if (current?.left_out.length) head.append(sideAction(select, state,
+        t('Include {plans}', { plans: automatic.labels(current.left_out) }), () => pickAutomatic(device, { include: true }), 'include-' + device.id));
+    }
+    const foot = el('div', 'model-picker-plan-rows');
+    const room = connect.room();
+    if (room) foot.append(valueRow('This chat', t('{share} full', { share: room.words }), 'context', () => enterOwnLevel(select, state, 'context')));
+    foot.append(valueRow('Limits', '', 'limits', openLimits));
+    state.menu.append(head, foot);
+    syncCustomModelPicker(select);
+  }
+
   // The level just drawn moves beside the rail.
   function setInRail(select, state) {
     const { menu } = state;
@@ -1093,6 +1143,7 @@
     const { PROVIDERS, allowed } = window.App.connect;
     const sides = [...allowed().map(id => ({ id, name: PROVIDERS[id].name, title: PROVIDERS[id].title, mark: () => createFamilyMark(PROVIDERS[id].family) })),
       { id: 'consens', name: 'consens', title: 'Models from consens', mark: consensMark }];
+    if (window.App.connect.automatic?.devices().length) sides.unshift({ id: 'auto', title: 'Automatic', mark: automaticMark });
     const panel = el('div', 'model-picker-panel');
     panel.id = `${menu.id}-panel`;
     panel.setAttribute('role', 'tabpanel');
@@ -1106,7 +1157,8 @@
       Object.assign(tab, { type: 'button', tabIndex: chosen ? 0 : -1, id: `${menu.id}-${side.id}` });
       tab.dataset.focusKey = `side:${side.id}`;
       tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-label', side.title);
+      tab.setAttribute('aria-label', side.id === 'auto' ? window.App.t(side.title) : side.title);
+      if (side.id === 'auto') tab.title = window.App.t(side.title);
       tab.setAttribute('aria-selected', String(chosen));
       tab.setAttribute('aria-controls', panel.id);
       tab.append(side.mark());
@@ -1801,6 +1853,7 @@
     // A model two computers offer stands here once: its row could not say which.
     const seen = new Set();
     const chosen = [current, ...sides, ...recent, ...start].filter(option => {
+      if (option?.value.startsWith("plan:auto#")) return false;
       const id = option && bare(option.value);
       return id && !seen.has(id) && seen.add(id);
     }).slice(0, SHORTLIST);
@@ -1840,7 +1893,16 @@
             ...(part.help ? [{ title: t("Show how"), run: () => part.help(state.displayButton) }] : []),
             ...(group(part) ? options(select, group(part)) : [])] }))] };
       }) : [];
-      const all = plans.length ? [...plans, { title: "consens", children: [...note("consens"), ...others] }]
+      const computers = hasRail(select) ? connect.automatic?.devices() || [] : [];
+      const autos = computers.flatMap(device => {
+        const value = "plan:auto#" + device.id;
+        const current = connect.automatic.state(device);
+        return [{ title: t("Automatic"), symbol: "sparkles", identity: [select.id, value], checked: select.value === value,
+          detail: computers.length > 1 ? device.name : "", run: () => pickAutomatic(device) },
+          ...(current?.left_out.length ? [{ title: t("Include {plans}", { plans: connect.automatic.labels(current.left_out) }),
+            run: () => pickAutomatic(device, { include: true }) }] : [])];
+      });
+      const all = plans.length ? [...autos, ...plans, { title: "consens", children: [...note("consens"), ...others] }]
         : others.length ? others : options(select);
       const several = window.App.connectSeveral;
       if (own && several?.offered()) {
@@ -1868,7 +1930,7 @@
           detail: [whose, elsewhere(plan ? "plans" : "consens") && t("Starts a new chat")].filter(Boolean).join(" · "),
           run: () => chooseOption(select, option) };
       });
-      result.picks = { section: true, children: [...picks, { title: t("All models"), disabled: select.disabled, children: all }] };
+      result.picks = { section: true, children: [...autos, ...picks, { title: t("All models"), disabled: select.disabled, children: all }] };
       const effort = state.secondarySelect;
       if (effort?.dataset.available === "true") {
         result.reasoning = {
@@ -2149,10 +2211,13 @@
     // consens' reviewers, chosen for an own plan: its side stays where it is.
     if (primary === select) owner.visited = false;
     if ((primary !== select && !owner.visited) || !owner.side) owner.side = 'consens';
-    if (String(state.view).startsWith('checker') && owner.side !== 'consens' && drawCheckerLevel(select, state)) { /* drawn */ }
+    const computers = window.App.connect.automatic?.devices() || [];
+    if (owner.side === 'auto' && !computers.length) owner.side = window.App.connect.allowed()[0] || 'consens';
+    if (owner.side === 'auto' && state.view !== 'context') drawAutomatic(select, state, computers);
+    else if (String(state.view).startsWith('checker') && owner.side !== 'consens' && drawCheckerLevel(select, state)) { /* drawn */ }
     else if (owner.side === 'consens' || state.view === 'secondary' || primary !== select) drawOwnLevel(select, state);
     else if (state.view === 'models' && window.App.connect.side(owner.side).parts.length) drawPlanModelLevel(select, state);
-    else if (state.view === 'context' && planOf(select) === owner.side && window.App.connect.room()) {
+    else if (state.view === 'context' && (owner.side === 'auto' || planOf(select) === owner.side) && window.App.connect.room()) {
       renderBackRow(select, state, 'This chat', 'overview', select, 'level:context');
       const place = el('div', 'model-picker-plan-head');
       state.menu.append(place);

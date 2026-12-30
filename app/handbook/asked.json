@@ -2681,6 +2681,15 @@
   "will unpairing delete my conversations",
   "clean up files after uninstalling"
  ],
+ "plan-balance": [
+  "Wie schalte ich Abos von selbst ausgleichen ein?",
+  "Kann consens meine eigenen Abos automatisch verteilen?",
+  "Warum ist mein Chat von Claude zu ChatGPT gewechselt?",
+  "Wie nehme ich mein neues Konto zum automatischen Ausgleich dazu?",
+  "Which provider receives my chats when I choose Automatic?",
+  "Can the AI choose a plan for each task?",
+  "Why does my chat wait for a plan to refill?"
+ ],
  "plan-models-limits": [
   "Wie viel vom Fünf-Stunden-Fenster ist noch übrig?",
   "Wann setzt sich mein Wochenlimit zurück?",

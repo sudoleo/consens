@@ -117,15 +117,22 @@
 
   // Several messages as one (connect-outbox.js). One after the other, only the
   // passages and comments of the last could be told from the words around them.
-  function join(messages, batches = []) {
+  function join(messages, batches = [], carried = null) {
+    // When a conversation changes sides some pictures stay behind. The numbers
+    // in the quote belong to the pictures that actually go, in their final order.
+    const kept = carried?.filter(isPicture).map(file => file.id);
     let offset = 0;
     return composeDrafts(messages.map((message, index) => {
       const part = draft(message);
       const items = part.quote?.lines ? part.quote.quote : part.quote;
-      if (offset && Array.isArray(items)) {
-        for (const item of items) if (item.images) item.images = item.images.map(n => n + offset);
+      const pictures = batches[index]?.filter(isPicture) || [];
+      if ((kept || offset) && Array.isArray(items)) {
+        for (const item of items) if (item.images) {
+          item.images = kept ? item.images.map(n => kept.indexOf(pictures[n - 1]?.id) + 1).filter(Boolean)
+            : item.images.map(n => n + offset);
+        }
       }
-      offset += batches[index]?.filter(isPicture).length || 0;
+      offset += pictures.length;
       return part;
     }));
   }

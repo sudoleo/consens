@@ -594,7 +594,7 @@
     const pick = running(view)?.modelId ? { model_id: running(view).modelId } : settings();
     const words = (pick.model_id && App.agentChat?.modelLabel?.(pick.model_id)) || "";
     const plan = App.connect?.entry?.(pick)?.plan;
-    const family = plan ? App.connect.PROVIDERS[plan].family
+    const family = plan ? App.connect.PROVIDERS[plan]?.family
       : App.agentChat?.consensModels?.().find(model => model.id === pick.model_id)?.provider;
     const known = (App.modelPrefs || []).some(pref => pref.provider === family) ? family : "";
     const key = `${known} ${words}`;

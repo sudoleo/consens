@@ -125,6 +125,7 @@ describe('the sources', () => {
       computer('d', 'Mini', { chatgpt: plan({ ...one, usage_at: iso(NOW - HOUR) }) }),
     ]);
     expect(limits.plans().sources.map(source => [source.where, source.rows[0].left])).toEqual([['Studio', '50%'], ['Air', '62%']]);
+    expect(limits.ring('auto', 'a')).toMatchObject({ share: null, label: 'Limits' });
     expect(limits.ring('chatgpt', 'a').share).toBe(0.5);
     expect(limits.ring('chatgpt', 'd').pot).toBe(limits.ring('chatgpt', 'b').pot);
     expect(limits.ring('chatgpt', 'c').pot).not.toBe(limits.ring('chatgpt', 'b').pot);

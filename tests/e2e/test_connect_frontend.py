@@ -1495,7 +1495,7 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
 def test_a_running_chat_counts_beside_its_plan_and_turns_a_ring_after_its_name(browser, phase4_server, view):
-    """The name keeps its room while the time passes; without a project both stand on one line."""
+    """Title and spinner above, elapsed time and plan below, even without a project."""
     chat = chat_row(1, "Kündigungsfristen in meinem Mietvertrag von 2019", provider="claude", timestamp=_iso(minutes=-20))
     context, page = open_app(browser, phase4_server, Computer(device(), chats=[chat], turns={chat["id"]: [turn(7, "Frage", "Antwort", "claude")]}), view)
     try:
@@ -1507,21 +1507,31 @@ def test_a_running_chat_counts_beside_its_plan_and_turns_a_ring_after_its_name(b
         if view[0] < 700:
             page.locator("#toggleSidebarButton").click()
         row = page.locator(".sidebar .bookmark.run-entry")
-        # Seconds in the first minute, and the name stands still beside them.
+        # On a phone the whole sidebar may still be sliding in. Measure inside the row.
+        def layout():
+            return row.evaluate("""el => {
+              const box = el.getBoundingClientRect();
+              return ['p', '.chat-state', '.chat-plan', '.chat-sign.spinner'].map(part => {
+                const r = el.querySelector(part).getBoundingClientRect();
+                return {x: r.x - box.x, right: r.right - box.x, y: r.y - box.y, bottom: r.bottom - box.y};
+              });
+            }""")
         expect(row.locator(".chat-state")).to_have_text(re.compile(r"^[1-9] Sek\.$"))
-        wide = row.locator("p").bounding_box()["width"]
+        first = layout()[0]
         page.evaluate("() => { const now = Date.now; Date.now = () => now() + 45000; }")
         expect(row.locator(".chat-state")).to_have_text(re.compile(r"^[45]\d Sek\.$"))
-        assert row.locator("p").bounding_box()["width"] == wide
+        assert layout()[0] == pytest.approx(first, abs=0.01)
         page.evaluate("() => { const now = Date.now; Date.now = () => now() + 80000; }")
         expect(row.locator(".chat-state")).to_have_text("2 Min.")
         expect(row.locator(".run-entry-status")).to_be_hidden()
-        # In one look: on a phone the list may still be sliding in.
-        name, time, plan, ring = row.evaluate("""el => ['p', '.chat-state', '.chat-plan', '.chat-sign.spinner'].map(part => {
-          const { x, width } = el.querySelector(part).getBoundingClientRect(); return { x, width }; })""")
-        assert name["x"] + name["width"] <= time["x"]
-        assert time["x"] + time["width"] <= plan["x"]
-        assert plan["x"] + plan["width"] <= ring["x"]
+        name, time, plan, ring = layout()
+        assert name == pytest.approx(first, abs=0.01)
+        assert all(box["right"] > box["x"] and box["bottom"] > box["y"] for box in (name, time, plan, ring))
+        assert name["right"] <= ring["x"]
+        assert time["right"] <= plan["x"]
+        assert max(name["bottom"], ring["bottom"]) <= min(time["y"], plan["y"])
+        if folder := os.environ.get("BALANCE_SCREENSHOTS"):
+            row.screenshot(path=str(Path(folder) / f"verlauf-{suffix(view)}.png"))
     finally:
         context.close()
 

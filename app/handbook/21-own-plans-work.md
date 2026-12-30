@@ -8,6 +8,15 @@ The models of the plans are in the model list at the message field. In a chat on
 
 [[Limits]] at the bottom of the sidebar shows how much of the five-hour and the weekly limit is left and when it is full again. These are limits of Anthropic{% if has.gemini_plan %}, OpenAI or Google{% else %} or OpenAI{% endif %}; use outside consens counts too. The AI in a chat on an own plan can look this up as well: ask it what the plans have left, or to plan several tasks around it. In the iPhone app they are in the (+) menu and under [[All models]] in the menu of the model’s name.
 
+## Let consens choose a plan {#plan-balance}
+words: Automatisch, Abos von selbst ausgleichen, automatische Modellauswahl, welches Abo, plan balance, automatic choice, Auto, wechseln bei Limit
+needs: own_plans
+With two plans ready on one computer and a recent version of the app there, open the model list at the message field and choose [[Automatic]]. Read which providers may receive your conversations. [[Turn on and use]] turns this on for that computer and selects it for this chat. A new or changed account needs a separate yes. You can also turn [[Balance plans automatically]] on or off under [[Settings]] → [[Connections]] at that computer. It starts off.
+
+consens chooses a plan for the work, taking remaining limits into account. A chat keeps its model while it can answer. For a particular model, pick it yourself. In automatic mode the field says [[Automatic]], the answer names the model that did the work, and [[This chat]] shows the reason when available. The AI can also choose for project tasks and helpers.
+
+When a limit stops a chat, even one with a model you picked yourself, it can continue on another approved plan or wait for one to refill. When the plan is free again, the chat tells you it is continuing there. If a chat belongs to an account outside the agreement, it stays with that account. If it is unavailable, sign back in or choose a model yourself. The computer must be on and connected. [[Don’t continue]] cancels this. Turning off the switch cancels pending automatic switches and waits. Temporary chats, several models answering together and scheduled tasks are excluded.
+
 ## Ask before a step, or full auto {#plan-approvals}
 words: approve command, allow command, Befehl erlauben, fragt ständig, asks every time, full auto, autopilot, ohne Nachfrage, don't ask again, Freigabe, erlauben, yolo, permissions, auto mode, fragt bei jedem Schritt, dauernd bestätigen, nervt mit Fragen, asks for every little thing, always confirm, stop asking me, ob er darf, einfach machen lassen, soll nicht fragen, let it run without me, permission prompts, ständig klicken
 needs: own_plans

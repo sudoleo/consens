@@ -12,6 +12,7 @@
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const NS = "http://www.w3.org/2000/svg";
   const GLYPHS = {
+    balance: "M12 3c1 6 3 8 9 9-6 1-8 3-9 9-1-6-3-8-9-9 6-1 8-3 9-9Z",
     computer: "M5.8 5h12.4A1.8 1.8 0 0 1 20 6.8v7.4a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 14.2V6.8A1.8 1.8 0 0 1 5.8 5zM2.5 19h19",
     folder: "M3.5 7.5a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.6.8l.9 1.2h6.8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z",
     out: "M13 5h6v6M19 5l-8 8M10 6H6.5a2 2 0 0 0-2 2v9.5a2 2 0 0 0 2 2H16a2 2 0 0 0 2-2V14",
@@ -90,7 +91,7 @@
     for (const step of turn.agent_activity || []) if (["delegate", "ask_several"].includes(step?.name)) helpers.push(...(App.connectHelpers?.read(step.helpers) || []));
     // Its own alone (`other`: somebody else's); `all` keeps the places its computer knows them by.
     const all = turn.changes?.files || [], files = all.filter(file => !file.other);
-    return { id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers: App.connectHelpers?.once(helpers) || [],
+    return { reason: turn.agent_settings?.balance?.reason || "", id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers: App.connectHelpers?.once(helpers) || [],
       changes: files.length ? { ...turn.changes, files, all } : null };
   }
 
@@ -148,7 +149,7 @@
     if (!own) { show(null); return; }
     const same = now?.chat === spec.chat && now.uid === uid();
     const past = same && now.key === spec.key ? now.past : turnsOf(spec.past()).map(readTurn);
-    const latest = readTurn(spec.turn || { agent_activity: spec.events });
+    const latest = readTurn(spec.turn || { agent_activity: spec.events, agent_settings: { balance: spec.balance } });
     const signature = JSON.stringify([spec.running, latest]);
     if (same && now.past === past && now.signature === signature) return;
     const turns = [...past.filter(turn => !latest.id || turn.id !== latest.id), latest];
@@ -526,7 +527,7 @@
       const kind = row.run ? "BUTTON" : "DIV";
       let made = known.get(row.key);
       if (made?.node.tagName !== kind) {
-        const text = element("span", "connect-panel-words"), tail = element("span", "connect-panel-tail");
+        const text = element("span", row.key === "balance" ? "" : "connect-panel-words"), tail = element("span", "connect-panel-tail");
         const content = [row.mark || glyph(row.glyph), text, tail, ...(row.arrow ? [glyph("more")] : [])];
         made = { text, tail, run: null, node: row.run ? button("connect-panel-row", content, node => made.run(node)) : element("div", "connect-panel-row is-still", content) };
         known.set(row.key, made);
@@ -583,6 +584,7 @@
     const lane = App.connectAccess?.of(view.device);
     const folder = inProject(project) && lane?.folders.find(item => item.id === project.id);
     const list = [{ key: "computer", glyph: "computer", own: true, words: App.connect.deviceName(view.device), tail: device?.online ? "" : App.t("Not reachable") }];
+    if (view.latest.reason) list.push({ key: "balance", glyph: "balance", own: true, words: view.latest.reason });
     // The page only knows the folder and the one it lies in, never the whole path.
     if (inProject(project)) list.push({ key: "folder", glyph: "folder", own: true, words: [folder?.place, project.name].filter(Boolean).join("/") });
     else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
