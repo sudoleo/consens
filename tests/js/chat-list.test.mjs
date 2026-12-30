@@ -241,6 +241,10 @@ describe("folders on the user's computers", () => {
     expect(said()).toEqual(["works", "2 waiting", true]);
     Object.assign(stands, { [plan(2)]: "running", [plan(3)]: "running" });
     expect(said()).toEqual(["works", "2 working", true]);
+    // The project chat waits for them, and counts only where it works alone.
+    stands[plan(1)] = "running";
+    expect(said()).toEqual(["works", "2 working", true]);
+    stands[plan(1)] = "";
     stands[plan(3)] = "asking";
     expect(said()).toEqual(["needs", "Needs you", true]);
     Object.assign(stands, { [plan(2)]: "", [plan(3)]: "" });

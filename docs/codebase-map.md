@@ -11955,36 +11955,40 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Tests: `tests/js/chat-about.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/js/chat-list.test.mjs`,
   `tests/e2e/test_sidebar_projects_frontend.py`, `tests/e2e/test_chat_projects.py`.
 - **Seite Projekte** (`static/js/projects-page.js`, `App.projectsPage`, Gruppe `tasks`, `/app/projects`, `#projectsPage`,
-  `body.is-projects-view`; Aussehen `tasks.css`). Gleich große Kacheln, zwei je Zeile am Handy, drei am Mac, die ganze Kachel ein Knopf: zuerst
-  „New project“ (`#projectsPageNew`), dann beide Arten von Projekten. Eine Kachel sagt den Namen und ein Wort (`stateOf(id)`: Needs you, Working,
-  Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu das Zeichen; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
-  Die Reihenfolge (braucht jemanden, arbeitet, zuletzt benutzt) ist die beim Öffnen (`anew()`): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
+  `body.is-projects-view`; Aussehen `tasks.css`). Gleich große Kacheln, zwei je Zeile am Handy, drei am Mac, die ganze Kachel ein Knopf, für beide Arten von Projekten;
+  „New project“ (`#projectsPageNew`) steht als Knopf neben der Überschrift. Eine Kachel sagt den Namen und ein Wort (`stateOf(id)`: Needs you, Working,
+  Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu einen Punkt oder den Kreis der Arbeit; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
+  Die Reihenfolge (braucht jemanden, arbeitet, zuletzt benutzt) ist die beim Öffnen (`anew()`), nach einem Neustart die, sobald die Rechner geantwortet haben (`ready()`, höchstens `SETTLES_MS`, oder bis eine Hand auf der Seite ist): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
   Ein Name bricht nur zwischen Wörtern und hinter einem Bindestrich: `widest()` misst den breitesten Teil ohne Umbruch (`--widest`), und die Schrift wird etwas kleiner; erst was auch in der kleinsten Schrift nicht in die Kachel passt, wird getrennt (`has-long-word`).
   **Der Weg hinein und zurück.** `App.watch.openProjects()` und `openProject(id)`; ohne `id` ist es die Seite „New project“. Jede Seite ist ein Eintrag im Verlauf und merkt sich, wo sie stand (`stoodAt`). Am Handy schiebt
   `slide()` die Projektseite über die Kacheln und wieder weg, mit ihrem Feld; ein Finger, der nach rechts zieht, nimmt sie mit.
   Aus einem Chat des Projekts führt derselbe Zug auf die Projektseite (`leadsHome()`, `chatProjects.homeOf(chat)`), nicht in den Verlauf; an beiden Stellen öffnet er die Seitenleiste nicht (`app-init.js opensFrom`). Beide Seiten zeichnet der Start aus dem Gemerkten (`app-bootstrap.js`, `SEED_KEYS`).
   Tests: `tests/js/projects-page.test.mjs`, `tests/e2e/test_projects_frontend.py`.
 - **Projektseite** (`static/js/project-page.js`, `App.projectPage`, nachgeladene Gruppe `tasks`, `/app/project#<Projekt>`,
-  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), darunter der Name, offene Fragen, Aufgaben nach Status und separat die Updates (`lists()`). „Open project chat“ führt ausdrücklich in den steuernden Chat. „Turn off Go easy“ schaltet den Schonmodus am zugehörigen Rechner aus.
+  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), dazwischen die Sprechblase „Open project chat“ (`#projectPageChat`) in den steuernden Chat.
+  Darunter der Name, ein Satz zum Stand, offene Fragen, das neueste Ergebnis, was arbeitet und die früheren Ergebnisse (`lists()`). Kein Teil steht ohne Inhalt da; Überschriften hat nur der Screenreader.
+  - **Der Satz** (`#projectPageStanding`, `sentence()`): was arbeitet und wer jemanden braucht, sonst was wartet, „Nothing is working right now“ (etwas ist nicht fertig) oder seit wann alles fertig ist.
+    Steht darin dieselbe Zeit wie am neuesten Ergebnis, fehlt sie dort.
   Beim Scrollen sammelt die Seite Aktualisierungen bis 120 ms nach der letzten Bewegung. Beim Verschieben misst und animiert sie nur sichtbare Zeilen.
   - **Was jemanden braucht** (`#projectPageAsks`): die Frage selbst, mit denselben Karten und Knöpfen wie im Chat beantwortbar (`App.orderAsks.follow` und `draw`, wer zuerst fragte, zuerst). Über einer Freigabe steht der Name der
     Aufgabe, denn ein Befehl sagt nicht, wofür er ist. Was kein Knopf beantwortet, Fehler und eine Frage, deren Rechner noch lädt, stehen in Worten da und führen in den Chat (`.project-ask-plain`).
-  - **Aufgaben** (`#projectPageTasks`) zählt aktive, wartende und fertige Aufgaben getrennt. Die Schalter öffnen oder schließen je eine Liste,
-    zunächst mit drei Zeilen, „Show all“ öffnet den Rest unabhängig vom Verlauf. Ohne Auswahl sieht man zuerst die aktiven, sonst die wartenden Aufgaben.
-    Aktive Zeilen (`#projectPageWorking`) nennen Laufzeit und Schritt, der nur auf Ergebnisse wartende Projektchat entfällt.
+  - **Aufgaben** (`#projectPageTasks`): höchstens drei, die arbeiten (`#projectPageWorking`), mit ihrem Schritt; „2 more“ (`#projectPageWork`) zeigt die übrigen. Der nur auf Ergebnisse wartende Projektchat entfällt.
+    Die Zähler „4 waiting“, „3 done“ und „1 not finished“ (`GROUPS`) stehen nur da, wenn es solche gibt, und öffnen oder schließen je eine Liste, zunächst mit drei Zeilen;
+    „Show all“ öffnet den Rest unabhängig von den Ergebnissen. Solange nichts arbeitet, ist die Liste der wartenden von selbst offen. Arbeitet und wartet nichts, stehen die Zähler hinter den Ergebnissen.
     `#projectPageWaiting` enthält `queued` und `later`. „Start anyway“ gilt für eine konkrete wartende Anfrage. Beim Wiederverbinden
     liefert `connect/tasks.mjs` zu wartenden Aufgaben auch den Eintrag des zugehörigen Projektchats.
     Für `#projectPageFinished` bleibt nach dem Lesen der Status in `chat.task.state` maßgeblich. Eine laufende Aufgabe oder Rückfrage geht vor.
-    Gestoppte, bereits gelesene fehlgeschlagene und unklare Aufgaben sind unter „Other tasks“ erreichbar. Die Auswahl bleibt auf dem Rückweg aus dem Chat erhalten.
-    „Look for older tasks“ sucht über `connectChats.loadMore(device)` in weiteren Chatlisten des Ordnerrechners,
+    Gestoppte, bereits gelesene fehlgeschlagene und unklare Aufgaben sind unter „not finished“ erreichbar. Die Auswahl bleibt auf dem Rückweg aus dem Chat erhalten.
+    „Stop limiting parallel work“ steht unter den wartenden und schaltet den Schonmodus am zugehörigen Rechner aus. „Look for older tasks“ erscheint an einer Liste von Fertigem und wo nichts arbeitet und nichts fertig ist; es sucht über `connectChats.loadMore(device)` in weiteren Chatlisten des Ordnerrechners,
     bei einem Kontoprojekt mit fehlenden Zuordnungen auf allen verbundenen Rechnern. Pro Klick höchstens zehn Seiten, bis ein weiterer Projektchat auftaucht.
-  - **Updates** (`#projectPageLatest`), das Neueste zuerst: zuerst, was geschah, darunter klein, aus welchem Chat und wann (`.project-entry-from`, `.project-entry-time`). Hier steht das Ergebnis jedes Chats mit seinem letzten
-    Bild (`ended`) und, was eine Aufgabe unterwegs selbst sagt oder zeigt (`posted`, aus `task.updates`, [connect.md](connect.md#koordinierender-chat)). Was für Updates kommen, entscheidet der Nutzer mit einem Satz an den Projektchat, nicht die Seite.
+  - **Ergebnisse** (`.project-results`), das neueste groß mit allen seinen Bildern (`#projectPageNewest`), vier davor als Zeilen mit dem letzten Bild (`#projectPageLatest`), alle hinter „Show earlier“ (`#projectPageMore`). Was der Projektchat sagt,
+    solange seine Aufgaben arbeiten, ist keines. Hier steht das Ergebnis jedes Chats mit seinem letzten
+    Bild (`ended`) und, was eine Aufgabe unterwegs selbst sagt oder zeigt (`posted`, aus `task.updates`, [connect.md](connect.md#koordinierender-chat)). Was unterwegs kommt, entscheidet der Nutzer mit einem Satz an den Projektchat, nicht die Seite.
     Wurde nach dem letzten Wort des Projektchats eine Aufgabe gestoppt (`chatProjects.halted`, aus `task.state` und den Zeiten der Einträge), zählt dieses Wort nicht als fertig, und die Kachel sagt nicht „Done“.
   Jede Zeile öffnet ihren Chat, von dem Zurück hierher führt. Geplante Aufgaben stehen hier nie: Sie gehören zu keinem Projekt.
   Das Menü hält alles, was man mit einem Projekt tun kann: wo der Ordner liegt, neuer Chat (nur wo das Feld einen Chat fortsetzt), Umbenennen (als Feld am Namen), Anweisungen, „Stop all“, solange etwas läuft, Löschen oder Ausblenden.
   Danach stehen wieder alle Projekte da (`leaves(id)`), Rückgängig führt zurück.
-  Nichts springt: Kommt oben etwas dazu, gleitet das Übrige an seinen Platz, und wer gescrollt hat, behält seine Stelle (`shifting()`, `data-flow`).
+  Nichts springt: Kommt oben etwas dazu, gleitet das Übrige an seinen Platz, und wer gescrollt hat, behält seine Stelle (`shifting()`).
   **Ohne Projekt in der Adresse** ist es „New project“ (`body.is-project-new`, `#projectPageStart`): Überschrift, ein Satz und das Feld eines neuen Chats, am Mac direkt darunter und mit Fokus, am Handy am Fuß. Der Ordner wird
   dort gewählt wie in jedem neuen Chat. Absenden beginnt das Projekt (`chatProjects.begin`) und tauscht nur die Adresse des Eintrags: Zurück führt in das Projekt.
   Beim Öffnen zeichnet allein der Listener von `project-page.js` auf `consensio:view-changed` die Seite. Beim direkten Wechsel
@@ -12046,7 +12050,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   - **Fragt eine Aufgabe etwas**, steht dieselbe Karte über dem Feld des Projektchats (`static/js/order-asks.js`, `App.orderAsks`, `#orderHold` hinter `#agentHold`), darüber der Name der Aufgabe als Weg dorthin. Frage, Freigabe
     und Prüferpause werden mit `connect-hold.js` gezeichnet und gehen auf demselben Weg an den Chat der Aufgabe; dort beantwortet, verschwindet die Karte hier. Eine nach der anderen, die eigene Frage des Projektchats zuerst.
     „Always allow“ und „Don’t ask again“ gelten für die Aufgabe und sagen das („… in this task“).
-  Tests: `tests/js/order-tasks.test.mjs`, `tests/js/order-asks.test.mjs`, `tests/js/project-page.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/e2e/test_project_feed_frontend.py`, `tests/e2e/test_project_page_real.py`, `tests/e2e/test_project_tasks_real.py`.
+  Tests: `tests/js/order-tasks.test.mjs`, `tests/js/order-asks.test.mjs`, `tests/js/project-page.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/e2e/test_project_states_frontend.py` (jeder Zustand der Seite), `tests/e2e/test_project_feed_frontend.py`, `tests/e2e/test_project_page_real.py`, `tests/e2e/test_project_tasks_real.py`.
 - **Anweisungen eines Projekts.** `static/js/project-instructions.js` (`App.projectInstructions`):
   „Instructions“ im Menü des Projekts öffnet `#projectInstructionsDialog` (`App.modalDialog`, Oberfläche
   von `App.confirm`, am Handy ein Blatt; ein Feld fester Höhe, Cancel · Save). Die Liste kennt nur, ob es

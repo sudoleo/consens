@@ -1,9 +1,9 @@
 // The page Projects (/app/projects): a tile for each project of either kind
-// (chat-projects.js) and first the one that begins another. A tile says its
+// (chat-projects.js), above them the way to begin another. A tile says its
 // name and in one word how the project stands. What needs the person comes
-// first, then what is at work, then what was used last; that order is the one
-// of the moment the page was opened, so nothing changes its place under a
-// finger. Also the way from this page into a project and back as a phone goes
+// first, then what is at work, then what was used last. That order is the one
+// of the moment the page was opened and the computers had answered, so nothing
+// changes its place under a finger. Also the way from this page into a project and back as a phone goes
 // it, by a tap and by the finger. watch.js puts the pages in the chat's place.
 //
 // Exports: window.App.projectsPage
@@ -22,10 +22,11 @@
   const phone = window.matchMedia?.("(max-width: 640px)");
   const WORDS = Object.freeze({ needs: "Needs you", works: "Working", done: "Done" });
   const RANK = Object.freeze({ needs: 0, works: 1 });
-  const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
 
   const tiles = new Map();         // id -> its <li>
   let order = null;                // ids as they stood when the page was opened
+  let settled = false;             // that order holds
+  let opened = 0;                  // when
   let last = "";                   // the project the person went into
   let frame = 0;
 
@@ -66,7 +67,7 @@
 
   function make(id) {
     const item = document.createElement("li"), tile = Object.assign(document.createElement("button"), { type: "button", className: "project-tile" });
-    const [name, hint, word, sign] = ["name", "hint", "word", "sign"].map(part => Object.assign(document.createElement("span"), { className: `project-tile-${part}` }));
+    const [name, hint, word, sign] = ["project-tile-name", "project-tile-hint", "project-tile-word", "project-tile-sign"].map(className => Object.assign(document.createElement("span"), { className }));
     // The person's own words, and the app's in the page's language already.
     for (const part of [name, hint, word]) part.dataset.i18nSkip = "";
     name.translate = hint.translate = false;
@@ -88,11 +89,11 @@
   // (tasks.css), and no line begins with its hyphen.
   const ruler = document.createElement("canvas").getContext?.("2d");
   function lettering() {
-    const drawn = node("projectsPageNew")?.lastElementChild;
+    const drawn = node("projectsPageTitle");
     if (!ruler || !drawn) return;
-    const { fontWeight, fontFamily } = getComputedStyle(drawn);
+    const { fontFamily } = getComputedStyle(drawn);
     // At the size it is read in: larger letters of this typeface are narrower.
-    ruler.font = `${fontWeight} 18px ${fontFamily}`;
+    ruler.font = `600 18px ${fontFamily}`;
   }
   // In WebKit even a detached canvas can flush layout on measureText.
   // Read every width before inserting tiles or changing their styles.
@@ -120,6 +121,10 @@
     const room = (some.clientWidth - parseFloat(getComputedStyle(some).paddingRight)) / least;
     for (const item of tiles.values()) titleOf(item).classList.toggle("has-long-word", Number(titleOf(item).style.getPropertyValue("--widest")) > room);
   }
+  // Right after a start the computers have not said yet how their projects stand: the order is open for this long, or
+  // until a hand is on the page.
+  const SETTLES_MS = 4000;
+  const ready = () => !App.connect || (!["idle", "loading"].includes(App.connect.status()) && App.connectTasks?.heard?.() !== false);
   let watched = null;
   function dress(item, { name, hint, state, used }, wide) {
     const [title, more, word, sign] = item.firstChild.children;
@@ -134,7 +139,6 @@
     if (item.dataset.state === state) return;
     item.dataset.state = state;
     sign.classList.toggle("spinner", state === "works");
-    sign.innerHTML = state === "done" ? CHECK : "";
   }
 
   function render(unseen = false) {
@@ -142,7 +146,11 @@
     frame = 0;
     if (!isOpen() && unseen !== true) return;
     const list = items(), here = new Map(list.map(item => [item.id, item]));
-    const known = order ? order.filter(id => here.has(id)) : [];
+    const known = order && settled ? order.filter(id => here.has(id)) : [];
+    if (isOpen()) {
+      opened ||= Date.now();
+      settled ||= ready() || Date.now() - opened > SETTLES_MS;
+    }
     const placed = new Set(known);
     order = [...known, ...list.filter(item => !placed.has(item.id)).sort(inTurn).map(item => item.id)];
     const body = node("projectsPageBody");
@@ -154,8 +162,7 @@
     order.forEach((id, index) => {
       const item = tiles.get(id) || make(id);
       dress(item, here.get(id), sizes.get(here.get(id).name));
-      // The first one begins another project.
-      if (body.children[index + 1] !== item) body.insertBefore(item, body.children[index + 1] || null);
+      if (body.children[index] !== item) body.insertBefore(item, body.children[index] || null);
     });
     if (typeof ResizeObserver !== "function") part();
     else if (renamed.length) {
@@ -313,7 +320,7 @@
   document.addEventListener("pointercancel", release, true);
 
   App.projectsPage = Object.freeze({ render: () => render(), dayOf, timeOf, slide, leadsHome: () => Boolean(phone?.matches && page()?.animate && homeNow()), moving: () => Boolean(moving),
-    anew() { order = null; last = ""; } });
+    anew() { order = null; opened = 0; settled = false; last = ""; } });
 
   // Measured in the letters the page is drawn in.
   document.fonts?.ready?.then(() => {
@@ -324,6 +331,7 @@
     part();
   });
   node("projectsPageNew")?.addEventListener("click", event => { last = "new"; App.watch.openProject("", { focus: event.detail === 0 }); });
+  for (const type of ["pointerdown", "focusin"]) node("projectsPageBody")?.addEventListener(type, () => { settled = true; });
   window.addEventListener("consensio:projects", schedule);
   window.addEventListener("consensio:view-changed", event => {
     if (event.detail?.page !== "projects") return;

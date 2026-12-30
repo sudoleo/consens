@@ -472,7 +472,7 @@ html.is-held {
   .app-mobile-header .sidebar-toggle::after,
   .wc-row::after,
   .wc-level-chevron,
-  .project-counts button:enabled span::after,
+  .project-counts button span::after,
   dialog.wd-detail .wd-setting > .wd-pill::after,
   .wd-prompt-title::after,
   .guide-lines summary::after {

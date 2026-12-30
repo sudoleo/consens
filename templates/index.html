@@ -1129,18 +1129,17 @@
     </div>
   </main>
 
-  <!-- Projects (/app/projects): a tile for each, and first the one that begins another (projects-page.js). -->
+  <!-- Projects (/app/projects): a tile for each, and the way to begin another (projects-page.js). -->
   <main id="projectsPage" class="watch-page projects-page" hidden>
     <div class="watch-page-inner">
-      <h1 id="projectsPageTitle" tabindex="-1">Projects</h1>
-      <ul id="projectsPageBody" class="project-tiles">
-        <li>
-          <button type="button" id="projectsPageNew" class="project-tile is-new">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
-            <span class="project-tile-name">New project</span>
-          </button>
-        </li>
-      </ul>
+      <header class="projects-head">
+        <h1 id="projectsPageTitle" tabindex="-1">Projects</h1>
+        <button type="button" id="projectsPageNew" class="project-pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>New project</span>
+        </button>
+      </header>
+      <ul id="projectsPageBody" class="project-tiles"></ul>
     </div>
   </main>
 
@@ -1155,6 +1154,7 @@
         </button>
         <!-- On a phone, for a new project: where it works (connect-access.js). -->
         <div id="projectPagePlace" class="project-top-place"></div>
+        <button type="button" id="projectPageChat" class="project-way" aria-label="Open project chat" title="Open project chat" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 19H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-5l-5 3Z"/></svg></button>
         <button type="button" id="projectPageMenu" class="project-way" aria-label="Project options" title="Project options" aria-haspopup="menu" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg></button>
       </div>
       <p id="projectPageEmpty" class="tasks-empty" role="status" data-i18n-skip hidden></p>
@@ -1165,35 +1165,34 @@
       <div id="projectPageInner" hidden>
         <header class="project-head">
           <h1 id="projectPageTitle" tabindex="-1" translate="no" data-i18n-skip></h1>
-          <div class="project-actions">
-            <button type="button" class="project-chat" id="projectPageChat" hidden>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 19H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-5l-5 3Z"/></svg>
-              <span>Open project chat</span>
-            </button>
-            <button type="button" id="projectPageEasy" hidden>Stop limiting parallel work</button>
-          </div>
+          <p id="projectPageStanding" class="project-standing" role="status" data-i18n-skip hidden></p>
         </header>
         <div id="projectPageAsks" class="project-asks"></div>
-        <section id="projectPageTasks" class="project-group project-tasks" data-flow="tasks" aria-labelledby="projectPageTasksTitle" hidden>
-          <h2 id="projectPageTasksTitle">Tasks</h2>
+        <section id="projectPageNews" aria-labelledby="projectPageNewsTitle" hidden>
+          <h2 id="projectPageNewsTitle" class="visually-hidden">Latest</h2>
+          <ul id="projectPageNewest" class="project-entries project-results"></ul>
+        </section>
+        <section id="projectPageTasks" aria-labelledby="projectPageTasksTitle" hidden>
+          <h2 id="projectPageTasksTitle" class="visually-hidden">Tasks</h2>
+          <ul id="projectPageWorking" class="project-entries" hidden></ul>
           <div class="project-counts">
-            <button type="button" id="projectPageWork" aria-controls="projectPageWorking" aria-expanded="false"><span>Active</span> <b data-i18n-skip></b></button>
-            <button type="button" id="projectPageWait" aria-controls="projectPageWaiting" aria-expanded="false"><span>Queued</span> <b data-i18n-skip></b></button>
-            <button type="button" id="projectPageDone" aria-controls="projectPageFinished" aria-expanded="false"><span>Done</span> <b data-i18n-skip></b></button>
-            <button type="button" id="projectPageOther" aria-controls="projectPageOthers" aria-expanded="false" hidden><span>Other tasks</span> <b data-i18n-skip></b></button>
+            <button type="button" id="projectPageWork" hidden><span data-i18n-skip></span></button>
+            <button type="button" id="projectPageWait" aria-controls="projectPageWaiting" aria-expanded="false" hidden><span data-i18n-skip></span></button>
+            <button type="button" id="projectPageDone" aria-controls="projectPageFinished" aria-expanded="false" hidden><span data-i18n-skip></span></button>
+            <button type="button" id="projectPageOther" aria-controls="projectPageOthers" aria-expanded="false" hidden><span data-i18n-skip></span></button>
           </div>
-          <ul id="projectPageWorking" class="project-entries" aria-labelledby="projectPageWork" hidden></ul>
           <ul id="projectPageWaiting" class="project-entries" aria-labelledby="projectPageWait" hidden></ul>
           <ul id="projectPageFinished" class="project-entries" aria-labelledby="projectPageDone" hidden></ul>
           <ul id="projectPageOthers" class="project-entries" aria-labelledby="projectPageOther" hidden></ul>
           <button type="button" id="projectPageAll" class="project-more" hidden>Show all</button>
+          <button type="button" id="projectPageEasy" class="project-more" hidden>Stop limiting parallel work</button>
           <button type="button" id="projectPageOlder" class="project-more" hidden>Look for older tasks</button>
         </section>
-        <section id="projectPageRest" class="project-group" data-flow="rest" aria-labelledby="projectPageRestTitle" hidden>
-          <h2 id="projectPageRestTitle">Updates</h2>
-          <ul id="projectPageLatest" class="project-entries"></ul>
+        <section id="projectPageRest" aria-labelledby="projectPageRestTitle" hidden>
+          <h2 id="projectPageRestTitle" class="visually-hidden">Earlier</h2>
+          <ul id="projectPageLatest" class="project-entries project-results"></ul>
+          <button type="button" id="projectPageMore" class="project-more" hidden>Show earlier</button>
         </section>
-        <button type="button" id="projectPageMore" class="project-more" hidden>Show more</button>
       </div>
     </div>
   </main>

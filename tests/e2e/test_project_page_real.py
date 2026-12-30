@@ -104,7 +104,8 @@ def to_projects(page):
 
 def begin_project(page, words):
     """A new project that works in the shop's folder, begun with these words."""
-    to_projects(page).first.click()
+    to_projects(page)
+    page.locator("#projectsPageNew").click()
     expect(page.locator("#projectPageNewTitle")).to_be_visible()
     # With whole-computer access the folder choice lives in the plus menu.
     page.wait_for_function("() => !document.body.classList.contains('is-paging')")
@@ -118,12 +119,12 @@ def begin_project(page, words):
     page.locator("#questionInput").fill(words)
 
 
-# The page of a project from top to bottom: what is asked, what is at work, and the updates with the chat each is from.
+# The page of a project from top to bottom: what is asked, what is at work, and the results with the chat each is from.
 READ = """() => { const words = (at, part) => { const one = at.querySelector(part); return one && one.checkVisibility() ? one.textContent.trim() : ''; };
   const all = selector => [...document.querySelectorAll('#projectPage ' + selector)].filter(one => one.checkVisibility() && !one.classList.contains('is-leaving'));
   return [...all('.project-ask').map(one => '? ' + (words(one, '.project-ask-words') || words(one, '.agent-hold-title'))),
     ...all('#projectPageWorking > .project-entry, #projectPageWaiting > .project-entry').map(one => '~ ' + words(one, '.project-from-name')),
-    ...all('#projectPageLatest > .project-entry').map(one => words(one, '.project-from-name') + ': ' + words(one, '.project-entry-words'))]; }"""
+    ...all('.project-results > .project-entry').map(one => words(one, '.project-from-name') + ': ' + words(one, '.project-entry-words'))]; }"""
 
 
 def reads(page):
@@ -169,7 +170,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     before, address = kept(page), page.evaluate("() => location.hash")
     assert address.startswith("#chat=")
     # A folder in which somebody works is no project yet. Looking changes nothing: new chats begin as they did.
-    expect(to_projects(page)).to_have_count(1)
+    expect(to_projects(page)).to_have_count(0)
     assert kept(page) == before
     page.go_back()
     expect(page.locator("#projectsPage")).to_be_hidden()
@@ -206,7 +207,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     comes(lambda: reads(page)[:2], [asked, works])
     assert {cost, photos} <= {*reads(page)} and not [line for line in reads(page) if LOOKED in line]
     snap(page, f"projekt-3-uebersicht-{tag}")
-    tile = to_projects(page).nth(1)
+    tile = to_projects(page).first
     expect(tile).to_have_accessible_name(re.compile("Braucht dich$"))
     snap(page, f"projekt-3-kachel-{tag}")
     tile.click()
@@ -226,7 +227,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"projekt-4-fertig-{tag}")
 
-    page.locator("#projectPageLatest .project-entry-open").first.click()
+    page.locator(".project-results .project-entry-open").first.click()
     expect(page.locator("#projectPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Damit sind alle vier Aufgaben fertig")
     # The line is still open from before.
@@ -266,13 +267,13 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
     snap(page, f"neues-3-gestoppt-{tag}")
     # What the project chat said when it handed them out is no result: the project does not count as done, also after a reload.
     page.reload(wait_until="domcontentloaded")
-    expect(page.locator("#projectPageLatest .project-entry").first).to_be_visible(timeout=30_000)
-    expect(to_projects(page).nth(1)).to_have_accessible_name(re.compile("Heute$"))
+    expect(page.locator(".project-results .project-entry").first).to_be_visible(timeout=30_000)
+    expect(to_projects(page).first).to_have_accessible_name(re.compile("Heute$"))
     # The folder is only the place: another project can be begun in it.
     begin_project(page, ROAST)
     page.locator("#sendButton").click()
     ended(page, "jemand liest ihn noch gegen")
-    expect(to_projects(page)).to_have_count(3)
+    expect(to_projects(page)).to_have_count(2)
     assert page.failures == []
     page.context.close()
 
@@ -280,7 +281,8 @@ def test_a_project_stops_as_a_whole_and_can_be_begun_twice_in_one_folder(browser
 def test_a_new_project_without_a_folder_is_ones_own_and_is_called_by_its_chat(browser, served):
     base, computer = served
     page = begin(browser, base, PHONE, None)
-    to_projects(page).first.click()
+    to_projects(page)
+    page.locator("#projectsPageNew").click()
     page.locator("#questionInput").fill(LOOKED)
     page.locator("#sendButton").click()
     ended(page, "Warenkorb und den Produktseiten")
@@ -297,7 +299,7 @@ def test_a_new_project_without_a_folder_is_ones_own_and_is_called_by_its_chat(br
     page.locator(".project-head > input").fill("Rösterei am Markt")
     page.keyboard.press("Enter")
     expect(page.locator("#projectPageTitle")).to_have_text("Rösterei am Markt")
-    expect(to_projects(page).nth(1).locator(".project-tile-name")).to_have_text("Rösterei am Markt")
+    expect(to_projects(page).first.locator(".project-tile-name")).to_have_text("Rösterei am Markt")
     assert page.failures == []
     page.context.close()
 

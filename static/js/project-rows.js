@@ -128,17 +128,20 @@
   }
   const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
-  // The project chat waits while its tasks work, so it is not counted with them.
-  function wordsOf(state, rows) {
+  // The project chat only waits for its tasks while they work, so it is not counted with them (project-page.js lists()).
+  function wordsOf(id, state, rows) {
     if (state === "needs") return App.t("Needs you");
     if (state === "done") return App.t("Done");
     if (state !== "works") return "";
-    let working = 0, waiting = 0;
+    let working = 0, waiting = 0, leads = 0;
+    const lead = App.chatProjects.leadOf(id)?.id;
     for (const row of rows) {
       const { state } = App.chatProjects.standing(row.dataset.id);
       if (state === "queued" || state === "later") waiting++;
+      else if (state === "running" && row.dataset.id === lead) leads++;
       else if (state === "running") working++;
     }
+    if (!working && !waiting) working = leads;
     if (!waiting && working <= 1) return App.t("Working");
     if (!working && waiting === 1) return App.t("Waiting");
     return [
@@ -154,7 +157,7 @@
     label(parts.menu, name.textContent);
     // A folder's icon can be any favicon. Its type stays when "Done" is read.
     say(kind, App.t("Project"));
-    say(words, wordsOf(state, rows));
+    say(words, wordsOf(project.id, state, rows));
     if (node.classList.contains("is-around") !== around) node.classList.toggle("is-around", around);
     if (parts.state === state) return;
     parts.state = node.dataset.state = state;

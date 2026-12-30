@@ -11,13 +11,13 @@ A project here holds chats and instructions. It has no shared files: a file belo
 
 ## The page of a project {#project-page}
 words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture updates, Bild-Updates, was ist passiert, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
-Open [[Projects]] and choose the project. Its page shows requests for your attention first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %} Tap other requests or errors to open their chats.
+Open [[Projects]] and choose the project. A sentence below its name says how it stands. What needs you comes first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %} Tap other requests or errors to open their chats.
 
-Under [[Tasks]], tap [[Active]], [[Queued]] or [[Done]] to open or close that list. Each count covers the whole group. [[Show all]] reveals tasks beyond the first three. Finished tasks stay here after you read them.{% if has.own_plans %} Check [[Other tasks]] for stopped tasks. [[Look for older tasks]] searches further back on your computer. Repeat while the button is available.
+The newest result stands there with its picture, four earlier ones in short; [[Show earlier]] brings the rest. Tap one for its chat.{% if has.own_plans %} Ask the project chat for picture updates to follow progress.{% endif %}
 
-[[Queued]] includes tasks that resume later. If only memory or [[Go easy on this computer]] holds one back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %}
+Three tasks at work are shown with their current step, the others behind “2 more”. Tap “4 waiting” or “3 done” to open or close that list, [[Show all]] for all of it. Finished tasks stay after you read them.{% if has.own_plans %} “1 not finished” holds stopped tasks. Below an open list of finished tasks, [[Look for older tasks]] searches further back on your computer.
 
-[[Updates]] lists results separately, newest first, with chat, time and last picture.{% if has.own_plans %} Ask the project chat for picture updates to follow progress.{% endif %} Tap an entry for its chat. Go back or swipe right to return. Scheduled tasks stay separate.
+Waiting tasks include those that resume later. If only memory or [[Go easy on this computer]] holds one back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %} Scheduled tasks stay separate.
 
 “…” includes [[Instructions]], [[Rename]]{% if has.own_plans %}, the folder location and [[New chat]] where the field continues a project chat{% endif %}. [[Stop all]] ends all running and waiting answers and prevents automatic restarts.
 
@@ -28,7 +28,7 @@ words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Auf
 needs: own_plans
 One project chat coordinates the work. It gives each task its own chat, sends instructions and receives the results. The first message on the project page starts it when you choose a model of your own plan on a reachable computer with a current consens program and a folder. A project with no folder chat yet begins an ordinary chat.
 
-Tap [[Open project chat]] for the full conversation. Choose [[Back to project]] at the top left of a project chat to return to your place on the project page. On a phone, tap the left arrow there. This also works for pinned chats. Opening and closing the keyboard keeps you on the updates. Sending a message opens the project chat.
+Tap the speech bubble ([[Open project chat]]) at the top for all of it. Choose [[Back to project]] at the top left of a project chat to return to your place on the project page. On a phone, tap the left arrow there. This also works for pinned chats. The keyboard keeps you on the project page. Sending a message opens the project chat.
 
 Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions there or on the project page. The chat list groups tasks under the project and marks it with a dot when you are needed. Search finds individual tasks. Alerts tell you when someone needs you. The browser or the iPhone Live Activity shows when all tasks are done.
 
