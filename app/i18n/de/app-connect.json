@@ -844,6 +844,8 @@
   "Comment on removed lines {first}–{last}": "Entfernte Zeilen {first}–{last} kommentieren",
   "Files and folders": "Dateien und Ordner",
   "Your message goes out when it is back.": "Deine Nachricht geht raus, sobald der Computer wieder da ist.",
+  "Together with the waiting message, that’s more than {count} files. Send this message separately once the first one goes out.": "Zusammen mit der wartenden Nachricht sind das mehr als {count} Dateien. Sende diese Nachricht einzeln, sobald die erste verschickt ist.",
+  "The browser couldn’t save this message for later. Storage may be full or blocked. Your draft is still here. Try again when connected.": "Der Browser konnte diese Nachricht nicht für später speichern. Der Speicher ist möglicherweise voll oder gesperrt. Dein Entwurf bleibt erhalten. Versuch es noch einmal, sobald die Verbindung steht.",
   "This message can’t wait for your computer. It stays in the field.": "Diese Nachricht kann nicht auf deinen Computer warten. Sie bleibt im Feld.",
   "Waits for your computer": "Wartet auf deinen Computer",
   "Waits for your computer, with 1 file": "Wartet auf deinen Computer, mit 1 Datei",

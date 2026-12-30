@@ -7,6 +7,8 @@ words: upload, PDF, Word, docx, CSV, Excel, xlsx, Text, attachment, Datei hochla
 
 Up to {{ files_per_message }} files per message, {{ file_mb }} MB each; photos may have up to {{ picture_mb }} MB, the page makes them smaller. Pictures added to comments on selected passages count toward the same limit. Scroll the row sideways to see every file. If you choose too many at once, the first ones that fit stay in the field. Send the remaining files in another message.
 
+Even with a full message, the agent can open pictures and scanned PDFs already in this chat if the model supports them. It keeps up to {{ files_per_message }} additional visual files open at once.
+
 An Excel file: save it as CSV or PDF first. Audio and video cannot be attached.
 
 ## A file is not accepted {#file-rejected}

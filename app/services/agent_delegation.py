@@ -2214,7 +2214,7 @@ class DelegationLoop(AgentLoop):
             if not self.policy.account_budget_only:
                 self.search_remaining -= searches
         if self.file_context and summary != "history":
-            ids = getattr(worker, "file_ids", []) if worker else self.file_context.selection()
+            ids = getattr(worker, "file_ids", []) if worker else None
             # The main model's file block follows this message's question, not
             # the newest tool result: the same bytes at the same place in every
             # step, so the provider caches the image/PDF instead of charging it
