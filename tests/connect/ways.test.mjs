@@ -21,6 +21,7 @@ const SIGNED = {
   "POST /agent/chats/:id/later": ({ cut, broken }) => [`/agent/chats/${cut}/later`, { turn: broken, question: "Go on" }],
   "POST /later": () => ["/later", { auto: true, lang: "en" }],
   "POST /load/easy": () => ["/load/easy", { on: true }], // Off needs none: easy.test.mjs
+  "POST /balance": () => ["/balance", { on: true, lang: "en" }], // Conversations can go to another provider from then on. Off needs none: balancer.test.mjs
   "POST /schedules": () => ["/schedules", {}],
   "POST /schedules/open": () => ["/schedules/open", { task: PROJECT, run: PROJECT }],
   "POST /planned": () => ["/planned", { id: ID, text: "hi", when: daily, project: { id: "", access: "own" }, model_id: "plan:claude:opus", reasoning_effort: "default" }],
