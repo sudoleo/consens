@@ -592,7 +592,8 @@ export class Api {
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
     if (coordinates && (!place.path || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
     if (current.coordinates && (apart || models.length > 1)) return refuse(422, "invalid_request");
-    const crowded = apart && !automatic && this.runs.projects.full;
+    const taskCopy = current.started_by && right?.letters?.[0]?.kind === "task" && this.runs.projects.copies.roomy();
+    const crowded = apart && !automatic && !taskCopy && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
     const auto = !right && !side && this.wantsAuto(id, body);
     if (auto) this.allSigned(id);

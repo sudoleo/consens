@@ -226,7 +226,7 @@ export class Tasks {
       for (const task of tasks) {
         if (!task.later && !["queued", "running"].includes(task.state)) continue;
         const chat = this.store.known(task.id);
-        if (!chat?.started_by && !chat?.coordinates) continue;
+        if (!chat?.started_by && !chat?.coordinates && !chat?.archived_at) continue;
         members.set(chat.id, chat);
         // A folder project is recognized by its coordinator, which can be
         // older than every waiting task and have no unread answer of its own.

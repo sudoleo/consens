@@ -571,15 +571,20 @@ export class Projects {
     const candidates = [...this.store.chats.values()].filter(eligible).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
     // Rotate past expensive, dirty copies instead of scanning the same four forever.
     const start = candidates.findIndex(chat => chat.id === this.lastChecked) + 1;
-    const old = candidates.slice(start).concat(candidates.slice(0, start)).slice(0, LOOKED_AT);
+    const old = candidates.slice(start).concat(candidates.slice(0, start));
+    let checked = 0;
     for (const { id } of old) {
+      if (checked++ >= LOOKED_AT) break;
       this.lastChecked = id;
       const lost = await this.rejoin(id, null).catch(() => null);
       if (!lost?.copy || lost.files || lost.git || !idle(id)) continue;
       if (await this.rejoin(id, { copy: lost.copy, seen: lost.seen, spare: true, idle: () => eligible(this.store.get(id)) }, () => {
         if (!eligible(this.store.get(id))) no("cancelled");
         return before(id);
-      }).catch(() => ({})) === null) return;
+      }).catch(() => ({})) === null) {
+        if (this.full !== "copies_full") return;
+        checked = 0;
+      }
     }
   }
 

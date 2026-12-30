@@ -318,6 +318,21 @@ test("an old copy the project has all of makes room for the next one, and withou
   assert.equal(one.named("Third").twin, undefined);
 });
 
+test("room below the threshold is recovered even after several simultaneous admissions", async t => {
+  const { app, main } = await setup(t);
+  const projects = app.runs.projects;
+  const ids = Array.from({ length: MOST_TWINS + 2 }, (_, n) => n.toString(16).padStart(32, "f"));
+  for (const id of ids) app.store.save({ ...app.store.get(main), id, coordinates: undefined, apart: "automatic", twin: { id: id.slice(-16), folder: "/none" } });
+  t.mock.method(projects, "rejoin", async (id, consent) => {
+    const chat = app.store.get(id);
+    if (!consent) return { copy: chat.twin.id, seen: "seen", files: 0, git: false };
+    app.store.save({ ...chat, twin: undefined, apart: undefined });
+    return null;
+  });
+  assert.equal(await app.coordination.room(), true);
+  assert.equal(ids.filter(id => app.store.get(id).twin).length, MOST_TWINS - 1);
+});
+
 test("a task posts updates with pictures, and only a task can", async (t) => {
   const one = await setup(t);
   fs.writeFileSync(path.join(one.project, "cart.png"), png(400, 300));

@@ -17293,7 +17293,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
   Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Ab 24 Kopien läuft für diese Chats
   die Bereinigung über `Coordination.room` neben dem Start. `Projects.spare` prüft rotierend
-  höchstens vier Kandidaten und kontrolliert vor dem Freigeben erneut den Leerlauf.
+  bis zu vier Kandidaten je Freigabe und kontrolliert vor dem Freigeben erneut den Leerlauf.
   `connect-strain.js` öffnet bei Ordnerwartezeiten die Aufgaben. Diese Kopien nutzen wie Aufgaben
   `Coordination.fresh/bring/recover` und `Projects.deliver`. Solange die Übernahme aussteht, liefert
   `GET …/changes` nur den Status `delivery` und eine leere Liste. `connect-copy.js` fragt mit wachsendem Abstand nach.

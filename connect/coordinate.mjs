@@ -194,7 +194,8 @@ export class Coordination {
 
   /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
   async room() {
-    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id) && !this.runs.undo.at(id) && !projects.replacing.has(id) && !this.store.get(id)?.running;
+    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id) && !this.runs.undo.at(id) && !projects.replacing.has(id) && !this.store.get(id)?.running
+      && !this.runs.stoppingIn(this.store.get(id)?.twin?.folder);
     if (projects.full === "copies_full") {
       this.cleaning ??= projects.spare(idle, (id) => this.vacate(id))
         .catch((error) => this.log("copy_failed", { error: error.code || error.name }))
@@ -264,7 +265,7 @@ export class Coordination {
     if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return refuse("Nobody can say right now who is signed in with that plan.");
     // The yes to balancing was for one account of each plan, and `agree` has just looked who is there now.
     if (chosen.who && agreed.who[chosen.provider] !== chosen.who) return refuse("Somebody else may be signed in with that plan now.");
-    const apart = read.apart && await this.room();
+    const apart = read.apart && (this.runs.atWork(place.path) && this.runs.projects.copies.roomy() || await this.room());
     if (halted()) return refuse(halted());
     const main = this.store.get(from);
     const auto = this.runs.freeIn(run);

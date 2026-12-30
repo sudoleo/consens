@@ -2780,8 +2780,7 @@ das Projekt nachweislich alles hat, und nur, wenn der Platz für eine neue gebra
 `auto_workspace: true` in der unterschriebenen Anfrage. Bei der Annahme prüft Connect mit `Runs.atWork`,
 ob dort gerade jemand arbeitet. Ist Platz, arbeitet der zweite Chat parallel in einer Kopie
 (`apart: "automatic"`). Für automatische Kopien sind 24 eine Aufräumschwelle. Bei genug freiem Speicherplatz
-beginnt die Kopie auch darüber. Parallel prüft Connect bis zu vier ungenutzte Kopien, beim
-nächsten Mal die nächsten. Änderungen in Git und laufende Arbeiten schützen die Kopie.
+beginnt die Kopie auch darüber. Nach jeder Freigabe über der Schwelle prüft Connect weitere Kandidaten. Nach vier erfolglosen Prüfungen geht es beim nächsten Mal weiter. Änderungen in Git und laufende Arbeiten schützen die Kopie.
 Direkte Schreiber warten aufeinander. „Aufgaben ansehen“ öffnet die laufenden Chats.
 Bestehende Kopien behalten ihre Vereinbarung. Nach einem erfolgreichen Abschluss gilt die automatische
 Übernahme der [Projektaufgaben](#koordinierender-chat), auch beim Wiederanlauf. Solange sie aussteht,

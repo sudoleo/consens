@@ -477,6 +477,16 @@ describe("App.connectTasks", () => {
     expect(streams).toHaveLength(2);
   });
 
+  it("keeps a still-running archived task out of the sidebar across snapshots", async () => {
+    const { streams, state, window, tasks } = boot();
+    await settle();
+    window.App.connect.readEntry = row => row;
+    streams[0].say({ all: true, rows: [{ id: chat(4), archived: true }], tasks: [said(4, "running")] });
+    streams[0].say({ tasks: [said(4, "running")] });
+    expect(tasks.get(chat(4)).state).toBe("running");
+    expect(state.addRows).not.toHaveBeenCalled();
+  });
+
   it("never recreates an archived project result as a loose sidebar entry", async () => {
     const { streams, state, window, tasks } = boot();
     await settle();

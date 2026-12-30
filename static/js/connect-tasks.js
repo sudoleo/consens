@@ -117,6 +117,7 @@
     const only = !strained && !["gone", "deleted", "tasks", "rows"].some(some);
     if (data.all === true) {
       line.tasks.clear();
+      line.archived.clear();
       const now = Date.parse(data.now || "");
       line.offset = Number.isFinite(now) ? Date.now() - now : 0;
     }
@@ -130,14 +131,14 @@
     }
     for (const raw of Array.isArray(data.deleted) ? data.deleted : []) App.connectChats?.forget?.(App.connect.chatId(device, raw));
     // Named, pinned or settled on another page. An older program does not say so.
-    const listed = new Map(), archived = new Set();
+    const listed = new Map(), archived = line.archived;
     for (const raw of Array.isArray(data.rows) ? data.rows : []) {
       const entry = App.connect.readEntry(raw, device);
       if (!entry) continue;
       // A correction can arrive after this answer left the unread tasks.
       if (typeof raw.gist === "string" && gists.get(entry.id)?.words) preview(entry, raw.gist);
       if (entry.archived) archived.add(entry.id);
-      else listed.set(entry.id, entry);
+      else { archived.delete(entry.id); listed.set(entry.id, entry); }
       App.bookmarkUi?.changed?.(entry);
     }
     for (const raw of Array.isArray(data.tasks) ? data.tasks : []) {
@@ -163,13 +164,16 @@
     // Older programs can keep sending the unread result after Settle.
     // Rebuilding a placeholder for it would put it back outside the project.
     for (const id of archived) {
-      if (["done", "failed"].includes(line.tasks.get(id)?.state)) line.tasks.delete(id);
+      if (!working(line.tasks.get(id))) {
+        line.tasks.delete(id);
+        archived.delete(id);
+      }
     }
     // A chat that began on another page has no row here yet.
     const known = new Set((window.bookmarksData || []).map(item => item?.id));
     // A completed task alone says nothing about archive membership on
     // reconnect. Only the bookmark list can restore a finished chat.
-    const rows = [...line.tasks.values()].filter(task => !known.has(task.id)
+    const rows = [...line.tasks.values()].filter(task => !known.has(task.id) && !archived.has(task.id)
       && (working(task) || task.later || listed.has(task.id))
       && !App.runRegistry?.list?.().some(run => run.bookmark?.id === task.id)).map(task => listed.get(task.id) || ({
       id: task.id, chat_id: task.id, title: task.title, query: task.title, title_source: "user", mode: "Agent", execution_mode: "agent",
@@ -316,7 +320,7 @@
       for (const device of devices) {
         const line = lines.get(device.id);
         if (!line) {
-          const made = { tasks: new Map(), controller: null, delay: RETRY_MS, timer: 0, heard: 0, offset: 0, online: device.online };
+          const made = { tasks: new Map(), archived: new Set(), controller: null, delay: RETRY_MS, timer: 0, heard: 0, offset: 0, online: device.online };
           lines.set(device.id, made);
           follow(device.id, made);
         } else {
