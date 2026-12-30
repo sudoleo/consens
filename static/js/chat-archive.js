@@ -385,11 +385,16 @@
   // ---- What is done with a chat ----------------------------------------------
 
   // On a phone the archive opens from Settings (settings-phone.js): the
-  // chat is what comes next, so Settings goes with it.
+  // chat is what comes next, so Settings goes with it. It goes unseen while the
+  // archive still covers it: fading, it would light up between the two.
   function openChat(id) {
-    close();
     const settings = document.getElementById("systemPromptModal");
-    if (App.modalDialog?.isOpen?.(settings)) App.modalDialog.close(settings);
+    close();
+    if (App.modalDialog?.isOpen?.(settings)) {
+      settings.style.transition = "none";
+      App.modalDialog.close(settings);
+      setTimeout(() => settings.style.removeProperty("transition"), 100);
+    }
     window.openBookmark?.(id);
   }
 

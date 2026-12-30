@@ -1,5 +1,5 @@
 {
-  "sources": "cee2a1692a6f",
+  "sources": "2112ebaf6b39",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -944,7 +944,7 @@
     },
     {
       "name": "chat-archive",
-      "src": "/static/dist/later-chat-archive.9b631af3e6b0.js",
+      "src": "/static/dist/later-chat-archive.d3b389f37d4e.js",
       "style": "/static/dist/later-chat-archive.63590430aae4.css"
     },
     {
@@ -1252,8 +1252,8 @@
     }
   },
   "previous_assets": [
-    "app.f5022af16734.css",
     "app.5d93eb35f5e0.css",
+    "app.db9b123c9851.css",
     "app.ec21847448db.js",
     "app.88dc8af76f41.js",
     "auth.0d8f324354e7.js",
@@ -1276,8 +1276,8 @@
     "later-answer-reader.20a2aea243ad.js",
     "later-attachment-image.674ff2039b65.js",
     "later-attachment-image.a166b148cee7.js",
+    "later-chat-archive.9b631af3e6b0.js",
     "later-chat-archive.185d301e5de9.js",
-    "later-chat-archive.de4e53535706.js",
     "later-chat-export.f905728063b0.js",
     "later-chat-export.f987cfead743.js",
     "later-chat-tidy.5069a4b1ac14.js",
@@ -1377,8 +1377,8 @@
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",
     "later-selection.1424e7011633.js",
-    "later-settings.97dfd0644a79.css",
     "later-settings.75b22c2f1dfa.css",
+    "later-settings.1b7c45e3a249.css",
     "later-settings.30c965ec15ce.js",
     "later-settings.4109f496b55e.js",
     "later-share.f7bee1e69f62.css",

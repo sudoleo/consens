@@ -249,6 +249,23 @@ describe("archived chats", () => {
     expect(harness.window.openBookmark).toHaveBeenCalledWith("b_newest");
   });
 
+  it("takes Settings along unseen, so it does not light up between the archive and the chat", async () => {
+    const harness = boot();
+    const { window, document } = harness;
+    document.body.insertAdjacentHTML("beforeend", '<dialog id="systemPromptModal" open></dialog>');
+    const settings = document.getElementById("systemPromptModal");
+    const dialog = await open(harness);
+    const closed = [];
+    window.App.modalDialog = { isOpen: node => node.hasAttribute("open"),
+      close(node) { closed.push([node.id, node.style.transition]); node.removeAttribute("open"); } };
+
+    dialog.querySelector('li[data-id="b_newest"] .chat-archive-open').click();
+
+    expect(closed).toEqual([["chatArchiveDialog", ""], ["systemPromptModal", "none"]]);
+    expect(window.openBookmark).toHaveBeenCalledWith("b_newest");
+    await vi.waitFor(() => expect(settings.style.transition).toBe(""));
+  });
+
   it("deletes a chat only after the question, then shows the archive as the server keeps it", async () => {
     const harness = await boot();
     const dialog = await open(harness);
