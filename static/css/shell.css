@@ -4685,8 +4685,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 .chat-plan { flex: none; width: var(--about-icon); height: var(--about-icon); object-fit: contain; margin-left: 8px; }
 i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/static/brand/mark.svg") center / contain no-repeat; mask: url("/static/brand/mark.svg") center / contain no-repeat; }
 /* At rest the brands are quiet too: grey, and as dark as the drawn signs beside them. */
-.chat-about > :is(.folder-art, .chat-plan) { opacity: var(--mark-depth); transition: opacity var(--dur-press) var(--ease-standard); }
-.chat-about > :is(.folder-art, img.chat-plan:not(.chatgpt-logo)) { filter: var(--mark-tone); }
+/* On the picture itself, not on its box: on an iPhone a sign with a filter of
+   its own (folder-icons.js inverts it) stayed blank in a box that was filtered
+   and see-through; no other engine shows that. An inverted sign has no color to lose. */
+.chat-about > .chat-plan, .chat-about > .folder-art > * { opacity: var(--mark-depth); transition: opacity var(--dur-press) var(--ease-standard); }
+.chat-about > img.chat-plan:not(.chatgpt-logo), .chat-about > .folder-art > * { filter: var(--mark-tone); }
 .chat-about > img.chat-plan:not(.chatgpt-logo) { opacity: min(1, calc(var(--mark-depth) + .18)); }
 .chat-state { flex: none; margin-left: auto; padding-left: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chat-state:empty { padding: 0; }

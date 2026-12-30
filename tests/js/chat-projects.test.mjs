@@ -93,7 +93,9 @@ describe("the menu of a project", () => {
     expect(chatProjects.chatsOf(project.id).map(item => item.id)).toEqual(["a"]);
     expect(window.fetch).not.toHaveBeenCalled();
     const key = notice.key;
-    notice.action.onAction();
+    expect(notice).toMatchObject({ heading: "Thesis", message: "Off your history, still in Projects" });
+    expect(notice.mark.querySelector("svg")).not.toBeNull();
+    notice.undo();
     expect(row()).not.toBeNull();
     expect(notice).toMatchObject({ key, message: "Project is back in history." });
   });

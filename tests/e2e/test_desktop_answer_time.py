@@ -114,8 +114,7 @@ def test_project_notice_clears_the_docked_field(browser, phase4_server):
         overview(page)
         into(page, "roesterei-shop")
         page.wait_for_selector("body.is-project-laid .chat-input-container")
-        page.evaluate("""() => { App.toast({message: 'Removed from history. Chats and tasks stay in Projects.',
-            action: {label: 'Undo', onAction() {}}}); }""")
+        page.evaluate("""() => { App.toast({heading: 'Rösterei', message: 'Off your history, still in Projects', undo() {}}); }""")
         notice = page.locator("#appToasts .toast.is-shown")
         expect(notice).to_be_visible()
         page.wait_for_timeout(550)

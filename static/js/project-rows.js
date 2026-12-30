@@ -71,12 +71,16 @@
       App.toast?.({ key: noticeKey, message: "Project is back in history." });
       return;
     }
+    const project = App.chatProjects.about(id);
+    const art = Object.assign(document.createElement("span"), { className: "folder-art", innerHTML: App.chatProjects.folderGlyph() });
+    art.setAttribute("aria-hidden", "true");
+    App.connectFolders?.decorate(art, project.folder?.device || "", project.folder?.id || "");
     const notice = App.toast?.({
-      key: noticeKey,
-      message: "Removed from history. Chats and tasks stay in Projects.",
-      action: { label: "Undo", onAction() {
+      key: noticeKey, heading: project.name, mark: art,
+      message: "Off your history, still in Projects",
+      undo() {
         if (keyOf() === key && records().get(id) === mark) setSettled(id, false);
-      } },
+      },
     });
     if (keyboard) notice?.focusAction?.();
   }

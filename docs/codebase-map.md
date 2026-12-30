@@ -2964,7 +2964,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `subscription`. Ohne diese Kennung zählt jeder Rechner für sich, auch bei gleicher
   gekürzter Adresse. `pace()` rechnet, ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
 - **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`) zeigt Anbieter
-  und Zeitraum über Restanteil und Auffüllzeit (`App.toast` mit `heading` und `mark`).
+  und Zeitraum über Restanteil und Auffüllzeit (`App.toast` mit `heading` und `mark`; die ganze Karte ist der Knopf). Mit `undo` statt `action` nimmt nur der beschriftete Knopf zurück, so beim Projekt, das aus dem Verlauf genommen wird (`project-rows.js`).
   Ein Klick führt zu „Limits“. Der Hinweis erscheint, wenn das Kontingent der nächsten Nachricht auf höchstens 10 %
   fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
   `sidebar-quota.js` ruft sie mit dem Stand des Rings. Einmal je Fenster, gemerkt bis zu

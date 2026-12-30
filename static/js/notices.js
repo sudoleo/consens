@@ -10,7 +10,9 @@
 //     error stays until it is closed: a line that comes while it shows
 //     takes its place for its time, then the error is back. role=status,
 //     so it is read out.
-//       heading   short context above the message, with an optional decorative mark
+//       heading   short context above the message, in the language of the page, with an
+//                 optional decorative mark. The whole card is its action then, except
+//                 for `undo`: a stray tap takes nothing back
 //       tone      "info" (default) | "success" | "error"
 //       action    { label, onAction }   onAction may return a promise; the
 //                 line then shows it is working and stays until it settles
@@ -139,8 +141,11 @@
     text.className = "toast-text";
     if (record.heading) {
       node.classList.add("has-heading");
+      node.classList.toggle("is-undo", record.undo);
       const heading = document.createElement("span");
       heading.className = "toast-heading";
+      // Often a name of the person's own, which may be a word the app knows.
+      heading.setAttribute("data-i18n-skip", "");
       heading.textContent = record.heading;
       const message = document.createElement("span");
       message.className = "toast-message";
@@ -204,7 +209,7 @@
     const duration = opts.duration === Infinity || (opts.duration == null && tone === "error")
       ? Infinity
       : Number.isFinite(opts.duration) && opts.duration > 0 ? opts.duration : readingTime(message, Boolean(action));
-    return { message, heading: opts.heading, mark: opts.mark, tone, action, duration, onExpire: opts.onExpire || null, key: opts.key || null };
+    return { message, heading: opts.heading, mark: opts.mark, undo: typeof opts.undo === "function", tone, action, duration, onExpire: opts.onExpire || null, key: opts.key || null };
   }
 
   function handleFor(record) {

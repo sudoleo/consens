@@ -1147,24 +1147,28 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   border-radius: var(--radius-md);
   text-align: left;
 }
-.toast.has-heading .limits-mark,
-.toast.has-heading .limits-mark :is(img, svg, .model-mark) { width: 22px; height: 22px; }
+.toast.has-heading :is(.limits-mark, .folder-art),
+.toast.has-heading :is(.limits-mark, .folder-art) :is(img, svg, .model-mark) { flex: none; width: 22px; height: 22px; }
 .toast-heading { display: block; font-size: 14px; font-weight: var(--font-weight-medium); }
 .toast-message { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .toast.has-heading .toast-action {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 4px 10px; font-size: 13px; font-weight: var(--font-weight-medium);
 }
-.toast.has-heading .toast-action::before { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
-.toast.has-heading .toast-action::after {
+.toast.has-heading:not(.is-undo) .toast-action::before { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
+.toast.has-heading:not(.is-undo) .toast-action::after {
   content: ""; width: 14px; height: 14px; background: currentColor;
   -webkit-mask: var(--chevron-mask) center / contain no-repeat;
   mask: var(--chevron-mask) center / contain no-repeat;
   transform: rotate(-90deg);
 }
+/* A project's name can be any length. */
+.toast.is-undo .toast-text { min-width: 0; }
+.toast.is-undo .toast-heading { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.toast.is-undo .folder-art { display: grid; place-items: center; }
 @media (max-width: 440px) {
   .toast.has-heading.has-action { gap: 9px; padding: 9px 12px; }
-  .toast.has-heading .toast-action { min-height: 32px; padding: 4px; gap: 0; font-size: 0; color: var(--ink-2); }
+  .toast.has-heading:not(.is-undo) .toast-action { min-height: 32px; padding: 4px; gap: 0; font-size: 0; color: var(--ink-2); }
   .toast.has-heading .toast-message { font-size: 12px; }
 }
 
