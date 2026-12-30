@@ -72,7 +72,7 @@ On a Mac with Xcode the AI can start an app in the simulator, look at it and use
 [[Xcode is missing]]: it is free in the App Store of the Mac. [[Xcode isn’t set up yet]]: open it once and finish its setup. [[This Xcode is new to us]]: consens cannot show the simulators of this version yet.
 
 ## The AI uses my computer (mouse and keyboard) {#plan-computer}
-words: computer use, PC steuern, Computer steuern, Steuerung meines PCs, Maus, Tastatur, control my PC, remote control, Bildschirm sehen, screen, Programme bedienen, Fenster, Mac steuern, Windows steuern, Bildschirmaufnahme, Bedienungshilfen, Accessibility, screen recording, node in den Einstellungen, klick für mich, open an app, Programm öffnen
+words: computer use, PC steuern, Computer steuern, Steuerung meines PCs, Maus, Tastatur, control my PC, remote control, Bildschirm sehen, screen, Programme bedienen, Fenster, Mac steuern, Windows steuern, Bildschirmaufnahme, Bedienungshilfen, klick für mich, open an app, Programm öffnen
 needs: own_plans
 In a chat on the person's computer the AI can see and use any program there as they would: it looks at the windows, clicks, types, scrolls and opens programs. This works on a Mac and on Windows, not on Linux. It is off at first. The first time the AI wants to use the computer, the chat asks [[May the AI use this computer itself?]], also with [[Full auto]]. [[Allow]] or [[Don’t allow]] then counts for all chats on that computer. The switch [[Let the AI use this computer]] in Settings → Connections, under the computer, changes it; only the person can do that.
 
@@ -80,7 +80,12 @@ Once allowed, ask for it in the chat, also from the phone. Claude needs a chat w
 
 There is one mouse: one chat uses it at a time, and it waits while the person moves the mouse or types. The computer must be on and unlocked. It types no passwords or payment details and does not answer questions of the system. It never uses the pages of consens itself.
 
-On a Mac the person allows it once at the Mac: the first use brings up a question of macOS that leads to System Settings → Privacy & Security. There consens is switched on under “Device Control and Data Access” (called “Accessibility” before macOS 27) and under “Screen & System Audio Recording”. Without the second the AI reads only the text in the windows. An older installation from the terminal is listed there as “node”: at the first use consens moves to its own name once no answer is running and the person is at the Mac. macOS then asks again; after that “node” can be removed from the lists.
+## Allow the AI to use a Mac or Windows computer {#plan-computer-allow}
+words: Bedienungshilfen, Accessibility, Device Control and Data Access, screen recording, Bildschirmaufnahme erlauben, node in den Einstellungen, consens in den Mac-Einstellungen, macOS permission, Datenschutz und Sicherheit, als Administrator, UAC
+needs: own_plans
+On a Mac the person allows it once at the Mac: the first use brings up a question of macOS that leads to System Settings → Privacy & Security. There consens is switched on under “Device Control and Data Access” (called “Accessibility” before macOS 27) and under “Screen & System Audio Recording”. Without the second the AI reads only the text in the windows.
+
+An older installation from the terminal is listed there as “node”: at the first use consens moves to its own name once no answer is running and the person is at the Mac. macOS then asks again; after that “node” can be removed from the lists.
 
 On Windows the system itself asks for nothing. Programs that run as administrator, and the question whether an app may make changes, stay with the person.
 
