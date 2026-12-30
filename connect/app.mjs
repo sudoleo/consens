@@ -65,6 +65,7 @@ import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { Search } from "./search.mjs";
 import { ShowTool } from "./show_tool.mjs";
+import { TellTool } from "./tell_tool.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
 import { Spent, forgetHistory } from "./spent.mjs";
@@ -77,6 +78,8 @@ import { Windows } from "./window.mjs";
 const CLEAN_EVERY = 10 * 60_000;
 /** Takes a thread each time, and what it clears away is a day old. */
 const SWEEP_EVERY = 60 * 60_000;
+/** Of what an update waits for, so many are named. */
+const NAMED = 5;
 const LAST_WAIT = 4000;
 /** So much later than due, or before the last time, the computer slept or its clock was set. */
 const SLEPT = 15_000;
@@ -179,7 +182,7 @@ export class App {
       file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
     });
     this.runs.news.telling = (run) => this.planned.telling(run);
-    this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new PlannedTool(this.runs, this.planned));
+    this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new TellTool(this.runs), new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -223,7 +226,7 @@ export class App {
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -250,6 +253,15 @@ export class App {
   get idle() {
     if (Object.values(this.providers.drivers).some(({ installer, signIn }) => installer?.running || signIn?.ending)) return false;
     return this.runs.idle && !this.coordination.bringing.size && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
+  }
+
+  /** What a restart waits for, for the person: the chats with an answer, the programs that go on after one, whether they look at a browser or simulator beside a chat, and whether it is something else. */
+  get holding() {
+    const chats = new Map([...this.runs.running.values()].map((run) => this.runs.owner(run.chat)).filter(Boolean).map(({ id, title, temporary }) => [id, temporary ? "" : title || ""]));
+    const chatsShown = [...chats].slice(0, NAMED).map(([id, title]) => ({ id, title }));
+    const projects = this.running.active.map(({ title }) => title);
+    const viewing = Boolean(this.looks.watched || this.simulators.watched);
+    return { answers: chats.size, chats: chatsShown, projects: projects.slice(0, NAMED), more: Math.max(0, projects.length - NAMED), viewing, other: !this.idle && !chats.size && !viewing };
   }
 
   /** What this program has going on, for how often it looks at the computer (strain.mjs). */

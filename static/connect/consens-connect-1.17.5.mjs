@@ -1353,9 +1353,9 @@ function webSources(entries2) {
   }
   return sources;
 }
-function liveInput(text6, personal, shows = false) {
+function liveInput(text6, personal, shows = false, tells = false) {
   const pictures = shows ? "If asked to show pictures as you go, call `show_pictures` for the current one now and for every further one as soon as its file is there." : "If asked to show pictures as you go, include the current one now with ![description](path). For every subsequent requested picture, put its own ![description](path) in the visible message that opens it, BEFORE the read or any parallel command.";
-  return personal ? `[The person just wrote while you work. Answer any question now using the facts so far, before more tools or waiting. Apply new instructions immediately and keep following them. ${pictures} Use the actual file path. If unavailable, say what is missing. Continue the task unless asked otherwise.]
+  return personal ? `[The person just wrote while you work. Answer any question now${tells ? " with `tell_person`" : ""} using the facts so far, before more tools or waiting. Apply new instructions immediately and keep following them. ${pictures} Use the actual file path. If unavailable, say what is missing. Continue the task unless asked otherwise.]
 ${text6}` : text6;
 }
 var Answer = class {
@@ -1627,6 +1627,29 @@ var Writer = class {
     this.acted = true;
     this.shownAt = (this.shownAt || 0) + 1;
     this.activity(`${this.id}:shown-${this.shownAt}`, "note", "progress", { text: "", pictures });
+  }
+  /** What the model says with its tool (tell_tool.mjs), each time as words of their own. `told`: they stay in view once the answer is there, as a reply does. */
+  tells(given2) {
+    this.closeThought();
+    this.acted = true;
+    this.toldAt = (this.toldAt || 0) + 1;
+    const { text: text6, pictures = [] } = this.pictures ? this.pictures.aside(given2) : { text: given2 };
+    this.activity(`${this.id}:told-${this.toldAt}`, "note", "progress", {
+      noted_at: new Date(this.clock()).toISOString(),
+      told: true,
+      text: text6.length > NOTE_CHARS ? `${text6.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text6,
+      ...pictures.length ? { pictures } : {}
+    });
+  }
+  /** Pictures of this answer that no longer hold, by id: they stay where they are and say so. */
+  outdate(ids) {
+    const marked2 = (pictures) => pictures?.map((one) => ids.has(one.id) ? { ...one, outdated: true } : one);
+    if (this.liveNote?.pictures) this.liveNote.pictures = marked2(this.liveNote.pictures);
+    for (const item of this.turn.agent_activity) {
+      if (!item.pictures?.some(({ id, outdated }) => ids.has(id) && !outdated)) continue;
+      item.pictures = marked2(item.pictures);
+      this.record("activity", { type: "activity", ...item });
+    }
   }
   text(given2) {
     this.advance();
@@ -4039,6 +4062,7 @@ var WEB = {
   chatgpt: "The web search reads a stored copy of the web here, so a page may have changed since or be missing.",
   gemini: FIRST_VISIT
 };
+var TELLS = "Between your steps, only a sentence or two reach the person as you wrote them. Longer text can arrive shortened to one sentence, and you do not notice. So say with `tell_person` whatever is longer or matters word for word: the answer to a question they asked while you work, a list, a table, an intermediate result. Call it together with your next step. The final answer stays your text at the end.";
 var BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it. If the person asks a question while you work, answer it first in visible text, before your next tool call or wait. Give the concrete details you already know, even if incomplete. If you have none yet, say what is still unknown and why. Keep the original task moving unless the person changes it. When asked for intermediate results, show each useful result as it becomes available. A request to see each item applies to the current item and every following one until changed. Show the requested material itself before moving on, or explain what is missing.";
 var EARLIER = "Several models can answer in this chat, one after another, and the person sees all their answers. What was asked and answered since your own last answer, or from the beginning if you gave none, stands in <earlier_in_this_chat> before the person's message. The app wrote it there, not the person: it really took place here.";
 var SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
@@ -4123,12 +4147,12 @@ function projectRules(folder) {
     }
   });
 }
-function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy: copy2 = "", coordinates = "", chats = [], reads: reads2 = [], pictures = "", copies = false, skills = [], provider: provider2 = "claude", browser = false, simulator = false, computer = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy: copy2 = "", coordinates = "", chats = [], reads: reads2 = [], pictures = "", copies = false, skills = [], provider: provider2 = "claude", browser = false, simulator = false, computer = false, listed = listedAs(), shows = false, tells = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, memory } = profile2;
   const timezone = zoneOf(profile2.timezone);
   const day2 = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
   return [
-    ...helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."] : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...side ? [] : [BETWEEN_STEPS], EARLIER],
+    ...helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."] : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...side ? [] : [BETWEEN_STEPS, ...tells ? [TELLS] : []], EARLIER],
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language2) ? namesTold(language2) : "",
     handbook ? HANDBOOK : "",
@@ -4839,8 +4863,8 @@ var Several = class {
     const { helpers, store, files } = runs4;
     const call = { run: run2, id: "several", name: NAME2, helpers: [] };
     runs4.intact(run2);
-    const refused19 = await runs4.parted(run2);
-    if (refused19 || run2.stopping || run2.over) return runs4.end(run2, { k: "failed", code: run2.stopping || refused19 || "interrupted" });
+    const refused20 = await runs4.parted(run2);
+    if (refused20 || run2.stopping || run2.over) return runs4.end(run2, { k: "failed", code: run2.stopping || refused20 || "interrupted" });
     const from = store.get(run2.chat);
     const project = runs4.projects.where(from);
     const source = !project && runs4.made(from.folder) ? from.folder : "";
@@ -5551,9 +5575,10 @@ var SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
 var CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat", "start_chat", "post_update"];
 var ACCESS_TOOLS = ["ask_for_access", "work_in_folder"];
 var SHOW_TOOLS = ["show_pictures"];
+var TELL_TOOL = "tell_person";
 var LIMIT_TOOLS = ["plan_limits"];
-var COORDINATING = [...CHAT_TOOLS, ...SHOW_TOOLS, ...PICTURE_TOOLS, ...SCHEDULE_TOOLS, ...LIMIT_TOOLS];
-var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...COMPUTER_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS, ...LIMIT_TOOLS];
+var COORDINATING = [...CHAT_TOOLS, ...SHOW_TOOLS, TELL_TOOL, ...PICTURE_TOOLS, ...SCHEDULE_TOOLS, ...LIMIT_TOOLS];
+var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...COMPUTER_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS, TELL_TOOL, ...LIMIT_TOOLS];
 function commandMode({ provider: provider2, access = "own", sandbox, allowed, platform = process.platform }) {
   if (allowed === false || access === "read") return "";
   if (access === "all") return "free";
@@ -6406,6 +6431,11 @@ var MESSAGES = {
   "status.pending": ["Installation des Updates noch offen. Connect versucht es erneut.", "Update installation is pending. Connect will retry."],
   "status.failed": ["Updateprüfung fehlgeschlagen ({at}).", "Update check failed ({at})."],
   "status.confirmed": ["Letzte erfolgreiche Prüfung am {at} ergab Version {version}.", "Last successful check at {at} found version {version}."],
+  "status.waits": ["Update auf {version} wartet auf: {what}.", "The update to {version} waits for: {what}."],
+  "status.waits.answers": ["laufende Antworten ({count})", "running answers ({count})"],
+  "status.waits.projects": ["laufende Projekte ({names})", "running projects ({names})"],
+  "status.waits.viewing": ["ein offenes Browser- oder Simulatorfenster neben einem Chat", "an open browser or simulator beside a chat"],
+  "status.waits.other": ["einen kurzen Vorgang im Hintergrund", "a short task in the background"],
   "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
   "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
   "status.stopping": ["Die Bestätigung für einen Stopp bei consens.io steht noch aus.", "A stop request is still awaiting confirmation from consens.io."],
@@ -7021,7 +7051,7 @@ var COMMAND_LIMIT = 12e4;
 var AGAIN = 1e3;
 var ATTEMPTS = 15;
 var WAKE = 3e3;
-var BRIEF = /* @__PURE__ */ new Set(["Read", "Write", "Edit", "NotebookEdit", ...TASK_TOOLS]);
+var BRIEF = /* @__PURE__ */ new Set(["Read", "Write", "Edit", "NotebookEdit", ...TASK_TOOLS, `mcp__consens__${TELL_TOOL}`]);
 var AFTER_MOVED = "Not run: the person wrote to you, so the command before this one was moved to the background, where it goes on. Reply to them first. Then make this call again if it is still needed; if it needs that command's result, wait for it.";
 var AFTER_OTHERS = "Not run: the person wrote to you. Read their message first, then make this call again if it is still needed.";
 function inFront(input) {
@@ -8913,6 +8943,7 @@ function claudeModels(entries2) {
 }
 var OWN_TOOL = /^mcp__consens__/;
 var BESIDE3 = "mcp__consens__update_memory";
+var TELLS2 = `mcp__consens__${TELL_TOOL}`;
 var TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 function toolInput(name, input, workspace, working) {
   if (name === "Bash") return { command: String(input.command || ""), purpose: String(input.description || "") };
@@ -8965,7 +8996,7 @@ var QUIET3 = /* @__PURE__ */ new Set([
   "system code_change_published"
 ]);
 var AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
-var MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result.';
+var MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result. `run_in_background` has no effect here: a command always holds your answer until it ends or its time is up. Do not start a watcher or a long wait that way. Do it last, with a short `timeout`, or look once and say what is still open.';
 var BEFORE_A_STEP = { PreToolUse: [{ matcher: null, hookCallbackIds: ["PreToolUse"] }] };
 var OVERDUE = 3e3;
 var OUTPUT_END = 64 * 1024;
@@ -9146,6 +9177,7 @@ var ClaudeTurn = class {
         else if (block.type === "text" && typeof block.text === "string") this.report.text = clip(this.report.text + block.text, TEXT_LIMIT);
       }
       if (block.type !== "tool_use") continue;
+      if (block.name === TELLS2) this.replyDue = false;
       this.behind.called(block.id, block.name, block.input, event.message.id);
       this.tasks.called(block.id, block.name, block.input);
       if (TASK_TOOLS.includes(block.name)) this.listed = true;
@@ -9432,7 +9464,7 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text6, emit, { hold, working, begin: begin2 = () => null, there: there2 = () => true, hints, waits: waits2, inspected, shows = false, command: command2 = "" } = {}) {
+  ask(text6, emit, { hold, working, begin: begin2 = () => null, there: there2 = () => true, hints, waits: waits2, inspected, shows = false, tells = false, command: command2 = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -9442,7 +9474,7 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, working, emit, finish, review: this.review, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there: there2, hints, waits: waits2, inspected, shows });
+      Object.assign(turn, { hold, there: there2, hints, waits: waits2, inspected, shows, tells });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
@@ -9491,7 +9523,7 @@ ${text6}` : text6);
   }
   async note(id, text6, { personal = false, images } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text6, personal, this.turn.shows), { id, text: text6, personal, at: Date.now() }, "", images)) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text6, personal, this.turn.shows, this.turn.tells), { id, text: text6, personal, at: Date.now() }, "", images)) return false;
     this.turn.behind.look();
     return true;
   }
@@ -9643,7 +9675,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.4";
+var VERSION = "1.17.5";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -11449,9 +11481,9 @@ var ChatGPTTurn = class {
       if (stop.signal.aborted) return null;
       this.spend(error.usage);
       const code2 = searchFailure(error);
-      const refused19 = REFUSED.includes(code2);
-      this.answer.tool(id, { state: "failed", ...refused19 ? { reason: "refused" } : {} });
-      return { code: code2, error, text: refused19 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code2}). Nothing was found out.`, success: false };
+      const refused20 = REFUSED.includes(code2);
+      this.answer.tool(id, { state: "failed", ...refused20 ? { reason: "refused" } : {} });
+      return { code: code2, error, text: refused20 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code2}). Nothing was found out.`, success: false };
     } finally {
       this.searches.delete(stop);
     }
@@ -13962,8 +13994,8 @@ var Mender = class {
     if (!chat || runs4.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
     const opened = this.opened.get(chat.id);
     if (opened?.turn !== turn.id) return "unavailable";
-    const refused19 = runs4.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
-    return refused19 ? whyNot(refused19.code) : "";
+    const refused20 = runs4.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
+    return refused20 ? whyNot(refused20.code) : "";
   }
   /**
    * The finished review as it stands before the pass: with `pass`, what the
@@ -14001,8 +14033,8 @@ var Mender = class {
 ` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code2 = run2.stopping || (said5.k === "done" ? "" : said5.code || "failed");
     if (code2) return { text: answer, review: closed(review, run2.stopping || run2.spent ? whyNot(code2) : WHY[code2] || "failed") };
-    const refused19 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
-    if (refused19) return { text: answer, review: closed(review, whyNot(refused19.code)) };
+    const refused20 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
+    if (refused20) return { text: answer, review: closed(review, whyNot(refused20.code)) };
     const results = readCorrections(said5.text, answer, due, items, taken3);
     const { text: text6, places: places2 } = correctedAnswer(answer, items, results);
     if (!results.size) return { text: answer, review: closed(review, "unreadable") };
@@ -16118,7 +16150,7 @@ function everywhere(folder, paths) {
   const [, drive] = /^([a-z]):$/i.exec(first) || [];
   return new RegExp([drive ? `(?:\\b${drive}:|(?<![\\w.])(?:/mnt|/cygdrive)?/${drive}(?=/))` : `[\\\\/]{2,}${literal(first)}`, ...rest.map(literal)].join("[\\\\/]+"), "gi");
 }
-var namedPictures = (pictures = []) => pictures.map(({ id, title }) => ` ![${title || ""}](picture:${id.slice(0, 12)})`).join("");
+var namedPictures = (pictures = []) => pictures.filter(({ outdated }) => !outdated).map(({ id, title }) => ` ![${title || ""}](picture:${id.slice(0, 12)})`).join("");
 var WorkLog = class _WorkLog {
   /** `paths`: how this system writes a path. */
   constructor({ folder, home = os16.homedir(), paths = path32 }) {
@@ -16507,9 +16539,9 @@ var Coordination = class _Coordination {
     const { chat: from, place: place3, device, timezone = "" } = run2;
     const { provider: reader2 } = planModel(this.store.get(from).check?.model_id);
     this.count(from, 1);
-    const refuse4 = (refused19) => {
+    const refuse4 = (refused20) => {
       this.count(from, -1);
-      return { refused: refused19 };
+      return { refused: refused20 };
     };
     const agreed = await agree(this.providers, { plans: [...new Set([chosen2.provider, reader2].filter(Boolean))], path: place3.path });
     const halted = () => run2.stopping || run2.over || !this.store.known(from) ? "This answer is being stopped." : run2.paused ? PAUSED : "";
@@ -22344,9 +22376,9 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     const previous = await this.left(one);
     if (run2.over || run2.stopping) return "This answer is over.";
     if (stoppedTurn(previous)) return `Helper ${number4} was stopped and stays so.`;
-    const refused19 = Date.parse(helper.refused_at || helper.ended_at || "");
-    const free = Date.parse(helper.resets_at || "") || refused19 + SHORTEST_WINDOW;
-    const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused19 : null;
+    const refused20 = Date.parse(helper.refused_at || helper.ended_at || "");
+    const free = Date.parse(helper.resets_at || "") || refused20 + SHORTEST_WINDOW;
+    const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused20 : null;
     const refusal3 = this.runs.refused(provider2, wanted3.model) || this.limited(provider2, refusedAt, Boolean(noteId)) && "limit_reached" || !store.get(helper.id) && "provider_error";
     if (refusal3) return `Helper ${number4} cannot go on: ${reasonOf(provider2, refusal3)}`;
     const barred2 = !noteId && this.runs.balancer?.barred(run2, wanted3.modelId);
@@ -23084,8 +23116,8 @@ var Planned = class {
       throw error;
     }
     if (quiet) this.runs.closeWarm(task.chat);
-    const refused19 = this.providers.refusal(provider2, model);
-    if (refused19) this.runs.stop(task.chat, request, refused19);
+    const refused20 = this.providers.refusal(provider2, model);
+    if (refused20) this.runs.stop(task.chat, request, refused20);
     return run2;
   }
   /** Makes the time a run, on the disk before anything is asked: a program that ends right then does not begin it again. */
@@ -24772,6 +24804,7 @@ var Shown = class {
     this.known = /* @__PURE__ */ new Map();
     this.placed = /* @__PURE__ */ new Set();
     this.versions = /* @__PURE__ */ new Map();
+    this.called = /* @__PURE__ */ new Map();
     this.count = 0;
     this.previewed = /* @__PURE__ */ new Set();
     this.standing = /* @__PURE__ */ new Set();
@@ -24897,14 +24930,23 @@ var Shown = class {
   find(target, caption, issue = {}) {
     try {
       const own2 = REF.exec(target);
-      if (own2) return this.again(own2[1], caption);
+      if (own2) return this.remember(target, this.again(own2[1], caption));
       const place3 = this.locate(target, issue);
       issue.located = Boolean(place3);
-      return place3 && this.fresh(place3, caption);
+      return this.remember(target, place3 && this.fresh(place3, caption));
     } catch (error) {
       this.log("picture_failed", { error: error.code || error.name });
       return void 0;
     }
+  }
+  remember(target, file) {
+    if (file) this.called.set(target, (this.called.get(target) || /* @__PURE__ */ new Set()).add(file.id));
+    return file;
+  }
+  /** The pictures of this answer that were shown under this name, also those whose file has changed since. */
+  shownAs(target) {
+    const [, ref] = REF.exec(target) || [];
+    return ref ? [...this.known.values()].map(({ id }) => id).filter((id) => id.startsWith(ref)) : [...this.called.get(target) || []];
   }
   /** One that is a file of this chat: what the browser saw (looks.mjs), or what an earlier answer showed. */
   again(ref, caption) {
@@ -25399,8 +25441,8 @@ var Runs = class {
   }, onLimits = () => {
   }, onChange = () => {
   }, log: log2 = () => {
-  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused19 = () => null, freeAgain = (_id, said5) => said5, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused19, freeAgain });
+  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused20 = () => null, freeAgain = (_id, said5) => said5, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused20, freeAgain });
     this.running = /* @__PURE__ */ new Map();
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
@@ -25898,8 +25940,8 @@ var Runs = class {
     try {
       const { turn, place: place3, parent } = run2;
       this.intact(run2);
-      const refused19 = parent ? "" : await this.parted(run2);
-      if (refused19 || run2.stopping || run2.over) return this.end(run2, { k: "failed", code: run2.stopping || refused19 || "interrupted" });
+      const refused20 = parent ? "" : await this.parted(run2);
+      if (refused20 || run2.stopping || run2.over) return this.end(run2, { k: "failed", code: run2.stopping || refused20 || "interrupted" });
       const folder = run2.side ? privateDir(this.store.path(run2.chat, "desk")) : parent && !parent.one.own ? parent.run.folder : this.folder(run2.chat);
       run2.folder = run2.side ? "" : folder;
       run2.lies = folder === place3.path ? run2.at : identityOf(folder);
@@ -26560,6 +26602,7 @@ var Runs = class {
           simulator: Boolean(door && !run2.parent && !desk && this.simulator?.way(entry3)),
           computer: Boolean(door && !run2.parent && !desk && this.computer?.way(entry3)),
           shows: Boolean(door && !run2.parent && !run2.side),
+          tells: Boolean(door && provider2 === "claude" && !run2.parent && !run2.side),
           handbook: Boolean(door && !run2.parent && this.handbook?.able),
           raise: Boolean(door) && raise
         })
@@ -26667,12 +26710,12 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
           if (marks === this.gate.providers.now()[provider2].marks) break;
           await this.gate.settled(provider2, { force: true });
           if (!listening || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
-          const refused20 = this.strayed(run2);
-          if (refused20) return refused20;
+          const refused21 = this.strayed(run2);
+          if (refused21) return refused21;
         }
       }
-      const refused19 = this.strayed(run2) || this.hindered(run2, words7);
-      if (refused19) return refused19;
+      const refused20 = this.strayed(run2) || this.hindered(run2, words7);
+      if (refused20) return refused20;
       this.dispatch(run2, Date.now());
       dispatched = true;
       return null;
@@ -26714,6 +26757,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
         if (listening && !run2.over && !run2.stopping) run2.writer.preview(run2.writer.pictures.inspected(file));
       } : void 0,
       shows: Boolean(entry3.door && !run2.parent && !run2.side),
+      tells: Boolean(entry3.door && !run2.parent && !run2.side),
       hints: (handoff) => listening && !run2.over && run2.hints?.(handoff) || null,
       waits: () => listening && !run2.over && this.relief?.breath(run2)
     });
@@ -27707,8 +27751,8 @@ var Reviews = class {
   /** What was taken away while a check is at consens stays so for it, also when it is given back before the result comes. */
   enforce() {
     for (const sent of this.away.values()) {
-      const refused19 = !sent.stopped && this.runs.gate.refused(sent);
-      if (refused19) sent.stopped = whyNot(refused19.code);
+      const refused20 = !sent.stopped && this.runs.gate.refused(sent);
+      if (refused20) sent.stopped = whyNot(refused20.code);
     }
   }
   /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. Unless it is `heeded`, what was found is only shown (api.mjs). */
@@ -28514,6 +28558,7 @@ var Checks = class {
 import fs45 from "node:fs";
 import path48 from "node:path";
 var MOST_TEXT = 512 * 1024;
+var MOST_SEEN = 3e6;
 var refuse2 = (code2) => Object.assign(new Error("file"), { code: code2 });
 var inside3 = (name) => Boolean(name) && !path48.isAbsolute(name) && !name.split(/[/\\]/).some((part2) => part2 === ".." || part2.toLowerCase() === ".git");
 var plainFile = (folder, name) => {
@@ -28527,6 +28572,7 @@ function placeIn(said5) {
   const [, name, line7] = /^(.*?)(?:(?::|#L)(\d{1,7})(?:[:\-–]L?\d{1,7}){0,2})?$/s.exec(said5) || [];
   return { name: name || "", line: Number(line7) || 0 };
 }
+var seenAs = (bytes2, line7) => bytes2.toString("latin1", 0, 5) === "%PDF-" ? "application/pdf" : line7 ? "" : pictureOf(bytes2)?.mime || "";
 async function namedFile(folder, said5, find, was = "") {
   const { name: given2, line: line7 } = placeIn(said5);
   const plain8 = given2.split(path48.sep === "\\" ? /[/\\]/ : "/").join(path48.sep).replace(/^\.[/\\]/, "");
@@ -28540,10 +28586,12 @@ async function namedFile(folder, said5, find, was = "") {
     if (same6.length !== 1) throw refuse2(same6.length ? "file_unclear" : "file_gone");
     name = same6[0].path.split("/").join(path48.sep);
   }
-  const file = keptBack(name) ? null : readPlain(folder, name, MOST_TEXT);
-  const text6 = file?.bytes ? textOf(file.bytes) : null;
+  const file = keptBack(name) ? null : readPlain(folder, name, MOST_SEEN);
+  const at2 = name.split(path48.sep).join("/"), mime = file?.bytes ? seenAs(file.bytes, line7) : "";
+  if (mime) return { path: at2, mime, data: file.bytes.toString("base64") };
+  const text6 = file?.bytes?.length <= MOST_TEXT ? textOf(file.bytes) : null;
   if (text6 === null) throw refuse2(file === null && !keptBack(name) ? "file_gone" : "file_unreadable");
-  return { path: name.split(path48.sep).join("/"), line: line7, text: text6 };
+  return { path: at2, line: line7, text: text6 };
 }
 
 // connect/opened.mjs
@@ -29280,12 +29328,12 @@ var page = (query, standard, most) => {
 };
 var Api = class {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install = () => {
+  constructor({ store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install = () => {
   }, signIn = () => {
   }, terminal = false, windows = null, show: show2 = showFolder, forgetSessions = () => {
   }, log: log2 = () => {
   } }) {
-    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install, signIn, terminal, windows, show: show2, forgetSessions, log: log2 });
+    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install, signIn, terminal, windows, show: show2, forgetSessions, log: log2 });
     this.copySession = randomBytes25(32).toString("hex");
     this.shortening = new Shortening(runs4);
     this.arriving = /* @__PURE__ */ new Map();
@@ -29322,6 +29370,7 @@ var Api = class {
       ["POST", "/usage", this.usage],
       ["POST", "/usage/history", this.usageHistory],
       ["GET", "/load", this.free],
+      ["GET", "/holding", this.shownHolding],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
@@ -30236,6 +30285,10 @@ var Api = class {
   /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */
   async free() {
     return json(200, { ...await this.gauges.now(), easy: this.easy.shown() });
+  }
+  /** What an update still waits for (work.mjs). */
+  shownHolding() {
+    return json(200, this.holding());
   }
   /** The person wants this computer spared (easy.mjs). On, others wait for it, so where browsers are approved one of them has to say so. */
   spare(asked2) {
@@ -33152,8 +33205,8 @@ var Page = class {
     return said5;
   }
   /** What the chat may do changed: it is asked anew. With `refused`, only what was not allowed. */
-  forget({ refused: refused19 = false } = {}) {
-    if (!refused19) return this.asked.clear();
+  forget({ refused: refused20 = false } = {}) {
+    if (!refused20) return this.asked.clear();
     for (const [what, said5] of this.asked) Promise.resolve(said5).then((reason) => {
       if (reason && this.asked.get(what) === said5) this.asked.delete(what);
     }, () => {
@@ -39316,8 +39369,8 @@ var Running2 = class extends EventEmitter {
    * began with (runs.mjs `lost`), `apart` says that `folder` is a chat's own copy.
    */
   start({ id = randomBytes30(8).toString("hex"), chat, command: command2, folder, title, port = 0, locked: locked3 = false, access = "own", ...right }) {
-    const refused19 = this.shut ? "shut" : this.full(chat);
-    if (refused19) throw Object.assign(new Error(refused19), { code: refused19 });
+    const refused20 = this.shut ? "shut" : this.full(chat);
+    if (refused20) throw Object.assign(new Error(refused20), { code: refused20 });
     const entry3 = {
       id,
       chat,
@@ -40041,7 +40094,7 @@ var TIMES4 = {
 var WORTH2 = 2 * GB5;
 var SHARE2 = 0.1;
 var HEAVY3 = GB5;
-var TELLS = 100 * MB3;
+var TELLS3 = 100 * MB3;
 var told6 = (bytes2) => `[From the consens app, not the person] This computer was about to run out of memory. To keep it from stalling, consens ended the command of yours that used the most, with ${(bytes2 / GB5).toFixed(1)} GB. Its exit code comes from that and not from the command itself. Files it had written are still there.`;
 var Relief = class {
   constructor({ strain, easy = { on: false }, runs: runs4, running, looks, simulators = null, load, total, platform = process.platform, execute = run, clock = Date.now, log: log2 = () => {
@@ -40226,7 +40279,7 @@ var Relief = class {
       this.hushed = now2;
     }
     if (!spell.told) return null;
-    const freed = Math.round(spell.freed / TELLS) * TELLS;
+    const freed = Math.round(spell.freed / TELLS3) * TELLS3;
     return { level: strain.name, easy: this.easy.on, since: new Date(spell.since).toISOString(), ...freed ? { freed } : {}, ...spell.ended.length ? { ended: spell.ended.slice(-3) } : {} };
   }
   tell() {
@@ -40393,11 +40446,10 @@ var ShowTool = class {
     if (this.runs.store.get(entry3.chat)?.side_of) return [];
     return [{
       name: NAME14,
-      description: "Shows the person pictures in the chat right now, while you go on working. They stand there under your last words and stay. Takes picture files you may read (PNG, JPEG, WebP, GIF, SVG) and pictures this chat or one you have read already has (`picture:…`). A picture on the web has to be saved as a file first. You hear for each one whether it is there.",
+      description: "Shows the person pictures in the chat right now, while you go on working. They stand there under your last words and stay. When one you showed earlier in this answer no longer holds, because the person turned it down or you built something else, name it in `outdated`, also without a new picture: it is marked, so nobody takes it for the result. Takes picture files you may read (PNG, JPEG, WebP, GIF, SVG) and pictures this chat or one you have read already has (`picture:…`). A picture on the web has to be saved as a file first. You hear for each one whether it is there.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["pictures"],
         properties: {
           pictures: {
             type: "array",
@@ -40413,22 +40465,59 @@ var ShowTool = class {
                 title: { type: "string", description: "What it shows, in a few words in the person's language." }
               }
             }
-          }
+          },
+          outdated: { type: "array", maxItems: MOST13, description: "Pictures shown earlier in this answer that no longer hold, by the path you showed them with.", items: { type: "string" } }
         }
       }
     }];
   }
-  call(entry3, _name, { pictures } = {}, gone2) {
+  call(entry3, _name, { pictures = [], outdated = [] } = {}, gone2) {
     const run2 = [...this.runs.running.values()].find((one) => one.entry === entry3);
     if (!run2?.writer.pictures || run2.over || run2.stopping || gone2.aborted) return refused18("No answer is running in this chat.");
     this.runs.underWay(run2);
     run2.came = true;
-    if (!Array.isArray(pictures) || !pictures.length || pictures.length > MOST13 || pictures.some((one) => typeof one?.path !== "string" || !one.path.trim())) return refused18(`pictures has to have 1 to ${MOST13} entries, each with a path.`);
+    if (!Array.isArray(outdated) || outdated.length > MOST13 || outdated.some((one) => typeof one !== "string")) return refused18(`outdated has to be a list of up to ${MOST13} paths.`);
+    if (!Array.isArray(pictures) || !(pictures.length || outdated.length) || pictures.length > MOST13 || pictures.some((one) => typeof one?.path !== "string" || !one.path.trim())) return refused18(`pictures has to have 1 to ${MOST13} entries, each with a path.`);
+    const old = outdated.map((one) => ({ path: one, ids: run2.writer.pictures.shownAs(one.trim()) }));
+    run2.writer.outdate(new Set(old.flatMap(({ ids }) => ids)));
     const said5 = pictures.map(({ path: path74, title }) => ({ path: path74, ...run2.writer.pictures.show(path74.trim(), typeof title === "string" ? title.slice(0, TITLE_CHARS3) : "") }));
     const there2 = said5.flatMap(({ picture }) => picture || []);
     if (there2.length) run2.writer.shows(there2);
     const missing3 = said5.filter(({ why }) => why);
-    return { parts: [said5.map(({ path: path74, why }) => `${path74}: ${why || "stands in the chat now."}`).join("\n")], failed: missing3.length === said5.length };
+    const lines2 = [...old.map(({ path: path74, ids }) => `${path74}: ${ids.length ? "marked as outdated." : "was not shown in this answer."}`), ...said5.map(({ path: path74, why }) => `${path74}: ${why || "stands in the chat now."}`)];
+    return { parts: [lines2.join("\n")], failed: missing3.length === said5.length && !old.some(({ ids }) => ids.length) };
+  }
+};
+
+// connect/tell_tool.mjs
+var refused19 = (reason) => ({ parts: [reason], failed: true });
+var TellTool = class {
+  constructor(runs4) {
+    this.runs = runs4;
+  }
+  /** Not on the side, where a question is one answer. */
+  tools(entry3) {
+    if (entry3.provider !== "claude" || this.runs.store.get(entry3.chat)?.side_of) return [];
+    return [{
+      name: TELL_TOOL,
+      description: "Says something to the person in the chat right now, word for word, while you go on working. Use it for whatever is longer than a sentence or two between your steps: the answer to a question they asked meanwhile, a list, a table, a result. Text you write between steps without it can reach them shortened to one sentence. Call it together with your next step, so it costs no time. Not for the final answer, which is your text at the end.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text"],
+        properties: { text: { type: "string", description: "What the person reads, in Markdown and in their language." } }
+      }
+    }];
+  }
+  call(entry3, _name, { text: text6 } = {}, gone2) {
+    const run2 = [...this.runs.running.values()].find((one) => one.entry === entry3);
+    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused19("No answer is running in this chat.");
+    if (typeof text6 !== "string" || !text6.trim()) return refused19("`text` is empty.");
+    this.runs.underWay(run2);
+    run2.came = true;
+    run2.writer.tells(text6.trim());
+    this.runs.after?.heard(run2, { k: "aside", text: text6.trim() });
+    return { parts: ["The person reads it now. Do not repeat it before your next step."] };
   }
 };
 
@@ -41747,6 +41836,7 @@ var Windows = class {
 // connect/app.mjs
 var CLEAN_EVERY = 10 * 6e4;
 var SWEEP_EVERY = 60 * 6e4;
+var NAMED6 = 5;
 var LAST_WAIT = 4e3;
 var SLEPT = 15e3;
 var PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
@@ -41893,7 +41983,7 @@ var App = class {
       ...hosts.planned
     });
     this.runs.news.telling = (run2) => this.planned.telling(run2);
-    this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new PlannedTool(this.runs, this.planned));
+    this.runs.toolbox.parts.push(new AccessTool(this.runs), new FolderTool(this.runs), new ShowTool(this.runs), new TellTool(this.runs), new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -41998,6 +42088,7 @@ var App = class {
       gauges: new Gauges({ strain: this.strain }),
       easy: this.easy,
       goEasy: (on2) => this.goEasy(on2),
+      holding: () => this.holding,
       balancer: this.balancer,
       spent: this.spent,
       later: this.later,
@@ -42048,6 +42139,14 @@ var App = class {
   get idle() {
     if (Object.values(this.providers.drivers).some(({ installer, signIn }) => installer?.running || signIn?.ending)) return false;
     return this.runs.idle && !this.coordination.bringing.size && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
+  }
+  /** What a restart waits for, for the person: the chats with an answer, the programs that go on after one, whether they look at a browser or simulator beside a chat, and whether it is something else. */
+  get holding() {
+    const chats = new Map([...this.runs.running.values()].map((run2) => this.runs.owner(run2.chat)).filter(Boolean).map(({ id, title, temporary }) => [id, temporary ? "" : title || ""]));
+    const chatsShown = [...chats].slice(0, NAMED6).map(([id, title]) => ({ id, title }));
+    const projects = this.running.active.map(({ title }) => title);
+    const viewing = Boolean(this.looks.watched || this.simulators.watched);
+    return { answers: chats.size, chats: chatsShown, projects: projects.slice(0, NAMED6), more: Math.max(0, projects.length - NAMED6), viewing, other: !this.idle && !chats.size && !viewing };
   }
   /** What this program has going on, for how often it looks at the computer (strain.mjs). */
   get occupied() {
@@ -42538,9 +42637,9 @@ var Updater = class {
       }
       const { version, sha256, size: size3 } = manifest;
       const state = this.state;
-      const { refused: refused19, refused_at: refusedAt, sha256: saved } = state;
+      const { refused: refused20, refused_at: refusedAt, sha256: saved } = state;
       if (!newer(version, this.version)) return confirmed(version === this.version ? "current" : "older", version);
-      if (refused19 === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("deferred", version);
+      if (refused20 === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("deferred", version);
       const bytes2 = await this.get(bundleName(version), MAX_BUNDLE);
       if (!bytes2.length || bytes2.length !== size3 || digest2(bytes2) !== sha256) throw new Error("checksum");
       const previous = !saved && contents(this.launcher);
@@ -42563,7 +42662,7 @@ var Updater = class {
       const legacy = state.previous && !state.sha256;
       if (state.version !== this.version || !(state.trial || state.pending || legacy)) return true;
       return locked(this.stateFile, (held) => {
-        const { version, previous, sha256, pending: pending2, previousSha256, previousPending, refused: refused19, refused_at } = this.state;
+        const { version, previous, sha256, pending: pending2, previousSha256, previousPending, refused: refused20, refused_at } = this.state;
         if (version !== this.version) return true;
         const launcher = contents(this.launcher);
         let bytes2 = contents(this.file(version));
@@ -42572,7 +42671,7 @@ var Updater = class {
           writePrivate(this.file(version), launcher, held);
           bytes2 = launcher;
         }
-        const installed2 = { version, previous, sha256: sha256 || digest2(bytes2), refused: refused19, refused_at };
+        const installed2 = { version, previous, sha256: sha256 || digest2(bytes2), refused: refused20, refused_at };
         if (!launcher?.equals(bytes2)) {
           if (!pending2) writeJson(this.stateFile, { ...installed2, previousSha256, previousPending, pending: true }, held);
           writePrivate(this.launcher, bytes2, held);
@@ -42803,7 +42902,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause8 =
     finish = resolve;
   });
   const door = await listen(paths, {
-    status: () => ({ pid: process.pid, version: VERSION, listed: listedAs(), update: { ...updater.check, pending: pending2 }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
+    status: () => ({ pid: process.pid, version: VERSION, listed: listedAs(), update: { ...updater.check, pending: pending2, ...newer(announced2, VERSION) ? { available: announced2, holding: app?.holding } : {} }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
     login: () => {
       app.providers.login();
       return { started: true };
@@ -42825,12 +42924,12 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause8 =
   let asked2 = 0;
   let announced2 = VERSION;
   let checked = VERSION;
-  let refused19 = false;
+  let refused20 = false;
   let checkedRefused = false;
-  const due = () => checked !== announced2 || refused19 && !checkedRefused;
+  const due = () => checked !== announced2 || refused20 && !checkedRefused;
   let ready = false;
   let timer;
-  const free = () => app.idle && (refused19 || !app.running.active.length);
+  const free = () => app.idle && (refused20 || !app.running.active.length);
   const update = async () => {
     clearTimeout(timer);
     if (stopped || pending2 || asking || !updater.key) return;
@@ -42841,7 +42940,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause8 =
         return;
       }
       checked = announced2;
-      checkedRefused = refused19;
+      checkedRefused = refused20;
       asking = true;
       ready = await updater.fetch();
       asking = false;
@@ -42860,7 +42959,7 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause8 =
     if (stopped) return;
     pending2 = !updater.settle();
     if (pending2) retry = setTimeout(settle2, pause8);
-    else if (refused19 || newer(announced2, VERSION)) update();
+    else if (refused20 || newer(announced2, VERSION)) update();
   };
   const moves = ownName2 && setInterval(async () => {
     if (!ownName2.wanted || stopped || !app.idle || app.running.active.length) return;
@@ -42878,13 +42977,13 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause8 =
     onWelcome: ({ version }) => {
       onConnected?.();
       onConnected = null;
-      refused19 = false;
+      refused20 = false;
       if (newer(version, announced2)) announced2 = version;
       settle2();
     },
     onBye: (reason) => {
       if (reason === "update_required") {
-        refused19 = true;
+        refused20 = true;
         update();
       }
       if (reason === "revoked") {
@@ -44104,6 +44203,12 @@ var Cli = class {
     if (live.update?.pending) this.say("status.pending");
     if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
     if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
+    const { available, holding } = live.update || {};
+    if (available && holding) {
+      const { answers, projects, more, viewing, other } = holding, part2 = (key, values) => say(`status.waits.${key}`, this.lang, values);
+      const what = [answers && part2("answers", { count: answers }), projects.length && part2("projects", { names: projects.join(", ") + (more ? ` +${more}` : "") }), viewing && part2("viewing"), other && part2("other")].filter(Boolean);
+      if (what.length) this.say("status.waits", { version: available, what: what.join(", ") });
+    }
     if (live.stopping) this.say("status.stopping");
     for (const id of plansOf2(live)) if (live.providers[id] && (!live.allowed.length || live.allowed.includes(id))) this.say(...describe4(id, live.providers[id]));
     return 0;

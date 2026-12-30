@@ -271,6 +271,32 @@ describe("a project that begins with a message", () => {
     await vi.waitFor(() => expect(asked(window)).toContainEqual(["PATCH", `/projects/${id}`, { name: "Called lead", auto: true }]));
   });
 
+  it("takes the title while the first answer is still written, and is called New project until then", async () => {
+    const chat = "0123456789abcdef0123456789abcdef", own = `pc_mac_${chat}`, words = "ich möchte dass du innovationsforschung für…";
+    const { window, chatProjects } = await boot([], { projects: [] });
+    window.App.connect = { chat: id => (id === own ? { device: "mac", chat } : null), devices: () => [] };
+    const refused = [true];
+    signedIn(window, async (path, { method, body }) => (method === "PATCH" && refused.shift()
+      ? { ok: false, status: 503, json: async () => ({}) }
+      : { ok: true, json: async () => ({ project: { id: PROJECTS[0].id, name: JSON.parse(body || "{}").name || words } }) }));
+    await chatProjects.adopt([{ id: PROJECTS[0].id, name: words, auto: true, created_at: new Date(NOW - 5000).toISOString() }]);
+    expect([chatProjects.nameOf(PROJECTS[0].id), chatProjects.about(PROJECTS[0].id).name]).toEqual(["New project", "New project"]);
+    // Its chat is no entry of the list yet. The first words come back as a title, too, and are none.
+    await chatProjects.join(own, PROJECTS[0].id);
+    chatProjects.titled(own, "ich möchte dass du innovationsforschung für uns machst", "user");
+    expect(asked(window).filter(([method]) => method === "PATCH")).toEqual([]);
+    const later = window.setTimeout;
+    window.setTimeout = (fn, ms) => later(fn, ms === 5000 ? 0 : ms);
+    chatProjects.titled(own, "Innovationsforschung für consens", "generated");
+    await vi.waitFor(() => expect(chatProjects.nameOf(PROJECTS[0].id)).toBe("Innovationsforschung für consens"));
+    expect(asked(window).filter(([method]) => method === "PATCH")).toHaveLength(2);
+  });
+
+  it("goes back to the first words when no title comes", async () => {
+    const { chatProjects } = await boot([], { projects: [{ id: PROJECTS[0].id, name: "Write a song…", auto: true, created_at: new Date(NOW - 46_000).toISOString() }] });
+    expect(chatProjects.nameOf(PROJECTS[0].id)).toBe("Write a song…");
+  });
+
   it("is gone without a trace when its message is not sent", async () => {
     const { window, document, chatProjects } = await boot([], { projects: [] });
     signedIn(window);

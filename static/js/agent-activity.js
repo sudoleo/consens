@@ -1185,7 +1185,7 @@
     // Words that stood there as the answer's beginning are being read, and
     // what the user writes comes in under what stands there.
     const now = steering?.items?.length || events.some(isAddressed)
-      || notes.some(item => item.pictures?.length || wasAnswer(events, item)) || workScope(tools, written) === 'substantial';
+      || notes.some(item => item.pictures?.length || item.told || wasAnswer(events, item)) || workScope(tools, written) === 'substantial';
     if (now) return view.told = true;
     if (!tools.length || workScope(tools, written) === 'lookup') return false;
     const from = notes.length ? TOLD_WITH_WORDS_MS : TOLD_WITHOUT_MS;
@@ -2104,7 +2104,7 @@
   }
   // Several updates can share a step when only a plan changed between them.
   function updatePictures(holder, { pictures }) {
-    const key = pictures.map(p => p.id).join(',');
+    const key = pictures.map(p => `${p.id}${p.outdated ? '!' : ''}`).join(',');
     if (key === holder._shown) return;
     const row = App.agentWorkspace?.notePictures?.(pictures, holder.firstElementChild);
     if (!row) return;
@@ -2466,21 +2466,23 @@
   // it read, label: what happens to them, hurry: the immediate action or null }.
   function messagesOf(events, steering, folded, last) {
     const found = new Map();
-    let asked = false;
+    let asked = false, untold = false;
     events.forEach((item, at) => {
       // What the person was told stays with them: the first words after each
-      // message, and an answer the model had ended with (`ended`). Never
-      // promote a thought, a helper's report or a later step.
+      // message, the first it told them after one with its tool (`told`,
+      // connect/tell_tool.mjs), and an answer the model had ended with
+      // (`ended`). Never promote a thought, a helper's report or a later step.
       if (folded && isNote(item)) {
-        if (item === last || (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended))) found.set(item.id, { id: item.id, said: item.text, noted_at: item.noted_at, at });
+        if (item === last || (item.text && !item.summary_source && !item.from_helper && (item.told ? untold : wasAnswer(events, item) && (asked || item.ended)))) found.set(item.id, { id: item.id, said: item.text, noted_at: item.noted_at, at });
         asked = false;
+        if (item.told) untold = false;
       }
       if (item.kind !== 'progress' || !isAddressed(item) || !(item.text || item.from_chat)) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null,
         pictures: item.from_user && Array.isArray(item.note_files) ? item.note_files.slice(0, 5).filter(file => typeof file?.name === 'string'
           && /^[a-f0-9]{32}$/.test(file.id) && /^image\/(png|jpeg|webp|gif)$/.test(file.mime)) : null });
-      asked = Boolean(item.from_user);
+      asked = untold = Boolean(item.from_user);
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
     waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, pictures: item.pictures, waits: true, back: item.back, row: item.row, sent: item.sent, change: item.change,
@@ -3357,7 +3359,7 @@
     const spoken = !calm && running ? new Set(events.filter(e => e.kind === 'status' && e.clear_response).map(e => e.id)) : null;
     const paragraphs = events.flatMap((item, at) => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
-      : spoken && item.text && isNote(item) && (spoken.has(item.step_id + '/retract') || view.previewNodes.get(item.id)?._text)
+      : spoken && item.text && isNote(item) && (item.told || spoken.has(item.step_id + '/retract') || view.previewNodes.get(item.id)?._text)
       ? [{ id: item.id, text: item.text, kind: 'said', at }, ...picturesOf(item)]
       : isProgress.has(item)
       ? [...(item.text || item.from_chat ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}] : []), ...picturesOf(item)]

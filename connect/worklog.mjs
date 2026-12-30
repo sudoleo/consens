@@ -84,7 +84,8 @@ function everywhere(folder, paths) {
 }
 
 /** Those that stood under words between two steps, as an answer names them (shown.mjs). */
-export const namedPictures = (pictures = []) => pictures.map(({ id, title }) => ` ![${title || ""}](picture:${id.slice(0, 12)})`).join("");
+/** Not those that no longer hold (show_tool.mjs): whoever reads this would pass them on as valid. */
+export const namedPictures = (pictures = []) => pictures.filter(({ outdated }) => !outdated).map(({ id, title }) => ` ![${title || ""}](picture:${id.slice(0, 12)})`).join("");
 
 export class WorkLog {
   /** `paths`: how this system writes a path. */

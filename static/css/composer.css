@@ -25,7 +25,8 @@
                                and, before the first message to a plan of the
                                user's own, the folder (connect-access.css)
      .composer-tools           start screen only, from 701px: the workspace
-                               unless the access picker is there. Otherwise
+                               unless the access picker is there or the page
+                               is a project's. Otherwise
                                the workspace lives in the (+) menu.
      .composer-models          who answers, one chip per mode: in Agent the
                                chat model with its comparison models (one
@@ -800,11 +801,13 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
 /* ---- Each setting in one place --------------------------------------------
    The local access picker and the cloud computer are independent. If the
    picker is in the row or in (+), the cloud computer stays in (+), as in a chat.
+   So it does on a project's page: its field has a chat's one line, and the icon
+   would stand alone between the words and the models.
    The reviewers leave (+) while the start screen's row names them. */
 @media (min-width: 701px) {
-  :is(.has-access-picker, .has-tucked-place) > .composer-tools { display: none; }
+  :is(.has-access-picker, .has-tucked-place) > .composer-tools, body.is-project-field .composer-tools { display: none; }
   .attach-menu #agentComparisonMenuOption.is-beside { display: none; }
-  .chat-input-container:has(> .composer-tools:not([hidden])) {
+  body:not(.is-project-field) .chat-input-container:has(> .composer-tools:not([hidden])) {
     &:not(.has-access-picker, .has-tucked-place) .attach-menu #attachWorkspaceOption { display: none; }
   }
 }

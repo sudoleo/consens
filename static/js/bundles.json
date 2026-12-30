@@ -578,6 +578,10 @@
           "note": "App.chatPages: the turns of the chats opened last, as far back as this page has them, and loading the ones before. firebase.js fills it and gives it the request (App.bookmarkUi.earlierPage); thread-history.js draws from it."
         },
         {
+          "file": "static/js/model-switch.js",
+          "note": "App.modelSwitch: the line above the first message another model answers. thread-history.js and agent-chat.js say what each message ran on; needs App.createModelMark, App.connect and App.agentChat at runtime."
+        },
+        {
           "file": "static/js/thread-history.js",
           "note": "App.followup: the turns above a chat's newest answer (Agent and saved Consensus chats) and the composer's placeholder. Before run-view.js and agent-chat.js, which render through it."
         },

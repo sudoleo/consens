@@ -9,7 +9,10 @@ back at the end, both from the main checkout:
   venv/Scripts/python.exe scripts/task_worktree.py new bug-hunt
   venv/Scripts/python.exe scripts/task_worktree.py remove <path>
 
-`new` prints the path as its last line (.claude/worktrees/<task>-<timestamp>).
+`new` prints the path as its last line: <checkout>-worktrees/<task>-<timestamp>,
+beside the main checkout. Not below .claude/, which consens and Claude Code
+protect from writing, and not inside the checkout, where every copy of the
+project would take the worktrees along.
 The worktree gets node_modules (npm ci, skip with --no-npm) and `venv` as a
 junction to the main checkout's venv. `remove` takes the junction out first:
 `git worktree remove` walks through it and deletes the real venv. It refuses a
@@ -56,7 +59,12 @@ def main_checkout(start: Path) -> Path:
 
 
 def worktrees_dir(root: Path) -> Path:
-    return root / ".claude" / "worktrees"
+    return root.with_name(f"{root.name}-worktrees")
+
+
+def known_dirs(root: Path) -> list[Path]:
+    """Where task worktrees are, with the older place, so those there can still be handed back."""
+    return [worktrees_dir(root).resolve(), (root / ".claude" / "worktrees").resolve()]
 
 
 def _is_link(path: Path) -> bool:
@@ -135,10 +143,9 @@ def uncommitted(worktree: Path) -> list[str]:
 
 
 def remove(path: Path, *, root: Path, discard: bool = False) -> None:
-    base = worktrees_dir(root).resolve()
     path = Path(path).resolve()
-    if path.parent != base or not NAME.fullmatch(path.name):
-        raise Refused(f"{path} is not a task worktree under {base}")
+    if path.parent not in known_dirs(root) or not NAME.fullmatch(path.name):
+        raise Refused(f"{path} is not a task worktree under {worktrees_dir(root)}")
     if not path.exists():
         git("worktree", "prune", cwd=root)
         return
@@ -154,12 +161,12 @@ def remove(path: Path, *, root: Path, discard: bool = False) -> None:
 
 
 def task_worktrees(root: Path) -> list[Path]:
-    base = worktrees_dir(root).resolve()
+    bases = known_dirs(root)
     found = []
     for line in git("worktree", "list", "--porcelain", cwd=root).splitlines():
         if line.startswith("worktree "):
             path = Path(line[len("worktree "):]).resolve()
-            if path.parent == base and NAME.fullmatch(path.name):
+            if path.parent in bases and NAME.fullmatch(path.name):
                 found.append(path)
     return found
 
@@ -184,11 +191,8 @@ def prune(root: Path, *, now: datetime | None = None) -> list[str]:
 
 def remove_empty_leftovers(root: Path, *, now: datetime) -> None:
     """Delete empty task folders git no longer lists; anything with content stays."""
-    base = worktrees_dir(root)
-    if not base.is_dir():
-        return
     registered = set(task_worktrees(root))
-    for path in base.iterdir():
+    for path in [path for base in known_dirs(root) if base.is_dir() for path in base.iterdir()]:
         match = NAME.fullmatch(path.name)
         if not match or _is_link(path) or not path.is_dir() or path.resolve() in registered:
             continue

@@ -420,6 +420,13 @@ def test_changes_are_the_commits_the_index_the_working_tree_and_new_files(repo):
     assert cc.ui_tokens(diff).ids == {"oldHeading"} and "builtOnly" not in diff
 
 
+def test_a_copy_of_the_project_inside_the_checkout_is_no_change(repo, capsys):
+    tree(repo, {".night/scripts/check_changed.py": "", ".night/app/kept.py": "x = 1\n", "notes/scripts.txt": "", "app/new.py": ""})
+    changes, _ = cc.changes_since(repo, "published")
+    assert sorted(changes) == ["app/new.py", "notes/scripts.txt"]
+    assert "copies of the project: .night/" in capsys.readouterr().out
+
+
 def test_the_iphone_app_has_a_check_of_its_own(tmp_path):
     root = tree(tmp_path, {
         "tests/test_i18n.py": "",

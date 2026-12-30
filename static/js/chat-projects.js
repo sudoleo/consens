@@ -46,6 +46,7 @@
 //   nowOf(id, state)     that state as it is true right now: "away" for work on a computer that cannot be reached
 //   halted(id)           this project chat has said nothing since one of its tasks was stopped
 //   known(id), nameOf(id), heard()   heard: consens has named the projects
+//   titled(id, title, source)   a chat was given its title, perhaps before it stands in the list
 //   bring(id), hasChats(id), onPage(id)   all chats of the project whose page is open, whether they are here, and
 //                        whether that page was the last one open
 //   hasInstructions(id), setInstructions(id, on), request(method, path, body),
@@ -145,8 +146,19 @@
   function known(id) {
     return Boolean(id) && Boolean(find(id)) && !pendingDeletes.has(id);
   }
+  // A project that begins has no name yet, only the beginning of a message: "New project" until its chat has a title.
+  // Without one after a while, or while the message waits for a connection, the words are better than nothing.
+  const NAMELESS_MS = 45_000;
+  let nameless = 0;
+  function calledNow(project) {
+    const left = project.auto && !(unsaved.has(project.id) && navigator.onLine === false) ? Date.parse(project.created_at) + NAMELESS_MS - Date.now() : 0;
+    if (!(left > 0 && left <= NAMELESS_MS)) return project.name;
+    nameless ||= setTimeout(() => { nameless = 0; syncHero(); sync(); }, left + 50);
+    return App.t("New project");
+  }
   function nameOf(id) {
-    return find(id)?.name || "";
+    const project = find(id);
+    return project ? calledNow(project) : "";
   }
   function hasInstructions(id) {
     return find(id)?.instructions === true;
@@ -233,11 +245,25 @@
   // The title its first chat gets names a project that began with a message. A computer's chat is called by its first
   // words until then, and its list does not say which of the two it is. A task is no first chat, however early it ended.
   const naming = new Set();
+  // Titles that come while the first answer is still written: its chat stands in the list only once that is over.
+  const titles = new Map();
+  const AGAIN_MS = 5000, TRIES = 3;
+  const tries = new Map();
+  function titled(id, title, source = "generated") {
+    if (!title || !projects.some(project => project.auto)) return;
+    titles.set(id, { id, title, title_source: source });
+    nameByTitle();
+  }
+  function firstOf(id) {
+    const chats = chatsOf(id);
+    if (chats.length) return chats.filter(chat => !chat.task?.by).at(-1);
+    return [...titles.values()].find(chat => homeOf(chat.id) === id || placed.get(bare(chat.id)) === id);
+  }
   const plain = words => String(words || "").replace(/\s+/g, " ").replace(/…$/, "").trim().toLowerCase();
   function nameByTitle() {
     for (const project of projects) {
       if (!project.auto || unsaved.has(project.id) || naming.has(project.id)) continue;
-      const first = chatsOf(project.id).filter(chat => !chat.task?.by).at(-1), title = String(first?.title || "").replace(/\s+/g, " ").trim();
+      const first = firstOf(project.id), title = String(first?.title || "").replace(/\s+/g, " ").trim();
       if (!title || !(bare(first.id) ? !plain(title).startsWith(plain(project.name)) : first.title_source === "generated")) continue;
       naming.add(project.id);
       call("PATCH", `/projects/${encodeURIComponent(project.id)}`, { name: title.slice(0, NAME_CHARS), auto: true }).then(data => {
@@ -247,7 +273,12 @@
         Object.assign(kept, named);
         sync();
         syncHero();
-      }).catch(() => {}); // the next visit asks again
+      }).catch(error => {
+        // Asked again on this page as well, or the first words stay until somebody reloads it.
+        const count = (tries.get(project.id) || 0) + 1;
+        tries.set(project.id, count);
+        if (!error?.stale && count < TRIES) setTimeout(() => { naming.delete(project.id); nameByTitle(); }, AGAIN_MS);
+      });
     }
   }
 
@@ -259,7 +290,7 @@
   }
   function about(id) {
     const project = folders.get(id) || (known(id) ? find(id) : null);
-    return project && { id, name: project.name, hint: project.hint || "", folder: project.folder || null, since: App.chatList?.toTime?.(project.created_at) || 0 };
+    return project && { id, name: calledNow(project), hint: project.hint || "", folder: project.folder || null, since: App.chatList?.toTime?.(project.created_at) || 0 };
   }
   function chatsOf(id) {
     const metas = new Map((window.bookmarksData || []).map(item => [item?.id, item]));
@@ -1030,12 +1061,16 @@
     pendingDeletes.clear();
     unsaved.clear();
     naming.clear();
+    titles.clear();
+    tries.clear();
+    clearTimeout(nameless);
+    nameless = 0;
     disarm();
     App.projectInstructions?.reset();
   }
 
   App.chatProjects = Object.freeze({
-    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, titled, stateOf, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
     choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),

@@ -127,7 +127,10 @@ und belegen dabei die meisten Kerne.
 Verglichen wird mit `origin/main`, so wie der Checkout es zuletzt geholt hat:
 die Commits, die dort fehlen, dazu Index, Arbeitsverzeichnis und neue Dateien.
 `-Base <Commit>` vergleicht mit einem anderen Stand; `-Base HEAD~1` prüft den
-letzten Commit. Ist nichts geändert, läuft nichts.
+letzten Commit. Ist nichts geändert, läuft nichts. Liegt im Checkout eine Kopie
+des Projekts, die Git nicht kennt, zählen ihre Dateien nicht als neu; die Ausgabe
+nennt den Ordner. Die Tests für `connect/` laufen zuletzt: Ohne Unterschrift
+schlagen sie immer fehl, und davor soll alles andere geprüft sein.
 
 Die Auswahl trifft `scripts/check_changed.py`. Es liest dafür nur die Dateien
 des Checkouts und braucht keinen gespeicherten Zustand, stimmt also auch in
@@ -367,6 +370,9 @@ Dialog, auf das Ende einer Bewegung. Dieselbe Nachricht zweimal innerhalb von
 
 Die App-Testports (8031/8033 und folgende) und mehrere Ports der Firebase-CLI
 sind fest. `browser` und `rules` teilen sich deshalb eine Warteschlange.
+Wer sich zuerst anmeldet, startet zuerst: Jeder wartende Lauf hält eine Datei in
+`check-firebase-queue` neben der Dateisperre, benannt nach dem Zeitpunkt seiner
+Anmeldung. Die Datei eines abgebrochenen Laufs räumt der nächste weg.
 Jeder Lauf hält seine Sperren vom Start bis zum Ende von `emulators:exec`.
 Der benannte Mutex je Firestore-Port (`Global\` unter macOS) koordiniert
 auch andere Checkouts im selben Temp-Verzeichnis. Zusätzlich halten die
@@ -381,8 +387,12 @@ vor. Sind Ports bereits belegt, wartet der Lauf auch auf Prozesse außerhalb der
 Warteschlange und nennt, wenn ermittelbar, Name und PID (`Get-NetTCPConnection`
 oder `lsof`). Fremde Prozesse bleiben unangetastet. Meldet Firebase beim
 Start trotzdem einen inzwischen belegten Firestore-, Hub- oder Logging-Port, reiht sich der Lauf
-bis zu zweimal erneut ein. Sobald das Testskript begonnen hat, gibt es keine
-automatische Wiederholung.
+bis zu zweimal erneut ein und behält dabei seinen Platz. Firebase startet das
+Testskript, sobald irgendein Prozess auf dem Firestore-Port antwortet.
+`scripts/emulator_ready.py` liest deshalb vor dem ersten Test im Protokoll des
+eigenen Emulators, ob dieser den Port bekommen hat; sonst gilt dasselbe wie bei
+einem belegten Port. Sobald Tests begonnen haben, gibt es keine automatische
+Wiederholung.
 
 `check ios`, der iOS-Teil von `check changed` und direkte Aufrufe von
 `scripts/check_ios.py` haben eine eigene Warteschlange pro Mac-Benutzer.
@@ -495,7 +505,7 @@ venv\Scripts\python.exe -m playwright install chromium
 Erst wenn der Check grün ist, `venv-alt` löschen. Die venv direkt unter ihrem
 endgültigen Namen bauen: Die `.exe`-Starter in `venv\Scripts` (`uvicorn.exe`,
 `pip.exe`) enthalten den absoluten Pfad und gehen beim Umbenennen kaputt. In
-`.claude/worktrees/…` ist `venv` meist eine Junction auf die Haupt-venv; sie
+`…-worktrees/` ist `venv` meist eine Junction auf die Haupt-venv; sie
 dort nur mit `cmd /c rmdir venv` entfernen, nie mit `Remove-Item -Recurse`.
 Auch `git worktree remove` läuft durch eine noch vorhandene Junction und leert
 die Haupt-venv. Für Läufe geplanter Aufgaben legt `scripts/task_worktree.py

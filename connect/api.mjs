@@ -76,8 +76,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, balancer, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.arriving = new Map();
@@ -116,6 +116,7 @@ export class Api {
       ["POST", "/usage", this.usage],
       ["POST", "/usage/history", this.usageHistory],
       ["GET", "/load", this.free],
+      ["GET", "/holding", this.shownHolding],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
@@ -1060,6 +1061,9 @@ export class Api {
 
   /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */
   async free() { return json(200, { ...await this.gauges.now(), easy: this.easy.shown() }); }
+
+  /** What an update still waits for (work.mjs). */
+  shownHolding() { return json(200, this.holding()); }
 
   /** The person wants this computer spared (easy.mjs). On, others wait for it, so where browsers are approved one of them has to say so. */
   spare(asked) {

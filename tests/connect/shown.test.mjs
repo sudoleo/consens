@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 
 import { Writer } from "../../connect/frames.mjs";
 import { Runs } from "../../connect/runs.mjs";
-import { WorkLog } from "../../connect/worklog.mjs";
+import { namedPictures, WorkLog } from "../../connect/worklog.mjs";
 import { ChatTools } from "../../connect/chats_tool.mjs";
 import { converted, pictureOf, svgSize } from "../../connect/picture_file.mjs";
 import { Shown } from "../../connect/shown.mjs";
@@ -409,4 +409,28 @@ test("the model shows pictures by itself while it works, and hears which of them
   run.over = true;
   assert.match(call([{ path: "a.png" }]).parts[0], /No answer is running/);
   assert.deepEqual([new ShowTool({ store: { get: () => ({ side_of: "x" }) } }).tools({}), tool.tools({}).map(({ name }) => name)], [[], ["show_pictures"]]);
+});
+
+test("a picture that no longer holds is marked, by the name it was shown with, and passed on to nobody", t => {
+  const { make, put, files } = shelf(t);
+  const { writer, turn } = make();
+  put("a.png");
+  put("b.png");
+  const run = { entry: {}, writer, turn };
+  const tool = new ShowTool({ running: new Map([["c", run]]), underWay() {}, store: { get: () => ({}) } });
+  const call = (input) => tool.call(run.entry, "show_pictures", input, { aborted: false });
+  const marks = () => turn.agent_activity.flatMap((item) => (item.pictures || []).map(({ id, outdated }) => [id, Boolean(outdated)]));
+  call({ pictures: [{ path: "a.png" }] });
+  // The same path has another picture in it by now: the old one is meant.
+  put("a.png", png(30, 30));
+  const told = call({ pictures: [{ path: "a.png" }, { path: "b.png" }], outdated: ["a.png"] });
+  assert.equal(told.failed, false);
+  assert.match(told.parts[0], /^a\.png: marked as outdated\.\na\.png: stands in the chat now\./);
+  const [first, second, third] = files.map(({ file }) => file.id);
+  assert.deepEqual(marks(), [[first, true], [second, false], [third, false]]);
+  assert.equal(call({ outdated: ["b.png"] }).failed, false, "also without a new one");
+  assert.deepEqual(marks().map(([, old]) => old), [true, false, true]);
+  assert.equal(namedPictures(turn.agent_activity.flatMap(({ pictures = [] }) => pictures)).match(/picture:/g).length, 1);
+  assert.match(call({ outdated: ["never.png"] }).parts[0], /was not shown in this answer/);
+  for (const wrong of [{}, { outdated: "a.png" }, { outdated: [1] }]) assert.equal(call(wrong).failed, true);
 });

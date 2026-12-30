@@ -815,6 +815,7 @@
       // a scheduled run's message says the Watch sent it (thread-history.js).
       if (!own) App.agentWatch?.opened?.(basis.chatId);
       App.followup?.markWatchRun?.(byId('threadAsk'), basis.currentTurn, basis.chatId);
+      App.modelSwitch?.ranOn(byId('threadAsk'), basis.currentTurn?.agent_settings, { live: true });
       // Not in a temporary chat: a share keeps a copy for 30 days.
       App.answerShare?.button?.(mainAnswerBody(), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
@@ -847,6 +848,7 @@
       App.agentWatch?.render(mainAnswerBody(), {});
       // No Watch run on screen, and none of its days (thread-history.js).
       App.followup?.markWatchRun?.(byId("threadAsk"), null);
+      App.modelSwitch?.ranOn(byId("threadAsk"), null, { live: true });
       App.answerCopy?.button?.(mainAnswerBody(), {});
       App.planReview?.attach(mainAnswerBody(), null);
       App.connectAccess?.changes(mainAnswerBody(), null);
@@ -1509,6 +1511,7 @@
       // A Watch's quiet run folds with its neighbours, as a rebuilt history's
       // does; its message keeps its line and time, the saved turn's.
       App.followup.markWatchRun?.(ask, turn, chatId);
+      App.modelSwitch?.ranOn(ask, turn.agent_settings);
       if (App.followup.quietWatchRun?.(turn)) node.classList.add("is-watch-quiet");
       node.append(ask, panel);
       return node;
@@ -1665,6 +1668,7 @@
     // The user's own message carries no "Scheduled Watch run" line. One that
     // was sent for them says so from the start: its run may wait for their word.
     App.followup?.markWatchRun?.(byId('threadAsk'), state.completedTurn || context.metadata.watchRun || null, context.metadata.chatId);
+    App.modelSwitch?.ranOn(byId('threadAsk'), state.completedTurn?.agent_settings || context.metadata.agentSettings, { live: true });
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.
@@ -6440,7 +6444,7 @@
       const choice = { model_id: "plan:auto", device_id: id, reasoning_effort: "default" };
       if (canUse() && App.connect.entry(choice)?.available) take(choice);
     },
-    pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo, recentModels,
+    pick: () => selection(), modelLabel, modelOf, effortLabel, applyPick, pickOn, turnTo, recentModels,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),
     // connect-helpers.js: what runs where nobody picked a model.

@@ -11986,8 +11986,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   oder `connect-outbox.js` die Nachricht senden. Dieselbe Kennung legt kein zweites an. Lehnt consens das Projekt ab, geht die Nachricht als eigener Chat hinaus. Wer vorher umkehrt,
   hinterlässt nichts; auf der Seite beginnt es dann noch einmal von vorn (`history.state.begins`). Wartet die Nachricht auf das Netz, bleibt das Projekt: Die Outbox trägt es im Eintrag
   (`begins`, aus `sketch(id)`) und bringt es mit `awaited(list)` nach einem Neuladen und in anderen Tabs zurück; nimmt man die Nachricht zurück, ist es weg, löscht man das Projekt, geht sie als eigener Chat hinaus (`apart(id)`).
-  Ein Gast meldet sich beim Senden an, danach beginnt dieselbe Frage das Projekt (`composerInvite.forProject()`). Sein Name ist der Anfang der Nachricht, bis sein erster Chat einen Titel hat (`auto`, `nameByTitle()`,
+  Ein Gast meldet sich beim Senden an, danach beginnt dieselbe Frage das Projekt (`composerInvite.forProject()`). Sein gespeicherter Name ist der Anfang der Nachricht, bis sein erster Chat einen Titel hat (`auto`, `nameByTitle()`,
   `PATCH /projects/{id} {name, auto: true}`); einen Namen des Nutzers überschreibt der Server damit nie (`chat_projects.rename`).
+  Der Titel kommt oft, während die erste Antwort noch schreibt; ihr Chat steht dann in keiner Liste, deshalb meldet `applyBookmarkTitle` ihn mit `titled(id, title, source)`.
+  Bis dahin zeigt die Seite „New project“ (`calledNow`), nach 45 s ohne Titel den Anfang der Nachricht.
   Ist dort ein Ordner gewählt, arbeitet das Projekt darin: Sein erster Chat wird der Projektchat (`armedLead`). Ein Ordner kann so mehrere Projekte haben.
   **Neuer Chat in einem Projekt:** `arm(id)` merkt das Projekt vor (`body.project-armed`, Begrüßung `.hero-greeting-project` mit
   `#heroProjectName`); `agent-chat.js` liest es vor dem Lauf und schickt `project_id` mit der ersten Nachricht, die
@@ -15968,6 +15970,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `ChatStore.history` schließt ihn für Modellverlauf, Nebenfragen und Gegenprüfung aus
   (`withheld` oder Fehlercode bei älteren Einträgen). Ein anderes PR-Ziel
   beendet den Auftrag mit `retargeted`.
+- `model-switch.js` (`App.modelSwitch.{ranOn, mark}`, Gruppe von `thread-history.js`): die Linie „Gemini Helium → Claude Opus 5.6“ über der
+  ersten Nachricht, die ein anderes Modell beantwortet. Verglichen werden die Namen aus `agent_settings`; ohne bekanntes Modell (Compare,
+  Automatisch vor der Wahl, offene Auswahl unter mehreren Antworten) steht keine. `mark` läuft mit `followup.syncThread` und nach jedem Nachbau älterer Runden.
+  Tests: `tests/js/model-switch.test.mjs`, `tests/e2e/test_connect_frontend.py`.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`. Das gilt auch für `Dockerfile:8`, `Makefile:2` und
@@ -16511,7 +16517,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{changes,whose,exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
-- `show_tool.mjs` (Werkzeug `show_pictures`: Bilder sofort in den Chat, während die KI weiterarbeitet; `Shown.show`, `Writer.shows`).
+- `show_tool.mjs` (Werkzeug `show_pictures`: Bilder sofort in den Chat, während die KI weiterarbeitet; `Shown.show`, `Writer.shows`;
+  `outdated` kennzeichnet frühere als überholt, `Writer.outdate`).
+- `tell_tool.mjs` (Werkzeug `tell_person`, nur Claude: Text zwischen zwei Schritten wörtlich, weil Claude Code ihn sonst kürzt; `Writer.tells`).
+- `app.mjs holding` (`GET /holding`, auch im Status des Terminals): was ein Update noch aufhält. `connect-setup.js askHolding` zeigt es im Menü des Rechners.
 - `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
   ein Bild ist und wie groß, aus den Bytes). Bei einer Sperre durch `keptBack` oder einem
   Bildpfad außerhalb der Ordnerfreigabe nennt `Shown` den Grund und eine erlaubte Alternative
@@ -19705,7 +19714,8 @@ braucht (Vorschläge, fertiger Freitags-Post, offene Entscheidung), einmal per
 `TELEGRAM_CHAT_ID`, sonst alarmierten lokale Server), Text auf 300 Zeichen
 gekürzt, damit kein Bericht in Telegram landet; ebenfalls freigegeben. Läufe
 geplanter Tasks, die am Repo arbeiten, nehmen pro Lauf einen eigenen Worktree
-(`scripts/task_worktree.py new <task>` / `remove <pfad>`, AGENTS.md): frisch von
+(`scripts/task_worktree.py new <task>` / `remove <pfad>`, AGENTS.md): in
+`<Checkout>-worktrees/` daneben, weil Agenten unter `.claude` nicht schreiben dürfen, frisch von
 `origin/main`, venv als Junction, die beim Entfernen zuerst gelöst wird; `new`
 räumt saubere, gepushte Task-Worktrees und leere Task-Ordner nach 24 h selbst
 ab. Vor jedem Commit prüft `.githooks/pre-commit` → `scripts/pre_commit.py`
@@ -19958,8 +19968,10 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   und Stopp, Host/Port aus `firebase.json` und den Demo-Projekt-/Loopback-Vertrag
   aus `app/core/e2e_profile.py`. Ein Mutex je Firestore-Port und eine
   benutzerweite Dateisperre koordinieren die Läufe auch über getrennte
-  Temp-Verzeichnisse hinweg. Die Warteschlange prüft zusätzlich die TCP-Ports
-  von Firestore, Logging und Hub (8085, 4500 und 4400) vor dem Start.
+  Temp-Verzeichnisse hinweg. Wer zuerst wartet, kommt zuerst dran (Nummern in
+  `check-firebase-queue`). Die Warteschlange prüft zusätzlich die TCP-Ports
+  von Firestore, Logging und Hub (8085, 4500 und 4400) vor dem Start. `scripts/emulator_ready.py` sieht vor dem ersten
+  Test nach, ob Firestore seinen Port wirklich bekam; sonst reiht sich der Lauf wieder ein.
   Die aufrufende Shell erhält ihre Umgebung und
   ihr Arbeitsverzeichnis auch bei Fehlern zurück. Regressionstests des Einstiegs:
   `tests/test_dev_cli.py`; Setup und Pflege: `docs/testing.md`.

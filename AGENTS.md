@@ -77,7 +77,10 @@
   besten. Nach jedem Push auf `main` deshalb
   `venv/Scripts/python.exe scripts/ci_status.py --wait` im Hintergrund starten
   und den Auftrag trotzdem sofort abschließen; der Nutzer wartet nicht auf die
-  CI. Meldet sich der Hintergrundlauf grün (Exit 0), nichts dazu sagen. Meldet
+  CI. In einem consens-Chat gibt es keinen Hintergrund, ein wartender Befehl
+  hält dort die Antwort auf: `scripts/ci_status.py` als letzten Schritt einmal
+  ohne `--wait` aufrufen und im Abschluss sagen, falls die CI noch läuft.
+  Meldet sich der Hintergrundlauf grün (Exit 0), nichts dazu sagen. Meldet
   er rot (Exit 1), reparieren: veraltete Tests an gewolltes Verhalten anpassen,
   echte Fehler im Code beheben, wackelige (zeitabhängige) Tests
   deterministisch machen statt sie erneut anzustoßen. Bei UI-Änderungen die

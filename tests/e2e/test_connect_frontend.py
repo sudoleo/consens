@@ -2394,3 +2394,32 @@ def test_an_opened_chat_leaves_the_screen_to_its_answer(browser, phase4_server, 
         page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')")
     finally:
         context.close()
+
+
+@VIEWS
+def test_a_line_says_where_another_model_goes_on(browser, phase4_server, view):
+    """With the message it answers, not with the choice; a failed answer before it counts as well."""
+    chat, failed = CHATS[0]["id"], {"code": "provider_error", "message": "x"}
+    turns = [turn(1, "Welche Frist gilt für die Kündigung?", "Drei Monate zum Monatsende.", "claude"),
+             turn(2, "Und bei Eigenbedarf?", "", "claude", failure=failed)]
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, turns={chat: turns}), view)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        expect(page.locator("#threadHistory")).to_contain_text("Drei Monate")
+        line = page.locator(".thread-switch")
+        pick(page, SOL)
+        expect(line).to_have_count(0)
+        ask(page, "Bitte weitermachen")
+        expect(page.locator("#threadAsk > .thread-switch .thread-switch-models")).to_have_text("Claude Opus 5.6→GPT-5.6 Sol")
+        expect(line.locator("img")).to_have_count(2)
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        frame(page, "delta", text="Bei Eigenbedarf gelten dieselben Fristen.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("dieselben Fristen")
+        expect(line).to_have_count(1)
+        # On one line, inside the column.
+        box, column = line.bounding_box(), page.locator("#threadAsk").bounding_box()
+        assert box["height"] < 40 and box["x"] >= column["x"] - 1 and box["x"] + box["width"] <= column["x"] + column["width"] + 1
+        shot(page, f"model-switch-{suffix(view)}")
+        page.evaluate("window.__end()")
+    finally:
+        context.close()

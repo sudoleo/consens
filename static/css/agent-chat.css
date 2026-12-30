@@ -2274,6 +2274,23 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   line-height: 1.4;
 }
 
+/* Another model goes on from here (model-switch.js): both names on a hairline across the column. */
+.thread-switch {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+}
+.thread-switch::before, .thread-switch::after { content: ""; flex: 1 1 var(--space-4); height: 1px; background: var(--line); }
+.thread-switch-models { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--space-2); min-width: 0; }
+.thread-switch-model { display: inline-flex; align-items: center; gap: 6px; }
+.thread-switch-model:last-child { color: var(--ink); font-weight: var(--font-weight-medium); }
+.thread-switch-model > img { width: 14px; height: 14px; object-fit: contain; }
+
 /* Where a conversation went on in another chat (thread-history.js seam),
    under the last answer from there. */
 .thread-seam {

@@ -104,12 +104,14 @@ const CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat", "
 const ACCESS_TOOLS = ["ask_for_access", "work_in_folder"];
 /** And for pictures it shows while it works (show_tool.mjs). */
 const SHOW_TOOLS = ["show_pictures"];
+/** And for words that have to reach the person whole while it works (tell_tool.mjs). */
+export const TELL_TOOL = "tell_person";
 /** And for what the person's plans have left (limits_tool.mjs). */
 const LIMIT_TOOLS = ["plan_limits"];
 /** What the chat that coordinates a project has of them (coordinate.mjs): work in the project is done in the chats it begins. */
-export const COORDINATING = [...CHAT_TOOLS, ...SHOW_TOOLS, ...PICTURE_TOOLS, ...SCHEDULE_TOOLS, ...LIMIT_TOOLS];
+export const COORDINATING = [...CHAT_TOOLS, ...SHOW_TOOLS, TELL_TOOL, ...PICTURE_TOOLS, ...SCHEDULE_TOOLS, ...LIMIT_TOOLS];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...COMPUTER_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS, ...LIMIT_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...COMPUTER_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS, TELL_TOOL, ...LIMIT_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

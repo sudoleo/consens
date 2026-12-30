@@ -195,7 +195,7 @@
 
   // `sign`: {device, line} of a request that a computer takes only from a
   // browser it knows (connect-key.js).
-  async function request(method, path, body, sign = null) {
+  async function request(method, path, body, sign = null, timeoutMs = undefined) {
     const current = user();
     if (!current) throw new Error("Log in first.");
     const asked = generation;
@@ -217,7 +217,7 @@
       check();
       if (!response.ok) throw App.httpError(response, data);
       return data;
-    });
+    }, { timeoutMs });
   }
 
   function emit() {
@@ -231,8 +231,8 @@
 
   // This page's own questions to one computer; `path` as it stands behind
   // /connect/d/{device}.
-  const ask = (device, method, path, body, { sign = false } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`, body,
-    sign ? { device, line: `${method} ${path}` } : null);
+  const ask = (device, method, path, body, { sign = false, timeoutMs } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`, body,
+    sign ? { device, line: `${method} ${path}` } : null, timeoutMs);
 
   function load({ force = false, afterPairing = false } = {}) {
     if (!state.access.length || !user()) return Promise.resolve(false);
@@ -1374,7 +1374,7 @@
   // Each a file of the chat that shows it (connect/shown.mjs).
   function readPictures(raw) {
     return (Array.isArray(raw) ? raw : []).filter(one => /^[0-9a-f]{32}$/.test(one?.id) && amount(one.width) && amount(one.height))
-      .slice(0, 40).map(({ id, width, height, title, svg }) => ({ id, width, height, title: text(title, 300), ...(svg === true ? { svg } : {}) }));
+      .slice(0, 40).map(({ id, width, height, title, svg, outdated }) => ({ id, width, height, title: text(title, 300), ...(svg === true ? { svg } : {}), ...(outdated === true ? { outdated } : {}) }));
   }
 
   // As long as a task can be (connect/coordinate.mjs), with the sign that more follows.

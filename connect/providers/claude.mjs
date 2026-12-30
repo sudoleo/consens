@@ -14,7 +14,7 @@ import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { ClaudeTasks, TASK_TOOLS } from "../plan.mjs";
 import { realFolder } from "../places.mjs";
-import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReadsOnly, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
+import { TELL_TOOL, accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReadsOnly, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
@@ -110,6 +110,7 @@ export function claudeModels(entries) {
 const OWN_TOOL = /^mcp__consens__/;
 /** What stands beside a call that only saves a memory is the answer already. */
 const BESIDE = "mcp__consens__update_memory";
+const TELLS = `mcp__consens__${TELL_TOOL}`;
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
 function toolInput(name, input, workspace, working) {
@@ -166,7 +167,7 @@ const QUIET = new Set([
 const AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
 
 /** Claude Code words every move as the person's, and only this program asks for one (behind.mjs). */
-const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result.';
+const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result. `run_in_background` has no effect here: a command always holds your answer until it ends or its time is up. Do not start a watcher or a long wait that way. Do it last, with a short `timeout`, or look once and say what is still open.';
 
 /** Before each step, for `inFront` and for what must not begin while a message waits (behind.mjs). */
 const BEFORE_A_STEP = { PreToolUse: [{ matcher: null, hookCallbackIds: ["PreToolUse"] }] };
@@ -389,6 +390,7 @@ export class ClaudeTurn {
         else if (block.type === "text" && typeof block.text === "string") this.report.text = clip(this.report.text + block.text, TEXT_LIMIT);
       }
       if (block.type !== "tool_use") continue;
+      if (block.name === TELLS) this.replyDue = false;
       this.behind.called(block.id, block.name, block.input, event.message.id);
       this.tasks.called(block.id, block.name, block.input);
       if (TASK_TOOLS.includes(block.name)) this.listed = true;
@@ -710,7 +712,7 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, working, begin = () => null, there = () => true, hints, waits, inspected, shows = false, command = "" } = {}) {
+  ask(text, emit, { hold, working, begin = () => null, there = () => true, hints, waits, inspected, shows = false, tells = false, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -720,7 +722,7 @@ export class ClaudeSession {
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, working, emit, finish, review: this.review, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there, hints, waits, inspected, shows });
+      Object.assign(turn, { hold, there, hints, waits, inspected, shows, tells });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
@@ -771,7 +773,7 @@ export class ClaudeSession {
 
   async note(id, text, { personal = false, images } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal, this.turn.shows), { id, text, personal, at: Date.now() }, "", images)) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal, this.turn.shows, this.turn.tells), { id, text, personal, at: Date.now() }, "", images)) return false;
     this.turn.behind.look();
     return true;
   }

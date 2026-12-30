@@ -82,13 +82,41 @@ describe("App.namedFiles", () => {
     expect([code.getAttribute("role"), code.tabIndex]).toEqual(["button", 0]);
     code.dispatchEvent(new document.defaultView.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await settle();
-    expect(App.connect.ask).toHaveBeenCalledWith(MAC, "POST", `/agent/chats/${"1".repeat(32)}/file`, { path: "src/a.js:3" }, { sign: true });
+    expect(App.connect.ask).toHaveBeenCalledWith(MAC, "POST", `/agent/chats/${"1".repeat(32)}/file`, { path: "src/a.js:3" }, { sign: true, timeoutMs: 60_000 });
     expect(App.fileViewer.open.mock.calls[0][0]).toMatchObject({ name: "src/a.js", line: 3 });
     const click = new document.defaultView.MouseEvent("click", { bubbles: true, cancelable: true });
     link.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
     await settle();
     expect(App.fileViewer.open).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens a PDF as its pages and a picture as itself", async () => {
+    const pdf = boot('<a href="out/report.pdf">Report</a>', { found: { path: "out/report.pdf", mime: "application/pdf", data: btoa("%PDF-1.7\u00ff") } });
+    pdf.document.querySelector("a").click();
+    await settle();
+    const [spec] = pdf.App.fileViewer.open.mock.calls[0], loaded = await spec.load();
+    expect([spec.name, spec.mime, loaded.mime, loaded.blob.size]).toEqual(["out/report.pdf", "application/pdf", "application/pdf", 9]);
+    const picture = boot('<a href="out/chart.png">Chart</a>', { found: { path: "out/chart.png", mime: "image/png", data: "AAAA" } });
+    picture.App.attachments = { openStored: vi.fn() };
+    picture.document.querySelector("a").click();
+    await settle();
+    expect(picture.App.attachments.openStored.mock.calls[0][0]).toMatchObject({ name: "chart.png", mime: "image/png", data: "AAAA", size: 3 });
+    // Nothing else is taken for something to show.
+    const other = boot('<a href="x.html">x</a>', { found: { path: "x.html", mime: "text/html", data: "AAAA" } });
+    other.document.querySelector("a").click();
+    await settle();
+    expect(other.App.fileViewer.open).not.toHaveBeenCalled();
+  });
+
+  it("opens what the agent names between its steps instead of leaving the page", async () => {
+    const { App, document } = boot("");
+    document.body.insertAdjacentHTML("beforeend", '<div id="agentAnswerActivity"><div class="agent-progress-update consensus-answer-body"><a href="src/a.js">a</a></div></div>');
+    const click = new document.defaultView.MouseEvent("click", { bubbles: true, cancelable: true });
+    document.querySelector("#agentAnswerActivity a").dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    await settle();
+    expect(App.fileViewer.open).toHaveBeenCalledTimes(1);
   });
 
   it("marks what an answer says later as well", async () => {
@@ -102,7 +130,7 @@ describe("App.namedFiles", () => {
     const gone = boot('<a href="/Users/x/a.js">a</a>', { found: { code: "file_gone" } });
     gone.document.querySelector("a").click();
     await settle();
-    expect(gone.App.toast).toHaveBeenCalledWith({ message: "This file is not in the project." });
+    expect(gone.App.toast).toHaveBeenCalledWith({ message: "This file is not in the folder of this chat. Only files from that folder open here." });
     const shut = boot('<code>src/a.js</code><a href="/Users/x/a.js">a</a>', { allowed: false });
     shut.App.namedFiles.mark();
     expect(shut.marked()).toEqual([]);
@@ -120,7 +148,7 @@ describe("App.namedFiles", () => {
     expect(rows.map(({ group, title, note }) => [group, title, note])).toEqual([["Files", "price.js", "src/cart"], ["Files", "price.md", ""]]);
     rows[0].run();
     await settle();
-    expect(App.connect.ask).toHaveBeenCalledWith(MAC, "POST", `/agent/chats/${"1".repeat(32)}/file`, { path: "src/cart/price.js" }, { sign: true });
+    expect(App.connect.ask).toHaveBeenCalledWith(MAC, "POST", `/agent/chats/${"1".repeat(32)}/file`, { path: "src/cart/price.js" }, { sign: true, timeoutMs: 60_000 });
     expect(App.fileViewer.open).toHaveBeenCalledTimes(1);
     expect(App.namedFiles.rows("p", changed)).toEqual([]);
     for (const shut of [boot("", { allowed: false }), boot("", { chat: "of-consens" })]) {

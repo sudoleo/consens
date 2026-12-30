@@ -50,7 +50,8 @@ def test_each_run_gets_its_own_worktree_at_origin_main(root):
     second = tw.new("bug-hunt", root=root, npm=False, now=T0)
 
     assert first != second
-    assert first.parent == second.parent == root / ".claude" / "worktrees"
+    # Beside the checkout: .claude is protected, and copies of the project would take along what is inside it.
+    assert first.parent == second.parent == root.parent / "main-worktrees"
     for path in (first, second):
         assert _git(path, "rev-parse", "HEAD") == _git(root, "rev-parse", "origin/main")
         assert (path / "venv" / "python.txt").read_text() == "real venv"
@@ -65,6 +66,16 @@ def test_remove_takes_the_link_out_and_keeps_the_real_venv(root):
     assert not path.exists()
     assert (root / "venv" / "python.txt").read_text() == "real venv"
     assert tw.task_worktrees(root) == []
+
+
+def test_a_worktree_at_the_older_place_can_still_be_handed_back(root):
+    older = root / ".claude" / "worktrees" / f"bug-hunt-{T0:%Y%m%d-%H%M%S}"
+    _git(root, "worktree", "add", "--detach", str(older), "origin/main")
+    assert tw.task_worktrees(root) == [older]
+
+    tw.prune(root, now=T0 + timedelta(hours=25))
+
+    assert not older.exists()
 
 
 def test_remove_refuses_uncommitted_work_unless_discarded(root):

@@ -266,6 +266,29 @@ export class Writer {
     this.activity(`${this.id}:shown-${this.shownAt}`, "note", "progress", { text: "", pictures });
   }
 
+  /** What the model says with its tool (tell_tool.mjs), each time as words of their own. `told`: they stay in view once the answer is there, as a reply does. */
+  tells(given) {
+    this.closeThought();
+    this.acted = true;
+    this.toldAt = (this.toldAt || 0) + 1;
+    const { text, pictures = [] } = this.pictures ? this.pictures.aside(given) : { text: given };
+    this.activity(`${this.id}:told-${this.toldAt}`, "note", "progress", {
+      noted_at: new Date(this.clock()).toISOString(), told: true,
+      text: text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text, ...(pictures.length ? { pictures } : {}),
+    });
+  }
+
+  /** Pictures of this answer that no longer hold, by id: they stay where they are and say so. */
+  outdate(ids) {
+    const marked = (pictures) => pictures?.map((one) => (ids.has(one.id) ? { ...one, outdated: true } : one));
+    if (this.liveNote?.pictures) this.liveNote.pictures = marked(this.liveNote.pictures);
+    for (const item of this.turn.agent_activity) {
+      if (!item.pictures?.some(({ id, outdated }) => ids.has(id) && !outdated)) continue;
+      item.pictures = marked(item.pictures);
+      this.record("activity", { type: "activity", ...item });
+    }
+  }
+
   text(given) {
     this.advance();
     this.closeThought();

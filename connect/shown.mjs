@@ -137,6 +137,8 @@ export class Shown {
     this.placed = new Set();
     /** What the bytes of a picture were, so that the same file is not handed over once more (runs.mjs `collect`). */
     this.versions = new Map();
+    /** Their ids under each name the model called them by. */
+    this.called = new Map();
     this.count = 0;
     this.previewed = new Set();
     /** Those shown by themselves since the person last wrote: once is enough until they ask again. */
@@ -273,14 +275,25 @@ export class Shown {
   find(target, caption, issue = {}) {
     try {
       const own = REF.exec(target);
-      if (own) return this.again(own[1], caption);
+      if (own) return this.remember(target, this.again(own[1], caption));
       const place = this.locate(target, issue);
       issue.located = Boolean(place);
-      return place && this.fresh(place, caption);
+      return this.remember(target, place && this.fresh(place, caption));
     } catch (error) {
       this.log("picture_failed", { error: error.code || error.name });
       return undefined;
     }
+  }
+
+  remember(target, file) {
+    if (file) this.called.set(target, (this.called.get(target) || new Set()).add(file.id));
+    return file;
+  }
+
+  /** The pictures of this answer that were shown under this name, also those whose file has changed since. */
+  shownAs(target) {
+    const [, ref] = REF.exec(target) || [];
+    return ref ? [...this.known.values()].map(({ id }) => id).filter((id) => id.startsWith(ref)) : [...(this.called.get(target) || [])];
   }
 
   /** One that is a file of this chat: what the browser saw (looks.mjs), or what an earlier answer showed. */

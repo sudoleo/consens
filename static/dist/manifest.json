@@ -1,5 +1,5 @@
 {
-  "sources": "f0fff3617d70",
+  "sources": "e273391e32e1",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -272,6 +272,7 @@
     "static/js/modal-dialog.js",
     "static/js/model-answer-reader.js",
     "static/js/model-picker.js",
+    "static/js/model-switch.js",
     "static/js/motion.js",
     "static/js/named-files.js",
     "static/js/native-bridge.js",
@@ -819,13 +820,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.585f325b2fc1.js",
+      "src": "/static/dist/auth.8d9054b08af7.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.2c823db2cd6c.js",
+      "src": "/static/dist/firebase.de2f61753398.js",
       "module": true,
       "defer": false
     },
@@ -837,7 +838,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.0a900a132285.js",
+      "src": "/static/dist/app.1189577c3dba.js",
       "module": false,
       "defer": true
     }
@@ -951,7 +952,7 @@
     {
       "name": "tasks",
       "src": "/static/dist/later-tasks.e7df55968e0c.js",
-      "style": "/static/dist/later-tasks.f07ceb3dbc23.css"
+      "style": "/static/dist/later-tasks.964f04623ee7.css"
     },
     {
       "name": "github",
@@ -970,7 +971,7 @@
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.ab269aa08813.js",
+      "src": "/static/dist/later-connect-setup.572d10e372f2.js",
       "style": "/static/dist/later-connect-setup.8cf2fac5d47f.css"
     },
     {
@@ -1059,7 +1060,7 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.cc9f441686ba.js",
+      "src": "/static/dist/later-connect-git.bebebc769558.js",
       "style": "/static/dist/later-connect-git.6456115aeea9.css"
     },
     {
@@ -1109,7 +1110,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.75e2019934c9.css",
+    "app": "/static/dist/app.eaea0196f4ec.css",
     "home": "/static/dist/home.02a808ca70c4.css",
     "landing": "/static/dist/landing.5a5878e118fc.css",
     "public": "/static/dist/public.ac3f6fc79175.css"
@@ -1117,7 +1118,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "88f2be7bae8c",
+      "hash": "2f02c444be67",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1244,16 +1245,16 @@
     }
   },
   "previous_assets": [
+    "app.75e2019934c9.css",
     "app.3b9fc318084b.css",
-    "app.8473cda28ea9.css",
+    "app.0a900a132285.js",
     "app.b8d0f02b667d.js",
-    "app.9077aa066d57.js",
+    "auth.585f325b2fc1.js",
     "auth.b20bff3421d2.js",
-    "auth.b9c2dfe23983.js",
     "demo.61fd576c8eaf.js",
     "demo.148b634e6806.js",
+    "firebase.2c823db2cd6c.js",
     "firebase.961e242b38ab.js",
-    "firebase.c8b95e62f851.js",
     "head.a9846d0cd044.js",
     "home.9a91b3872dee.css",
     "home.015faad1549f.css",
@@ -1286,8 +1287,8 @@
     "later-connect-context.883668d96e43.js",
     "later-connect-context.9effc84c4720.js",
     "later-connect-git.a8e87c124c3a.css",
+    "later-connect-git.cc9f441686ba.js",
     "later-connect-git.0ef6821dedfb.js",
-    "later-connect-git.9877312d559c.js",
     "later-connect-login.d1a26df6fef2.js",
     "later-connect-login.fba6a386e294.js",
     "later-connect-place.81368d606404.css",
@@ -1296,8 +1297,8 @@
     "later-connect-place.83fcadde2ba9.js",
     "later-connect-setup.4e6d57ea6ea6.css",
     "later-connect-setup.ed1b929f5296.css",
+    "later-connect-setup.ab269aa08813.js",
     "later-connect-setup.ff209b3f9352.js",
-    "later-connect-setup.948c486f110c.js",
     "later-connect-strain.06d20bea9329.css",
     "later-connect-strain.21677874a39f.css",
     "later-connect-strain.871aaaed44d2.js",
@@ -1376,8 +1377,8 @@
     "later-sidebar-drafts.6fa45417c4f7.css",
     "later-sidebar-drafts.1962ff3f90d5.js",
     "later-sidebar-drafts.147e4ef48ad6.js",
+    "later-tasks.f07ceb3dbc23.css",
     "later-tasks.ed4f2420122f.css",
-    "later-tasks.82c49adba699.css",
     "later-tasks.977b5504169d.js",
     "later-tasks.6275eb9c42d8.js",
     "later-usage.109bac852bbb.css",

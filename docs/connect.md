@@ -557,6 +557,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
 - `POST /load`, `POST /load/free`, `POST /agent/chats/{chat}/requests/{request}/start`:
   [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)
+- `GET /holding` → `{answers, chats: [{id, title}], projects: [Name], more, viewing, other}`: worauf ein
+  Update noch wartet („Updates“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen))
 - `GET /load` → `{cpu, memory: {free, total, state}, disk: {free, total, low}}`: [Auslastung](#auslastung)
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
@@ -690,10 +692,16 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
   schon zu Ende geantwortet, kommt sein Satz zum Ergebnis als Absatz darunter. Arbeitet es stattdessen weiter oder liest
   es eine neue Nachricht, geht die fertige Antwort als Notiz mit `ended: true` in den Verlauf (auch bei Codex) und
   bleibt auf der Seite stehen. Das Modell selbst
-  kann nichts in den Hintergrund legen: `run_in_background` nimmt ein `PreToolUse`-Hook heraus. Chats ohne Befehle und
+  kann nichts in den Hintergrund legen: `run_in_background` nimmt ein `PreToolUse`-Hook heraus, und die Anweisungen
+  sagen ihm das (`claude.mjs MOVED`), damit es keinen Befehl für nebenher plant. Chats ohne Befehle und
   Prüfungen haben Hintergrundaufgaben gar nicht.
 - In der Aktivität trägt der Schritt `behind: true`, sein Ende `behind: false`. Er ist dann nicht mehr das, was die
   Antwort gerade tut, weder in der Zeile noch in `/tasks`. Kennt ein Claude Code den Weg nicht, bleibt es beim Warten.
+- **Wörtlich zwischendurch** (`connect/tell_tool.mjs`): Längeren Text zwischen zwei Schritten reicht Claude Code nur als
+  Überlegung in einem Satz weiter, bei jeder Einstellung von `--thinking-display` (gemessen mit 2.1.358). Mit
+  `tell_person {text}` kommt er ungekürzt an, als Notiz mit `told: true`. Die erste nach einer Nachricht des Nutzers
+  bleibt nach der Antwort stehen (`agent-activity.js messagesOf`). Das Werkzeug hat nur Claude, nicht in Nebenfragen;
+  Codex und Gemini schicken solchen Text ganz.
 - *Codex* macht das selbst, sobald es die Nachricht hat. Deshalb bekommt es sie sofort, auch mitten in einem Schritt.
 - *Helfer*: Ihr Warten endet mit der Nachricht, sie arbeiten weiter.
 
@@ -4798,6 +4806,9 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   persönlichen Nachricht ein zweites Mal. Nebenfragen und Helfer haben das Werkzeug nicht. Wer es hat, dem nennt es auch der
   Hinweis an einer persönlichen Nachricht (`answer.mjs liveInput`); sonst nennt er Markdown.
   Die Bilder bleiben auch allein im Arbeitsschritt, im gespeicherten Verlauf und beim Nachlesen sichtbar.
+  Gilt ein in dieser Antwort gezeigtes Bild nicht mehr, nennt das Modell seinen Pfad in `outdated: [path]`, auch ohne
+  neues Bild. Es bleibt stehen, heißt auf der Seite aber „Überholt“ (`Writer.outdate`, `agent-workspace.js markOutdated`)
+  und geht nicht mehr an Prüfer oder andere Chats (`worklog.mjs namedPictures`).
 - **Nebeneinander.** Bilder, zwischen denen kein Text steht, sind eine Gruppe, auch mit je einem eigenen Absatz
   (`markdown-stream.js liftPictureLines`). Sie sind klein, aber ganz zu sehen, nie beschnitten (`agent-workspace.js markRow`):
   zwei nebeneinander, mehr in Reihen, bei gleicher Form alle gleich groß. Ab sieben steht „+N“ auf dem sechsten, ein Klick
@@ -4997,8 +5008,14 @@ Pfadsegment `..` ist in solchen Codeverweisen ausgeschlossen.
 Auch ⌘K findet die Dateien des Projekts beim Namen (Gruppe „Dateien“, dieselbe Suche wie
 [`@`](#dateien-mit-)) und öffnet sie neben dem Chat.
 
-`POST /agent/chats/{chat}/file {path}` → `{path, line, text}` (`connect/named.mjs`), immer mit
-[Unterschrift](#unterschrift). Nur gewöhnliche Dateien im Ordner des Chats bis 512 KB, keine
+Das gilt auch für Links in dem, was die KI zwischen ihren Schritten sagt. Eine PDF öffnet sich mit
+ihren Seiten, ein Bild im Bildbetrachter. Was nicht aufgeht, erklärt eine Meldung mit der Grenze; auf
+eine Fehlerseite führt kein solcher Link.
+
+`POST /agent/chats/{chat}/file {path}` → `{path, line, text}`, bei PDF und Bild `{path, mime, data}`
+mit `data` als base64, erkannt am Inhalt (`connect/named.mjs`), immer mit
+[Unterschrift](#unterschrift). Nur gewöhnliche Dateien im Ordner des Chats, Texte bis 512 KB, PDF und
+Bilder bis 3 MB (mehr als 4 MiB JSON reicht consens nicht weiter), keine
 Verknüpfungen, nichts aus `.git`, keine Dateien mit Schlüsseln. Steht unter dem Pfad nichts, sucht
 das Programm die eine Datei, die so endet. 404 `file_gone`, 409 `file_unclear` (mehrere),
 409 `file_unreadable`.
@@ -5879,6 +5896,8 @@ enden. Wartende, pausierte und auf eine Rückfrage wartende Läufe bleiben in
 und eine offene Browser- oder Simulatoransicht. Ein gestoppter Auftrag gibt
 nur seinen eigenen Platz frei. Ein bereits fertiger Download bleibt vorgemerkt. Ein laufendes
 Projekt verzögert den Neustart ebenfalls, außer bei `bye update_required`.
+Was gerade aufhält, sagt `app.holding` mit Namen: im Menü des Rechners (`GET /holding`) und bei
+`status` im Terminal. Ohne Namen bleiben Chats, die nicht gespeichert werden.
 
 Connect prüft Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`),
 höhere Version, Größe und SHA-256. Der lokale Kontrollsocket meldet für den

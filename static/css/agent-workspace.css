@@ -273,6 +273,13 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 /* What a sentence between two steps showed, under it. */
 .agent-note-pictures { display: flex; }
 .agent-note-pictures .agent-vm-picture.is-step { --picture-max-height: 260px; margin-top: 0; }
+/* One the agent has replaced since: still there to compare, plainly not the result. */
+.agent-vm-picture.is-outdated img { opacity: .4; filter: grayscale(1); }
+.agent-picture-outdated {
+  position: absolute; top: 8px; left: 8px; z-index: 1; padding: 3px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-color) 92%, transparent); color: var(--ink);
+  font-size: var(--font-size-xs); line-height: 1.4;
+}
 .agent-progress-pictures { margin: var(--space-3) 0 var(--space-4); }
 /* It belongs to the sentence above it: no point of its own on the line. */
 .agent-activity-content > .agent-activity-pictures { margin-top: 0; padding-block: var(--space-2); }

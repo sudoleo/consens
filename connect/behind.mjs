@@ -15,7 +15,7 @@
  * and the answer ends only when none is left, or takes them with it on a Stop.
  */
 import { TASK_TOOLS } from "./plan.mjs";
-import { LONGEST_COMMAND } from "./policy.mjs";
+import { LONGEST_COMMAND, TELL_TOOL } from "./policy.mjs";
 
 /** What Claude Code gives a command that names no limit of its own. */
 const COMMAND_LIMIT = 120_000;
@@ -25,7 +25,7 @@ const ATTEMPTS = 15;
 /** With the end of a command Claude Code goes on by itself, at once. */
 const WAKE = 3000;
 /** Over in a moment, or long to write once more: these never keep a message waiting enough to be given back for it alone. */
-const BRIEF = new Set(["Read", "Write", "Edit", "NotebookEdit", ...TASK_TOOLS]);
+const BRIEF = new Set(["Read", "Write", "Edit", "NotebookEdit", ...TASK_TOOLS, `mcp__consens__${TELL_TOOL}`]);
 
 /** What the model reads as the result of a call that did not begin. */
 const AFTER_MOVED = "Not run: the person wrote to you, so the command before this one was moved to the background, where it goes on. Reply to them first. Then make this call again if it is still needed; if it needs that command's result, wait for it.";

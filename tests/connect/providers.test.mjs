@@ -194,6 +194,8 @@ test("both providers hear a live question as urgent, but its receipt stays the p
 test("where the model has the tool for it, a live message names that instead of the Markdown", () => {
   assert.match(liveInput("zeig mal", true, true), /call `show_pictures`(?![^]*!\[description\])/);
   assert.equal(liveInput("zeig mal", false, true), "zeig mal");
+  assert.match(liveInput("warum?", true, true, true), /`tell_person`/);
+  assert.doesNotMatch(liveInput("warum?", true, true), /tell_person/);
 });
 
 test("ChatGPT breaks off a step for the notes it has not read, and the same answer goes on", posix, async (t) => {

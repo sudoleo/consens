@@ -1163,7 +1163,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
     ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
     ("POST", f"planned/{CHAT}/run", {"request": FILE, "proof": {}}), ("DELETE", f"planned/{CHAT}", None),
-    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("GET", "load", None), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}), ("POST", "load/easy", {"on": True, "proof": {}}), ("POST", "balance", {"on": True, "lang": "de", "proof": {}}),
+    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("GET", "load", None), ("GET", "holding", None), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}), ("POST", "load/easy", {"on": True, "proof": {}}), ("POST", "balance", {"on": True, "lang": "de", "proof": {}}),
     ("POST", "usage", {}), ("POST", "usage/history", {"plan": "claude", "on": True, "revision": "one"}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "computer", {"on": True, "proof": {}}),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),

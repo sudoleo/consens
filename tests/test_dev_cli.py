@@ -110,6 +110,12 @@ def main(tool, args=None):
             print('Error: Could not start Firestore Emulator, port taken.')
             raise SystemExit(1)
         record('emulator-start', [])
+        lost = failure == 'emulator-lost' and not os.path.exists('claimed')
+        if lost:
+            open('claimed', 'w').close()
+        with open('firestore-debug.log', 'w') as stream:
+            stream.write('java.net.BindException: Address already in use' if lost else 'API endpoint: http://127.0.0.1:9876')
+        print('Running script: test')
         try:
             code = subprocess.run(args[-1], shell=True).returncode
         finally:
@@ -126,6 +132,7 @@ if __name__ == '__main__':
     # change selects is tested in tests/test_check_changed.py; here the
     # script hands dev.ps1 the plan the case names.
     (root / "scripts").mkdir()
+    shutil.copy2(ROOT / "scripts/emulator_ready.py", root / "scripts/emulator_ready.py")
     (root / "scripts/check_changed.py").write_text('''
 import os, sys
 sys.path.insert(0, os.getcwd())
@@ -258,7 +265,7 @@ def test_several_test_paths_run_in_one_call(cli):
     result, calls = run("browser", test_path="tests/e2e/test_example.py,tests/e2e/test_other.py")
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls[-4]["args"][-1] == " ".join(
-        [f"{VENV_PYTHON} -m pytest tests/e2e/test_example.py tests/e2e/test_other.py -q", *beside(min(BROWSER_WORKERS, 2))])
+        [f"{VENV_PYTHON} scripts/emulator_ready.py && {VENV_PYTHON} -m pytest tests/e2e/test_example.py tests/e2e/test_other.py -q", *beside(min(BROWSER_WORKERS, 2))])
     result, calls = run("backend", test_path="tests/test_example.py,tests/e2e/test_other.py")
     assert result.returncode == 1 and "Use check browser" in result.stderr
 
@@ -353,6 +360,15 @@ def test_changed_preserves_failure_and_stops(cli, failure, code, ran):
     assert "[dev] OK" not in result.stdout
 
 
+def test_changed_leaves_the_program_that_needs_a_signature_for_last(cli):
+    _, run = cli
+    result, calls = run("changed", failure="npm-run", plan=plan_of(
+        backend={"whole": False, "files": ["tests/test_example.py"]}, connect=True, not_started=["the browser"]))
+    assert result.returncode == 23, result.stdout + result.stderr
+    assert [(call["tool"], call["args"]) for call in calls[2:]] == [("npm", ["run", "test:connect"])]
+    assert calls[1]["tool"] == "pytest" and "Not started here: the browser" in result.stdout
+
+
 def test_changed_takes_no_test_path_and_no_path_a_shell_would_read(cli):
     _, run = cli
     result, calls = run("changed", test_path="tests/test_example.py", plan=plan_of())
@@ -375,7 +391,7 @@ def test_browser_delegates_lifecycle_and_failure_to_firebase(cli, failure):
     assert firebase["args"] == [
         "emulators:exec", "--only", "firestore", "--project", "demo-consensio-e2e",
         "--config", "firebase.json", "--non-interactive",
-        f"{VENV_PYTHON} -m pytest tests/e2e/test_example.py -q",
+        f"{VENV_PYTHON} scripts/emulator_ready.py && {VENV_PYTHON} -m pytest tests/e2e/test_example.py -q",
     ]
     assert calls[4]["env"] == {
         "RUN_E2E": "1", "UNIT_TEST_MODE": None, "E2E_TEST_MODE": "1",
@@ -392,7 +408,7 @@ def test_rules_uses_client_runner_with_emulator_lifecycle_and_restores_environme
     result, calls = run('rules', failure=failure)
     assert result.returncode == (23 if failure else 0), result.stdout + result.stderr
     assert [call['tool'] for call in calls] == ['java', 'firebase', 'emulator-start', 'node', 'emulator-stop']
-    assert calls[1]['args'][-1] == 'node --test tests/rules/firestore.rules.test.mjs'
+    assert calls[1]['args'][-1] == f'{VENV_PYTHON} scripts/emulator_ready.py && node --test tests/rules/firestore.rules.test.mjs'
     assert calls[3]['args'] == ['--test', 'tests/rules/firestore.rules.test.mjs']
     assert calls[3]['env']['FIREBASE_PROJECT_ID'] == 'demo-consensio-e2e'
     assert calls[3]['env']['GOOGLE_APPLICATION_CREDENTIALS'] is None
@@ -506,6 +522,48 @@ def test_a_run_outside_the_mutex_namespace_still_owns_the_queue(cli, tmp_path):
     assert lock.is_file() and not lock.with_suffix(".lock.txt").exists()
 
 
+def _ticket(tmp_path, name):
+    line = tmp_path / ("consens" if WINDOWS else "Library/Caches/consens") / "check-firebase-queue"
+    line.mkdir(parents=True, exist_ok=True)
+    ticket = line / f"{name:020d}-1.ticket"
+    ticket.touch()
+    return ticket
+
+
+@pytest.mark.skipif(WINDOWS, reason="holds the ticket with flock")
+def test_a_run_that_joined_earlier_goes_first_even_when_the_port_is_free(cli, tmp_path):
+    import fcntl
+
+    _, run = cli
+    ticket = _ticket(tmp_path, 1)
+    let_go = []
+    with ticket.open("a") as earlier:
+        fcntl.flock(earlier, fcntl.LOCK_EX)
+
+        def leave():
+            let_go.append(time.time())
+            ticket.unlink()
+            fcntl.flock(earlier, fcntl.LOCK_UN)
+
+        result, calls = run("rules", queued=leave)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "1 earlier run(s) waiting too" in result.stdout
+    assert next(call for call in calls if call["tool"] == "firebase")["time"] >= let_go[0]
+    assert not list(ticket.parent.iterdir())
+
+
+def test_a_run_that_was_stopped_while_waiting_holds_up_nobody(cli, tmp_path):
+    _, run = cli
+    stopped = _ticket(tmp_path, 1)
+    os.utime(stopped, (time.time() - 60,) * 2)
+    later = _ticket(tmp_path, 10**19)
+    result, calls = run("rules")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Queued behind" not in result.stdout
+    assert calls[-1]["tool"] == "emulator-stop"
+    assert list(stopped.parent.iterdir()) == [later]
+
+
 @pytest.mark.parametrize("service", ["firestore", "logging", "hub"])
 def test_browser_waits_for_an_emulator_port_held_outside_the_queue(cli, service):
     """The port is freed once the run said it waits (``queued``): a fixed
@@ -570,7 +628,7 @@ def test_missing_dependencies_have_actionable_error(cli, dependency):
     assert "npm ci" in result.stderr
     assert not calls
 
-@pytest.mark.parametrize("failure, starts", [("port-taken", 2), ("during-script", 1), ("hub-collision", 2), ("old-log", 1)])
+@pytest.mark.parametrize("failure, starts", [("port-taken", 2), ("during-script", 1), ("hub-collision", 2), ("old-log", 1), ("emulator-lost", 2)])
 def test_retry_only_when_another_launcher_took_the_port_before_the_tests(cli, failure, starts):
     _, run = cli
     result, calls = run("browser", failure=failure, test_path="tests/e2e/test_example.py")

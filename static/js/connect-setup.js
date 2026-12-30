@@ -1122,7 +1122,23 @@
   function versionLabel(device) {
     const current = t("Version {version}", { version: device.version });
     if (!device.online || !device.availableVersion) return current;
-    return current + "\n" + t("Update to {version} available. Connect updates automatically when no answers or projects are running.", { version: device.availableVersion });
+    const version = device.availableVersion, held = menuOpen?.device === device.id && menuOpen.holding;
+    if (!held) return current + "\n" + t("Update to {version} available. Connect updates automatically when no answers or projects are running.", { version });
+    const names = [...held.chats.map(name => t("Answer in “{title}”", { title: name || t("Untitled") })), ...held.projects.map(name => t("Running project “{title}”", { title: name })),
+      ...(held.viewing ? [t("The open browser or simulator beside a chat")] : []), ...(held.other ? [t("Something short in the background")] : [])];
+    if (!names.length) return current + "\n" + t("The update to {version} installs itself in a moment.", { version });
+    return [current, t("The update to {version} waits until this is over:", { version }), ...names.map(name => `• ${name}`), ...(held.more ? [`+${held.more}`] : [])].join("\n");
+  }
+
+  // Only the computer knows what is going on there. An older program does not say it, and the general sentence stays.
+  async function askHolding(device) {
+    const said = await connect.ask(device.id, "GET", "/holding").catch(() => null);
+    if (!said || menuOpen?.device !== device.id) return;
+    const texts = list => (Array.isArray(list) ? list : []).filter(name => typeof name === "string").slice(0, 5).map(name => name.slice(0, 120));
+    const chats = texts((Array.isArray(said.chats) ? said.chats : []).map(chat => String(chat?.title || "")));
+    menuOpen.holding = { chats, projects: texts(said.projects), viewing: said.viewing === true, other: said.other === true,
+      more: Math.max(0, (Number(said.answers) || 0) - chats.length) + Math.max(0, Number(said.more) || 0) };
+    renderSettings();
   }
 
   function renderSettings() {
@@ -1397,6 +1413,7 @@
     (trigger.closest("dialog") || document.body).append(menu);
     trigger.setAttribute("aria-expanded", "true");
     positionMenu(menu, trigger);
+    if (device.online && device.availableVersion) askHolding(device);
     menu.focus({ preventScroll: true });
     // The program may have restarted while these settings stayed open.
     connect.load({ force: true });

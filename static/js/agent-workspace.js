@@ -1099,12 +1099,24 @@
   }
   // The step knows the size, the file list knows the name and type. In
   // particular an SVG must not enter the image cache as a binary download.
+  // The agent showed something else instead (connect/show_tool.mjs). It stays, so what was said about it still makes sense.
+  function markOutdated(figure) {
+    if (figure.classList.contains('is-outdated')) return;
+    figure.classList.add('is-outdated');
+    figure._activity.hint.outdated = true;
+    const open = figure.querySelector('.agent-vm-picture-open');
+    const mark = node('span', 'agent-picture-outdated', 'Outdated');
+    mark.id = `outdated-${figure._activity.hint.id}`;
+    open.setAttribute('aria-describedby', mark.id);
+    open.append(mark);
+  }
   function activityPicture(hint) {
     const saved = data?.files?.find(file => file.id === hint.id) || arriving.get(hint.id)?.file;
     const ready = hint.kind === 'page_view' || saved || data || error;
     const chatId = ready ? chatOnScreen() : '';
     const figure = stepPicture(chatId, saved || hint);
     figure._activity = { chatId, hint, saved: Boolean(saved) };
+    if (hint.outdated) markOutdated(figure);
     return figure;
   }
   function bindActivityPictures(files) {
@@ -1131,6 +1143,7 @@
     for (const { id, width, height, title } of pictures.slice(row.childElementCount)) {
       row.append(activityPicture({ id, name: 'picture', kind: 'vm_file', width, height, origin: { caption: title } }));
     }
+    pictures.forEach(({ outdated }, i) => { if (outdated) markOutdated(row.children[i]); });
     row.classList.toggle('is-row', markRow([...row.children]));
     return row;
   }

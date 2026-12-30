@@ -651,13 +651,22 @@ def git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+# A folder with this file in it is a checkout or copy of this project.
+COPY = "scripts/check_changed.py"
+
+
 def changes_since(root: Path, base: str) -> tuple[list[str], str]:
     """The files that differ from where this checkout left ``base`` (commits,
     index, working tree, new and removed files), and the diff of the
     interface files."""
     fork = git(root, "merge-base", base, "HEAD").strip()
     changed = git(root, "diff", "--name-only", "--no-renames", fork).splitlines()
-    changed += git(root, "ls-files", "--others", "--exclude-standard").splitlines()
+    new = git(root, "ls-files", "--others", "--exclude-standard").splitlines()
+    # A copy of the project lying in the checkout is no change to it, and thousands of its files would select every suite.
+    copies = {name for name in {path.split("/", 1)[0] for path in new if "/" in path} if (root / name / COPY).is_file()}
+    if copies:
+        print(f"[changed] left out, copies of the project: {', '.join(f'{name}/' for name in sorted(copies))}")
+    changed += [path for path in new if path.split("/", 1)[0] not in copies]
     diff = git(root, "diff", "-U0", "--no-renames", fork, "--", "templates", "static", "app", "main.py",
                f":(exclude){BUILT}", ":(exclude)static/vendor")
     return changed, diff

@@ -75,6 +75,8 @@ const WEB = {
  * Not for a helper, whose words go to the model that asked it, nor for a
  * question on the side, which is one answer.
  */
+/** Why Claude has a tool for it stands in tell_tool.mjs. */
+export const TELLS = "Between your steps, only a sentence or two reach the person as you wrote them. Longer text can arrive shortened to one sentence, and you do not notice. So say with `tell_person` whatever is longer or matters word for word: the answer to a question they asked while you work, a list, a table, an intermediate result. Call it together with your next step. The final answer stays your text at the end.";
 export const BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it. If the person asks a question while you work, answer it first in visible text, before your next tool call or wait. Give the concrete details you already know, even if incomplete. If you have none yet, say what is still unknown and why. Keep the original task moving unless the person changes it. When asked for intermediate results, show each useful result as it becomes available. A request to see each item applies to the current item and every following one until changed. Show the requested material itself before moving on, or explain what is missing.";
 
 /** Unexplained, a model takes the block for foreign text in the question and says that it can't see those answers in the chat. */
@@ -210,13 +212,13 @@ export function projectRules(folder) {
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy = "", coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, computer = false, listed = listedAs(), shows = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", collects = access === "own", locates = false, rules = [], helper = false, side = false, project = false, copy = "", coordinates = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, computer = false, listed = listedAs(), shows = false, tells = false, raise = false, handbook = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
   return [
     ...(helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."]
-      : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS]), EARLIER]),
+      : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS, ...(tells ? [TELLS] : [])]), EARLIER]),
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language) ? namesTold(language) : "",
     handbook ? HANDBOOK : "",

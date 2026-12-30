@@ -259,6 +259,12 @@ class Cli {
     if (live.update?.pending) this.say("status.pending");
     if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
     if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
+    const { available, holding } = live.update || {};
+    if (available && holding) {
+      const { answers, projects, more, viewing, other } = holding, part = (key, values) => say(`status.waits.${key}`, this.lang, values);
+      const what = [answers && part("answers", { count: answers }), projects.length && part("projects", { names: projects.join(", ") + (more ? ` +${more}` : "") }), viewing && part("viewing"), other && part("other")].filter(Boolean);
+      if (what.length) this.say("status.waits", { version: available, what: what.join(", ") });
+    }
     if (live.stopping) this.say("status.stopping");
     for (const id of plansOf(live)) if (live.providers[id] && (!live.allowed.length || live.allowed.includes(id))) this.say(...describe(id, live.providers[id]));
     return 0;

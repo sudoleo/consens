@@ -159,6 +159,8 @@ function Invoke-BackendTests([string[]]$Paths) {
 $queueMutex = $null
 $queueLock = $null
 $queueOwnerFiles = @()
+$queueTicket = $null
+$queueTicketPath = $null
 $queueMaxMinutes = 120
 
 function Test-DevPortBusy([int]$Port) {
@@ -206,6 +208,44 @@ function Get-PortListener([int[]]$Ports) {
     return "port $Port is held by $name (PID $owner) outside dev.ps1"
 }
 
+# Whoever joined first starts first. Each waiting run holds a file named after
+# the moment it joined; the lock on it ends with the process, so a run that was
+# stopped does not hold up the ones after it.
+function Join-QueueLine([string]$Folder) {
+    if ($script:queueTicket) { return }
+    $null = [IO.Directory]::CreateDirectory($Folder)
+    # A run that has to join again after a port collision keeps its turn.
+    if (-not $script:queueTicketPath) {
+        $script:queueTicketPath = Join-Path $Folder ('{0:D20}-{1}.ticket' -f [DateTime]::UtcNow.Ticks, $PID)
+    }
+    $script:queueTicket = [IO.File]::Open($script:queueTicketPath, 'OpenOrCreate', 'ReadWrite', 'None')
+}
+
+function Exit-QueueLine {
+    if (-not $script:queueTicket) { return }
+    $script:queueTicket.Dispose()
+    $script:queueTicket = $null
+    Remove-Item -LiteralPath $script:queueTicketPath -ErrorAction SilentlyContinue
+}
+
+function Get-RunsAhead([string]$Folder) {
+    $own = Split-Path -Leaf $script:queueTicketPath
+    $ahead = 0
+    foreach ($ticket in @(Get-ChildItem -LiteralPath $Folder -Filter '*.ticket' -ErrorAction SilentlyContinue)) {
+        if ([string]::CompareOrdinal($ticket.Name, $own) -ge 0) { continue }
+        try {
+            $left = [IO.File]::Open($ticket.FullName, 'Open', 'ReadWrite', 'None')
+            $left.Dispose()
+            # Its run may be between creating the file and locking it.
+            if (([DateTime]::UtcNow - $ticket.LastWriteTimeUtc).TotalSeconds -lt 10) { $ahead++ }
+            else { Remove-Item -LiteralPath $ticket.FullName -ErrorAction SilentlyContinue }
+        }
+        catch [IO.FileNotFoundException] { }
+        catch [IO.IOException] { $ahead++ }
+    }
+    return $ahead
+}
+
 function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Description) {
     # Unprefixed names are session-scoped. On Windows that session is the whole
     # desktop logon; .NET on macOS uses the Unix session, which each terminal or
@@ -219,11 +259,16 @@ function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Descripti
     $started = Get-Date
     $lastNotice = $null
     $wait = 0
+    $line = Join-Path $folder 'check-firebase-queue'
+    Join-QueueLine $line
     while ($true) {
         $owned = $false
-        try { $owned = $script:queueMutex.WaitOne($wait) }
-        catch [System.Threading.AbandonedMutexException] { $owned = $true }
-        $wait = 5000
+        $ahead = Get-RunsAhead $line
+        if (-not $ahead) {
+            try { $owned = $script:queueMutex.WaitOne($wait) }
+            catch [System.Threading.AbandonedMutexException] { $owned = $true }
+            $wait = 5000
+        }
         $holder = $null
         $waitingFor = $ownerFile
         if ($owned) {
@@ -251,11 +296,13 @@ function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Descripti
             throw "Gave up after $queueMaxMinutes minutes in the emulator queue: $holder. Never stop other sessions' processes; ask the user."
         }
         if (-not $lastNotice -or ((Get-Date) - $lastNotice).TotalSeconds -ge 60) {
-            Write-Host "[dev] Queued behind: $holder. This run starts by itself once the port is free."
+            $earlier = if ($ahead) { " ($ahead earlier run(s) waiting too)" } else { '' }
+            Write-Host "[dev] Queued behind: $holder$earlier. This run starts by itself once the port is free."
             $lastNotice = Get-Date
         }
-        if ($owned) { Start-Sleep -Seconds 3 }
+        if ($owned -or $ahead) { Start-Sleep -Seconds 3 }
     }
+    Exit-QueueLine
     $script:queueOwnerFiles = @($ownerFile, "$lockPath.txt")
     foreach ($file in $script:queueOwnerFiles) {
         [IO.File]::WriteAllText($file, "$Description in $PSScriptRoot (PID $PID, since $((Get-Date).ToString('HH:mm')))")
@@ -264,6 +311,7 @@ function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Descripti
 }
 
 function Exit-EmulatorQueue {
+    Exit-QueueLine
     if (-not $script:queueMutex) { return }
     foreach ($file in $script:queueOwnerFiles) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
     # The lock file stays in place so every process opens the same inode.
@@ -437,14 +485,21 @@ try {
             if ($plan.frontend.whole) { Invoke-DevStep 'JavaScript tests' $npm @('test') }
             elseif ($frontendTests) { Invoke-DevStep 'JavaScript tests' $npm (@('test', '--') + $frontendTests) }
             if ($plan.build_check) { Invoke-DevStep 'Frontend build freshness (fix: npm run build)' $npm @('run', 'build:check') }
-            if ($plan.connect) { Invoke-DevStep 'Signed program for own plans (build: npm run build:connect on the signing computer)' $npm @('run', 'test:connect') }
             if ($plan.desktop -and (Get-Command 'cargo' -ErrorAction SilentlyContinue)) { Invoke-DevStep 'Computer app (desktop/)' 'cargo' @('test', '--locked', '--manifest-path', 'desktop/Cargo.toml') }
             elseif ($plan.desktop) { Write-Host '[dev] Not started here: the computer app needs a Rust compiler; the CI checks it on macOS and Windows (workflow desktop.yml).' }
             if ($plan.backend.whole) { $backendTests = @('tests') }
             if ($backendTests) { Invoke-BackendTests $backendTests }
-            if ($plan.ios -and $IsMacOS) { Invoke-DevStep 'iPhone app (scripts/check_ios.py)' $python @('scripts/check_ios.py') }
+            # A simulator can fail for reasons of its own: what stands behind it runs all the same.
+            $iosFailure = $null
+            if ($plan.ios -and $IsMacOS) {
+                try { Invoke-DevStep 'iPhone app (scripts/check_ios.py)' $python @('scripts/check_ios.py') }
+                catch { $iosFailure = $_ }
+            }
             elseif ($plan.ios) { Write-Host '[dev] Not started here: the iPhone app needs a Mac with Xcode; the CI checks it (job ios).' }
             foreach ($call in @($plan.not_started | Where-Object { $_ })) { Write-Host "[dev] Not started here: $call" }
+            # Last: without the signature, which only one computer can give, it always fails, and nothing else may go untested for that.
+            if ($plan.connect) { Invoke-DevStep 'Signed program for own plans (build: npm run build:connect on the signing computer)' $npm @('run', 'test:connect') }
+            if ($iosFailure) { throw $iosFailure }
         }
         'frontend' {
             $testArguments = @('test')
@@ -507,6 +562,7 @@ with sync_playwright() as p:
             $pytestPython = $venvPython.Replace('/', [IO.Path]::DirectorySeparatorChar)
             $testCommand = if ($Target -eq 'rules') { "node --test $selectedTests" }
             else { "$pytestPython -m pytest $selectedTests -q $(Get-ParallelOption $selectedTests $browserWorkers)".TrimEnd() }
+            $testCommand = "$pytestPython scripts/emulator_ready.py && $testCommand"
             $arguments = @(
                 'emulators:exec', '--only', 'firestore', '--project', $project,
                 '--config', 'firebase.json', '--non-interactive', $testCommand
@@ -518,16 +574,20 @@ with sync_playwright() as p:
                 Write-Host "[dev] $Target tests with temporary Firestore emulator"
                 $started = $false
                 $collision = $false
+                $lost = $false
                 $before = [DateTimeOffset]::UtcNow.AddMilliseconds(-1)
                 & $firebase @arguments 2>&1 | ForEach-Object {
                     $line = "$_"
                     if ($line -match 'Running script:|Script exited|Script .* exited') { $started = $true }
                     if ($line -match 'Could not start Firestore Emulator, port taken\.') { $collision = $true }
+                    if ($line -match '^\[emulator\] The Firestore port went to another process') { $lost = $true }
                     Write-Host $line
                 }
                 if ($LASTEXITCODE -eq 0) { break }
                 # The hub prints only "unexpected error". Its own timestamped
                 # bind error distinguishes this start from older log entries.
+                # The test command ran, but ended before the first test.
+                if ($lost) { $started = $false; $collision = $true }
                 if (-not $started -and -not $collision) {
                     $log = Get-Content -LiteralPath 'firebase-debug.log' -Tail 60 -ErrorAction SilentlyContinue
                     foreach ($line in $log) {

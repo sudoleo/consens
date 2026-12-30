@@ -100,6 +100,22 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("keeps the first words the agent told the user after their message in view once the answer is there", () => {
+    const { activity, host, events, render } = setup();
+    const five = "1. eins\n2. zwei\n3. drei\n4. vier\n5. fünf";
+    activity.receive(events, tool({ name: "run_command", status: "succeeded" }));
+    activity.receive(events, { ...note("steer", "Warum?"), from_user: true });
+    activity.receive(events, { ...note("told-1", five), told: true });
+    activity.receive(events, { ...note("told-2", "Ich baue weiter."), told: true });
+    activity.receive(events, tool({ id: "completion:2:call_1/tool", name: "run_command", status: "succeeded" }));
+    activity.receive(events, note("completion:2", "Fertig."));
+    render({ running: false, status: "completed", answering: true });
+    const kept = [...host.querySelectorAll(".agent-user-messages > *")].map(node => node.querySelector(".agent-user-message-text")?.textContent || node.textContent);
+    // The last words always stay (messagesOf `last`).
+    expect(kept).toEqual(["Warum?", five, "Fertig."]);
+    activity.dispose(host);
+  });
+
   it("waits for the search arguments, then immediately shows the plan for a broad search", () => {
     const { activity, host, events, preview, render, wait } = setup();
     const update = () => preview().querySelector(".agent-progress-update")?.textContent;

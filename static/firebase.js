@@ -2696,6 +2696,7 @@ function applyBookmarkTitle(named, source = "generated") {
   // basis: a follow-up sent next takes its name from there and would show
   // the old one in the sidebar while it ran.
   window.App.runRegistry?.retitle?.(named.id, title, { source });
+  window.App.chatProjects?.titled?.(named.id, title, source);
   // The name settles in place of the question instead of switching.
   for (const label of document.querySelectorAll(`.bookmark[data-id="${named.id}"] > p`)) {
     if (label.textContent === bookmarkLabelText(title)) continue;

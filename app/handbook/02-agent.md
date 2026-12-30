@@ -11,7 +11,7 @@ The answer goes on when the page is closed: it is in the chat afterwards.
 
 ## Choose or change the model {#choose-model}
 words: switch model, LLM, GPT, Claude, Gemini, DeepSeek, Grok, Kimi, Qwen, Mistral, Muse, which model, welches Modell, Modell wechseln, Modellauswahl, umstellen, default model, Standardmodell, best model, anderes Modell nehmen, wer antwortet mir, which AI is answering, welche KI ist das, schlaueres Modell, better model, stärkeres Modell, Modell unavailable, wo steht welches Modell, Modelle fehlen, use GPT instead
-The name of the model stands at the message field; tapping it opens the list. The choice counts from the next message on, also in the middle of a chat, and is remembered for new chats. A running answer keeps the model it began with.
+The name of the model stands at the message field; tapping it opens the list. The choice counts from the next message on, also in the middle of a chat, and is remembered for new chats. Where another model goes on in a chat, a thin line names both, the one before and the new one. A running answer keeps the model it began with.
 
 In the iPhone app the name stands at the top. Its menu begins with the models chosen last; the others are under [[All models]].
 

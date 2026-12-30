@@ -6,7 +6,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
-from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, open_app, phase4_server, pick  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, open_app, phase4_server, pick, shot  # noqa: F401 - pytest finds the server here
 from test_ios_navigation import keyboard, state, tap
 from test_sidebar_projects_frontend import AT_WORK, LONG, SHOP, VIEWS, VM, Scene, chat, folder, snap
 from test_sidebar_projects_frontend import scene as any_scene
@@ -227,6 +227,55 @@ def test_a_new_project_has_its_field_where_the_words_are(browser, phase4_server,
         assert "Neues Projekt" not in names(page) and len(names(page)) == 6
         page.wait_for_function("() => !document.body.classList.contains('is-paging')")
         assert not page.evaluate("() => App.chatProjects.armed() || document.body.classList.contains('is-project-new')")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("name", ["schmal-hell", "schmal-dunkel", "klein-hell"])
+def test_the_newest_result_has_the_same_room_on_every_side(browser, phase4_server, name):
+    context, page = scene(browser, phase4_server, name)
+    try:
+        overview(page)
+        into(page, "wetterstation")
+        entry = page.locator(".project-entry.is-large").first
+        expect(entry).to_be_visible()
+        if name not in PHONES:
+            entry.hover()
+        shot(page, f"projekt-ergebnis-{name}")
+        room = entry.evaluate("""node => {
+          const box = node.getBoundingClientRect(), name = node.querySelector('.project-from-name').getBoundingClientRect(), last = [...node.querySelectorAll('.project-entry-line, .project-entry-pictures, .project-from-name')].filter(one => one.offsetHeight).at(-1).getBoundingClientRect();
+          return { top: name.top - box.top, left: name.left - box.left, bottom: box.bottom - last.bottom, page: box.left, title: name.left - document.getElementById('projectPageTitle').getBoundingClientRect().left };
+        }""")
+        assert all(12 <= room[side] <= 18 for side in ("top", "left", "bottom")), room
+        assert room["page"] >= 0 and abs(room["title"]) <= 1, room
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("name", ["schmal-hell", "schmal-dunkel"])
+def test_the_cloud_computer_stands_in_the_plus_menu_of_a_project(browser, phase4_server, name):
+    """The field has a chat's one line there. Between the words and the models its icon stood alone."""
+    context, page = scene(browser, phase4_server, name)
+    try:
+        page.evaluate("() => document.body.classList.add('viewer-has-workspace')")
+        icon, row = page.locator("#composerWorkspaceButton"), page.locator("#attachWorkspaceOption")
+        expect(icon).to_be_visible()
+        overview(page)
+        into(page, "wetterstation")
+        expect(icon).to_be_hidden()
+        # The words have all the room up to the models, on the same line.
+        page.wait_for_function("""() => {
+            const box = selector => document.querySelector(selector).getBoundingClientRect();
+            const words = box("#questionInput"), models = box(".composer-models"), room = models.left - words.right;
+            return room >= 0 && room <= 16 && models.top < words.bottom;
+        }""")
+        shot(page, f"projekt-feld-{name}")
+        page.locator("#attachTrigger").click()
+        expect(row).to_be_visible()
+        page.keyboard.press("Escape")
+        page.locator("#projectPageBack").click()
+        page.locator("#newRunButton, #mobileNewRunButton").locator("visible=true").first.click()
+        expect(icon).to_be_visible()
     finally:
         context.close()
 

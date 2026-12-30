@@ -146,3 +146,34 @@ it("starts Gemini once on the selected computer after approval in the open setup
     "mac", "POST", "/providers/gemini/login", {}, { sign: true },
   ));
 });
+
+it("names what an update waits for, and keeps the general sentence for an older program", async () => {
+  const device = { id: "mac", name: "Laptop", online: true, version: "1.17.4", availableVersion: "1.17.5", providers: { chatgpt: { state: "ready" } } };
+  const ask = vi.fn();
+  const { document } = loadScripts([
+    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/popover.js", "static/js/connect-scene.js", "static/js/connect-setup.js",
+  ], {
+    body: '<dialog><div id="ownPlansSettings"></div></dialog>',
+    before(win) {
+      win.CSS = { escape: value => value };
+      win.App = { connect: {
+        PROVIDERS: { chatgpt: { name: "ChatGPT", family: "openai" } }, allowed: () => ["chatgpt"], ofSeveral: named => named,
+        user: () => "owner", devices: () => [device], status: () => "ready", handheld: () => false,
+        app: () => null, subscribe() {}, load: vi.fn(), request: vi.fn(), ask, leftOf: () => null,
+      } };
+    },
+  });
+  const words = async answer => {
+    ask.mockReset().mockImplementation(answer);
+    document.querySelector(".connect-more").click();
+    await new Promise(resolve => setTimeout(resolve));
+    const text = document.querySelector(".connect-menu-version").textContent;
+    document.querySelector(".connect-more").click();
+    return text;
+  };
+  const held = await words(async () => ({ answers: 7, chats: [{ title: "Cart" }, { title: "" }], projects: ["Shop"], more: 1, viewing: true, other: false }));
+  expect(ask).toHaveBeenCalledWith("mac", "GET", "/holding");
+  expect(held.split("\n").slice(1)).toEqual(["The update to 1.17.5 waits until this is over:", "• Answer in “Cart”", "• Answer in “Untitled”", "• Running project “Shop”", "• The open browser or simulator beside a chat", "+6"]);
+  expect(await words(async () => ({ answers: 0, chats: [], projects: [], more: 0 }))).toContain("installs itself in a moment");
+  expect(await words(async () => { throw new Error("not_available"); })).toContain("when no answers or projects are running");
+});

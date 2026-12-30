@@ -292,7 +292,7 @@
     if (history.querySelector(".is-watch-run")) {
       followup.foldQuietRuns(history);
       followup.syncThread();
-    }
+    } else window.App.modelSwitch?.mark();
     window.App.farTurns?.watch(history, nodes);
     const grown = end() - before, room = rest.height;
     setHeight(room > grown ? room - grown : toWhole(grown - room));
@@ -823,6 +823,7 @@
       // Watch, not from the user typing it then. A run that found nothing
       // folds into one line with its quiet neighbours (foldQuietRuns).
       if (agentTurn) this.markWatchRun(question, turnData, chatId);
+      window.App.modelSwitch?.ranOn(question, agentTurn ? turnData.agent_settings : null);
       if (agentTurn && this.quietWatchRun(turnData)) turn.classList.add("is-watch-quiet");
 
       // Anhaenge bleiben an ihrer Nachricht, auch wenn der Turn in den
@@ -1237,6 +1238,7 @@
     //   Where only other chats wrote, it takes a second day: the first line
     //   that comes back must not push the chat down that is being read.
     syncThread() {
+      window.App.modelSwitch?.mark();
       const history = document.getElementById("threadHistory");
       const ask = document.getElementById("threadAsk");
       if (!ask?.classList.contains("is-watch-run") && !ask?.querySelector(".thread-day")

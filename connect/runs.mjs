@@ -1360,7 +1360,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk,
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : brings(chat) ? "task" : "chat",
-          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !desk && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
+          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !desk && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
@@ -1512,7 +1512,7 @@ export class Runs {
       inspected: run.writer.pictures && !run.parent && !run.unprompted ? file => {
         if (listening && !run.over && !run.stopping) run.writer.preview(run.writer.pictures.inspected(file));
       } : undefined,
-      shows: Boolean(entry.door && !run.parent && !run.side),
+      shows: Boolean(entry.door && !run.parent && !run.side), tells: Boolean(entry.door && !run.parent && !run.side),
       hints: (handoff) => (listening && !run.over && run.hints?.(handoff)) || null,
       waits: () => listening && !run.over && this.relief?.breath(run),
     });
