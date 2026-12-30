@@ -87,6 +87,12 @@
         && (project || !document.body.matches(".is-hero, .is-watch-view"))) {
       lift = Math.max(lift, window.innerHeight - rect.top + 4);
     }
+    // Scheduled has a field of its own at the foot of a phone.
+    const watch = document.body.classList.contains("is-watch-view") && App.popover?.phone?.()
+      ? document.querySelector("#watchDashboard form")?.getBoundingClientRect() : null;
+    if (watch?.height && watch.top < bottomEdge && watch.bottom > bottomEdge - 200) {
+      lift = Math.max(lift, window.innerHeight - watch.top + 4);
+    }
     // A phone's start docks the field at the foot (composer.css): the line
     // sits above the examples, just above the field where that has no room.
     const field = rect && !project && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"

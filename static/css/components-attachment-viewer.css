@@ -579,7 +579,9 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   #attachmentViewerModal .attachment-viewer-nav:hover > span { background: var(--raise-hover); }
 }
 
-#attachmentViewerModal .attachment-viewer-nav:active > span { scale: 0.92; }
+@media (hover: hover) and (pointer: fine) {
+  #attachmentViewerModal .attachment-viewer-nav:active > span { scale: 0.92; }
+}
 
 /* The first and the last picture: the arrow stays in its place, spent. */
 #attachmentViewerModal .attachment-viewer-nav[aria-disabled="true"] {

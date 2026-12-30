@@ -7,6 +7,11 @@
 // same Undo as its menu. In a browser the
 // same finger closes the drawer (app-init.js), and nothing here runs.
 //
+// The row is a scroller (native-navigation.css) and iOS moves it. Nothing
+// here draws a frame: this module puts the buttons there once a row gives,
+// says which places it may come to rest at (`data-armed`: only the exit),
+// and does the action when the row has left.
+//
 // Exports App.nativeListSwipe { takes(target), close() }. app-init.js asks
 // takes(): a finger on the list never moves the drawer, also where nothing
 // can be pulled out.
@@ -15,132 +20,55 @@
   "use strict";
   const App = window.App = window.App || {};
   const root = document.documentElement;
-  const SLOP = 10;
+  // The measures of the stylesheet, where the places to rest are made of them.
   const GAP = 8, SLOT = 44 + GAP;
+  // A trembling thumb at the threshold ticks once.
+  const SLACK = 10;
   const ROW = "#bookmarksContainer :is(.bookmark[data-id], .project-row[data-project])";
-  const BUSY = ".is-renaming, .is-pending, .is-deleting, .is-draft, .is-undo-pending";
-  let drag = null;
   let open = null;
+  let touching = false;
 
-  function rowOf(target) {
-    if (!root.classList.contains("native-tabs-ready") || App.chatSelect?.active?.()) return null;
-    const row = target?.closest?.(ROW);
-    return row && row.dataset.swipe !== "out" && !row.matches(BUSY) && !target.closest("input") ? row : null;
+  const rowOf = target => (root.classList.contains("native-tabs-ready") ? target?.closest?.(ROW) : null) || null;
+
+  function slide(row, left) {
+    row.scrollTo({ left, behavior: App.motion?.reduced?.() ? "instant" : "smooth" });
   }
 
-  // Straight on the row, not as a custom property: that would be handed down
-  // to everything in it, in every frame.
-  function put(view, state) {
-    view.frame = 0;
-    view.shown = view.offset;
-    if (view.row.dataset.swipe !== state) view.row.dataset.swipe = state;
-    view.row.style.translate = `${view.offset.toFixed(2)}px`;
-    if (!view.full) return;
-    // Keep the distance beyond either end. Clamping before WebKit
-    // interpolates it would put the ring ahead of a row caught mid-return.
-    view.tray.toggleAttribute("data-armed", view.armed);
-    const pull = state === "out" && !view.armed ? 0 : (-view.offset - view.width) / (view.reach - view.width);
-    // Until the tray has come into view only the row moves.
-    if (pull === view.pull || (pull <= 0 && view.pull <= 0)) return;
-    view.pull = pull;
-    view.tray.style.setProperty("--swipe-pull", String(pull));
-  }
-
-  function follow(offset) {
-    const view = open;
-    view.offset = offset;
-    view.frame ||= requestAnimationFrame(() => { if (view === open) put(view, "drag"); });
-  }
-
-  // The last sample decides where to go. CSS starts at the last painted
-  // position, which can still be a frame behind it.
-  function glide(view, offset, speed = 0, state = "rest") {
-    const way = offset - view.shown;
-    if (view.frame) cancelAnimationFrame(view.frame);
-    const width = state === "out" ? view.rowWidth : view.width;
-    const { duration, easing } = App.motion.reduced() || Math.abs(way) < 1 ? { duration: 0, easing: "" }
-      : App.motion.carry(Math.abs(way), Math.max(1, width), Math.sign(way) * speed, "state");
-    view.offset = offset;
-    view.row.style.transitionDuration = `${duration}ms`;
-    view.row.style.transitionTimingFunction = easing;
-    put(view, state);
-    return duration;
-  }
-
-  // WebKit can start the transition several frames after pointerup.
-  // A removed row or a hidden drawer may never send the event.
-  function afterGlide(view, ms, done) {
-    if (!ms) return done();
-    const finish = event => {
-      if (event && (event.target !== view.row || event.propertyName !== "translate")) return;
-      view.row.removeEventListener("transitionend", finish);
-      clearTimeout(timer);
-      done();
-    };
-    const timer = setTimeout(finish, ms + 100);
-    view.row.addEventListener("transitionend", finish);
-  }
-
-  function arm(view, distance) {
-    if (!view.full) return;
-    const armed = distance > view.reach;
-    view.armed = armed;
-    // A trembling thumb should only tick once. The action itself still
-    // requires the full distance at release.
-    if (armed !== view.ticked && (armed || distance < view.reach - SLOP)) {
-      view.ticked = armed;
-      App.haptic?.("light");
-    }
-  }
-
-  function clear(view) {
+  function forget(view) {
     view.tray.remove();
     delete view.row.dataset.swipe;
-    view.row.style.removeProperty("translate");
-    view.row.style.removeProperty("transition-duration");
-    view.row.style.removeProperty("transition-timing-function");
+    delete view.row.dataset.armed;
+    if (open === view) open = null;
   }
 
-  function close({ now = false, speed = 0 } = {}) {
-    if (!open) return;
+  // The tray goes with the scroll event that says the row is back.
+  function close({ now = false } = {}) {
+    if (!open || open.leaving) return;
     const view = open;
-    if (drag?.row === view.row) drag = null;
-    const ms = glide(view, 0, speed);
-    open = null;
-    // The same row can be pulled again before it has settled.
-    afterGlide(view, now ? 0 : ms, () => { if (view.tray.parentElement === view.row) clear(view); });
-  }
-
-  // Out at the left edge with its tray, then the list closes over it. Leaving
-  // History meanwhile changes nothing: it was let go.
-  function leave(view, speed, run = view.full.run) {
-    open = null;
-    // At full pull only the first slot is visible. End when its edge
-    // leaves the screen, so the next chat can move up without a pause.
-    const edge = view.right + (view.armed ? SLOT : view.width - GAP);
-    const ms = glide(view, -edge, speed, "out");
-    const done = () => {
-      // sidebarGlide measures the neighbours before the row is removed.
-      // Keep the layout intact until that measurement.
-      try { run(); } finally { clear(view); }
-    };
-    afterGlide(view, ms, done);
+    disarm(view);
+    if (now) {
+      view.row.scrollLeft = 0;
+      forget(view);
+      return;
+    }
+    slide(view.row, 0);
+    // A row that changes its place on the page on its way back (Pin, a list
+    // drawn anew) may lose the slide, and with it the scroll event.
+    clearTimeout(view.guard);
+    view.guard = setTimeout(() => { if (open === view && !touching && !view.leaving) close({ now: true }); }, 600);
   }
 
   function show(row) {
     const actions = row.dataset.project && App.projectRows?.isRow(row)
       ? App.projectRows.swipe(row)
       : App.chatRow?.actions(row.dataset.id, row.querySelector(":scope > .bookmark-menu-button")) || [];
-    if (!actions.length) return false;
-    // Measure the existing row before writing anything. Reading the new
-    // tray's width here forces layout on the first frame of the swipe.
-    const bounds = row.getBoundingClientRect();
-    const from = restingPosition(row);
-    const width = actions.length * SLOT + GAP;
+    if (!actions.length) return null;
     const tray = document.createElement("div");
     tray.className = "bookmark-swipe";
-    tray.style.setProperty("--swipe-slot", `${SLOT}px`);
-    tray.style.setProperty("--swipe-gap", `${GAP}px`);
+    const view = { row, tray, full: actions.find(action => action.full), armed: false, ticked: false, last: 0,
+      width: actions.length * SLOT + 2 * GAP, leaving: null };
+    // A chat that cannot be settled now has a button less.
+    row.style.setProperty("--swipe-width", `${view.width}px`);
     for (const { action, label, path, run, full, leaves } of actions) {
       const button = document.createElement("button");
       button.type = "button";
@@ -152,10 +80,8 @@
         ?? `<svg class="swipe-menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
       button.addEventListener("click", event => {
         event.stopPropagation();
-        if (open?.tray !== tray) return;
-        // Closing the tray before removing the row would put the title
-        // back under the user's finger for one frame.
-        if (full || leaves) { leave(open, 0, run); return; }
+        if (open !== view || view.leaving) return;
+        if (full || leaves) { leave(view, run); return; }
         // Pin moves the row between groups. Measure it with the tray still
         // open so the vertical and horizontal journeys start together.
         if (action === "pin" && App.sidebarGlide) App.sidebarGlide.run(run, { lifted: [row], rows: true });
@@ -164,119 +90,151 @@
       });
       tray.append(button);
     }
-    row.querySelector(":scope > .bookmark-swipe")?.remove();
+    const exit = document.createElement("i");
+    exit.className = "swipe-exit";
+    tray.append(exit);
     row.append(tray);
-    open = { row, tray, width, rowWidth: bounds.width, right: bounds.right - from,
-      full: actions.find(action => action.full), armed: false, ticked: false, pull: 0,
-      offset: from, shown: from, reach: Math.max(width + 40, bounds.width * 0.55) };
-    return true;
+    row.dataset.swipe = "open";
+    return view;
   }
 
-  function restingPosition(row) {
-    return row.dataset.swipe === "rest" ? parseFloat(getComputedStyle(row).translate) || 0 : 0;
+  function reachOf(view) {
+    return Math.max(view.width + 40, window.innerWidth * 0.55);
   }
+
+  function disarm(view) {
+    if (!view.armed) return;
+    view.armed = false;
+    delete view.row.dataset.armed;
+  }
+
+  // While armed the exit is the only place to rest, so that letting go there
+  // is all it takes. A finger on its way back takes that away again.
+  function arm(view, left) {
+    if (!view.full || !touching || view.leaving) return;
+    const reach = reachOf(view), back = left < view.last - 1;
+    const far = left > reach;
+    if (far && !back && !view.armed) {
+      view.armed = true;
+      view.row.dataset.armed = "";
+    } else if (view.armed && (!far || back)) disarm(view);
+    if (far !== view.ticked && (far || left < reach - SLACK)) {
+      view.ticked = far;
+      App.haptic?.("light");
+    }
+  }
+
+  const exitOf = row => row.scrollWidth - row.clientWidth;
+
+  // Far pulled only the first of its places still has a button in it.
+  function offscreen(view, left) {
+    return left >= view.row.clientWidth + (view.leaving ? view.width - GAP : SLOT);
+  }
+
+  // Tapped: with its three buttons, as it stands.
+  function leave(view, run) {
+    view.leaving = run;
+    view.row.dataset.swipe = "tapped";
+    slide(view.row, exitOf(view.row));
+    // A hidden drawer or a row that leaves the page scrolls no more.
+    view.guard = setTimeout(() => gone(view), 700);
+  }
+
+  function gone(view) {
+    if (view.done) return;
+    view.done = true;
+    clearTimeout(view.guard);
+    const { row } = view, run = view.leaving || view.full.run;
+    // sidebarGlide leaves out the picture of a row that is "out". Until then
+    // the row keeps its height: its neighbours are measured first.
+    row.dataset.swipe = "out";
+    row.style.visibility = "hidden";
+    view.tray.remove();
+    row.scrollLeft = 0;
+    try { run(); } finally {
+      forget(view);
+      row.style.removeProperty("visibility");
+    }
+  }
+
+  document.addEventListener("scroll", event => {
+    const row = event.target;
+    if (open && row !== open.row && row.contains?.(open.row)) { close(); return; }
+    if (!row.matches?.(ROW)) return;
+    const left = row.scrollLeft;
+    let view = open?.row === row ? open : null;
+    if (left <= 0.5) {
+      if (view && !touching && !view.leaving) forget(view);
+      return;
+    }
+    if (!view) {
+      // Also after the finger has gone: a busy page hears of all of it late.
+      close({ now: true });
+      view = open = show(row);
+      if (!view) return;
+    }
+    arm(view, left);
+    view.last = left;
+    if ((view.armed || view.leaving) && !touching && offscreen(view, left)) gone(view);
+  }, { capture: true, passive: true });
 
   // The click that may follow the lifted finger, never one of the next touch.
-  let letGo = null;
-  function swallowClick() {
-    letGo?.();
-    const swallow = event => { event.preventDefault(); event.stopPropagation(); letGo?.(); };
-    const timer = setTimeout(() => letGo?.(), 400);
-    letGo = () => {
-      letGo = null;
-      clearTimeout(timer);
-      window.removeEventListener("click", swallow, true);
-    };
-    window.addEventListener("click", swallow, true);
-  }
-
+  let quiet = false;
   document.addEventListener("pointerdown", event => {
     if (!event.isPrimary) return;
-    letGo?.();
-    drag = null;
-    const row = event.pointerType === "touch" ? rowOf(event.target) : null;
-    // Anywhere else a touch only puts the open row back: it opens no chat.
-    const shut = Boolean(open) && open.row !== row;
-    if (shut) close();
-    if (!row || event.target.closest(".bookmark-swipe")) return;
-    const pace = App.motion.finger();
-    pace.add(event.clientX, event.timeStamp);
-    drag = { id: event.pointerId, row, x: event.clientX, y: event.clientY, from: open ? open.offset : 0,
-      moving: false, shut: shut || Boolean(open), pace };
+    quiet = false;
+    if (!open || open.leaving || event.target.closest(".bookmark-swipe")) return;
+    // A touch elsewhere, or a tap on the row itself, only puts it back.
+    quiet = true;
+    if (rowOf(event.target) !== open.row) close();
+  }, true);
+  // Nor does it take the focus, which would mark the row under it.
+  document.addEventListener("mousedown", event => {
+    if (quiet) event.preventDefault();
+  }, true);
+  window.addEventListener("click", event => {
+    if (!quiet || event.target.closest?.(".bookmark-swipe")) return;
+    quiet = false;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
   }, true);
 
-  document.addEventListener("pointermove", event => {
-    if (!drag || event.pointerId !== drag.id) return;
-    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-    if (!drag.moving) {
-      if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
-      // Up and down is the list's scroll; to the right there is nothing to show.
-      if (Math.abs(dy) >= Math.abs(dx) || (dx > 0 && !drag.from)) {
-        if (drag.from) close();
-        drag = null;
-        return;
+  // A native scroll takes the pointer away. The touch goes on to its end.
+  document.addEventListener("touchstart", event => {
+    touching = true;
+    // Caught on its way back, it may stay open.
+    if (open && !open.leaving && open.row.contains(event.target)) clearTimeout(open.guard);
+  }, { capture: true, passive: true });
+  document.addEventListener("touchend", event => {
+    if (event.touches.length) return;
+    touching = false;
+    if (open && open.row.scrollLeft <= 0.5) forget(open);
+  }, { capture: true, passive: true });
+  // A call, the notification centre: nobody let go.
+  document.addEventListener("touchcancel", event => {
+    if (event.touches.length) return;
+    touching = false;
+    close();
+  }, { capture: true, passive: true });
+
+  // Which rows a finger can reach (native-navigation.css). A row on its way
+  // in gets there before it is seen.
+  function watchRows() {
+    const list = document.getElementById("bookmarksContainer");
+    if (!list || !root.classList.contains("native-tabs") || !window.IntersectionObserver) return;
+    const near = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting !== target.hasAttribute("data-pulls") && target !== open?.row) target.toggleAttribute("data-pulls", isIntersecting);
       }
-      // Pick up a settling row where it is visible. Interrupt its transition
-      // only with the first painted replacement, never on a vertical scroll.
-      if (open) open.shown = restingPosition(open.row);
-      else if (!show(drag.row)) { drag = null; return; }
-      drag.from = open.shown;
-      drag.moving = true;
-      drag.start = dx > 0 ? SLOP : -SLOP;
-      try { drag.row.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
-    }
-    drag.pace.add(event.clientX, event.timeStamp);
-    const pulled = Math.min(0, drag.from + dx - drag.start);
-    const past = -pulled - open.width;
-    if (past <= 0 || open.full) {
-      arm(open, -pulled);
-      follow(pulled);
-      return;
-    }
-    // Nothing waits behind the buttons: the row gives less and less.
-    follow(-open.width - open.rowWidth * (1 - 1 / (past * 0.5 / open.rowWidth + 1)));
-  }, { capture: true, passive: true });
-
-  // iOS decides anew all the way whether a finger scrolls: a thumb's arc would
-  // take the row from it and scroll the list instead.
-  function holdList() {
-    if (!root.classList.contains("native-tabs")) return;
-    document.getElementById("bookmarksContainer")?.addEventListener("touchmove", event => {
-      if (drag?.moving && event.cancelable) event.preventDefault();
-    }, { passive: false });
+    }, { root: list.closest(".sidebar-content"), rootMargin: "240px 0px" });
+    const watch = nodes => { for (const node of nodes) if (node.matches?.(ROW)) near.observe(node); };
+    watch(list.children);
+    new MutationObserver(records => { for (const record of records) watch(record.addedNodes); }).observe(list, { childList: true });
   }
 
-  function release(event) {
-    if (!drag || event.pointerId !== drag.id) return;
-    const ended = drag;
-    drag = null;
-    if (!ended.moving) {
-      // A tap with a row pulled out puts it back and does nothing else.
-      if (ended.shut && event.type === "pointerup") { swallowClick(); close(); }
-      return;
-    }
-    if (!open) return;
-    swallowClick();
-    const speed = ended.pace.speed(event.timeStamp);
-    const flick = Math.abs(speed) > 0.3 ? Math.sign(speed) : 0;
-    const lifted = event.type === "pointerup";
-    if (lifted && open.armed && flick <= 0) { leave(open, speed); return; }
-    // Lifting a finger is not another crossing in the opposite direction.
-    const ticked = open.ticked;
-    open.armed = open.ticked = false;
-    const stays = lifted && (flick ? flick < 0 : -open.offset > open.width / 2);
-    if (!stays) { close({ speed }); return; }
-    glide(open, -open.width, speed);
-    if (!ended.from && !ticked) App.haptic?.("light");
-  }
-  document.addEventListener("pointerup", release, true);
-  document.addEventListener("pointercancel", release, true);
-  // The list scrolls away under it, or History makes way for another view.
-  document.addEventListener("scroll", event => {
-    if (open && !drag?.moving && event.target.contains?.(open.row)) close();
-  }, { capture: true, passive: true });
   function watchDrawer() {
-    holdList();
+    watchRows();
     const drawer = document.getElementById("appSidebar");
     if (drawer) new MutationObserver(() => {
       if (open && !drawer.classList.contains("active")) close({ now: true });

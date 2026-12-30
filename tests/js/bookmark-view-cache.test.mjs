@@ -92,7 +92,7 @@ function harness(views, { fetch = null } = {}) {
   const loadBookmarkView = vi.fn(async id => views[id].shift());
   // Rename (renameBookmark) beside the opening, in the same scope.
   Function("window", "document", "auth", "authState", "bookmarkWriteAllowed", "syncActiveBookmark",
-    "isCurrentAuthenticatedUser", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
+    "isCurrentAuthenticatedUser", "chatArrives", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
     "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
     "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console", "fetch",
     "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges", "sessionUid",
@@ -102,6 +102,7 @@ function harness(views, { fetch = null } = {}) {
     Object.assign(window, { renameBookmark, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead });`)(
     win, document, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true,
     id => { active = id ?? active; page.log.push(`row ${active}`); }, () => true,
+    () => { const lines = page.opening; return () => page.log.push(lines ? "arrives after lines" : "arrives"); },
     () => { page.opening = false; }, id => { page.opening = true; page.log.push(`skeleton ${id}`); return {}; },
     (bookmark, ...rest) => { page.log.push(`chat ${bookmark.id}`); drawn(bookmark, ...rest); }, cache, 10, details, () => active,
     () => {}, loadBookmarkView, null, { warn() {}, error() {} }, fetch, null, 5000, new Map(), () => "owner");
@@ -422,7 +423,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     expect(page.log).toEqual(["row a"]);
     await paint(page);
     await opened;
-    expect(page.log).toEqual(["row a", "chat a", "menu closes"]);
+    expect(page.log).toEqual(["row a", "chat a", "menu closes", "arrives"]);
     expect(page.opening).toBe(false);
   });
 
@@ -434,11 +435,14 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     win.App.keptChats = { view: () => new Promise(done => { resolve = done; }), keep: vi.fn() };
     if (source !== "memory") cache.delete("a");
     const opened = open("a");
+    // Not in the frame that still builds the page behind the list.
+    expect(page.log).toEqual(["opening a", "skeleton a"]);
+    await paint(page);
     expect(page.log).toEqual(["opening a", "skeleton a", "menu closes"]);
     await paint(page);
     if (source !== "memory") resolve(source === "store" ? full : null);
     await opened;
-    expect(page.log).toEqual(["opening a", "skeleton a", "menu closes", "chat a"]);
+    expect(page.log).toEqual(["opening a", "skeleton a", "menu closes", "chat a", "arrives after lines"]);
     expect(page.opening).toBe(false);
   });
 
@@ -447,6 +451,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
     const first = open("a");
     const second = open("b");
+    await paint(page);
     await paint(page);
     expect(await first).toBeUndefined();
     await second;
@@ -457,7 +462,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     const { open, page, cache } = await overB();
     cache.delete("a");
     await open("a");
-    expect(page.log).toEqual(["row a", "skeleton a", "menu closes", "chat a"]);
+    expect(page.log).toEqual(["row a", "skeleton a", "menu closes", "chat a", "arrives after lines"]);
   });
 
   it("lets the menu leave for the chat that stands there already", async () => {
@@ -528,7 +533,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
     const loadBookmarkView = vi.fn(() => new Promise(resolve => pending.push(resolve)));
     const deleteBookmark = vi.fn();
     Function("window", "document", "auth", "authState", "bookmarkWriteAllowed", "syncActiveBookmark",
-      "isCurrentAuthenticatedUser", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
+      "isCurrentAuthenticatedUser", "chatArrives", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
       "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
       "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console",
       "undoableBookmarkDeletes", "collapseBookmarkRow", "expandBookmarkRow", "BOOKMARK_UNDO_MS", "deleteBookmark",
@@ -539,7 +544,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
       window.deleteBookmarkWithUndo = deleteBookmarkWithUndo;`)(
       win, document, { currentUser: { uid: "owner" } }, { generation: 1 }, () => true, () => {},
       // The chat on screen before stays the selected one until the new one is drawn.
-      () => true, () => {}, () => ({}), drawn, new Map(), 10, new Map(), () => "x",
+      () => true, () => () => {}, () => {}, () => ({}), drawn, new Map(), 10, new Map(), () => "x",
       () => {}, loadBookmarkView, null, { warn() {}, error() {} },
       new Map(), () => {}, () => {}, 5000, deleteBookmark, null, 5000, new Map(), () => "owner");
     const row = document.querySelector(".bookmark");
@@ -571,7 +576,7 @@ describe("a chat this browser may have from last time", () => {
     expect(page.log).toEqual(["row a"]);
     answer(null);
     await opening;
-    expect(page.log).toEqual(["row a", "row a", "skeleton a", "chat a"]);
+    expect(page.log).toEqual(["row a", "row a", "skeleton a", "chat a", "arrives after lines"]);
   });
 });
 
@@ -615,5 +620,65 @@ describe("the chat drawn again from the turns this page has", () => {
     const { run, drawn } = restore({ plan: { id: "c1" } });
     await run(basis);
     expect(drawn.mock.calls[0][0]).toMatchObject({ id: "b1", chat_id: "c1" });
+  });
+});
+
+describe("how a chat arrives in the iPhone app", () => {
+  // Three turns: one above the screen, one across it, one below.
+  function arrival({ reduced = false, faded = false, app = true, lines = true } = {}) {
+    const dom = new JSDOM(`<html class="${app ? "native-chat" : ""}"><body class="chat-opening"><div class="container">
+      ${lines ? '<div class="thread-opening"><div class="answer-skeleton"></div></div>' : ""}
+      <div id="threadHistory"><div class="thread-history-turn" data-at="-900,300"><p data-at="-900,300"></p></div>
+        <div class="thread-history-turn" data-at="100,2000"><p class="ask" data-at="100,60"></p>
+          <div class="answer" data-at="180,1900"><p class="first" data-at="180,200"></p><p class="below" data-at="1200,200"></p></div></div>
+        <div class="thread-history-turn" data-at="2200,300"><p data-at="2200,300"></p></div></div></div></body></html>`);
+    const { window } = dom;
+    const moves = [];
+    window.innerHeight = 800;
+    window.Element.prototype.getBoundingClientRect = function () {
+      const [top, height] = (this.dataset.at || "120,80").split(",").map(Number);
+      return { left: 16, width: 358, top, height, bottom: top + height };
+    };
+    window.Element.prototype.animate = function (frames, timing) {
+      const move = { node: this, frames, timing, held: false, pause() { this.held = true; }, play() { this.held = false; }, finished: new Promise(done => { this.done = done; }) };
+      moves.push(move);
+      return move;
+    };
+    window.App = { motion: { reduced: () => reduced, ms: name => name, ease: name => name } };
+    let painted;
+    const nextPaint = () => new Promise(resolve => { painted = resolve; });
+    const chatArrives = Function("window", "document", "getComputedStyle", "nextPaint",
+      `${slice("function chatArrives(", "function hideChatOpening(")} return chatArrives;`)(
+      window, window.document, () => ({ opacity: faded ? "0" : "1" }), nextPaint);
+    return { chatArrives, moves, document: window.document, paint: async () => { painted?.(); await Promise.resolve(); await Promise.resolve(); } };
+  }
+
+  it("moves only what the screen shows, paragraph by paragraph, and not before it is painted", async () => {
+    const { chatArrives, moves, document, paint } = arrival();
+    chatArrives()();
+    const [gone, ...parts] = moves;
+    expect(gone.node.className).toContain("answer-skeleton");
+    expect(parts.map(part => part.node.className)).toEqual(["ask", "first"]);
+    expect(parts.every(part => part.held)).toBe(true);
+    expect(parts[0].frames.translate).toEqual(["0 14px", "0 0"]);
+    await paint();
+    expect(parts.every(part => !part.held)).toBe(true);
+    // The loading lines leave the page with their fade.
+    gone.node.done();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(document.querySelector(".answer-skeleton")).toBeNull();
+  });
+
+  it("only fades in when nobody saw loading lines", () => {
+    const { chatArrives, moves } = arrival({ faded: true });
+    chatArrives()();
+    expect(moves.map(move => move.node.className)).toEqual(["ask", "first"]);
+    expect(moves[0].frames).toEqual({ opacity: [0, 1] });
+  });
+
+  it.each([{ reduced: true }, { app: false }, { lines: false }])("moves nothing with %j", options => {
+    const { chatArrives, moves } = arrival(options);
+    chatArrives()();
+    expect(moves).toEqual([]);
   });
 });

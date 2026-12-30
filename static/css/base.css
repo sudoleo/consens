@@ -101,14 +101,14 @@ a {
   outline-offset: -2px;
 }
 
-/* Everything you press gives way by the same amount (--press-scale,
-   foundation.css). Zero specificity: a control that
-   already moves (its own transform) keeps its own behaviour. */
-:where(button:not(:disabled), .btn, [role="button"]):where(:active) {
-  transform: scale(var(--press-scale));
-}
-@media (prefers-reduced-motion: reduce) {
-  :where(button:not(:disabled), .btn, [role="button"]):where(:active) { transform: none; }
+/* Everything you press with a mouse gives way by the same amount
+   (--press-scale, foundation.css); under a finger nothing moves. Zero
+   specificity: a control that already moves (its own transform) keeps its
+   own behaviour. With reduced motion the scale is 1. */
+@media (hover: hover) and (pointer: fine) {
+  :where(button:not(:disabled), .btn, [role="button"]):where(:active) {
+    transform: scale(var(--press-scale));
+  }
 }
 
 pre {

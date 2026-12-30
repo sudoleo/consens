@@ -181,7 +181,6 @@ private struct TabPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
             .animation(
                 reduceMotion || configuration.isPressed ? nil : .easeOut(duration: 0.14), value: configuration.isPressed
             )

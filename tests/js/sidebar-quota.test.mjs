@@ -261,3 +261,26 @@ it('shows a value nobody could confirm in grey, without a warning', () => {
   expect(notes(d, 'settingsQuotaSources').textContent).toContain('Last confirmed value');
   dom.window.close();
 });
+
+it('draws a ring per limit on the phone\'s overview, and nothing before there is one', () => {
+  const { w, d, dom } = boot({ page: true });
+  d.body.insertAdjacentHTML('beforeend', '<button id="settingsLimitsCard" hidden><span id="settingsLimitsRings"></span></button>');
+  const card = d.getElementById('settingsLimitsCard');
+  const ring = () => card.querySelector('.limits-ring[data-source="consens"]');
+  const use = used => w.App.tokenBudget.apply({ limit: 1000000, used, estimated: 0, reserved: 0, remaining: 1000000 - used,
+    unit: 'micro_eur', revision: used, day: '2026-10-31', run_estimates: euroEstimates });
+  use(380000);
+  expect(card.hidden).toBe(false);
+  expect(ring().querySelector('b').textContent).toBe('62%');
+  expect(ring().dataset.state).toBe('ok');
+  // A full circle is 157.1 long.
+  expect(ring().querySelector('.limits-ring-arc').getAttribute('stroke-dasharray')).toBe('97.4 157.1');
+  expect(card.getAttribute('aria-label')).toBe('Limits, consens: 62% left');
+  use(900000);
+  expect(ring().dataset.state).toBe('low');
+  use(1000000);
+  expect(ring().dataset.state).toBe('out');
+  expect(ring().querySelector('b').textContent).toBe('0%');
+  expect(ring().querySelector('.limits-ring-arc')).toBe(null);
+  dom.window.close();
+});

@@ -1602,10 +1602,12 @@ body.dark-mode .dictation-bar #dictationMeter { filter: invert(1); }
     .aw-starter::before { margin-right: 7px; }
     .composer-starter::before { content: none; }
   }
-  @media (prefers-reduced-motion: no-preference) {
-    :is(.composer-starter, .aw-starter)::before {
-      transition: transform var(--dur-press) var(--ease-out);
+  @media (hover: hover) and (pointer: fine) {
+    @media (prefers-reduced-motion: no-preference) {
+      :is(.composer-starter, .aw-starter)::before {
+        transition: transform var(--dur-press) var(--ease-out);
+      }
+      :is(.composer-starter, .aw-starter):active::before { transform: scale(.9); }
     }
-    :is(.composer-starter, .aw-starter):active::before { transform: scale(.9); }
   }
 }

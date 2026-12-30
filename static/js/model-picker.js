@@ -1922,12 +1922,20 @@
       const way = !hasRail(select) && window.App.planOffer?.row();
       if (way) all.push({ section: true, children: [{ title: t(way.label), symbol: "laptopcomputer", run: () => way.run(state.displayButton) }] });
 
+      // What is left decides which one to take. In a chat that a choice would
+      // leave, that it begins a new one matters more, and both do not fit.
+      const left = (option, plan) => (plan
+        ? connect.side(plan).parts.filter(part => part.key === option.parentElement.dataset.modelGroup).map(part => connect.leftOf(part.device, plan))[0]
+        : window.App.sidebarQuota?.left?.())?.words;
       const picks = shortlist(select).map(option => {
         const plan = plans.length ? connect.planOf(option.value) : "";
-        const whose = !plans.length ? "" : plan ? t(connect.PROVIDERS[plan].short) : "consens";
+        const away = elsewhere(plan ? "plans" : "consens");
+        const words = plans.length && !away ? left(option, plan) : "";
+        // "Claude · 86% left": with the plan's longer name the line breaks.
+        const whose = !plans.length ? "" : !plan ? "consens" : words ? connect.PROVIDERS[plan].name : t(connect.PROVIDERS[plan].short);
         return { title: getModelOptionLabel(option), identity: [select.id, option.value], checked: option.selected, disabled: select.disabled,
           mark: plan ? connect.PROVIDERS[plan].family : option.parentElement.dataset.modelGroup,
-          detail: [whose, elsewhere(plan ? "plans" : "consens") && t("Starts a new chat")].filter(Boolean).join(" · "),
+          detail: [whose, away ? t("Starts a new chat") : words].filter(Boolean).join(" · "),
           run: () => chooseOption(select, option) };
       });
       result.picks = { section: true, children: [...autos, ...picks, { title: t("All models"), disabled: select.disabled, children: all }] };

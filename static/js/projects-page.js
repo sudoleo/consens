@@ -228,7 +228,7 @@
     const back = to.id === "projectsPage";
     begin(from, window.scrollY || 0);
     swap();
-    run(back ? 0 : 1, back ? 1 : 0, { duration: App.motion.ms("layer"), easing: App.motion.ease("out") }, end);
+    run(back ? 0 : 1, back ? 1 : 0, { duration: App.motion.ms("page"), easing: App.motion.ease("slide") }, end);
     return true;
   }
 
@@ -316,7 +316,7 @@
     if (!moving) { if (goes) leave(); return; }
     const width = moving.width, way = goes ? 1 - share : share;
     if (way * width < 1) { if (goes) leave(); else end(); return; }
-    run(share, goes ? 1 : 0, App.motion.carry(way * width, width, goes ? speed : -speed, "layer"), goes ? leave : end);
+    run(share, goes ? 1 : 0, App.motion.carry(way * width, width, goes ? speed : -speed, "page"), goes ? leave : end);
   }
   document.addEventListener("pointerup", release, true);
   document.addEventListener("pointercancel", release, true);

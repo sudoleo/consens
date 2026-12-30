@@ -42,6 +42,10 @@
   --dur-state: 200ms;
   --dur-layer: 320ms;
   --dur-light: 560ms;
+  /* A whole page that slides over another (History, Settings, projects),
+     with the long run-out iOS gives its own pages. */
+  --dur-page: 320ms;
+  --ease-slide: cubic-bezier(0.32, 0.72, 0, 1);
   /* The iOS keyboard's own motion. Only for what rides along with the
      keyboard (composer-keyboard.js): it follows the
      system, not our tempo. */
@@ -212,9 +216,12 @@
      text: a long press neither selects it nor opens the link menu. What is
      read stays selectable: answers, questions, code, quotes, every field;
    - a press is one tone step at once, over whatever fill the control has
-     (motion.js sets data-pressed), gliding away in --dur-release; the round
-     filled Send gives way a little more. */
+     (motion.js sets data-pressed), gliding away in --dur-release. Nothing
+     shrinks: rows, pictures and buttons that give way under a finger make a
+     phone's screen restless, and iOS does not do it either. */
 @media (hover: none) and (pointer: coarse) {
+  :root { --press-scale: 1; }
+
   :where(button, [role="button"], [role="tab"], [role="switch"], [role^="menuitem"], [role="option"],
     summary, label, select, a[href], input:is([type="checkbox"], [type="radio"], [type="range"])) {
     touch-action: manipulation;
@@ -239,14 +246,6 @@
   [data-pressed]:not([data-sheet] *, #bookmarksContainer *) {
     box-shadow: var(--press-shadow) !important;
   }
-
-  .input-action-btn-primary {
-    --press-scale: 0.96;
-  }
-}
-
-@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
-  .input-action-btn-primary { --press-scale: 1; }
 }
 
 /* --------------------------------------------------------------------------

@@ -215,7 +215,7 @@
   function formatAmount(value, unit) {
     if (unit !== "micro_eur") return formatTokens(value) + " tokens";
     var euros = Math.max(0, Number(value) || 0) / 1000000;
-    return "€" + euros.toFixed(2);
+    return window.App.format?.figure(euros, { style: "currency", currency: "EUR" }) || "€" + euros.toFixed(2);
   }
 
   window.App.tokenBudget = {

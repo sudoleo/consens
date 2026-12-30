@@ -1587,8 +1587,10 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 }
 .agent-reactions button[aria-pressed="true"] { background: var(--hover); }
 .agent-reactions button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-@media (hover: hover) and (pointer: fine) { .agent-reactions button:hover { background: var(--hover); transform: scale(1.12); } }
-.agent-reactions button:active { transform: scale(.94); }
+@media (hover: hover) and (pointer: fine) {
+  .agent-reactions button:hover { background: var(--hover); transform: scale(1.12); }
+  .agent-reactions button:active { transform: scale(.94); }
+}
 @keyframes agent-reactions-in { from { opacity: 0; transform: translateY(3px); } }
 .agent-reactions.is-touch { padding: 4px; }
 .agent-reactions.is-touch button { width: 48px; height: 44px; font-size: 22px; }
@@ -2845,7 +2847,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
     white-space: pre; word-break: normal; overflow-wrap: normal; font-size: var(--font-size-sm);
   }
   .consensus-answer-body pre > code {
-    display: block; padding: 14px 20px; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none;
+    display: block; padding: 14px 20px; overflow-x: auto; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
     mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
   }
@@ -2860,7 +2862,9 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .consensus-answer-body .code-copy svg { width: 17px; height: 17px; }
   .consensus-answer-body .code-copy:active { color: var(--ink); transition: none; }
   .consensus-answer-body pre + .md-block-tools { margin-top: 2px; }
-  .consensus-answer-body .katex-display { overscroll-behavior-inline: contain; }
+  /* Edge to edge they look like the page itself: giving way at an end, or
+     where there is nothing more to see, reads as a chat that slips aside. */
+  .consensus-answer-body :is(.markdown-table-wrap, pre > code, .katex-display, .md-diagram) { overscroll-behavior-x: none; }
   .consensus-answer-body img { border-radius: var(--radius-md); }
 }
 

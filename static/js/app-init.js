@@ -775,7 +775,7 @@
             const left = opens ? swipe.width - swipe.shown : swipe.shown + 2; // layout.css parks it just past the edge.
             if (left < 1) return;
             const { duration, easing } = window.App.motion.carry(left, swipe.width, speed,
-              swipe.history ? "state" : "sheet-out");
+              swipe.history ? "page" : "sheet-out");
             const key = opens ? "--history-open" : "--history-close";
             // The browser drawer shares its timing with the dim on body::after.
             const owner = swipe.history ? sidebar : document.body;

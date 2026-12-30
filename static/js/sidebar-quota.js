@@ -1,8 +1,9 @@
 /* ==========================================================================
    Limits: the ring in the account footer and the window it opens, and on a
    phone, where the drawer has no account footer, the same content as a page
-   in Settings › Account (#settingsQuota, settings-phone.js) and as a sheet
-   from the model menu.
+   in Settings › Account (#settingsQuota, settings-phone.js), one ring per
+   limit on a card of the overview (#settingsLimitsCard), and as a sheet from
+   the model menu.
 
    One place for every limit: today's allowance at consens, shared by Compare,
    Consensus, Reasoning runs and Agent (App.tokenBudget, token-budget.js),
@@ -318,6 +319,8 @@
     showPage: function () {
       loadRows(false);
       sync();
-      refresh(function () { return Boolean(el("settingsQuotaSources") && el("settingsQuotaSources").getClientRects().length); });
+      refresh(function () { 
+        return [el("settingsQuotaSources"), el("settingsLimitsRings")].some(function (host) { return host && host.getClientRects().length; });
+      });
     } };
 })();

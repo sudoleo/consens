@@ -202,6 +202,10 @@
      downstream is already expressed in terms of them. */
   --ground: #050505;
   --raise: #151515;
+  /* A page of grouped rows on a phone: in the dark iOS lifts the groups off a
+     black page, the other way round than in the light. */
+  --grouped-page: var(--ground);
+  --grouped-rows: var(--raise);
   --well: #161616;
   --ink: #f5f5f5;
   --ink-2: var(--ink-3);

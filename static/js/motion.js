@@ -38,10 +38,11 @@
   // The values in foundation.css, for engines that cannot read them (jsdom)
   // or a page without the stylesheet. Kept equal by tests/js/motion-tokens.test.mjs.
   const FALLBACK = {
-    press: 120, state: 200, layer: 320, light: 560, sheet: 300, "sheet-out": 200, release: 160,
+    press: 120, state: 200, layer: 320, light: 560, page: 320, sheet: 300, "sheet-out": 200, release: 160,
     standard: "cubic-bezier(0.2, 0, 0, 1)",
     out: "cubic-bezier(0.22, 1, 0.36, 1)",
     in: "cubic-bezier(0.4, 0, 1, 1)",
+    slide: "cubic-bezier(0.32, 0.72, 0, 1)",
   };
 
   const reduceQuery = typeof window.matchMedia === "function"
@@ -252,7 +253,7 @@
   // state of each control names its own transitions, so the step would
   // snap back instead of gliding; and WebKit only draws :active under a
   // finger where someone listens to touchstart (the empty listener below,
-  // for base.css's --press-scale).
+  // for the :active tones of rows and links).
   const PRESSABLE = "button, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], "
     + "[role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], summary";
   const touch = window.matchMedia?.("(hover: none) and (pointer: coarse)");

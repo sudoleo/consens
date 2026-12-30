@@ -28,7 +28,12 @@ html.native-app {
   }
 }
 
-@property --swipe-pull { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes swipe-aside { to { opacity: 0; scale: .5; } }
+@keyframes swipe-aside-delete { to { opacity: 0; scale: .5; translate: calc(-1 * var(--swipe-slot)) 0; } }
+@keyframes swipe-first { to { translate: calc(-2 * var(--swipe-slot)) 0; } }
+@keyframes swipe-stroke { to { stroke-dashoffset: 0; } }
+@keyframes swipe-disc { to { scale: 1.06; } }
+@keyframes swipe-guide { to { opacity: .32; } }
 @media (max-width: 640px) {
   /* The edit sheet shares the visible viewport with the keyboard. Leave
      the island and clock clear, keep Close and Save fixed, scroll only
@@ -221,6 +226,11 @@ html.native-app {
     top: -40px;
     --thread-fade: linear-gradient(transparent, rgb(0 0 0 / .2) 12px, rgb(0 0 0 / .83) 28px, #000 40px);
   }
+  /* The app's scroll view holds sideways only while the page is no wider
+     than the screen: one block too wide, and the whole chat could be pushed.
+     Clipped on both, or the body's value goes to the viewport and leaves the
+     body as wide as its content. Weaker than html.is-held. */
+  :where(html.native-tabs-ready), html.native-tabs-ready body { overflow-x: clip; }
   /* History fills a tab. Keep the swipe target without dimming Chat. */
   html.native-tabs-ready body::after { background: transparent; }
   /* No dim, nothing behind it to pan: the value stays the page's own
@@ -233,8 +243,10 @@ html.native-app {
   }
   @media (prefers-reduced-motion: no-preference) {
     html.native-tabs-ready #appSidebar:not(.is-dragging) {
-      transition: transform var(--history-close, var(--dur-state) var(--ease-out));
-      &:where(.active) { transition: transform var(--history-open, var(--dur-state) var(--ease-out)); }
+      transition: transform var(--history-close, var(--dur-page) var(--ease-slide));
+      /* The list off the screen is drawn first: without the wait the slide
+         runs on meanwhile and starts half way in. */
+      &:where(.active) { transition: transform var(--history-open, var(--dur-page) var(--ease-slide) calc(var(--dur-press) / 2)); }
     }
     html.native-tabs .agent-sidebar-scrim:not([data-dragging]) {
       transition: opacity var(--dur-sheet) var(--ease-out);
@@ -248,6 +260,8 @@ html.native-app {
   html.native-tabs-ready #appSidebar[data-goes-to="profile"] {
     transition: transform 0s var(--ease-linear) var(--dur-state);
   }
+  /* The glyph stands on the edge the chats' names stand on. */
+  html.native-tabs-ready #appSidebar .sidebar-tasks-open { padding-left: 18px; }
   html.native-tabs-ready #appSidebar .native-history-header {
     display: flex;
     flex: none;
@@ -303,19 +317,64 @@ html.native-app {
     margin-inline: -8px;
     & > .bookmarks-section { padding-inline: 8px; overflow-x: clip; }
   }
-  /* A history row pulled to the left (native-list-swipe.js). */
-  html.native-tabs-ready #appSidebar :is(.bookmark, .project-row)[data-swipe] {
-    will-change: translate;
-    @media (prefers-reduced-motion: no-preference) {
-      &:is([data-swipe="rest"], [data-swipe="out"]) { transition: translate var(--dur-release) var(--ease-out); }
+  /* A history row pulled to the left (native-list-swipe.js). The row is a
+     scroller of its own: iOS moves it, catches it and lets it come to rest,
+     at the display's rate and however busy the page is. WebKit gives a
+     script only about 60 frames a second on a 120 Hz iPhone.
+     --swipe-width: how far it stands open. --swipe-reach: from here on
+     letting go settles. --swipe-exit: well past the screen's edge, so that iOS
+     slows down where nobody sees it. */
+  html.native-tabs-ready #bookmarksContainer:not(.is-selecting)
+    :is(.bookmark[data-id], .project-row[data-project]):not(.is-renaming, .is-pending, .is-deleting, .is-draft, .is-undo-pending, .is-ghost) {
+    --swipe-slot: 52px;
+    --swipe-gap: 8px;
+    --swipe-width: calc(3 * var(--swipe-slot) + 2 * var(--swipe-gap));
+    --swipe-reach: max(var(--swipe-width) + 40px, 55vw);
+    --swipe-exit: calc(100vw + 6 * var(--swipe-slot));
+    position: relative;
+    /* From edge to edge, or the tray would come out of a line beside the
+       screen's edge. */
+    width: calc(100% + 16px);
+    margin-inline: -8px;
+    padding-inline: calc(var(--row-pad) + 8px);
+    border-radius: 0;
+    background: none;
+    /* Only the rows in reach of a finger. Each of these is a scroll view of
+       iOS, and hundreds of them hold up the page when the list opens. */
+    &[data-pulls] {
+      overflow: auto hidden;
+      overscroll-behavior-x: none;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      touch-action: pan-x pan-y;
+      isolation: isolate;
+      &::-webkit-scrollbar { display: none; }
     }
-    &[data-swipe="drag"] { transition: none; }
+    &.project-row { --swipe-width: calc(var(--swipe-slot) + 2 * var(--swipe-gap)); padding-inline: 8px; }
+    &::before, &[data-pulls]::after { content: ""; position: absolute; inset-block: 0; pointer-events: none; }
+    /* Closed, and the tint that says which chat is open. */
+    &::before {
+      inset-inline: 8px;
+      z-index: -1;
+      border-radius: var(--radius-sm);
+      scroll-snap-align: start;
+      scroll-margin-left: 8px;
+    }
+    /* Tapped away, it goes where the page sends it. The places to rest
+       would take it there at once. */
+    &[data-pulls][data-swipe="tapped"] { scroll-snap-type: none; }
+    &:is(.is-active, .is-around)::before { background: var(--drawer-tint-strong); }
+    &.has-menu::before { background: var(--drawer-tint); }
+    /* Open. It is there before the tray is: a row without room to its right
+       is none that iOS lets a finger pull. */
+    &[data-pulls]::after { left: 100%; width: var(--swipe-width); scroll-snap-align: end; scroll-snap-stop: always; }
+    &[data-armed]::before, &[data-pulls][data-armed]::after { scroll-snap-align: none; }
+    &[data-armed] > .bookmark-swipe > .swipe-exit { scroll-snap-align: end; }
   }
+  /* The rows have layers of their own. Without one a heading stands at its
+     new place for a frame before it moves there with them (sidebar-glide.js). */
+  html.native-tabs-ready #bookmarksContainer > .chat-list-heading { will-change: transform; }
   .bookmark-swipe {
-    --swipe-size: calc(var(--swipe-slot) - var(--swipe-gap));
-    --swipe-fold: clamp(0, var(--swipe-pull), 1);
-    /* Only a pull past the action threshold closes the centre over the ring. */
-    --swipe-press: clamp(0, (var(--swipe-pull) - 1) * 4, 1);
     position: absolute;
     left: 100%;
     inset-block: 0;
@@ -323,20 +382,15 @@ html.native-app {
     align-items: center;
     gap: var(--swipe-gap);
     padding-inline: var(--swipe-gap);
-    /* Only the release runs on a clock. One value keeps both strokes and
-       the three buttons in step with the row, including a cancelled pull. */
-    @media (prefers-reduced-motion: no-preference) {
-      :is([data-swipe="rest"], [data-swipe="out"]) > & {
-        transition-property: --swipe-pull;
-        transition-duration: inherit;
-        transition-timing-function: inherit;
-      }
-    }
+    z-index: 1;
+    /* The end of the way out. As a narrow mark: a place wider than the
+       screen counts as reached once it fills it. */
+    & > .swipe-exit { position: absolute; left: calc(var(--swipe-exit) - 1px); width: 1px; height: 1px; pointer-events: none; }
     & > button {
       display: grid;
       place-items: center;
-      width: var(--swipe-size);
-      height: var(--swipe-size);
+      width: calc(var(--swipe-slot) - var(--swipe-gap));
+      height: calc(var(--swipe-slot) - var(--swipe-gap));
       padding: 0;
       border: 0;
       border-radius: 50%;
@@ -344,27 +398,34 @@ html.native-app {
       color: var(--ink);
       &:active { opacity: .7; }
     }
-    & > button:where(:not([data-action="settle"])) {
-      opacity: calc(1 - 1.6 * var(--swipe-fold));
-      scale: calc(1 - .5 * var(--swipe-fold));
-    }
-    & > [data-action="delete"] {
-      color: var(--dispute);
-      background: var(--dispute-bg);
-      translate: calc(-1 * var(--swipe-slot) * var(--swipe-fold)) 0;
-    }
+    & > [data-action="delete"] { color: var(--dispute); background: var(--dispute-bg); }
     & > [data-action="settle"] { background: transparent; }
-    & > [data-action="settle"]:not(:only-child) {
-      translate: calc(-2 * var(--swipe-slot) * var(--swipe-fold)) 0;
-    }
     & .swipe-menu-icon {
       width: 22px; height: 22px;
       fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
     }
-    &[data-armed] .swipe-menu-icon { background: var(--ink); color: var(--ground); border-radius: 50%; }
+    [data-armed] > & .swipe-menu-icon { background: var(--ink); color: var(--ground); border-radius: 50%; }
+  }
+  /* The row's place drives all of it. Letting go, a pull back and catching
+     the row on its way need nothing of their own. A chat that leaves by a
+     tap takes its three buttons along (data-swipe="tapped"). */
+  :is(.bookmark, .project-row):not([data-swipe="tapped"]) > .bookmark-swipe {
+    --swipe-aside: calc(var(--swipe-width) + (var(--swipe-reach) - var(--swipe-width)) * .625);
+    & > button:not(:only-of-type), & .swipe-dial > * {
+      animation-timing-function: var(--ease-linear);
+      animation-fill-mode: both;
+      animation-timeline: scroll(nearest inline);
+      animation-range: var(--swipe-width) var(--swipe-reach);
+    }
+    & > [data-action="pin"] { animation-name: swipe-aside; animation-range-end: var(--swipe-aside); }
+    & > [data-action="delete"] { animation-name: swipe-aside-delete; animation-range-end: var(--swipe-aside); }
+    & > [data-action="settle"]:not(:only-of-type) { animation-name: swipe-first; }
+    & :is(.swipe-charge, .swipe-check) { animation-name: swipe-stroke; }
+    & .swipe-guide { animation-name: swipe-guide; animation-range-end: calc(var(--swipe-width) + (var(--swipe-reach) - var(--swipe-width)) * .25); }
+    /* Only a pull past the threshold closes the centre over the ring. */
+    & .swipe-disc { animation-name: swipe-disc; animation-range: var(--swipe-reach) calc(var(--swipe-reach) + 12px); }
     @media (prefers-reduced-motion: reduce) {
-      & > button { scale: none; }
-      & > [data-action="settle"] { --swipe-press: 0; }
+      & .swipe-disc { animation: none; }
     }
   }
   .swipe-symbol { width: 23px; height: 23px; fill: currentColor; }
@@ -372,21 +433,10 @@ html.native-app {
     width: 100%; height: 100%; fill: none; stroke: currentColor;
     stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
     & .swipe-track { stroke: var(--line); }
-    & .swipe-charge, & .swipe-check {
-      stroke-dasharray: 100;
-      stroke-dashoffset: calc(100 - 100 * var(--swipe-fold));
-    }
-    & .swipe-disc {
-      fill: currentColor; stroke: none;
-      transform-origin: center;
-      scale: calc(.8 + .26 * var(--swipe-press));
-    }
-    & path {
-      stroke: var(--ground); stroke-width: 2.8;
-      transform-origin: center;
-      scale: calc(1 + .12 * var(--swipe-press));
-    }
-    & .swipe-guide { opacity: calc(.87 - .55 * min(1, 4 * var(--swipe-fold))); }
+    & .swipe-charge, & .swipe-check { stroke-dasharray: 100; stroke-dashoffset: 100; }
+    & .swipe-disc { fill: currentColor; stroke: none; transform-origin: center; scale: .8; }
+    & path { stroke: var(--ground); stroke-width: 2.8; transform-origin: center; }
+    & .swipe-guide { opacity: .87; }
   }
   html.native-tabs-ready #appSidebar:has(.sidebar-head.is-searching) .native-history-header { display: none; }
   html.native-tabs-ready .sidebar:has(.sidebar-head.is-searching) .sidebar-search-box { margin-top: 8px; }
@@ -449,13 +499,14 @@ html.native-app {
       min-height: clamp(48px, 7.5svh, 66px);
       line-height: 1.4;
       font-size: 17px;
+      /* Its corners would cut both ends off the line between two rows. */
+      border-radius: 0;
     }
     & .aw-starter::before { content: none; }
     & .aw-starter-icon { display: none; }
     & .aw-starter + .aw-starter {
       background-image: linear-gradient(var(--line-soft), var(--line-soft));
-      background-size: calc(100% - 8px) 1px;
-      background-position: right 4px top;
+      background-size: 100% 1px;
       background-repeat: no-repeat;
     }
     & .aw-hero-note { margin: 10px 4px 14px; }
@@ -587,26 +638,14 @@ html.native-app {
     line-height: 1.2;
     text-align: left;
   }
+  html.native-tabs-ready body.dark-mode :is(#systemPromptModal, #chatArchiveDialog, #shareModal)[data-presentation="page"] {
+    --ground: var(--grouped-rows);
+    --raise: var(--grouped-page);
+    --app-surface: var(--grouped-page);
+  }
   html.native-tabs-ready #systemPromptModal[data-presentation="page"] {
     & .settings-large-title, & #closeSystemPromptModal { display: none; }
-    /* A delayed balance must not move the section under a finger. */
     & #settingsAccountRow:not([hidden]) { min-height: 72px; }
-    & #settingsAccountRow:has(.settings-account-quota:not([hidden])) {
-      padding-block: 14px;
-      row-gap: 2px;
-      column-gap: 12px;
-      & .settings-account-monogram { grid-area: 1 / 1 / 3; }
-      & .settings-account-name { grid-area: 1 / 2; }
-      & .settings-account-plan { grid-area: 1 / 3 / 3; }
-      & .settings-row-chevron { grid-area: 1 / 4 / 3; }
-      & .settings-account-quota {
-        grid-area: 2 / 2;
-        white-space: normal;
-        color: var(--ink-2);
-        font-size: 14px;
-        line-height: 1.3;
-      }
-    }
   }
   html.native-tabs body:is(.is-hero, .direct-comparison-preview, .is-watch-view, .is-sidebar-over) > .toast-region {
     bottom: max(calc(var(--toast-lift, 0px) + 8px), calc(var(--native-foot) + 16px));

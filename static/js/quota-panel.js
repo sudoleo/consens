@@ -63,7 +63,7 @@
     if (view.estimated > 0) notes.push(window.App.t("{share} is an estimate until the exact use is known.", { share: shareOf(view.estimated, view.limit) }));
     if (!personal && view.state === "out") notes.push("Compare and Agent share this allowance; it returns at the reset.");
     if (view.stale) notes.push("Last confirmed value; it refreshes when the connection is back.");
-    return { admin: fmt(view.left, unit) + " of " + fmt(view.limit, unit), notes: notes };
+    return { admin: window.App.t("{count} of {limit}", { count: fmt(view.left, unit), limit: fmt(view.limit, unit) }), notes: notes };
   }
 
   function consensSource(view) {
@@ -229,6 +229,38 @@
     return row;
   }
 
+  // The phone's overview: one ring per plan, for the limit that ends first.
+  var AROUND = 2 * Math.PI * 25;
+  function drawRing(source) {
+    var open = source.rows.filter(function (row) { return !row.over; });
+    var row = open.sort(function (a, b) { return a.share - b.share; })[0]
+      || (source.rows.length ? { share: 1, state: "ok", left: tokens().percentWords(100) } : null);
+    var share = row ? row.share : source.limited ? 0 : null;
+    var ring = node("span", "limits-ring");
+    ring.dataset.state = row ? row.state : source.limited ? "out" : "old";
+    ring.dataset.source = source.id;
+    var dial = node("span", "limits-ring-dial");
+    dial.innerHTML = '<svg viewBox="0 0 56 56" focusable="false"><circle cx="28" cy="28" r="25"/><circle class="limits-ring-arc" cx="28" cy="28" r="25"/></svg>';
+    var arc = dial.querySelector(".limits-ring-arc");
+    if (share > 0) arc.setAttribute("stroke-dasharray", (share * AROUND).toFixed(1) + " " + AROUND.toFixed(1));
+    else arc.remove();
+    dial.append(mark(source.plan));
+    ring.append(dial, node("b", "", row ? row.left : share === 0 ? tokens().percentWords(0) : "–"), node("span", "limits-ring-name", source.name));
+    ring.said = source.name + ": " + (row ? window.App.t("{share} left", { share: row.left })
+      : window.App.t(source.limited ? "Usage limit reached" : "No details yet"));
+    return ring;
+  }
+  function drawCard(model, key) {
+    var card = el("settingsLimitsCard"), host = el("settingsLimitsRings");
+    if (!card || !host) return;
+    card.hidden = !model.sources.length;
+    if (host.dataset.limits === key) return;
+    host.dataset.limits = key;
+    var rings = model.sources.map(drawRing);
+    host.replaceChildren.apply(host, rings);
+    card.setAttribute("aria-label", ["Limits"].concat(rings.map(function (ring) { return ring.said; })).join(", "));
+  }
+
   // Drawn anew only when something in it changed, and with the focus kept.
   function render(host, model, key, draw) {
     if (!host || host.dataset.limits === key) return;
@@ -248,6 +280,7 @@
     var key = JSON.stringify(model);
     render(el("quotaSources"), model, key, drawGlance);
     render(el("settingsQuotaSources"), model, key, drawSource);
+    drawCard(model, key);
   }
 
   App.quotaPanel = { draw: draw };

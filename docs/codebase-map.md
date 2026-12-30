@@ -1113,7 +1113,8 @@ Daneben liegt **`static/css/foundation.css`**, ebenfalls von `variables.css`
 und `public-tokens.css` importiert: `--radius-2xs` (6 px, neben xs 8 · sm 10 ·
 md 14 · lg 16 · xl 20 · pill; Regel: innerer Radius = äußerer minus Abstand),
 die Bewegungs-Tokens (`--ease-standard`/`--ease-out`/`--ease-in`,
-`--dur-press` 120 · `--dur-state` 200 · `--dur-layer` 320 · `--dur-light` 560 ms),
+`--dur-press` 120 · `--dur-state` 200 · `--dur-layer` 320 · `--dur-light` 560 ms,
+`--dur-page` 320 mit `--ease-slide` für ganze Seiten, die sich übereinanderschieben),
 EIN Fokusring (`--focus-ring`, `--focus-ring-offset`; `base.css` setzt ihn per
 `:where(...)` als Default für jedes fokussierbare Element) und `--light` für das
 Hauslicht. Komponenten wählen den nächstliegenden Token statt eines eigenen Werts.
@@ -1851,39 +1852,37 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `SharedItemsTests.swift`.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
-  Anheften, Löschen und Erledigt (`.bookmark-swipe`, `translate` direkt an der
-  Zeile). Die Projektzeile bietet mit `App.projectRows.swipe` nur Erledigt an.
-  Weit gezogen (55 % der Zeile, mindestens 40 px über die offene
-  Leiste hinaus, `data-armed`) und losgelassen tut sie
-  die Aktion mit `full` (Erledigt, bei Chats nur wo `canSettle` ja sagt). Bei
-  `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame.
+  Anheften, Löschen und Erledigt (`.bookmark-swipe`). Die Projektzeile bietet
+  mit `App.projectRows.swipe` nur Erledigt an.
+  Die Zeile ist ein waagerechter Scroller mit `scroll-snap-type: x mandatory`
+  (`native-navigation.css`), iOS bewegt sie. Das Skript zeichnet kein Bild:
+  Es setzt mit dem ersten `scroll` die Tasten ein (`data-swipe="open"`) und
+  legt fest, wo die Zeile ruhen darf. Ruhepunkte sind `::before` (zu),
+  `::after` (offen, `--swipe-width`) und `.swipe-exit` (draußen). Ab 55 % der
+  Breite, mindestens 40 px über die offene Leiste hinaus (`--swipe-reach`,
+  `reachOf`), gilt nur noch der Ausgang (`data-armed` an der Zeile), solange
+  der Finger liegt und nicht zurückgeht. `.swipe-exit` ist 1 px breit: Ein
+  Ruhepunkt, der breiter ist als der Schirm, gilt schon als erreicht, wenn er
+  ihn füllt. Ist die letzte sichtbare Taste draußen, läuft die Aktion
+  (`gone`), bei `full` (Erledigt, bei Chats nur wo `canSettle` ja sagt) und
+  `leaves` (Löschen mit Rückgängig). Ein Tipp schickt die Zeile per
+  `scrollTo` hinaus (`data-swipe="tapped"`, ohne Ruhepunkte), ein Zeitlimit
+  führt die Aktion auch in einer verdeckten Liste aus. `data-swipe="out"`
+  nimmt die Zeile aus `sidebarGlide`.
+  Nur Zeilen in Reichweite sind Scroller (`data-pulls`, `IntersectionObserver`
+  mit 240 px Rand): Hunderte Scrollansichten halten das Öffnen der Liste auf.
+  Ring, Haken und zurückweichende Tasten sind Animationen auf
+  `scroll(nearest inline)`. Nur der haptische Impuls hat einen Toleranzbereich.
   Die Gruppe `native-swipe-icons` lädt nach dem ersten Bild in
   `html.native-app` die Symbole und den Fortschrittsring
   (`App.nativeSwipeIcons.get`, `native-swipe-icons.js`). Beginnt ein Zug
   früher, behält die Leiste die Menüsymbole bis zum Schließen.
-  Vor dem Einfügen der Tasten misst die App nur die bestehende Zeile.
-  Die Tasten nutzen dieselbe Breite und denselben Abstand wie die
-  Wegberechnung (`--swipe-slot`, `--swipe-gap`). Die `.bookmarks-section`
-  schneidet seitlich am Bildschirmrand ab, damit verdeckte Tasten den
-  Scrollbereich in WebKit nicht verbreitern. Die Leiste erhält den Zug
-  relativ zur offenen Position und zur Auslöseschwelle (`--swipe-pull`).
-  Erst nach der Interpolation begrenzt CSS ihn auf 0 bis 1 (`--swipe-fold`).
-  So folgen der Ring, der Haken und die beiden zurückweichenden Tasten
-  derselben Bewegung, auch wenn ein neuer Zug sie unterbricht.
-  Nur der haptische Impuls hat einen Toleranzbereich.
-  Bei `rest` und `out` berechnet `App.motion.carry` die Restbewegung ab der
-  letzten gezeichneten Position mit der Geschwindigkeit beim Loslassen.
-  `transitionend` der Zeile beendet die Fahrt, bei fehlendem Ereignis ein
-  Zeitlimit. Beim Tipp auf Erledigt gleiten alle drei Tasten mit,
-  beim weiten Wisch nur der Haken. Die rechte Kante der letzten sichtbaren
-  Taste bestimmt das Ende. Löschen mit Rückgängig (`leaves`) nutzt beim
-  Tippen dieselbe Ausfahrt und schließt die Lücke per `glideRows`. Vor einer
-  Löschrückfrage bleibt die Zeile stehen. Beim Anheften bewegt
+  Vor einer Löschrückfrage bleibt die Zeile stehen. Beim Anheften bewegt
   `sidebarGlide` die Zeile in ihre Gruppe, während sich die Leiste schließt.
-  Solange die Zeile
-  folgt, hält ein nicht passiver `touchmove` an der Liste iOS davon ab, den
-  Bogen des Daumens als Scrollen zu nehmen (`pointercancel`). `chat-list.js` gruppiert bei Inline-Stiländerungen
-  nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
+  Zwischenüberschriften der Liste haben eine eigene Ebene (`will-change`),
+  sonst stehen sie ein Bild lang schon am neuen Platz. `chat-list.js`
+  gruppiert bei Inline-Stiländerungen nur neu, wenn eine Zeile per `display`
+  verschwindet oder wiederkommt.
   Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
@@ -2312,8 +2311,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   einen `--dur-beat` (das Hauslicht atmet in `calc(var(--dur-beat) * 2)`),
   reduzierte Bewegung: Seitenleiste blendet statt zu fahren, Spalte gleitet
   nicht, Ebenen blenden ohne Steigen, Spinner dreht langsamer. Drücken:
-  `--press-scale` (0,97, bei reduzierter Bewegung 1) für jeden Knopf; Zeilen
-  dunkeln beim Drücken ab. Fokus: der eine Ring (`--focus-ring`, auch im
+  `--press-scale` (0,97, bei reduzierter Bewegung 1) für jeden Knopf unter
+  der Maus. Unter dem Finger schrumpft nichts, dort bleibt der Ton
+  (`data-pressed`); Zeilen dunkeln beim Drücken ab. Fokus: der eine Ring (`--focus-ring`, auch im
   Dunkelmodus aus der dunklen `--ink-2`, ≥ 7:1), kein `outline: none` hinter
   einem Hover-Ton mehr, in Menüs nach innen versetzt; Textlinks runden die
   Ecken. `tests/js/motion-tokens.test.mjs` verlangt in jeder Transition und
@@ -3151,8 +3151,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Übersicht „Profil“. Zum Verlassen dienen die Tabs. Während der
   Suche leert `#settingsSearchCancel` das Feld und setzt den Fokus auf
   `#settingsTitle`. Unterseiten zeigen den Zurück-Pfeil mit dem Ziel als
-  zugänglichem Namen. Unter dem Kontonamen steht das heutige Restkontingent
-  aus `App.tokenBudget.view()`, solange ein aktueller Wert vorliegt.
+  zugänglichem Namen. Unter der Kontozeile steht die Karte `#settingsLimitsCard`
+  mit einem Ring je Quelle (`quota-panel.js` `drawCard` in
+  `#settingsLimitsRings`, consens zuerst, dann die Abos). Ihre Höhe steht vor
+  den Zahlen fest. Sie öffnet die Seite Limits direkt (`openOver`): Diese liegt
+  dann über der Übersicht, Zurück und Wisch führen dorthin (`leaveOver`).
   Breitere Ansichten und ein abgelehnter Brückenaufruf erhalten die
   regulären Einstellungen und die eigene Schließen-Taste.
   Die gemeinsame Kontoseite (`#accountSettingsSection`) zeigt oben
@@ -3167,7 +3170,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Kontoseite im Gleichschritt. Das Kontomenü der Seitenleiste gibt es am
   Handy nicht mehr. Ein Treffer springt in seinen
   Bereich zur Einstellung. Ebene 1 ist `.settings-body` mit dem aktiven Panel,
-  von rechts eingeschoben (WAAPI, `--ease-out`, 320 ms; reduzierte Bewegung:
+  von rechts eingeschoben (WAAPI, `--dur-page`, `--ease-slide`; reduzierte Bewegung:
   sofort). Ein Zurück oder ein Tipp mitten in der Bewegung kehrt sie dort um,
   wo sie steht (`takeOver`), auch ein Wisch fängt die Seite unterwegs; eine
   Seite, die schon hinausfährt, fährt unter dem nächsten Zurück zu Ende.
@@ -21162,7 +21165,7 @@ zählen nicht):
   muss (Chat-Menü „…“, Suche, Faltzeichen), zeigt ein eigener
   `@media (hover: none)`-Block, nie ein Hover. `foundation.css` setzt am
   `:root` `-webkit-tap-highlight-color: transparent` (kein grauer/blauer
-  Browser-Blitz; das Drücken ist `--press-scale` aus `base.css`) und
+  Browser-Blitz; das Drücken ist ein Ton, ohne Schrumpfen) und
   `text-size-adjust: 100%` (Safari vergrößert im Querformat keine Schrift);
   `variables.css` und `public-tokens.css` importieren es, also gilt es für `/app`
   und jede öffentliche Seite. `tests/js/touch-contract.test.mjs` verbietet

@@ -14,8 +14,7 @@ import { ancestors, declaredProperties, lineOf, parseCss, splitSelectors, walkRu
  *     `@media (hover: hover) and (pointer: fine)`; :focus-visible and state
  *     selectors stay outside it, so keyboard and open states look the same
  *     everywhere;
- *   - no grey/blue tap flash of the browser, the press (--press-scale) is the
- *     one feedback;
+ *   - no grey/blue tap flash of the browser; a press is a tone, nothing shrinks;
  *   - the type does not grow on its own when the phone turns.
  */
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8").replace(/\r\n/g, "\n");
@@ -67,6 +66,24 @@ describe("hover only where a pointer hovers (F4)", () => {
         if (rule.selector.includes(":hover") && ancestors(rule).some(at => /hover:\s*none/.test(at.prelude))) {
           offenders.push(`${file}:${lineOf(css, rule.start)}: ${rule.selector} (touch reset)`);
         }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("nothing shrinks under a finger", () => {
+  it("keeps the press scale for a mouse", () => {
+    const touch = [...walkRules(parseCss(read("static/css/foundation.css")))].filter(rule => rule.selector.trim() === ":root"
+      && ancestors(rule).some(at => at.prelude === "@media (hover: none) and (pointer: coarse)"));
+    expect(touch.map(rule => rule.body).join()).toContain("--press-scale: 1;");
+    const offenders = [];
+    for (const file of SHEETS) {
+      const css = read(file);
+      for (const rule of walkRules(parseCss(css))) {
+        if (!/:active(?![-\w])/.test(rule.selector) || !/scale(?:\(|:\s*)\s*[\d.]/.test(rule.body)) continue;
+        if (ancestors(rule).some(at => at.prelude.includes("(hover: hover) and (pointer: fine)"))) continue;
+        offenders.push(`${file}:${lineOf(css, rule.start)}: ${rule.selector}`);
       }
     }
     expect(offenders).toEqual([]);

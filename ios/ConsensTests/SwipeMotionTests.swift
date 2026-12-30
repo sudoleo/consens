@@ -40,51 +40,44 @@ import WebKit
         #expect(abs(points[5] - points[0]) < 0.1)
     }
 
-    @Test func aHeldHistoryRowStartsGentlyAndCanBeCaughtMidGlide() async throws {
-        let points = try await sample(
+    /// iOS moves a history row. The page adds nothing but the places it may
+    /// come to rest at: closed, open at the buttons and, pulled far, the exit.
+    @Test func aHistoryRowRestsClosedOpenAndPulledFarOnlyOutside() async throws {
+        let points = try await sampleRow(
             """
-            const row = document.querySelector(".bookmark");
-            const left = () => row.getBoundingClientRect().left;
-            touch(row, "down", 300, 0);
-            touch(row, "move", 180, 40);
-            await frame();
-            const held = left();
-            touch(row, "up", 180, 250);
-            const slide = row.getAnimations().find(a => a.transitionProperty === "translate");
-            slide.pause();
-            const at = part => { slide.currentTime = part * slide.effect.getTiming().duration; return left() };
-            const start = at(0), early = at(.1), middle = at(.5);
-            touch(row, "down", 160, 300);
-            touch(row, "move", 172, 320);
-            await frame();
-            return [held, start, early, middle, left()];
+            const rests = async at => { await pull(at); row.style.scrollSnapType = ""; await frame(); await frame(); const left = row.scrollLeft; row.style.scrollSnapType = "none"; return left; };
+            const closed = await rests(width * .2), open = await rests(width * .8);
+            await pull(stop - 4);
+            const near = row.hasAttribute("data-armed") ? 1 : 0;
+            await pull(stop + 6);
+            const far = row.hasAttribute("data-armed") ? 1 : 0;
+            await pull(stop + 2);
+            return [closed, open - width, near, far, row.hasAttribute("data-armed") ? 1 : 0, scrollX];
             """)
-        try #require(points.count == 5)
-        #expect(abs(points[0] - points[1]) < 0.1)
-        let travel = points[1] - points[3]
-        #expect(travel > 10)
-        #expect(points[1] - points[2] < travel * 0.1)
-        #expect(abs(points[4] - points[3] - 2) < 1)
+        try #require(points.count == 6)
+        #expect(abs(points[0]) < 1)
+        #expect(abs(points[1]) < 1)
+        // Armed past the threshold, and no longer once the finger turns back.
+        #expect(points[2...5].elementsEqual([0, 1, 0, 0]))
     }
 
     @Test func theRingAndCheckFollowThePullInBothDirections() async throws {
         let points = try await sampleRow(
             """
-            const sample = async (distance, time) => {
-              await move(distance, time);
+            const sample = async distance => {
+              await pull(distance);
               return [relative(), stroke(".swipe-charge"), stroke(".swipe-check")];
             };
             const middle = Math.round((width + stop) * .5);
-            return [...await sample(width, 70), ...await sample(middle, 100),
-              ...await sample(Math.ceil(stop) + 2, 140), ...await sample(middle, 180)];
+            return [...await sample(width), ...await sample(middle), ...await sample(Math.ceil(stop) + 2), ...await sample(middle)];
             """)
         try #require(points.count == 12)
         #expect(points[0] - points[6] > 100)
         #expect(abs(points[3] - (points[0] + points[6]) / 2) < 3)
         for stroke in [1, 2] {
-            #expect(points[stroke] == 100)
+            #expect(abs(points[stroke] - 100) < 0.5)
             #expect(abs(points[stroke + 3] - 50) < 2)
-            #expect(points[stroke + 6] == 0)
+            #expect(abs(points[stroke + 6]) < 0.5)
         }
         for i in 0..<3 {
             #expect(abs(points[3 + i] - points[9 + i]) < 0.1)
@@ -92,59 +85,25 @@ import WebKit
     }
 
     @Test(arguments: [false, true])
-    func aSecondPullCatchesTheRowAndRingTogether(cancel: Bool) async throws {
-        let points = try await sampleRow(
-            """
-            const cancel = \(cancel);
-            const last = cancel ? 252 : Math.ceil(stop) - 1;
-            await move(last, 100);
-            const held = left();
-            touch(row, cancel ? "cancel" : "up", 320 - last, 250);
-            const flights = row.getAnimations({subtree: true});
-            for (const a of flights) {
-              a.pause();
-              a.currentTime = a.effect.getTiming().duration * (cancel ? .26 : .6);
-            }
-            const seen = () => [left(), relative(), stroke(".swipe-charge")];
-            const before = seen();
-            touch(row, "down", 130, 300);
-            touch(row, "move", 120, 330);
-            await frame();
-            return [held, ...before, ...seen()];
-            """)
-        try #require(points.count == 7)
-        #expect(points[1] > points[0])
-        #expect(points[3] > 0 && points[3] < 100)
-        for i in 1...3 {
-            #expect(abs(points[i] - points[i + 3]) < 0.1)
-        }
-    }
-
-    @Test(arguments: [false, true])
-    func aSettledChatLeavesFromTheVisibleTrayToTheScreenEdge(tap: Bool) async throws {
+    func aSettledChatLeavesBeforeItIsGone(tap: Bool) async throws {
         let points = try await sampleRow(
             """
             const tap = \(tap);
-            const last = tap ? width : Math.ceil(stop) + 12;
-            await move(last, 100);
-            const held = left();
-            touch(row, "up", 320 - last, 300);
-            const settle = button();
-            if (tap) {
-              touch(settle, "down", 305, 400);
-              touch(settle, "up", 305, 420);
-              settle.click();
-            }
-            const flight = row.getAnimations().find(a => a.transitionProperty === "translate");
-            flight.pause();
-            const end = flight.effect.getTiming().duration;
-            const edge = part => { flight.currentTime = part * end; return settle.getBoundingClientRect().right };
-            return [held, left(), edge(.8), edge(1)];
+            await pull(tap ? width : stop + 12);
+            const settle = button(), seen = [];
+            row.addEventListener("scroll", () => { if (settle.isConnected) seen.push(settle.getBoundingClientRect().right); });
+            finger("touchend");
+            row.style.scrollSnapType = "";
+            if (tap) settle.click(); else row.scrollTo({left: row.scrollWidth, behavior: "smooth"});
+            for (let i = 0; i < 120 && row.isConnected; i++) await frame();
+            return [row.isConnected ? 1 : 0, seen.length, seen.at(-1), scrollX];
             """)
         try #require(points.count == 4)
-        #expect(abs(points[0] - points[1]) < 1)
-        #expect(points[2] > 0)
-        #expect(abs(points[3]) < 1)
+        #expect(points[0] == 0)
+        #expect(points[1] > 3)
+        // Nothing of it was left on the screen when the action ran.
+        #expect(points[2] < 40)
+        #expect(points[3] == 0)
     }
 
     @Test(arguments: [false, true])
@@ -190,19 +149,21 @@ import WebKit
         try await sample(
             """
             const row = document.querySelector(".bookmark");
-            row.style.position = "relative";
-            const left = () => row.getBoundingClientRect().left;
-            const move = async (distance, t) => {
-              touch(row, "move", 320 - distance, t);
-              await frame();
+            row.toggleAttribute("data-pulls", true);
+            const finger = type => {
+              const event = new Event(type, {bubbles: true});
+              Object.defineProperty(event, "touches", {value: type === "touchstart" ? [{}] : []});
+              row.dispatchEvent(event);
             };
-            touch(row, "down", 330, 0);
-            await move(120, 50);
-            const tray = row.querySelector(".bookmark-swipe");
+            // The places to rest would take a scroll from script there at once.
+            row.style.scrollSnapType = "none";
+            const pull = async distance => { row.scrollLeft = distance; await frame(); await frame(); };
+            finger("touchstart");
+            await pull(20);
             const button = () => row.querySelector('[data-action="settle"]');
-            const relative = () => button().getBoundingClientRect().left - row.getBoundingClientRect().right;
+            const relative = () => button().getBoundingClientRect().left - row.getBoundingClientRect().right + row.scrollLeft;
             const stroke = part => parseFloat(getComputedStyle(button().querySelector(part)).strokeDashoffset);
-            const width = tray.offsetWidth, stop = Math.max(width + 40, row.getBoundingClientRect().width * .55);
+            const width = parseFloat(row.style.getPropertyValue("--swipe-width")), stop = Math.max(width + 40, innerWidth * .55);
             \(script)
             """)
     }

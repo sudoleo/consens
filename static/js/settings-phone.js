@@ -6,7 +6,7 @@
 // every row works the control it stands for.
 //
 //   level 0  the overview: large title, search, the account (or the way in
-//            for a guest), one row per section with at most a short value,
+//            for a guest), the limits as a card of rings, one row per section with at most a short value,
 //            Shared links, Help with feedback and the two links that leave
 //            the app, the legal line;
 //   level 1  a section: its settings in groups, one row each with a switch,
@@ -15,10 +15,11 @@
 //   level 2  a page inside a section: a long text, a service, deleting the
 //            account, a memory being written or edited. It is one element
 //            of the section shown alone (data-settings-page or a memory row),
-//            so its controls are the desktop's.
+//            so its controls are the desktop's. Limits also opens straight
+//            from its card: then it lies over the overview, and back leads there.
 //
 // A page comes in from the right while the one before moves a little to
-// the left (--dur-layer, the house curve); a finger from the left edge
+// the left (--dur-page, --ease-slide); a finger from the left edge
 // takes it back. Level 0 and 1 are the two panes of the layout
 // (.settings-side, .settings-body); for level 2 the section is shown once
 // more as a ghost (a clone without ids) that slides away while the body
@@ -118,7 +119,7 @@
   // The rows of the overview and of Account, and Memory's "Write one
   // yourself", lead on; a link out of the app has its arrow instead.
   function addChevrons() {
-    const rows = nodes.side.querySelectorAll(".settings-nav-item, .settings-side-row:not(.is-external), .settings-account-row");
+    const rows = nodes.side.querySelectorAll(".settings-nav-item, .settings-side-row:not(.is-external), .settings-account-row, .settings-limits-card");
     const account = ["settingsPlanRow", "settingsArchiveRow", "memoryWriteStart"].map(id => document.getElementById(id));
     [...rows, ...account].forEach(row => {
       if (row && !row.querySelector(":scope > .settings-row-chevron")) row.insertAdjacentHTML("beforeend", CHEVRON);
@@ -324,13 +325,7 @@
         plan.classList.toggle("pro-badge", tier === "pro");
       }
     }
-    // The allowance as the drawer's card says it: a share in percent.
     const allowance = user && App.tokenBudget?.view?.();
-    const summary = nodes.accountRow.querySelector(".settings-account-quota");
-    if (summary) {
-      summary.hidden = !profile() || !allowance?.percent || allowance.stale;
-      summary.textContent = summary.hidden ? "" : t("Daily allowance · {percent} left", { percent: allowance.percent });
-    }
     const quota = document.getElementById("settingsQuota");
     const quotaRow = quota && rowFor(quota);
     if (quotaRow) setRow(quotaRow, { value: allowance?.percent ? t("{share} left", { share: allowance.percent }) : "" });
@@ -391,7 +386,7 @@
     nodes.back.hidden = level === 0;
     nodes.pageTitle.hidden = level === 0;
     const panel = currentPanel();
-    const back = level === 2 ? panelName(panel?.id) : textOf(nodes.title);
+    const back = level === 2 && !state.page?.over ? panelName(panel?.id) : textOf(nodes.title);
     nodes.backLabel.textContent = back;
     nodes.back.setAttribute("aria-label", t("Back to {page}", { page: back }));
     const title = level === 1 ? panelName(panel?.id) : level === 2 ? state.page?.title || "" : "";
@@ -509,11 +504,11 @@
       end();
       return;
     }
-    const easing = App.motion?.ease?.("out") || "cubic-bezier(0.22, 1, 0.36, 1)";
+    const easing = App.motion?.ease?.("slide") || "cubic-bezier(0.32, 0.72, 0, 1)";
     // What is already behind the page is not travelled again.
     const share = Math.min(1, Math.abs(to[0] - from[0]) / width());
-    const timing = speed === undefined ? { duration: Math.max(120, (App.motion?.ms?.("layer") || 320) * share), easing }
-      : App.motion.carry(Math.max(1, Math.abs(to[0] - from[0])), width(), speed, "layer");
+    const timing = speed === undefined ? { duration: Math.max(120, (App.motion?.ms?.("page") || 320) * share), easing }
+      : App.motion.carry(Math.max(1, Math.abs(to[0] - from[0])), width(), speed, "page");
     const options = { ...timing, fill: "forwards" };
     const move = (pane, start, stop) =>
       pane.animate([{ transform: `translateX(${start}px)` }, { transform: `translateX(${stop}px)` }], options);
@@ -580,8 +575,35 @@
     focusTitle();
   }
 
+  // A page of a section opened from the overview itself: it lies over the
+  // overview, and Back leads there, not through its section.
+  function openOver(target, row) {
+    const panel = target?.closest(".settings-category");
+    if (!panel || state.level !== 0) return;
+    const at = takeOver();
+    if (state.page) dropPage();
+    App.settingsTabs?.activate(panel.id);
+    state.level = 1;
+    pushPage(target, { row, title: nameOf(target), over: true, animate: false });
+    const w = width();
+    slide({ level: 1, top: nodes.body, under: nodes.side, from: [w, at[0] ?? 0], to: [0, -w * UNDER] });
+  }
+
+  function leaveOver({ animate = true } = {}) {
+    const at = takeOver();
+    const ghost = animate && !reduced() ? ghostOf(nodes.body) : null;
+    const page = dropPage();
+    setLevel(0);
+    if (ghost) {
+      const w = width();
+      slide({ level: 1, top: ghost, under: nodes.side, from: [at[1] ?? 0, at[0] ?? -w * UNDER], to: [w, 0] });
+    }
+    try { page.row?.focus({ preventScroll: true }); } catch (_) { /* gone */ }
+  }
+
   function toOverview({ animate = true } = {}) {
     if (state.level === 0) return;
+    if (state.page?.over) { leaveOver({ animate }); return; }
     const at = takeOver();
     if (state.page) dropPage();
     const panel = currentPanel();
@@ -612,6 +634,7 @@
       action: options.action || null,
       onBack: options.onBack || null,
       onHide: options.onHide || null,
+      over: options.over === true,
       scroll: nodes.body.scrollTop,
     };
     // A quick tap can beat the search highlight. Leave it on the row behind.
@@ -642,6 +665,7 @@
 
   function popPage({ animate = true } = {}) {
     if (!state.page) return;
+    if (state.page.over) { leaveOver({ animate }); return; }
     const at = takeOver();
     const ghost = animate && !reduced() ? ghostOf(nodes.body) : null;
     const page = dropPage();
@@ -1035,13 +1059,13 @@
     // A page still on its way is caught where the finger meets it.
     const at = takeOver();
     swipe.started = true;
-    swipe.level = state.level;
-    swipe.start = at[state.level] ?? 0;
+    swipe.level = state.page?.over ? 1 : state.level;
+    swipe.start = at[swipe.level] ?? 0;
     swipe.w = width();
     try { nodes.dialog.setPointerCapture(swipe.id); } catch (_) { /* the browser holds it */ }
     document.activeElement?.blur?.();
     nodes.content.toggleAttribute("data-settings-moving", true);
-    if (state.level === 2) {
+    if (swipe.level === 2) {
       swipe.ghost = ghostOf(nodes.body);
       swipe.pageScroll = nodes.body.scrollTop;
       swipe.page = state.page;
@@ -1124,6 +1148,7 @@
           nodes.body.setAttribute("data-settings-focus", "");
           nodes.body.scrollTop = swipe.pageScroll;
         } else if (commit && level === 1) {
+          if (state.page) dropPage();
           const query = nodes.search?.value.trim();
           if (query) App.settingsSearch?.run(query);
         }
@@ -1134,7 +1159,7 @@
   // ---- Wiring -------------------------------------------------------------
 
   function onClick(event) {
-    const row = event.target.closest?.(".settings-row, .settings-account-row, .settings-side-row");
+    const row = event.target.closest?.(".settings-row, .settings-account-row, .settings-side-row, .settings-limits-card");
     if (!phone() && !row?.classList.contains("settings-account-action")) return;
     if (row && nodes.dialog.contains(row)) {
       // A link out of the app opens as a link does.
@@ -1148,6 +1173,10 @@
         // as the drawer's card is.
         if (row.dataset.settingsOpenPage === "settingsQuota") App.sidebarQuota?.showPage?.();
         openPage(row);
+      }
+      else if (row.id === "settingsLimitsCard") {
+        App.sidebarQuota?.showPage?.();
+        openOver(document.getElementById("settingsQuota"), row);
       }
       else if (row === nodes.accountRow) App.settingsTabs?.activate("accountSettingsSection", { via: "nav" });
       else if (row === nodes.guestRow) document.getElementById("settingsLoginButton")?.click();
@@ -1228,7 +1257,11 @@
     nodes.dialog.addEventListener("pointercancel", onPointerUp, true);
     // The theme turns with the body's class (App.motion.switchTheme).
     new MutationObserver(refresh).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-    new MutationObserver(refresh).observe(nodes.dialog, { attributes: true, attributeFilter: ["open"] });
+    new MutationObserver(() => {
+      refresh();
+      // The rings on the overview: fresh numbers while they are looked at.
+      if (nodes.dialog.open && phone()) App.sidebarQuota?.showPage?.();
+    }).observe(nodes.dialog, { attributes: true, attributeFilter: ["open"] });
     document.getElementById("editSystemPromptBtn")?.addEventListener("click", () => {
       state.openedAt = performance.now();
       refresh();

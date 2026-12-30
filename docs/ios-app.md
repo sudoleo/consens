@@ -365,8 +365,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   iPhone-Fenster den aktuellen Verlaufseintrag, damit ein ausstehendes
   Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
   Profil blendet an Ort und Stelle über. Zwischen Chat und Verlauf gleitet
-  die Liste in 150 ms. Sie nutzt dieselbe Kurve wie die Seiten und Blätter
-  der App (`--ease-out` in `foundation.css`). `inert` und Fokus lassen den
+  die Liste wie die Seiten der Einstellungen und Projekte mit dem langen
+  Auslauf von iOS (`--dur-page`, `--ease-slide` in `foundation.css`). `inert` und Fokus lassen den
   ganzen Chat und jede Zeile neu berechnen. Sie folgen deshalb erst nach dem
   ersten Bild der Bewegung (`reachOnlyFront` in `app-init.js`). Aus demselben
   Grund behält `body` bei offenem Verlauf sein `touch-action`
@@ -390,28 +390,44 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Eine Projektzeile nach links ziehen** zeigt „Erledigt“. Weiterziehen und loslassen
   nimmt den Eintrag aus dem Verlauf. Das Löschen eines Projekts bleibt im Menü.
 - **Eine Chatzeile im Verlauf nach links ziehen** zeigt daneben Anheften,
-  Löschen und Erledigt (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
-  dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
-  demselben „Rückgängig“. Weit nach links gezogen bleibt nur Erledigt stehen
-  (mit einem kurzen Tippen in der Hand), und Loslassen erledigt den Chat.
-  Die Zeile folgt dem Finger einmal pro Bild, ohne die Liste neu zu sortieren.
-  Sind die Tasten sichtbar, füllt sich beim Weiterziehen der Ring um den
-  Haken. Nadel und Papierkorb treten dabei zurück. Zieht man den Finger
-  zurück, öffnet sich der Ring wieder. Die Liste behält ihre Breite.
+  Löschen und Erledigt (`native-list-swipe.js`): dieselben Aktionen wie im
+  Menü der Zeile, mit derselben Rückfrage oder demselben „Rückgängig“. Weit
+  nach links gezogen bleibt nur Erledigt stehen (mit einem kurzen Tippen in
+  der Hand), und Loslassen erledigt den Chat.
+  **Die Bewegung macht iOS:** Jede Zeile in Reichweite ist ein eigener
+  Scrollbereich mit festen Ruhepunkten (`native-navigation.css`). So läuft sie
+  mit der Bildrate des Displays, auch wenn die Seite gerade rechnet. Skripte
+  bekommen von WebKit auf einem 120-Hz-iPhone nur rund 60 Bilder pro Sekunde
+  ([WebKit-Fehler 294338](https://bugs.webkit.org/show_bug.cgi?id=294338)).
+  Auffangen, Zurückziehen und Ausrollen brauchen deshalb keinen eigenen Code.
+  Ring, Haken und die beiden zurücktretenden Tasten hängen über
+  `animation-timeline: scroll()` am Ort der Zeile.
   Kann die App den Ring noch nicht laden, bleiben die Aktionen mit den
   Symbolen aus dem Menü bedienbar, bis die Leiste wieder geschlossen wird.
-  Kleine Schwankungen an der Schwelle lösen keinen zweiten Impuls aus.
-  Beim Loslassen zählt das Tempo des Fingers an der zuletzt gezeichneten
-  Position. Ein Tipp auf Erledigt schiebt die Zeile mitsamt den drei Tasten
-  aus dem Bild. Beim weiten Wisch geht nur der Haken mit. Sobald die letzte
-  sichtbare Taste den Rand erreicht, schließt die Liste die Lücke.
-  Auch beim Löschen mit Rückgängig gleitet die Zeile nach links. Muss das
-  Löschen bestätigt werden, bleibt sie sichtbar. Beim Anheften schließt
+  Kleine Schwankungen an der Schwelle lösen keinen zweiten Impuls aus. Ein
+  Tipp auf Erledigt schiebt die Zeile mitsamt den drei Tasten aus dem Bild,
+  beim weiten Wisch geht nur der Haken mit. Danach schließt die Liste die
+  Lücke. Auch beim Löschen mit Rückgängig gleitet die Zeile nach links. Muss
+  das Löschen bestätigt werden, bleibt sie sichtbar. Beim Anheften schließt
   sich die Leiste auf dem Weg zum neuen Platz.
-  Ein erneuter Zug übernimmt die gerade sichtbare Position von Zeile und Haken.
-  Senkrecht scrollt die Liste, ein Tipp daneben oder
-  ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
-  das Menü.
+  Senkrecht scrollt die Liste. Ein Tipp daneben oder ein Tabwechsel schiebt
+  die Zeile zurück. Im Browser schließt derselbe Zug das Menü.
+- **Ein Chat aus dem Verlauf** kommt ohne Sprung: Die Liste gleitet erst
+  hinaus, wenn die Seite dahinter gezeichnet ist. Die Ladezeilen verblassen,
+  und was der Schirm vom Chat zeigt, steigt Absatz für Absatz 14 px hoch und
+  blendet ein (`chatArrives` in `firebase.js`). Ein Chat, der sofort da ist,
+  blendet nur kurz ein. Mit „Bewegung reduzieren“ steht er gleich da.
+- **Der Chat lässt sich nicht seitlich schieben.** Tabellen, Code, Formeln und
+  Diagramme reichen von Rand zu Rand und geben an ihren Enden nicht nach
+  (`overscroll-behavior-x: none`), sonst sieht es aus, als rutsche die Seite.
+  `html` und `body` schneiden seitlich ab, damit ein zu breiter Block die
+  Seite nicht verbreitert.
+- **Unter dem Finger schrumpft nichts.** Zeilen, Bilder und Knöpfe bekommen
+  beim Drücken nur einen Ton (`--press-scale: 1` in `foundation.css`). Nur die
+  Glasknöpfe von iOS antworten auf ihre eigene Art.
+- **Limits** stehen im Profil direkt unter dem Konto: ein Ring je Abo und für
+  consens. Ein Tipp öffnet die Seite, Zurück führt wieder ins Profil. Im
+  Modellmenü steht unter jedem Modell, wie viel übrig ist.
 - **Projekte und Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
 - **Geplant** bietet, solange nichts läuft, vier Beispiele als Textzeilen
@@ -695,7 +711,8 @@ von `App.popover` oder `App.modalDialog` ist.
 - Eigene Abos stehen im Modellmenü gleich benannt („Nutzt dein Claude-Abo“,
   „Nutzt dein ChatGPT-Abo“). Ein einziger Computer steht unter dem Namen des
   Abos, mehrere über ihren Modellen. Die Zeile der Limits sagt nur, wie viel
-  übrig ist („62 % übrig“).
+  übrig ist („62 % übrig“), die Kurzwahl nennt dazu den Anbieter
+  („Claude · 62 % übrig“).
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
   liegen bereit, bevor jemand tippt. 150 ms nach Änderungen an

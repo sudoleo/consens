@@ -1326,12 +1326,17 @@
           <button type="button" id="settingsAccountRow" class="settings-account-row" hidden>
             <span class="settings-account-monogram email-icon" aria-hidden="true" data-i18n-skip></span>
             <span class="settings-account-name" data-i18n-skip></span>
-            <span class="settings-account-quota" data-i18n-skip hidden></span>
             <span class="settings-account-plan" data-i18n-skip></span>
           </button>
           <button type="button" id="settingsGuestRow" class="settings-account-row is-guest" hidden>
             <span class="settings-account-monogram" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 3.8-5.2 7-5.2s5.8 1.8 7 5.2"/></svg></span>
             <span class="settings-account-name">Log in</span>
+          </button>
+          {#- Phone only: what is left everywhere at one glance (quota-panel.js),
+              one tap from the page with the details. -#}
+          <button type="button" id="settingsLimitsCard" class="settings-limits-card" hidden>
+            <span class="settings-limits-title" aria-hidden="true">Limits</span>
+            <span id="settingsLimitsRings" class="limits-rings" aria-hidden="true" data-i18n-skip></span>
           </button>
           {#- A row's glyph and its value show only on a phone, where the list
               is the overview (settings-phone.js). -#}

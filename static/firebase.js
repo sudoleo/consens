@@ -3923,6 +3923,45 @@ function showChatOpening(bookmarkId) {
   // Watches or Tasks opened over the chat scroll in the same window.
   if (!document.body.classList.contains("is-watch-view")) window.scrollTo({ top: 0, left: window.scrollX, behavior: "instant" });
 }
+// A chat takes the place of the empty page. After loading lines they fade where
+// they stood, and what the screen shows of the chat rises in, once it stands in
+// its place; a chat that was there before any line only fades in, briefly. Only the
+// parts of a turn move. Its own box is what the page is placed by
+// (chat-scroll.js, reading-place.js).
+function chatArrives() {
+  const App = window.App, lines = document.querySelector(".container > .thread-opening .answer-skeleton");
+  if (!document.documentElement.classList.contains("native-chat") || !document.body.classList.contains("chat-opening")
+    || !lines?.animate || App.motion?.reduced?.() !== false) return () => {};
+  const { left, top, width } = lines.getBoundingClientRect(), opacity = Number(getComputedStyle(lines).opacity);
+  if (!width) return () => {};
+  const motion = opacity ? { opacity: [0, 1], translate: ["0 14px", "0 0"] } : { opacity: [0, 1] };
+  const timing = opacity ? { duration: App.motion.ms("page"), easing: App.motion.ease("slide") }
+    : { duration: App.motion.ms("state"), easing: App.motion.ease("out") };
+  return () => {
+    if (opacity) {
+      Object.assign(lines.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${width}px`, margin: "0", animation: "none", pointerEvents: "none" });
+      document.body.append(lines);
+      const gone = () => lines.remove();
+      lines.animate({ opacity: [opacity, 0] }, { duration: App.motion.ms("state"), easing: App.motion.ease("out"), fill: "forwards" }).finished.then(gone, gone);
+    }
+    // Held at their first frame until the page with the chat is painted.
+    // WebKit leaves a box taller than the screen blank while it moves: there
+    // each paragraph rises by itself.
+    const parts = [], screen = window.innerHeight;
+    const rise = (node, whole) => {
+      const box = node.getBoundingClientRect();
+      if (!box.height || box.bottom <= 0 || box.top >= screen) return;
+      if (!whole || (box.height > screen / 2 && node.children.length)) {
+        for (const part of node.children) rise(part, true);
+        return;
+      }
+      parts.push(node.animate(motion, timing));
+      parts.at(-1).pause();
+    };
+    document.querySelectorAll("#threadHistory > .thread-history-turn, #threadAsk, #agentAnswer").forEach(turn => rise(turn, false));
+    nextPaint().then(() => parts.forEach(part => part.play()));
+  };
+}
 function hideChatOpening() {
   document.body.classList.remove("chat-opening");
   document.querySelectorAll(".container > .thread-opening").forEach(block => block.remove());
@@ -4268,10 +4307,13 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     leave();
     registry.beginOpening(bookmarkId);
     if (!addressed || !document.body.classList.contains("chat-opening")) showChatOpening(bookmarkId);
-    if (fromHistory) {
+    // Closed in the same frame, the list slides while WebKit still builds the
+    // page behind it, and is half gone in the first picture anyone sees.
+    if (fromHistory) firstFrame = nextPaint().then(() => {
+      if (!wanted()) return undefined;
       window.App.chatScroll.closeMenu();
-      firstFrame = nextPaint();
-    }
+      return nextPaint();
+    });
   }
   if (!standing && keeper && !known()) {
     const uid = sessionUid(), generation = authState.generation;
@@ -4336,6 +4378,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   // it was refused in, not to the chat drawn in its place.
   const show = view => {
     if (!unasked) window.App.usageLimit?.hide?.();
+    const arrive = chatArrives();
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running, unasked });
@@ -4345,6 +4388,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     if (!standing) window.App.composer?.collapse?.();
     if (fromProject) window.App.nativeChat?.prepareThread?.();
     if (!whole) window.App.chatScroll?.opened?.({ unasked: unasked || fromHistory, running: Boolean(view.running) });
+    arrive();
   };
   // A chat seen a moment ago is there at once and checked in the background;
   // only a change since then redraws it, without moving the reader.

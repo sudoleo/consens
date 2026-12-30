@@ -806,6 +806,25 @@ body:not(.viewer-is-admin) .limits-notes.admin-only { display: none; }
 .limits-join > .limits-icon { margin-left: auto; color: var(--ink-3); }
 .limits-join:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
+/* The overview on a phone (settings-phone.js): a ring per plan. */
+.limits-rings { display: grid; grid-template-columns: repeat(auto-fit, minmax(66px, 1fr)); row-gap: 16px; }
+.limits-ring { display: grid; justify-items: center; min-width: 0; font-variant-numeric: tabular-nums; }
+.limits-ring-dial { position: relative; display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 9px; }
+.limits-ring-dial > svg {
+  position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none;
+  stroke: color-mix(in srgb, var(--ink) 9%, transparent); stroke-width: 5; stroke-linecap: round; overflow: visible;
+}
+.limits-ring-arc { stroke: var(--ink); }
+.limits-ring :is(.limits-mark, .limits-mark :is(img, svg, .model-mark)) { width: 22px; height: 22px; }
+.limits-ring > b { font-size: 16px; font-weight: 600; line-height: 21px; letter-spacing: -0.015em; }
+.limits-ring-name { max-width: 100%; overflow: hidden; color: var(--ink-3); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.limits-ring[data-state="low"] { & .limits-ring-arc { stroke: var(--partial); } & > b { color: var(--partial); } }
+.limits-ring[data-state="out"] > b { color: var(--dispute); }
+.limits-ring[data-state="old"] { & .limits-ring-arc { stroke: color-mix(in srgb, var(--ink) 34%, transparent); } & > b { color: var(--ink-3); } }
+.limits-ring:only-child { display: flex; align-items: center; gap: 10px; }
+.limits-ring:only-child > .limits-ring-dial { margin: 0 4px 0 0; }
+@media (forced-colors: active) { .limits-ring-arc { stroke: CanvasText; } }
+
 .sidebar-quota {
   --limit-line: 24px;
   & .limits { font-size: 13px; }

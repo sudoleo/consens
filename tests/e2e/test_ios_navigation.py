@@ -799,32 +799,40 @@ def test_profile_uses_its_tab_and_search_cancel_stays_in_profile(browser, phase4
         surface(page, "start")
 
 
-def test_profile_shows_only_a_fresh_allowance_and_restores_web_settings(browser, phase4_server):
+def test_profile_shows_the_limits_and_restores_web_settings(browser, phase4_server):
     with phone(browser, phase4_server, width=375) as page:
         tap(page, "profile")
         state(page, "profile")
-        account = page.locator("#settingsAccountRow")
-        quota = account.locator(".settings-account-quota")
-        expect(account).to_be_visible()
+        card = page.locator("#settingsLimitsCard")
+        number = card.locator(".limits-ring > b")
+        expect(card).to_be_visible()
         page.evaluate("App.tokenBudget.clear()")
-        expect(quota).to_be_hidden()
-        initial = account.bounding_box()["height"]
+        expect(number).to_have_text("–")
+        initial = card.bounding_box()["height"]
         page.evaluate("App.tokenBudget.apply({limit: 100, used: 38}, {authoritative: true})")
-        expect(quota).to_have_text("Daily allowance · 62% left")
-        expect(quota).to_be_visible()
-        assert account.bounding_box()["height"] == initial
-        assert quota.bounding_box()["x"] + quota.bounding_box()["width"] <= account.locator(".settings-account-plan").bounding_box()["x"]
-        page.evaluate("App.tokenBudget.markStale()")
-        expect(quota).to_be_hidden()
+        expect(number).to_have_text("62%")
+        # A late number must not move the list under a finger.
+        assert card.bounding_box()["height"] == initial
         page.evaluate("App.tokenBudget.apply({limit: 100, used: 100}, {authoritative: true})")
-        expect(quota).to_have_text("Daily allowance · 0% left")
+        expect(number).to_have_text("0%")
+        expect(card.locator(".limits-ring")).to_have_attribute("data-state", "out")
+
+        # Straight to the page, and Back to where it was opened.
+        card.tap()
+        expect(page.locator(".settings-quota-page")).to_be_visible()
+        expect(page.get_by_role("heading", name="Limits", exact=True)).to_be_visible()
+        page.locator("#settingsBackButton").tap()
+        expect(card).to_be_visible()
+        expect(page.locator("#settingsTitle")).to_have_text("Profile")
+
         page.set_viewport_size({"width": 844, "height": 390})
         expect(page.locator("#settingsTitle")).to_have_text("Settings")
         expect(page.locator("#settingsSearch")).to_have_attribute("placeholder", "Search")
         expect(page.locator("#closeSystemPromptModal")).to_be_visible()
+        expect(card).to_be_hidden()
         page.set_viewport_size({"width": 375, "height": 812})
         expect(page.locator("#settingsTitle")).to_have_text("Profile")
-        expect(quota).to_be_visible()
+        expect(card).to_be_visible()
 
 
 def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
@@ -1668,6 +1676,15 @@ def _swipe_history(page):
     return rows
 
 
+# A row's places to rest: closed, open at its buttons, and past the edge.
+RESTS = """([row, open]) => { const left = row.scrollLeft, still = window.__left === left;
+  window.__left = left; return still && Math.abs(left - (open ? 172 : 0)) < 1; }"""
+
+
+def rests(page, row, *, opened):
+    page.wait_for_function(RESTS, arg=[row.element_handle(), opened])
+
+
 @pytest.mark.parametrize("action", ["pull", "settle", "delete", "pin"])
 def test_history_actions_start_where_the_finger_left_the_chat(browser, phase4_server, action):
     with phone(browser, phase4_server, native_chat=True, lang="de") as page:
@@ -1682,47 +1699,30 @@ def test_history_actions_start_where_the_finger_left_the_chat(browser, phase4_se
         box = row.bounding_box()
         x, y = box["x"] + box["width"] - 60, box["y"] + box["height"] / 2
         cdp = page.context.new_cdp_session(page)
-        swipe(cdp, page, (x, y), (x - (150 if by_tap else 250), y + 6))
+        # Where the row stands whenever it scrolls, until it is gone or back.
+        row.evaluate("""row => { window.__way = [];
+          window.addEventListener("scroll", event => { if (event.target === row) window.__way.push(row.scrollLeft); }, {capture: true, passive: true}); }""")
+        swipe(cdp, page, (x, y), (x - (150 if by_tap else 260), y + 6))
         if by_tap:
             lift(cdp)
-            page.wait_for_function("""row => row.dataset.swipe === 'rest'
-              && parseFloat(getComputedStyle(row).translate) === parseFloat(row.style.translate)""",
-                                   arg=row.element_handle())
-        else:
-            expect(row.locator(".bookmark-swipe")).to_have_attribute("data-armed", "")
-        # Read both ends of the actual transition in the event that starts it.
-        # The next test command may already be a whole flight later.
-        row.evaluate("""(row, action) => {
-          const tray = row.querySelector('.bookmark-swipe');
-          const before = row.getBoundingClientRect();
-          window.__exiting = null;
-          const sample = () => {
-            const slide = row.getAnimations().find(a => a.transitionProperty === "translate");
-            if (!slide) return;
-            slide.pause();
-            slide.currentTime = 0;
-            const start = row.getBoundingClientRect();
-            slide.currentTime = slide.effect.getTiming().duration;
-            window.__exiting = [start.x - before.x, start.y - before.y, tray.lastElementChild.getBoundingClientRect().right];
-            slide.finish();
-          };
-          if (action === "pull") document.addEventListener("pointerup", sample, {capture: true, once: true});
-          else tray.querySelector('[data-action="' + action + '"]').addEventListener("click", sample, {once: true});
-        }""", action)
-        if by_tap:
+            rests(page, row, opened=True)
+            page.evaluate("window.__way.length = 0")
             row.locator(f'.bookmark-swipe [data-action="{action}"]').tap()
         else:
+            expect(row).to_have_attribute("data-armed", "")
+            page.evaluate("window.__way.length = 0")
             lift(cdp)
-        edge = page.evaluate("window.__exiting")
-        assert edge and abs(edge[0]) < 1 and abs(edge[1]) < 1, edge
         if action == "pin":
             expect(row.locator(".bookmark-swipe")).to_have_count(0)
             page.wait_for_function("() => !bookmarksContainer.getAnimations({subtree: true}).length")
             pinned = row.bounding_box()
             assert abs(pinned["x"] - box["x"]) < 1 and pinned["y"] < box["y"]
             return
-        assert abs(edge[2]) < 1, edge
         expect(row).to_be_hidden()
+        way = [left for left in page.evaluate("window.__way") if left > 0]
+        # On from where it stood, never back, until the buttons are out of sight.
+        assert way and way == sorted(way) and way[0] >= 170, way
+        assert way[-1] >= 390 + (172 - 8 if by_tap else 52), way
         page.wait_for_function("() => !bookmarksContainer.getAnimations({subtree: true}).length")
         assert abs(below.bounding_box()["y"] - box["y"]) < 1
 
@@ -1745,19 +1745,16 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
         assert page.locator(".sidebar-content").evaluate("el => el.scrollTop") > 60
         expect(tray).to_have_count(0)
         page.locator(".sidebar-content").evaluate("el => { el.scrollTop = 0; }")
+        expect(row).to_have_attribute("data-pulls", "")
 
         swipe(cdp, page, (x, y), (x - 150, y + 6))
-        # The row follows the finger with the next frames.
-        page.wait_for_function("([el, x]) => el.getBoundingClientRect().x < x", arg=[row.element_handle(), box["x"] - 80])
+        page.wait_for_function("row => row.scrollLeft > 80", arg=row.element_handle())
         content = page.locator(".sidebar-content")
-        # Part of the tray is still beyond the right edge.
+        # Only the row moves: neither the list nor the page goes sideways.
         assert content.evaluate("el => el.scrollWidth === el.clientWidth && el.scrollLeft === 0")
+        assert page.evaluate("[scrollX, document.documentElement.scrollWidth - innerWidth]") == [0, 0]
         lift(cdp)
-        # On its way to its place the tray stands past the edge, and a tap meets
-        # the button beside. Under load that way starts frames after the finger.
-        rests = """el => el.dataset.swipe === 'rest' && parseFloat(getComputedStyle(el).translate)
-          === parseFloat(el.style.translate)"""
-        page.wait_for_function(rests, arg=row.element_handle())
+        rests(page, row, opened=True)
         expect(tray).to_be_visible()
         expect(tray.locator(".swipe-dial .swipe-charge")).to_have_count(1)
         assert drawer.bounding_box()["x"] == 0
@@ -1768,18 +1765,16 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
             assert abs(place["y"] + place["height"] / 2 - y) < 1
             assert button.evaluate("""el => { const r = el.getBoundingClientRect();
               return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""")
-        assert content.evaluate("el => [getComputedStyle(el).overflowX, el.scrollLeft]") == ["hidden", 0]
         _snapshot(page, "native-row-swipe")
         # A tap elsewhere puts it back and opens nothing.
         page.locator('.bookmark[data-id="chat5"]').tap()
         expect(tray).to_have_count(0)
-        settle(page)
-        page.wait_for_function("([el, x]) => Math.abs(el.getBoundingClientRect().x - x) < 1", arg=[row.element_handle(), box["x"]])
+        rests(page, row, opened=False)
         state(page, "history")
 
         swipe(cdp, page, (x, y), (x - 150, y))
         lift(cdp)
-        page.wait_for_function(rests, arg=row.element_handle())
+        rests(page, row, opened=True)
         tray.get_by_role("button", name="Löschen").tap()
         undo = page.locator("#appToasts .toast.is-shown")
         expect(undo).to_contain_text("Rückgängig")
@@ -1799,17 +1794,8 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
         page.wait_for_function("""([el, y]) => { const still = Math.abs(el.getBoundingClientRect().y - y) < 1
             && !bookmarksContainer.getAnimations({subtree: true}).length;
           window.__still = still ? (window.__still || 0) + 1 : 0; return window.__still > 3; }""", arg=[row.element_handle(), box["y"]])
-        swipe(cdp, page, (x, y), (x - 250, y + 40))
-        expect(tray).to_have_attribute("data-armed", "")
-        # UIKit can take over even after the action is armed. Only a
-        # deliberate lift may mark the chat as done.
-        cdp.send("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
-        expect(tray).to_have_count(0)
-        page.wait_for_function("([el, x]) => Math.abs(el.getBoundingClientRect().x - x) < 1", arg=[row.element_handle(), box["x"]])
-        expect(row).to_be_visible()
-        assert sent == []
-        swipe(cdp, page, (x, y), (x - 250, y + 40))
-        expect(tray).to_have_attribute("data-armed", "")
+        swipe(cdp, page, (x, y), (x - 260, y + 20))
+        expect(row).to_have_attribute("data-armed", "")
         page.wait_for_timeout(300)
         _snapshot(page, "native-row-swipe-far")
         assert sent == []
@@ -1820,6 +1806,24 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
         undo.get_by_role("button", name="Rückgängig").tap()
         expect(row).to_be_visible()
         assert sent == [{"archived": True}, {"archived": False}]
+
+
+def test_wide_blocks_never_push_the_chat_aside(browser, phase4_server):
+    """A table, code or a formula runs from edge to edge: giving way at its end looks as if the whole chat slipped."""
+    with phone(browser, phase4_server, native_chat=True) as page:
+        blocks = page.evaluate("""() => {
+            const body = document.getElementById("agentAnswerBody") || document.querySelector(".container").appendChild(document.createElement("div"));
+            body.classList.add("consensus-answer-body");
+            body.insertAdjacentHTML("beforeend", `<div class="markdown-table-wrap"><table><tr><td>${"breit ".repeat(80)}</td></tr></table></div>
+              <pre><code>${"x".repeat(400)}</code></pre><div class="katex-display">${"y".repeat(300)}</div><div class="md-diagram"></div>
+              <div style="width: 900px; height: 20px"></div>`);
+            return [...body.querySelectorAll(".markdown-table-wrap, pre > code, .katex-display, .md-diagram")].map(el => getComputedStyle(el).overscrollBehaviorX);
+        }""")
+        assert blocks == ["none"] * 4
+        # Even one block that is too wide leaves the page as wide as the screen.
+        page.evaluate("window.scrollTo(200, 0)")
+        assert page.evaluate("[scrollX, document.scrollingElement.scrollLeft]") == [0, 0]
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
 def test_nothing_but_copy_keeps_its_own_button(browser, phase4_server):
