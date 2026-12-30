@@ -5064,6 +5064,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
+  `#attachmentBar` zeigt eine horizontal scrollbare Reihe. Auf Bildvorschauen
+  nennt `.attachment-passage` die Nummer der zugehörigen Textstelle. Hinweise
+  zu Modell und Größe stehen außerhalb der scrollbaren Reihe.
   Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
   Ein abgebrochener Lesevorgang zählt als Lesefehler. Überschreitet ein Bild
   nach der Kompression das Dateilimit, nennt die App Datei und Grenze und
@@ -5083,6 +5086,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fällt das Nachladen aus, meldet der Loader den Fehler und der Import gibt
   den Platz frei. `attachment-image.js` nutzt `createImageBitmap` wegen der
   Bildquellenrichtlinie und gibt den Bitmap-Speicher vor der JPEG-Kodierung frei.
+  Damit nicht fünf Kamerafotos gleichzeitig dekodiert im Speicher liegen,
+  werden Bilder auch im Browser nacheinander verkleinert.
   Nur ein kleineres JPEG mit höchstens 1568 px Kantenlänge ersetzt das Bild.
   Kleine Screenshots und Bilder ohne verfügbaren Decoder bleiben unverändert.
   Der Server
@@ -5956,7 +5961,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wartet Senden auf Bestätigung. Während der Auswahl (`runRegistry.choose`) kann eine wartende
   Nachricht ankommen. Ihre automatische Anzeige wartet auf die Entscheidung (`whenDecided`).
   Für Anhänge zu consens.io gelten `App.attachments.acceptsMime` und `maxFiles` je Frage
-  entsprechend `normalize_attachment_meta`. Bei langen Verläufen lädt `prepare` ältere
+  entsprechend `normalize_attachment_meta`. Die Übergabe kopiert bis zu fünf Dateien
+  zu consens.io und lässt so bei zehn Uploads pro Minute Platz für eine weitere
+  volle Nachricht. Zum Rechner gehen bis zu zehn Dateien. Bei langen Verläufen lädt `prepare` ältere
   Seiten bis zum ersten erreichbaren Beitrag. Ist der Anfang bekannt, zeigt die
   Vorschau den Auftrag mit Nutzerergänzungen zur Bestätigung. Bei einer Lücke
   reserviert `fitting` Platz für den Auszug ohne Dateien und den jüngsten Austausch.
@@ -7289,11 +7296,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     im Browser ihren Platz über ihre Worte wieder, die neueste Antwort zuerst.
   - In eine laufende Antwort gehen sie im Browser mit (`agent-chat.js` `steer`, `compose`
     statt `withLines`); ein Kommentar genügt dort als Nachricht. Über `NOTE_CHARS` (4000)
-    wartet die Nachricht auf das Ende. In der App bleiben sie für die nächste Frage liegen.
+    wartet die Nachricht auf das Ende. In der App bleiben Stellen ohne zugehörige
+    Bilder für die nächste Frage liegen.
   Die eigenen Kommentare stehen mit `↳ [n]` vor dem ersten Zitatmarker,
   die zugehörigen Auszüge als `[n]` dahinter. Fortsetzungen beginnen mit
   `›`. So bleiben fremde Worte außerhalb von `agent_memory.user_words`.
-  Ein einzelnes Zitat ohne Kommentar behält das einfache Format.
+  Ein einzelnes Zitat ohne Kommentar oder Bild behält das einfache Format.
+  `App.passages.passageButton` baut den Knopf für jede Stelle.
+  `App.attachments.bindPassage` bindet Auswahl, Einfügen und Ziehen an die
+  Kommentarblase, die Zeile oder den Dialog. Dessen Abbruch verwirft dort
+  hinzugefügte Bilder. Im Hauptfeld gilt die mit `claim` gewählte Stelle.
+  `App.quote.link` und `numberOf` verbinden `item.link` und `file.passage`
+  lokal auch bei Umnummerierung, Dateinamen-Dubletten und nach dem Laden
+  aus `draft-files.js`. Die Kennung geht nie an das Modell. `compose` schreibt
+  unter die zitierte Stelle hinter dem Marker etwa `📎 Image 1, Image 3`,
+  gezählt in der Bildfolge der Nachricht. `split` liest dies als `item.images`.
+  `join` versetzt Bildnummern beim Zusammenführen im Postausgang, `draft`
+  und `unpack` ordnen sie beim Zurückholen den Dateien der Nachricht zu.
+  In der App gehen Stellen mit verknüpften Bildern auch beim Nachsteuern mit.
   `App.quote.split(text)` trennt die gesendete Nachricht wieder in
   `{typed, quote}` und gegebenenfalls `items` mit je `text` und `comment`.
   `App.fillQuestionText` (app-core.js,
@@ -13521,10 +13541,16 @@ Entwuerfe und gespeicherte Nachrichten zeigen keine bearbeitbaren Datei-Chips.
 `css/composer-attachments.css` gestaltet ausschliesslich den Composer-Tray;
 Vorschau und Entfernen sind getrennte native Buttons.
 Frontend `attachments.js` baut Payload; Backend `app/services/llm/attachments.py`
-validiert: max **2** Dateien, serverseitig je **5 MB** und zusammen höchstens
-**6 MB** (Compare prüft die Summe ohne Bilder, die der Server erst verkleinert,
-schon beim Senden, `query-send.js` `beginContext`, und lässt Frage und Dateien
-im Feld; Agent lädt jede Datei einzeln hoch und kennt keine Summe), MIMEs PDF/DOCX/TXT/PNG/JPEG/WebP
+validiert maximal **5** Dateien. `MAX_ATTACHMENTS` gilt für Metadaten,
+Vergleiche, Agent und über `#attachmentBar[data-max-files]` für den ganzen
+Composer samt Drive, Entwürfen, Warteschlange, Outbox und Weitergabe.
+Connect prüft dieselbe Grenze in `api.mjs` (`FILES`). `runs.mjs` berücksichtigt
+bis zu zehn einschließlich früherer Dateien, die aktuellen zuerst.
+Pro Datei gelten serverseitig **5 MB**. Im Vergleich gilt zusätzlich
+`MAX_ATTACHMENT_TOTAL_BYTES` (**6 MB**, `data-compare-bytes`). Der Browser
+prüft die Summe einschließlich bereits verkleinerter Bilder beim Moduswechsel
+und vor dem Senden (`query-send.js`, `beginContext`). Frage und Dateien bleiben
+bei Überschreitung im Feld. Agent lädt jede Datei einzeln hoch. Erlaubte MIMEs PDF/DOCX/TXT/PNG/JPEG/WebP
 (TXT umfasst auch die UI-Endungen MD und CSV; gelesen als UTF-8, UTF-16 mit
 BOM oder Windows-1252 wie CSV aus deutschem Excel, `agent_file_extract.decode_text`,
 für Anhänge und Agent-Dateien gleich). Word- und Textdateien werden

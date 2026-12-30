@@ -36,6 +36,7 @@ from app.services.llm.provider_runtime import (
     managed_provider_resource,
     provider_http_timeout,
 )
+from app.services.llm.attachments import MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES
 from app.services.llm.engines import OPENROUTER_BASE_URL, openrouter_headers
 
 from fastapi.templating import Jinja2Templates
@@ -692,6 +693,8 @@ def read_root(request: Request):
         "models": models,
         "model_families": model_families,
         "max_run_families": cfg.MAX_RUN_FAMILIES,
+        "max_attachments": MAX_ATTACHMENTS,
+        "compare_file_bytes": MAX_ATTACHMENT_TOTAL_BYTES,
         "default_families": default_families,
         "default_models": cfg.FREE_DEFAULT_MODEL_BY_PROVIDER,
         "pro_default_models": cfg.FREE_DEFAULT_MODEL_BY_PROVIDER,

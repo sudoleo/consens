@@ -532,7 +532,7 @@
              Chat ueber der Frage im Feld. Beim Senden wandern sie an die
              Nachricht (#threadAskAttachments) — ein Anhang gehoert zu der
              Frage, mit der er rausgegangen ist, nicht ans leere Feld. -->
-        <div id="attachmentBar" class="attachment-bar composer-attachments" role="group" aria-label="Files for your next question" hidden></div>
+        <div id="attachmentBar" data-max-files="{{ max_attachments }}" data-compare-bytes="{{ compare_file_bytes }}" class="attachment-bar composer-attachments" role="group" aria-label="Files for your next question" hidden></div>
         <!-- Zitierter Abschnitt aus einer Antwort ("Ask about this"). Er steht
              sichtbar UEBER dem Feld statt als Text darin: das Zitat bleibt vom
              Getippten getrennt und ist mit einem Klick wieder weg. Beim Senden

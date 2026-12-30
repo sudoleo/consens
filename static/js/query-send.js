@@ -483,12 +483,10 @@
     }
   }
 
-  const ATTACH_TOTAL_BYTES = 6 * 1024 * 1024;
+  const ATTACH_TOTAL_BYTES = Number(document.getElementById("attachmentBar")?.dataset.compareBytes);
 
-  // The bytes of the files the server passes on as they are (all but images).
-  function unshrinkableBytes(attachments) {
+  function attachmentBytes(attachments) {
     return attachments
-      .filter(item => !String(item.mime || "").startsWith("image/"))
       .reduce((sum, item) => {
         const data = String(item.data || "");
         const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
@@ -525,11 +523,9 @@
       window.App.askToLogIn?.("Log in to send files with your question.", { trigger: document.getElementById("sendButton"), source: "attachments" });
       return null;
     }
-    // Every /ask_* refuses more than this together (llm/attachments.py
-    // MAX_ATTACHMENT_TOTAL_BYTES), after the composer was cleared. Agent
-    // uploads each file on its own and has no such limit. Images do not
-    // count: the server shrinks them before it adds up.
-    if (unshrinkableBytes(attachments) > ATTACH_TOTAL_BYTES) {
+    // The browser has already reduced photos. A larger batch could exceed
+    // the JSON body limit before the server even gets to shrink them.
+    if (attachmentBytes(attachments) > ATTACH_TOTAL_BYTES) {
       window.App.showPopup?.("The attachments are too large together. The limit is 6 MB per question.");
       return null;
     }
@@ -590,7 +586,7 @@
       throw error;
     }
 
-    if (originals?.some(file => file.markup)) markedDrafts.set(context, originals);
+    if (originals?.some(file => file.markup || file.passage)) markedDrafts.set(context, originals);
     context.bookmark.id = context.bookmark.id || bookmarkIdForRun(context.runId);
     context.credentials = Object.fromEntries(
       ["openrouterKey"].map(key => [key, storedKey(key)])

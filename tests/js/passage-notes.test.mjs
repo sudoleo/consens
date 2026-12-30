@@ -20,6 +20,7 @@ function boot({ mouse = true, native = null } = {}) {
       window.matchMedia = () => ({ matches: mouse, addEventListener() {} });
       window.ResizeObserver = class { observe() {} disconnect() {} };
       window.App = { native, t: (text, vars) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), closeIcon: () => "",
+        attachments: { bindPassage() {} },
         modalDialog: { bind() {}, open() {}, close() {} }, motion: { ms: () => 0, ease: () => "" } };
       window.Range.prototype.getClientRects = () => [];
       window.Element.prototype.animate ||= () => {};

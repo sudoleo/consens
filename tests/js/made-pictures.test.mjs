@@ -126,7 +126,7 @@ describe('a picture the agent makes', () => {
 
   it('keeps Change and the picture mention in the draft that asked, even if the chat changes before the download', async () => {
     const field = '<div class="chat-input-container"><button id="attachTrigger"></button><div id="attachMenu"></div>'
-      + '<button id="attachUploadOption"></button><input id="attachFileInput" type="file"><div id="attachmentBar"></div>'
+      + '<button id="attachUploadOption"></button><input id="attachFileInput" type="file"><div id="attachmentBar" data-max-files="2"></div>'
       + '<textarea id="questionInput"></textarea></div>';
     const { window, state, slot, workspace, dom } = boot({ body: ANSWER + field });
     state.running = false; state.files = [file()]; state.activity = [step({ status: 'succeeded' })];

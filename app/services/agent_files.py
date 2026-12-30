@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.observability import safe_exception
 from app.services import agent_file_extract, persistence_guard
 from app.services.chat_store import ChatStore, ChatNotFound
-from app.services.llm.attachments import parse_attachments
+from app.services.llm.attachments import MAX_ATTACHMENTS, parse_attachments
 from app.services.agent_tools import ReadOnlyTool
 from app.services.agent_tokens import pdf_visual_tokens
 
@@ -596,7 +596,7 @@ class FileContext:
 
     def selection(self):
         """User selection first, then visual files the model opened, at most five."""
-        return list(dict.fromkeys([*self.file_ids, *self.read_ids]))[:5]
+        return list(dict.fromkeys([*self.file_ids, *self.read_ids]))[:MAX_ATTACHMENTS]
 
     def attachment(self, file_id):
         """``(metadata, bytes)`` of one file of this chat, downloaded once per
@@ -626,7 +626,7 @@ class FileContext:
         ids = self.selection() if file_ids is None else file_ids
         if not ids:
             return messages
-        if len(ids) > 5:
+        if len(ids) > MAX_ATTACHMENTS:
             raise FileUnavailable("Select at most five files for a model call.")
         from app.services.llm import agent_model_metadata
         metadata = agent_model_metadata.snapshot().get(model.model, {})

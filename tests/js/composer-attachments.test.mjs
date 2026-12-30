@@ -4,7 +4,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const contexts = [];
 const FILE = { name: "Research notes.txt", mime: "text/plain", size: 42, data: "bm90ZXM=" };
 const BODY = `<div class="input-section">
-  <div class="chat-input-container"><div id="attachmentBar" hidden></div>
+  <div class="chat-input-container"><div id="attachmentBar" data-max-files="2" data-compare-bytes="6291456" hidden></div>
     <textarea id="questionInput"></textarea><button id="attachTrigger"></button>
     <div id="attachMenu" hidden><button id="attachUploadOption"></button></div>
     <input id="attachFileInput" type="file">
@@ -92,6 +92,20 @@ describe("composer attachment tray", () => {
     expect(edit(marked)).toBe(false);
     expect(window.App.imageMarkup.editor(item)).toBeUndefined();
     expect(window.getAttachmentsPayload()).toEqual([original]);
+  });
+
+  it("warns when switching to Compare with large pictures and keeps the original files", () => {
+    const { window, document } = boot();
+    const files = [1, 2].map(n => ({ ...FILE, name: n + ".png", mime: "image/png", size: 4 * 1024 * 1024 }));
+    window.pendingAttachments = files;
+    let agent = true;
+    window.App.agentMode.isAgentComposer = () => agent;
+    window.renderAttachmentChips();
+    for (agent of [false, true]) {
+      window.App.attachments.refreshCompatibility();
+      expect(Boolean(document.querySelector("#attachmentLimitNotice"))).toBe(!agent);
+      expect(window.pendingAttachments).toBe(files);
+    }
   });
 
   it("takes the note about a model that reads no files back once the agent answers", () => {

@@ -258,6 +258,26 @@ describe("App.connectOutbox", () => {
     expect(later.seen.followed).toEqual([expect.objectContaining({ chatId: CHAT })]);
   });
 
+  it("keeps image ordinals with their passages when joining and reopening drafts", async () => {
+    const page = boot(database(), computer(), { scripts: ["static/js/composer-quote.js"] });
+    const { quote, attachments } = page.window.App;
+    attachments.maxFiles = 5;
+    const picture = { mime: "image/png", name: "same.png", data: "QQ==" };
+    for (const [text, count] of [["First", 2], ["Second", 3]]) {
+      const files = Array.from({ length: count }, () => ({ ...picture, passage: text }));
+      quote.set([{ text, comment: "", link: text }]);
+      await page.outbox.put(CHAT, message(quote.compose("", files), { files }));
+    }
+    const joined = page.row().text;
+    expect(quote.split(joined).items.map(item => item.images)).toEqual([[1, 2], [3, 4, 5]]);
+    expect(await page.outbox.put(CHAT, message("One more", { files: [picture] }))).toBe(false);
+    page.drawn().querySelector(".agent-queue-edit").click();
+    await settle();
+    const [back] = page.seen.back;
+    quote.set(back.quote);
+    expect(quote.compose(back.text, back.files)).toBe(joined);
+  });
+
   it("does not take a message it has no room for", async () => {
     const page = boot(database(), computer());
     const file = { name: "a", data: "A" };

@@ -56,7 +56,7 @@ const BODY = `
   <button type="button" id="threadAskMore" class="thread-ask-more">Show more</button>
 </div>
 <div class="chat-input-container">
-  <div id="attachmentBar" class="attachment-bar" hidden></div>
+  <div id="attachmentBar" data-max-files="5" class="attachment-bar" hidden></div>
   <textarea id="questionInput"></textarea>
   <button id="attachTrigger"></button>
   <div id="attachMenu" hidden><button id="attachUploadOption"></button></div>

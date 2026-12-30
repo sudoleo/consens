@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // The tiles of the (+) menu: each is only there where it opens what it names.
-const BODY = `<div class="chat-input-container"><div id="attachmentBar" hidden></div>
+const BODY = `<div class="chat-input-container"><div id="attachmentBar" data-max-files="5" hidden></div>
   <textarea id="questionInput"></textarea><button id="attachTrigger"></button>
   <div id="attachMenu" hidden>
     <button id="attachCameraOption" hidden></button><button id="attachPhotosOption" hidden></button>
@@ -72,7 +72,7 @@ describe("ways to attach", () => {
     await settle(window);
     expect(clicked).toEqual([]);
     expect(postMessage).toHaveBeenCalledWith({
-      v: 1, type: "pick-files", payload: { source: "photos", count: 2, maxBytes: 15 * MB },
+      v: 1, type: "pick-files", payload: { source: "photos", count: 5, maxBytes: 15 * MB },
     });
     expect(window.pendingAttachments.map(att => [att.name, att.mime])).toEqual([["notes.txt", "text/plain"]]);
   });

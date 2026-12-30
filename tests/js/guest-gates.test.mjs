@@ -31,7 +31,7 @@ describe("A guest at the composer's doors", () => {
     <textarea id="questionInput"></textarea><button id="attachTrigger"></button>
     <div id="attachMenu" hidden><button id="attachUploadOption"></button><button id="attachDriveOption" hidden></button>
       <button id="agentComparisonMenuOption"></button></div>
-    <input id="attachFileInput" type="file"><div id="attachmentBar" hidden></div></div>
+    <input id="attachFileInput" type="file"><div id="attachmentBar" data-max-files="5" hidden></div></div>
     <div id="composerTools"><p id="composerModeDescription"></p></div><span id="composerModelIcons"></span>
     <div id="composerModeBar" hidden><p id="composerComparisonStatus"></p></div></div>`;
 

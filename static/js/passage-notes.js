@@ -69,6 +69,8 @@
     }
     if (!layer.isConnected) page.append(layer);
     layout.observe(page);
+    const composer = document.querySelector(".input-section");
+    if (composer) layout.observe(composer);
     position();
     return true;
   }
@@ -273,7 +275,7 @@
     done.setAttribute("aria-label", App.t("Done"));
     done.title = App.t("Done");
     done.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5.5 12.5 4 4 9-9"/></svg>';
-    node.append(field, done);
+    node.append(field, App.passages.passageButton(node, item, items.indexOf(item) + 1), done);
     layer.append(node);
     writing = { item, before: item.comment, field, node, bubble: true, back };
     field.focus({ preventScroll: true });
@@ -300,13 +302,15 @@
     const origin = layer.getBoundingClientRect();
     const column = columnOf(item);
     const { offsetWidth: width, offsetHeight: height } = node;
-    // It stays on the side it opened on while the words grow.
-    writing.side ||= (() => {
-      const [top, bottom] = room();
-      return last.bottom + GAP + height <= bottom - GAP ? "under" : first.top - GAP - height >= top + GAP ? "over" : "edge";
-    })();
-    const y = writing.side === "under" ? last.bottom + GAP - origin.top : writing.side === "over" ? first.top - GAP - height - origin.top
-      : writing.edge ??= room()[1] - GAP - height - origin.top;
+    // The first photo raises the composer. Keep the editor above it even
+    // when the passage itself has disappeared beneath the thumbnails.
+    const [top, bottom] = room();
+    const floor = bottom - GAP - height;
+    if (!writing.side || (writing.side === "under" && last.bottom + GAP > floor)) {
+      writing.side = last.bottom + GAP <= floor ? "under" : first.top - GAP - height >= top + GAP ? "over" : "edge";
+    }
+    const y = Math.min(floor, writing.side === "under" ? last.bottom + GAP
+      : writing.side === "over" ? first.top - GAP - height : floor) - origin.top;
     const x = Math.max(column.left - 10, Math.min(last.left - 10, column.right - width));
     node.style.left = x - origin.left + "px";
     node.style.top = y + "px";
@@ -346,7 +350,7 @@
       });
       remove.setAttribute("aria-label", label("Remove passage {number}", index + 1));
       remove.innerHTML = App.closeIcon();
-      line.append(tag, words, remove);
+      line.append(tag, words, App.passages.passageButton(line, item, index + 1), remove);
       return stressing(line, item);
     }));
     items.forEach(said);
