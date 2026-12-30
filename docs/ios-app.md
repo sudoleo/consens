@@ -420,7 +420,10 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   nicht auf dem Schirm, und der erste Schritt nimmt bis zu 40 % des Wegs. Die
   Ladezeilen verblassen, und was der Schirm vom Chat zeigt, steigt Absatz für
   Absatz 14 px hoch und blendet ein (`chatArrives` in `firebase.js`). Ein Chat,
-  der sofort da ist, blendet nur kurz ein. Mit „Bewegung reduzieren“ steht er
+  der sofort da ist, blendet nur kurz ein. Das gilt auch,
+  wenn hinter der Liste Geplant, Aufgaben oder Projekte steht: Dort fehlt
+  `native-chat`, deshalb fragt `inNativeChat` zusätzlich nach
+  `native-tabs-ready`. Mit „Bewegung reduzieren“ steht er
   gleich da.
 - **Die Seiten im Profil** gleiten von rechts herein, die Seite darunter zieht
   ein Stück mit (`settings-phone.js`). Die Bewegung wartet, bis die neue Seite

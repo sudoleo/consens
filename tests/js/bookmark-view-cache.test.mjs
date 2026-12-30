@@ -454,6 +454,22 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     expect(page.opening).toBe(false);
   });
 
+  // "native-chat" is away while Scheduled, Tasks or Projects stand behind History.
+  it.each([[true, "paused"], [false, "running"]])("holds the slide of the app also from a page without its field (%s)", async (available, state) => {
+    const { open, win, page, document } = await overB();
+    document.documentElement = { classList: { contains: cls => cls === "native-tabs-ready" } };
+    win.App.nativeChat = { available: () => available };
+    const slide = page.slide = { transitionProperty: "transform", playState: "running", currentTime: 0,
+      effect: { getTiming: () => ({ delay: 0 }) }, ready: Promise.resolve(),
+      pause() { this.playState = "paused"; }, play() { this.playState = "running"; } };
+    const opened = open("a");
+    await paint(page);
+    expect(slide.playState).toBe(state);
+    for (let frame = 0; frame < 3; frame += 1) await paint(page);
+    await opened;
+    expect(page.log).toContain("chat a");
+  });
+
   it("leaves an iPhone slide alone that was taken back before the first frame", async () => {
     const { open, page, document } = await overB();
     document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
@@ -670,7 +686,7 @@ describe("how a chat arrives in the iPhone app", () => {
     let painted;
     const nextPaint = () => new Promise(resolve => { painted = resolve; });
     const chatArrives = Function("window", "document", "getComputedStyle", "nextPaint",
-      `${slice("function chatArrives(", "function hideChatOpening(")} return chatArrives;`)(
+      `${slice("function inNativeChat(", "// Once History is on its way out.")} ${slice("function chatArrives(", "function hideChatOpening(")} return chatArrives;`)(
       window, window.document, () => ({ opacity: faded ? "0" : "1" }), nextPaint);
     return { chatArrives, moves, document: window.document, paint: async () => { painted?.(); await Promise.resolve(); await Promise.resolve(); } };
   }

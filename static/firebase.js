@@ -3892,7 +3892,7 @@ function showChatOpening(bookmarkId) {
   block.setAttribute("role", "status");
   block.setAttribute("aria-label", "Opening chat");
   let question = "";
-  if (!document.documentElement.classList.contains("native-chat")) {
+  if (!inNativeChat()) {
     const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
     question = String(meta?.query || window.App.runRegistry.findByBookmarkId(bookmarkId)?.question || "").replace(/\s+/g, " ").trim();
   }
@@ -3930,7 +3930,7 @@ function showChatOpening(bookmarkId) {
 // (chat-scroll.js, reading-place.js).
 function chatArrives() {
   const App = window.App, lines = document.querySelector(".container > .thread-opening .answer-skeleton");
-  if (!document.documentElement.classList.contains("native-chat") || !document.body.classList.contains("chat-opening")
+  if (!inNativeChat() || !document.body.classList.contains("chat-opening")
     || !lines?.animate || App.motion?.reduced?.() !== false) return () => {};
   const { left, top, width } = lines.getBoundingClientRect(), opacity = Number(getComputedStyle(lines).opacity);
   if (!width) return () => {};
@@ -4149,6 +4149,12 @@ const nextPaint = () => new Promise(resolve => {
   if (document.hidden) resolve();
   else window.requestAnimationFrame(() => setTimeout(resolve));
 });
+// The app with its own field. "native-chat" alone is not enough: it is away while
+// Scheduled, Tasks or Projects stand behind History, and a chat opened from there jerked.
+function inNativeChat() {
+  const root = document.documentElement?.classList;
+  return Boolean(root?.contains("native-chat") || (root?.contains("native-tabs-ready") && window.App.nativeChat?.available?.()));
+}
 // Once History is on its way out. A slide counts its time from the moment it is
 // asked for: with a chat to draw, or a page seen for the first time, its first
 // picture shows the list already half gone. Held until that page is painted, it
@@ -4308,7 +4314,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   const fromWatches = document.body.classList.contains("is-watch-view");
   const addressed = unasked && registry.opening?.() === bookmarkId;
-  const nativeOpening = !fromProject && (!unasked || addressed) && document.documentElement?.classList.contains("native-chat")
+  const nativeOpening = !fromProject && (!unasked || addressed) && inNativeChat()
     && activeBookmarkId() !== bookmarkId && !window.App.connectChats?.isAway?.(bookmarkId);
   const fromHistory = nativeOpening && !unasked && underMenu;
   const closeMenu = () => { if (!unasked && !fromHistory) window.App.chatScroll?.closeMenu?.(); };
@@ -4424,7 +4430,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
       && !document.querySelector(".container > .thread-opening");
     // Mobile web keeps the selected row visible while it builds a long chat.
     if (onScreen) closeMenu();
-    else if (underMenu && !document.documentElement?.classList.contains("native-chat")) {
+    else if (underMenu && !inNativeChat()) {
       registry.beginOpening(bookmarkId);
       await nextPaint();
       if (!viewIsCurrent()) return undefined;
