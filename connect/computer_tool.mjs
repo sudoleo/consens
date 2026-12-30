@@ -166,12 +166,15 @@ export class ComputerTools {
       if (wanted.steps) await this.use(run, seat, wanted.steps, said, gone);
       else await this.choose(seat, wanted, gone);
       if (run.over || gone.aborted) return refused("This was cut off.");
+      this.wanted();
       const seen = await this.see(run, seat, wanted, said, gone);
       show("succeeded", { ...(seen.title ? { title: seen.title } : {}), output: seen.text, page: seen.text.slice(0, KEPT_CHARS).toWellFormed(), ...(seen.file ? { view: seen.file } : {}) });
       const shows = seen.file && `This picture in your answer: ![what it shows](picture:${seen.file.id.slice(0, 12)})`;
       return { parts: [[seen.text, shows].filter(Boolean).join("\n\n"), ...(seen.picture ? [{ type: "image", data: seen.picture, mimeType: "image/jpeg" }] : [])], failed: false };
-    } catch (error) {
+    } catch (failure) {
       if (run.over || gone.aborted) return refused("This was cut off.");
+      // Switched off, whatever it was at ends with an error of its own.
+      const error = this.choice.on === false ? Object.assign(new Wrong(OFF), { reason: "off" }) : failure;
       const known = error instanceof NoHands;
       const text = [...said, known || error instanceof Wrong ? error.message : "The computer could not be used: an error in the program on it."].join("\n\n");
       show("failed", { ...(known ? { reason: error.code } : error.reason ? { reason: error.reason } : {}), output: text, page: text.slice(0, KEPT_CHARS).toWellFormed() });
@@ -342,11 +345,13 @@ export class ComputerTools {
       }
       said.push(steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
     } catch (error) {
+      if (error.reason === "off") throw error;
       if (!(error instanceof Wrong) && (!(error instanceof NoHands) || ENDS.has(error.code))) throw error;
       busy = error.reason === "busy";
       said.push(`${done} of ${steps.length} steps done. Step ${done + 1} (${steps[done].do}) did not work: ${error.message}`);
     }
     await pause(this.times.rests);
+    this.wanted();
     await this.follow(seat, gone, !busy);
   }
 

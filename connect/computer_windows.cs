@@ -382,6 +382,13 @@ public static class ConsensHands {
   /** What a press at a place would hit has to be the window that is meant, or one of its own. */
   static void Clear(Point place, Window target) {
     var hit = WindowFromPoint(place);
+    // Start takes a moment to go, also after the window has come to the front.
+    for (int i = 0; i < 12 && hit != IntPtr.Zero && Flyout(GetAncestor(hit, 2)) && !Flyout(target.Handle); i += 1) {
+      if (i == 4 && Flyout(GetForegroundWindow())) { Send(Stroke(0x1B, true)); Send(Stroke(0x1B, false)); }
+      Thread.Sleep(150);
+      hit = WindowFromPoint(place);
+    }
+    if (!InFront(target)) Bring(target);
     if (hit == IntPtr.Zero) throw Fail("covered");
     var root = Read(GetAncestor(hit, 2));
     if (Persons(root)) throw Fail("persons", root.App);

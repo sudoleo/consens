@@ -34332,6 +34332,13 @@ public static class ConsensHands {
   /** What a press at a place would hit has to be the window that is meant, or one of its own. */
   static void Clear(Point place, Window target) {
     var hit = WindowFromPoint(place);
+    // Start takes a moment to go, also after the window has come to the front.
+    for (int i = 0; i < 12 && hit != IntPtr.Zero && Flyout(GetAncestor(hit, 2)) && !Flyout(target.Handle); i += 1) {
+      if (i == 4 && Flyout(GetForegroundWindow())) { Send(Stroke(0x1B, true)); Send(Stroke(0x1B, false)); }
+      Thread.Sleep(150);
+      hit = WindowFromPoint(place);
+    }
+    if (!InFront(target)) Bring(target);
     if (hit == IntPtr.Zero) throw Fail("covered");
     var root = Read(GetAncestor(hit, 2));
     if (Persons(root)) throw Fail("persons", root.App);
@@ -35146,12 +35153,14 @@ var ComputerTools = class {
       if (wanted3.steps) await this.use(run2, seat, wanted3.steps, said5, gone2);
       else await this.choose(seat, wanted3, gone2);
       if (run2.over || gone2.aborted) return refused11("This was cut off.");
+      this.wanted();
       const seen = await this.see(run2, seat, wanted3, said5, gone2);
       show2("succeeded", { ...seen.title ? { title: seen.title } : {}, output: seen.text, page: seen.text.slice(0, KEPT_CHARS2).toWellFormed(), ...seen.file ? { view: seen.file } : {} });
       const shows = seen.file && `This picture in your answer: ![what it shows](picture:${seen.file.id.slice(0, 12)})`;
       return { parts: [[seen.text, shows].filter(Boolean).join("\n\n"), ...seen.picture ? [{ type: "image", data: seen.picture, mimeType: "image/jpeg" }] : []], failed: false };
-    } catch (error) {
+    } catch (failure3) {
       if (run2.over || gone2.aborted) return refused11("This was cut off.");
+      const error = this.choice.on === false ? Object.assign(new Wrong(OFF), { reason: "off" }) : failure3;
       const known4 = error instanceof NoHands;
       const text6 = [...said5, known4 || error instanceof Wrong ? error.message : "The computer could not be used: an error in the program on it."].join("\n\n");
       show2("failed", { ...known4 ? { reason: error.code } : error.reason ? { reason: error.reason } : {}, output: text6, page: text6.slice(0, KEPT_CHARS2).toWellFormed() });
@@ -35311,11 +35320,13 @@ ${this.list(seat)}`);
       }
       said5.push(steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
     } catch (error) {
+      if (error.reason === "off") throw error;
       if (!(error instanceof Wrong) && (!(error instanceof NoHands) || ENDS5.has(error.code))) throw error;
       busy = error.reason === "busy";
       said5.push(`${done} of ${steps.length} steps done. Step ${done + 1} (${steps[done].do}) did not work: ${error.message}`);
     }
     await pause4(this.times.rests);
+    this.wanted();
     await this.follow(seat, gone2, !busy);
   }
   /** A click can open another window or close this one. While the person is at work, what came to the front is theirs. */

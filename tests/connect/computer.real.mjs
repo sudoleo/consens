@@ -138,6 +138,14 @@ if (!mac) for (const words of ["1", "Add-Type -AssemblyName UIAutomationClient, 
   spawnSync(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", words]);
   console.log(`PowerShell alone (${words.slice(0, 8)}) ${Math.round(performance.now() - from)} ms`);
 }
+if (!mac) for (const round of [1, 2]) {
+  const { program, args, first } = computer.begins();
+  const at = (name) => `[Console]::Error.WriteLine('${name} ' + [DateTime]::Now.ToString('ss.fff'));`;
+  const words = `${at("begins")} ${args.at(-1)}`.replace("$there = $false", `${at("source read")} $there = $false`).replace("[ConsensHands]::Run()", `${at("loaded")} [ConsensHands]::Run(); ${at("over")}`);
+  const from = performance.now();
+  const { stdout, stderr } = spawnSync(program, [...args.slice(0, -1), words], { input: `${first}{"id":1,"do":"state"}\n`, encoding: "utf8" });
+  console.log(`staged ${round}: ${Math.round(performance.now() - from)} ms\n${stderr}${stdout}`);
+}
 try {
   for (let i = 0; i < 100 && !fs.existsSync(file); i += 1) await sleep(200);
   await sleep(500);

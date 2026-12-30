@@ -260,8 +260,9 @@ test("a no counts as well, and the switch turned off stops at the next step", as
   const uses = no.use({ do: "key", key: "Enter" }, { do: "wait", seconds: 0.2 }, { do: "key", key: "Tab" });
   await until(() => place.did().length === 1);
   no.tools.allow(false);
-  assert.match((await uses).text, /has not allowed/);
-  assert.equal(place.did().length, 1);
+  const { text, picture } = await uses;
+  assert.match(text, /^The person has not allowed/);
+  assert.deepEqual([picture, place.did().length, no.tools.computer.hands], [undefined, 1, null], "nothing is looked at any more either");
   assert.deepEqual([no.tools.shown(), answer(desk(t, { platform: "linux" })).tools.shown()], [{ on: false }, null]);
 });
 
