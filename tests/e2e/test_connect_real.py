@@ -501,7 +501,10 @@ def test_an_own_plan_from_the_pairing_to_the_goodbye(browser, server, tmp_path):
 
         # Deleting takes the chat, and what Claude Code wrote down of it.
         accounts = program.home / "accounts"
-        chats = lambda: [file for file in accounts.glob("*/chats/*") if file.name]  # noqa: E731
+        # The shared helper-ends.json lives beside the chat directories.
+        def chats():
+            return [folder for folder in accounts.glob("*/chats/*") if folder.is_dir()]
+
         records = Path.home() / ".claude" / "projects"
         ours = re.sub(r"[^A-Za-z0-9]", "-", str(program.files.resolve()))
         result["chats_before"] = len(chats())
