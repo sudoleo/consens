@@ -76,14 +76,17 @@ const boot = (file) => [
   `$file = '${file.replaceAll("'", "''")}'`,
   "$source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))",
   "$there = $false",
-  "if (Test-Path -LiteralPath $file) { try { [void][Reflection.Assembly]::LoadFrom($file); $there = $true } catch { } }",
+  // No command of PowerShell on this way: the first one makes it look through every module on the computer, which took up to 28 s.
+  "if ([IO.File]::Exists($file)) { try { [void][Reflection.Assembly]::LoadFrom($file); $there = $true } catch { } }",
   "$fresh = \"$file.$PID.dll\"",
-  `try { if (-not $there) { try { Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} -OutputAssembly $fresh; `
+  // Named by its place, the module with Add-Type is not looked for either.
+  `try { if (-not $there) { Import-Module \"$PSHOME\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1\"; `
+    + `try { Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} -OutputAssembly $fresh; `
     // A virus scanner holds what is new for a moment. Then this start runs with it under its first name.
-    + `for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $fresh); $i++) { try { Move-Item -Force -LiteralPath $fresh $file } catch { [Console]::Error.WriteLine($_.Exception.Message); Start-Sleep -Milliseconds 250 } } `
-    + `if (Test-Path -LiteralPath $fresh) { [void][Reflection.Assembly]::LoadFrom($fresh) } else { [void][Reflection.Assembly]::LoadFrom($file) } } `
+    + "for ($i = 0; $i -lt 20 -and [IO.File]::Exists($fresh); $i++) { try { [IO.File]::Delete($file); [IO.File]::Move($fresh, $file) } catch { [Console]::Error.WriteLine($_.Exception.Message); [Threading.Thread]::Sleep(250) } } "
+    + "if ([IO.File]::Exists($fresh)) { [void][Reflection.Assembly]::LoadFrom($fresh) } else { [void][Reflection.Assembly]::LoadFrom($file) } } "
     // A folder that takes no program: then it is made anew each time.
-    + `catch { [Console]::Error.WriteLine($_.Exception.Message); Remove-Item -Force -LiteralPath $fresh -ErrorAction SilentlyContinue; Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} } } } `
+    + `catch { [Console]::Error.WriteLine($_.Exception.Message); try { [IO.File]::Delete($fresh) } catch { }; Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} } } } `
     + "catch { [Console]::Out.WriteLine('{\"ready\":false}'); [Console]::Error.WriteLine($_.Exception.Message); foreach ($one in $_.TargetObject) { [Console]::Error.WriteLine($one) }; exit 1 }",
   "[ConsensHands]::Run()",
 ].join("; ");

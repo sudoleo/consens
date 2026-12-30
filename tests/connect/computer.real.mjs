@@ -7,9 +7,8 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { Computer } from "../../connect/computer.mjs";
@@ -134,29 +133,9 @@ const checks = {
 };
 
 let wrong = 0;
-if (!mac) {
-  const { program, args, first } = computer.begins();
-  const { childEnv } = await import("../../connect/policy.mjs");
-  const time = (name, options) => new Promise((done) => {
-    const from = performance.now();
-    const child = spawn(program, args, { stdio: ["pipe", "pipe", "pipe"], ...options });
-    child.stdout.once("data", () => { console.log(`way ${name}: ${Math.round(performance.now() - from)} ms`); child.stdin.end(); });
-    child.on("close", done);
-    child.stdin.write(first);
-  });
-  const missing = Object.keys(process.env).filter((name) => !(name in childEnv()));
-  console.log("way missing", missing.join(" "));
-  await time("made", {});
-  await time("plain", {});
-  await time("hidden", { windowsHide: true });
-  await time("home", { cwd: os.homedir() });
-  await time("env", { env: childEnv() });
-  await time("env and the modules of Windows alone", { env: { ...childEnv(), PSModulePath: path.join(path.dirname(POWERSHELL), "Modules") } });
-  args.push(args.pop().replace("Test-Path -LiteralPath $file", "[IO.File]::Exists($file)"));
-  await time("env without a command", { env: childEnv() });
-  const some = missing.filter((name) => !/^(GITHUB|RUNNER|ACTIONS|ANDROID|JAVA|GOROOT|npm_|INPUT)/i.test(name));
-  for (let i = 0; i < some.length; i += 8) await Promise.all(some.slice(i, i + 8).map((name) => time(`env and ${name}`, { env: { ...childEnv(), [name]: process.env[name] } })));
-}
+// What Windows allows a script on a computer nobody has set up for it, while GitHub's allow everything.
+const { begins } = Computer.prototype;
+if (!mac) computer.begins = () => { const how = begins.call(computer); return { ...how, args: ["-ExecutionPolicy", "Restricted", ...how.args] }; };
 try {
   for (let i = 0; i < 100 && !fs.existsSync(file); i += 1) await sleep(200);
   await sleep(500);
@@ -168,16 +147,26 @@ try {
     console.log(`the ${time} start ${Math.round(up - from)} ms, its first answer ${Math.round(performance.now() - up)} ms`);
     if (computer.hands?.said) console.log(computer.hands.said);
     if (time === "first") { computer.quit(); await sleep(1000); }
+    // One command of PowerShell on the way there costs 20 s (boot in computer.mjs).
+    else if (up - from > 6000) { wrong += 1; console.log("FAIL the next start is quick"); }
   }
   for (const [name, check] of Object.entries(checks)) {
-    try {
-      // What a check before this one left as the last look can be another window.
-      await call("look_at_computer", { window: "consens test window" });
-      await check();
-      console.log(`ok   ${name}`);
-    } catch (error) {
-      wrong += 1;
-      console.log(`FAIL ${name}\n${error.message.slice(0, 3000)}`);
+    for (let again = false; ; again = true) {
+      try {
+        // What a check before this one left as the last look can be another window.
+        await call("look_at_computer", { window: "consens test window" });
+        await check();
+        console.log(`ok   ${name}`);
+      } catch (error) {
+        // GitHub's computers open windows by themselves. To stop then is right, and an AI goes on as this does.
+        if (!again && /another window came to the front/.test(error.message)) {
+          console.log(`once more, a window came between: ${/^- .*in front.*$/m.exec(error.message)?.[0]}`);
+          continue;
+        }
+        wrong += 1;
+        console.log(`FAIL ${name}\n${error.message.slice(0, 3000)}`);
+      }
+      break;
     }
   }
 } finally {
@@ -187,5 +176,5 @@ try {
   // Windows removes no folder with a program in it that still runs.
   if (child && child.exitCode === null) await Promise.race([new Promise((resolve) => { child.once("close", resolve); }), sleep(5000)]);
 }
-console.log(wrong ? `${wrong} of ${Object.keys(checks).length} failed` : "all good");
+console.log(wrong ? `${wrong} failed` : "all good");
 process.exit(wrong ? 1 : 0);
