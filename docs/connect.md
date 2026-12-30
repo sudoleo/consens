@@ -1099,6 +1099,9 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
   anderswo in der Datei stehen (`difference.mjs overruled`).
 - Was die Aufgabe selbst committet und gepusht hat, kommt über Git ins Projekt und wird nicht zusätzlich hineingeschrieben (`pushed`).
   Fehlt danach in der Kopie eine Datei, die Git im Projekt nicht kennt, nimmt sie kein Pull weg. Darüber entscheidet der Nutzer (`asks`).
+- Räumt ein Agent seine Kopie auf (`git stash -u`, `git clean`, `git checkout .`), fehlen dort Dateien des Nutzers, die Git nicht kennt, und seine
+  nicht committeten Änderungen sind zurückgesetzt. Solche Änderungen gehen nie von selbst hinüber, sondern stehen in `asks` (`repository.mjs uncommitted`).
+  Was der Chat selbst ins Projekt gebracht oder nur umbenannt hat, zählt nicht dazu.
 - Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
 - Sind alle 24 Plätze für Kopien belegt, weicht die älteste einer Aufgabe, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.

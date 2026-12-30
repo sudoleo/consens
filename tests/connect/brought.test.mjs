@@ -243,6 +243,33 @@ test("a file Git never knew does not count as pushed when it is gone from the co
   assert.equal((await one.server.ask("GET", `/agent/chats/${id}/changes`)).json.published, undefined);
 });
 
+test("work of the person that no Git has does not go because the copy was cleaned up, and what the task made or renamed itself does", async (t) => {
+  const one = await setup(t, { files: { "notes.txt": "mine\n", "plan.txt": "a plan\n" }, prepare: (project) => {
+    git(project, "init", "-b", "main");
+    git(project, "add", "a.txt");
+    git(project, "commit", "-m", "one");
+    fs.writeFileSync(path.join(project, "a.txt"), lines({ 3: "not committed" }));
+  } });
+  await one.give([{ title: "Task", task: "slow" }]);
+  await until(() => one.named("Task")?.twin);
+  const { id, twin: { folder } } = one.named("Task");
+  assert.equal(one.read("notes.txt", folder), "mine\n");
+  // As `git stash -u` does it, which an agent takes for a clean start.
+  git(folder, "stash", "-u");
+  fs.writeFileSync(path.join(folder, "made.txt"), "1\n");
+  fs.writeFileSync(path.join(folder, "renamed.txt"), "a plan\n");
+  await one.quiet();
+  const all = () => ["a.txt", "notes.txt", "plan.txt", "renamed.txt", "made.txt"].map((name) => one.read(name));
+  assert.deepEqual(all(), [lines({ 3: "not committed" }), "mine\n", null, "a plan\n", "1\n"]);
+  assert.deepEqual(one.named("Task").brought.asks, ["a.txt", "notes.txt"]);
+  await one.use([["message_chat", { kind: "request", chat_id: id, message: "slow" }]]);
+  await until(() => one.app.runs.running.get(id)?.begun);
+  fs.rmSync(path.join(folder, "made.txt"));
+  fs.writeFileSync(path.join(folder, "a.txt"), lines({ 3: "not committed", 9: "nine" }));
+  await one.quiet();
+  assert.deepEqual(all(), [lines({ 3: "not committed", 9: "nine" }), "mine\n", null, "a plan\n", null]);
+});
+
 test("an old copy the project has all of makes room for the next one, and without room the task works in the project folder", async (t) => {
   const one = await setup(t);
   await one.give([{ title: "Old", task: save({ "b.txt": "b\n" }) }]);

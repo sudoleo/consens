@@ -508,15 +508,17 @@ export class Projects {
   /**
    * Brings over what a chat made in its copy, without a click. What it has
    * pushed comes into the project through Git, and what the person has to
-   * decide stays: a clash, a guarded file, and one that would take something
-   * out of the project again. Resolves to `{state, files, open?, asks?, branch?}`:
-   * "done", or "none" where there was nothing to bring.
+   * decide stays: a clash, a guarded file, one that would take something out
+   * of the project again, and one with which work would go that Git does not
+   * have. Resolves to `{state, files, open?, asks?, branch?}`: "done", or
+   * "none" where there was nothing to bring.
    */
   deliver(id, { undo }) {
     return this.alone(id, async () => {
       if (!this.reached(id)) no("access_denied");
       const copy = copyOf(this.store.get(id)), { files } = await this.copies.changes(copy, this.permission(id));
-      const { names: pushed, unknown, branch } = await this.copies.pushed(copy, files.map((file) => file.path));
+      const { names: pushed, branch } = await this.copies.pushed(copy, files.map((file) => file.path));
+      const uncommitted = await this.copies.uncommitted(copy, files.map((file) => file.path));
       const chat = this.store.get(id);
       const replaces = new Set(chat.replaces || []), clash = [], asks = [];
       const decisions = chat.combined?.twin === copy && chat.combined.turn === chat.turns.at(-1)
@@ -526,7 +528,7 @@ export class Projects {
         if (pushed.has(name)) continue;
         if (open === "clash" && decisions?.get(name)?.seen === seen && !replaces.has(name)) names.add(name);
         else if (open === "clash") clash.push(name);
-        else if (open || replaces.has(name) || unknown.has(name)) asks.push(name);
+        else if (open || replaces.has(name) || uncommitted.has(name)) asks.push(name);
         else names.add(name);
       }
       while (names.size) {

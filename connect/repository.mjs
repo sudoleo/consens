@@ -654,6 +654,43 @@ export class Repository {
     return { names: gone, unknown, branch };
   }
 
+  /**
+   * Of these changed files those with which work would be gone that no commit
+   * of the project has: files no commit knows which are gone from the copy,
+   * and files that stand in it as they were committed. `git stash -u`, `git clean` and
+   * `git checkout .` do that to a copy, which began with what the project had.
+   */
+  async uncommitted(folder, names, original, known) {
+    const lost = new Set(), left = new Set(names);
+    if (!this.program || !known.length) return lost;
+    const inner = known.map((name) => path.dirname(name)).map((name) => (name === "." ? "" : name.split(path.sep).join("/"))).sort((a, b) => b.length - a.length);
+    for (const repository of inner) {
+      const place = path.join(folder, repository), inside = repository ? `${repository}/` : "";
+      const mine = [...left].filter((name) => name.startsWith(inside)).map((name) => name.slice(inside.length));
+      for (const name of mine) left.delete(inside + name);
+      if (!mine.length) continue;
+      const tree = await this.inside(path.join(original, repository), async (ask, { commit }) => (commit ? ask("ls-tree", "-r", "-z", commit) : "")).catch(() => null);
+      const saved = new Map(parts(tree || "").map((line) => {
+        const at = line.indexOf("\t"), [mode, , hash] = line.slice(0, at).split(" ");
+        return [spelled(line.slice(at + 1)), { mode, hash }];
+      }));
+      const same = [];
+      for (const name of mine) {
+        const stat = fs.lstatSync(path.join(place, name), { throwIfNoEntry: false }), kept = saved.get(spelled(name));
+        if (!stat && !kept) lost.add(inside + name);
+        // With other rights than the commit it was changed after all.
+        else if (stat?.isFile() && kept && (process.platform === "win32" || (kept.mode === "100755") === Boolean(stat.mode & 0o100))) same.push(name);
+      }
+      await this.inside(place, async (ask) => {
+        for (let at = 0; at < same.length; at += 100) {
+          const some = same.slice(at, at + 100), hashes = (await ask("hash-object", "--", ...some)).trim().split("\n");
+          for (const [index, name] of some.entries()) if (hashes[index] === saved.get(spelled(name)).hash) lost.add(inside + name);
+        }
+      }).catch(() => null);
+    }
+    return lost;
+  }
+
   /** Whether Git would commit the file with exactly this text: on Windows it writes other line ends into the folder than it keeps, and those are no change. */
   async stores(ask, name, text) {
     const sum = (await ask("hash-object", "--", name).catch(() => "")).trim();
