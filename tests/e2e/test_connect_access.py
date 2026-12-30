@@ -471,6 +471,46 @@ def test_a_project_loads_from_the_web_after_one_yes(browser, phase4_server):
         context.close()
 
 
+@pytest.mark.parametrize("up", [0, 40], ids=["at-the-end", "just-above"])
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_the_text_stays_where_it_is_when_an_answered_card_goes(browser, phase4_server, view, up):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        frame(page, "delta", text="\n\n".join(f"Absatz {n}: " + "Ich lese den Text dazu genau durch. " * 6 for n in range(16)))
+        last = page.locator("#agentAnswerBody p").last
+        expect(last).to_contain_text("Absatz 15")
+        frame(page, "hold", hold={**ITSELF, "at": _iso()})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card).to_be_visible()
+        end = "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"
+        page.wait_for_function(f"() => ({end})() <= 1")
+        page.wait_for_timeout(500)
+        if up:
+            page.evaluate("up => scrollBy(0, -up)", up)
+        read_as_seen(card)
+        page.evaluate("""() => {
+          const text = [...document.querySelectorAll('#agentAnswerBody p')].at(-1);
+          window.__tops = [];
+          const look = () => { window.__tops.push(Math.round(text.getBoundingClientRect().top)); window.__look = requestAnimationFrame(look); };
+          look();
+        }""")
+        card.locator(".agent-hold-continue").evaluate("button => button.click()")
+        expect(card).to_have_count(0)
+        page.wait_for_timeout(400)
+        tops = page.evaluate("() => { cancelAnimationFrame(window.__look); return window.__tops; }")
+        assert max(tops) - min(tops) <= 1, "nothing moves with the card"
+        # Its place is no gap that stays: the next words fill it.
+        frame(page, "delta", text="\n\n" + "\n\n".join("Ich öffne jetzt das Programm. " * 12 for _ in range(5)))
+        page.wait_for_function("""() => {
+          const words = [...document.querySelectorAll('#agentAnswerBody p')].at(-1).getBoundingClientRect(), field = document.querySelector('.input-section').getBoundingClientRect();
+          return document.querySelectorAll('#agentAnswerBody p').length > 20 && (words.bottom > field.top || field.top - words.bottom < 160);
+        }""")
+    finally:
+        context.close()
+
+
 @VIEWS
 def test_a_card_takes_no_answer_before_anyone_can_have_read_it(browser, phase4_server, view):
     context, page, station = start(browser, phase4_server, view)

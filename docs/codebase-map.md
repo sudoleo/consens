@@ -5712,7 +5712,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeitverlauf, eine Verschiebung oberhalb wandert im Ziel mit.
   `letGo(element, change)` hält bis zur nächsten Frage auch mehr als 64 px
   frei. Es erfasst die weggefallene Höhe einschließlich der Außenabstände
-  eines Bildes, das ausbleibt (`agent-workspace.js fillMade`), oder der Helfer über dem Feld
+  eines Bildes, das ausbleibt (`agent-workspace.js fillMade`), der beantworteten Karte über dem Feld (`agent-chat.js leaveHold`) oder der Helfer über dem Feld
   (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `foldAbove(element, change)` klappt das Erzählte über einer fertigen Antwort ein und
   bewegt dafür die Seite statt der Antwort (`closeTale`). `makeRoom(message, left)`
   tut dasselbe, wenn die Antwort den Platz der Live-Zeilen um eine Nachricht

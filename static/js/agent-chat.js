@@ -4576,8 +4576,9 @@
     if (App.motion?.isLeaving?.(card)) return;
     const gone = () => {
       if (host.dataset.id) return;
-      host.replaceChildren();
-      host.hidden = true;
+      const clear = () => { host.replaceChildren(); host.hidden = true; };
+      // Whoever reads at the end keeps the text where it is: what comes next fills the card's place.
+      if (App.chatScroll?.letGo) App.chatScroll.letGo(host, clear); else clear();
     };
     if (App.motion?.leave) App.motion.leave(card, gone);
     else gone();
