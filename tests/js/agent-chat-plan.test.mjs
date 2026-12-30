@@ -1209,3 +1209,17 @@ describe('a check in a reopened chat of a plan', () => {
     expect(title()).toContain(' · no objections');
   });
 });
+
+describe('a chat that begins in a project', () => {
+  it('brings along what the project\'s page shows, with its first message only', async () => {
+    const { w, send } = await boot(), page = { name: 'Ideas', chats: [{ title: 'Research', chat_id: 'e'.repeat(32) }] };
+    const glance = vi.fn(id => (id === 'p_abcdefghijkl' ? page : null));
+    w.App.chatProjects = { ...w.App.chatProjects, glance, startsIn: () => 'p_abcdefghijkl', guiding: () => null, armed: () => 'p_abcdefghijkl', standsIn: () => null, fixes: () => false, made: async id => id, join: () => {} };
+    await send('show me');
+    await send('and now');
+    const [first, second] = w.streamSSERequest.mock.calls.map(([url, payload]) => w.App.connect.stream(url, payload).payload);
+    expect(first.project_page).toEqual(page);
+    expect(second.question).toBe('and now');
+    expect(second).not.toHaveProperty('project_page');
+  });
+});

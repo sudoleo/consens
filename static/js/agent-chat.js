@@ -6146,6 +6146,7 @@
     const brief = App.lineNotes?.brief(question) ?? question;
     // Cloud titles are bounded after normalization. The message itself stays verbatim.
     const title = own ? brief.slice(0, 120) : [...brief.normalize("NFKC").trim()].slice(0, 120).join("");
+    const projectPage = basis || temporary ? null : App.chatProjects?.glance?.(projectId || (retry ? "" : App.chatProjects.startsIn?.()));
     const begin = () => {
       try {
         context = registry.create({
@@ -6163,7 +6164,7 @@
             mcpServers,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
-            temporary, projectId, ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}), ...(autoWorkspace ? { autoWorkspace } : {}), ...(coordinates ? { coordinates } : {}),
+            temporary, projectId, ...(projectPage ? { projectPage } : {}), ...(away ? { away } : {}), ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}), ...(autoWorkspace ? { autoWorkspace } : {}), ...(coordinates ? { coordinates } : {}),
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
@@ -6358,6 +6359,7 @@
         // Which answer goes on: a second page may have clicked before.
         ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
+        ...(context.config.projectPage ? { project_page: context.config.projectPage } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),
         ...(context.config.autoWorkspace ? { auto_workspace: true } : {}),
         ...(context.config.coordinates && !context.config.temporary ? { coordinates: true } : {}),

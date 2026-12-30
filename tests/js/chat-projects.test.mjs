@@ -292,6 +292,19 @@ describe("a project that begins with a message", () => {
     expect(asked(window).filter(([method]) => method === "PATCH")).toHaveLength(2);
   });
 
+  it("tells a new chat its name and its newest chats, and nothing where there is only its own beginning", async () => {
+    const [{ id, name }] = PROJECTS, chat = "0123456789abcdef0123456789abcdef";
+    const chats = Array.from({ length: 6 }, (_, at) => ({ id: at ? `c${at}` : `pc_mac_${chat}`, project_id: id, title: `Chat ${at}`, timestamp: ago(at) }));
+    const { window, chatProjects } = await boot(chats, { projects: [PROJECTS[0], { ...PROJECTS[1], auto: true }] });
+    window.App.connect = { chat: own => (own === `pc_mac_${chat}` ? { device: "mac", chat } : null), devices: () => [] };
+    window.App.connectTasks = { ...window.App.connectTasks, gist: own => (own === `pc_mac_${chat}` ? "Some good ideas." : "") };
+    const page = chatProjects.glance(id);
+    expect(page.name).toBe(name);
+    expect(page.chats).toHaveLength(5);
+    expect(page.chats.slice(0, 2)).toEqual([{ title: "Chat 0", chat_id: chat, gist: "Some good ideas." }, { title: "Chat 1" }]);
+    expect([chatProjects.glance(PROJECTS[1].id), chatProjects.glance(null)]).toEqual([null, null]);
+  });
+
   it("goes back to the first words when no title comes", async () => {
     const { chatProjects } = await boot([], { projects: [{ id: PROJECTS[0].id, name: "Write a song…", auto: true, created_at: new Date(NOW - 46_000).toISOString() }] });
     expect(chatProjects.nameOf(PROJECTS[0].id)).toBe("Write a song…");

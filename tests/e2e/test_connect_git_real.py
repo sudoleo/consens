@@ -573,7 +573,7 @@ def test_a_long_command_shows_what_it_prints_while_it_runs(browser, served, view
     snap(page, f"datei-1-zeile-{tag}")
     page.keyboard.press("Escape")
     named.last.click()
-    expect(page.locator("body")).to_contain_text("Diese Datei gibt es im Projekt nicht.")
+    expect(page.locator("body")).to_contain_text("Diese Datei liegt nicht im Ordner dieses Chats.")
     page.keyboard.press("ControlOrMeta+k")
     page.locator(".palette-input").fill("price")
     found = page.locator(".palette-row", has_text="price.js").first

@@ -201,3 +201,24 @@ def test_a_helper_and_the_reviewers_brief_have_the_instructions(store, monkeypat
     assert BLOCK in helper.messages[0]["content"]
     assert BLOCK in agent_audit.instructions_brief(loop)["project"]
     assert "project" not in agent_audit.instructions_brief(make_loop(store))
+
+
+def test_the_first_message_knows_what_the_projects_page_shows(api):  # noqa: F811
+    client, store, calls = api  # noqa: F811
+    project_id = _project(store, "")
+    chat_id = _chat(client)
+    page = {"name": "Car", "chats": [{"title": "Winter\ntyres", "gist": 'Take the "narrow" ones.'},
+                                     {"title": "Insurance", "chat_id": "a" * 32}]}
+
+    system = _send(api, chat_id, "one", project_id=project_id, project_page=page)
+    asked = str(next(m["content"] for m in reversed(calls[0]["messages"]) if m["role"] == "user"))
+
+    assert "Winter" not in system
+    assert "in the user's project \"Car\"." in asked
+    assert r'- "Winter tyres", its answer begins: "Take the \"narrow\" ones."' in asked
+    assert '- "Insurance" (on the user\'s computer)' in asked
+
+
+def test_a_page_with_no_other_chats_says_only_the_name():
+    note = chat_projects.page_note(chat_projects.ProjectPage(name="Car"))
+    assert note == 'This is the first message of a new chat in the user\'s project "Car".'

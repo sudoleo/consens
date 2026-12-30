@@ -61,6 +61,11 @@ def _project():
     return AGENT_PROJECT_PROMPT
 
 
+def _project_page():
+    from app.services.prompt_defaults import AGENT_PROJECT_PAGE_CHATS, AGENT_PROJECT_PAGE_PROMPT
+    return AGENT_PROJECT_PAGE_PROMPT + AGENT_PROJECT_PAGE_CHATS
+
+
 def _temporary_chat():
     from app.services.prompt_defaults import AGENT_TEMPORARY_CHAT_PROMPT
     return AGENT_TEMPORARY_CHAT_PROMPT
@@ -169,6 +174,11 @@ _ENTRIES = (
      "(chat_projects.py); helpers and the reviewers' brief get the same block. When they cannot be read, "
      "AGENT_PROJECT_UNAVAILABLE_PROMPT stands here.",
      "prompt_defaults.py:AGENT_PROJECT_PROMPT", _project),
+    ("agent_project_page", "Agent: new chat in a project",
+     "App context of the first message of a chat in a project (chat_projects.page_note): the project's name and "
+     "the newest chats its page shows, so that \"show me\" has something to point at. The page sends both; a "
+     "computer's agent gets the same words from connect/guide.mjs.",
+     "prompt_defaults.py:AGENT_PROJECT_PAGE_PROMPT", _project_page),
     ("agent_workspace_closed", "Agent: workspace on demand",
      "In place of \"Agent: Linux VM\", \"Agent: plan\" and \"Agent: GitHub\" while a message has not opened the "
      "workspace (AGENT_WORKSPACE_ON_DEMAND): only open_workspace is offered, and opening puts those three blocks "

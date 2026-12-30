@@ -441,6 +441,7 @@
    "Loading models…",
    "Log in to choose your models.",
    "Message the project chat…",
+   "Model changed from {from} to {to}",
    "Models unavailable",
    "New chat in ${applicationName}",
    "No chats match “{shown}”",
@@ -5895,6 +5896,9 @@
   ],
   "static/js/temporary-chat.js": [
    "temporary-chat"
+  ],
+  "static/js/model-switch.js": [
+   "choose-model"
   ],
   "static/js/thread-history.js": [
    "several-computers",

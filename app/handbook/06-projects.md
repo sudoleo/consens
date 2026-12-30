@@ -3,7 +3,7 @@ Keep related chats together, see how they stand, have tasks handed out, give com
 
 ## Create a project {#projects}
 words: folder, group chats, Ordner, Projekt anlegen, gruppieren, Projekte, organize, sortieren, Themen, zusammenhalten, categories, Ordner anlegen, make a folder, alles zu einem Thema zusammen, Chats ordnen, keep things together, in one folder, Chats sortieren, für die Arbeit und privat trennen, sort my chats, Mappe, Sammlung, group my conversations, Projekt teilen mit Kollegen, share a project
-[[Projects]] in the sidebar → [[New project]]: write what it is about and send. That makes the project and begins its first chat. It gets its name from the title of that chat, usually within seconds, and is called [[New project]] until then; [[Rename]] in the menu “…” of its page changes it. Whoever leaves the page without sending leaves nothing behind.{% if has.own_plans %} To work in a folder of the own computer, choose it there as in any new chat. The folder is only the place where the project works: one folder can have several projects, and a chat that merely works in a folder is in no project.{% endif %} Up to {{ max_projects }} projects, names up to {{ project_name_chars }} characters, no projects inside projects.
+[[Projects]] in the sidebar → [[New project]]: write what it is about and send. That makes the project and begins its first chat. It gets its name from the title of that chat within seconds; [[Rename]] in the menu “…” of its page changes it. Leaving without sending leaves nothing behind.{% if has.own_plans %} To work in a folder of the own computer, choose it there as in any new chat. The folder is only the place where the project works: one folder can have several projects, and a chat that merely works in a folder is in no project.{% endif %} Up to {{ max_projects }} projects, names up to {{ project_name_chars }} characters, no projects inside projects.
 
 The page [[Projects]] has a tile for each project. What needs the person comes first, then what works, what waits and what was used last. Each says how it stands: [[Needs you]], [[Working]], [[Waiting]], [[Done]] until the result was looked at, else the day of its last use. A dot at [[Projects]] in the sidebar means that one of them needs the person. In the chat list look for [[Project]] below the name. It stays there after reading. The same row counts running and waiting tasks separately and opens the project. A pinned chat keeps its own row, and the search{% if has.inbox %} and [[All chats]] show{% else %} shows{% endif %} every chat.
 
@@ -11,17 +11,17 @@ A project here holds chats and instructions. It has no shared files: a file belo
 
 ## The page of a project {#project-page}
 words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture updates, Bild-Updates, was ist passiert, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
-Open [[Projects]] and choose the project. A sentence below its name says how it stands{% if has.own_plans %}, also when a limit ends{% endif %}. What needs you comes first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %} Tap anything else to open it.
+Open [[Projects]] and choose the project. A sentence below its name says how it stands{% if has.own_plans %}, also when a limit ends{% endif %}. What needs you comes first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %}
 
-The newest result stands there with its picture, earlier ones in short; [[Show earlier]] adds more. Each task has one row, with its result or last update.{% if has.own_plans %} Ask the project chat for picture updates.{% endif %}
+The newest result stands there with its picture, earlier ones in short; [[Show earlier]] adds more. Each task has a row with its result or last update.{% if has.own_plans %} Ask the project chat for picture updates.{% endif %}
 
-Up to three tasks at work show their step, “2 more” the others. Tap “4 waiting” or “3 done” to open or close that list, [[Show all]] for the rest. Finished tasks stay after reading.{% if has.own_plans %} “1 not finished” holds stopped tasks. Below an open list of finished tasks, [[Look for older tasks]] searches further back on your computer.
+Up to three tasks at work show their step, “2 more” the others. Tap “4 waiting” or “3 done” for that list, [[Show all]] for the rest. Finished tasks stay after reading.{% if has.own_plans %} “1 not finished” holds stopped tasks. Below an open list of finished tasks, [[Look for older tasks]] searches further back on your computer.
 
 Waiting tasks include those that resume later. If only memory or [[Go easy on this computer]] holds one back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %} Scheduled tasks stay separate.
 
 “…” includes [[Instructions]], [[Rename]]{% if has.own_plans %}, the folder location and [[New chat]] where the field continues a project chat{% endif %}. [[Stop all]] ends all running and waiting answers and prevents automatic restarts.
 
-The field begins a chat in this project{% if has.own_plans %} or writes to its project chat{% endif %}. A temporary chat hides the field.
+The field begins a chat{% if has.own_plans %} or writes to the project chat{% endif %}. A new one knows the newest chats: “show me” can mean the last result. A temporary chat hides the field.
 
 ## The project chat, which hands out tasks {#project-chat}
 words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Aufgaben verteilen, delegate, parallel, several tasks at once, mehrere Aufgaben gleichzeitig, start chats, Unteraufgaben, project manager, collect results

@@ -30,6 +30,7 @@ to the browser, so an interrupted clean-up shows nothing wrong.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import secrets
@@ -37,6 +38,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 from google.cloud.firestore_v1.base_query import FieldFilter
+from pydantic import BaseModel, Field
 
 from app.core.observability import safe_exception
 from app.services import persistence_guard
@@ -313,6 +315,36 @@ def instructions_prompt(text: str | None) -> str:
     if text is None:
         return AGENT_PROJECT_UNAVAILABLE_PROMPT
     return AGENT_PROJECT_PROMPT.replace("{instructions}", text) if text else ""
+
+
+class ProjectPageChat(BaseModel):
+    title: str = Field(max_length=200)
+    # A chat on a computer: consens' own agent cannot read it.
+    chat_id: str | None = Field(default=None, max_length=32)
+    gist: str = Field(default="", max_length=300)
+
+
+class ProjectPage(BaseModel):
+    name: str = Field(max_length=200)
+    chats: list[ProjectPageChat] = Field(default_factory=list, max_length=5)
+
+
+def page_note(page: ProjectPage) -> str:
+    """What the user has before them where a chat of a project begins: "show
+    me" means nothing without it. A computer's agent reads the same
+    (connect/guide.mjs pageNote)."""
+    from app.services.prompt_defaults import AGENT_PROJECT_PAGE_CHATS, AGENT_PROJECT_PAGE_PROMPT
+
+    def quoted(words):
+        return json.dumps(" ".join(words.split()), ensure_ascii=False)
+
+    note = AGENT_PROJECT_PAGE_PROMPT.replace("{name}", quoted(page.name))
+    if not page.chats:
+        return note
+    chats = "\n".join(
+        f"- {quoted(chat.title)}" + (" (on the user's computer)" if chat.chat_id else "")
+        + (f", its answer begins: {quoted(chat.gist)}" if chat.gist else "") for chat in page.chats)
+    return note + AGENT_PROJECT_PAGE_CHATS.replace("{chats}", chats)
 
 
 def of_chat(db, uid: str, chat_id: str) -> str | None:

@@ -6376,6 +6376,15 @@ Fortsetzung, ein Helfer, eine Zwischenfrage. `null` und ein fehlendes Feld lasse
 8.000 Zeichen gibt es 422. Der Wortlaut für das Modell ist der des Agenten von consens. Geänderte
 Anweisungen beginnen bei Codex einen neuen Thread mit dem Verlauf von hier.
 
+**Was auf der Projektseite steht.** Die erste Nachricht eines Chats in einem Projekt bringt `project_page`
+mit: `{name, chats: [{title, chat_id?, gist?}]}`, höchstens fünf Chats, der neueste zuerst
+(`chatProjects.glance`). Ohne das wäre „zeig her“ unter einem Ergebnis für das Modell nur ein Wort.
+`pageNote` (`connect/guide.mjs`) hängt es als Hinweis an die Frage, mit der Kennung nur bei Chats, die auf diesem Rechner
+liegen, und verweist auf `read_chat`. Es gilt nur für diese eine Nachricht, auch in einem Projekt in seinem Ordner,
+nicht in temporären und Nebenchats. Was nicht passt, fällt weg, die Nachricht geht trotzdem hinaus.
+Der Agent von consens liest dasselbe im Kontext der Nachricht (`chat_projects.page_note`), sucht aber mit
+`search_chats` und kann Chats auf dem Rechner nicht lesen.
+
 **Einmal zeigen.** Arbeitet der Chat in Dateien des Nutzers, zeigt die Seite den Text vor dem ersten
 Mal und nach jeder Änderung einmal und fragt, ob er mitgeht (`static/js/plan-project.js`). Was in
 diesem Browser geschrieben wurde, gilt als gezeigt; gemerkt wird je Projekt nur die Summe

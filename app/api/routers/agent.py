@@ -247,6 +247,10 @@ class AgentRequest(BaseModel):
     # project when it is first written (_save_bookmark). No part of the
     # request's identity.
     project_id: str | None = Field(default=None, pattern=r"^p_[A-Za-z0-9]{12}$")
+    # The first message of a chat in a project: the project's name and its newest
+    # chats, which the user has on the page they write on (chat_projects.page_note).
+    # Quoted to the model in the message's app context. No part of the request's identity.
+    project_page: chat_projects.ProjectPage | None = None
     # "Retry" under a message that failed: that turn. With nothing in it to
     # keep, this one stands in its place (chat_store.create_turn), and the run
     # waits for a busy provider from its first step on
@@ -908,6 +912,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         app_context = get_agent_turn_context(model, config, payload.timezone)
         if payload.dictated:
             app_context += "\n" + DICTATED_NOTE
+        if payload.project_page and not (event or temporary or beside):
+            app_context += "\n" + chat_projects.page_note(payload.project_page)
         # The user restored the VM since the last message (restore_agent_vm):
         # this message's context says so, once.
         restored = (chat_data.get("agent_vm") or {}).get("restored") if preferences.vm == "on" else None

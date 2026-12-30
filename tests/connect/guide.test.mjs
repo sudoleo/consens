@@ -91,3 +91,28 @@ test("what the person wrote stands after the rules of a folder's own files", () 
   const text = instructions({ guide: EUROS, access: "folder", rules: [{ name: "AGENTS.md", text: "Run the tests." }] });
   assert.ok(text.indexOf("Run the tests.") < text.indexOf(EUROS));
 });
+
+const HINT = /\[consens: This is the first message of a new chat in the person's project [^]*\]$/;
+
+test("the first message knows what the project's page shows, the next one is only itself", async (t) => {
+  const { server, drivers } = await computer(t);
+  const done = await newChat(server), chat = await newChat(server);
+  await server.ask("POST", "/agent", question(done, "Research ideas"));
+  const project_page = { name: "Ideas  for\nconsens", chats: [{ title: "Research", chat_id: done, gist: "Three \"good\" ones." }, { title: "Elsewhere", chat_id: "f".repeat(32) }] };
+  await server.ask("POST", "/agent", question(chat, "that one", { project_page }));
+  const [note] = HINT.exec(drivers.claude.log.at(-1).text);
+  assert.ok(note.includes(`project "Ideas for consens".`) && note.includes(`- "Research" (chat_id ${done}), its answer begins: "Three \\"good\\" ones."\n- "Elsewhere"\n`) && note.includes("`read_chat`"), note);
+  assert.ok(!note.includes("ffff"), "a chat of another computer has no id here");
+  await server.ask("POST", "/agent", question(chat, "and now", { project_page }));
+  assert.doesNotMatch(drivers.claude.log.at(-1).text, HINT);
+});
+
+test("a page that says it wrongly loses only the hint", async (t) => {
+  const { server, drivers } = await computer(t);
+  for (const project_page of ["Ideas", 7, [], { name: 7 }, { name: " ", chats: [{ title: "x" }] }]) {
+    assert.equal((await server.ask("POST", "/agent", question(await newChat(server), "hi", { project_page }))).status, 200);
+    assert.doesNotMatch(drivers.claude.log.at(-1).text, HINT);
+  }
+  await server.ask("POST", "/agent", question(await newChat(server), "hi", { project_page: { name: "Ideas", chats: [null, { title: 3 }] } }));
+  assert.match(drivers.claude.log.at(-1).text, /project "Ideas"\.\]$/);
+});

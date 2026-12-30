@@ -28,6 +28,7 @@
 //   adopt(list, {placed})  the first page's projects (firebase.js), and where
 //                        the chats of the user's computers stand
 //   placeOf(id)          the project a computer's chat stands in, or null
+//   glance(id)           what a first message there brings along: the project's name and its newest chats
 //   guiding(id)          the project whose instructions that chat follows, or
 //                        a new one that starts in a project; null for none
 //   guide(ids)           brings those instructions to planned tasks on the
@@ -148,7 +149,7 @@
   }
   // A project that begins has no name yet, only the beginning of a message: "New project" until its chat has a title.
   // Without one after a while, or while the message waits for a connection, the words are better than nothing.
-  const NAMELESS_MS = 45_000;
+  const NAMELESS_MS = 20_000;
   let nameless = 0;
   function calledNow(project) {
     const left = project.auto && !(unsaved.has(project.id) && navigator.onLine === false) ? Date.parse(project.created_at) + NAMELESS_MS - Date.now() : 0;
@@ -535,6 +536,19 @@
   // A chat of either side by its row's id, also one too old for this page's list.
   const standsIn = id => placeFor(id) || placeOf(metaOf(id) || {});
   // Resolves with the ids the server did not move, and why if it said so.
+  // The person writes there with the results of the project before their eyes ("show me"), the model has only the message.
+  const GLANCED = 5;
+  function glance(id) {
+    const project = folders.get(id) || find(id);
+    if (!project) return null;
+    const chats = chatsOf(id).filter(chat => chat.title).slice(0, GLANCED).map(chat => {
+      const own = bare(chat.id), gist = String(App.connectTasks?.gist?.(chat.id) || chat.gist || "").trim();
+      return { title: String(chat.title).slice(0, 200), ...(own ? { chat_id: own } : {}), ...(gist ? { gist: gist.slice(0, 300) } : {}) };
+    });
+    // One that begins with this message is called by its words.
+    return chats.length || !project.auto ? { name: project.name.slice(0, 200), chats } : null;
+  }
+
   function guiding(chatId) {
     const id = chatId ? standsIn(chatId) : armedId;
     return id && hasInstructions(id) ? id : null;
@@ -1071,7 +1085,7 @@
 
   App.chatProjects = Object.freeze({
     adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, titled, stateOf, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
-    homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
+    homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, glance, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
     choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.

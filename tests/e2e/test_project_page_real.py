@@ -287,7 +287,8 @@ def test_a_new_project_without_a_folder_is_ones_own_and_is_called_by_its_chat(br
     page.locator("#sendButton").click()
     ended(page, "Warenkorb und den Produktseiten")
     page.go_back()
-    expect(page.locator("#projectPageTitle")).to_have_text(LOOKED)
+    # Its chat gets no title here, so its words stand there once the wait for one is over.
+    expect(page.locator("#projectPageTitle")).to_have_text(LOOKED, timeout=25_000)
     comes(lambda: reads(page), [f"{LOOKED}: Der Shop besteht aus dem Warenkorb und den Produktseiten."])
     # Its address leads back to it, and there it gets the name the person wants.
     page.reload(wait_until="domcontentloaded")

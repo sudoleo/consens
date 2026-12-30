@@ -12071,6 +12071,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   werden nirgends gemerkt. Ein temporärer Chat bleibt offen (die Seite hat dann kein Feld), und `App.projectPage.before()` nennt den
   Chat, von dem man kam; Zurück im Browser und „Chat“ führen dorthin (`chat-address.js` `leftForPage()`), nicht zum Projektchat.
   Von der Projektseite in einen ihrer Chats ist ein eigener Schritt (`chatAddress.onward`), von dem Zurück auf sie führt.
+  **Die erste Nachricht eines neuen Chats weiß, was auf der Seite steht**: `chatProjects.glance(id)` nimmt beim Absenden den Projektnamen und die fünf neuesten Chats mit (`config.projectPage`, `project_page` in `POST /agent`). consens schreibt sie in den Kontext der Nachricht (`chat_projects.page_note`), der Rechner als Hinweis an die Frage (`connect/guide.mjs pageNote`).
   **Beim Absenden** gleitet das Feld vom Fuß der Seite an den Fuß des Chats (`App.anchorGlide()` in `query-send.js` vor `show()`), und die Nachricht steigt aus dem Feld an ihren Platz (`carry()`; `body.is-project-sending` hält so lange die Begrüßung zurück); auf „New project“ blenden Überschrift und Satz aus (`fadeStart()`).
   Vom Chat ist nur `.input-section` zu sehen (`tasks.css`). `.container` hat dabei keine Höhe, und `chat-scroll.js` gibt ihm keine,
   sonst verschöbe der Chat die Seite. Er bleibt dahinter so aktuell wie sein Rechner (`connect-tasks.js` `bring()`), denn sein Feld wird
