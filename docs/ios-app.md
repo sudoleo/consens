@@ -426,11 +426,12 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   ein Stück mit (`settings-phone.js`). Die Bewegung wartet, bis die neue Seite
   gezeichnet ist. Bis dahin stehen beide per `style.transform` am Start: Von
   einer frisch erzeugten, angehaltenen `animate()`-Bewegung zeigt WebKit
-  manchmal zuerst ein späteres Bild, und die Seite springt zurück. Die gewählte Zeile bleibt so lange getönt. Der Seitenkopf
-  ist im Profil höher als auf den Unterseiten, deshalb behält jede Seite beim
-  Gleiten die Höhe, in der sie zu sehen war. `.settings-layout` schneidet mit
-  `overflow: clip`: Bei `hidden` rollte WebKit die Seite zum Textfeld, das den
-  Cursor bekam, und sie stand bis zum Ende neben dem Schirm.
+  manchmal zuerst ein späteres Bild, und die Seite springt zurück. Die
+  gewählte Zeile bleibt so lange getönt. Der Seitenkopf ist im Profil höher
+  als auf den Unterseiten, deshalb behält jede Seite beim Gleiten die Höhe, in
+  der sie zu sehen war. `.settings-layout` schneidet mit `overflow: clip`: Bei
+  `hidden` rollte WebKit die Seite zum Textfeld, das den Cursor bekam, und sie
+  stand bis zum Ende neben dem Schirm.
 - **Der Chat lässt sich nicht seitlich schieben.** Tabellen, Code, Formeln und
   Diagramme reichen von Rand zu Rand und geben an ihren Enden nicht nach
   (`overscroll-behavior-x: none`), sonst sieht es aus, als rutsche die Seite.
