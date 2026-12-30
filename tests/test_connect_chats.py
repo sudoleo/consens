@@ -171,7 +171,8 @@ def test_what_goes_wrong_is_said_by_its_code_and_no_word_of_it_is_logged(server,
         raise RuntimeError("ecb percent " + FORECAST)
     monkeypatch.setattr(service.account_chats, "find", broken)
     assert consens.code(computer, words="ecb percent") == "unavailable"
-    said = "\n".join(record.getMessage() for record in caplog.records)
+    # The number of the computer is random hex and can spell "ecb".
+    said = "\n".join(record.getMessage() for record in caplog.records).replace(computer.id, "")
     assert "search=found" in said and "read=read" in said and "search=unavailable" in said
     for secret in ("ecb", "percent", "Rates", consens.old, UID):
         assert secret not in said.replace("percent-", "")
