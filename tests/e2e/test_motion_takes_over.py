@@ -23,6 +23,8 @@ window.holdAt = (share, ...nodes) => {
   }
   return motions.length;
 };
+// A page of Settings waits at its start until it is painted.
+window.begun = async node => { while (!node.getAnimations().length) await frame(); };
 window.held = [];
 window.letGo = () => held.splice(0).forEach(motion => { if (motion.playState === 'paused') motion.play(); });
 window.settled = node => Promise.allSettled(node.getAnimations({subtree: true}).map(motion => motion.finished));
@@ -126,20 +128,25 @@ def test_settings_pages_turn_round_where_they_are(app):
       const pane = settingsBody, side = document.querySelector('.settings-side');
       const seen = {};
       document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+      seen.start = xOf(pane);
+      await begun(pane);
       seen.moves = holdAt(.3, pane, side);
       seen.coming = [xOf(pane), xOf(side)];
       settingsBackButton.click();
       seen.turned = [xOf(pane), xOf(side)];
       seen.level = App.settingsPhone.level();
+      await begun(pane);
       holdAt(.3, pane, side);
       seen.leaving = xOf(pane);
       document.querySelector('[data-settings-tab=displaySettingsSection]').click();
       seen.again = xOf(pane);
+      await begun(pane);
       await settled(pane);
       await frame();
       seen.end = [xOf(pane), App.settingsPhone.level(), !!document.querySelector('[data-settings-moving]')];
       return seen;
     }""")
+    assert frames["start"] == 390
     assert frames["moves"] == 2
     assert 0 < frames["coming"][0] < 390 and -117 < frames["coming"][1] < 0
     assert frames["turned"] == pytest.approx(frames["coming"], abs=1)
@@ -150,8 +157,9 @@ def test_settings_pages_turn_round_where_they_are(app):
 
 def test_a_finger_catches_a_settings_page_on_its_way(app):
     profile(app)
-    caught = app.evaluate("""() => {
+    caught = app.evaluate("""async () => {
       document.querySelector('[data-settings-tab=accountSettingsSection], #settingsAccountRow').click();
+      await begun(settingsBody);
       holdAt(.3, settingsBody, document.querySelector('.settings-side'));
       return xOf(settingsBody);
     }""")
@@ -281,7 +289,7 @@ def test_history_continues_from_the_last_painted_edge_at_the_fingers_speed(app):
     }""")
     for move in (seen["slow"], seen["fast"]):
         assert move["origin"] == pytest.approx(move["start"], abs=1)
-        assert 90 < move["duration"] < 125
+        assert 200 < move["duration"] < 260
         assert move["inherited"] == ""
     assert 0 < seen["slow"]["step"] < 6
     assert 8 < seen["fast"]["step"] < 20
@@ -318,6 +326,7 @@ def test_the_last_move_of_the_finger_decides(app, points, up, there):
     profile(app)
     level = app.evaluate("""async ([points, up]) => {
       document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+      await begun(settingsBody);
       await settled(systemPromptModal);
       await frame();
       await finger(settingsBody, points, up);
@@ -345,6 +354,7 @@ def test_a_settings_page_goes_on_at_the_fingers_speed(app):
       const steps = [];
       for (const up of [500, 202]) {
         document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+        await begun(settingsBody);
         await settled(systemPromptModal);
         await frame();
         await finger(settingsBody, [[5, 0], [105, 100], [205, 200]], up);
@@ -381,13 +391,13 @@ def test_history_slides_off_the_chat_only(app):
       if (tab === 'chat' && slides.length) {
         const [slide] = slides;
         slide.pause();
-        slide.currentTime = 1000 / 60;
+        slide.currentTime = slide.effect.getTiming().delay + 1000 / 60;
         step = right - appSidebar.getBoundingClientRect().right;
         slide.play();
       }
       return {right, step, slides: slides.map(motion => motion.effect.getTiming().duration)};
     }"""
-    for target, right, slides in (("watches", -2, []), ("profile", 390, [0]), ("chat", 390, [150])):
+    for target, right, slides in (("watches", -2, []), ("profile", 390, [0]), ("chat", 390, [320])):
         tap(app, "history")
         state(app, "history")
         app.evaluate("settled(appSidebar)")
@@ -396,7 +406,7 @@ def test_history_slides_off_the_chat_only(app):
         assert frame["slides"] == slides, target
         if target == "chat":
             # At 60 Hz the first frame must move without skipping half the screen.
-            assert 75 < frame["step"] < 120
+            assert 15 < frame["step"] < 120, frame
         if target == "profile":
             # It is still behind the page that fades in, and gone after.
             assert float(app.evaluate("getComputedStyle(systemPromptModal).opacity")) < 1

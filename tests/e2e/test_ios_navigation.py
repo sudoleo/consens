@@ -1685,6 +1685,21 @@ def rests(page, row, *, opened):
     page.wait_for_function(RESTS, arg=[row.element_handle(), opened])
 
 
+def pull_far(cdp, page, row, start, end):
+    """The way out lies beyond the buttons, and the row has them from its first
+    scroll event on. Chromium drops what a finger travels past the end before."""
+    (x0, y0), (x1, y1) = start, end
+    halfway = (x0 - 100, y0 + (y1 - y0) / 3)
+    swipe(cdp, page, start, halfway)
+    expect(row.locator(".bookmark-swipe")).to_have_count(1)
+    for i in range(1, 7):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [
+            {"x": halfway[0] + (x1 - halfway[0]) * i / 6, "y": halfway[1] + (y1 - halfway[1]) * i / 6, "id": 1}]})
+        page.wait_for_timeout(16)
+    page.wait_for_timeout(120)
+    expect(row, f"stands at {row.evaluate('row => row.scrollLeft')}").to_have_attribute("data-armed", "")
+
+
 @pytest.mark.parametrize("action", ["pull", "settle", "delete", "pin"])
 def test_history_actions_start_where_the_finger_left_the_chat(browser, phase4_server, action):
     with phone(browser, phase4_server, native_chat=True, lang="de") as page:
@@ -1699,17 +1714,19 @@ def test_history_actions_start_where_the_finger_left_the_chat(browser, phase4_se
         box = row.bounding_box()
         x, y = box["x"] + box["width"] - 60, box["y"] + box["height"] / 2
         cdp = page.context.new_cdp_session(page)
+        # Chromium's scroll bar takes some of the 390.
+        wide = row.evaluate("row => row.clientWidth")
         # Where the row stands whenever it scrolls, until it is gone or back.
         row.evaluate("""row => { window.__way = [];
           window.addEventListener("scroll", event => { if (event.target === row) window.__way.push(row.scrollLeft); }, {capture: true, passive: true}); }""")
-        swipe(cdp, page, (x, y), (x - (150 if by_tap else 260), y + 6))
         if by_tap:
+            swipe(cdp, page, (x, y), (x - 150, y + 6))
             lift(cdp)
             rests(page, row, opened=True)
             page.evaluate("window.__way.length = 0")
             row.locator(f'.bookmark-swipe [data-action="{action}"]').tap()
         else:
-            expect(row).to_have_attribute("data-armed", "")
+            pull_far(cdp, page, row, (x, y), (x - 300, y + 6))
             page.evaluate("window.__way.length = 0")
             lift(cdp)
         if action == "pin":
@@ -1722,7 +1739,7 @@ def test_history_actions_start_where_the_finger_left_the_chat(browser, phase4_se
         way = [left for left in page.evaluate("window.__way") if left > 0]
         # On from where it stood, never back, until the buttons are out of sight.
         assert way and way == sorted(way) and way[0] >= 170, way
-        assert way[-1] >= 390 + (172 - 8 if by_tap else 52), way
+        assert way[-1] >= wide + (172 - 8 if by_tap else 52), way
         page.wait_for_function("() => !bookmarksContainer.getAnimations({subtree: true}).length")
         assert abs(below.bounding_box()["y"] - box["y"]) < 1
 
@@ -1794,8 +1811,7 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
         page.wait_for_function("""([el, y]) => { const still = Math.abs(el.getBoundingClientRect().y - y) < 1
             && !bookmarksContainer.getAnimations({subtree: true}).length;
           window.__still = still ? (window.__still || 0) + 1 : 0; return window.__still > 3; }""", arg=[row.element_handle(), box["y"]])
-        swipe(cdp, page, (x, y), (x - 260, y + 20))
-        expect(row).to_have_attribute("data-armed", "")
+        pull_far(cdp, page, row, (x, y), (x - 300, y + 20))
         page.wait_for_timeout(300)
         _snapshot(page, "native-row-swipe-far")
         assert sent == []

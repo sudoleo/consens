@@ -93,7 +93,7 @@ import WebKit
             const settle = button(), seen = [];
             row.addEventListener("scroll", () => { if (settle.isConnected) seen.push(settle.getBoundingClientRect().right); });
             finger("touchend");
-            row.style.scrollSnapType = "";
+            // Without the places to rest: they could take the row there at once.
             if (tap) settle.click(); else row.scrollTo({left: row.scrollWidth, behavior: "smooth"});
             for (let i = 0; i < 120 && row.isConnected; i++) await frame();
             return [row.isConnected ? 1 : 0, seen.length, seen.at(-1), scrollX];
