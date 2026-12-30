@@ -485,7 +485,9 @@ body:is(.is-project-view, .is-project-laid) #agentHold { display: none; }
 }
 @media (max-width: 640px) {
   :is(.projects-page, .project-page).watch-page:not(.is-empty) .watch-page-inner { width: calc(100% - 40px); }
-  .projects-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: calc(80px + env(safe-area-inset-top, 0px)); }
+  .projects-page.watch-page:not(.is-empty) .watch-page-inner { padding-top: calc(var(--top, 80px) + env(safe-area-inset-top, 0px)); }
+  /* No bar above it in the app: the title stands on the line of History's. */
+  html.native-tabs-ready .projects-page { --top: 12px; & h1 { font-size: 28px; } }
   .project-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
   .project-tile { min-height: 8.25rem; }
   /* The bar of the page stands where the app's own does, and goes with the page (projects-page.js slide). */

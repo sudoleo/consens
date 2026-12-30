@@ -432,6 +432,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   der sie zu sehen war. `.settings-layout` schneidet mit `overflow: clip`: Bei
   `hidden` rollte WebKit die Seite zum Textfeld, das den Cursor bekam, und sie
   stand bis zum Ende neben dem Schirm.
+- **Eine Projektseite** kommt und geht genauso (`slide` in `projects-page.js`):
+  Beide Seiten stehen am Start, bis die neue gezeichnet ist.
 - **Ein Chat aus dem Archiv:** Das Archiv gleitet hinunter, das Profil darunter
   verschwindet sofort (`openChat` in `chat-archive.js`). Mit seinem Ausblenden
   leuchtete die Kontoseite zwischen Archiv und Chat kurz auf.

@@ -228,7 +228,14 @@
     const back = to.id === "projectsPage";
     begin(from, window.scrollY || 0);
     swap();
-    run(back ? 0 : 1, back ? 1 : 0, { duration: App.motion.ms("page"), easing: App.motion.ease("slide") }, end);
+    const mine = moving, share = back ? 0 : 1;
+    const go = () => { if (moving === mine) run(share, 1 - share, { duration: App.motion.ms("page"), easing: App.motion.ease("slide") }, end); };
+    // Held until the new page is painted, as in Settings (settings-phone.js slide): else half the way is gone in the first picture.
+    if (document.hidden) go();
+    else {
+      for (const [part, styles] of shift(share)) Object.assign(part.style, styles);
+      requestAnimationFrame(() => requestAnimationFrame(go));
+    }
     return true;
   }
 

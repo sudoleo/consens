@@ -150,4 +150,26 @@ describe("the page Projects", () => {
     }
     expect(swap).not.toHaveBeenCalled();
   });
+
+  it("holds both pages at their start until the new one is painted, then moves them, and lets go of both", async () => {
+    const { window, document, page } = boot([project("Shop")], { phone: true });
+    const frames = [];
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    window.requestAnimationFrame = (run) => frames.push(run);
+    let done;
+    const animate = window.Element.prototype.animate = vi.fn(() => ({ finished: new Promise((resolve) => { done ||= resolve; }), cancel() {} }));
+    const list = document.getElementById("projectsPage"), one = document.getElementById("projectPage"), swap = vi.fn();
+    Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 400 });
+
+    expect(page.slide(list, one, swap)).toBe(true);
+    expect(swap).toHaveBeenCalledOnce();
+    expect(one.style.translate).toBe("400px 0");
+    frames.shift()();
+    expect(animate).not.toHaveBeenCalled();
+    frames.shift()();
+    expect(animate.mock.calls[0][0].map((frame) => frame.translate)).toEqual(["400px 0", "0px 0"]);
+    done();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect([one.style.translate, list.style.translate, page.moving()]).toEqual(["", "", false]);
+  });
 });

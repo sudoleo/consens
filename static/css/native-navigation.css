@@ -310,8 +310,7 @@ html.native-app {
   html.native-tabs-ready #appSidebar :is(#mobileSidebarViews, #editSystemPromptBtn, #sidebarToggleInner),
   html.native-tabs-ready body:not(.is-guest) #appSidebar .sidebar-settings { display: none; }
   html.native-tabs-ready .sidebar-search-box { margin-inline: 8px; }
-  html.native-tabs-ready .sidebar-search-box input { background: var(--raise); }
-  html.native-tabs-ready .sidebar-search-box input:focus { background: var(--raise); }
+  html.native-tabs-ready :is(.sidebar-search-box input, .sidebar-search-box input:focus, .project-row-open > .folder-art) { background: var(--raise); }
   html.native-tabs-ready body.keyboard-open #appSidebar { padding-bottom: 0; }
   /* Clip at the screen edge before the tray can widen WebKit's scroll
      area. The scroll view itself must still let the list move vertically. */
