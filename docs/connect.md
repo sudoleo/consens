@@ -2506,7 +2506,10 @@ schreiben auf demselben Weg.
   kopiert. Über 40.000 eigenen Dateien gibt es keine, und das Programm lehnt mehrere Modelle ab
   (`too_large`). Was eine Spiel-Engine oder Bauwerkzeuge neben dem Projekt selbst erzeugen (`engines.mjs`), etwa
   `Library` in Unity, ist in der Kopie, wird aber weder gezählt noch verglichen. Sie liegt wie der Ordner jedes Chats unter `~/consens`; was zum Vergleichen
-  nötig ist, liegt in `~/.consens`.
+  nötig ist, liegt in `~/.consens`. Auf APFS teilen auch die ausgewählten Vergleichsdateien
+  nach Möglichkeit Datenblöcke mit der Arbeitskopie. Der erste Schreibzugriff trennt die
+  betroffenen Blöcke. Kleine Gruppen unter 64 KiB und Dateien, für die das Klonen scheitert,
+  werden einzeln kopiert. Bereits angelegte Kopien bleiben unverändert.
 - Ein `.git`, das auf ein Repository außerhalb der Kopie führt, auch über eine Verknüpfung oder
   in `node_modules`, fehlt in ihr: Ein Commit dort wäre einer beim Nutzer.
 

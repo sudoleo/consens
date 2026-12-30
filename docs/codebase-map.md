@@ -16328,6 +16328,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ignorierten Ausgabeordnern sowie ignorierte Firebase-Debugprotokolle als `left` zurück.
   Sie fehlen bei Anzeige und Übernahme, bleiben aber beim Löschen der Kopie geschützt.
   Eine Umbenennung aus dem Projekt in einen ignorierten Ordner bleibt sichtbar.
+  `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge,
+  `Copies.begin` nur die bereits ausgewählten Vergleichsdateien in Gruppen bis 1.024.
+  Beim Abzweigen und bei einzelnen Dateien bleiben die geprüften Quelldateien offen
+  (`/.vol`). Auch temporäre Git-Dateien können Blöcke teilen. Bei weniger als 64 KiB pro
+  Dateigruppe und für jedes unbestätigte Ziel bleibt es beim exklusiven Kopieren.
+  `tests/connect/clone.test.mjs` misst auf APFS den eigenen Platz über `ATTR_CMNEXT_PRIVATESIZE`.
   Beim dateiweisen Kopieren bleibt die flüchtige Git-Sperre `.git/objects/maintenance.lock`
   auch bei Submodulen im Quellordner. Andere Sperrdateien und gleichnamige Projektdateien bleiben Teil der Kopie.
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.

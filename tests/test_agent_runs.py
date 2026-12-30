@@ -662,7 +662,22 @@ def test_old_replay_keeps_newest_bookmark_and_sums_both_calls(api):
 
 
 def test_provider_error_after_usage_still_records_cost(api, monkeypatch):
+    from app.services import chat_text_search
+
     client, store, calls = api
+    # The original failure also adds a search document after the response.
+    # Wait for that write before checking that recovery adds nothing.
+    indexed = threading.Event()
+    index_turns = chat_text_search.index_turns
+
+    def track_index(db, uid, chat_id, bookmark_id, turns):
+        saved = index_turns(db, uid, chat_id, bookmark_id, turns)
+        if db is store.db and saved:
+            indexed.set()
+        return saved
+
+    monkeypatch.setattr(chat_text_search, "index_turns", track_index)
+
     def failed(self, **kwargs):
         self.__dict__.update(receipt().__dict__)
         self.text = "Partial"
@@ -685,10 +700,11 @@ def test_provider_error_after_usage_still_records_cost(api, monkeypatch):
     assert error["token_budget"]["used"] == 2 * 115
     assert error["token_budget"]["reserved"] == 0
     assert error["token_budget"]["remaining"] == 250000 - 2 * 115
+    assert indexed.wait(10), "The failed turn was not indexed"
     receipts = [r for r in store.db.documents.values() if isinstance(r, dict) and "quota_charged" in r]
     assert [r["quota_charged"] for r in receipts] == [115, 115]
     assert error['recoverable'] is True
-    count = len(store.db.documents)
+    before = set(store.db.documents)
     for _ in range(3):
         retry = client.post('/agent', json={'chat_id': chat_id, 'question': 'Hi', 'client_request_id': 'failed',
             'bookmark_id': 'bm1', 'recover_only': True}, headers=AUTH)
@@ -696,7 +712,7 @@ def test_provider_error_after_usage_still_records_cost(api, monkeypatch):
         assert retry.json()['response'] == ''  # Unfinished routing text was never published.
         assert retry.json()['turn']['status'] == 'failed'
         assert retry.json()['turn']['agent_failure']['code'] == 'provider_error'
-    assert len(store.db.documents) == count
+    assert set(store.db.documents) == before
     assert totals(store)['calls'] == 2
     turn = store.list_turns(UID, chat_id)["turns"][0]
     # A finished message changes the allowance no more: its helper entries come without it.
