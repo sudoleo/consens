@@ -24,7 +24,7 @@
   };
   let items = [];
   let owner;
-  let sheet;
+  let sheet, photoEdit;
   let reading;
   let frame = 0;
   let pins = [];
@@ -155,13 +155,55 @@
     schedule();
   }
 
+  function passageButton(zone, item, number, edit) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "passage-attach";
+    button.title = App.t("Add pictures to passage {number}", { number });
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 18 5-4 3 2 4-5 5 5"/></svg>';
+    App.attachments.bindPassage(button, zone, item, edit);
+    return button;
+  }
+
+  function showProblem(message) {
+    if (!sheet?.open) return false;
+    sheet.querySelector(".passage-problem").textContent = message;
+    return true;
+  }
+
+  function showPhotos() {
+    if (!sheet?.open || !photoEdit) return;
+    for (const row of sheet.querySelectorAll(".passage-row")) {
+      const item = items[Number(row.dataset.index)];
+      const files = item.link ? window.pendingAttachments.filter(file => file.passage === item.link && !photoEdit.removed.has(file)) : [];
+      row.querySelector(".passage-images").replaceChildren(...files.map(file => {
+        const remove = button("passage-image", () => {
+          photoEdit.removed.add(file);
+          sheet.querySelector(".passage-problem").textContent = "";
+          showPhotos();
+        });
+        remove.setAttribute("aria-label", App.t("Remove {name}", { name: file.name }));
+        if (file.data) {
+          const image = document.createElement("img");
+          image.src = "data:" + file.mime + ";base64," + file.data;
+          image.alt = "";
+          remove.append(image);
+        } else remove.disabled = true;
+        remove.insertAdjacentHTML("beforeend", App.closeIcon());
+        return remove;
+      }));
+    }
+  }
+  window.addEventListener("consensio:attachments-change", showPhotos);
+
   function editor() {
     const dialog = document.createElement("dialog");
     dialog.className = "modal passage-sheet";
     dialog.setAttribute("aria-labelledby", "passageTitle");
     dialog.innerHTML = '<div class="modal-content"><header><button type="button" class="passage-cancel"></button>'
       + '<h2 id="passageTitle"></h2><button type="button" class="passage-done"></button></header>'
-      + '<div class="passage-list"></div></div>';
+      + '<div class="passage-problem" role="status"></div><div class="passage-list"></div></div>';
     const cancel = dialog.querySelector(".passage-cancel");
     cancel.textContent = App.t("Cancel");
     cancel.addEventListener("click", () => App.modalDialog.close(dialog));
@@ -173,7 +215,13 @@
         const item = items[Number(row.dataset.index)], comment = row.querySelector("textarea").value.trim();
         return { ...item, comment, ...(item.spoken ? { spoken: App.dictated.after(item.spoken, item.comment, comment) } : {}) };
       });
+      const { removed } = photoEdit;
+      photoEdit = null;
       App.modalDialog.close(dialog);
+      if (removed.size) {
+        window.pendingAttachments = window.pendingAttachments.filter(file => !removed.has(file));
+        window.renderAttachmentChips();
+      }
       App.quote.apply(kept);
       App.haptic?.("light");
     });
@@ -194,6 +242,16 @@
     list.addEventListener("focusout", () => resizing.disconnect());
     document.body.append(dialog);
     App.modalDialog.bind(dialog, { onClose() {
+      if (photoEdit) {
+        photoEdit.cancelled = true;
+        const { added } = photoEdit;
+        photoEdit = null;
+        const keep = window.pendingAttachments.filter(file => !added.has(file));
+        if (keep.length !== window.pendingAttachments.length) {
+          window.pendingAttachments = keep;
+          window.renderAttachmentChips();
+        }
+      }
       // On short screens focusing a field near the keyboard can pan
       // WebKit's document underneath a fixed dialog. Keep the line the
       // reader left. An already raised keyboard has its own return trip.
@@ -215,6 +273,8 @@
     if (!items.length || sheet?.open || (chosen && !items.includes(chosen))) return;
     App.quote.settle();
     sheet ??= editor();
+    photoEdit = { added: new WeakSet(), removed: new Set() };
+    sheet.querySelector(".passage-problem").textContent = "";
     reading = App.composerKeyboard?.room() ? null : { width: innerWidth, top: scrollY };
     tint([]);
     const list = sheet.querySelector(".passage-list");
@@ -237,6 +297,10 @@
       words.setAttribute("aria-expanded", "false");
       words.id = "passage-" + index;
       const remove = button("passage-remove", () => {
+        if (item.link) for (const file of window.pendingAttachments) {
+          if (file.passage === item.link) photoEdit.removed.add(file);
+        }
+        sheet.querySelector(".passage-problem").textContent = "";
         row.remove();
         if (!list.childElementCount) list.textContent = App.t("No passages selected");
       });
@@ -249,13 +313,16 @@
       input.rows = 1;
       input.value = item.comment;
       if (item === chosen) focus = input;
-      row.append(tag, words, remove, input);
+      const pictures = document.createElement("div");
+      pictures.className = "passage-images";
+      row.append(tag, words, remove, input, passageButton(row, item, index + 1, photoEdit), pictures);
       list.append(row);
     });
     list.scrollTop = 0;
     const title = sheet.querySelector("h2");
     title.tabIndex = -1;
     App.modalDialog.open(sheet, { opener: editCard, focus: focus || title });
+    showPhotos();
     if (focus) focus.setSelectionRange(focus.value.length, focus.value.length);
   }
 
@@ -265,7 +332,7 @@
   window.addEventListener("consensio:auth-state", ({ detail }) => {
     if (items.length && owner && (owner.uid !== detail?.uid || owner.generation !== detail?.generation)) App.quote.clear();
   });
-  App.passages = { enabled, render, edit, schedule };
+  App.passages = { enabled, render, edit, schedule, passageButton, showProblem };
   // A draft can stand in the field before this is there (composer-quote.js).
   if (App.quote.has()) App.quote.set(App.quote.snapshot());
 })();

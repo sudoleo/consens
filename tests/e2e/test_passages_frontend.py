@@ -288,3 +288,85 @@ def test_the_first_click_waits_for_the_part_that_is_still_loading(browser, phase
         expect(page.locator(".passage-line-note")).to_have_text("Per person?")
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("name", list(VIEWS))
+def test_pictures_belong_to_their_passages(browser, phase4_server, name):
+    from test_agent_image_previews import _png
+
+    phone = VIEWS[name][0] < 700
+    context, page, sent = open_chat(browser, phase4_server, VIEWS[name])
+    uploads = []
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def files(route):
+        if route.request.method != "POST":
+            return _json(route, {"files": []})
+        uploads.append(route.request.post_data_json)
+        _json(route, {"file": {"id": f"{len(uploads):032x}", "name": "photo.png", "mime": "image/png",
+                               "size": len(photo), "status": "ready", "warnings": []}})
+
+    photo = _png((35, 155, 110))
+    pic = {"name": "photo.png", "mimeType": "image/png", "buffer": photo}
+    page.route(f"**/agent/chats/{CHAT}/files", files)
+    chips = page.locator("#attachmentBar .attachment-chip:not(.is-loading)")
+    try:
+        mark(page, "one night in a hotel", phone)
+        first = page.locator("#questionInput" if phone else ".passage-bubble textarea")
+        first.fill("Really?")
+        transfer = """(el, [type, bytes]) => {
+          const files = new DataTransfer();
+          files.items.add(new File([new Uint8Array(bytes)], "photo.png", {type:"image/png"}));
+          const event = type === "paste" ? new ClipboardEvent(type, {clipboardData: files, bubbles:true, cancelable:true})
+            : new DragEvent(type, {dataTransfer: files, bubbles:true, cancelable:true});
+          return !el.dispatchEvent(event);
+        }"""
+        assert first.evaluate(transfer, ["paste", list(photo)])
+        expect(chips).to_have_count(1)
+        height = page.locator("#attachmentBar").bounding_box()["height"]
+        if not phone:
+            first.press("Enter")
+        mark(page, "if you book very early", phone)
+        if phone:
+            page.locator(".passage-count").tap()
+            editor = page.locator(".passage-sheet .passage-row").last
+            assert editor.locator("textarea").evaluate(transfer, ["paste", list(photo)])
+            expect(editor.locator("img")).to_have_count(1)
+            page.locator(".passage-cancel").tap()
+            expect(chips).to_have_count(1)
+            page.locator(".passage-count").tap()
+        else:
+            editor = page.locator(".passage-bubble")
+        assert editor.locator("textarea").evaluate(transfer, ["drop", list(photo)])
+        with page.expect_file_chooser() as picker:
+            editor.locator(".passage-attach").click()
+        picker.value.set_files([pic] * 4)
+        expect(chips).to_have_count(5)
+        if phone:
+            expect(editor.locator("img")).to_have_count(4)
+            expect(page.locator(".passage-sheet [role=status]")).to_contain_text("5")
+        shot(page, f"{name}-bilder")
+        if phone:
+            page.locator(".passage-done").tap()
+        else:
+            assert editor.evaluate("""el => el.getBoundingClientRect().bottom <=
+              document.querySelector(".input-section").getBoundingClientRect().top""")
+            page.locator(".passage-bubble-done").click()
+        expect(page.locator("#attachmentBar .attachment-passage")).to_have_text(["1", "2", "2", "2", "2"])
+        bar = page.locator("#attachmentBar")
+        assert bar.bounding_box()["height"] == height
+        assert bar.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+        if phone:
+            assert bar.evaluate("el => el.scrollWidth > el.clientWidth")
+        shot(page, f"{name}-bilder-fertig")
+        page.locator("#sendButton").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("room for four")
+        [message] = sent
+        assert "one night in a hotel\n📎 Image 1" in message
+        assert "if you book very early\n📎 Image 2, Image 3, Image 4, Image 5" in message
+        assert user_words(message) == "↳ [1] Really?"
+        assert len(uploads) == 5
+        assert not errors
+    finally:
+        context.close()

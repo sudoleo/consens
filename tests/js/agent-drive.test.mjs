@@ -9,7 +9,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 const BODY = `<div class="chat-input-container"><button id="attachTrigger"></button>
   <div id="attachMenu" hidden><button id="attachUploadOption"></button><button id="attachDriveOption" hidden></button></div>
-  <input id="attachFileInput" type="file"><div id="attachmentBar"></div>
+  <input id="attachFileInput" type="file"><div id="attachmentBar" data-max-files="5"></div>
   <textarea id="questionInput"></textarea></div><div id="composerModeBar" hidden></div>`;
 const DRIVE = { client_id: "client.apps.googleusercontent.com", api_key: "AIzaSyExampleExampleExample0123", app_id: "123456789012" };
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -116,7 +116,7 @@ describe("Google Drive file source", () => {
     expect(steps.setDeveloperKey).toEqual([DRIVE.api_key]);
     // The app ID makes picked files readable to this app (drive.file) only.
     expect(steps.setAppId).toEqual([DRIVE.app_id]);
-    expect(steps.setMaxItems).toEqual([2]);
+    expect(steps.setMaxItems).toEqual([5]);
     expect(steps.visible).toEqual([true]);
     expect(ctx.calls.view.types).toContain("application/vnd.google-apps.document");
     // A second pick reuses the token instead of asking Google again.

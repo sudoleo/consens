@@ -18,7 +18,7 @@ DEFAULT_MAX_REQUEST_BODY_BYTES = 16 * 1024 * 1024
 # 380 MB of memory on any route.
 SMALL_REQUEST_BODY_BYTES = 1024 * 1024
 # The routes that need more: the real uploads, files as base64 inside JSON
-# (/ask_* two files of at most 5 MB, 14 MB as base64, before the server
+# (/ask_* up to 6 MB in the browser, with room for older clients before the server
 # shrinks an image the browser could not; an Agent upload one file of at most
 # 7,000,000 base64 characters), and a saved chat (its sources are bounded
 # only by the Firestore document, at most 1 MiB).

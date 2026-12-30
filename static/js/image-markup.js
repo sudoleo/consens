@@ -240,6 +240,7 @@
       current = { ...picture };
       if (file.origin) current.origin = file.origin;
       if (file.from) current.from = file.from;
+      if (file.passage) current.passage = file.passage;
       window.pendingAttachments[index] = current;
       window.renderAttachmentChips();
       item.trigger = document.getElementById("attachmentBar")?.children[index]?.querySelector(".attachment-chip-preview");

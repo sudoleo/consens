@@ -427,7 +427,7 @@ describe("a chat deleted in another tab", () => {
     files: ["static/js/attachments.js", "static/js/file-kinds.js"],
     before(window) {
       window.document.body.insertAdjacentHTML("beforeend", `<button id="attachTrigger"></button><div id="attachMenu"></div>
-        <button id="attachUploadOption"></button><input id="attachFileInput" type="file"><div id="attachmentBar"></div>`);
+        <button id="attachUploadOption"></button><input id="attachFileInput" type="file"><div id="attachmentBar" data-max-files="5"></div>`);
       if (text) window.sessionStorage.setItem("consensio.composerDrafts.v1", JSON.stringify({ uid: "u1", drafts: [["a", text]] }));
     },
   });

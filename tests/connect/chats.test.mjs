@@ -669,6 +669,26 @@ test("a lost receipt identifies the original attachment even after the upload is
   assert.equal((await conversation(server, chat)).turns.length, 1);
 });
 
+test("five current pictures stay first even after ten pictures in the same chat", async (t) => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  for (let batch = 0; batch < 3; batch++) {
+    const ids = [];
+    for (let i = 0; i < 5; i++) {
+      const id = (batch * 5 + i + 1).toString(16).repeat(32);
+      const put = await server.ask("PUT", `/files/${chat}/${id}?name=photo-${batch}-${i}.png`, png);
+      ids.push(put.json.file.id);
+    }
+    const body = question(chat, "look at these", { file_ids: ids, ...(batch === 2 ? { model_id: "plan:chatgpt:gpt-test" } : {}) });
+    const answer = await server.ask("POST", "/agent", body);
+    assert.deepEqual(last(answer).data.turn.agent_settings.file_ids, ids);
+  }
+  const [{ attachments }] = drivers.chatgpt.log;
+  assert.deepEqual(attachments.map(file => file.name.slice(0, 9)), [2, 1].flatMap(batch =>
+    Array.from({ length: 5 }, (_, i) => `photo-${batch}-${i}`)));
+});
+
 test("current text attachments get room before history on a provider switch", async (t) => {
   const { server, drivers } = await computer(t);
   const chat = await newChat(server);

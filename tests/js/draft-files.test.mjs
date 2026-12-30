@@ -287,7 +287,7 @@ describe("the files of a draft", () => {
     const page = boot(base);
     page.attach();
     page.show("alpha");
-    page.attach({ ...FILE, name: "photo.png" });
+    page.attach({ ...FILE, name: "photo.png", passage: "linked" });
     page.show("beta");
     page.show("");
     await page.settle();
@@ -303,6 +303,7 @@ describe("the files of a draft", () => {
     expect(again.window.pendingAttachments[0].data).toBe(FILE.data);
     again.show("alpha");
     expect(again.files()).toEqual(["photo.png"]);
+    expect(again.window.pendingAttachments[0].passage).toBe("linked");
   });
 
   it("go when they are removed, sent, or their chat is deleted", async () => {

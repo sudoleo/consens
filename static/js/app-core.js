@@ -175,7 +175,7 @@
       // WebKit counts nested one-line excerpts independently of the
       // bubble's line clamp. A long collection must still fold, and
       // replies near the end should precede unannotated context.
-      const annotated = parts.items.filter(item => item.comment);
+      const annotated = parts.items.filter(item => item.comment || item.images);
       const preview = (parts.items.length > 3 && annotated.length ? annotated : parts.items).slice(0, 3);
       for (const item of parts.items) {
         const source = document.createElement("span");
@@ -183,6 +183,12 @@
         if (!preview.includes(item)) source.classList.add("outside-preview");
         source.textContent = item.text;
         element.append(source);
+        if (item.images) {
+          const pictures = document.createElement("span");
+          pictures.className = "thread-ask-paragraph";
+          pictures.textContent = "📎 " + item.images.map(number => window.App.t("Image {number}", { number })).join(", ");
+          element.append(pictures);
+        }
         if (!item.comment) continue;
         const reply = document.createElement("span");
         reply.className = "thread-ask-paragraph";

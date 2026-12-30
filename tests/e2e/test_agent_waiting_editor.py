@@ -130,16 +130,16 @@ def test_restoring_files_leaves_space_for_a_local_import(browser, phase4_server)
         page.locator("#attachFileInput").set_input_files({"name": "new.txt", "mimeType": "text/plain", "buffer": b"new"})
         page.wait_for_function("() => window.finishRead && App.attachments.isImporting()")
         page.evaluate("""() => {
-          const restored = ["one.txt", "two.txt"].map(name => ({ name, data: "b2xk", size: 3, mime: "text/plain" }));
+          const restored = ["one.txt", "two.txt", "three.txt", "four.txt", "five.txt"].map(name => ({ name, data: "b2xk", size: 3, mime: "text/plain" }));
           App.composerDrafts.addFiles(App.composerDrafts.current(), restored);
         }""")
-        # A local read may already have a placeholder. It still owns the second slot.
+        # A local read may already have a placeholder. It still owns the last slot.
         names = "() => window.getAttachmentsPayload().map(file => file.name)"
-        assert page.evaluate(names) == ["one.txt"]
+        assert page.evaluate(names) == ["one.txt", "two.txt", "three.txt", "four.txt"]
         assert page.evaluate("() => App.attachments.freeSlots()") == 0
         page.evaluate("() => window.finishRead()")
         page.wait_for_function("() => !App.attachments.isImporting()")
-        assert page.evaluate(names) == ["one.txt", "new.txt"]
+        assert page.evaluate(names) == ["one.txt", "two.txt", "three.txt", "four.txt", "new.txt"]
     finally:
         context.close()
 

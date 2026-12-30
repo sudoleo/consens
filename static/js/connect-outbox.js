@@ -206,7 +206,7 @@
         delete rest.meta;
         delete rest.sums;
       }
-      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files,
+      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text], [old.files, fresh.files]) ?? [old.text, fresh.text].join("\n\n"), files,
         spoken: [...(old.spoken || []), ...(fresh.spoken || [])] };
     });
     // Nobody is left to tell.
@@ -234,11 +234,12 @@
   // Back into the field of its chat, of the one its conversation went on in, or
   // of a new one where the chat is gone.
   function giveBack(id, item, { lost = false, here = false } = {}) {
-    const { quote, text } = App.quote?.draft?.(item.text, item.spoken) || { quote: "", text: item.text };
+    const files = item.files.map(file => ({ ...file }));
+    const { quote, text } = App.quote?.draft?.(item.text, item.spoken, files) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
     App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved || item.body?.bookmark_id || id, released: !item.moved && (lost || isNew(id)), here } },
-      { text: named ? "" : text, quote, spoken: item.spoken, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
+      { text: named ? "" : text, quote, spoken: item.spoken, files, ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
   }
 
   // `key`: the message the row showed. Another tab may have changed it since.

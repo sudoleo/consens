@@ -12,7 +12,7 @@ import { database } from "./helpers/indexedDb.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const BODY = `<div class="chat-input-container"><figure id="composerQuote" hidden><blockquote id="composerQuoteText"></blockquote>
-    <button id="composerQuoteRemove"></button></figure><div id="attachmentBar"></div>
+    <button id="composerQuoteRemove"></button></figure><div id="attachmentBar" data-max-files="2"></div>
     <button id="attachTrigger"></button><div id="attachMenu"></div><button id="attachUploadOption"></button>
     <input id="attachFileInput" type="file"><textarea id="questionInput"></textarea><button id="sendButton"></button></div>
   <div id="bookmarksContainer"></div><div id="threadHistory"></div><div id="agentQueue" hidden></div>

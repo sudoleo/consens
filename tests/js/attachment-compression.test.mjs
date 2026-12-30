@@ -20,7 +20,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 const BODY = `
 <div class="chat-input-container">
-  <div id="attachmentBar" class="attachment-bar" hidden></div>
+  <div id="attachmentBar" data-max-files="5" class="attachment-bar" hidden></div>
   <textarea id="questionInput"></textarea>
   <button id="attachTrigger"></button>
   <div id="attachMenu" hidden><button id="attachUploadOption"></button></div>
@@ -141,16 +141,16 @@ describe("client-side image compression", () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
-  it("opens a second camera photo only after releasing the first bitmap", async () => {
-    const { window, closed } = boot({ native: true });
+  it.each([true, false])("releases the previous camera bitmap before decoding the next (native %s)", async native => {
+    const { window, closed } = boot({ native });
     const decode = window.createImageBitmap;
     window.__imageSize = [4032, 3024];
     const at = [];
     window.createImageBitmap = file => { at.push(closed.length); return decode(file); };
-    const files = ["a.png", "b.png"].map(name => fakeFile(window, name, "image/png", 4000000));
+    const files = ["a.png", "b.png", "c.png", "d.png", "e.png"].map(name => fakeFile(window, name, "image/png", 4000000));
     await Promise.all(files.map(file => window.App.attachmentImage.shrink(file, file.name)));
-    expect(at).toEqual([0, 1]);
-    expect(closed).toEqual(["a.png", "b.png"]);
+    expect(at).toEqual([0, 1, 2, 3, 4]);
+    expect(closed).toEqual(files.map(file => file.name));
   });
 
   it("keeps the existing thumbnail and focused button while another file loads and indexes removal after a deletion", async () => {
