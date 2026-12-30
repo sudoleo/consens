@@ -252,16 +252,18 @@ def test_the_newest_result_has_the_same_room_on_every_side(browser, phase4_serve
         context.close()
 
 
+@pytest.mark.parametrize("project, hint", [("wetterstation", "An den Projektchat…"), ("Portugal im Mai", "Was soll passieren?")], ids=["projektchat", "neuer-chat"])
 @pytest.mark.parametrize("name", ["schmal-hell", "schmal-dunkel"])
-def test_the_cloud_computer_stands_in_the_plus_menu_of_a_project(browser, phase4_server, name):
-    """The field has a chat's one line there. Between the words and the models its icon stood alone."""
+def test_the_cloud_computer_stands_in_the_plus_menu_of_a_project(browser, phase4_server, name, project, hint):
+    """The field has a chat's one line there, also where a new chat begins behind it."""
     context, page = scene(browser, phase4_server, name)
     try:
         page.evaluate("() => document.body.classList.add('viewer-has-workspace')")
         icon, row = page.locator("#composerWorkspaceButton"), page.locator("#attachWorkspaceOption")
         expect(icon).to_be_visible()
         overview(page)
-        into(page, "wetterstation")
+        into(page, project)
+        expect(page.locator("#questionInput")).to_have_attribute("placeholder", hint)
         expect(icon).to_be_hidden()
         # The words have all the room up to the models, on the same line.
         page.wait_for_function("""() => {
@@ -269,9 +271,13 @@ def test_the_cloud_computer_stands_in_the_plus_menu_of_a_project(browser, phase4
             const words = box("#questionInput"), models = box(".composer-models"), room = models.left - words.right;
             return room >= 0 && room <= 16 && models.top < words.bottom;
         }""")
-        shot(page, f"projekt-feld-{name}")
+        shot(page, f"projekt-feld-{project.split()[0].lower()}-{name}")
         page.locator("#attachTrigger").click()
         expect(row).to_be_visible()
+        # The field is at the foot of the page: below it there is no room.
+        menu, field = page.locator("#attachMenu").bounding_box(), page.locator(".chat-input-container").bounding_box()
+        assert menu["y"] >= 0 and menu["y"] + menu["height"] <= field["y"]
+        shot(page, f"projekt-plus-{project.split()[0].lower()}-{name}")
         page.keyboard.press("Escape")
         page.locator("#projectPageBack").click()
         page.locator("#newRunButton, #mobileNewRunButton").locator("visible=true").first.click()

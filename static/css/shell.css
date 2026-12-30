@@ -3568,8 +3568,10 @@ body.consensus-markers-hidden .consensus-answer-body .cx-spot {
    where a menu belonging to it has room. The hero keeps opening downward —
    there the input is centred and the space is below it; a phone's start
    docks it at the foot and opens upward too (composer.css).
+   A project's page has its field at the foot as well, also where a new chat
+   begins behind it (is-hero with is-project-field).
    -------------------------------------------------------------------------- */
-body:not(.is-hero) .chat-input-container .attach-menu {
+body:not(.is-hero:not(:where(.is-project-field))) .chat-input-container .attach-menu {
   top: auto;
   bottom: calc(100% + 8px);
 }
@@ -3579,7 +3581,7 @@ body:not(.is-hero) .chat-input-container .attach-menu {
    it would run up under the header, which covers its first rows. It ends
    below the header and scrolls instead. */
 @media (max-width: 1099px) {
-  body:not(.is-hero) .chat-input-container .attach-menu {
+  body:not(.is-hero:not(:where(.is-project-field))) .chat-input-container .attach-menu {
     max-height: max(120px, min(60vh, 420px, calc(100dvh - var(--thread-composer-height, 154px) - 72px)));
   }
 }
