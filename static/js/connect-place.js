@@ -1,7 +1,8 @@
 // App.connectPlace: the menu in which the user picks where a chat of an own
 // plan works (docs/connect.md "An echten Projekten arbeiten"): one of the
 // folders, another one, none, or the whole computer. One level, so everything
-// there is to choose is seen at once. connect-access.js has the button, knows
+// there is to choose is seen at once. connect-access.js has the button (or the
+// row in the (+) menu, then `button` is the plus), knows
 // what holds now and asks the computer; this only draws.
 (function () {
   "use strict";
@@ -94,7 +95,7 @@
     const switches = [];
     if (copy !== null) {
       switches.push(toggle("copy", "In a copy of its own", copy, { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
-        note: at.automatic ? "Connect chooses automatically and applies changes that don’t conflict." : "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }));
+        note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }));
     }
     if (auto !== null) switches.push(toggle("auto", "Full auto", auto, { path: AUTO, note: at.autoNote, run: () => access.setAuto(!auto) }));
     if (switches.length) list.push(divider(), ...switches);
@@ -129,7 +130,7 @@
     if (!at || !button.isConnected) { close(); return; }
     // Drawn anew only when something in it is new: under a finger nothing may be exchanged for the same.
     const { folders, asking, command, trouble, wanted, status, most, icons } = at.own;
-    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.automatic, at.auto, at.autoNote, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
+    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.auto, at.autoNote, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
     if (state === drawn) return;
     drawn = state;
     const focused = document.activeElement?.closest?.(".place-row")?.dataset.key, top = menu.scrollTop;

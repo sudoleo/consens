@@ -60,19 +60,35 @@
     return `${turns.length ? idOf(turns[turns.length - 1]) : ""}|${run && registry()?.isExecuting?.(run) ? "writing" : ""}`;
   }
 
+  // The column is in reading order. At a chat switch we only need the
+  // first turn below the header, even after a long scroll. Folded rows
+  // have no box, so use the next visible neighbour as the pivot.
+  function firstAt(turns, top) {
+    let start = 0, end = turns.length, found = null;
+    while (start < end) {
+      const middle = Math.floor((start + end) / 2);
+      let index = middle;
+      while (index < end && !turns[index].getClientRects().length) index++;
+      if (index < end) {
+        const turn = turns[index];
+        const rect = turn.getBoundingClientRect();
+        if (rect.bottom <= top) {
+          start = index + 1;
+          continue;
+        }
+        found = { turn: idOf(turn), offset: Math.round(rect.top) };
+      }
+      end = middle;
+    }
+    return found;
+  }
+
   function save() {
     if (!current || !uid() || covered || document.body.classList.contains("is-hero")) return;
     const top = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
     const turns = document.querySelectorAll(TURNS);
     const place = { uid: uid(), newest: newest(turns), y: Math.round(window.scrollY), end: Boolean(App.chatScroll?.atEnd?.()) };
-    for (const turn of turns) {
-      if (!turn.getClientRects().length) continue;
-      const rect = turn.getBoundingClientRect();
-      if (rect.bottom <= top) continue;
-      place.turn = idOf(turn);
-      place.offset = Math.round(rect.top);
-      break;
-    }
+    Object.assign(place, firstAt(turns, top));
     places.delete(current);
     places.set(current, place);
     if (places.size > KEEP) places.delete(places.keys().next().value);
@@ -85,11 +101,20 @@
     return place?.turn && place.uid === uid() && place.newest === `${last?.turn_id || last?.id || ""}|` ? place.turn : "";
   }
 
-  function topOf(place) {
-    if (place.turn) App.followup?.stand?.(place.turn);
-    const turn = place.turn && [...document.querySelectorAll(TURNS)].find(node => idOf(node) === place.turn);
-    if (turn && turn.getClientRects().length) return window.scrollY + turn.getBoundingClientRect().top - place.offset;
-    return place.y;
+  function restore(place) {
+    // The opening animation asks for a fresh position every frame. Keep
+    // just its target for this animation, never a DOM node in sessionStorage.
+    let turn;
+    return () => {
+      if (!place.turn) return place.y;
+      if (!turn?.isConnected || !turn.matches(TURNS) || idOf(turn) !== place.turn
+          || turn.hasAttribute("data-order-folded") || turn.classList.contains("is-freed")) {
+        App.followup?.stand?.(place.turn);
+        turn = Array.from(document.querySelectorAll(TURNS)).find(node => idOf(node) === place.turn);
+      }
+      if (turn?.getClientRects().length) return window.scrollY + turn.getBoundingClientRect().top - place.offset;
+      return place.y;
+    };
   }
 
   function wasWriting() {
@@ -107,8 +132,8 @@
     if (place.uid !== uid()) return null;
     // A reload names the running turn anew: that it goes on says enough.
     const writing = place.newest.endsWith("|writing");
-    if (running && writing) return place.end === false ? () => topOf(place) : null;
-    return place.newest === newest() ? () => topOf(place) : null;
+    if (running && writing) return place.end === false ? restore(place) : null;
+    return place.newest === newest() ? restore(place) : null;
   }
 
   function leaving(id) {

@@ -186,9 +186,7 @@ def test_archived_questions_clamp_like_the_active_one():
     assert "-webkit-line-clamp: 8" in clamp_block
     assert ".thread-history-question.is-long .thread-ask-more" in css
 
-    turn = history.split("buildHistoryTurn(turnData, chatId)", 1)[1].split(
-        "renderStoredTurn(turnData)", 1
-    )[0]
+    turn = history.split("\n    buildHistoryTurn(", 1)[1].split("\n    buildHistoryAnswer(", 1)[0]
     assert 'questionMore.className = "thread-ask-more"' in turn
     assert "window.App.observeQuestionFold?.(question, questionText);" in turn
 
@@ -204,9 +202,7 @@ def test_archived_turns_use_the_same_drawer_row_as_a_saved_answer():
     history = read("static/js/thread-history.js")
     css = read("static/css/shell.css")
 
-    turn = history.split("buildHistoryTurn(turnData, chatId)", 1)[1].split(
-        "renderStoredTurn(turnData)", 1
-    )[0]
+    turn = history.split("\n    buildHistoryAnswer(", 1)[1].split("\n    quietWatchRun(", 1)[0]
     assert "thread-history-details" not in turn
     assert '"consensus-footer-tabs thread-history-tabs"' in turn
     drawer_classes = re.search(r'tab\.className = "([^"]+)"', turn)

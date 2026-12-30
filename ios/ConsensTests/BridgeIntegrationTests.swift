@@ -26,6 +26,17 @@ import WebKit
         #expect(shell.appearance == .dark)
     }
 
+    @Test func aReaderCanKeepAnswersOutsideTheViewport() async throws {
+        let shell = try await page()
+        await shell.keepAnswersForReading(true)  // Older pages have no such method.
+        _ = try await shell.page.callJavaScript(
+            "window.keep = []; App.followup = { keepForReading: flag => window.keep.push(flag) }")
+        await shell.keepAnswersForReading(true)
+        await shell.keepAnswersForReading(false)
+        let flags = try await shell.page.callJavaScript("return window.keep") as? [Bool]
+        #expect(flags == [true, false])
+    }
+
     /// The cover waits for the page's word. native-bridge.js says it by
     /// itself after the painted frames (tests/js/native-bridge.test.mjs);
     /// a page outside a window paints none, so here it is said directly.
@@ -312,6 +323,69 @@ import WebKit
         await shell.chat.finishEditing()
         let after = try await shell.page.callJavaScript(heights) as? [String]
         #expect(Array((after ?? []).suffix(3)) == ["c2 180", "c2 120", "c2 50"])
+    }
+
+    @Test func aHistoryPulledBackLeavesTheHeightThePageStillHolds() async throws {
+        let shell = try await thread(
+            """
+            window.heights = [];
+            App.nativeChat = {
+                receive: m => { if (m.action === 'height') heights.push(m.height); return m.height !== 90; }
+            };
+            """, "{surface:'thread'}")
+        func show(_ surface: String) async throws {
+            _ = try await shell.page.callJavaScript(
+                "return await App.native.setChatControls({...snapshot, surface})", arguments: ["surface": surface])
+            await shell.chat.finishEditing()
+        }
+        func heights() async throws -> [Int]? { try await shell.page.callJavaScript("return heights") as? [Int] }
+        shell.chat.measured(100)
+        await shell.chat.finishEditing()
+        try await show("covered")
+        try await show("thread")
+        #expect(try await heights() == [100])
+        // A change behind History still arrives with the chat.
+        try await show("covered")
+        shell.chat.measured(120)
+        await shell.chat.finishEditing()
+        try await show("thread")
+        shell.chat.measured(120)
+        await shell.chat.finishEditing()
+        #expect(try await heights()?.last == 120)
+        let told = try await heights()?.count
+        try await show("web")
+        try await show("covered")
+        try await show("thread")
+        #expect(try await heights()?.count == (told ?? 0) + 1)
+        // One that the page refused goes out again.
+        shell.chat.measured(90)
+        await shell.chat.finishEditing()
+        try await show("covered")
+        try await show("thread")
+        #expect(try await heights()?.suffix(2) == [90, 90])
+    }
+
+    @Test func aBusyPageGetsOnlyTheLatestWordsInLine() async throws {
+        let shell = try await thread(
+            """
+            window.order = [];
+            const held = new Promise(resolve => { window.release = resolve; });
+            App.nativeChat = { receive: m => {
+                order.push(m.action + (m.text === undefined ? '' : ' ' + m.text));
+                return m.action === 'top' ? held : true;
+            } };
+            """, "{text:'', caret:0}")
+        shell.chat.perform(.top)
+        // Typing and clearing go out at once, so each would be a message.
+        for words in ["a", "", "b", "", "c"] { shell.chat.edited(words) }
+        shell.chat.perform(.latest)
+        for words in ["", "d", "", "e"] { shell.chat.edited(words) }
+        _ = try await shell.page.callJavaScript("release(true)")
+        await shell.chat.finishEditing()
+        shell.chat.edited("")
+        await shell.chat.finishEditing()
+        let order = try await shell.page.callJavaScript("return order") as? [String]
+        #expect(order == ["top", "edit c", "latest", "edit e", "edit "])
     }
 
     @Test func theNativeMicrophoneTapIsShortLivedAndSingleUse() async throws {

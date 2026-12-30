@@ -101,7 +101,7 @@ const SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
 /** And with the person's other chats (chats_tool.mjs). */
 const CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat", "start_chat", "post_update"];
 /** And for asking to work beyond the folder (access_tool.mjs). */
-const ACCESS_TOOLS = ["ask_for_access"];
+const ACCESS_TOOLS = ["ask_for_access", "work_in_folder"];
 /** And for pictures it shows while it works (show_tool.mjs). */
 const SHOW_TOOLS = ["show_pictures"];
 /** What the chat that coordinates a project has of them (coordinate.mjs): work in the project is done in the chats it begins. */

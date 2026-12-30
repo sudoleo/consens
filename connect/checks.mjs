@@ -97,6 +97,7 @@ export class Checks {
     }
     const { one, run: main } = run.parent;
     if (one.own) return;
+    if (run.check) this.note(run, event);
     if (["tool", "wrote"].includes(event.k)) this.note(main, { ...event, helper: one.number });
     if (this.depths.includes("work")) (one.log ||= new WorkLog({ folder: run.folder })).add(event);
   }
@@ -144,7 +145,11 @@ export class Checks {
     if (check?.depth === "along") {
       const found = watch?.findings;
       turn.agent_settings.live_review = found?.sent ? "sent" : found?.found.size ? "missed"
-        : watch?.stopped ? "unavailable" : watch?.read ? "read" : "final";
+        : watch?.read ? "read" : watch?.stopped ? "unavailable" : "final";
+      // A late stop cannot undo a completed round. A helper's parent also
+      // needs to know when some of the findings did not make it through.
+      if (check.liveHints && watch?.read && watch.stopped) turn.agent_settings.live_interrupted = true;
+      if (check.liveHints && found?.sent && found.sent < found.found.size) turn.agent_settings.live_missed = true;
     }
     if (this.fits(turn, check)) turn.agent_review = this.reviews.running(this.wanted(check), turn);
   }

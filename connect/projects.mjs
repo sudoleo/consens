@@ -154,6 +154,14 @@ export class Projects {
     } catch (error) {
       if (made) await this.copies.drop(made.id);
       if (error.code === "cancelled") return error.code;
+      // Retrying cannot shrink this project. A fresh message can wait for
+      // the original through the normal writer queue. No work starts here.
+      if (error.code === "project_large" && chat.apart === "automatic" && !chat.started_by) {
+        const current = this.store.get(id);
+        if (!over?.() && current?.apart === "automatic" && !current.twin && current.project?.id === chat.project.id) {
+          this.store.save({ ...current, apart: undefined });
+        }
+      }
       this.log("copy_failed", { chat: id, error: error.code || error.name });
       return error.code === "project_large" ? "copy_large" : error.code === "folder_gone" ? error.code : noSpace(error) ? "disk_full" : "program_error";
     }

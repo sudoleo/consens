@@ -45,6 +45,44 @@ function boot({ session = {}, uid = "u1" } = {}) {
 }
 
 describe("the place a chat was read at", () => {
+  it("finds the edge in a long chat with folded rows and only measures the target again while settling", () => {
+    const { show, place, document, window, state, draw } = boot();
+    const ids = Array.from({ length: 256 }, (_, index) => `row-${index}`);
+    show("a", ids, 224000);
+    const rows = document.querySelectorAll("article");
+    let reads = 0;
+    for (const [i, row] of rows.entries()) {
+      const measure = row.getBoundingClientRect;
+      row.getBoundingClientRect = () => { reads++; return measure(); };
+      if (i === 128 || (i >= 224 && i < 227)) row.getClientRects = () => [];
+    }
+    place().leaving("b");
+    expect(reads).toBeLessThanOrEqual(9);
+    expect(place().turnOf("a", { id: ids.at(-1) })).toBe("row-227");
+    show("b", ["other"]);
+    show("a", ids);
+    const calls = [];
+    window.App.followup = { stand: id => calls.push(id) };
+    const top = place().take();
+    expect(top()).toBe(224000);
+    state.above = 14;
+    expect(top()).toBe(224014);
+    expect(calls).toEqual(["row-227"]);
+    // The full conversation replaces the cached one during opening.
+    draw(ids.slice(220));
+    expect(top()).toBe(4014);
+    expect(calls).toEqual(["row-227", "row-227"]);
+  });
+
+  it("keeps the absolute position if every turn is hidden", () => {
+    const { show, place, document } = boot();
+    show("a", ["first", "last"], 315);
+    for (const row of document.querySelectorAll("article")) row.getClientRects = () => [];
+    show("b", ["other"]);
+    show("a", ["first", "last"]);
+    expect(place().take()()).toBe(315);
+  });
+
   it("is there again when the chat is opened again, and only once", () => {
     const { show, place, state } = boot();
     show("a", ["a1", "a2"], 1300);

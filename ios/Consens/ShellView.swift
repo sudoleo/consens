@@ -12,6 +12,7 @@ struct ShellView: View {
     let start: StartLook?
     let appearance: Appearance?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -70,6 +71,10 @@ struct ShellView: View {
             .animation(fade, value: voice?.phase)
         }
         .preferredColorScheme(scheme)
+        .onChange(of: phase == .ready && voiceOver, initial: true) { wasReading, reading in
+            guard phase == .ready, wasReading || reading else { return }
+            Task { await shell?.keepAnswersForReading(reading) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { shell?.cameToFront() } else { shell?.leftForeground() }
         }

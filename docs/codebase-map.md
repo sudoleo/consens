@@ -1716,7 +1716,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Menüs und Verlauf dieselbe gebremste Kurve (`--ease-out` in
   `foundation.css`). Beim Aktivitätsblatt folgt die Abdunklung dem Blatt.
   `native-navigation.js` beobachtet die Schublade direkt und überspringt
-  reine Scrollklassen und deren Spiegelung an `body`. `ChatComposer` behält auf
+  reine Scroll- und Tastaturbewegungen an `body`. Für `open` zählt ein Dialog,
+  ein aufklappbares Detail im Antworttext lässt die Navigation in Ruhe.
+  `ChatSession` fasst noch nicht übermittelte Entwürfe je Kanal und Revision
+  bis zur nächsten Aktion zusammen. Die bestätigte Feldhöhe bleibt beim Wischen
+  zum Verlauf erhalten. `ChatComposer` behält auf
   anderen Tabs die letzte Position des Eingabefelds bei. Zum Start zählt
   `App.composer.isStartScreen()` auch die leere
   Vergleichsvorschau. `mobile-header.js` stellt `#newRunButton` in den Kopf des
@@ -4817,7 +4821,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
   sichtbare Absatz behält seine eigenen Knoten. Nach einer Leerzeile genügt
   bereits ein Buchstabe am linken Rand, um den vorigen Block abzuschließen.
-  Die lokalen Messproben erfassen [Eingabeverzögerung](stream-typing.md)
+  Außerhalb des Sichtbereichs bündelt `stream-reveal.js` neue Wörter bis zu
+  200 ms. Beim Zurückscrollen setzt die Animation ohne diese Wartezeit wieder ein.
+  `agent-chat.js` übernimmt Text anderer Chats in deren Zustand, ohne die
+  Oberfläche für jedes Textpaket zu aktualisieren. Änderungen der Arbeitsschritte
+  fasst es außerhalb des Sichtbereichs bis zu 300 ms zusammen, im Blickfeld
+  bis zu 100 ms. Die lokalen Messproben erfassen [Eingabeverzögerung](stream-typing.md)
   und [Bewegung vom ersten Schritt bis zur fertigen Antwort](stream-motion.md).
   `active()` ist nur mit CSS Custom Highlight API,
   ohne `prefers-reduced-motion` und ohne ausgeschaltete Kontoeinstellung
@@ -5616,7 +5625,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Frage, die oben noch als Kopf steht.
   `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
   Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
-  seinen Abstand zur Oberkante, dazu `scrollY`. Lädt der Projektchat hinter
+  seinen Abstand zur Oberkante, dazu `scrollY`. Beim Verlassen halbiert die Suche
+  den Bereich der möglichen Zeilen und überspringt eingeklappte Zeilen ohne Höhe.
+  Während der Rückkehr misst sie die gefundene Zeile in jedem Bild neu und sucht
+  sie nach einem Austausch der Ansicht erneut. Lädt der Projektchat hinter
   den Updates, bleibt die Lesestelle unberührt. Beim Öffnen nimmt
   `chatScroll.opened()` sie mit `take()` einmal; ist seither eine Antwort
   dazugekommen oder fertig geworden, steht der Chat wie sonst an seiner neuesten
@@ -6692,10 +6704,29 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Höhe ist die zuletzt ausgelegte (`--turn-height`), nie geschätzt; neue Breite
   oder Schrift misst alle einmal neu. Kehren mehrere Turns bei einem Wisch
   zurück, misst `wake` die letzte Unterkante über dem Leser und gleicht ihre
-  Verschiebung einmal für die ganze Gruppe aus. Seitensuche, Markieren, Drucken und
-  Bildschirmleser erreichen sie weiter, `innerText` dagegen ist für sie leer:
-  Text alter Turns über `textContent` oder einen Klon lesen. Muss vor
-  `thread-history.js` stehen, das es nach jeder Änderung des Verlaufs ruft.
+  Verschiebung einmal für die ganze Gruppe aus. Im Browser bleibt der Inhalt
+  für die Seitensuche und Auswahl im Dokument. Bei übersprungenen Abschnitten
+  kann `innerText` leer sein. `far-turns.js` steht vor `thread-history.js`.
+  In der iPhone-App kann eine weitere Grenze bei 5.000 px den Inhalt
+  abgeschlossener Agent-Antworten freigeben. Frage, Überschrift, Kennung und
+  gemessene Höhe bleiben erhalten. `thread-history.js` registriert dafür mit
+  `hold` die Funktionen zum Messen, Freigeben und Wiederaufbauen aus den
+  gespeicherten Gesprächsdaten. `buildHistoryAnswer` dient dem ersten Öffnen
+  und der Rückkehr zur Antwort. Der Text der laufenden Antwort, Eingaben,
+  Fokus, Markierungen, die vorgelesene Antwort (`readAloud.currentBody()`)
+  und manuell aufgeklappte Inhalte bleiben geschützt. Beim Zurückscrollen
+  kommt die nächste Antwort zuerst. Sprünge über den Vorlauf, einzelne
+  Treffer (`stand`), eine Auswahl über mehrere Antworten und Drucken
+  stellen den benötigten Inhalt direkt wieder her. Beim Lesen eines
+  einzelnen Artikels aus dem DOM vorher `farTurns.show(turn)` aufrufen.
+  `followup.findInPage()` hält die geladenen Texte bis zum Chatwechsel im
+  Dokument, `keepForReading(true)` für die Dauer von VoiceOver. Das iOS-Menü
+  wartet mit `findInPage(true)` auch auf frühere Seiten des aktuellen Chats.
+  Für Sprünge zurück zur Lesestelle merkt sich die Seite bis zu 512
+  Antworthöhen nach Chat, Turn, Textlänge und Fensterbreite. Einfache
+  Antworten weit unter dem Ziel können so mit ihrer Höhe beginnen. Ihr
+  Inhalt kommt bei Annäherung aus dem aktuellen Gespräch. Ein Kontowechsel,
+  eine andere Spaltenbreite oder Schrift leert den Zwischenspeicher.
 - **`chat-pages.js`** — `App.chatPages`: die Turns der zuletzt geöffneten Chats,
   soweit diese Seite sie hat. Ein Chat öffnet mit seiner neuesten Seite
   (`firebase.js loadBookmarkConversationOnce`, 20 Turns, `order=newest`); hat er
@@ -6741,8 +6772,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
   unter dem Finger). Verschiebt der Browser beim Einfügen den Ausschnitt
   anhand der vorübergehenden Höhe, stellt `build` die Lage im selben Bild
-  wieder her. Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
-  ruht, und zwar um ganze Pixel: Der Bruchteil bleibt als `padding-top` am Verlauf,
+  wieder her. Auf dem iPhone sind lange Fragen bereits vor der ersten
+  Höhenschätzung eingeklappt. Steht die erste Frage fest, kann die App
+  überschüssigen Platz bis zu zwei Bildschirmhöhen oberhalb des Fensters
+  ausgleichen, solange kein Finger aufliegt und der Chat keiner Antwort folgt.
+  Sonst wartet sie auf eine
+  ruhende Seite. Der Abgleich erfolgt in ganzen Pixeln. Der Bruchteil bleibt als `padding-top` am Verlauf,
   sonst stünde der gelesene Text danach einen Pixel daneben
   (`tests/e2e/test_chat_opening_frontend.py`). Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
   (was die Seite hat), `reach(turnId)` (lädt nach), `before(node)` (der Turn
@@ -10975,6 +11010,8 @@ und faltet nie, ohne eigene Statuszeile darunter, seit 2026-10-29, UX-Audit C9),
 **Reaktionen auf Zwischenmeldungen** (`reactions.js`, `App.reactions`): 👍, 👎
 oder 🤔 an einem `.agent-progress-update` des laufenden Turns, mit der Maus als
 Leiste daneben, mit dem Finger nach langem Druck darüber und mit „Kopieren“.
+Nur wenn der Chat Reaktionen annimmt, weicht die Textauswahl auf dem
+Touchscreen dem Menü (`data-can-react`).
 Die Leiste (`reaction-bar.js`) gehört nicht zum Start: `paint` holt die Gruppe
 `reaction-bar` still nach, sobald Wörter dastehen, auf die man reagieren kann.
 `agent-chat.js react` schickt sie als Notiz über `POST …/notes`, aber nie durch
@@ -15644,8 +15681,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und
   `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
-  Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, laufender Chat `.app-top-actions`.
-  Am Handy gehört das Feld dem Text: Der Knopf steht immer im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
+  Auf bestätigten Geräten mit `GET /access.auto_folder` und `all` zeigt nur das „+“-Menü den Zugriff
+  (`#attachPlaceOption` über `connect-access.js tucked`). Ordnername und Symbol stehen im Verlauf.
+  Bei älteren Programmen oder engerem Zugriff zieht der Knopf um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, laufender Chat `.app-top-actions`.
+  Auf dem Handy steht dieser Knopf dann im Kopf (`.app-mobile-header`), auf der Seite „New project“ in deren Leiste (`#projectPagePlace`).
 - `App.connect.requirements()` nennt in Einstieg, Einrichtung und am Tageslimit die Bedingungen
   der freigeschalteten Anbieter aus `PROVIDERS[plan].requirement`. Die Modellauswahl zeigt sie
   je Anbieter, wenn kein konkreter Hinweis zum Verbinden vorliegt. Die Freigabe zur Nutzung
@@ -15698,7 +15737,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
   `GET /access` (nachgesehen wird, wenn jemand hinsieht, und von selbst nur, solange am
   Computer eine Frage der Seite offen ist (2 s) oder dieses Gerät dort wartet (10 s)), die Stufe der nächsten Nachricht (`forMessage`,
-  `level`: der Chat behält seine, ein neuer beginnt mit der zuletzt gewählten,
+  `level` behält die Stufe des Chats. Bei automatischer Suche übernimmt ein neuer unabhängiger Chat
+  keinen früheren Projektordner. Eine ausdrückliche Ordnerwahl gilt pro Chat. Der gespeicherte Standard liegt in
   `consensio.planAccess.v1`), wo gearbeitet wird (`shown` in Worten, `here` fürs Menü,
   `nativeRow` für die iPhone-App) samt Knopf `#composerAccess`, was vor dem Senden fehlt
   (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
@@ -16027,7 +16067,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ergänzt `Api.upload` einen fehlenden Verweis über `Carried.brought`
   ([Schreibfehler](connect.md#schreibfehler)).
 - `helper_review.mjs` (`HelperReviews`, Werkzeug `review_helper`): Der Agent lässt das Ergebnis eines Helfers von einem zweiten Modell
-  lesen ([Vertrag](connect.md#einen-helfer-prüfen-lassen)), mit `Reviews.start` und dem Protokoll, das `Checks.heard` je Helfer führt.
+  lesen ([Vertrag](connect.md#einen-helfer-prüfen-lassen)). Die optionale Wahl `review` für `delegate` und `message_helper`
+  nutzt pro Runde die Stufen `answer`, `work` und `along`. `Checks.heard` leitet belegte Live-Hinweise zum Helfer.
+  `HelperReviews.collect` wartet auf die Schlussprüfung. Die Helferleiste zeigt die letzte Gruppe und noch aktive
+  Helfer, ältere Ergebnisse bleiben im Verlauf und in der Leiste unter „Früher“.
   `reviewed.mjs` sagt den Modellen, ob und mit welchem Ergebnis ein Prüfer eine Antwort las (`chats_tool.mjs`, `work_told.mjs`).
   Tests: `tests/connect/helper_review.test.mjs`.
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
@@ -17062,13 +17105,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
   Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
+- `connect/folder_tool.mjs` bietet `work_in_folder` für signierte, direkt gestellte Aufgaben mit `all`
+  und leerer Ordner-ID an. `Access.locate` erkennt eine explizite Freigabe wieder oder merkt die geprüfte
+  Identität nur für `all` in `located`. `run.target` reserviert das Ziel, bei Belegung macht `Projects.part`
+  die automatische Kopie. `Changes.begin` erfasst den Bestand vor Rückgabe. `shownPath` verwendet
+  `working()` als Bezug für Änderungen, auch wenn der Prozess noch im Ordner der Anhänge gestartet ist.
+  `Tasks.listed` meldet die Zuordnung an die Seiten. Beim nächsten Start zählt die neue `origin`.
 - `connect-access.js autoWorkspace` lässt für normale Nachrichten mit Ordner den Rechner entscheiden
   (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
   Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Diese Kopien nutzen wie Aufgaben
   `Coordination.fresh/bring/recover` und `Projects.deliver`. Solange die Übernahme aussteht, liefert
   `GET …/changes` nur den Status `delivery` und eine leere Liste. `connect-copy.js` fragt mit wachsendem Abstand nach.
-  Ältere Programme reihen die Arbeit im Original ein. Die Menüliste ist eine Prognose. Eine ausdrückliche
-  Wahl hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
+  Nur ältere Programme mit `copies: 1` zeigen die manuelle Wahl im Menü. Eine ausdrückliche
+  Wahl bei einer fehlgeschlagenen Kopie hat Vorrang. `own_copy` bleibt eine manuelle Kopie, auch beim erneuten Senden aus dem Postfach.
 - `connect-warm.js` (`App.connectWarm.take`): sagt dem Rechner beim ersten Zeichen, wohin die
   Nachricht geht (`POST /chats/warm`), damit das Programm des Abos beim Senden schon offen ist.
   `connect.js` `startChat` nimmt mit `take(device)` die Kennung des dabei angelegten Chats.
@@ -19821,7 +19870,10 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
 - **Frontend-Build** (`npm run build`, esbuild): siehe
   `docs/frontend-build.md`. Skripte und HTML verwenden UTF-8.
   Bei `firebase.js` und `demo.js` sind die Eigenschaftsnamen auf `window` der
-  Vertrag. Interne Funktionsnamen dürfen in diesen ES-Modulen gekürzt werden.
+  Vertrag. Auch das klassische `app`-Skript erlaubt kurze lokale
+  Funktionsnamen ohne nachträgliches Setzen von `Function.name`. Seine
+  globalen Namen bleiben erhalten. Source Maps bilden Fehler in beiden
+  Varianten auf die ursprüngliche Datei und Zeile ab.
   `npm run build:check` meldet ein veraltetes
   `static/dist/`; dasselbe prüft `tests/test_frontend_build.py` ohne Node.
 - **Playwright-Smoke-Suite** (`tests/e2e/`, Python-Playwright):

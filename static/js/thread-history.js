@@ -190,6 +190,16 @@
   // A correction can have the same length. Keep the string by reference,
   // without duplicating whole answers in data attributes.
   const renderedText = new WeakMap();
+  // The turn each article shows: an answer let go is built from it again.
+  const drawn = new WeakMap();
+  // Screen readers find each message and answer by heading, as in the live
+  // turn (#threadAsk, #agentAnswer in index.html).
+  function turnHeading(text) {
+    const heading = createElement("h2");
+    heading.className = "visually-hidden";
+    heading.textContent = text;
+    return heading;
+  }
   // How many turns the server has before this one, about.
   const beforeOf = turn => Math.max(1, (Number(turn.position) || 2) - 1);
   const waiting = () => rest.turns.length + (rest.chat ? rest.before : 0);
@@ -256,7 +266,7 @@
   const stands = () => rest.stretch.parentNode === rest.history;
 
   // `count` turns more, above the ones that stand.
-  function build(count, until = Infinity) {
+  function build(count, until = Infinity, returning = false) {
     const { history, stretch } = rest;
     // In the page's coordinates, and at the end: a browser that holds the
     // text by itself (overflow-anchor) has nothing added to it.
@@ -265,7 +275,12 @@
     const built = [], taken = [];
     while (rest.turns.length && built.length < count && (!built.length || performance.now() < until)) {
       taken.push(rest.turns.pop());
-      built.unshift(followup.buildHistoryTurn(taken.at(-1), history.dataset.historyChat));
+      const turn = taken.at(-1);
+      // The target and its neighbours always open with their full text.
+      // Far below a restored position we can reuse a measured answer height.
+      const height = returning && count - built.length > LAST_TURNS
+        ? rememberedHeight(history.dataset.historyChat, turn) : 0;
+      built.unshift(followup.buildHistoryTurn(turn, history.dataset.historyChat, height));
     }
     if (!built.length) return;
     const nodes = built.map(item => item.node);
@@ -289,8 +304,7 @@
     settleLater();
   }
 
-  // What is left of the stretch once nothing waits, or what it lacked: only
-  // this moves the page, so only while it rests.
+  // What is left of the stretch once nothing waits, or what it lacked.
   function settle() {
     if (!rest || !stands() || behindPage()) return;
     const { history, stretch } = rest;
@@ -335,9 +349,11 @@
     measureShown();
     const edge = rest.stretch.getBoundingClientRect().bottom;
     const native = isNative();
-    // A browser's search from its menu finds only what is built; the app has none.
+    // The app asks for the text explicitly when opening Find in Chat.
     const near = edge > -NEAR_PX;
-    const missing = !native && !near && rest.turns.length ? missingTurns(rest.history) : 0;
+    // VoiceOver can advance by heading without scrolling near the gap.
+    const missing = reading || finding ? rest.turns.length
+      : !native && !near && rest.turns.length ? missingTurns(rest.history) : 0;
     if (rest.turns.length && (missing || near)) {
       // The chat just opened is painted first, unless the gap shows in it.
       if (!rest.painted && edge < 0) { rest.painted = true; soon(); return; }
@@ -364,6 +380,14 @@
       const batch = empty ? 4 : near ? 2 : Math.min(missing, 2);
       build(batch, performance.now() + (empty && !native ? EMPTY_FRAME_MS : FRAME_MS));
       if (rest?.turns.length) { soon(); return; }
+    }
+    // Once the first question is known, the old estimate can leave a
+    // scrollable blank area above it. Remove it while it is still entirely
+    // above the reader. At scrollY zero the page could no longer compensate.
+    if (native && rest && !waiting() && rest.height > 1 && !touching
+        && !document.body.classList.contains("chat-scroll-following")) {
+      const distance = window.scrollY - rest.height;
+      if (distance >= 0 && distance < 2 * window.innerHeight) settle();
     }
     if (rest && rest.chat && rest.turns.length < LAST_TURNS && rest.stretch.getBoundingClientRect().bottom > -LOAD_PX) load();
   }
@@ -408,8 +432,9 @@
     if (rest && !stands()) rest = null;
     const at = rest ? rest.turns.findIndex(turn => String(turn.turn_id || "") === turnId) : -1;
     // With one before it, for whoever asks what led to it.
-    if (at >= 0) build(rest.turns.length - Math.max(0, at - 1));
+    if (at >= 0) build(rest.turns.length - Math.max(0, at - 1), Infinity, true);
     const node = document.querySelector(`#threadHistory > [data-turn-id="${CSS.escape(turnId)}"]`);
+    if (node) window.App.farTurns?.show?.(node);
     if (node?.hasAttribute("data-order-folded")) window.App.orderTasks.reveal(node);
     return Boolean(node);
   }
@@ -466,17 +491,23 @@
   window.addEventListener("consensio:run-registry-change", soon);
   // The browser's find, its select all and its print see what is in the page.
   window.addEventListener("beforeprint", () => {
+    printing = true;
     whole();
+    window.App.farTurns?.showAll?.();
     if (rest) setNote({ paper: true });
   });
   window.addEventListener("afterprint", () => {
+    printing = false;
     if (!rest) return;
     setNote();
     // The next print has them.
     reach().catch(() => {});
   });
   window.addEventListener("keydown", event => {
-    if (!rest || !(event.metaKey || event.ctrlKey) || !/^[afgps]$/i.test(event.key)) return;
+    if (!(event.metaKey || event.ctrlKey) || !/^[afgps]$/i.test(event.key)) return;
+    if (isNative() && /^[fg]$/i.test(event.key)) findInPage();
+    else window.App.farTurns?.showAll?.();
+    if (!rest) return;
     if (event.key.toLowerCase() === "p" && rest.chat && !event.shiftKey && !event.altKey && !event.repeat) {
       // Paper cannot wait for what is not here yet.
       event.preventDefault();
@@ -496,9 +527,158 @@
     return rest === mine && Boolean(take());
   }
 
+  // --- Answers that leave the page (far-turns.js) ---------------------------
+  // Only an answer that its turn draws again exactly as it stands may go.
+  // Whatever this list does not know (a card that asks something, a page that
+  // runs, tasks and memory notes other modules hold on to) stays.
+  const REDRAWN = ["h2.visually-hidden", ".agent-answer-activity", ".consensus-answer-body", ".consensus-claims-fallback",
+    ".agent-review", ".agent-review-note", ".review-message", ".agent-watch-pill-row", ".agent-resources", ".agent-answer-pictures",
+    ".agent-made-pictures", ".passage-check", ".changed-files", ".project-lines", ".browser-lines", ".thread-history-footer", "[hidden]"].join();
+  // The reader's own messages into a run are also read where they stand
+  // (composer-slash.js).
+  const BUSY = ".agent-activity[open], .agent-hold-card, .agent-user-note[data-own], textarea, input, [contenteditable='true'], iframe, video, audio, [aria-busy='true'], [data-state='running'], .plan-check-stop, .agent-check-status";
+  const FOLDS = "summary, [aria-expanded]";
+  const heights = new WeakMap(), used = new WeakSet(), folds = new WeakMap(), pressed = new WeakSet();
+  // Only for an explicit jump back into a long conversation. No answer,
+  // turn object or node survives the switch here. A changed answer is
+  // always built from the current data when it comes near the window.
+  const measured = new Map();
+  const MAX_MEASURED = 512;
+  const measureKey = (chat, data) => JSON.stringify([chat, data.turn_id, data.consensus?.length, window.innerWidth]);
+  function rememberedHeight(chat, data) {
+    if (!isNative() || !chat || !data.turn_id || reading || finding || printing
+        || data.status !== "completed" || data.agent_settings?.watch_run || data.agent_settings?.temporary
+        || data.agent_activity?.length || data.agent_memory?.length || data.agent_review || data.carried
+        || !(data.execution_mode === "agent" || data.mode === "Agent")) return 0;
+    return measured.get(measureKey(chat, data)) || 0;
+  }
+  window.addEventListener("consensio:auth-state", () => measured.clear());
+  let printing = false, finding = false, reading = false;
+  // UIKit keeps its find results across touches and exposes no close event
+  // to the document. Leave this chat searchable until the reader leaves it.
+  function findInPage(withOlder = false) {
+    finding = true;
+    whole();
+    window.App.farTurns?.showAll?.();
+    // UIKit counts matches when its menu opens. A keyboard shortcut already
+    // calls reach() above and has no way to delay the system shortcut.
+    if (withOlder && rest?.chat) return reach();
+  }
+  function keepForReading(on) {
+    reading = on === true;
+    if (reading) {
+      window.App.farTurns?.showAll?.();
+      soon();
+    }
+  }
+  const answerOf = turn => turn.querySelector(":scope > .thread-history-answer");
+  // The live answer moves up as it is, with what was opened in it before.
+  const answerAt = target => target?.closest?.(".thread-history-answer, #agentAnswer");
+  const unfolded = control => (control.tagName === "SUMMARY" ? control.parentElement.open : control.getAttribute("aria-expanded") === "true");
+  // Before the click opens or closes anything. What is open by itself is so
+  // again in a new answer; what the reader changed is not.
+  document.addEventListener("click", event => {
+    const control = event.target.closest?.(FOLDS), answer = control && answerAt(control);
+    if (!answer) return;
+    // By the control itself: the live surface outlives its chats, and must
+    // not hold on to what stood in it.
+    pressed.add(answer);
+    if (!folds.has(control)) folds.set(control, unfolded(control));
+  }, true);
+  // Words in a field, a choice, a wide table scrolled to its side. Only to
+  // the side: the steps of a run scroll down by themselves.
+  for (const type of ["input", "change", "scroll"]) document.addEventListener(type, event => {
+    const answer = event.target !== document && answerAt(event.target);
+    if (answer && (type !== "scroll" || event.target.scrollLeft)) used.add(answer);
+  }, { capture: true, passive: true });
+  // One without a record was drawn since: if it is open, the reader may have
+  // opened the one before it.
+  const refolded = answer => pressed.has(answer) && [...answer.querySelectorAll(FOLDS)]
+    .some(control => unfolded(control) !== (folds.get(control) ?? false));
+  function selected() {
+    const selection = document.getSelection();
+    return selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+  }
+  // "Select all" also takes answers that are not here: they are, before
+  // somebody copies.
+  document.addEventListener("selectionchange", () => {
+    const range = selected();
+    if (range) for (const turn of document.querySelectorAll("#threadHistory > .is-freed")) {
+      if (range.intersectsNode(turn)) window.App.farTurns.show(turn);
+    }
+  });
+  window.App.farTurns?.hold?.({
+    active: isNative,
+    resized: () => measured.clear(),
+    resting: ms => !touching && performance.now() - movedAt >= ms,
+    // Whether the page may be moved for a height that was corrected.
+    steady: () => !behindPage() && !document.body.classList.contains("chat-scroll-following"),
+    // The nodes whose answers have to stay; null while none may go.
+    kept() {
+      if (printing || finding || reading || behindPage() || selected() || document.querySelector("dialog[open]")) return null;
+      // Some voices never send a word boundary. Their answer still owns
+      // the text nodes for all the sentences waiting to be read.
+      const nodes = [document.activeElement, window.App.readAloud?.currentBody?.() || null];
+      // Read aloud, found by the search, or quoted in the field.
+      for (const highlight of window.CSS?.highlights?.values?.() || []) for (const range of highlight) nodes.push(range.startContainer);
+      return nodes;
+    },
+    measure(turn) {
+      const answer = turn.classList.contains("is-agent-turn") && answerOf(turn);
+      if (answer) heights.set(turn, answer.getBoundingClientRect().height);
+    },
+    free(turn, kept) {
+      const data = drawn.get(turn), height = heights.get(turn), answer = height && answerOf(turn);
+      if (!data || !answer || used.has(answer) || refolded(answer) || data.status === "pending"
+          || data.agent_review?.status === "running" || data.agent_review?.going
+          // Its note is held by connect-memory.js.
+          || (data.plan_chat && data.agent_memory?.length)
+          // order-tasks.js asks the answers to its tasks for these.
+          || (turn.querySelector(":scope > .is-letter") && answer.querySelector(".agent-review-note"))
+          || [...answer.children].some(child => !child.matches(REDRAWN)) || answer.querySelector(BUSY)
+          // A correction that waits for the end of a selection (agent-review.js).
+          || [...answer.querySelectorAll(":scope > .consensus-answer-body")].some(body => body._selectionWatch)
+          || kept.some(node => answer.contains(node))) return false;
+      for (const body of answer.querySelectorAll(":scope > .consensus-answer-body")) window.App.planReview?.attach?.(body, null);
+      const chat = turn.parentElement?.dataset.historyChat;
+      if (chat && data.turn_id && !data.agent_settings?.temporary) {
+        measured.set(measureKey(chat, data), height);
+        if (measured.size > MAX_MEASURED) measured.delete(measured.keys().next().value);
+      }
+      turn.style.setProperty("--answer-height", `${height}px`);
+      turn.classList.add("is-freed");
+      // The heading stays for screen readers, which go from one to the next.
+      answer.replaceChildren(...answer.querySelectorAll(":scope > h2.visually-hidden"));
+      pressed.delete(answer);
+      return true;
+    },
+    fill(turn) {
+      const answer = answerOf(turn);
+      const built = followup.buildHistoryAnswer(turn, drawn.get(turn), turn.parentElement?.dataset.historyChat);
+      if (answer.firstElementChild) built.answer.querySelector(":scope > h2.visually-hidden")?.remove();
+      answer.append(...built.answer.childNodes);
+      turn.classList.remove("is-freed");
+      turn.style.removeProperty("--answer-height");
+      built.attached();
+    }
+  });
+
   const followup = {
-    whole, stand, reach, before, further,
+    whole, stand, reach, before, further, findInPage, keepForReading,
+    // The answer of a turn in the history, for whoever reads its nodes.
+    show: turn => window.App.farTurns?.show?.(turn),
     updateWaitingTurn(id, saved) {
+      const history = document.getElementById("threadHistory");
+      const node = history && turnNodes(history).find(one => one.dataset.turnId === id);
+      if (node && drawn.has(node)) {
+        const turn = { ...drawn.get(node), ...saved };
+        drawn.set(node, turn);
+        // One that stands is drawn by whoever brought this.
+        if (node.classList.contains("is-freed")) {
+          node.dataset.turnKey = this.turnKey(turn);
+          renderedText.set(node, turn.consensus);
+        }
+      }
       if (!rest || !stands()) return;
       const at = rest.turns.findIndex(turn => String(turn.turn_id || turn.id || "") === id);
       if (at >= 0) rest.turns[at] = { ...rest.turns[at], ...saved };
@@ -609,7 +789,7 @@
 
     // One archived turn, built off the page. `attached()` runs what needs the
     // node in the document (its file row, the fold measurement).
-    buildHistoryTurn(turnData, chatId) {
+    buildHistoryTurn(turnData, chatId, height = 0) {
       const turnId = String(turnData.turn_id || "").trim();
       const normalizedQuestion = window.App.normalizeQuestionText?.(turnData.question)
         ?? String(turnData.question).replace(/\s+/g, " ").trim();
@@ -622,6 +802,7 @@
       if (turnId) turn.dataset.turnId = turnId;
       turn.dataset.turnKey = this.turnKey(turnData);
       renderedText.set(turn, turnData.consensus);
+      drawn.set(turn, turnData);
 
       const question = createElement("div");
       question.className = "thread-history-question";
@@ -634,14 +815,6 @@
       const questionBubble = createElement("div");
       questionBubble.className = "thread-ask-bubble";
       questionBubble.append(questionText);
-      // Screen readers find each message and answer by heading, as in the
-      // live turn (#threadAsk, #agentAnswer in index.html).
-      const turnHeading = text => {
-        const heading = createElement("h2");
-        heading.className = "visually-hidden";
-        heading.textContent = text;
-        return heading;
-      };
       question.append(turnHeading("Your message"), questionBubble);
       // When it was sent: the days of a Watch's chat (syncThread).
       const sentAt = turnTime(turnData);
@@ -675,6 +848,31 @@
       questionMore.setAttribute("aria-expanded", "false");
       questionBubble.appendChild(questionMore);
 
+      const { answer, attached, branches } = this.buildHistoryAnswer(turn, turnData, chatId, height);
+      // Its question goes back into the field in a new chat, unless a Watch
+      // asked it or it had files: the field gets words back, not files.
+      if (branches && turnId && !turnData.agent_settings?.watch_run && !attachmentsMeta.length) window.App.chatBranch?.pencil?.(questionBubble, turnData.agent_settings?.dictated === true);
+      turn.append(question, answer);
+      return {
+        node: turn,
+        attached() {
+          attached();
+          // Erst im DOM laesst sich messen, ob der Clamp ueberhaupt greift; nur
+          // dann bekommt der Turn seinen Aufklapp-Link.
+          window.App.observeQuestionFold?.(question, questionText);
+        },
+        fold: () => window.App.syncQuestionFold?.(question, questionText)
+      };
+    },
+
+    // The answer of `turn`, off the page. far-turns.js has it built again for
+    // a turn that comes back into reach.
+    buildHistoryAnswer(turn, turnData, chatId, height = 0) {
+      const turnId = String(turnData.turn_id || "").trim();
+      const agentTurn = turnData.execution_mode === "agent" || turnData.mode === "Agent";
+      const finished = agentTurn && turnData.status !== "failed" && Boolean(String(turnData.consensus || "").trim());
+      const branches = finished && (!turnData.agent_settings?.device_id
+        || (turnData.plan_chat && window.App.chatBranch?.copies?.(turnData.plan_chat, turnData))) && turnData.agent_settings?.temporary !== true;
       const answer = createElement("div");
       answer.className = agentTurn ? "thread-history-answer agent-answer" : "thread-history-answer";
       let agentResources = null;
@@ -686,6 +884,11 @@
         answerLabel.setAttribute("aria-level", "2");
         answerLabel.textContent = "Consensus answer";
         answer.append(answerLabel);
+      }
+      if (height) {
+        turn.classList.add("is-freed");
+        turn.style.setProperty("--answer-height", `${height}px`);
+        return { answer, branches, attached() {} };
       }
       const turnSources = Array.isArray(turnData.sources) ? turnData.sources : [];
       const answerBody = createElement("div");
@@ -748,7 +951,6 @@
         // prepared-Watch card, so a turn with one gets the pill as well.
         // A temporary chat has its Watch pill too (a Watch names no chat),
         // but no share: that keeps a copy for 30 days (temporary-chat.js).
-        const finished = turnData.status !== "failed" && Boolean(String(turnData.consensus || "").trim());
         // Copy for every answer that stands, a stopped one too (answer-copy.js).
         window.App.answerCopy?.button?.(answerBody, { eligible: turnData.status !== "pending"
           && Boolean(String(turnData.consensus || "").trim()) });
@@ -762,12 +964,7 @@
         // screen when it is pressed (share-dialog.js).
         window.App.answerShare?.button?.(answerBody, { turnId: turnId || "", question: turnData.question, turn: turnData,
           eligible: finished && (!turnData.agent_settings?.device_id || Boolean(turnData.plan_chat)) && turnData.agent_settings?.temporary !== true });
-        const branches = finished && (!turnData.agent_settings?.device_id
-          || (turnData.plan_chat && window.App.chatBranch?.copies?.(turnData.plan_chat, turnData))) && turnData.agent_settings?.temporary !== true;
         window.App.chatBranch?.button?.(answerBody, { turnId: turnId || "", eligible: branches });
-        // Its question goes back into the field in a new chat, unless a Watch
-        // asked it or it had files: the field gets words back, not files.
-        if (branches && turnId && !turnData.agent_settings?.watch_run && !attachmentsMeta.length) window.App.chatBranch?.pencil?.(questionBubble, turnData.agent_settings?.dictated === true);
         // Documents and mail attachments of this turn stay with its answer;
         // agent-workspace.js fills the row from the chat's file list.
         if (turnId) {
@@ -947,16 +1144,11 @@
           panel.appendChild(models);
         });
       }
-      turn.append(question, answer);
       return {
-        node: turn,
+        answer, branches,
         attached() {
           if (agentResources) window.App.agentWorkspace?.renderTurnResources?.(agentResources, turnId, turnData.agent_activity);
-          // Erst im DOM laesst sich messen, ob der Clamp ueberhaupt greift; nur
-          // dann bekommt der Turn seinen Aufklapp-Link.
-          window.App.observeQuestionFold?.(question, questionText);
-        },
-        fold: () => window.App.syncQuestionFold?.(question, questionText)
+        }
       };
     },
 
@@ -1190,6 +1382,7 @@
       const chatId = options.chatId || registry?.visible?.()?.metadata?.chatId || registry?.visible?.()?.basis?.chatId
         || registry?.getSelectedConversationIdentity?.()?.chatId || "";
       const same = start >= 0 && (history.dataset.historyChat === chatId || options.moved);
+      if (history.dataset.historyChat !== chatId) finding = false;
       history.dataset.historyChat = chatId;
       const adopts = wanted.some(turn => options.adopt?.owns?.(turn));
       const from = same ? start : adopts ? 0 : Math.max(0, wanted.length - initialCount(wanted));
@@ -1201,6 +1394,7 @@
             && (!renderedText.has(node) || renderedText.get(node) === turn.consensus)) {
           // A handoff keeps the live answer and its plan card on screen.
           if (options.moved) {
+            if (node.classList.contains("is-freed")) drawn.set(node, { ...drawn.get(node), task_checks: turn.task_checks });
             const body = node.querySelector("[data-task-turn]");
             if (body) window.App.taskChecks?.scope(body, { chatId, turnId: body.dataset.taskTurn, checked: turn.task_checks });
           }
@@ -1209,6 +1403,7 @@
         plan.push({ node, turn, built: options.adopt?.owns?.(turn) ? null : this.buildHistoryTurn(turn, chatId) });
       }
       const nodes = plan.map(item => item.built ? item.built.node : options.adopt.take(item.turn, chatId));
+      plan.forEach((item, index) => drawn.set(nodes[index], item.turn));
       if (same || !shown.length) {
         // A late review near the top need not remove any later answers,
         // including the one being read, or collapse their scroll range.
@@ -1226,6 +1421,10 @@
       }
       history.hidden = wanted.length === from;
       for (const item of plan) item.built?.attached();
+      // The first height estimate must already include folded questions.
+      // Clamping in the first ResizeObserver pass defers the new height
+      // until after WebKit has positioned the opening chat.
+      if (isNative() && !behindPage()) for (const item of plan) item.built?.fold();
       this.seams(history, wanted);
       if (rest) {
         rest.turns = wanted.slice(0, from);
@@ -1241,10 +1440,12 @@
     },
 
     clearHistory() {
+      finding = false;
       const history = document.getElementById("threadHistory");
       if (!history) return;
       drop();
       history.replaceChildren();
+      window.App.farTurns?.watch(history);
       history.hidden = true;
       this.syncThread();
     },

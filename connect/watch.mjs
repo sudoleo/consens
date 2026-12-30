@@ -21,9 +21,9 @@ export class Watch {
    * reports, `found(marks)` what a round marked, and
    * `halt({kind, entry, reason, quote})` stops the work.
    */
-  constructor({ log, open, first, may, halt, found = () => {}, asks = () => ({}), clock = Date.now, look = LOOK, limit = ROUND_LIMIT }) {
+  constructor({ log, open, first, may, halt, reviewReads = false, found = () => {}, asks = () => ({}), clock = Date.now, look = LOOK, limit = ROUND_LIMIT }) {
     Object.assign(this, { log, open, first, may, halt, found, asks, clock, limit });
-    this.rounds = new Rounds({ now: clock() });
+    this.rounds = new Rounds({ now: clock(), reviewReads });
     this.session = null;
     this.busy = null;
     this.failures = 0;

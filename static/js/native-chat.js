@@ -77,7 +77,8 @@
 
   // The line above the field: who checks, their marks, and in `named` the same
   // at its full length, which the app shows only where it fits. With the
-  // user's own plan that adds where it works; the plan itself stands in the
+  // user's own plan that adds where it works, unless that is only a row of
+  // the options menu (connect-access.js tucked); the plan itself stands in the
   // header with its model. Nobody checking is not said: then only where, or
   // no line.
   function reviewersLine(words) {
@@ -85,7 +86,7 @@
       // Plans asked side by side: who checks depends on the answer that is taken.
       const asked = new Set((App.connectSeveral?.chosen?.() || []).map(one => one.plan));
       const checker = asked.size < 2 ? App.planChecker?.view?.() : null;
-      const where = App.connectAccess?.shown()?.words;
+      const at = App.connectAccess?.shown(), where = at?.tucked ? "" : at?.words;
       if (checker && !checker.on) return { reviewers: where || "", named: "", providers: "" };
       const who = checker?.short || words;
       return { reviewers: who, named: where ? `${who} · ${where}` : "",
@@ -98,7 +99,21 @@
   // The page still holds the chat's first question where nobody sees it: in
   // the drawer beside the screen and in a heading for VoiceOver. iOS would
   // count and jump to those. They are back with the next touch.
+  let search = 0;
   function find() {
+    const request = ++search, here = channel, chat = openChat();
+    const ready = App.followup?.findInPage?.(true);
+    if (!ready) { openFind(); return; }
+    const current = () => request === search && channel === here && chat === openChat()
+      && !failed && !App.composer.isStartScreen() && !App.runRegistry?.opening?.();
+    ready.then(loaded => {
+      if (loaded && current()) openFind();
+    }, () => {
+      if (current()) App.toast?.({ message: App.t("Earlier messages couldn’t be loaded."), tone: "error" });
+    });
+  }
+
+  function openFind() {
     root.classList.add("is-finding");
     document.addEventListener("pointerdown", () => root.classList.remove("is-finding"), { once: true, capture: true });
     App.native.find().catch(() => root.classList.remove("is-finding"));
@@ -195,8 +210,8 @@
       rows = model.picks ? [model.picks, section(model.reasoning, model.reviewers), model.note].filter(Boolean) : model.reviewers?.children || [];
     } else if (kind === "reviewers" && !App.isGuest?.() && App.composer.isStartScreen()
         && plainStart() && !model.reviewers?.disabled) {
-      // For the user's own plan the line also says where it works.
-      rows = [...(model.reviewers?.children || []), ...(ownPlan() ? [section(folder())] : [])];
+      // For the user's own plan the line may also say where it works.
+      rows = [...(model.reviewers?.children || []), ...(ownPlan() && !App.connectAccess?.shown()?.tucked ? [section(folder())] : [])];
     } else if (kind === "options" && !plus.disabled && !plus.hidden) {
       rows = optionsMenu(model);
     }
@@ -455,7 +470,10 @@
     const state = snapshot();
     // UIKit already has the text it just sent. Send a snapshot for a new
     // action (first letter, Stop, etc.) or a web revision, never per token.
-    if (last && Object.keys(state).every(key => key === "text" || key === "caret" || state[key] === last[key])) return;
+    if (last && Object.keys(state).every(key => key === "text" || key === "caret" || state[key] === last[key])) {
+      sayRoom();
+      return;
+    }
     if (last?.surface === "thread" && (state.surface !== "thread" || last.channel !== state.channel
         || (last.chat && last.chat !== state.chat))) App.chatScroll?.stopNative?.();
     last = state;
@@ -480,6 +498,10 @@
       box.style.removeProperty("--native-editor-height");
       App.resizeQuestionInput?.();
     }
+    sayRoom();
+  }
+
+  function sayRoom() {
     const room = aboveField();
     if (room === roomSaid) return;
     roomSaid = room;
@@ -493,6 +515,9 @@
   // page, just above the field (ChatComposer.swift).
   function aboveField() {
     if (!root.classList.contains("native-chat")) return 0;
+    // The chat still shows beside a History under the finger, which may go
+    // back again. A notice or a toast must not move for the attempt.
+    if (last?.surface === "covered" && byId("appSidebar")?.classList.contains("is-dragging")) return roomSaid;
     if (last?.surface === "start" && last.reviewers) return 42;
     return last?.surface === "thread" && last.latestInset !== null ? 56 : 0;
   }
@@ -556,7 +581,10 @@
     if (failed || !message || message.channel !== channel) return false;
     if (message.action === "height") {
       if (!Number.isFinite(message.height) || message.height < 44 || message.height > 480) return false;
-      const apply = () => box.style.setProperty("--native-editor-height", Math.ceil(message.height) + "px");
+      const height = Math.ceil(message.height) + "px";
+      // The app may repeat it when the chat comes back from under History.
+      if (box.style.getPropertyValue("--native-editor-height") === height) return true;
+      const apply = () => box.style.setProperty("--native-editor-height", height);
       if (message.draftMotion && message.revision === revision && last?.surface === "thread" && App.composerKeyboard?.moveDraft) {
         App.composerKeyboard.moveDraft(apply);
       } else apply();

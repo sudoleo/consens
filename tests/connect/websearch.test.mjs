@@ -206,17 +206,17 @@ test("the page and a reviewer see that a search was refused", () => {
   assert.deepEqual([item.name, item.status, item.reason, item.queries], ["web_search", "failed", "refused", ["snow"]]);
 });
 
-test("a thread from before the search begins anew, with what was said", async (t) => {
+test("a thread from before the current tool set begins anew, with what was said", async (t) => {
   const { server, app, drivers } = await computer(t);
   const id = await newChat(server);
   const ask = (text) => server.ask("POST", "/agent", question(id, text, { model_id: "plan:chatgpt:gpt-test" }));
   await ask("the first question");
   app.runs.closeWarm();
   const { sessions } = app.store.get(id);
-  assert.match(sessions.chatgpt.origin, / search_web$/);
+  assert.match(sessions.chatgpt.origin, / review_depth$/);
   await ask("the second question");
   assert.equal(drivers.chatgpt.log.at(-1).session, sessions.chatgpt.id);
-  for (const origin of [app.store.get(id).sessions.chatgpt.origin.replace(/ search_web$/, ""), undefined]) {
+  for (const origin of [sessions.chatgpt.origin.replace(/ review_depth$/, " work_in_folder"), sessions.chatgpt.origin.replace(/ review_depth$/, " search_web"), sessions.chatgpt.origin.replace(/ review_depth$/, ""), undefined]) {
     app.runs.closeWarm();
     const now = app.store.get(id);
     app.store.save({ ...now, sessions: { chatgpt: { ...now.sessions.chatgpt, origin } } });

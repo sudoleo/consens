@@ -42,6 +42,9 @@
   // A paint that took longer (a long table or list still growing) spaces
   // out the next ones by twice its time.
   const SLOW_PAINT_MS = 8;
+  // Nobody sees the words of an answer whose end is out of view. They come
+  // in together, often enough to keep the scroll extent current.
+  const REST_MS = 200;
   // A letter runs through STEPS highlight rules after its first, unseen one.
   // They lie closer together at its start, where the eye sees each change.
   const STEPS = 20;
@@ -101,9 +104,12 @@
       if (isIntersecting) outside.delete(target);
       else if (observed.has(target)) outside.add(target);
     }
+    // A return must not wait for the timer of an answer out of view.
+    if (tracked.size) schedule();
   }, { rootMargin: "100px 0px" }) : null;
   let sheet = null;
   let frame = 0;
+  let restTimer = 0;
 
   // Settings > Display > Streaming animation off (account setting) paints
   // the answer as it arrives, like reduced motion, and so does Raw HTML.
@@ -316,7 +322,13 @@
     }
     state.text = text;
     state.writes = state.body._markdownWrites;
+    // The element of the last visible word. In a list or a table that is
+    // not the answer's last block, and it is the one draw() has observed.
+    let last = nodes.length - 1;
+    while (last >= 0 && !nodes[last].data.trim()) last -= 1;
+    state.end = nodes[last]?.parentElement || null;
   }
+  const away = state => Boolean(state.end) && outside.has(state.end);
 
   // The letters from `from` to `to` in `step`, across text nodes.
   function paintStep(state, from, to, step, colorOf, blocks, lit) {
@@ -334,9 +346,10 @@
       if (!parent || !node.isConnected) continue;
       // Undo restores the pending correction with its own colour.
       if (state.light && parent.closest(".agent-correction")) continue;
-      // Markdown separates its blocks with bare newlines. Highlighting
-      // those would keep the entire answer active for an invisible glyph.
-      if (parent === state.body && !node.data.trim()) continue;
+      // Markdown separates its blocks and the items of a list with bare
+      // newlines. Highlighting those would keep the entire answer or list
+      // active for an invisible glyph. Only a background shows on a space.
+      if ((parent === state.body || !state.light) && !node.data.trim()) continue;
       if (visibility && !state.light) {
         blocks.add(parent);
         if (outside.has(parent)) continue;
@@ -468,6 +481,9 @@
     if (gap >= 4 && gap <= 34) state.frameMs = gap;
     state.last = now;
     if (state.cut === state.target.length && !state.finish) return;
+    // A pace is for the eye. Out of view it would only build up a backlog.
+    const resting = away(state) && !state.finish;
+    if (resting) state.shown = state.target.length;
     const backlog = state.target.length - state.shown;
     if (backlog > 0) {
       const lag = state.finish ? pace.lagMin
@@ -477,7 +493,8 @@
       state.speed += change;
       state.shown = Math.min(state.target.length, state.shown + (wanted * elapsed - change * pace.ease) / 1000);
     }
-    if (now < state.paintAfter) return;
+    if (now < state.paintAfter || (resting && now < state.restUntil)) return;
+    if (resting) state.restUntil = now + REST_MS;
     const idleMs = state.cut || !FIRST_WORD.test(state.target) ? pace.idle : pace.firstIdle;
     // A fixed answer paced to its end ends there, even on what looks like a
     // line mark ("42."): no word follows it that the mark could wait for.
@@ -491,10 +508,7 @@
       const started = performance.now();
       show(state, cut, now, true);
       const cost = performance.now() - started;
-      // When the reader scrolls back up there is no need to reparse
-      // Markdown on every frame. Still keep the scroll extent current.
-      const delay = outside.has(state.body.lastElementChild) && !state.finish ? 80 : 0;
-      state.paintAfter = now + Math.max(delay, cost > SLOW_PAINT_MS ? cost * 2 : 0);
+      state.paintAfter = now + (cost > SLOW_PAINT_MS ? cost * 2 : 0);
     }
     // Caught up with an answer that is fixed: its full render takes over,
     // once its last letters are in view. What waits for it (pending) then
@@ -548,8 +562,28 @@
     if (tracked.size || relit.size) schedule();
   }
 
+  // How long no frame has anything to do: every answer is out of view and
+  // between two paints, and no letter on screen still cools.
+  function restFor() {
+    if (!tracked.size || relit.size || litElements.size) return 0;
+    let until = Infinity;
+    for (const state of tracked) {
+      if (state.settled || state.finish || !away(state)) return 0;
+      until = Math.min(until, state.restUntil);
+    }
+    return until - performance.now();
+  }
+
   function schedule() {
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (frame) return;
+    const rest = restFor();
+    if (rest > 0) {
+      restTimer ||= setTimeout(() => { restTimer = 0; schedule(); }, Math.ceil(rest));
+      return;
+    }
+    clearTimeout(restTimer);
+    restTimer = 0;
+    frame = requestAnimationFrame(tick);
   }
 
   // A preference change can arrive while a fixed answer still owes its
@@ -595,7 +629,7 @@
       if (state) drop(state);
       state = body._streamReveal = {
         body, target: text, paint, cut: 0, shown: 0, speed: 0, last: now, frameMs: 0, grewAt: now, gap: 0,
-        paintAfter: 0, nextLetterAt: 0, text: "", nodes: [], starts: [], spans: [],
+        paintAfter: 0, restUntil: 0, end: null, nextLetterAt: 0, text: "", nodes: [], starts: [], spans: [],
         writes: body._markdownWrites, settled: false, finish: null,
       };
       body.classList.add(REVEALING);
@@ -656,7 +690,7 @@
   function settle(body, text, render) {
     const state = body._streamReveal;
     const goesOn = Boolean(state) && !state.settled && !foreign(state)
-      && !outside.has(body.lastElementChild) && text.startsWith(state.target.slice(0, state.cut));
+      && !away(state) && text.startsWith(state.target.slice(0, state.cut));
     const ending = goesOn && text.length - state.cut <= LIGHT_TRAIL_CHARS
       && (text.length <= LIGHT_TRAIL_CHARS || !text.slice(state.cut).trimEnd().includes("\n"));
     if (goesOn && !ending && state.cut < text.length && text.length - state.cut <= JUMP_CHARS) {

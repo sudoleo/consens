@@ -19,11 +19,12 @@ const project = access => ({ id: access === 'folder' ? FOLDER.id : '', access })
 const contexts = [];
 afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.restoreAllMocks(); });
 
-async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'allowed', answer, chat = '' } = {}) {
+async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'allowed', answer, chat = '', body } = {}) {
   const calls = [];
   const shown = { ...state(access), key: { id: '', state: key, code: '' } };
   const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
   const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js', 'static/js/changed-files-gate.js', 'static/js/file-diff.js', 'static/js/changed-files.js'], {
+    body,
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       Object.defineProperty(w, 'crypto', { value: webcrypto });
@@ -195,10 +196,10 @@ describe('what a message carries', () => {
     App.connect.learn(OWN, project('folder'));
     access.like(OWN);
     access.setCopy(true);
-    expect([access.known(DEVICE, ''), access.ownCopy(DEVICE, '', project('folder'), false)]).toEqual([project('folder'), true]);
+    expect([access.known(DEVICE, ''), access.ownCopy(DEVICE, '', project('folder'))]).toEqual([project('folder'), true]);
     access.waits(DEVICE);
     // What is written after it in the same view belongs to it.
-    expect([access.known(DEVICE, ''), access.ownCopy(DEVICE, '', project('folder'), false)]).toEqual([project('folder'), false]);
+    expect([access.known(DEVICE, ''), access.ownCopy(DEVICE, '', project('folder'))]).toEqual([project('folder'), false]);
     seen = 2;
     expect(access.known(DEVICE, '')).toEqual({ id: '', access: 'all' });
     await access.choose('folder', FOLDER);
@@ -264,28 +265,19 @@ describe('a copy of its own', () => {
     const env = await boot({ copies: 2, tasks: [there], ...more });
     if (more.chat) env.App.connect.learn(OWN, { ...project('folder'), name: 'website', ...more.has });
     else await env.App.connectAccess.choose('folder', FOLDER);
-    return { ...env, asks: (project_ = project('folder'), ask) => env.App.connectAccess.ownCopy(DEVICE, more.chat || '', project_, ask) };
+    return { ...env, asks: (project_ = project('folder')) => env.App.connectAccess.ownCopy(DEVICE, more.chat || '', project_) };
   };
 
-  it('automatically uses a copy for a competing writer without locking in a choice before send', async () => {
+  it('leaves the decision to the computer even when the page already sees a competing writer', async () => {
     const tasks = [there];
     const { App, asks } = await inFolder({ tasks });
-    expect(asks()).toBe(true);
-    expect(App.connectAccess.here().copy).toBe(true);
+    expect(asks()).toBe(false);
+    expect(App.connectAccess.autoWorkspace(DEVICE, '', project('folder'))).toBe(true);
+    expect(App.connectAccess.here().copy).toBeNull();
     tasks.length = 0;
     expect(asks()).toBe(false);
-    expect(App.connectAccess.here().copy).toBe(false);
-  });
-
-  it('respects switching off the proposed copy in the phone menu for this chat', async () => {
-    const { App, asks } = await inFolder();
-    const row = App.connectAccess.nativeRow().children.at(-1).children[0];
-    expect(row.checked).toBe(true);
-    row.run();
-    expect(asks()).toBe(false);
-    expect(App.connectAccess.here().copy).toBe(false);
-    App.connectAccess.setCopy(true);
-    expect(asks()).toBe(true);
+    expect(App.connectAccess.here().copy).toBeNull();
+    expect(JSON.stringify(App.connectAccess.nativeRow())).not.toContain('In a copy of its own');
   });
 
   it('signs the automatic choice even without a visible writer and leaves old computers to serialize', async () => {
@@ -331,7 +323,7 @@ describe('a copy of its own', () => {
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
     expect(calls.at(-1).body.own_copy).toBe(true);
     expect([App.connectAccess.apart(DEVICE, OWN), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([true, true]);
-    expect([words(App), asks()]).toEqual(['website', true]);
+    expect([words(App), asks()]).toEqual(['website', false]);
     // The computer says that it has it, and a finished answer that it stays so.
     App.connect.learn(OWN, { ...project('folder'), copy: true });
     App.connectAccess.changes(null, { status: 'completed', plan_chat: OWN });
@@ -390,7 +382,7 @@ describe('a copy of its own', () => {
     await App.connect.fetch('/agent', message({ project: project('folder'), ...(copy ? { own_copy: true } : {}) }));
     expect([App.connectAccess.apart(DEVICE, OWN), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([copy, copy]);
     // The next one has no explicit choice. The original is still busy.
-    expect([words(App), asks()]).toEqual(['website', true]);
+    expect([words(App), asks()]).toEqual(['website', false]);
     await begin(App, NEXT);
     expect(App.connectAccess.apart(DEVICE, NEXT)).toBe(false);
   });
@@ -404,7 +396,7 @@ describe('a copy of its own', () => {
     expect([asks(), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([true, true]);
     refused = false;
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
-    expect([asks(), App.connectAccess.apart(DEVICE, OWN)]).toEqual([true, true]);
+    expect([asks(), App.connectAccess.apart(DEVICE, OWN)]).toEqual([false, true]);
   });
 
   it('the level of a chat that takes up another one is over with it as well', async () => {
@@ -424,14 +416,16 @@ describe('a copy of its own', () => {
     expect(asks()).toBe(false);
     await App.connect.fetch('/agent', message({ project: project('folder') }));
     expect(App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))).toBe(false);
-    expect(asks()).toBe(true);
+    expect(asks()).toBe(false);
+    expect(App.connectAccess.autoWorkspace(DEVICE, OWN, project('folder'))).toBe(false);
+    expect(App.connectAccess.autoWorkspace(DEVICE, '', project('folder'))).toBe(true);
     expect(JSON.parse(w.localStorage.getItem('consensio.planDirect.v1'))).toEqual([OWN]);
     await App.connectAccess.leave();
     expect(w.localStorage.getItem('consensio.planDirect.v1')).toBe(null);
   });
 
-  it('can be chosen in the menu before anybody else works there', async () => {
-    const { App } = await inFolder({ tasks: [] });
+  it('keeps the explicit choice for a computer without automatic copies', async () => {
+    const { App } = await inFolder({ copies: 1, tasks: [] });
     expect(App.connectAccess.here().copy).toBe(false);
     App.connectAccess.setCopy(true);
     expect([App.connectAccess.here().copy, words(App), App.connectAccess.shown().sign]).toEqual([true, 'website · copy', 'copy']);
@@ -1116,5 +1110,160 @@ describe('reading what a computer sends', () => {
   ])('names a browser %s', async (name, agent) => {
     const { App } = await boot();
     expect(App.connectKey.name(agent, 0)).toBe(name);
+  });
+});
+
+describe('a computer that finds the folder by itself', () => {
+  const PAGE = `<header class="app-mobile-header"><div class="app-top-actions"></div></header>
+    <div class="chat-input-container"><div class="composer-lead"><button id="attachTrigger"></button></div>
+      <button id="attachPlaceOption" hidden><span class="attach-menu-label">Folder</span><span class="attach-menu-value"><span></span></span></button></div>`;
+  const open = async ({ access = {}, has = null, ...more } = {}) => {
+    const page = await boot({ body: PAGE, access: { auto_folder: true, ...access }, ...more });
+    const { App, w } = page, d = w.document;
+    App.connectPlace = { open: vi.fn(), close: vi.fn(), toggle: vi.fn() };
+    if (has) App.connect.learn(OWN, has);
+    const look = () => {
+      App.connectAccess.chip();
+      const row = d.getElementById('attachPlaceOption');
+      return { button: d.getElementById('composerAccess')?.textContent ?? null, row: row.hidden ? null : row.querySelector('.attach-menu-value').textContent };
+    };
+    return { ...page, d, look };
+  };
+  const IN_MENU = words => ({ button: null, row: words }), ON_PAGE = words => ({ button: words, row: null });
+
+  it('shows no choice on the page and one row in the (+) menu, in a new chat and in one with a folder', async () => {
+    const fresh = await open();
+    expect(fresh.look()).toEqual(IN_MENU('Whole computer'));
+    expect(fresh.d.querySelector('.has-access-picker, .has-place, .has-choice')).toBe(null);
+    expect((await open({ chat: OWN, has: { id: '', name: '', access: 'all' } })).look()).toEqual(IN_MENU('Whole computer'));
+    expect((await open({ chat: OWN, has: { id: FOLDER.id, name: 'website', access: 'all' } })).look()).toEqual(IN_MENU('Whole computer'));
+  });
+
+  it.each([
+    ['an older program', { access: { auto_folder: undefined } }],
+    ['a word that is no yes', { access: { auto_folder: 'true' } }],
+    ['a browser that is not allowed', { key: 'waiting' }],
+    ['a browser nobody knows there', { key: 'unknown' }],
+  ])('keeps the button for %s', async (_, more) => {
+    expect((await open(more)).look()).toEqual(ON_PAGE('Whole computer'));
+  });
+
+  it('keeps the button where less is allowed or chosen', async () => {
+    expect((await open({ access: { most: 'folder' } })).look()).toEqual(ON_PAGE('Choose a folder'));
+    for (const access of ['own', 'folder']) {
+      const has = { id: access === 'folder' ? FOLDER.id : '', name: access === 'folder' ? 'website' : '', access };
+      expect((await open({ chat: OWN, has })).look()).toEqual(ON_PAGE(access === 'folder' ? 'website' : 'No folder'));
+    }
+  });
+
+  it('honours an explicit folder once and starts the next unrelated chat with no folder selected', async () => {
+    const { App } = await open();
+    const a = App.connectAccess;
+    await a.choose('folder', FOLDER);
+    expect(await a.forMessage(DEVICE)).toEqual(project('folder'));
+    a.going(DEVICE, OWN, project('folder'));
+    a.sent(DEVICE, OWN, project('folder'));
+    expect(await a.forMessage(DEVICE, OWN)).toEqual(project('folder'));
+    expect(await a.forMessage(DEVICE)).toEqual(project('all'));
+  });
+
+  it('can locate a folder in an empty project and honours an explicitly restricted chat', async () => {
+    const { App } = await open();
+    const a = App.connectAccess;
+    a.blank();
+    expect(await a.forMessage(DEVICE)).toEqual(project('all'));
+    await a.choose('own');
+    a.blank();
+    expect(await a.forMessage(DEVICE)).toEqual(project('own'));
+  });
+
+  it('keeps a located folder within a project or a branch, never for an unrelated chat', async () => {
+    const { App } = await open({ access: { folders: [] }, copies: 2 });
+    const a = App.connectAccess, bound = { id: FOLDER.id, access: 'all' };
+    App.connect.learn(OWN, { ...bound, name: FOLDER.name });
+    a.along(OWN);
+    expect(await a.forMessage(DEVICE)).toEqual(bound);
+    expect(a.autoWorkspace(DEVICE, '', bound)).toBe(true);
+    a.inside(DEVICE, { ...FOLDER, located: true });
+    expect(await a.forMessage(DEVICE)).toEqual(bound);
+    a.along(null);
+    expect(await a.forMessage(DEVICE)).toEqual(project('all'));
+    a.like(OWN);
+    expect(await a.forMessage(DEVICE)).toEqual(bound);
+  });
+
+  it('keeps a found folder even if acceptance of the original question arrives last', async () => {
+    const { App } = await open();
+    const a = App.connectAccess;
+    a.going(DEVICE, OWN, project('all'));
+    App.connect.learn(OWN, { ...FOLDER, access: 'all' });
+    a.sent(DEVICE, OWN, project('all'));
+    expect(await a.forMessage(DEVICE, OWN)).toEqual({ access: 'all', id: FOLDER.id });
+  });
+
+  it('leaves the message and the level as they are', async () => {
+    const { App } = await open();
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    expect(App.connectAccess.nativeRow()).toMatchObject({ title: 'Folder', detail: 'Whole computer' });
+  });
+
+  it('shows the button once less is picked, and hands the keyboard to (+) when it goes again', async () => {
+    const { App, d, look } = await open();
+    await App.connectAccess.choose('folder', FOLDER);
+    expect(look()).toEqual(ON_PAGE('website'));
+    d.getElementById('composerAccess').focus();
+    await App.connectAccess.choose('all');
+    expect(look()).toEqual(IN_MENU('Whole computer'));
+    expect(d.activeElement.id).toBe('attachTrigger');
+  });
+
+  it('closes the menu of a button that goes, and takes no focus from the field', async () => {
+    const { App, d, look } = await open();
+    await App.connectAccess.choose('folder', FOLDER);
+    look();
+    d.getElementById('composerAccess').setAttribute('aria-expanded', 'true');
+    d.body.append(Object.assign(d.createElement('textarea'), { id: 'field' }));
+    d.getElementById('field').focus();
+    await App.connectAccess.choose('all');
+    look();
+    expect(App.connectPlace.close).toHaveBeenCalled();
+    expect(d.activeElement.id).toBe('field');
+  });
+
+  it('opens the same menu from the row and from a card that asks for the access', async () => {
+    const { App, d, look } = await open();
+    look();
+    const plus = d.getElementById('attachTrigger'), beside = vi.fn();
+    d.addEventListener('click', beside);
+    d.getElementById('attachPlaceOption').click();
+    App.connectAccess.open();
+    expect(App.connectPlace.open.mock.calls).toEqual([[plus], [plus]]);
+    expect(beside).not.toHaveBeenCalled();
+  });
+
+  it('shows no button that the first answer of the computer would take away', async () => {
+    const { App, w, look, shown } = await open({ chat: OWN });
+    const known = w.fetch;
+    let answer;
+    w.fetch = vi.fn((url, options) => (String(url).includes('/access') ? new Promise(resolve => { answer = data => resolve(Response.json(data)); }) : known(url, options)));
+    App.connect.setAccess('', null);
+    App.connect.setAccess('u1', { claude: true });
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+    App.connect.learn(OWN, { id: '', name: '', access: 'all' });
+    expect(look()).toEqual({ button: null, row: null });
+    answer(shown);
+    await vi.waitFor(() => expect(App.connectAccess.of(DEVICE).status).toBe('ready'));
+    expect(look()).toEqual(IN_MENU('Whole computer'));
+  });
+
+  it('draws the page anew when only this has changed at the computer', async () => {
+    const { App, shown, look } = await open({ access: { auto_folder: undefined } });
+    expect(look()).toEqual(ON_PAGE('Whole computer'));
+    const heard = vi.fn();
+    App.connect.subscribe(heard);
+    shown.auto_folder = true;
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    expect(heard).toHaveBeenCalled();
+    expect(look()).toEqual(IN_MENU('Whole computer'));
   });
 });

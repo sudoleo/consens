@@ -107,6 +107,32 @@ def test_beside_the_chat_a_question_and_the_finished_ones_stay_in_hand(browser, 
         context.close()
 
 
+def test_waking_one_helper_keeps_the_others_in_history(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    try:
+        helpers = team()
+        calls_for_help(page, helpers[:2])
+        more = [{**one, "state": "done", "ended_at": one["since"], "step": None} for one in helpers[2:]]
+        frame(page, "activity", version=1, id="call-2/tool", kind="tool", name="delegate", status="succeeded", helpers=more)
+        again = {**helpers[2], "request": "next-round"}
+        frame(page, "activity", version=1, id="call-3/tool", kind="tool", name="delegate", status="running", helpers=[again])
+        bar = page.locator("#helperBar")
+        bar.locator(".helper-bar-line").click()
+        expect(bar.locator(".helper-row")).to_have_count(1)
+        expect(bar.locator(".helper-row")).to_contain_text(again["title"])
+        page.get_by_role("button", name=THERE).click()
+        panel = page.locator("#connectPanel")
+        rows = panel.locator(".connect-panel-team > .helper-rows .helper-row")
+        expect(rows).to_have_count(1)
+        expect(rows).to_contain_text(again["title"])
+        expect(panel.get_by_text("Früher")).to_be_visible()
+        picture(page, "helfer-einzeln")
+        panel.get_by_text("Früher").click()
+        expect(panel.locator(".connect-panel-earlier .helper-row")).to_have_count(3)
+    finally:
+        context.close()
+
+
 def test_where_no_panel_fits_beside_the_chat_they_stay_over_the_field(browser, phase4_server):
     context, page = begin(browser, phase4_server, DESKTOP, Desk())
     try:

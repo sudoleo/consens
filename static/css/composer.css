@@ -661,6 +661,8 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
   mask: var(--chevron-mask) center / contain no-repeat;
   transform: rotate(-90deg);
 }
+/* A folder's name can be long: it gives way before the row's own word. */
+.chat-input-container .attach-menu #attachPlaceOption .attach-menu-value > span { max-width: min(180px, 44vw); overflow: hidden; text-overflow: ellipsis; }
 .chat-input-container .attach-menu .attach-menu-switch { grid-column: 3; width: 34px; height: 20px; }
 .chat-input-container .attach-menu .attach-menu-switch .slider::before { width: 16px; height: 16px; left: 2px; bottom: 2px; }
 .chat-input-container .attach-menu .attach-menu-switch input:checked + .slider::before { transform: translateX(14px); }
@@ -797,13 +799,13 @@ body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([da
 
 /* ---- Each setting in one place --------------------------------------------
    The local access picker and the cloud computer are independent. If the
-   picker is in the row, the cloud computer stays in (+), as in a chat.
+   picker is in the row or in (+), the cloud computer stays in (+), as in a chat.
    The reviewers leave (+) while the start screen's row names them. */
 @media (min-width: 701px) {
-  .has-access-picker > .composer-tools { display: none; }
+  :is(.has-access-picker, .has-tucked-place) > .composer-tools { display: none; }
   .attach-menu #agentComparisonMenuOption.is-beside { display: none; }
   .chat-input-container:has(> .composer-tools:not([hidden])) {
-    &:not(.has-access-picker) .attach-menu #attachWorkspaceOption { display: none; }
+    &:not(.has-access-picker, .has-tucked-place) .attach-menu #attachWorkspaceOption { display: none; }
   }
 }
 
