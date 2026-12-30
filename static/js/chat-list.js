@@ -115,6 +115,7 @@
     if (event.target.id === "questionInput") draftsChanged();
   }, true);
   window.addEventListener("consensio:attachments-change", draftsChanged);
+  window.addEventListener("consensio:view-changed", draftsChanged);
 
   function drawDrafts(container, keys, rows) {
     if (!keys.size && !marked.size) return;

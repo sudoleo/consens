@@ -470,6 +470,9 @@
     return { list: list.reverse(), whole: list.length === texts.size };
   }
 
+  // Not the draft in the field: one sees it, and the list would jump with
+  // its first letter. It joins the others when the field goes elsewhere, or
+  // a page without one stands in its place.
   // Only what can be resumed in the composer. Recovery copies of messages
   // already on their way, tool choices and unfinished file reads don't count.
   function marked() {
@@ -482,8 +485,8 @@
       if (key === owner.key || draft.temporary || draft.secret) continue;
       if (words(draft.text) || draft.quote || ready(draft.tray?.files)) keys.add(key);
     }
-    const text = typed();
-    if (!owner.temporary && !secretAsked() && !(withheld && text === withheld)
+    const text = typed(), covered = document.body.matches(".is-watch-view:not(.is-project-view)");
+    if (covered && !owner.temporary && !secretAsked() && !(withheld && text === withheld)
       && (words(text) || App.quote?.has?.() || ready(window.pendingAttachments))) keys.add(owner.key);
     return keys;
   }

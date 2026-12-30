@@ -11925,7 +11925,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
 - **Entwürfe in der Chatliste.** `App.composerDrafts.marked()` liefert pro Tab nur die
   Kennungen belegter Eingabefelder des bestätigten Kontos (Text, Zitat, Zeilenkommentar
-  oder fertiger Anhang). Temporäre Chats, Schlüssel, unveränderte Vorbelegungen,
+  oder fertiger Anhang), ohne den Entwurf, der gerade im Feld steht: Sonst schob der
+  erste Buchstabe die Liste nach unten. Auf Seiten ohne Feld (`consensio:view-changed`)
+  zählt er mit. Temporäre Chats, Schlüssel, unveränderte Vorbelegungen,
   Werkzeugauswahl und Sicherungskopien laufender Sendungen zählen nicht.
   `App.chatList.draftsChanged()` bündelt Änderungen von Feld, Zitaten und Dateien
   bis zum Ende des Feldwechsels und aktualisiert `data-draft` ohne Inbox-Sortierung

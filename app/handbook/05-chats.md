@@ -63,7 +63,7 @@ While the page is in the background, the title of the browser tab says how the a
 
 ## Drafts {#drafts}
 words: unsent, Entwurf, draft lost, nicht gesendet, Text weg, unfinished message, angefangene Nachricht, Text verschwunden, getippt und weg, lost what I typed, angefangen zu schreiben, halbfertige Frage, noch nicht abgeschickt
-What is typed and not sent stays with its chat in this browser tab, also after a reload; the sidebar lists it under drafts. The new chat of each project and a new project keep their own words too. Closing the tab loses it, and drafts do not travel to other devices.
+What is typed and not sent stays with its chat in this browser tab, also after a reload; once you go to another chat, the sidebar lists it under [[Drafts]]. The new chat of each project and a new project keep their own words too. Closing the tab loses it, and drafts do not travel to other devices.
 
 Draft files stay with their chat too, except files from Google Drive and temporary chats. If the browser cannot save them, keep the tab open until you send them. If older drafts lose files to make room, consens warns you. Check their attachments before sending. When a reload restores more files than fit in one message, remove the extras and send them separately.
 
