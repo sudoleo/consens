@@ -435,6 +435,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Ein Chat aus dem Archiv:** Das Archiv gleitet hinunter, das Profil darunter
   verschwindet sofort (`openChat` in `chat-archive.js`). Mit seinem Ausblenden
   leuchtete die Kontoseite zwischen Archiv und Chat kurz auf.
+- **Ein Bild, das man nach unten wegwischt,** läuft vom Finger aus weiter und
+  bleibt durchsichtig, bis es weg ist (`pullToClose` in `image-zoom.js`).
 - **Der Chat lässt sich nicht seitlich schieben.** Tabellen, Code, Formeln und
   Diagramme reichen von Rand zu Rand und geben an ihren Enden nicht nach
   (`overscroll-behavior-x: none`), sonst sieht es aus, als rutsche die Seite.

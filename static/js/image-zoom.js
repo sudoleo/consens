@@ -332,11 +332,6 @@
       if (away) dialog.style.setProperty('--dialog-dim', '0');
       else dialog.style.removeProperty('--dialog-dim');
     };
-    const clear = () => {
-      surface.style.removeProperty('translate');
-      surface.style.removeProperty('background-color');
-      clearScrim(false);
-    };
     App.popover.pull(surface, {
       enabled: () => dialog.open && dialog.dataset.presentation === 'page' && Boolean(App.popover.phone?.())
         && Boolean(surface.querySelector('.attachment-viewer-body > img, canvas.picture-markup-pan'))
@@ -348,8 +343,13 @@
         surface.style.setProperty('background-color', `color-mix(in srgb, var(--ground) ${left}, transparent)`);
       },
       dismiss: () => {
-        clear();
+        // It goes on from the finger, and stays see-through until it is gone.
         document.getElementById('attachmentViewerClose')?.click();
+        surface.style.removeProperty('translate');
+        setTimeout(() => {
+          surface.style.removeProperty('background-color');
+          clearScrim(false);
+        }, (App.motion?.ms?.('sheet-out') || 240) + 100);
         return true;
       },
     });

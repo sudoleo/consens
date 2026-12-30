@@ -302,3 +302,27 @@ describe('zooming into a picture (image-zoom.js)', () => {
     expect(after.defaultPrevented).toBe(false);
   });
 });
+
+describe("a picture pulled away on a phone", () => {
+  it("leaves from where the finger let it go and stays see-through on its way", async () => {
+    let pulled;
+    const seen = [];
+    const { document } = loadScripts(["static/js/image-zoom.js"], {
+      body: `<dialog id="attachmentViewerModal" open><div class="attachment-viewer"></div>
+        <button id="attachmentViewerClose"></button></dialog>`,
+      before(window) {
+        window.App = { motion: { ms: () => 10 }, popover: { pull: (surface, options) => { pulled = { surface, ...options }; } } };
+      },
+    });
+    if (!pulled) document.dispatchEvent(new document.defaultView.Event("DOMContentLoaded"));
+    const { surface } = pulled;
+    document.getElementById("attachmentViewerClose").addEventListener("click", () => seen.push(surface.style.translate));
+    surface.style.translate = "0 200px";
+    surface.style.backgroundColor = "transparent";
+    expect(pulled.dismiss()).toBe(true);
+    expect(seen).toEqual(["0 200px"]);
+    expect(surface.style.translate).toBe("");
+    expect(surface.style.backgroundColor).toBe("transparent");
+    await vi.waitFor(() => expect(surface.style.backgroundColor).toBe(""));
+  });
+});
