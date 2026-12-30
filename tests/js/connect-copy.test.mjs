@@ -80,6 +80,43 @@ describe('under the newest answer', () => {
   });
 });
 
+describe('a decision under the answer', () => {
+  it.each([
+    [{ delivery: 'pending' }, ''],
+    [{ published: true, files: [file('ready.txt')], commits: 1 }, ''],
+    [{ delivery: 'waits' }, ''],
+    [{ taken: { id: 't', files: [file('ready.txt')] } }, ''],
+    [{ files: [file('a', { open: 'clash' })] }, 'conflict'],
+    [{ files: [file('a', { replaces: true })] }, 'conflict'],
+    [{ files: [file('a', { open: 'guarded' })] }, 'Protected'],
+    [{ files: [file('a', { open: 'unreadable' })] }, 'read'],
+    [{ files: [file('a')] }, 'answer stopped'],
+    [{ commits: 2 }, 'Commits'],
+  ])('keeps details and destructive actions in the panel for %o', async (found, message) => {
+    const { App, host, spec, asked } = await boot({ found, follow: false });
+    App.connectPanel.showMissing = vi.fn();
+    await App.connectCopy.follow(host, { ...spec, inline: true, stopped: true });
+    expect(host.querySelector('.agent-changes, .copy-foot')).toBeNull();
+    if (message) {
+      expect(host.textContent).toContain(message);
+      host.querySelector('button').click();
+      expect(App.connectPanel.showMissing).toHaveBeenCalledOnce();
+    } else expect(host.childElementCount).toBe(0);
+    expect(asked).toEqual([]);
+  });
+
+  it('reports an unavailable comparison and clears the notice on recovery', async () => {
+    const { App, host, spec, state } = await boot({ follow: false });
+    const check = () => App.connectCopy.follow(host, { ...spec, inline: true });
+    state.found = null;
+    await expect(check()).rejects.toThrow('away');
+    expect(host.textContent).toContain('couldn’t check');
+    state.found = { own: true, files: [] };
+    await check();
+    expect(host.childElementCount).toBe(0);
+  });
+});
+
 describe('into the project', () => {
   it('goes with one signed request, says what came and offers the way back', async () => {
     const taken = { id: 'a'.repeat(32), files: [{ path: 'a.js', kind: 'changed' }] };

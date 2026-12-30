@@ -19,6 +19,7 @@ import { left } from "./carried.mjs";
 import { chatTools } from "./chats_tool.mjs";
 import { Coordination } from "./coordinate.mjs";
 import { fixingNote } from "./check_fixer.mjs";
+import { combine } from "./combine.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
 import { cloudNote } from "./cloud.mjs";
 import { picturesNote } from "./pictures.mjs";
@@ -692,6 +693,9 @@ export class Runs {
       await this.compared(run);
       if (run.missing && !parent) await this.projects.arrived(run.missing, result.k === "done" && !run.stopping ? this.worked(run) : null).catch((error) => this.log("compare_failed", { chat: run.chat, error: error.code || error.name }));
       if (run.clashes && result.k === "done" && !run.stopping) await this.projects.merged(run.chat, turn.id, run.clashes, this.worked(run)).catch((error) => this.log("compare_failed", { chat: run.chat, error: error.code || error.name }));
+      if (result.k === "done" && !run.stopping && !run.over && !parent && !run.side && !run.several && !run.readOnly) {
+        await combine(this, run).catch(error => this.log("compare_failed", { chat: run.chat, error: error.code || error.name }));
+      }
       return this.end(run, run.stopping ? { ...result, k: "failed", code: run.stopping } : result);
     } finally {
       clearInterval(saving);

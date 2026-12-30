@@ -264,12 +264,12 @@ test("letters that waited together are one message that names both chats", async
 test("after the person's Stop nothing begins by itself, and the next message brings what was left", async (t) => {
   const one = await setup(t);
   const from = await one.make("from", { own_copy: true }), to = await newChat(one.server);
-  const { answer, run } = await one.begin(to, "slow deaf");
+  const { answer, run } = await one.begin(to, "hush");
   await until(() => run.begun);
   await one.write(from, to, "left behind");
-  await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {});
+  assert.equal((await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {})).json.status, "stopping");
   await answer;
-  await sleep(150);
+  await one.quiet();
   assert.equal((await one.turns(to)).length, 1, "stopped is stopped");
   assert.equal(one.waiting().length, 1);
   await one.say(to, "slow and on");
@@ -279,10 +279,10 @@ test("after the person's Stop nothing begins by itself, and the next message bri
   assert.deepEqual(one.waiting(), []);
 
   // A new message is a new reason, also where one still rests.
-  const again = await one.begin(to, "slow deaf");
+  const again = await one.begin(to, "hush");
   await until(() => again.run.begun);
   await one.write(from, to, "rests");
-  await one.server.ask("POST", `/agent/chats/${to}/requests/${again.run.request}/stop`, {});
+  assert.equal((await one.server.ask("POST", `/agent/chats/${to}/requests/${again.run.request}/stop`, {})).json.status, "stopping");
   await again.answer;
   await one.write(from, to, "wakes");
   const woken = await wakened(one, to, 4);
@@ -292,13 +292,13 @@ test("after the person's Stop nothing begins by itself, and the next message bri
 test("a woken answer can be stopped, and that is the end of it", async (t) => {
   const one = await setup(t);
   const from = await one.make("from"), to = await one.make("to");
-  await one.write(from, to, "slow");
+  await one.write(from, to, "hush");
   const run = await until(() => one.app.runs.running.get(to));
   await until(() => run.begun);
-  assert.deepEqual((await one.server.ask("GET", `/bookmarks/${to}/conversation`)).json.running.agent_settings.from_chats, [{ id: from, title: "from", text: "slow" }], "a page that opens the chat now learns whose message it is");
-  await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {});
+  assert.deepEqual((await one.server.ask("GET", `/bookmarks/${to}/conversation`)).json.running.agent_settings.from_chats, [{ id: from, title: "from", text: "hush" }], "a page that opens the chat now learns whose message it is");
+  assert.equal((await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {})).json.status, "stopping");
   await run.finished;
-  await sleep(150);
+  await one.quiet();
   const turns = await one.turns(to);
   assert.equal(turns.length, 2);
   assert.equal(turns[1].error_code, "cancelled");
@@ -822,17 +822,19 @@ test("a message whose answer never began before a restart is asked once more, an
 test("a Stop holds as well where the program ended before the answer did", async (t) => {
   const one = await setup(t);
   const from = await one.make("from", { own_copy: true }), to = await newChat(one.server);
-  const { answer, run } = await one.begin(to, "slow deaf linger");
+  // The target must still be answering when the sender finishes, even on a busy runner.
+  const { answer, run } = await one.begin(to, "hush linger");
   await until(() => run.begun);
   await one.write(from, to, "left behind");
-  await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {});
+  const stopped = await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {});
+  assert.equal(stopped.json.status, "stopping");
   const disk = fs.mkdtempSync(path.join(path.dirname(one.home), "disk-"));
   t.after(() => fs.rmSync(disk, { recursive: true, force: true }));
   fs.cpSync(one.home, disk, { recursive: true });
   const again = await anew(t, one, disk);
   await answer.catch(() => {});
-  await sleep(300);
-  assert.equal((await one.turns(to)).length, 1);
+  await again.over();
+  assert.deepEqual((await again.turns(to)).map(turn => turn.error_code), ["cancelled"]);
   assert.deepEqual([...again.app.letters.kept.values()].map(({ text, rests }) => [text, rests]), [["left behind", true]]);
 });
 

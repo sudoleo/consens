@@ -26,7 +26,7 @@ STREAM = """() => {
     aside: (step, text) => { activity(step, 'retract', 'status', { status: 'working', clear_response: true }); activity(step, 'note', 'progress', { text }); },
     step: (step, name, status, data = {}) => activity(step, ':call/tool', 'tool', { name, status, ...data }),
     read: (step, note) => activity(step, 'note-' + note.note_id, 'progress', { text: note.text, from_user: true }),
-    end: response => { emit('final', { response, chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32), turn: { id: 'b'.repeat(32), status: 'completed',
+    end: response => { emit('final', { response, chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32), turn: { id: 'b'.repeat(32), question: 'Bau mir ein Snake-Spiel', status: 'completed',
       execution_mode: 'agent', consensus: response, created_at: '2026-09-20T10:00:00Z', completed_at: '2026-09-20T10:01:13Z',
       agent_activity: [...events.values()], agent_usage: { input_tokens: 500, output_tokens: 100 } } }); controller.close(); },
   };

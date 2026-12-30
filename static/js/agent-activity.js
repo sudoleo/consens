@@ -2815,10 +2815,12 @@
   function waitsFor(events = [], answerText = '') {
     const at = events.findLastIndex(item => item.kind === 'status'), latest = events[at];
     const called = events.slice(at + 1).some(item => item.kind === 'tool');
-    const step = events.findLast(item => item.kind === 'tool' && item.status === 'running' && !item.behind)?.name
-      || (!called && latest?.status === 'working' && latest.tool) || '';
+    const running = events.findLast(item => item.kind === 'tool' && item.status === 'running' && !item.behind)?.name;
+    const step = running || (!called && latest?.status === 'working' && latest.tool) || '';
     if (WRITES_FILE.has(step)) return 'Waits until the file is written';
-    if (step === 'vm_exec' || step === 'vm_install_packages') return 'Waits for the running command';
+    if (step === 'vm_exec' || step === 'vm_install_packages') {
+      return running ? 'Waits for the running command' : 'Waits until the agent has finished writing the command';
+    }
     if (step === 'web_search' || step === 'read_source') return 'Waits for the search';
     if (step === 'compare_models') return 'Waits for the other models';
     if (step) return 'Waits for the current step';
