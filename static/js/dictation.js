@@ -48,27 +48,43 @@
     dialog.showModal();
   }
 
-  function drawLevel(session, rms) {
-    if (session.reduced.matches && session.drawn) return;
+  // The trace runs on with every frame of the screen. The sound comes in
+  // portions, on a busy computer several at once: drawn as they come, the
+  // trace would stand still and jump. One bar is one portion.
+  const PORTION = 2048;
+  function heard(session, rms) {
+    session.levels.push(Math.tanh(Math.sqrt(Math.max(0, rms - .001) * 5)));
+    if (session.reduced.matches || session.frame) return;
+    let last = performance.now();
+    const step = now => {
+      session.frame = 0;
+      if (active !== session || session.phase !== "recording") return;
+      const behind = session.levels.length - session.at, bars = (now - last) / 1000 * session.rate / PORTION;
+      last = now;
+      // Where it ran dry, more is kept in hand from then on. The rest is a pace nobody sees change.
+      if (behind <= bars) session.hand = Math.min(6, session.hand + 1);
+      session.at = behind > 16 ? session.levels.length - session.hand : Math.min(session.levels.length, session.at + bars * Math.min(1.4, Math.max(.7, 1 + (behind - session.hand) * .08)));
+      drawLevels(session);
+      session.frame = requestAnimationFrame(step);
+    };
+    session.frame = requestAnimationFrame(step);
+  }
+  function drawLevels(session) {
     const ctx = meter.getContext("2d");
     if (!ctx) return;
-    const levels = session.levels;
-    levels.copyWithin(0, 1);
-    levels[levels.length - 1] = Math.tanh(Math.sqrt(Math.max(0, rms - .001) * 5));
-    const { width, height } = meter;
-    const step = width / levels.length;
-    const weight = session.dialog ? 11 : 6;
+    const { width, height } = meter, { levels, at, bars } = session;
+    const step = width / bars, weight = session.dialog ? 11 : 6;
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = "#000";
     ctx.beginPath();
-    for (let i = 0; i < levels.length; i++) {
-      const h = weight + (height - weight) * levels[i];
-      const x = step * (i + .5) - weight / 2;
+    // The newest grows out of the line while it comes in.
+    for (let i = Math.ceil(at), left = bars + 1; left > 0; i -= 1, left -= 1) {
+      const age = at - i + 1, h = weight + (height - weight) * (levels[i - 1] || 0) * Math.min(1, Math.max(0, age));
+      const x = width - step * (age - .5) - weight / 2;
       if (ctx.roundRect) ctx.roundRect(x, (height - h) / 2, weight, h, weight / 2);
       else ctx.rect(x, (height - h) / 2, weight, h);
     }
     ctx.fill();
-    session.drawn = true;
   }
 
   // With the group it is alone in: an empty one would leave a gap in the list.
@@ -77,8 +93,18 @@
     setting.hidden = setting.parentElement.hidden = !shown;
   }
 
+  // What the first words would otherwise wait for lies in the browser's cache
+  // by the time somebody presses. The microphone itself opens only then.
+  let prepared = false;
+  function prepare() {
+    if (prepared) return;
+    prepared = true;
+    fetch(mic.dataset.processor, { priority: "low" }).then(answer => answer.arrayBuffer()).catch(() => { prepared = false; });
+  }
+
   function render() {
     mic.hidden = !account?.enabled || !supported || Boolean(active);
+    if (!mic.hidden) prepare();
     launchSetting.hidden = !canLaunch || !account?.enabled;
     autoSetting.hidden = !canDetect || !account?.enabled;
     showSetting(account?.allowed || !launchSetting.hidden || !autoSetting.hidden);
@@ -93,6 +119,8 @@
     const retry = active.phase === "retry";
     timer.hidden = !recording;
     meter.hidden = !recording && !active.dialog;
+    // Not yet to be spoken to: a line as faint as this is no recording.
+    meter.style.opacity = active.phase === "waiting" ? ".25" : "";
     draft.hidden = !recording && !paused;
     stop.hidden = draft.hidden && !retry;
     stop.title = retry ? t("Try again") : paused ? t("Send recording") : t("Stop and send");
@@ -287,6 +315,8 @@
   }
 
   function release(session) {
+    cancelAnimationFrame(session.frame);
+    session.frame = 0;
     clearInterval(session.clock);
     stopDetection(session);
     if (session.track) session.track.onmute = session.track.onended = null;
@@ -574,6 +604,24 @@
     }
   }
 
+  // Some microphones give nothing but zeros while they warm up. A muted one
+  // does so for good, and is told apart by the end of this time.
+  const WARMS_UP = .7;
+  // Only now is what somebody says kept, so only now does it look and feel like a recording.
+  function begin(session, chunk) {
+    session.warming = (session.warming || 0) + chunk.length / session.rate;
+    if (session.warming < WARMS_UP && !chunk.some(value => value !== 0)) return;
+    clearTimeout(session.deadline);
+    session.phase = "recording";
+    App.haptic?.("light");
+    session.started = performance.now();
+    session.clock = setInterval(() => tick(session), 250);
+    tick(session);
+    if (active !== session) return;
+    render();
+    stop.focus({ preventScroll: true });
+  }
+
   function collect(session, chunk) {
     if (!current(session) || !session.node) return;
     // A worklet may reach its sample cap before the clock. Neither the
@@ -587,6 +635,7 @@
       return;
     }
     if (chunk === null) return void transcribe(session);
+    if (session.phase === "waiting") begin(session, chunk);
     if (session.detector) {
       session.samples += chunk.length;
       try { session.detector.postMessage({ chunk, rate: session.rate }); }
@@ -597,7 +646,7 @@
     for (const value of chunk) energy += value * value;
     const rms = Math.sqrt(energy / (chunk.length || 1));
     if (rms > 0.001) session.audible = true;
-    drawLevel(session, rms);
+    if (session.phase === "recording") heard(session, rms);
   }
 
   async function allowAudio(owner, session = null) {
@@ -636,12 +685,20 @@
         }
       }
       if (!current(session)) return;
+      // First of all: a phone needs a moment to open it, and all else fits into that.
+      const opening = navigator.mediaDevices.getUserMedia({ audio: {
+        channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+      } });
+      opening.then(stream => {
+        if (active === session) session.stream = stream;
+        else stream.getTracks().forEach(track => track.stop());
+      }, () => {});
       if (automatic || (nativeButtons && document.documentElement.classList.contains("native-chat"))) presentRecorder(session);
       session.reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-      session.levels = new Float32Array(session.dialog ? 45 : 56);
+      Object.assign(session, { levels: [], at: 0, hand: 1.5, bars: session.dialog ? 45 : 56, frame: 0 });
       meter.width = session.dialog ? 900 : 672;
       meter.height = session.dialog ? 270 : 88;
-      drawLevel(session, 0);
+      drawLevels(session);
       render();
       cancel.focus({ preventScroll: true });
       const context = session.context = new AudioContext();
@@ -653,9 +710,7 @@
       // result still owns its stream, including after Cancel or a load error.
       detectSpeech(session);
       const interrupt = () => interrupted(session);
-      const capture = navigator.mediaDevices.getUserMedia({ audio: {
-        channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-      } }).then(async stream => {
+      const capture = opening.then(async stream => {
         if (!current(session)) return stream.getTracks().forEach(track => track.stop());
         session.stream = stream;
         const track = session.track = stream.getAudioTracks()[0];
@@ -672,7 +727,6 @@
       await Promise.all([capture, context.audioWorklet.addModule(mic.dataset.processor)]);
       if (!current(session)) return;
       if (!live(session.track) || context.state !== "running") return interrupt();
-      clearTimeout(session.deadline);
       const node = session.node = new AudioWorkletNode(context, "dictation-capture", {
         channelCount: 1, channelCountMode: "explicit",
       });
@@ -681,14 +735,6 @@
       session.source = context.createMediaStreamSource(session.stream);
       session.source.connect(node);
       node.connect(context.destination); // The processor writes no output.
-      session.phase = "recording";
-      if (automatic) App.haptic?.("light");
-      session.started = performance.now();
-      session.clock = setInterval(() => tick(session), 250);
-      tick(session);
-      if (active !== session) return;
-      render();
-      stop.focus({ preventScroll: true });
     } catch (error) {
       if (current(session)) reset(error.name === "NotAllowedError"
         ? t("Allow microphone access in your browser or device settings to dictate.")

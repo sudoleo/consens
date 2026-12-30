@@ -145,6 +145,25 @@ describe("reactions to what the agent says", () => {
     expect(again._reactPill).toBeNull();
   });
 
+  it("stands by itself at an answer that is shown somewhere else", async () => {
+    const { window } = setup(), host = window.document.body.appendChild(window.document.createElement("div"));
+    const tell = vi.fn(async () => true), general = window.App.agentChat.tell = vi.fn();
+    const pill = window.App.reactionBar.pill(null, { turnId: "chat words", tell }, "elsewhere");
+    host.append(pill);
+    pill.click();
+    [...window.document.querySelectorAll(".agent-reactions button")].find((one) => one.dataset.emoji === "🤔").click();
+    if (!tell.mock.calls.length) {
+      // The bar has just opened under the mouse: a click right then is none.
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      [...window.document.querySelectorAll(".agent-reactions button")].find((one) => one.dataset.emoji === "🤔").click();
+    }
+    await vi.waitFor(() => expect(tell).toHaveBeenCalledTimes(1));
+    expect([general.mock.calls.length, pill.dataset.mark, pill.className]).toEqual([0, "🤔", "elsewhere agent-react-pill"]);
+    // The next answer in the same place has no mark yet.
+    expect(window.App.reactionBar.pill(pill, { turnId: "chat other words", tell }, "elsewhere")).toBe(pill);
+    expect(pill.dataset.mark).toBeUndefined();
+  });
+
   it("keeps what another tab marked since this one read the marks", () => {
     const { window, reactions } = setup();
     const { document, localStorage } = window, KEY = "consensio.answerReactions.v1";

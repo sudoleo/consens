@@ -13,15 +13,15 @@ A project here holds chats and instructions. It has no shared files: a file belo
 words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture updates, Bild-Updates, was ist passiert, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
 Open [[Projects]] and choose the project. A sentence below its name says how it stands{% if has.own_plans %}, also when a limit ends{% endif %}. What needs you comes first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %}
 
-The newest result stands there with its picture, earlier ones in short; [[Show earlier]] adds more. Each task has a row with its result or last update.{% if has.own_plans %} Ask the project chat for picture updates.{% endif %}
+The newest result stands there with its picture, then earlier ones; [[Show earlier]] adds more. The check settles a result{% if has.own_plans %}, 👍 👎 🤔 at the newest answer it{% endif %}. Each task has a row.{% if has.own_plans %} Ask the project chat for picture updates.{% endif %}
 
-Up to three tasks at work show their step, “2 more” the others. Tap “4 waiting” or “3 done” for that list, [[Show all]] for the rest. Finished tasks stay after reading.{% if has.own_plans %} “1 not finished” holds stopped tasks. Below an open list of finished tasks, [[Look for older tasks]] searches further back on your computer.
+Up to three tasks at work show their step, “2 more” the others. “4 waiting” or “3 done” opens that list, [[Show all]] the rest.{% if has.own_plans %} “1 not finished” holds stopped tasks. Below an open list of finished tasks, [[Look for older tasks]] searches further back on your computer.
 
 Waiting tasks include those that resume later. If only memory or [[Go easy on this computer]] holds one back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %} Scheduled tasks stay separate.
 
 “…” includes [[Instructions]], [[Rename]]{% if has.own_plans %}, the folder location and [[New chat]] where the field continues a project chat{% endif %}. [[Stop all]] ends all running and waiting answers and prevents automatic restarts.
 
-The field begins a chat{% if has.own_plans %} or writes to the project chat{% endif %}. A new one knows the newest chats: “show me” can mean the last result. A temporary chat hides the field.
+The field begins a chat{% if has.own_plans %} or writes to the project chat{% endif %}. A new one knows the newest chats and results. A temporary chat hides the field.
 
 ## The project chat, which hands out tasks {#project-chat}
 words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Aufgaben verteilen, delegate, parallel, several tasks at once, mehrere Aufgaben gleichzeitig, start chats, Unteraufgaben, project manager, collect results

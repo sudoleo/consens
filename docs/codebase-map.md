@@ -11056,6 +11056,7 @@ Nur wenn der Chat Reaktionen annimmt, weicht die Textauswahl auf dem
 Touchscreen dem Menü (`data-can-react`).
 Die Leiste (`reaction-bar.js`) gehört nicht zum Start: `paint` holt die Gruppe
 `reaction-bar` still nach, sobald Wörter dastehen, auf die man reagieren kann.
+Ihr `pill(was, {turnId, tell}, className)` steht auch allein, wie am neuesten Ergebnis der Projektseite.
 `agent-chat.js react` schickt sie als Notiz über `POST …/notes`, aber nie durch
 `metadata.queue`: Nach dem Lauf ginge sie dort als Frage hinaus. Aus demselben
 Grund lässt `takeUnread` sie unter den `unread_notes` des Computers weg. Der Text
@@ -12030,6 +12031,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Beim Scrollen sammelt die Seite Aktualisierungen bis 120 ms nach der letzten Bewegung. Beim Verschieben misst und animiert sie nur sichtbare Zeilen.
   - **Was jemanden braucht** (`#projectPageAsks`): die Frage selbst, mit denselben Karten und Knöpfen wie im Chat beantwortbar (`App.orderAsks.follow` und `draw`, wer zuerst fragte, zuerst). Über einer Freigabe steht der Name der
     Aufgabe, denn ein Befehl sagt nicht, wofür er ist. Was kein Knopf beantwortet, Fehler und eine Frage, deren Rechner noch lädt, stehen in Worten da und führen in den Chat (`.project-ask-plain`).
+  - **Was man mit einem Ergebnis tun kann** (`dressWays`): Jedes fertige hat ein Häkchen (`settle`, `App.bookmarkUi.settleChats`), nach dem das nächste nachrückt; bis
+    dahin zählt ein zweiter Klick an derselben Stelle nicht (`deaf`), und der Tastaturfokus geht ans nächste Häkchen. Der Projektchat hat keins: Ein Projekt mit Ordner besteht,
+    solange dieser Chat in der Liste steht. Nur das neueste Ergebnis nimmt eine Reaktion an, sofern sein Rechner erreichbar ist; sie öffnet den Chat und geht dort als Nachricht hinaus (`tell`).
   - **Aufgaben** (`#projectPageTasks`): höchstens drei, die arbeiten (`#projectPageWorking`), mit ihrem Schritt, sofern er etwas sagt (`NO_STEP`), und unter einer offenen Frage zwei; „2 more“ (`#projectPageWork`) zeigt die übrigen. Der nur auf Ergebnisse wartende Projektchat entfällt.
     Die Zähler „4 waiting“, „3 done“ und „1 not finished“ (`GROUPS`) stehen nur da, wenn es solche gibt, und öffnen oder schließen je eine Liste, zunächst mit drei Zeilen;
     „Show all“ öffnet den Rest unabhängig von den Ergebnissen. Solange nichts arbeitet, ist die Liste der wartenden von selbst offen. Arbeitet und wartet nichts, stehen die Zähler hinter den Ergebnissen.
@@ -13933,9 +13937,12 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   `#launchDictationDialog` zeigt das Startdiktat und manuelle Diktate mit
   nativen Tasten. Im Browser bleibt der Rekorder im Eingabefeld. Die
   Buchstabenanimation pausiert, solange der Pegel sichtbar ist.
-  `static/audio/dictation.js` nimmt maximal 90 Sekunden Mono auf. Der
-  Audioprozessor lädt parallel zur Mikrofonanfrage und übergibt die Puffer
-  an die Seite. Nach dem Stopp bereitet Web Audio PCM16 LE mit 16 kHz für
+  `static/audio/dictation.js` nimmt maximal 90 Sekunden Mono auf. Den
+  Audioprozessor holt `prepare()`, sobald die Mikrofontaste da ist; das
+  Mikrofon öffnet als Erstes nach dem Druck. Als Aufnahme zeigt und meldet
+  sich das Diktat erst mit dem ersten Ton (`begin`), bis dahin ist die Spur
+  blass. Sie läuft mit jedem Bild gleichmäßig weiter (`heard`), auch wenn der
+  Ton in Schüben kommt. Nach dem Stopp bereitet Web Audio PCM16 LE mit 16 kHz für
   `POST /api/my/dictation` auf. „Stopp & senden“ fügt das Transkript an
   der Auswahl ein und betätigt einmal die weiterhin freigegebene Sendetaste.
   Der Stift lässt den Text im Entwurf. Bei App-, Chat- oder Kontowechsel,
@@ -16678,9 +16685,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/simulator.test.mjs` nutzt auf allen Systemen Node als Xcode-Ersatz.
   `tests/connect/simulator.real.mjs` und `tests/e2e/test_connect_simulator_real.py` nutzen echtes Xcode.
 - `computer.mjs` (`Computer`: startet und fragt den Teil des Systems, `computer_mac.js` oder `computer_windows.cs`, als Text eingebettet
-  über `computer_source.mjs`) und `computer_tool.mjs` (`look_at_computer`, `use_computer`: Rückfrage, Vorrang des Nutzers, eine Maus), `computer_leave.mjs` (`ComputerLeave`: der Schalter, `POST /connect/d/{device}/computer`)
+  über `computer_source.mjs`) und `computer_tool.mjs` (`look_at_computer`, `use_computer`: Rückfrage, Vorrang des Nutzers, eine Maus, auf dem Mac möglichst hinter seinem Fenster), `computer_leave.mjs` (`ComputerLeave`: der Schalter, `POST /connect/d/{device}/computer`)
   ([Vertrag](connect.md#den-computer-bedienen)). `own_name.mjs` (`OwnName`, `moveService`, `askAnew`) bringt einen alten Dienst von
-  „node“ zu „consens“. Tests: `tests/connect/{computer,own_name}.test.mjs`, echt `{computer,own_name}.real.mjs`.
+  „node“ zu „consens“. Tests: `tests/connect/{computer,own_name}.test.mjs`, echt `{computer,computer_form,own_name}.real.mjs`.
 - `doctor.mjs` (`examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
   `gauges.mjs` (`diskSpace`) den freien Platz für Connect-Daten, Chatverläufe des verbundenen Kontos
   und Arbeitsdateien [am jeweiligen Speicherort](connect.md#das-programm-im-einzelnen).

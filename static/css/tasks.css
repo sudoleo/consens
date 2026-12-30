@@ -252,7 +252,7 @@ body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 .project-entries { margin: 0; padding: 0; list-style: none; }
 .project-entry { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 0 -12px; border-radius: var(--radius-md, 14px); }
 .project-entry-open {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 1px 10px; box-sizing: border-box; min-width: 0; min-height: 44px; padding: 9px 12px;
+  grid-area: 1 / 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 1px 10px; box-sizing: border-box; min-width: 0; min-height: 44px; padding: 9px 12px;
 }
 .project-from-name { grid-column: 1 / 3; overflow: hidden; font-size: 1rem; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .project-entry[data-state="done"] .project-from-name { font-weight: 600; }
@@ -273,6 +273,22 @@ body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 }
 @media (hover: hover) and (pointer: fine) { .project-entry:hover { background: var(--hover); } }
 
+/* What one can do with it: at the end of its second line, where the time does not stand, else beside the time. */
+.project-entry-ways { grid-column: 1; grid-row: 1; align-self: end; justify-self: end; z-index: 1; display: flex; margin: 0 4px 2px 0; }
+.project-entry-ways:empty { display: none; }
+.project-entry.is-plain .project-entry-ways { align-self: center; margin-bottom: 0; }
+.project-entry-settle, .project-entry-ways > .project-entry-react {
+  display: grid; place-items: center; box-sizing: border-box; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink-3); cursor: pointer;
+  transition: opacity var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard), background var(--dur-press) var(--ease-standard);
+}
+.project-entry .project-entry-ways > button > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.project-entry .project-entry-ways > button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.project-entry:not(.is-large, .is-plain, [data-ways="0"]) .project-entry-line { margin-right: 32px; }
+.project-entry.is-plain:not(.is-large, [data-ways="0"]) .project-entry-time { margin-right: 32px; }
+@media (hover: hover) and (pointer: fine) {
+  .project-entries .project-entry .project-entry-ways > button:hover { background: var(--hover); color: var(--ink); }
+  .project-entry:not(.is-large, :hover, :focus-within) .project-entry-settle { opacity: 0; }
+}
 /* What a result shows: small beside its row, large under the newest. */
 .project-entry-pictures { --radius-sm: 9px; width: 44px; height: 44px; margin-right: 12px; overflow: hidden; border-radius: 9px; }
 .project-entries .project-entry:not(.is-large) .agent-vm-picture.is-step { width: 44px; height: 44px; margin: 0; }
@@ -281,6 +297,15 @@ body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 /* The ground reaches out around the words as far as inside: they stand where they would without it. */
 .project-entry.is-large { display: block; margin: -14px -16px 0; }
 .is-large .project-entry-open { width: 100%; padding: 14px 16px; row-gap: 6px; }
+/* In its corner, on the line of its name. */
+.project-entry.is-large .project-entry-ways { position: absolute; top: 7px; right: 8px; margin: 0; }
+.is-large:not([data-ways="0"]) .project-entry-time { margin-right: 32px; }
+.is-large[data-ways="2"] .project-entry-time { margin-right: 66px; }
+@media (hover: none) {
+  /* A finger's room, around the same signs. */
+  .project-entry-ways > button { position: relative; }
+  .project-entry-ways > button::before { content: ""; position: absolute; inset: -5px 0; }
+}
 .project-entry.is-large .project-from-name { color: var(--ink-3); font-size: .875rem; font-weight: 500; line-height: 1.43; }
 .is-large .project-entry-line { color: var(--ink); font-size: 1.25rem; line-height: 1.4; letter-spacing: -.012em; }
 .is-large.is-long .project-entry-line { font-size: 1.0625rem; letter-spacing: 0; }

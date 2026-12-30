@@ -560,6 +560,80 @@ describe("the page of a project", () => {
     expect([read(document).length, more.hidden]).toEqual([34, true]);
   });
 
+  describe("what one can do with a result", () => {
+    // What the list does with a settled chat (firebase.js settleBookmarks).
+    function settling(page, may = () => true) {
+      const { window, document } = page;
+      window.App.bookmarkUi = { canSettle: vi.fn(may), settleChats: vi.fn((ids) => {
+        window.bookmarksData = window.bookmarksData.filter((meta) => !ids.includes(meta.id));
+        ids.forEach((id) => document.querySelector(`#bookmarksContainer [data-id="${id}"]`).remove());
+        window.App.chatList.sync();
+      }) };
+      page.draw();
+      return page;
+    }
+    const check = (document, name) => [...document.querySelectorAll(".project-entry")].find((node) => words(node, ".project-from-name") === name)?.querySelector(".project-entry-settle");
+
+    it("settles what is over, but not the project chat, what works or what only has news", () => {
+      const news = { updates: [{ text: "Half way", at: at(1), pictures: [] }] };
+      const { document } = settling(boot({ chats: [lead(1), row(2, 2), given(3, 3), given(4, 1, "running", news), row(5, 5)], tasks: [task(4, "running")] }), (id) => id !== chat(5));
+      document.getElementById("projectPageDone").click();
+      const has = [...document.querySelectorAll(".project-entry")].map((node) => [words(node, ".project-from-name"), Boolean(node.querySelector(".project-entry-settle"))]);
+      expect(has.filter(([, may]) => may)).toEqual([["Chat 3", true], ["Chat 2", true], ["Chat 3", true]]);
+      expect(check(document, "Chat 2").getAttribute("aria-label")).toBe("Settle Chat 2");
+    });
+
+    it("takes the row away and hears no second click before the next row stands there", () => {
+      const page = settling(boot({ chats: [row(1, 1), row(2, 2), row(3, 3)] })), { window, document, calls } = page;
+      const press = (node, clientY = 100) => node.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: 50, clientY }));
+      press(check(document, "Chat 1"));
+      page.draw();
+      expect(read(document).map((line) => line.slice(0, 6))).toEqual(["Chat 2", "Chat 3"]);
+      press(check(document, "Chat 2"));
+      press(document.querySelector("#projectPageNewest .project-entry-open"));
+      expect([window.App.bookmarkUi.settleChats.mock.calls, calls.open.mock.calls.some(([id]) => id === chat(2))]).toEqual([[[[chat(1)], { stay: true }]], false]);
+      // Whoever goes on to another row means it.
+      press(check(document, "Chat 3"), 260);
+      expect(window.App.bookmarkUi.settleChats.mock.calls.at(-1)[0]).toEqual([chat(3)]);
+    });
+
+    it("goes on with the keyboard at the next check, and at the one before after the last", () => {
+      const page = settling(boot({ chats: [lead(9), given(2, 1), given(3, 2), given(4, 3)] })), { document } = page;
+      for (const [name, next] of [["Chat 3", "Chat 4"], ["Chat 4", "Chat 2"]]) {
+        check(document, name).focus();
+        check(document, name).click();
+        page.draw();
+        expect(document.activeElement).toBe(check(document, next));
+      }
+      check(document, "Chat 2").click();
+      page.draw();
+      expect(document.activeElement).toBe(document.getElementById("projectPageTitle"));
+    });
+
+    function reacting(options) {
+      const page = boot(options), { window } = page;
+      const pill = vi.fn((was, spec) => Object.assign(was || window.document.createElement("button"), { spec }));
+      Object.assign(window.App, { reactions: { quoteOf: (text) => text }, reactionBar: { pill }, agentChat: { ...window.App.agentChat, tell: vi.fn(async () => true) } });
+      page.draw();
+      return { ...page, pills: () => [...window.document.querySelectorAll(".project-entry")].filter((node) => node.dataset.ways !== "0").map((node) => [words(node, ".project-from-name"), node.querySelector(".project-entry-ways > button").spec]) };
+    }
+
+    it("takes a reaction to the newest result alone, which goes to its own chat", async () => {
+      const { window, calls, pills } = reacting({ chats: [lead(5), row(2, 1), row(3, 2)] });
+      const [[name, spec], ...others] = pills();
+      expect([name, spec.turnId, others]).toEqual(["Chat 2", `${chat(2)} Gist 2`, []]);
+      expect(await spec.tell("Again")).toBe(true);
+      expect([calls.open.mock.lastCall[0], window.App.agentChat.tell.mock.calls]).toEqual([chat(2), [["Again"]]]);
+    });
+
+    it("sends no reaction into another chat, and offers none where nobody would hear it", async () => {
+      const page = reacting({ chats: [row(2, 1)], comes: (id) => id !== chat(2) });
+      expect(await page.pills()[0][1].tell("Again")).toBe(false);
+      expect(page.window.App.agentChat.tell).not.toHaveBeenCalled();
+      expect(reacting({ chats: [row(2, 1)], device: { online: false } }).pills()).toEqual([]);
+    });
+  });
+
   it("moves a chat along as its answer goes on", async () => {
     const { document, state } = boot({ chats: [row(1, 1)], tasks: [task(1, "running")] });
     expect(read(document)).toEqual(["~ Chat 1 | running words"]);

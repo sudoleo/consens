@@ -92,8 +92,9 @@ class Cli {
     };
     if (appSetUp(this.paths) || await this.hosted()) return this.pairInWindow(code, ask);
     let device;
+    let previous;
     try {
-      const previous = readDevice(this.paths);
+      previous = readDevice(this.paths);
       const log = previous && logger(this.paths);
       device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask });
       // The old pairing has ended even if the new access cannot be saved.
@@ -117,6 +118,9 @@ class Cli {
     } catch (error) {
       failed = unwritten(error).code;
     }
+    // Its entry would stand in the list as one more computer that is never there. Only now: a program that still runs
+    // for it ends with that, and what starts in its place needs the new access.
+    if (previous) await release(previous);
     if (failed) {
       try {
         forgetToken(this.paths, device.token);

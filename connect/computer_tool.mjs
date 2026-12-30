@@ -34,6 +34,8 @@ const TIMES = {
   /** So long the person has to allow it in the settings of macOS while the answer waits. */
   allows: 120_000,
   looks: 1500, opens: 12_000, rests: 450,
+  /** Whoever touched something so recently is at work: what they had in front is given back to them, and nothing opens over it. */
+  works: 60_000,
   /** A chat that has not used it for so long lets another one have it. */
   keeps: 120_000,
 };
@@ -52,6 +54,15 @@ const DO = {
   wait: "waits `seconds`, 10 at most",
 };
 const BUTTONS = ["left", "right", "middle"];
+/** On a Mac many steps need neither mouse nor front window. */
+const QUIET = {
+  window: "turns to `window`, a mark such as w2 from the last look. The steps after it are for that one. It stays where it lies",
+  type: "types `text` where the cursor is, or into the field `ref`, after what stands there. With `replace` in place of what is there",
+};
+const BEHIND = [
+  "The person can go on working meanwhile: a plain click at a `ref`, `type` with a `ref` and `scroll` to a `ref` mostly go without mouse and keyboard, also in a window that lies behind others. Places, keys, hover, drag, scrolling by pixels and menus need the window in front: they wait until the person rests, and take the screen from them for that moment. So use a `ref` wherever there is one, and press the button for sending instead of Enter.",
+  "A click at a `ref` that had no effect may need the real mouse: click at its place then.",
+];
 /** Where the mouse goes. */
 const PLACED = new Set(["click", "hover", "drag"]);
 
@@ -90,7 +101,7 @@ export class ComputerTools {
     const way = this.way(entry);
     if (!way) return [];
     const tool = (name, title, description, inputSchema, readOnlyHint) => ({ name, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint: !readOnlyHint, openWorldHint: false } });
-    const steps = Object.entries(DO).filter(([name]) => this.mac || name !== "menu").map(([name, words]) => `- ${name}: ${words.replace("{copy}", this.mac ? "Command+c" : "Control+c")}`);
+    const steps = Object.entries(DO).filter(([name]) => this.mac || name !== "menu").map(([name, words]) => `- ${name}: ${((this.mac && QUIET[name]) || words).replace("{copy}", this.mac ? "Command+c" : "Control+c")}`);
     const first = this.choice.on === null ? ["The person has not decided yet whether the AI may use this computer. The first call asks them."] : this.choice.on ? [] : [OFF];
     const asks = way === "asks" ? ["The person is asked once in each answer whether you may, and can say no."] : [];
     return [
@@ -107,6 +118,8 @@ export class ComputerTools {
         `Does what the person would do with mouse and keyboard, in any program, one step after the other up to the first that does not work, and returns the window as \`${LOOK}\` does.`,
         "A step is one of:", ...steps,
         "Places are pixels of the last picture. Marks are those of the last look. A `ref` is surer than a place.",
+        "Send all steps you know already in one call, such as every field of a form: each call costs a look.",
+        ...(this.mac ? BEHIND : []),
         "It is the person's own mouse and keyboard, and they may be at work there. Use it for what has no other way: files, commands and your own browser come first.",
         "It types no passwords, codes or payment details: the person does that. What binds them, such as an order, a payment or a message in their name, and what deletes something for good takes their yes in the chat first. Questions of the system or of consens about what may be done here are the person's alone.",
         ...first, ...asks,
@@ -341,6 +354,8 @@ export class ComputerTools {
   async use(run, seat, steps, said, gone) {
     const open = await this.windows(seat, gone);
     if (!open.some(({ id }) => id === seat.target)) seat.target = this.first(open)?.id;
+    const front = this.first(open)?.id;
+    seat.loud = false;
     let done = 0;
     let busy = false;
     try {
@@ -358,31 +373,70 @@ export class ComputerTools {
       busy = error.reason === "busy";
       said.push(`${done} of ${steps.length} steps done. Step ${done + 1} (${steps[done].do}) did not work: ${error.message}`);
     }
-    await pause(this.times.rests);
+    // What is pressed can take a moment to show. Words written without the keyboard stand there already.
+    await pause(!seat.loud && steps.every((step) => step.do === "type") ? this.times.rests / 3 : this.times.rests);
     this.wanted();
-    await this.follow(seat, gone, !busy);
+    await this.follow(seat, gone, !busy, seat.loud ? null : front);
+    await this.giveBack(seat, gone);
   }
 
-  /** A click can open another window or close this one. While the person is at work, what came to the front is theirs. */
-  async follow(seat, gone, own) {
-    const before = seat.windows.size;
+  /** What had to come to the front goes back behind what the person was at. An open menu would close, so that waits. */
+  async giveBack(seat, gone) {
+    const { back } = seat;
+    if (!back) return;
+    try {
+      const { waits } = await this.computer.ask("back", back, gone);
+      if (!waits) seat.back = null;
+    } catch (error) {
+      if (!(error instanceof NoHands) || ENDS.has(error.code)) throw error;
+      seat.back = null;
+    }
+  }
+
+  /**
+   * A click can open another window or close this one. While the person is at work, what came to the front is theirs:
+   * then only a new window of the same program counts. `front`: what lay there before, if no step brought anything there.
+   */
+  async follow(seat, gone, own, before) {
+    const count = seat.windows.size;
     const was = [...seat.windows.values()].find(({ id }) => id === seat.target);
     const open = await this.windows(seat, gone);
     const front = this.first(open);
-    const there = open.some(({ id }) => id === seat.target);
-    const fresh = front && Number(front.mark.slice(1)) > before;
-    if (!there) seat.target = (open.find(({ pid, small }) => pid === was?.pid && !small) || front)?.id;
-    else if (own && front && front.id !== seat.target && (front.pid === was?.pid || fresh)) seat.target = front.id;
+    const fresh = (one) => Number(one.mark.slice(1)) > count;
+    if (!open.some(({ id }) => id === seat.target)) seat.target = (open.find(({ pid, small }) => pid === was?.pid && !small) || front)?.id;
+    else if (own && front && front.id !== seat.target) {
+      const next = open.find((one) => one.pid === was?.pid && !one.small && fresh(one));
+      if (next) seat.target = next.id;
+      else if (front.id !== before && (front.pid === was?.pid || fresh(front)) && (seat.loud || !(await this.works(gone)))) seat.target = front.id;
+    }
   }
 
-  /** The person comes first: nothing moves while they do. */
+  /** Whether the person is at this computer right now. */
+  async works(gone) { return (await this.computer.ask("pointer", {}, gone)).still < this.times.works; }
+
+  /** The person comes first: nothing moves while they do. Resolves to what they have in front, and where their mouse is. */
   async calm(gone) {
     for (const until = Date.now() + this.times.patience; ;) {
-      const { still } = await this.computer.ask("pointer", {}, gone);
-      if (still >= this.times.calm || gone.aborted) return;
+      const at = await this.computer.ask("pointer", {}, gone);
+      if (at.still >= this.times.calm || gone.aborted) return at;
       if (Date.now() > until) throw Object.assign(new Wrong("the person is using mouse and keyboard themselves right now. Wait with it, or tell them what you would do next."), { reason: "busy" });
-      await pause(Math.max(50, this.times.calm - still));
+      await pause(Math.max(50, this.times.calm - at.still));
     }
+  }
+
+  /** Before a step that needs mouse, keyboard or the window in front. */
+  async front(seat, gone) {
+    const at = await this.calm(gone);
+    seat.loud = true;
+    if (this.mac && !seat.back && at.top && at.top !== seat.target && at.still < this.times.works) seat.back = { window: seat.target, top: at.top, x: at.x, y: at.y };
+    else if (seat.back) seat.back.window = seat.target;
+  }
+
+  /** Tries a step without all that. False where it needs it. In the window the person has in front it would still get in their way. */
+  async quietly(seat, name, more, gone) {
+    if (!this.mac) return false;
+    if ((await this.computer.ask("pointer", {}, gone)).top === seat.target) await this.calm(gone);
+    return (await this.computer.ask(name, { window: seat.target, ...more, quiet: true }, gone)).quiet !== false;
   }
 
   index(ref) { return Number(/^\[?e(\d+)\]?$/.exec(flat(ref, 20))?.[1] || 0) - 1; }
@@ -413,8 +467,10 @@ export class ComputerTools {
     if (what === "window") {
       const one = this.window(seat, step.window);
       if (!one) throw new Wrong(`there is no window ${quoted(step.window, 80)}.`);
-      await this.calm(gone);
-      await ask("bring", { window: one.id });
+      if (!this.mac) {
+        await this.calm(gone);
+        await ask("bring", { window: one.id });
+      } else if (!(seat.open || []).includes(one)) throw new NoHands("no_window");
       seat.target = one.id;
       return undefined;
     }
@@ -427,37 +483,50 @@ export class ComputerTools {
       if (!now) throw new NoHands("no_window");
       if (["x", "y", "w", "h"].some((side) => Math.abs(now[side] - seat.view.frame[side]) > 2)) throw new Wrong("the window was moved since the picture. Look again.");
     }
-    await this.calm(gone);
+    const loud = async (name, more) => {
+      await this.front(seat, gone);
+      await ask(name, more);
+    };
     if (PLACED.has(what)) {
       const place = this.spot(seat, ref, x, y);
-      if (what === "hover") await ask("hover", place);
-      else if (what === "drag") await ask("drag", { ...place, ...this.spot(seat, step.to, step.to_x, step.to_y, ["to_part", "to_x", "to_y"]), time: time(0.5) });
+      if (what === "hover") await loud("hover", place);
+      else if (what === "drag") await loud("drag", { ...place, ...this.spot(seat, step.to, step.to_x, step.to_y, ["to_part", "to_x", "to_y"]), time: time(0.5) });
       else {
         const { button = "left", count = 1, hold = [] } = step;
         if (!BUTTONS.includes(button) || !Number.isInteger(count) || count < 1 || count > 3 || !Array.isArray(hold)) throw new Wrong("`button`, `count` or `hold` is not right.");
-        await ask("click", { ...place, button, count, held: hold.map(String), time: time(0) });
+        const press = { ...place, button, count, held: hold.map(String), time: time(0) };
+        const plain = place.part !== undefined && button === "left" && count === 1 && !hold.length && !press.time;
+        if (!plain || !(await this.quietly(seat, "click", press, gone))) await loud("click", { ...press, ...(plain && this.mac ? { quiet: false } : {}) });
       }
     } else if (what === "type") {
       if (typeof step.text !== "string" || (!step.text && !step.replace)) throw new Wrong("it needs `text`.");
       if (step.text.length > TEXT_CHARS) throw new Wrong(`the text is too long. ${TEXT_CHARS} characters fit into one step.`);
-      if (ref || Number.isFinite(x)) {
-        const place = this.spot(seat, ref, x, y);
-        if (place.part !== undefined && seat.refs[place.part].secret) throw new NoHands("secret");
-        await ask("click", { ...place, count: 1, held: [] });
-        await pause(150);
+      const place = ref || Number.isFinite(x) ? this.spot(seat, ref, x, y) : {};
+      if (place.part !== undefined && seat.refs[place.part].secret) throw new NoHands("secret");
+      const words = { text: step.text, replaces: step.replace === true };
+      if (this.mac) {
+        if (place.x !== undefined || !(await this.quietly(seat, "type", { ...place, ...words }, gone))) await loud("type", { ...place, ...words, quiet: false });
+      } else {
+        await this.calm(gone);
+        if (Object.keys(place).length) {
+          await ask("click", { ...place, count: 1, held: [] });
+          await pause(150);
+        }
+        await ask("type", words);
       }
-      await ask("type", { text: step.text, replaces: step.replace === true });
-    } else if (what === "key") await ask("key", { keys: flat(step.key, 200), time: time(0) });
+    } else if (what === "key") await loud("key", { keys: flat(step.key, 200), time: time(0) });
     else if (what === "scroll") {
       const [dy, dx] = [step.by, step.by_x].map((one) => (Number.isFinite(one) ? Math.max(-20_000, Math.min(20_000, one)) : 0));
       if (!ref && !dx && !dy) throw new Wrong("it needs a `ref` or `by`.");
-      await ask("scroll", { ...(ref || Number.isFinite(x) ? this.spot(seat, ref, x, y) : {}), dx, dy });
+      const more = { ...(ref || Number.isFinite(x) ? this.spot(seat, ref, x, y) : {}), dx, dy };
+      if (dx || dy || !this.mac) await loud("scroll", more);
+      else await this.quietly(seat, "scroll", more, gone);
     } else if (what === "menu") {
       if (!this.mac) throw new NoHands("no_menus");
       if (!Array.isArray(step.path) || step.path.length < 2 || !step.path.every((one) => typeof one === "string" && one)) throw new Wrong("`path` names the menu and then the entry.");
-      await ask("menu", { path: step.path });
-    } else if (what === "place") await ask("place", { x, y, w: step.width, h: step.height });
-    await pause(120);
+      await loud("menu", { path: step.path });
+    } else if (what === "place") await loud("place", { x, y, w: step.width, h: step.height });
+    await pause(what === "type" && !seat.loud ? 20 : 120);
     return undefined;
   }
 
@@ -467,15 +536,17 @@ export class ComputerTools {
     if (place && (!/^(https?|mailto|tel):/i.test(place) || !URL.canParse(place))) throw new Wrong("`address` is a web address with https://, or one with mailto: or tel:.");
     // As an option of the system's own program a name could be anything.
     if (name.startsWith("-") || /[\0"\\/]/.test(name)) throw new Wrong("`app` is the name of a program, not a path.");
-    await this.calm(gone);
+    // Behind what the person is at. A web address still opens a tab in a browser that may be just that.
+    const { still } = await this.calm(gone);
+    const behind = this.mac && still < this.times.works;
     const before = new Map((await this.windows(seat, gone)).map((one) => [one.id, one]));
     const was = this.first([...before.values()])?.id;
-    await this.computer.open(name ? { app: name } : { address: place }, gone);
+    await this.computer.open(name ? { app: name, behind } : { address: place, behind }, gone);
     // It says so long before anything of it stands on the screen.
     for (const until = Date.now() + this.times.opens; Date.now() < until && !gone.aborted;) {
       await pause(300);
       const open = await this.windows(seat, gone);
-      const front = this.first(open);
+      const front = behind ? open.find((one) => !before.has(one.id) || (name ? called(one, plainName(name)) : one.title !== before.get(one.id).title)) : this.first(open);
       if (front && (!before.has(front.id) || front.id !== was || (name && called(front, plainName(name))) || front.title !== before.get(front.id).title)) {
         seat.target = front.id;
         await pause(700);
@@ -593,6 +664,7 @@ export class ComputerTools {
 
   /** The answer is over: mouse and keyboard are free for the next chat. */
   end(run) {
+    if (run.computer?.back && this.computer.hands) this.computer.ask("back", run.computer.back).catch(() => {});
     if (this.computer.holder?.run === run) this.computer.holder = null;
   }
 }

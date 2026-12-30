@@ -90,7 +90,56 @@ test("a place counts only for the window of the picture and as long as it stands
   await look({ window: "Notes" });
   place.set({ windows: [window(1, "Notes", { front: true, x: 300 })] });
   assert.match((await use({ do: "click", x: 5, y: 5 })).text, /the window was moved/);
-  assert.deepEqual(place.did().map(([what]) => what), ["bring"]);
+  assert.deepEqual(place.did(), []);
+});
+
+test("while the person works in another window, what has a mark goes on behind it, without mouse and keyboard", async (t) => {
+  const place = desk(t, { still: 0, windows: [window(1, "Notes", { front: true }), window(2, "Mail")] });
+  const { look, use, run } = answer(place);
+  await look({ window: "mail" });
+  const { text } = await use({ do: "type", ref: "e1", text: "Ada", replace: true }, { do: "click", ref: "e1" }, { do: "scroll", ref: "e1" });
+  assert.match(text, /^All 3 steps done\.[^]*This is \[w2\] Mail/);
+  assert.deepEqual(place.did().map(([what, { window: id, quiet }]) => [what, id, quiet]), [["type", 2, true], ["click", 2, true], ["scroll", 2, true]]);
+  // Their next window is theirs, also one of the same program. Only a new one of that program behind it can be what a step opened.
+  place.set({ windows: [window(5, "Mail", { pid: 20, front: true }), window(1, "Notes"), window(2, "Mail")] });
+  await look();
+  place.set({ windows: [window(1, "Notes", { front: true }), window(5, "Mail", { pid: 20 }), window(2, "Mail")] });
+  await use({ do: "click", ref: "e1" });
+  assert.equal(run.computer.target, 2);
+  place.set({ then: { click: { windows: [window(5, "Mail", { pid: 20, front: true }), window(6, "Mail", { pid: 20, title: "Panel" }), window(2, "Mail")] } } });
+  assert.match((await use({ do: "click", ref: "e1" })).text, /This is \[w4\] Mail "Panel"/);
+});
+
+test("what needs mouse or keyboard waits for the person, and gives back what they had in front", async (t) => {
+  const place = desk(t, { still: 0, loud: true, windows: [window(1, "Notes", { front: true }), window(2, "Mail")] });
+  const { look, use } = answer(place);
+  await look({ window: "mail" });
+  assert.match((await use({ do: "type", ref: "e1", text: "Ada" })).text, /^0 of 1 steps done.*the person is using mouse and keyboard/);
+  assert.deepEqual(place.did().map(([, { quiet }]) => quiet), [true]);
+  // They rest, but were at work a moment ago.
+  place.set({ still: 5000, menu: true });
+  await use({ do: "type", ref: "e1", text: "Ada" }, { do: "key", key: "Enter" });
+  const back = { window: 2, top: 1, x: 7, y: 8 };
+  assert.deepEqual(place.did().slice(1).map(([what, more]) => [what, more.quiet ?? null]), [["type", true], ["type", false], ["key", null], ["back", null]]);
+  // An open menu would have closed: once more after the next steps, and then no more.
+  place.set({ menu: false });
+  await use({ do: "wait", seconds: 0 });
+  await use({ do: "wait", seconds: 0 });
+  assert.deepEqual(place.did().slice(5).map(([what, more]) => [what, more]), [["back", back]]);
+  // Nobody has been here for a while: the window stays where one can see it.
+  place.set({ still: 600_000 });
+  await use({ do: "key", key: "Enter" });
+  assert.equal(place.did().at(-1)[0], "key");
+});
+
+test("on Windows every step waits for the person and goes with the mouse", async (t) => {
+  const place = desk(t, { platform: "win32" });
+  const { look, use } = answer(place);
+  await look();
+  await use({ do: "type", ref: "e1", text: "Ada" }, { do: "window", window: "w2" });
+  assert.deepEqual(place.did().map(([what, more]) => [what, more.part ?? null, more.quiet ?? null]), [["click", 0, null], ["type", null, null], ["bring", null, null]]);
+  place.set({ still: 0 });
+  assert.match((await use({ do: "key", key: "Enter" })).text, /the person is using mouse and keyboard/);
 });
 
 test("the person at the mouse comes first, and a window of theirs does not become the target", async (t) => {
@@ -98,7 +147,7 @@ test("the person at the mouse comes first, and a window of theirs does not becom
   const { look, use, run } = answer(place);
   await look();
   place.set({ still: 0, windows: [window(3, "Chat", { front: true }), window(1, "Notes")] });
-  const { text } = await use({ do: "click", ref: "e1" });
+  const { text } = await use({ do: "click", ref: "e1", count: 2 });
   assert.match(text, /^0 of 1 steps done.*the person is using mouse and keyboard/);
   assert.match(text, /This is \[w1\] Notes/);
   assert.equal(run.computer.target, 1);
@@ -269,6 +318,10 @@ test("a program and an address are opened, a path and an option are not", async 
   assert.match((await use({ do: "open", address: "https://example.org/" })).text, /This is \[w3\] Browser/);
   for (const step of [{ app: "/bin/sh" }, { app: "-n" }, { address: "file:///etc/passwd" }, {}]) assert.match((await use({ do: "open", ...step })).text, /0 of 1 steps done/);
   assert.deepEqual(place.opened, [["-a", "Mail"], ["https://example.org/"]]);
+  // Behind what the person was at a moment ago.
+  place.set({ still: 5000, windows: [window(1, "Notes", { front: true }), window(8, "Calendar")] });
+  assert.match((await use({ do: "open", app: "Calendar" })).text, /This is \[w4\] Calendar/);
+  assert.deepEqual(place.opened.at(-1), ["-g", "-a", "Calendar"]);
 });
 
 test("an app is found by the name the Mac shows for it and by that of its file", async (t) => {
