@@ -1,7 +1,7 @@
 """The iPhone leaves history on selection, even while the local copy is pending."""
 from playwright.sync_api import expect
 
-from test_ios_navigation import phone, state, surface
+from test_ios_navigation import phone, state, surface, tap
 from test_phase4_frontend import _json, phase4_server  # noqa: F401
 
 
@@ -76,3 +76,23 @@ def test_history_opens_the_destination_before_the_local_read_and_can_be_supersed
         expect(answer).to_contain_text("Train to Rome.")
         expect(page.locator(".thread-opening")).to_have_count(0)
         assert not page.evaluate("'Rome' in reads")
+
+
+def test_rows_of_chats_and_projects_end_at_the_edges_of_the_screen(browser, phase4_server):
+    """Wider ones push a project's "…" to the edge and its swipe tray beside the screen."""
+    with phone(browser, phase4_server, native_chat=True) as page:
+        now = page.evaluate("Date.now()")
+        page.route("**/bookmarks?*", lambda route: _json(route, {
+            "bookmarks": [{"id": f"chat{i}", "title": f"Chat {i}", "query": "Q", "mode": "Agent",
+                           "timestamp": now - i * 3600000, "project_id": "p_aaaaaaaaaaaa" if i == 1 else None} for i in range(3)],
+            "next_cursor": None, "projects": [{"id": "p_aaaaaaaaaaaa", "name": "Projekt"}]}))
+        assert page.evaluate("() => window.loadBookmarks()")
+        tap(page, "history")
+        state(page, "history")
+        expect(page.locator("#bookmarksContainer .project-row")).to_be_visible()
+        page.wait_for_function("() => document.querySelector('#appSidebar').getBoundingClientRect().left === 0")
+        rows = page.evaluate("""() => [...document.querySelectorAll('#bookmarksContainer :is(.bookmark[data-id], .project-row)')]
+          .filter(row => row.offsetParent).map(row => row.getBoundingClientRect()).map(box => [box.left, box.right])""")
+        # The test's browser gives its scrollbar a place of its own.
+        assert len(rows) == 3 and all(row == rows[0] for row in rows), rows
+        assert rows[0][0] == 0 and rows[0][1] <= page.viewport_size["width"], rows

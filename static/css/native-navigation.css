@@ -352,7 +352,7 @@ html.native-app {
       isolation: isolate;
       &::-webkit-scrollbar { display: none; }
     }
-    &.project-row { --swipe-width: calc(var(--swipe-slot) + 2 * var(--swipe-gap)); padding-inline: 8px; }
+    &.project-row { --swipe-width: calc(var(--swipe-slot) + 2 * var(--swipe-gap)); box-sizing: border-box; padding-inline: 8px; }
     &::before, &[data-pulls]::after { content: ""; position: absolute; inset-block: 0; pointer-events: none; }
     /* Closed, and the tint that says which chat is open. */
     &::before {
