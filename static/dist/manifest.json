@@ -1,5 +1,5 @@
 {
-  "sources": "b2b250819220",
+  "sources": "442d7f513fd5",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -837,7 +837,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.5a11ab2cf82f.js",
+      "src": "/static/dist/app.633442dd145d.js",
       "module": false,
       "defer": true
     }
@@ -1105,7 +1105,7 @@
     },
     {
       "name": "handoff",
-      "src": "/static/dist/later-handoff.07eac03d9cb1.js"
+      "src": "/static/dist/later-handoff.7dfd59d2b57f.js"
     }
   ],
   "styles": {
@@ -1246,8 +1246,8 @@
   "previous_assets": [
     "app.7c350a729fef.css",
     "app.2f9051292e40.css",
+    "app.5a11ab2cf82f.js",
     "app.d834079ac64c.js",
-    "app.e12bc7c604d2.js",
     "auth.9a652bc77125.js",
     "auth.303b254f27e4.js",
     "demo.61fd576c8eaf.js",
@@ -1320,8 +1320,8 @@
     "later-google.a9b2892f7f35.css",
     "later-google.f6c313e212d3.js",
     "later-google.4d9edd388739.js",
+    "later-handoff.07eac03d9cb1.js",
     "later-handoff.3594eebed325.js",
-    "later-handoff.4f0605f70d91.js",
     "later-helper-rounds.7b28d91e262d.js",
     "later-helper-rounds.25d6b612b70d.js",
     "later-helper-window.4d7b2e030672.css",

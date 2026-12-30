@@ -5970,7 +5970,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Vorschau den Auftrag mit Nutzerergänzungen zur Bestätigung. Bei einer Lücke
   reserviert `fitting` Platz für den Auszug ohne Dateien und den jüngsten Austausch.
   Erst `carry` übermittelt den gewählten Verlauf. Gelesene Nachträge stehen
-  über den Zitaten (`App.quote.join`). Bei laufender Gegenprüfung gilt die
+  über den Zitaten (`App.quote.join`). Bilder aus `note_files` zählen bei der Übergabe zu den
+  Anhängen der Frage. Die jüngsten haben Vorrang. Die Vorschau nennt fehlende Dateien,
+  `join` nummeriert die mitgenommenen Bilder in Lesereihenfolge. Bei laufender Gegenprüfung gilt die
   fixierte Antwort als fertig. `carried_chats.py` begrenzt ihren Endzeitpunkt
   auf das Intervall zwischen Frage und Übernahme. Auf dem Rechner übernimmt
   `connect/instructions.mjs` den Auszug auch beim schrittweisen Lesen der Historie. Wechselt nach der Rückkehr

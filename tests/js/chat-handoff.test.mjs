@@ -137,6 +137,32 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
       agent_activity: ["Second", "Third"].map((text, i) => ({ from_user: true, text: caption(text), note_files: [files[i + 2]] })) })]));
     const [carried] = sent[0].body.turns;
     expect(quote.split(carried.question).items.map(item => item.images)).toEqual([[1], [2], [3]]);
+    expect(carried.attachments.map(item => item.id)).toEqual(files.map(item => item.id));
+  });
+
+  it.each(["", "mac"])("carries the newest pictures first and renumbers only those included for %s", async to => {
+    const files = Array.from({ length: 7 }, (_, i) =>
+      ({ id: hex(40 + i), name: "shot-" + i + ".png", mime: "image/png", status: i === 4 ? "lost" : "ready", size: 5 }));
+    const { carry, context, sent, window } = boot({ files });
+    const { quote } = window.App;
+    const caption = file => {
+      quote.set([{ text: file.name, comment: "why", link: file.id }]);
+      return quote.compose("", [{ ...file, data: "QQ==", passage: file.id }]);
+    };
+    await carry(context([turn(1, { question: caption(files[0]), attachments: [files[0]],
+      agent_activity: files.slice(1).map(file => ({ from_user: true, text: caption(file), note_files: [file] })) })]), to);
+    const [carried] = sent[0].body.turns;
+    const expected = files.filter((_, i) => i !== 4 && (to || i !== 0));
+    expect(carried.attachments.map(file => file.id)).toEqual(expected.map(file => file.id));
+    const items = quote.split(carried.question).items;
+    expect(items).toHaveLength(7);
+    for (const [i, file] of files.entries()) {
+      const n = expected.indexOf(file);
+      expect(items[i].images || []).toEqual(n < 0 ? [] : [n + 1]);
+    }
+    const left = window.App.confirm.mock.calls[0][0].body.split("Stays behind")[1];
+    expect(left).toContain(files[4].name);
+    if (!to) expect(left).toContain(files[0].name);
   });
 
   it("keeps additions outside a quotation, including a quotation without a question", async () => {
