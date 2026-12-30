@@ -57,6 +57,30 @@ test("Connect chooses the folder at admission, applies safe work after the other
   assert.equal(read("old.txt"), null);
 });
 
+test("a parallel answer hears of the first, can rewind its own copy during work and leaves the original alone", async t => {
+  const { app, server, say, read, browser, quiet, drivers } = await setup(t);
+  const first = await newChat(server), next = await newChat(server);
+  const writing = say(first, "steps hush", { auto_workspace: true });
+  await until(() => app.runs.running.get(first)?.sentAt);
+  try {
+    const reply = await say(next, 'write {"separate.txt":"copy"}', { auto_workspace: true });
+    const turn = reply.frames.at(-1).data.turn;
+    const copy = app.store.get(next).twin.folder;
+    assert.equal(read("separate.txt", copy), "copy");
+    assert.ok(app.runs.running.get(first).concurrent);
+    assert.match(drivers.claude.log.at(-1).text, /Another chat is working/);
+    const result = await browser.send(server, `POST /agent/chats/${next}/turns/${turn.id}/undo`, { back: "rewind", last: turn.id });
+    assert.equal(result.status, 200);
+    assert.equal(read("separate.txt", copy), null);
+    assert.equal(read("separate.txt"), null);
+  } finally {
+    app.runs.stop(first, app.runs.running.get(first).request);
+    await writing;
+  }
+  await quiet();
+  assert.equal(read("separate.txt"), null);
+});
+
 test("a full set of protected copies does not queue an automatic writer", async t => {
   const { app, server, say, main, quiet, read } = await setup(t);
   for (let i = 0; i < MOST_TWINS; ++i) app.store.save({ ...app.store.get(main), id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none" } });

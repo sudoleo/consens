@@ -2,6 +2,7 @@
 
 - Status: Korrektur im Entwurf. Automatische Kopien können bei freiem Speicherplatz die Schwelle überschreiten. „Aufgaben ansehen“ führt bei Ordnerwartezeiten zur laufenden Arbeit.
 - Bereich: Connect
+- Zweiter Entwurf: Auch wartende Schreiber werden bei der Kopienwahl berücksichtigt. Die Rücknahme prüft den Arbeitsordner jeder Antwort.
 - Bremse: hoch
 
 **Passiert:** Ein zweiter Chat im selben Projekt bekam eine reine Frage und stand

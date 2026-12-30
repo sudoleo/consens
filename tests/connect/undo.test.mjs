@@ -43,12 +43,64 @@ async function answered(t, files, answer, { how = "run", prepare = () => {}, ...
 }
 const how = ({ files }) => Object.fromEntries(files.map(({ path: name, back, why }) => [name, why || (back ? "back" : "there")]));
 
+test("signed rewind binds the last answer, keeps independent edits and stops at another chat's conflict", async t => {
+  const { step, read, ask, turn, plain, chat } = await answered(t, { "a.txt": "one", "b.txt": "one" }, { "a.txt": "two", "b.txt": "two" });
+  assert.equal((await step({ back: "preview", last: "f".repeat(32) })).json.code, "chat_moved_on");
+  const preview = (await step({ back: "preview", last: turn.id })).json;
+  assert.equal(preview.last, turn.id);
+  const later = await ask('run {"a.txt":"three","b.txt":"three"}');
+  assert.equal((await step({ back: "rewind", last: preview.last })).json.code, "chat_moved_on");
+  assert.equal(read("a.txt"), "three");
+  const other = await newChat(plain, { title: "Other" });
+  await ask('run {"b.txt":"theirs"}', {}, other);
+  const body = { back: "rewind", last: later.id };
+  assert.equal((await plain.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/undo`, body)).status, 403);
+  const result = await step(body);
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  assert.deepEqual([read("a.txt"), read("b.txt")], ["one", "theirs"], JSON.stringify(result.json));
+  assert.equal(result.json.files.find(file => file.path === "b.txt").title, "Other");
+});
+
+test("a missing comparison blocks the range before the first write, a proven empty comparison does not", async t => {
+  const { ask, step, read, app, turn, chat } = await answered(t, { "a.txt": "one" }, { "a.txt": "two" });
+  const empty = await ask("hello");
+  const last = await ask('run {"a.txt":"three"}');
+  const middle = app.store.findTurn(chat, empty.id);
+  assert.equal(middle.unchanged, true);
+  const body = { back: "rewind", last: last.id };
+  app.store.saveTurn({ ...middle, unchanged: undefined });
+  assert.equal((await step(body, turn)).json.code, "undo_incomplete");
+  assert.equal(read("a.txt"), "three");
+  app.store.saveTurn(middle);
+  // A worker can persist the record and then time out before it reports
+  // whether the comparison covered all files.
+  const written = app.store.findTurn(chat, turn.id);
+  assert.ok(app.runs.undo.record(chat, turn.id));
+  app.store.saveTurn({ ...written, changes: undefined });
+  assert.equal((await step(body, turn)).json.code, "undo_incomplete");
+  assert.equal(read("a.txt"), "three");
+  app.store.saveTurn(written);
+  assert.equal((await step(body, turn)).status, 200);
+  assert.equal(read("a.txt"), "one");
+});
+
+test("rewind omits files known to be someone else's and preserves their contents", async t => {
+  const { ask, step, read, write, app } = await answered(t, { "a.txt": "old", "outside.txt": "one" }, null);
+  const finish = app.runs.changes.finish.bind(app.runs.changes);
+  t.mock.method(app.runs.changes, "finish", (...args) => { write("outside.txt", "person"); return finish(...args); });
+  const first = await ask('write {"a.txt":"new"}');
+  const response = await step({ back: "rewind", last: first.id }, first);
+  assert.deepEqual(response.json.files, [{ path: "a.txt", back: true }]);
+  assert.equal(read("outside.txt"), "person");
+  assert.equal(read("a.txt"), "old");
+});
+
 test("a whole answer goes back and comes again: changed, new, deleted, a picture and rights", async (t) => {
   let before;
   const { at, read, all, turn: done, back, again, saved, server, app, chat } = await answered(t, { "a.txt": "one\ntwo\n", "old/deep/gone.txt": "gone\n", "run.sh": "x\n", "same.txt": "same", "pic.png": PICTURE },
     { "a.txt": "one\nzwei\n", "new/deep/n.txt": "new\n", "old/deep/gone.txt": null, "run.sh": "y\n", "pic.png": "other" },
     { prepare: (name) => { fs.chmodSync(name("run.sh"), 0o755); before = fs.readdirSync(name("."), { recursive: true }).sort(); } });
-  assert.equal(server.hellos.at(-1).undo, 1);
+  assert.equal(server.hellos.at(-1).undo, 2);
   const after = all();
   assert.ok(done.changes.files.every(({ undo }) => undo), JSON.stringify(done.changes));
   assert.deepEqual(how(await back(null, done)), { "a.txt": "back", "new/deep/n.txt": "back", "old/deep/gone.txt": "back", "pic.png": "back", "run.sh": "back" });

@@ -2777,8 +2777,7 @@ den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das P
 das Projekt nachweislich alles hat, und nur, wenn der Platz für eine neue gebraucht wird.
 
 **Automatische Wahl.** Ab `copies: 2` schickt die Seite bei einer normalen Nachricht mit Projektordner
-`auto_workspace: true` in der unterschriebenen Anfrage. Bei der Annahme prüft Connect mit `Runs.atWork`,
-ob dort gerade jemand arbeitet. Ist Platz, arbeitet der zweite Chat parallel in einer Kopie
+`auto_workspace: true` in der unterschriebenen Anfrage. Bei der Annahme prüft `Runs.contended` mit `Runs.atWork` laufende und zusätzlich wartende direkte Schreiber. Gleichzeitig aktive Chats erhalten einen Hinweis auf die parallele Arbeit. Ist Platz, arbeitet der zweite Chat parallel in einer Kopie
 (`apart: "automatic"`). Für automatische Kopien sind 24 eine Aufräumschwelle. Bei genug freiem Speicherplatz
 beginnt die Kopie auch darüber. Nach jeder Freigabe über der Schwelle prüft Connect weitere Kandidaten. Nach vier erfolglosen Prüfungen geht es beim nächsten Mal weiter. Änderungen in Git und laufende Arbeiten schützen die Kopie.
 Direkte Schreiber warten aufeinander. „Aufgaben ansehen“ öffnet die laufenden Chats.
@@ -5051,6 +5050,18 @@ Tests: `tests/connect/named.test.mjs`, `tests/js/named-files.test.mjs`,
 `tests/e2e/test_connect_git_real.py`.
 
 ### Zurücknehmen
+
+Mit `undo: 2` bietet die Seite vor einer Nachricht „Zurücksetzen“. Dieselbe signierte
+Route gibt für `back: "preview"` die letzte Antwort (`last`), die vorherige (`previous`) und
+`copy` zurück. Das Gespräch öffnet sich als Abzweigung bis zur vorherigen Antwort.
+Für Dateien prüft `back: "rewind", last` den Stand erneut. Höchstens 100 Antworten
+im selben Arbeitsordner gehen unter einer Reservierung rückwärts durch `Undo.step`.
+Nach einem Konflikt bleiben ältere Änderungen an diesem Pfad stehen. Ein anderer
+Chat wird nur bei passender gespeicherter Dateifassung genannt. Übernahmen ins Projekt
+sind eigene Schritte. Sie werden getrennt im Projektbereich zurückgenommen. In einer
+Kopie gibt es beide Aktionen nur einzeln, denn ein Zweig beginnt mit dem Projektstand.
+Schon die Vorschau prüft die letzte sichtbare Antwort. Ohne Vergleich und ohne
+explizit vermerkten leeren Vergleich (`unchanged`) bricht der Bereich vor dem Schreiben ab.
 
 Der Nutzer kann zurücknehmen, was eine Antwort an Dateien im Ordner ihres Chats geändert hat, alles
 oder eine einzelne Datei, und es danach wiederherstellen (`connect/undo.mjs`). Das ruft kein Modell

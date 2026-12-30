@@ -16505,6 +16505,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Ein fremder Ordner bleibt stehen (`copy_folder_changed` im lokalen Log).
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
+  Mit `undo: 2` öffnet `chat-branch.js` über `connectUndo.rewind` die Wahl zwischen Verlauf,
+  Dateien und beidem. `Api.undo` prüft die signierte Vorschau und den letzten Turn.
+  `Undo.rewind` hält die Reservierung über die Folge von Einzelrücknahmen.
   `Runs.placeOf` sagt, wo der Chat arbeiten darf. `Runs.shared` liefert Schreibversuche und Befehle
   paralleler Antworten, `Changes.written` merkt sich den Dateistand bei gemeldeten Schreibvorgängen.
   `Writer` speichert für Schreibschritte die relativen Pfade in `paths`. Codex liefert dafür
@@ -17290,7 +17293,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `working()` als Bezug für Änderungen, auch wenn der Prozess noch im Ordner der Anhänge gestartet ist.
   `Tasks.listed` meldet die Zuordnung an die Seiten. Beim nächsten Start zählt die neue `origin`.
 - `connect-access.js autoWorkspace` lässt für normale Nachrichten mit Ordner den Rechner entscheiden
-  (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
+  (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Auch wartende Schreiber zählen über `Runs.contended`. `Runs.begin` informiert parallele Chats. Ist der
   Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Ab 24 Kopien läuft für diese Chats
   die Bereinigung über `Coordination.room` neben dem Start. `Projects.spare` prüft rotierend
   bis zu vier Kandidaten je Freigabe und kontrolliert vor dem Freigeben erneut den Leerlauf.

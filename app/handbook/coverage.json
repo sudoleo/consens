@@ -708,15 +708,29 @@
    "This message can no longer be changed. You can edit and copy your version here."
   ],
   "branch": [
+   "A file comparison is missing or incomplete. No files were changed.",
    "A file of this chat is damaged on your computer. You can read or delete it, but not continue it.",
+   "Commits and changes outside the folder stay. Commands and conflicting edits may not be reversible.",
    "Continue from here in a new chat",
    "Continue in a new chat",
+   "Conversation only",
+   "File changes taken back",
+   "Files and conversation",
+   "Files only",
    "Kept as its own chat",
    "New chat",
    "New chat from here. Files on your computer stay as they are now.",
    "New chat from here. The other one stays as it was.",
+   "No recorded file changes",
+   "Only files in this copy go back. Undo transfers separately in the project panel.",
+   "Partially restored",
+   "Rewind",
+   "Rewind to before this message",
+   "Some files could not be fully restored",
    "Start a new chat",
-   "Start a new chat for another folder."
+   "Start a new chat for another folder.",
+   "The chat changed. Check the latest answer and try again.",
+   "This message and all later ones are included. Conversation opens an earlier version in a new chat. The original stays."
   ],
   "agent-asks": [
    "1 item needs your review",

@@ -192,11 +192,67 @@ export class Undo {
     if (!sameFolder(record.at, identityOf(folder))) no("folder_gone");
     const write = () => {
       if (record.doing && !this.finish(chat, turn, record)) no("folder_gone");
-      return this.write(chat, turn, record, { back, paths: paths && new Set(paths), after, unchanged });
+      return this.write(chat, turn, record, { back, paths: paths && new Set(paths), after, unchanged, rewind: reservation?.rewind });
     };
     if (!reservation) return this.reserve(chat, folder, "", write);
     if (!this.steps.has(reservation) || reservation.chat !== chat || reservation.folder !== folder) no("access_denied");
     return write();
+  }
+
+  // One reservation for the entire range. Never walk past a missing
+  // checkpoint or reverse an older edit through a newer conflict.
+  async rewind(chat, first, last, folder) {
+    return this.reserve(chat, folder, "", async reservation => {
+      const current = this.store.get(chat);
+      if (!current || current.running || current.turns.at(-1) !== last) no("chat_moved_on");
+      if (current.turn_count - first >= 100) no("undo_gone");
+      const turns = this.store.turnsAfter(chat, first - 1);
+      if (turns.length !== current.turn_count - first + 1) no("undo_gone");
+      reservation.rewind = true;
+      const steps = [];
+      for (const turn of turns.reverse()) {
+        const record = this.record(chat, turn.id);
+        if (!record && turn.unchanged && !turn.changes) continue;
+        if (record && record.folder !== folder) no("folder_gone");
+        if (!record || !turn.changes || turn.changes.partial || turn.changes.more) no("undo_incomplete");
+        steps.push({ turn, record });
+      }
+      const result = new Map(), blocked = new Set(), editors = new Map();
+      for (const { turn, record } of steps) {
+        const external = new Set(turn.changes?.files?.filter(file => file.other).map(file => file.path));
+        const paths = record.files.filter(file => !external.has(file.path) && !blocked.has(folded(file.path))).map(file => file.path);
+        if (!paths.length) continue;
+        const files = await this.step(chat, turn.id, { back: true, paths, reservation });
+        for (const file of files) {
+          const key = folded(file.path);
+          if (file.why) {
+            blocked.add(key);
+            if (result.get(file.path)?.back) file.partial = true;
+            if (file.why === "changed") file.title = this.otherEditor(current, folder, file.path, turn, editors);
+          }
+          result.set(file.path, file);
+        }
+      }
+      try { trim(this.dir(chat), "", this.room); } catch (error) { this.log("undo_failed", { chat, error: error.code || error.name }); }
+      return [...result.values()];
+    });
+  }
+
+  // A name is evidence only when the current bytes match that chat's
+  // recorded edit in this very folder. Never identify temporary chats.
+  otherEditor(current, folder, name, turn, editors) {
+    const now = look(folder, name);
+    if (!now?.sum || !current.project?.id) return "";
+    const others = [...this.store.chats.values()].filter(other => other.id !== current.id && other.project?.id === current.project.id
+      && !other.temporary && !other.parent && !other.side_of && other.updated_at >= turn.created_at).slice(-24);
+    for (const other of others) {
+      for (const id of other.turns.slice(-5).reverse()) {
+        if (!editors.has(id)) editors.set(id, this.record(other.id, id));
+        const record = editors.get(id);
+        if (record?.folder === folder && record.own && record.files.some(file => !file.back && file.path === name && file.after?.sum === now.sum)) return other.title || "";
+      }
+    }
+    return "";
   }
 
   /** A take holds both sides from the comparison through the last write. Register before yielding, in the same order for every folder. */
@@ -266,7 +322,7 @@ export class Undo {
   }
 
   /** `after`: how many questions there were when the person clicked. */
-  async write(chat, turn, record, { back, paths, after, unchanged }) {
+  async write(chat, turn, record, { back, paths, after, unchanged, rewind }) {
     const { folder } = record;
     const said = new Map();
     // A name that only got other letters is two files here: the one that goes has to go first.
@@ -297,7 +353,7 @@ export class Undo {
     }
     if (record.doing && !this.finish(chat, turn, record)) no("folder_gone");
     this.shown(chat, turn, record);
-    this.tidy(chat, turn, record);
+    this.tidy(chat, turn, record, rewind);
     return record.files.filter((file) => said.has(file.path)).map((file) => ({ path: file.path, ...said.get(file.path) }));
   }
 
@@ -381,14 +437,14 @@ export class Undo {
   }
 
   /** Versions no file of the record is or was any more. */
-  tidy(chat, turn, record) {
+  tidy(chat, turn, record, rewind = false) {
     const used = new Set(record.files.flatMap(({ before, after }) => [before?.sum, after?.sum]));
     try {
       for (const name of fs.readdirSync(this.dir(chat))) {
         const [, of, sum] = BLOB.exec(name) || [];
         if (of === turn && !used.has(sum)) fs.rmSync(path.join(this.dir(chat), name), { force: true });
       }
-      trim(this.dir(chat), turn, this.room);
+      if (!rewind) trim(this.dir(chat), turn, this.room);
     } catch (error) {
       this.log("undo_failed", { chat, error: error.code || error.name });
     }
