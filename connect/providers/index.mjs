@@ -743,7 +743,7 @@ export class Providers {
   /** Keep the model visible to the agent even when it cannot start another helper. */
   offers() {
     return this.ids.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
-      .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id) })));
+      .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id), efforts: model.efforts || [] })));
   }
 
   /**

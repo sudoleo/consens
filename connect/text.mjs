@@ -107,6 +107,7 @@ const MESSAGES = {
     "consens konnte die Arbeitskopie nicht vollständig mit dem Projekt vergleichen. Tests hier gelten nur für die Kopie. Prüfe den Projektstand, bevor du Änderungen übernimmst.",
     "consens couldn’t fully compare the working copy with the project. Tests here cover only the copy. Check the project before applying changes.",
   ],
+  "balance.go_on": ["Das Abo davor ist aufgebraucht, du machst hier weiter. Mach dort weiter, wo die Arbeit steht.", "The plan before is used up and you take over here. Continue where the work stands."],
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
   "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],

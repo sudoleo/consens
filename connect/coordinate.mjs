@@ -184,7 +184,7 @@ export class Coordination {
     if (input.own_copy !== undefined && typeof input.own_copy !== "boolean") return "`own_copy` must be true or false.";
     if ((this.store.get(run.chat).spree?.started || 0) >= MOST_STARTED) return `${MOST_STARTED} chats were started here since the person's last message. More can begin after their next one.`;
     const wish = input.model === undefined ? "" : String(input.model);
-    return { title, task, wish, apart: input.own_copy !== false };
+    return { title, task, wish, effort: input.effort, reason: input.reason, apart: input.own_copy !== false };
   }
 
   /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
@@ -204,21 +204,30 @@ export class Coordination {
   }
 
   /** Which model a task gets. The one place that decides it, right before its chat begins. */
-  model(run, { wish }) {
-    const { selection } = run.turn.agent_settings;
-    const modelId = wish || selection.model_id;
+  model(run, { wish, effort, reason }) {
+    const { selection } = run.turn.agent_settings, { balancer, helpers } = this.runs;
+    // Nobody waits for a task, so one that finds every plan used up begins with the first that is free again.
+    const balanced = balancer?.handed(run, { model: wish, level: effort });
+    if (balanced?.ask) return { wrong: `${balanced.ask} Nothing was started.` };
+    const modelId = balanced?.model_id || wish || selection.model_id;
     const { provider, model } = planModel(modelId);
-    const refusal = this.runs.helpers.refusal(provider, model);
+    const refusal = balanced ? balanced.refusal : helpers.refusal(provider, model);
     if (refusal) return { refusal, name: modelId.slice(0, 100) };
-    return { provider, model_id: modelId, reasoning_effort: modelId === selection.model_id ? selection.reasoning_effort : "default" };
+    const thinks = helpers.thinks(modelId, effort ?? balanced?.reasoning_effort, run.turn.agent_settings);
+    if (typeof thinks === "string") return { wrong: thinks };
+    return { provider, model_id: modelId, reasoning_effort: thinks.effortId, balance: balanced?.balance || (wish && balancer?.chosen(modelId, this.providers.label(provider, model), reason)) || null };
   }
 
   /** Begins a chat with a task. Resolves to it, or to `{ refused }`, and then nothing is left of it. */
   async start(run, input) {
+    if (this.runs.balancer?.on) await this.runs.balancer.look();
+    if (run.stopping || run.over) return { refused: "This answer is being stopped." };
+    // From here to the count nothing waits, or calls made at once would begin more than they may.
     const read = this.read(run, input);
     if (typeof read === "string") return { refused: read };
     const { title, task, wish } = read;
     const chosen = this.model(run, read);
+    if (chosen.wrong) return { refused: chosen.wrong };
     if (chosen.refusal) return { refused: `"${chosen.name}" cannot be used: ${REFUSED[chosen.refusal] || FAILURES[chosen.refusal] || "it is not available"}. Models right now: ${this.runs.helpers.models()}.` };
     const { chat: from, place, device, timezone = "" } = run;
     const { provider: reader } = planModel(this.store.get(from).check?.model_id);
@@ -229,6 +238,8 @@ export class Coordination {
     const halted = () => (run.stopping || run.over || !this.store.known(from) ? "This answer is being stopped." : run.paused ? PAUSED : "");
     if (halted()) return refuse(halted());
     if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return refuse("Nobody can say right now who is signed in with that plan.");
+    // The yes to balancing was for one account of each plan.
+    if (chosen.balance && chosen.balance.by !== "agent" && !this.runs.balancer.holds(chosen.provider, agreed.who)) return refuse("Somebody else may be signed in with that plan now.");
     const apart = read.apart && await this.room();
     if (halted()) return refuse(halted());
     const main = this.store.get(from);
@@ -246,7 +257,7 @@ export class Coordination {
       code = await this.go(chat.id, {
         chat_id: chat.id, client_request_id: `task-${letter.id}`, question: task, timezone, model_id: chosen.model_id, reasoning_effort: chosen.reasoning_effort,
         project: { id: place.id, access: place.access }, ...(apart ? { own_copy: true } : {}), check: this.store.get(chat.id).check,
-      }, { device, signed: true, agreed, still: () => !halted(), letters: [letter], tamed: !auto });
+      }, { device, signed: true, agreed, still: () => !halted(), letters: [letter], tamed: !auto, balance: chosen.balance });
     } catch (error) {
       code = error.code || "program_error";
     }

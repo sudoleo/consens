@@ -13,6 +13,7 @@ import { ChatTools } from "./chats_tool.mjs";
 import { CheckFixer } from "./check_fixer.mjs";
 import { Clock } from "./clock.mjs";
 import { Coordination } from "./coordinate.mjs";
+import { Balancer } from "./balancer.mjs";
 import { Easy } from "./easy.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
@@ -22,6 +23,7 @@ import { Link } from "./link.mjs";
 import { loginThrough } from "./logins.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Later } from "./later.mjs";
+import { LimitsTool } from "./limits_tool.mjs";
 import { Letters } from "./letters.mjs";
 import { Looks } from "./looks.mjs";
 import { Simulators } from "./simulator.mjs";
@@ -110,7 +112,7 @@ export class App {
    * whether chats get a name from the plan (naming.mjs), `suggesting` whether
    * the plan is asked what the person may write next (next.mjs).
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, letters = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true, suggesting = true }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, letters = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true, suggesting = true, balancing = {} }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage, paths.spent, paths.spentOwn].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -186,6 +188,8 @@ export class App {
     this.later = this.runs.later = this.runs.tasks.later = new Later({
       file: path.join(device.dir, "later.json"), clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
     });
+    this.balancer = this.runs.balancer = new Balancer({ file: path.join(device.dir, "balance.json"), providers: this.providers, runs: this.runs, reviews, ended: () => this.later.unbalanced(), log, ...balancing });
+    this.runs.toolbox.parts.push(new LimitsTool(this.runs, this.providers));
     const ours = () => { tmp ||= freshTmp(paths); return tmp; };
     const repository = this.runs.projects.repository = new Repository({
       home: this.access.home, tmp: ours, log,
@@ -212,7 +216,7 @@ export class App {
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan) => this.installProgram(plan, awake), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({

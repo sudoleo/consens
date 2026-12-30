@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 
 import { above, publicProject } from "./access.mjs";
 import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
+import { checkBy } from "./balancer.mjs";
 import { SETTLES, askAfresh, planState } from "./later.mjs";
 import { turnId } from "./frames.mjs";
 import { withheld } from "./instructions.mjs";
@@ -330,10 +331,14 @@ export class Letters {
     const { agreed } = open.at(-1);
     if (plans.some((plan) => !agreed.who[plan] || agreed.who[plan] === UNKNOWN)) return "account";
     await askAfresh(this.providers, plans);
+    const reader = planState(this.providers, plans, agreed) === "limit" ? this.runs.balancer?.asReader(known, selection, open.at(-1).text, open.at(-1).timezone) : null;
+    const wanted = await reader?.found();
     // Everything from here to the question is one moment.
     if (running.has(chat)) return this.hand(running.get(chat));
     if (!this.here(open.at(-1))) return "soon";
     const state = planState(this.providers, plans, agreed);
+    const other = state === "limit" && !this.runs.open(chat) && !this.runs.refusal(chat, "") ? reader?.taken(wanted) : null;
+    if (other) return this.wake(chat, other.selection, { ...agreed, who: { ...agreed.who, ...other.who } }, other.balance);
     if (state) return state === "wait" ? "soon" : state;
     if (this.runs.open(chat)) return "soon";
     const refusal = this.runs.refusal(chat, "");
@@ -351,7 +356,7 @@ export class Letters {
   /** Those that may still begin something. */
   due(chat) { return this.of(chat).filter(one => one.kind !== "info" && !one.rests && this.now() - one.at <= this.wakes && this.here(one)); }
 
-  async wake(chat, selection, agreed) {
+  async wake(chat, selection, agreed, balance) {
     const known = this.store.get(chat);
     const { id, access: own } = publicProject(known);
     // What wrote it must still be allowed itself, and the folder of this one still be there.
@@ -368,8 +373,8 @@ export class Letters {
     const words = letters.length === 1 ? letters[0].answer || letters[0].text || letters[0].from.title : letters.map(({ from, text, answer }) => [from.title, answer || text].filter(Boolean).join(":\n")).join("\n\n");
     const code = await this.go(chat, {
       chat_id: chat, client_request_id: requestOf(letters[0]), question: words, timezone, ...selection, project: { id, access },
-      check: reader && departs(this.providers, agreed, { plans: [reader] }) ? undefined : known.check,
-    }, { device, signed: true, agreed, still: () => letters.every((one) => this.kept.has(one.id) && !one.rests && this.here(one)) && !this.store.known(chat)?.archived_at, letters, tamed: !letters.every(({ right }) => right.auto) });
+      check: reader && departs(this.providers, agreed, { plans: [reader] }) ? undefined : balance ? checkBy(known.check, balance.provider) : known.check,
+    }, { device, signed: true, agreed, balance, still: () => letters.every((one) => this.kept.has(one.id) && !one.rests && this.here(one)) && !this.store.known(chat)?.archived_at, letters, tamed: !letters.every(({ right }) => right.auto) });
     if (!code) return "goes_on";
     // The person was quicker, or it runs for another reason.
     const run = this.runs.running.get(chat);

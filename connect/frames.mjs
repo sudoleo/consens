@@ -601,6 +601,8 @@ export function bookmarkMeta(chat) {
     pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: Boolean(chat.archived_at), archived_at: chat.archived_at || null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
     provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat), ...(chat.damaged ? { damaged: true } : {}),
+    // Why the app gave its last message to this plan (balancer.mjs).
+    ...(chat.balance ? { balance: chat.balance } : {}),
     // The one in which a project is coordinated, and one that it began (coordinate.mjs).
     ...(chat.coordinates ? { coordinates: true, orders: (chat.orders || []).map(({ id, text }) => ({ id, text, ...(chat.turns?.[0] === id ? { first: true } : {}) })), order: chat.spree?.order?.id || "" } : {}), ...(chat.started_by ? { task: taskMeta(chat) } : {}),
   };

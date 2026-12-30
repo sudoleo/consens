@@ -213,10 +213,10 @@ test("a thread from before the current tool set begins anew, with what was said"
   await ask("the first question");
   app.runs.closeWarm();
   const { sessions } = app.store.get(id);
-  assert.match(sessions.chatgpt.origin, / review_depth$/);
+  assert.match(sessions.chatgpt.origin, / plan_limits$/);
   await ask("the second question");
   assert.equal(drivers.chatgpt.log.at(-1).session, sessions.chatgpt.id);
-  for (const origin of [sessions.chatgpt.origin.replace(/ review_depth$/, " work_in_folder"), sessions.chatgpt.origin.replace(/ review_depth$/, " search_web"), sessions.chatgpt.origin.replace(/ review_depth$/, ""), undefined]) {
+  for (const origin of [sessions.chatgpt.origin.replace(/ plan_limits$/, " review_depth"), sessions.chatgpt.origin.replace(/ plan_limits$/, " work_in_folder"), sessions.chatgpt.origin.replace(/ plan_limits$/, " search_web"), sessions.chatgpt.origin.replace(/ plan_limits$/, ""), undefined]) {
     app.runs.closeWarm();
     const now = app.store.get(id);
     app.store.save({ ...now, sessions: { chatgpt: { ...now.sessions.chatgpt, origin } } });

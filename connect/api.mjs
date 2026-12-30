@@ -76,8 +76,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, balancer, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -118,6 +118,7 @@ export class Api {
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
+      ["POST", "/balance", this.balance],
       ["POST", "/schedules", this.scheduled],
       ["POST", "/schedules/open", this.openRun],
       ["GET", "/planned", this.listPlanned],
@@ -496,7 +497,9 @@ export class Api {
     }
 
     // One model, or the same question to several of them (several.mjs).
-    const models = (Array.isArray(body.models) ? body.models : [body]).map((one) => this.asked(one || {}));
+    const balanced = await this.balancer.message(id, body);
+    if (balanced?.refusal) return refuse(409, balanced.refusal, "", { recoverable: false });
+    const models = (Array.isArray(body.models) ? body.models : [balanced || body]).map((one) => this.asked(one || {}));
     if (!models.length || models.length > MOST_ANSWERS || models.includes(null) || new Set(models.map(({ modelId }) => modelId)).size !== models.length) return refuse(422, "model_unavailable");
     const ids = Array.isArray(body.file_ids) ? body.file_ids : [];
     const files = ids.map((file) => this.store.file(id, file));
@@ -569,7 +572,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed,
+      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, balance: right?.balance || balanced?.balance,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -1026,6 +1029,15 @@ export class Api {
     return json(200, { easy: this.easy.shown() });
   }
 
+  /** The person lets this computer balance their plans (balancer.mjs). On, a conversation can go to another provider by itself, so where browsers are approved one of them has to say so. */
+  async balance(asked) {
+    const { on, lang } = asked.json;
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
+    if (on) this.access.admit(asked, { always: this.access.state.devices.length > 0 });
+    await this.balancer.set(on, lang === "de" ? "de" : "en");
+    return success({ balance: this.balancer.shown() });
+  }
+
   /** What holds the memory. The names of the person's other programs are for an approved browser alone (load.mjs). */
   async shownLoad(asked) {
     const { others } = asked.json;
@@ -1119,7 +1131,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on } });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, balance: this.balancer.shown() });
   }
 
   /** What a person at the computer has to type where no window opens. */

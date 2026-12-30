@@ -75,7 +75,7 @@ const PROFILE_FRESH = 10 * 60_000;
 export const UNLINKED_LIMIT = 60 * 60_000;
 /** Without any sign of the provider program and without a command it waits for. Longer than any known silent thinking. */
 const SILENCE = 30 * 60_000;
-const TOOLS_OF_CODEX = "review_depth";
+const TOOLS_OF_CODEX = "plan_limits";
 /** An interrupted provider program is killed long before that. */
 export const STOP_LIMIT = 15_000;
 /** How long a program that was told to end may take before its folder is looked at anyway. */
@@ -334,7 +334,7 @@ export class Runs {
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `consensChats`: whether it may look through the chats that are kept there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. `coordinates`: this chat is to have others do the work on the project (coordinate.mjs). */
-  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
+  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null, balance = null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     // Nobody said anything just now: it began at its time, by a switch, once a plan was free again or because another chat wrote. The person's word does more in a chat than ask, and none of that is for this one to do.
@@ -360,7 +360,7 @@ export class Runs {
     if (moved || coordinates || proofs !== keyed(chat)) this.closeWarm(chatId);
     const position = chat.turn_count + 1;
     // What the page offers for the next message (agent-chat.js preferredSource).
-    const theirs = unprompted && chat.turn_count ? chosen(this.store.turn(chatId, chat.turn_count)) : undefined;
+    const theirs = unprompted && !balance && chat.turn_count ? chosen(this.store.turn(chatId, chat.turn_count)) : undefined;
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
       selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ ...chat, ...(apart ? { apart } : {}), allowed: undefined, keyed: proofs, project }), ...(chat.temporary ? { temporary: true } : {}),
@@ -368,6 +368,8 @@ export class Runs {
       // The page that sees this answer end has consens check it.
       ...(check?.source === "consens" && !several ? { check: "consens" } : {}),
       ...(theirs ? { chosen: theirs } : {}),
+      // Why this plan answers, where the app chose it (balancer.mjs).
+      ...(balance ? { balance } : {}),
       ...(dictated ? { dictated: true } : {}),
       ...(planned ? { planned: { task: planned.task, due: planned.due } } : {}),
       ...(fixing ? { fixing: { number: fixing.number, tried: fixing.tried } } : {}),
@@ -402,7 +404,7 @@ export class Runs {
     const { fresh: _fresh, lent: _lent, ...known } = chat;
     chat = {
       ...known, ...(this.coordination?.counted(chat, { letters, goesOn: Boolean(later?.round || fixing), resume, question })), ...(parent || unprompted ? {} : this.coordination?.spoken(chat, resume)), ...(parent || unprompted || several || chat.side_of ? {} : { check: check ? later?.check : undefined }), ...(lent ? { lent } : {}), guide: keeps(chat, guide), archived_at: unprompted ? chat.archived_at ?? null : null, ...(apart ? { apart } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
-      model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
+      model_label: label, balance: balance || undefined, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
       // An answer nobody has read yet stays that. One that goes on is no answer of its own.
       unseen: unprompted && !later?.round ? chat.unseen ?? null : null,
     };
@@ -1594,7 +1596,7 @@ export class Runs {
     if (run.fixing && !run.begun && !run.fixing.atHead()) return { k: "failed", code: "checkout_changed" };
     if (asked.later?.withdrawn && !run.sentAt) return { k: "failed", code: "cancelled" };
     if (asked.later?.order && !run.begun) {
-      if (asked.later.order.connection !== this.access.device || (asked.later.order.auto && !this.later.auto)) return { k: "failed", code: "cancelled" };
+      if (asked.later.order.connection !== this.access.device || !this.later.wanted(asked.later.order)) return { k: "failed", code: "cancelled" };
       if (!sameTarget(this.store.get(asked.chat), agreed.target)) return { k: "failed", code: "folder_gone" };
     }
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
@@ -1940,7 +1942,7 @@ export class Runs {
       }
     }
     // Said in the frame alone: whether it still goes on is up to the order, not to the turn.
-    let told = run.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run.resumes).toISOString() } } : turn;
+    let told = run.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run.resumes).toISOString(), ...(next.shown.balance ? { balance: next.shown.balance } : {}) } } : turn;
     // A user stop stays final, even for the retry in ChatStore. Only the
     // stream needs to warn that its last receipts are still in memory.
     if (turn.error_code === "cancelled" && !run.queued && noSpace(error) && run.stopSaved !== run.live.seq

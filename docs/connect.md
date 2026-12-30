@@ -41,15 +41,16 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic, OpenAI oder Google gefähr
   Rechner nach einem Klick Googles eigenes, unverändertes `agy login`: Es öffnet Googles Seite selbst, nimmt die
   Antwort selbst entgegen und behält den Zugang ([Gemini einrichten](#gemini-einrichten)).
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
-  keine privaten Endpunkte, kein Kontowechsel bei leerem Limit, kein Teilen
+  keine privaten Endpunkte, kein zweites Konto beim selben Anbieter bei leerem Limit, kein Teilen
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
   erreicht“ oder „nicht berechtigt“. Nach einem leeren Limit geht ein Chat nur weiter, wenn
   der Nutzer das ausdrücklich beauftragt hat: mit einem Klick für diesen einen Chat oder im
   Voraus für einen Computer, ab Werk aus. Beides erst nach der Zeit, die der Anbieter selbst
   nennt, mit demselben Abo und in festen Grenzen
-  ([Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)).
+  ([Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)). Auf ein anderes seiner eigenen Abos geht ein Chat
+  nur, wenn er das für diesen Computer eingeschaltet hat ([Abos von selbst ausgleichen](#abos-von-selbst-ausgleichen)).
 - **Kein stiller Wechsel der Kasse.** Eine Nachricht an ein Abo-Modell läuft
-  nie von selbst über das consens-Kontingent und umgekehrt; die Seite wechselt nur, wer
+  nie von selbst über das consens-Kontingent und umgekehrt, auch nicht beim Ausgleichen der Abos; die Seite wechselt nur, wer
   dort ein Modell wählt und dann sendet. Für die Gegenprüfung
   gilt dasselbe: Knopf und Wahl nennen, wer prüft und wessen Limit das kostet, und ist
   dieser Weg gerade zu, springt kein anderer ein. Ein consens-Modell hilft nur, wenn der
@@ -397,7 +398,7 @@ Rechner → Server
   `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
-  [Rechner schonen](#rechner-schonen) (2),
+  [Rechner schonen](#rechner-schonen) (2), `balance`: [Abos von selbst ausgleichen](#abos-von-selbst-ausgleichen),
   `usage`: [Nutzung](#nutzung)). Auch beim Wiederverbinden ist `providers` in
   `hello` leer. Das Programm meldet die zugelassenen Anbieter nach `welcome`.
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
@@ -567,6 +568,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Einen Lauf als Chat öffnen](#einen-lauf-als-chat-öffnen)
 - `POST /agent/chats/{chat}/later {turn, question, timezone, check?}` → `{later: {at}}`,
   `DELETE …/later?turn=` (nur, was mit dieser Antwort weitergehen sollte), `POST /later {auto, lang}` → `{later: {auto}}`: siehe [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)
+- `POST /balance {on, lang}` → `{balance: {on, plans, left_out}}`: siehe [Abos von selbst ausgleichen](#abos-von-selbst-ausgleichen)
 - `GET`/`POST /planned`, `PATCH`/`DELETE /planned/{task}`, `POST /planned/{task}/run`: siehe
   [Über das eigene Abo planen](#über-das-eigene-abo-planen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
@@ -1077,7 +1079,7 @@ es wollte: Kein Chat wird von selbst zum Projektchat, und nur er hat `start_chat
 
 | Werkzeug | |
 |---|---|
-| `start_chat` `{title, task, model?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur, wenn die Aufgabe im Ordner selbst laufen muss. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
+| `start_chat` `{title, task, model?, effort?, reason?, own_copy?}` | beginnt einen Chat im selben Projekt mit dieser Aufgabe und kehrt sofort zurück. Er arbeitet in eigener Kopie; `own_copy: false` nur, wenn die Aufgabe im Ordner selbst laufen muss. Ohne `model` mit dem Modell des Projektchats; jedes Modell der erlaubten Abos geht, also auch Claude und ChatGPT in einem Projekt |
 | `message_chat`, `read_chat`, `list_chats` | wie in [jedem anderen Chat](#chats-schreiben-sich). Schreibt der Projektchat, kommt auch das Ergebnis dieser Antwort von selbst |
 | `post_update` `{text, pictures?}` | nur für die begonnenen Chats: ein Satz und bis zu vier Bilder für die Seite des Projekts, siehe „Updates“ |
 
@@ -1157,8 +1159,8 @@ bis der Server mit `beside {chat}` bestätigt (`started_by.placed`). Steht der P
 (`chat_projects.place_beside`), außer der Nutzer hat ihn schon woanders eingeordnet. Titel und Inhalt sieht er dabei nicht.
 
 **Welches Modell eine Aufgabe bekommt,** entscheidet eine Stelle, unmittelbar bevor ihr Chat beginnt
-(`Coordination.model`). Der Wunsch bleibt am Chat (`started_by.wish`, leer ohne einen), damit eine spätere Verteilung auf mehrere Abos
-eine feste Wahl von einer freien unterscheiden kann. Heute gilt: der Wunsch, sonst das Modell des Projektchats.
+(`Coordination.model`). Der Wunsch bleibt am Chat (`started_by.wish`, leer ohne einen). Es gilt der Wunsch, sonst das Modell des Projektchats. Beim
+[Ausgleichen der Abos](#abos-von-selbst-ausgleichen) nennt der Projektchat Modell, Denkaufwand und Grund selbst (`reason` gibt es nur dann).
 
 **Rückfragen** einer Aufgabe stehen auch im Projektchat und auf der Seite des Projekts und lassen sich dort beantworten: Der Eintrag in `GET /tasks` nennt die offene Frage (`ask`, ihre Kennung), die Seite holt sie aus dem Chat der Aufgabe und schickt
 die Antwort dorthin, mit demselben Schutz (`shown`, `revision`, Unterschrift). Für den Projektchat selbst ändert das nichts: Er sieht die Frage nicht und kann sie nicht beantworten.
@@ -2937,6 +2939,92 @@ der Computer eines kennt, Ausschalten nie. Angeboten wird es ab `later: 2` im `h
 Seite: `static/js/plan-later.js`. Tests: `tests/connect/later.test.mjs`,
 `tests/js/plan-later.test.mjs`, `tests/e2e/test_connect_later_real.py`.
 
+### Abos von selbst ausgleichen
+
+Ein Schalter je Rechner, **ab Werk aus**. An heißt: Die KI verteilt Arbeit auf die eigenen Abos des Nutzers, nach dem, was
+jedes übrig hat, und nach einem Limit geht ein Chat auf einem anderen weiter. Es geht immer nur um seine eigenen Abos auf
+diesem Rechner, nie um ein Modell von consens. Aus verhält sich alles wie ohne ihn, auch `plan:auto` gibt es dann nicht.
+
+**Die KI entscheidet, der Code setzt die Grenzen.** Er rechnet keine Punkte aus und schlägt nichts vor. Er sagt, was
+unmöglich ist, legt die Tatsachen in Worten vor, prüft die Antwort und hat einen einfachen Ausweg (`connect/balance.mjs`,
+reine Funktionen; `connect/balancer.mjs`, was das laufende Programm dazu weiß).
+
+| Was beginnt | Wer wählt |
+|---|---|
+| Aufgabe (`start_chat`), Helfer (`delegate`) | der Agent, der sie abgibt. Er nennt `model`, `effort` und `reason`. Lässt er das Modell offen und hat die Tatsachen noch nicht, bekommt er sie statt eines Starts und ruft noch einmal auf (`{ask}`); lässt er es dann wieder offen, gilt der Ausweg |
+| neuer Chat mit `plan:auto` | eine kleine Frage an ein kleines Modell eines dieser Abos |
+| Weitermachen nach einem Limit, Bericht an einen Projektchat ohne Kontingent | dieselbe kleine Frage |
+
+**Tatsachen** (`planFacts`): je Abo der Rest von 5 Stunden und Woche mit Auffüllzeit, das bisherige Tempo, das Alter der
+Werte, laufende und seither begonnene Antworten, was es in diesem Ordner nicht kann, seine Modelle mit Denkstufen und „small“;
+dazu Uhrzeit des Nutzers, Aufgabe (höchstens 1500 Zeichen), bisheriges Modell und gewünschter Denkaufwand. Was der Anbieter nicht
+gesagt hat, heißt „unknown“, auch nach einem Auffüllen, das noch niemand nachgesehen hat. Die Ziele stehen daneben als
+Prosa (`GOALS`): gute Arbeit zuerst, nichts verfallen lassen, nichts unnötig leerfahren, nicht grundlos wechseln.
+
+**Grenzen** (`bounds`): angemeldet, vom Ja gedeckt, hat Modelle, kann im Ordner arbeiten, nicht aufgebraucht, hat nicht
+eben erst abgelehnt. Ein Modell, das der Nutzer oder der Agent nennt, gilt immer. Ein Chat mit `plan:auto` behält Abo und Modell,
+solange es antworten kann (`by: "kept"`).
+
+**Die kleine Frage** (`Balancer.decide`) läuft wie das [Benennen](#wie-ein-chat-zu-seinem-namen-kommt): ein
+eigenes, leeres Programm, kleinstes Modell, ohne Werkzeuge. Sie geht nur an ein Abo, das die Arbeit selbst bekommen dürfte.
+Gemini kann ohne Werkzeuge nicht laufen (`bare`) und wird deshalb nicht gefragt, aber gewählt werden kann es. Bei nur einem möglichen
+Abo entfällt sie. Alles zusammen dauert höchstens 3 s, davon höchstens 1 s für einen frischen Stand der Kontingente. Danach, und
+wenn die Antwort kein mögliches Modell nennt, gilt der Ausweg (`fallback`): das bisherige Abo, sonst das zuletzt benutzte, sonst
+das mit dem meisten Rest der Woche. Ein kleines Modell nimmt er nur, wo schon eines arbeitete.
+
+**Nach einem Limit** entsteht derselbe Auftrag wie bei [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht),
+mit allen Prüfungen von dort (Konto, Zugriff, Ordner, Archiv, neue Nachricht, Stopp). Kann ein anderes Abo, beginnt er nach
+1,5 s (`balance: "moves"`); sonst wartet er auf das, das zuerst wieder frei ist, bis zu 8 Tage (`"waits"`). Gewählt wird erst, wenn es
+so weit ist. Hat die Antwort schon etwas getan, geht sie weiter und wird nicht wiederholt. Ein Abo, das ablehnt, bevor
+etwas geschehen ist, wird in dieser Runde nicht noch einmal gefragt; nach 8 Runden ohne ein Wort des Nutzers ist Schluss (`often`). Prüft der
+[Prüfer](#prüfer) mit, bleibt es dasselbe Modell (`checkBy`). Nicht dabei: temporäre Chats, mehrere Modelle zugleich,
+Helfer (der Agent erfährt vom Limit und verteilt neu), [geplante Aufgaben](#über-das-eigene-abo-planen) und reparierte Checks.
+
+**Das Ja gilt den Konten, die beim Einschalten angemeldet sind** (`who` in `balance.json`, wie `agreed.mjs`). Ein Abo, das
+später dazukommt oder das Konto wechselt, bekommt nichts von selbst, steht in `left_out` und ist erst nach erneutem Einschalten dabei. Ein
+Gespräch, das mit einem anderen Konto begann, verlässt es nicht. Projekt-Anweisungen gehen mit wie bei einem Wechsel von Hand.
+Einschalten braucht die [Unterschrift](#unterschrift) eines erlaubten Geräts, sobald der Rechner eines kennt, Ausschalten nie; es nimmt
+zurück, was wegen des Schalters noch wartet.
+
+**Vertrag.** `hello` trägt `balance: 1`, `GET /agent/connect` reicht es am Gerät weiter; ohne das Feld kennt das Programm nichts davon.
+`POST /balance {on, lang}` → `{balance: {on, plans: ["claude", "chatgpt"], left_out: []}}`, dasselbe Objekt steht als `balance` in
+`GET /access`. `plan:auto` geht als `model_id` in `POST /agent`, nicht in `models` eines Vergleichs, und als `model` in `delegate` und
+`start_chat`. Ist der Schalter aus, antwortet der Rechner 422 `model_unavailable`, kann kein Abo, 409 mit dem Grund (`signed_out`,
+`account_changed`, `model_unavailable`, `update_required`, `provider_busy`).
+
+Jede Wahl steht als `balance` in `turn.agent_settings`, in `bookmark_meta` (die letzte) und am Helfer:
+
+```
+{kind: "started" | "stays" | "moved" | "refilled" | "waits",
+ by: "ai" | "agent" | "kept" | "only" | "fallback",
+ provider: "chatgpt", model_id: "plan:chatgpt:gpt-9", label: "GPT-9",
+ reason: "Claude ist bis 14 Uhr leer, ChatGPT hat diese Woche noch 70 %.",   // "" ohne einen Satz
+ passed: {claude: "used_up"},          // warum andere nicht gingen
+ asked: "plan:auto",                   // optional, wenn Auto gewählt war
+ until: "2026-12-30T13:00:00Z",        // nur bei "waits"
+ from: {provider: "claude", label: "Claude Opus", until: "2026-12-30T13:00:00Z"}}   // nur bei "moved"
+```
+
+`passed` kennt `used_up`, `refused`, `not_agreed`, `no_model`, `no_files` und die Zustände des Anbieters (`signed_out`, `not_eligible`,
+`update_required` …). `reason` ist höchstens 160 Zeichen lang, ohne Links und Markup, denn die Aufgabe könnte mitreden wollen
+(`reasonLine`). `selection` nennt immer das wirkliche Modell, eine ältere Seite zeigt also Richtiges. Am Limit trägt
+`agent_failure` neben `later` das Feld `balance: "moves" | "waits"`, der Eintrag in `GET /tasks` ebenso; zurückgenommen wird über die Wege
+von `later`.
+
+**Was die Frage kostet:** rund 2.000 bis 4.000 Zeichen hinein und ein Satz heraus, also grob 500 bis 1.100 Token auf dem kleinsten Modell, dazu, was
+das Programm des Anbieters selbst mitschickt. Einmal je neuem Auto-Chat und je Weitermachen, nie für Aufgaben und Helfer.
+Die Dauer mit einem echten Abo ist nicht gemessen; `node tests/connect/balance_real.mjs` stellt zehn ausformulierte Lagen
+(`balance_cases.mjs`) dem angemeldeten Claude und zeigt Wahl, Grund und Zeit.
+
+#### Was die Abos übrig haben, für die KI
+
+`plan_limits` (`connect/limits_tool.mjs`) gibt jedem Agenten auf einem eigenen Abo dieselben Tatsachen, mit oder ohne Schalter. Es liest
+nur, fragt die Anbieter vorher neu (höchstens 4 s) und nennt weder Konto noch Adresse. `delegate` und `start_chat` weisen darauf hin.
+Beide nehmen je Aufgabe ein optionales `effort`, geprüft gegen die Stufen des Modells; ohne gilt bei demselben Modell die Stufe
+des Chats, sonst die übliche des Modells.
+
+Tests: `tests/connect/balance.test.mjs`, `balancer.test.mjs` mit gestellten Antworten, `tests/test_connect_line.py`.
+
 ## Gegenprüfung
 
 Eine Antwort aus einem Abo-Chat liest ein Modell gegen: auf Klick, oder von selbst,
@@ -3880,6 +3968,7 @@ Der Server speichert nichts davon, auch keine Ordnernamen.
  asking: "" | "access" | "folder" | "tool",            // offene Frage am Computer; ein wartendes Gerät steht in `devices`
  now: 1797954402615,                          // Uhr des Computers, ms
  later: {auto: false},                        // optional, siehe „Im Voraus für einen Computer“
+ balance: {on: false, plans: [], left_out: []}, // optional, siehe „Abos von selbst ausgleichen“
  folder_icons: true,                          // optional, unterstützt die signierte Icon-Abfrage
  folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
  chosen: {id, at} | null,                     // am Computer zuletzt gewählter Ordner, auch ein bekannter

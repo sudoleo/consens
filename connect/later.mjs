@@ -4,17 +4,23 @@
  * one order: it is written down with what the click was allowed, goes out once,
  * and is asked again then whether all of that still holds. What cannot go on
  * lapses, and the chat says so. The order stands on the disk until one of the
- * two has happened, so a program that ends while it looks looks again. Nothing here asks another plan or tries a second
- * time for the same click.
+ * two has happened, so a program that ends while it looks looks again. Nothing here tries a second
+ * time for the same click, or asks another plan for it.
  *
  * The person can also order it ahead for this computer, for the limit that comes
  * while they sleep. It is off until they turn it on, and then only what they
  * asked goes on, with the rights it was asked with: once per refill, a few times
  * in a row at most, and no more once a try got nothing done.
+ *
+ * Where they let their plans be balanced (balancer.mjs), such an order can go
+ * to another plan at once, or to the one that is free first. Which one, an AI
+ * says when it is time, and the order stands until then. It is the same
+ * order in everything else, so whatever takes one back takes this back too.
  */
 import { above, keyed, publicProject } from "./access.mjs";
 import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
+import { checkBy, ROUNDS as ROUNDS_BALANCED } from "./balancer.mjs";
 import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { calledTool, resumable } from "./resume.mjs";
@@ -36,6 +42,8 @@ export const WAITS_LONG = 3 * DAY;
 export const ROUNDS = 3;
 /** After waking up, the line and the provider need a moment. */
 const LOOK_AGAIN = 30_000;
+/** Another plan can take over at once. The end of the answer before has to be told first. */
+const HOP = 1500;
 /** A page may have wanted to take it back while this computer was away (plan-later.js leave), and hears a moment after consens that it is there. */
 export const SETTLES = 10_000;
 
@@ -61,8 +69,8 @@ export function planState(providers, plans, agreed) {
 
 export class Later {
   /** `linked()`: since when consens can be reached, 0 while it cannot and nobody could press Stop. `go(chat, body, right)` asks the question (api.mjs) and resolves to "" or the code of the refusal. */
-  constructor({ clock, runs, providers, access, linked, go, file, after = AFTER, waits = WAITS, waitsLong = WAITS_LONG, again = LOOK_AGAIN, settles = SETTLES, log = () => {} }) {
-    Object.assign(this, { clock, runs, store: runs.store, providers, access, linked, go, file, after, waits, waitsLong, again, settles, log });
+  constructor({ clock, runs, providers, access, linked, go, file, after = AFTER, waits = WAITS, waitsLong = WAITS_LONG, again = LOOK_AGAIN, settles = SETTLES, hop = HOP, log = () => {} }) {
+    Object.assign(this, { clock, runs, store: runs.store, providers, access, linked, go, file, after, waits, waitsLong, again, settles, hop, log });
     const { auto, lang } = readJson(file, null, { damaged: null }) || {};
     /** Whether it was ordered ahead for this computer, and in which language it is said to the AI then. */
     this.auto = auto === true;
@@ -97,12 +105,23 @@ export class Later {
     if (auto) writeJson(this.file, { auto, lang });
     Object.assign(this, { auto, lang });
     if (auto) return;
-    for (const chat of this.chats) if (this.of(chat).auto) this.drop(chat);
-    for (const { chat } of this.runs.running.values()) {
-      if (this.running(chat)?.later.order.auto) this.withdraw(chat);
-    }
+    this.endAhead((order) => !order.balance);
     forgetIn(this.file, { auto, lang });
   }
+
+  /** Nothing goes to another plan by itself any more. */
+  unbalanced() { this.endAhead((order) => Boolean(order.balance)); }
+
+  endAhead(which) {
+    for (const chat of this.chats) if (this.of(chat).auto && which(this.of(chat))) this.drop(chat);
+    for (const { chat } of this.runs.running.values()) {
+      const order = this.running(chat)?.later.order;
+      if (order?.auto && which(order)) this.withdraw(chat);
+    }
+  }
+
+  /** Whether the switch an order comes from is still on. A click needs none. */
+  wanted(order) { return !order.auto || (order.balance ? this.runs.balancer?.on === true : this.auto); }
 
   get chats() {
     return this.clock.of(KIND).map(({ id }) => id.slice(PREFIX.length));
@@ -139,8 +158,12 @@ export class Later {
    */
   ahead(run, turn) {
     const chat = this.store.known(run.chat);
-    if (!this.auto || !run.later || run.later.withdrawn || !this.may(chat, turn) || chat.archived_at) return null;
+    if (!run.later || run.later.withdrawn || !this.may(chat, turn) || chat.archived_at) return null;
     const { check, signed, round, device } = run.later;
+    const goes = this.runs.balancer?.ahead(chat, turn, run.later, run.who);
+    if (goes?.lapsed) return goes;
+    if (goes) return this.orderOf(turn, goes.at, { target: copyTarget(chat), question: say("later.go_on", this.runs.balancer.lang), timezone: run.timezone, check, who: goes.who, folder_at: run.at, device, signed, round: round + 1, auto: true, balance: goes.balance });
+    if (!this.auto) return null;
     const at = this.free(turn);
     if (!this.near(at)) return null;
     if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(calledTool)) return { lapsed: "idle" };
@@ -164,7 +187,7 @@ export class Later {
   orderOf(turn, at, given) {
     return {
       ...given, at, turn: turn.id, connection: this.access.device, until: at + (at - Date.now() > DAY ? this.waitsLong : this.waits),
-      shown: { provider: turn.provider, request: turn.client_request_id, ...helping(turn), ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(given.auto ? { auto: true } : {}) },
+      shown: { provider: turn.provider, request: turn.client_request_id, ...helping(turn), ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(given.auto ? { auto: true } : {}), ...(given.balance ? { balance: given.balance.now ? "moves" : "waits" } : {}) },
     };
   }
 
@@ -196,7 +219,7 @@ export class Later {
     return "";
   }
 
-  keep(chat, order, at = order.at + this.after) {
+  keep(chat, order, at = order.at + (order.balance?.now ? this.hop : this.after)) {
     this.clock.set({ id: PREFIX + chat, kind: KIND, at, grace: Math.max(0, order.until - at), data: order });
   }
 
@@ -265,7 +288,7 @@ export class Later {
         left = "failed";
       }
     }
-    if (left === "limit" && this.auto) {
+    if (left === "limit" && (order.balance || this.auto)) {
       left = this.renew(chat, order);
       if (!left) return;
     }
@@ -276,11 +299,12 @@ export class Later {
   /** Used up again before it was asked: ordered ahead, it waits for the next refill. */
   renew(chat, order) {
     const turn = this.stopped(chat);
-    const at = turn ? this.free(turn) : 0;
-    if (!this.near(at)) return "limit";
-    if (order.round >= ROUNDS) return "often";
+    const goes = turn && order.balance ? this.runs.balancer.goes(this.store.known(chat), order.who, order.balance.tried) : null;
+    const at = goes ? goes.at : turn ? this.free(turn) : 0;
+    if (order.balance ? !goes : !this.near(at)) return "limit";
+    if (order.round >= (goes ? ROUNDS_BALANCED : ROUNDS)) return "often";
     try {
-      this.keep(chat, this.orderOf(turn, at, { ...order, round: order.round + 1, auto: true }));
+      this.keep(chat, this.orderOf(turn, at, { ...order, round: order.round + 1, auto: true, ...(goes ? { balance: goes.balance } : {}) }));
     } catch {
       return "failed";
     }
@@ -290,7 +314,7 @@ export class Later {
 
   /** Whether nobody took it back: also what the disk did not take of that counts after a restart. */
   stands(chat, order) {
-    return this.of(chat) === order && (this.auto || !order.auto) && !this.store.known(chat)?.archived_at;
+    return this.of(chat) === order && this.wanted(order) && !this.store.known(chat)?.archived_at;
   }
 
   /** "" once it goes on or nobody wants it any more, "wait" where that can still come, else why it lapses. */
@@ -300,16 +324,19 @@ export class Later {
     if (!since || Date.now() - since < this.settles) return "wait";
     const first = this.stopped(chat);
     if (first?.id !== order.turn) return "gone";
-    const plans = this.plans(first);
+    const plans = order.balance ? Object.keys(order.who) : this.plans(first);
     await askAfresh(this.providers, plans);
+    const wanted = order.balance ? await this.runs.balancer.wanted(this.store.known(chat), first, order) : null;
     // Everything from here to the question is one moment.
     const turn = this.stopped(chat);
     if (!this.stands(chat, order)) return "";
     if (turn?.id !== order.turn) return "gone";
-    const state = planState(this.providers, plans, order);
+    const goes = order.balance ? this.runs.balancer.taken(this.store.known(chat), turn, order, wanted) : null;
+    if (typeof goes === "string") return goes;
+    const state = goes ? "" : planState(this.providers, plans, order);
     if (state) return state;
     if (!this.rightful(chat, order)) return "access";
-    const { selection, several, file_ids: files } = turn.agent_settings;
+    const { selection, several, file_ids: files } = { ...turn.agent_settings, ...(goes ? { selection: goes.selection } : {}) };
     const goesOn = !several && resumable(turn);
     const known = this.store.known(chat);
     const { id, access } = publicProject(known);
@@ -320,13 +347,15 @@ export class Later {
     if (!unchanged() || (order.folder_at && access === "own")) return "folder";
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
     const { provider: reader } = planModel(order.check?.model_id);
+    const check = goes ? checkBy(order.check, goes.provider) : order.check;
+    const words = goes && goes.provider !== turn.provider ? say("balance.go_on", this.runs.balancer.lang) : order.question;
     const code = await this.go(chat, {
-      chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? order.question : turn.question, dictated: !goesOn && turn.agent_settings.dictated === true, timezone: order.timezone,
+      chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? words : turn.question, dictated: !goesOn && turn.agent_settings.dictated === true, timezone: order.timezone,
       ...(goesOn ? { resume: true, turn: turn.id } : { file_ids: files }), ...selection, ...(several ? { models: several } : {}), project: { id, access },
       ...(target ? { own_copy: true } : {}),
       // Whoever is signed in there now was not asked for a check.
-      check: reader && departs(this.providers, order, { plans: [reader] }) ? undefined : order.check,
-    }, { device: order.device, signed: order.signed, round: order.round, order, agreed: { who: order.who, folder_at: order.folder_at, target }, still: () => this.stands(chat, order) && unchanged() });
+      check: reader && departs(this.providers, order, { plans: [reader] }) ? undefined : check,
+    }, { device: order.device, signed: order.signed, round: order.round, order, balance: goes?.told, agreed: { who: order.who, folder_at: order.folder_at, target }, still: () => this.stands(chat, order) && unchanged() });
     return code === "busy" ? "wait" : code && "failed";
   }
 

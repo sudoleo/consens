@@ -16517,6 +16517,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `easy.mjs` (`Easy`): ob der Nutzer den Rechner schonen will und wie oft heute deshalb gewartet wurde (`easy.json` je Verbindung,
   [Vertrag](connect.md#rechner-schonen)). `App.goEasy` legt um; es wirkt in `slots.mjs` (`easy`, `reason`), `relief.mjs` (`spare`,
   `breath`). Tests: `tests/connect/easy.test.mjs`; Messung `scripts/measure_priority.mjs`.
+- Eigene Abos ausgleichen ([Vertrag](connect.md#abos-von-selbst-ausgleichen)), Schalter je Rechner, ab Werk aus. Die KI wählt Abo,
+  Modell und Denkaufwand, der Code nennt Tatsachen und Grenzen. `balance.mjs` (rein): `bounds`, `planFacts`, `GOALS`, `choiceRequest`,
+  `readChoice`, `fallback`. `balancer.mjs` (`Balancer`, `balance.json` je Verbindung): `message` für `plan:auto` (`Api.ask`), `handed` und
+  `chosen` für Helfer und Aufgaben (`helpers.mjs`, `Coordination.model`), `ahead`, `wanted` und `taken` für das Weitermachen
+  (`later.mjs`), `asReader` für `letters.mjs`, `decide` stellt die kleine Frage über `aside.mjs`. `limits_tool.mjs` (`plan_limits`) zeigt jedem
+  Agenten dieselben Tatsachen. Route `POST /balance`; der Server reicht `hello.balance` weiter (`connect_state.balance_of`) und lässt `plan:auto` durch,
+  sobald ein Abo offen ist (`_model_allowed`), mehr weiß er nicht. Tests: `tests/connect/{balance,balancer}.test.mjs`; Güte
+  mit einem echten Modell nur von Hand: `tests/connect/balance_real.mjs` mit `balance_cases.mjs`.
 - `simulator.mjs` (`Simulators`, `Stage`: ein iOS-Gerät je Chat, Bilder, Finger, Tasten, wie lange es bleibt), `simulator_tool.mjs`
   (`run_in_simulator`, `use_simulator`, Rückfrage, Abstürze), `xcode.mjs` (`Xcode`: Geräte, Starten, Übersetzen des Hilfsprogramms) und
   `simulator.swift`, das `scripts/build_connect.mjs` als Text einbettet (`simulator_source.mjs`) ([Vertrag](connect.md#der-simulator)).
