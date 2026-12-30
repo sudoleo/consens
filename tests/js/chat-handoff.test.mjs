@@ -13,7 +13,7 @@ function boot({ answers = [], files = [], older = [], upload, download, target }
   const say = (status, data, size = 1) => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data), blob: async () => new app.window.Blob(["x".repeat(size)]) });
   const moved = [], stored = [];
   const app = loadScripts(["static/js/attachments.js", "static/js/composer-quote.js", "static/js/chat-handoff.js"], {
-    body: '<button id="attachTrigger"></button><div id="attachMenu"><button id="attachUploadOption"></button></div><input id="attachFileInput" type="file"><div id="attachmentBar"></div>',
+    body: '<button id="attachTrigger"></button><div id="attachMenu"><button id="attachUploadOption"></button></div><input id="attachFileInput" type="file"><div id="attachmentBar" data-max-files="5"></div>',
     before(window) {
       window.crypto.randomUUID ??= () => crypto.randomUUID();
       window.TextEncoder ??= TextEncoder;
@@ -122,6 +122,21 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     const { carry, sent, context } = boot();
     await carry(context([turn(1, { agent_activity: [{ kind: "tool", name: "command", text: "ls" }, { kind: "progress", text: "In euros", from_user: true }, { kind: "progress", text: "Looking" }] })]));
     expect(sent[0].body.turns[0].question).toBe("Q1\n\nIn euros");
+  });
+
+  it("numbers pictures across the question and two additions, skipping documents", async () => {
+    const files = ["image/jpeg", "text/plain", "image/png", "image/webp"].map((mime, i) =>
+      ({ id: hex(i + 10), name: "same", status: "ready", size: 5, mime }));
+    const { carry, context, sent, window } = boot({ files });
+    const { quote } = window.App;
+    const caption = text => {
+      quote.set([{ text, comment: "", link: text }]);
+      return quote.compose("", [{ mime: "image/png", data: "QQ==", passage: text }]);
+    };
+    await carry(context([turn(1, { question: caption("First"), attachments: files.slice(0, 2),
+      agent_activity: ["Second", "Third"].map((text, i) => ({ from_user: true, text: caption(text), note_files: [files[i + 2]] })) })]));
+    const [carried] = sent[0].body.turns;
+    expect(quote.split(carried.question).items.map(item => item.images)).toEqual([[1], [2], [3]]);
   });
 
   it("keeps additions outside a quotation, including a quotation without a question", async () => {
@@ -504,7 +519,7 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
       [`/agent/chats/${NEW}/files`, "1.csv", { id: hex(101), turn_id: hex(1), answer: true }]]);
   });
 
-  it.each([["", 4], ["mac", 10]])("previews the same selection it copies to %s, before any file or conversation leaves", async (to, count) => {
+  it.each([["", 5], ["mac", 10]])("previews the same selection it copies to %s, before any file or conversation leaves", async (to, count) => {
     const file = (n, size = 5) => ({ id: hex(100 + n), name: `file-${n}.txt`, mime: "text/plain", size });
     const files = [...Array.from({ length: 11 }, (_, n) => ({ ...file(n + 1), status: "ready" })),
       { ...file(13, 6 * 1024 * 1024), status: "ready" }, { ...file(12), kind: "vm_file", status: "ready", turn_id: hex(2) }];
@@ -562,15 +577,16 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
   });
 
   it("respects the server’s attachment metadata filter and per-question limit before assigning slots", async () => {
-    const files = ["application/octet-stream", "Text/Markdown; charset=utf-8", "image/jpg", "text/plain", "text/csv"].map((mime, i) =>
-      ({ id: hex(50 + i), name: ["notes.log", "one.md", "two.jpg", "three.txt", "four.csv"][i], mime, status: "ready", size: 5 }));
+    const files = ["application/octet-stream", "Text/Markdown; charset=utf-8", "image/jpg", "text/plain", "image/png", "image/webp", "text/plain", "text/csv"].map((mime, i) =>
+      ({ id: hex(50 + i), name: ["notes.log", "one.md", "two.jpg", "three.txt", "four.png", "five.webp", "six.txt", "next.csv"][i], mime, status: "ready", size: 5 }));
     const { carry, context, sent, window } = boot({ files });
-    await carry(context([turn(1, { attachments: files.slice(4) }), turn(2, { attachments: files.slice(0, 4) })]));
+    await carry(context([turn(1, { attachments: files.slice(7) }), turn(2, { attachments: files.slice(0, 7) })]));
     const [copied, left] = window.App.confirm.mock.calls[0][0].body.split("Stays behind");
     expect(left).toContain("notes.log · unsupported file type");
-    expect(left).toContain("three.txt · limit of 2 files per question");
-    expect(copied).toContain("four.csv");
-    expect(sent.filter(item => item.url).map(item => item.body.name).sort()).toEqual(["four.csv", "one.md", "two.jpg"]);
+    expect(left).toContain("six.txt · limit of 5 files per question");
+    expect(left).toContain("next.csv · limit of 5 files");
+    expect(copied).toContain("five.webp");
+    expect(sent.filter(item => item.url).map(item => item.body.name).sort()).toEqual(["five.webp", "four.png", "one.md", "three.txt", "two.jpg"]);
   });
 
   it("detects missing, expired and incomplete files, and never fetches a preview's bytes", async () => {

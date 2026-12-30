@@ -70,7 +70,7 @@
     App.connect.setAuthor(id, plan);
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     const later = raw.state === "failed" ? at(raw.later) : 0;
-    return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, quiet: raw.quiet === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+    return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, balance: later && raw.balance === "moves" ? "moves" : "", lapsed: text(raw.lapsed, 20), auto: raw.auto === true, quiet: raw.quiet === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
       asks: raw.waiting === true ? text(raw.asks, 300) : "",
       // Which question of its own that is. None where one of its helpers asks.
       ask: raw.waiting === true ? text(raw.ask, 40) : "",
@@ -651,8 +651,8 @@
     // Back at the chat from a page that lay over it.
     look() { bring(); look(); },
     line, age, tell, stop, begin, resume, canResume, freeAt, connected, listed,
-    // Whether every computer that is on has said what it works on.
-    heard: () => [...lines.values()].every(({ online, stood }) => stood || !online),
+    // Whether every computer that is on, or each of these, has said what it works on.
+    heard: only => [...lines].every(([device, { online, stood }]) => stood || !online || (only && !only.includes(device))),
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => inWords(gists.get(id)?.words ?? App.connect.gist(id)), endedAt: id => ends.get(id) || 0,

@@ -1,6 +1,6 @@
 /**
- * The page Projects (static/js/projects-page.js): the tile that begins one,
- * then a tile for each project, in the order of the moment the page was opened.
+ * The page Projects (static/js/projects-page.js): the way to begin one and a
+ * tile for each project, in the order of the moment the page was opened.
  */
 import { readFileSync } from "node:fs";
 
@@ -45,9 +45,9 @@ const tiles = (document) => [...document.querySelectorAll("#projectsPageBody .pr
   [...tile.querySelectorAll("span:not([hidden]):not([aria-hidden])")].map((part) => part.textContent.trim()).filter(Boolean).join(" | "));
 
 describe("the page Projects", () => {
-  it("begins with the tile for a new one, and is only that without a project", () => {
+  it("has the way to a new one above the tiles, and is only that without a project", () => {
     const { document, calls } = boot([]);
-    expect(tiles(document)).toEqual(["New project"]);
+    expect(tiles(document)).toEqual([]);
     document.getElementById("projectsPageNew").click();
     expect(calls.open).toHaveBeenCalledWith("", expect.anything());
   });
@@ -60,7 +60,7 @@ describe("the page Projects", () => {
     page.render();
     expect(observe).toHaveBeenCalledOnce();
     const width = vi.fn(() => 180);
-    Object.defineProperty(document.querySelector(".project-tile:not(.is-new) .project-tile-name"), "clientWidth", { get: width });
+    Object.defineProperty(document.querySelector(".project-tile .project-tile-name"), "clientWidth", { get: width });
     state.list[0].state = "works";
     page.render();
     expect(observe).toHaveBeenCalledOnce();
@@ -73,48 +73,69 @@ describe("the page Projects", () => {
 
   it("measures shared words once and finishes measuring before attaching the first tile", () => {
     const measureText = vi.fn((word, doc) => {
-      expect(doc.querySelector(".project-tile:not(.is-new)")).toBeNull();
+      expect(doc.querySelector(".project-tile")).toBeNull();
       return { width: word.length * 18 };
     });
     const { document, page } = boot([project("Trip North"), project("Trip South-East")], { measureText });
     page.render();
     expect(measureText.mock.calls.map(([word]) => word)).toEqual(["Trip", "North", "South-", "East"]);
-    expect([...document.querySelectorAll(".project-tile:not(.is-new) .project-tile-name")].map(title => title.style.getPropertyValue("--widest"))).toEqual(["5.00", "6.00"]);
+    expect([...document.querySelectorAll(".project-tile .project-tile-name")].map(title => title.style.getPropertyValue("--widest"))).toEqual(["5.00", "6.00"]);
   });
 
   it("says a name and one word on each, what needs the person first, then what is at work, then what was used last", () => {
     const { document } = boot([project("Garden", { used: NOW - 9 * DAY }), project("Lisbon"), project("Shop", { state: "works", used: NOW - 3 * DAY }), project("Taxes", { state: "needs", used: NOW - 5 * DAY }),
       project("Talk", { state: "done", used: NOW - 2 * HOUR }), project("Flat", { used: NOW - DAY }), project("Bike", { used: NOW - 3 * DAY })]);
-    expect(tiles(document)).toEqual(["New project", "Taxes | Needs you", "Shop | Working", "Lisbon | Today", "Talk | Done", "Flat | Yesterday", "Bike | Saturday", "Garden | December 20"]);
+    expect(tiles(document)).toEqual(["Taxes | Needs you", "Shop | Working", "Lisbon | Today", "Talk | Done", "Flat | Yesterday", "Bike | Saturday", "Garden | December 20"]);
     // The whole tile is the button, and its name says how the project stands.
     expect([...document.querySelectorAll("#projectsPageBody > li")].every((item) => item.children.length === 1 && item.firstElementChild.matches("button"))).toBe(true);
     expect(document.querySelectorAll(".project-tile-sign:not([aria-hidden='true'])")).toHaveLength(0);
   });
 
+  it("says that a project waits, without a sign that turns, after what works", () => {
+    const { document } = boot([project("Trip", { state: "waits" }), project("Shop", { state: "works", used: NOW - DAY }), project("Flat")]);
+    expect(tiles(document)).toEqual(["Shop | Working", "Trip | Waiting", "Flat | Today"]);
+    expect([...document.querySelectorAll(".project-tile")].map((tile) => Boolean(tile.querySelector(".spinner")))).toEqual([true, false, false]);
+  });
+
   it("moves nothing while it is looked at, and sorts anew when it is opened again", async () => {
     const { document, state, changed, page } = boot([project("Lisbon"), project("Shop", { used: NOW - DAY })]);
-    const [, , shop] = document.querySelectorAll(".project-tile");
+    const [, shop] = document.querySelectorAll(".project-tile");
     state.list = [project("Lisbon"), project("Shop", { used: NOW, state: "needs" }), project("Taxes")];
     await changed();
-    expect(tiles(document)).toEqual(["New project", "Lisbon | Today", "Shop | Needs you", "Taxes | Today"]);
-    expect(document.querySelectorAll(".project-tile")[2]).toBe(shop);
+    expect(tiles(document)).toEqual(["Lisbon | Today", "Shop | Needs you", "Taxes | Today"]);
+    expect(document.querySelectorAll(".project-tile")[1]).toBe(shop);
     state.list = state.list.slice(1);
     await changed();
-    expect(tiles(document)).toEqual(["New project", "Shop | Needs you", "Taxes | Today"]);
+    expect(tiles(document)).toEqual(["Shop | Needs you", "Taxes | Today"]);
     page.anew();
     page.render();
-    expect(tiles(document)[1]).toBe("Shop | Needs you");
+    expect(tiles(document)[0]).toBe("Shop | Needs you");
+  });
+
+  it("keeps the order open after a start until the computers have answered, or a hand is on the page", async () => {
+    const start = async (touched) => {
+      const one = boot([project("Lisbon"), project("Shop", { used: NOW - DAY })]);
+      one.window.App.connect = { status: () => "loading" };
+      one.page.anew();
+      one.page.render();
+      if (touched) one.document.getElementById("projectsPageBody").dispatchEvent(new one.window.Event("pointerdown"));
+      one.state.list = [project("Lisbon"), project("Shop", { used: NOW - DAY, state: "needs" })];
+      await one.changed();
+      return tiles(one.document);
+    };
+    expect(await start(false)).toEqual(["Shop | Needs you", "Lisbon | Today"]);
+    expect(await start(true)).toEqual(["Lisbon | Today", "Shop | Needs you"]);
   });
 
   it("tells two of the same name apart with a second line, and only those", () => {
     const { document } = boot([project("Shop", { hint: "~/dev", folder: {} }), project("Notes", { id: "p_1", since: NOW - 40 * DAY }), project("notes", { id: "p_2", since: NOW - 3 * DAY }),
       project("Trip", { id: "p_3", since: NOW - 3 * DAY }), project("Trip", { id: "p_4", since: NOW - 3 * DAY - HOUR }), project("Lisbon", { since: NOW })]);
-    expect(tiles(document).slice(1)).toEqual(["Shop | ~/dev | Today", "Notes | Since Nov 19 | Today", "notes | Since Dec 26 | Today", "Trip | Since Dec 26, 15:00 | Today", "Trip | Since Dec 26, 14:00 | Today", "Lisbon | Today"]);
+    expect(tiles(document)).toEqual(["Shop | ~/dev | Today", "Notes | Since Nov 19 | Today", "notes | Since Dec 26 | Today", "Trip | Since Dec 26, 15:00 | Today", "Trip | Since Dec 26, 14:00 | Today", "Lisbon | Today"]);
   });
 
   it("opens a project, and gives the focus back to its tile", () => {
     const { window, document, calls } = boot([project("Lisbon"), project("Shop")]);
-    const tile = document.querySelectorAll(".project-tile")[2];
+    const tile = document.querySelectorAll(".project-tile")[1];
     tile.click();
     expect(calls.open).toHaveBeenCalledWith("p_Shop", expect.anything());
     window.dispatchEvent(new window.CustomEvent("consensio:view-changed", { detail: { page: "projects" } }));

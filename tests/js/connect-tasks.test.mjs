@@ -126,6 +126,16 @@ describe("App.connectTasks", () => {
     expect(tasks.get(worker.id).state).toBe("later");
   });
 
+  it("tells what another plan takes over at once from what waits for its own", async () => {
+    const { streams, tasks } = boot();
+    await settle();
+    expect(tasks.heard([MAC])).toBe(false);
+    const later = "2027-01-03T08:00:00Z";
+    streams[0].say({ all: true, tasks: [said(1, "failed", { later, balance: "moves" }), said(2, "failed", { later, balance: "waits" }), said(3, "failed", { later }), said(4, "running", { balance: "moves" })] });
+    expect([1, 2, 3, 4].map((number) => tasks.get(chat(number)).balance)).toEqual(["moves", "", "", ""]);
+    expect([tasks.heard([MAC]), tasks.heard(["e".repeat(16)])]).toEqual([true, true]);
+  });
+
   it("never starts a waiting request from a previous turn", async () => {
     const run = { runId: "r", requestIdentity: "new", status: "running", bookmark: { id: chat(1) }, config: { executionMode: "agent", planDevice: MAC },
       metadata: { agentActivity: [{ kind: "status", status: "queued" }] } };

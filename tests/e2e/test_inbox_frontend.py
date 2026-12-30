@@ -208,7 +208,7 @@ def test_a_snoozed_account_chat_stays_hidden_beside_its_project_and_rests_there(
         expect(chat).to_have_count(1)
         page.evaluate("id => App.watch.openProject(id)", TAX)
         # In its project it is one of the chats of before, and nothing that waits for anybody.
-        expect(page.locator("#projectPageLatest .project-from-name")).to_have_text(["Belege prüfen", "Belege sortieren"])
+        expect(page.locator(".project-results .project-from-name")).to_have_text(["Belege prüfen", "Belege sortieren"])
         expect(page.locator("#projectPageAsks > *, #projectPageWorking > *")).to_have_count(0)
         expect(page.locator(".project-row", has_text="Steuer 2026")).to_be_visible()
         expect(chat).to_be_hidden()

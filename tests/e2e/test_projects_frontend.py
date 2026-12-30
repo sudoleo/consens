@@ -52,10 +52,10 @@ def test_from_all_projects_into_one_and_back_to_the_same_place(browser, phase4_s
         snap(page, f"projekte-{name}")
         order = names(page)
         # What is at work stands first, then what was used last. One name in it is long.
-        assert order[:4] == ["Neues Projekt", "roesterei-shop", "consens", "Portugal im Mai"] and len(order) == 13
-        expect(tiles.nth(1)).to_have_accessible_name("roesterei-shop Arbeitet")
+        assert order[:3] == ["roesterei-shop", "consens", "Portugal im Mai"] and len(order) == 12
+        expect(tiles.first).to_have_accessible_name("roesterei-shop Arbeitet")
         # A long name and the status both keep their own space, including on the smallest phone.
-        overlaps = tiles.evaluate_all("""tiles => tiles.slice(1).flatMap(tile => {
+        overlaps = tiles.evaluate_all("""tiles => tiles.flatMap(tile => {
           const menu = tile.parentElement.querySelector('.project-options').getBoundingClientRect();
           const range = document.createRange();
           return [...tile.querySelectorAll('.project-tile-name,.project-tile-word')].flatMap(label => {
@@ -69,6 +69,8 @@ def test_from_all_projects_into_one_and_back_to_the_same_place(browser, phase4_s
         assert page.url.endswith("/app/projects")
         boxes = tiles.evaluate_all("tiles => tiles.map(tile => { const { width, height } = tile.getBoundingClientRect(); return [Math.round(width), Math.round(height)]; })")
         assert len(set(map(tuple, boxes))) == 1, boxes
+        # Low enough that there is something to scroll, on a wide screen as well.
+        page.set_viewport_size({"width": page.viewport_size["width"], "height": 560})
         page.locator("#projectsPage .project-tile", has_text="garten-app").scroll_into_view_if_needed()
         page.evaluate("() => scrollBy(0, 40)")
         stood = page.evaluate("() => scrollY")
@@ -142,7 +144,8 @@ def test_an_account_without_a_project_finds_only_the_way_to_the_first(browser, p
     context, page = scene(browser, phase4_server, name, Scene("leer"))
     try:
         overview(page)
-        assert names(page) == ["Neues Projekt"]
+        expect(page.locator("#projectsPageNew")).to_be_visible()
+        assert names(page) == []
         snap(page, f"projekte-leer-{name}")
         # And no chat can be moved into one that is not there.
         row = chat(page, "Wärmepumpe im Altbau")
@@ -173,9 +176,9 @@ def test_an_account_without_a_computer_has_its_projects_too(browser, phase4_serv
     context, page = open_app(browser, phase4_server, computer, VIEWS[name][0], handheld=name in PHONES, path="/app/projects",
                              ready="() => document.querySelectorAll('#projectsPage .project-tile').length > 1")
     try:
-        assert names(page) == ["Neues Projekt", "Portugal im Mai", "Umzug nach Leipzig mit allem, was dazugehört"]
+        assert names(page) == ["Portugal im Mai", "Umzug nach Leipzig mit allem, was dazugehört"]
         into(page, "Portugal im Mai")
-        expect(page.locator("#projectPageLatest .project-from-name")).to_have_text(["Vier Tage Lissabon", "Nachtzug oder Flug"])
+        expect(page.locator(".project-results .project-from-name")).to_have_text(["Vier Tage Lissabon", "Nachtzug oder Flug"])
         expect(page.locator(".input-section .chat-input-container")).to_be_visible()
         expect(page.locator("#composerAccess")).to_have_count(0)
         press(page, page.locator("#projectPageBack"))
@@ -221,7 +224,7 @@ def test_a_new_project_has_its_field_where_the_words_are(browser, phase4_server,
         # Left without a word it was nothing.
         press(page, page.locator("#projectPageBack"))
         expect(page.locator("#projectsPage")).to_be_visible()
-        assert names(page)[0] == "Neues Projekt" and len(names(page)) == 7
+        assert "Neues Projekt" not in names(page) and len(names(page)) == 6
         page.wait_for_function("() => !document.body.classList.contains('is-paging')")
         assert not page.evaluate("() => App.chatProjects.armed() || document.body.classList.contains('is-project-new')")
     finally:
@@ -328,7 +331,7 @@ def test_whoever_compares_begins_a_project_with_the_agent(browser, phase4_server
         assert mode() == ["compare", "compare"]
         overview(page)
         for where in ("Neues Projekt", "Portugal im Mai"):
-            press(page, page.locator("#projectsPage .project-tile", has_text=where))
+            press(page, page.locator("#projectsPage :is(.project-tile, #projectsPageNew)", has_text=where))
             expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Worum geht es?" if where == "Neues Projekt" else "Was soll passieren?")
             page.wait_for_function("() => !document.body.classList.contains('is-paging')")
             assert mode() == ["compare", "agent"]

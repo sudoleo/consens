@@ -21,7 +21,7 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  const GROUP = Object.freeze({ needs: "you", done: "you", works: "running" });
+  const GROUP = Object.freeze({ needs: "you", done: "you", works: "running", waits: "running" });
   const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
 
   const made = new Map();          // project -> its row and the parts that can change
@@ -128,17 +128,21 @@
   }
   const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
-  // The project chat waits while its tasks work, so it is not counted with them.
-  function wordsOf(state, rows) {
+  // The project chat only waits for its tasks while they work, so it is not counted with them (project-page.js lists()).
+  function wordsOf(id, state, rows) {
     if (state === "needs") return App.t("Needs you");
     if (state === "done") return App.t("Done");
-    if (state !== "works") return "";
-    let working = 0, waiting = 0;
+    if (state !== "works" && state !== "waits") return "";
+    let working = 0, waiting = 0, leads = 0;
+    const lead = App.chatProjects.leadOf(id)?.id;
     for (const row of rows) {
-      const { state } = App.chatProjects.standing(row.dataset.id);
-      if (state === "queued" || state === "later") waiting++;
+      const state = App.chatProjects.nowOf(row.dataset.id, App.chatProjects.standing(row.dataset.id).state);
+      if (["queued", "later", "away"].includes(state)) waiting++;
+      else if (state === "running" && row.dataset.id === lead) leads++;
       else if (state === "running") working++;
     }
+    if (!working && !waiting) working = leads;
+    if (state === "waits" && !waiting) return App.t("Waiting");
     if (!waiting && working <= 1) return App.t("Working");
     if (!working && waiting === 1) return App.t("Waiting");
     return [
@@ -154,11 +158,11 @@
     label(parts.menu, name.textContent);
     // A folder's icon can be any favicon. Its type stays when "Done" is read.
     say(kind, App.t("Project"));
-    say(words, wordsOf(state, rows));
+    say(words, wordsOf(project.id, state, rows));
     if (node.classList.contains("is-around") !== around) node.classList.toggle("is-around", around);
     if (parts.state === state) return;
     parts.state = node.dataset.state = state;
-    sign.hidden = !state;
+    sign.hidden = !state || state === "waits";
     sign.classList.toggle("spinner", state === "works");
     sign.innerHTML = state === "done" ? TICK : state === "needs" ? "<i></i>" : "";
   }
@@ -190,7 +194,7 @@
   function into(rows, own, inbox) {
     const all = [...rows];
     for (const { node } of own) {
-      const { state, at } = placed.get(node.dataset.project), urgent = state === "needs" || state === "works";
+      const { state, at } = placed.get(node.dataset.project), urgent = ["needs", "works", "waits"].includes(state);
       const next = all.findIndex(one => {
         const stands = isRow(one) ? null : inbox.placeOf(one);
         return stands && (stands.first === urgent ? stands.at < at : urgent);

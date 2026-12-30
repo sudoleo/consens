@@ -116,6 +116,26 @@ describe("App.quote", () => {
     expect(ctx.quote.compose("")).toBe(`${format.quoteOnlyPrefix}A passage.${format.close}`);
   });
 
+  it("numbers only the images still present, keeping links out of the author's words", () => {
+    const { quote, window } = ctx;
+    const items = [{ text: "First", comment: "Why?", link: "abc" }, { text: "Second", comment: "", link: "def" }];
+    quote.set(items);
+    const picture = passage => ({ name: "same.png", mime: "image/png", data: "QQ==", passage });
+    window.pendingAttachments = [picture("def"), picture("abc"), picture("def")];
+    const saved = JSON.parse(JSON.stringify(quote.snapshot()));
+    quote.clear();
+    quote.set(saved);
+    const message = quote.compose("");
+    expect(message).toBe("↳ [1] Why?" + quote.format.typedMarker + "[1] First\n📎 Image 2\n[2] Second\n📎 Image 1, Image 3”");
+    expect(quote.split(message).items.map(item => item.images)).toEqual([[2], [1, 3]]);
+    expect(quote.authored(message)).toEqual(["Why?"]);
+    expect(quote.reword(message, "See here")).toBe("See here\n\n" + message);
+    window.pendingAttachments.shift();
+    expect(quote.split(quote.compose("")).items.map(item => item.images)).toEqual([[1], [2]]);
+    window.pendingAttachments = [];
+    expect(quote.compose("")).not.toContain("📎");
+  });
+
   it("returns the question untouched when there is no quote", () => {
     expect(ctx.quote.compose("Plain question")).toBe("Plain question");
     expect(ctx.quote.compose(undefined)).toBe("");

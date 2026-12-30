@@ -55,7 +55,8 @@
   const App = window.App = window.App || {};
   const { connect } = App;
   if (!connect || !App.deviceStore) return;
-  const store = App.deviceStore.area("outbox", { most: 10, days: 7, chars: 30000000, strict: true, aside: true });
+  // Five 5 MiB files take just under 35 million base64 characters before metadata.
+  const store = App.deviceStore.area("outbox", { most: 10, days: 7, chars: 40000000, strict: true, aside: true });
   const FRESH_MS = 24 * 60 * 60 * 1000;
   const LEASE_MS = 30000;
   const RETRY_MS = 5000;
@@ -174,7 +175,7 @@
   //   on a plan   project, own_copy, for a new chat `device`
   //   at consens  body: the rest of what POST /agent gets
   //   a new chat  title, project_id, servers (its own tools), chat (made already)
-  async function put(chatId, message, { separate = false } = {}) {
+  async function put(chatId, message, { separate = false, refused } = {}) {
     const whose = session();
     // One with an id was sent as a run of its own already.
     const more = !chatId && !message.id && begunHere && begunHere.at === view() && rowOf(begunHere.key);
@@ -183,7 +184,7 @@
     const begins = App.chatProjects?.sketch(message.project_id) || null;
     const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [], ...(begins ? { begins } : {}),
       ...(message.fileIds ? { sums: await connect.sums(message.fileIds) } : {}) };
-    let stale = null, apart = false, already = false;
+    let stale = null, apart = false, already = false, writing = true, tooMany = false;
     const stored = holds(whose) && await store.change(chatId, old => {
       if (!holds(whose)) return undefined;
       if (!old) return fresh;
@@ -192,12 +193,14 @@
       if (separate) { already = old.id === fresh.id; return undefined; }
       if (!old.tried && !leased(old) && (old.stopped || late(old))) { stale = old; return fresh; }
       // What may have arrived is asked for under its id and in its words.
+      writing = false;
       if (old.tried || leased(old) || fresh.tried) return undefined;
       // Files of which only consens or the computer has the bytes cannot go with others.
       if ((old.fileIds || []).length > old.files.length || fresh.fileIds?.length) return undefined;
       if (!alike(old, fresh)) { apart = true; return undefined; }
       const files = [...old.files, ...fresh.files];
-      if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
+      if (files.length > (App.attachments?.maxFiles || files.length)) { tooMany = true; return undefined; }
+      writing = true;
       const { stopped, ...rest } = old;
       // Never opened, and its id is only for the request that gives way here (agent-chat.js new_chat).
       if (old.body?.new_chat) {
@@ -206,12 +209,16 @@
         delete rest.meta;
         delete rest.sums;
       }
-      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files,
+      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text], [old.files, fresh.files]) ?? [old.text, fresh.text].join("\n\n"), files,
         spoken: [...(old.spoken || []), ...(fresh.spoken || [])] };
     });
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;
-    if (!stored) return already || (apart ? null : false);
+    if (!stored) {
+      if (tooMany) refused?.(t("Together with the waiting message, that’s more than {count} files. Send this message separately once the first one goes out.", { count: App.attachments.maxFiles }));
+      else if (writing && whose && !separate) refused?.(t("The browser couldn’t save this message for later. Storage may be full or blocked. Your draft is still here. Try again when connected."));
+      return already || (apart ? null : false);
+    }
     if (isNew(chatId)) {
       if (!message.id) begunHere = { key: chatId, at: view() };
       if (onPlan(fresh)) App.connectAccess?.waits(fresh.device);
@@ -234,11 +241,12 @@
   // Back into the field of its chat, of the one its conversation went on in, or
   // of a new one where the chat is gone.
   function giveBack(id, item, { lost = false, here = false } = {}) {
-    const { quote, text } = App.quote?.draft?.(item.text, item.spoken) || { quote: "", text: item.text };
+    const files = item.files.map(file => ({ ...file }));
+    const { quote, text } = App.quote?.draft?.(item.text, item.spoken, files) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
     App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved || item.body?.bookmark_id || id, released: !item.moved && (lost || isNew(id)), here } },
-      { text: named ? "" : text, quote, spoken: item.spoken, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
+      { text: named ? "" : text, quote, spoken: item.spoken, files, ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
   }
 
   // `key`: the message the row showed. Another tab may have changed it since.

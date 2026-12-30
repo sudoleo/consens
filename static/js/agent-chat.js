@@ -1974,7 +1974,7 @@
       const basis = registry.getSelectedConversationBasis(), away = moving();
       const draft = questionField()?.value || "", selected = messageFiles(openChat());
       if (selected === null) App.showPopup?.(checkPausedFiles);
-      else if (away && basis) App.handoffGate.prepare(basis, away, App.quote?.compose?.(draft) ?? draft, null, selected?.originals ?? originalsInTray(), route, true);
+      else if (away && basis) App.handoffGate.prepare(basis, away, App.quote?.compose?.(draft, selected?.originals) ?? draft, null, selected?.originals ?? originalsInTray(), route, true);
     }
     else if (action === 'access') App.connectAccess?.open();
     else if (action === 'access-folders') App.connectAccess?.open('folders');
@@ -2666,10 +2666,12 @@
     return !context?.metadata?.agentReview?.versions?.length && !(registry.isVisible(context?.runId) && moving());
   }
   // Passages of an answer with the user's comments are a message without any
-  // other words. In the iPhone app they wait for the next question instead.
+  // other words. Native passages normally wait for the next question.
+  // Never send a picture separately from the passage it was attached to.
   const passages = () => {
-    const draft = App.native ? "" : App.quote?.snapshot?.() || "";
-    return Array.isArray(draft) || typeof draft === "string" ? draft : draft.quote;
+    const draft = App.quote?.snapshot?.() || "";
+    const items = draft?.lines ? draft.quote : draft;
+    return !App.native || window.pendingAttachments?.some(file => App.quote?.numberOf?.(file.passage)) ? items : "";
   };
   const passagesSay = () => Array.isArray(passages()) && passages().some(({ comment }) => comment.trim());
   // The server cuts a message into a running response there (USER_NOTE_CHARS),
@@ -2683,14 +2685,15 @@
     const payload = available?.payload ?? window.getAttachmentsPayload?.() ?? [];
     const keys = available?.keys ?? attachedNow(payload);
     const reserved = queuedFiles(queueOf(context));
-    if (!reserved.length) return { keys, payload };
+    const originals = available?.originals ?? originalsInTray();
+    if (!reserved.length) return { keys, payload, originals };
     const fresh = keys.map(key => {
       const index = reserved.indexOf(key);
       if (index < 0) return true;
       reserved.splice(index, 1);
       return false;
     });
-    return { keys: keys.filter((_, i) => fresh[i]), payload: payload.filter((_, i) => fresh[i]) };
+    return { keys: keys.filter((_, i) => fresh[i]), payload: payload.filter((_, i) => fresh[i]), originals: originals.filter((_, i) => fresh[i]) };
   }
   function hasNewFiles(context) {
     if (App.attachments?.isImporting?.()) return true;
@@ -2763,7 +2766,7 @@
     if (available === null) { App.showPopup?.(checkPausedFiles); return true; }
     const files = available?.keys || [];
     if (App.attachments?.overLimit?.(files)) return true;
-    if (!text.trim() && !passagesSay() && files.length) {
+    if (!text.trim() && !passages().length && files.length) {
       text = App.attachments?.messageText?.(available.payload) || available.payload.map(file => file.name).join(", ");
     }
     input.value = "";
@@ -2781,7 +2784,7 @@
       ? files.map(key => key.slice(3)) : null;
     const quoted = passages().length > 0;
     if (quoted) {
-      text = App.quote.compose(text);
+      text = App.quote.compose(text, available?.originals);
       App.quote.clear();
     } else if (App.lineNotes?.has()) {
       text = App.quote.withLines(text);
@@ -3037,7 +3040,7 @@
     if (editing || !registry.isAuthCurrent(context) || !queueOf(context).includes(item) || !withdrawable(context, item)) return;
     if (!edit) { withdraw(context, item); return; }
     const original = item.text, version = item.noteId;
-    const draft = App.quote.draft(original);
+    const draft = App.quote.draft(original, item.spoken, filesForNote(item, originalsInTray()));
     const dialog = createElement("dialog");
     dialog.className = "modal confirm-dialog agent-note-editor";
     dialog.setAttribute("aria-labelledby", "agentNoteTitle");
@@ -3255,16 +3258,23 @@
     const start = queue.map(item => App.lineNotes?.brief(item.text) ?? item.text).join("\n\n").replace(/\s+/g, " ").trim();
     return start.length > 60 ? `${start.slice(0, 59)}…` : start;
   }
-  // Several messages as one draft (composer-quote.js unpack).
-  const unpacked = items => {
+  // Ordinals only make sense within the complete original batch of a note.
+  function filesForNote(item, originals) {
+    if (!Array.isArray(item.files) || !item.files.length) return [];
+    const keys = attachedNow(originals, originals);
+    const files = item.files.map(key => originals[keys.indexOf(key)]);
+    return files.every(Boolean) ? files : [];
+  }
+  const unpacked = (items, source = originalsInTray()) => {
     const spoken = items.flatMap(item => item.spoken || []);
-    return { ...(App.quote?.unpack?.(items.map(item => item.text), spoken) || { text: items.map(item => item.text).join("\n\n") }), ...heard({ spoken }) };
+    const batches = items.map(item => filesForNote(item, source));
+    return { ...(App.quote?.unpack?.(items.map(item => item.text), spoken, batches) || { text: items.map(item => item.text).join("\n\n") }), ...heard({ spoken }) };
   };
   // Waiting messages that can't go out after their response, back in their
   // chat (composer-drafts.js), and the line that says so leads there.
   const attachAgain = "Your message didn’t arrive and is back in the field. Please attach its files again.";
   function returnWaiting(context, queue, message, after = "") {
-    if (App.composerDrafts?.giveBack(context, { ...unpacked(queue), after })) {
+    if (App.composerDrafts?.giveBack(context, { ...unpacked(queue, App.composerDrafts.originalsFor?.(context)), after })) {
       App.showPopup?.(queue.some(item => item.bare) ? attachAgain : "Your waiting message is back in the field: the response ended before it could take it.");
     } else if (context.config.temporary) App.showPopup?.(message);
     else App.toast?.({ message, action: { label: !context.bookmark.released ? "Open chat" : beganIn(context) === null ? "New chat" : "Open project", onAction: () => openChatOf(context) } });
@@ -3279,7 +3289,8 @@
     const files = body.file_ids?.length > 0 || waiting.some(item => item.files);
     // A message of files alone went out under their names (attachments.js).
     const named = files && body.question === attachmentMeta.map(file => file.name).join(", ");
-    if (App.composerDrafts?.giveBack(context, unpacked([...(named ? [] : [{ text: body.question, ...spokenOf(body) }]), ...waiting]))) {
+    const items = [...(named ? [] : [{ text: body.question, ...spokenOf(body) }]), ...waiting];
+    if (App.composerDrafts?.giveBack(context, unpacked(items, App.composerDrafts.originalsFor?.(context)))) {
       App.showPopup?.(files ? attachAgain : "Your message didn’t arrive and is back in the field.");
     } else App.toast?.({ message: App.t("Not sent: “{text}”. It didn’t arrive.", { text: queueStart([{ text: body.question }]) }),
       action: { label: followup ? "Open chat" : "New chat", onAction: () => openChatOf(context) } });
@@ -3361,9 +3372,13 @@
     return tray.filter((_, i) => reserved.has(keys[i]));
   }
   function waitingAttachments() {
-    const context = registry.opening() ? null : registry.visible();
-    if (!context || !registry.isExecuting(context.runId) || selectedMode() !== "agent") return [];
-    const keys = queuedFiles(queueOf(context));
+    if (registry.opening() || selectedMode() !== "agent") return [];
+    const context = registry.visible();
+    const waiting = context && registry.isExecuting(context.runId) ? queueOf(context) : [];
+    // Tray exchange runs before the new draft owns the field. Only renderQueue
+    // may load paused messages here: that read can also remove delivered files.
+    const paused = pausedOwner === window.auth?.currentUser?.uid && pausedChats.get(openChat());
+    const keys = queuedFiles([...waiting, ...(paused?.items || [])]);
     if (!keys.length) return [];
     const current = attachedNow();
     return originalsInTray().filter((_, i) => keys.includes(current[i]));
@@ -3716,7 +3731,6 @@
       pauseMessages(chat, queue, context.bookmark.id, planRun(context) ? "" : context.requestIdentity);
       return;
     }
-    const { text, quote, spoken } = unpacked(queue);
     const input = window.document?.getElementById("questionInput");
     if (!input) return;
     // A message without a reliable destination goes back to its own draft.
@@ -3724,6 +3738,7 @@
       App.t("Not sent: “{text}”. You had opened another chat before the response ended.", { text: queueStart(queue) }),
       context.metadata.draftRestored ? context.metadata.draftQuestion : "");
     if (!registry.onScreen(context.runId)) { elsewhere(); return; }
+    const { text, quote, spoken } = unpacked(queue);
     const answered = hasAnswered(context) && !taken;
     // An older record or a Drive attachment has no restorable identity.
     const bare = queue.some(item => item.bare);
@@ -3825,6 +3840,8 @@
   // decision to the end of it.
   function renderQueue(drawn = false) {
     if (!window.document?.body) return;
+    const chat = selectedMode() === "agent" && !registry.opening() ? openChat() : "";
+    const paused = pausedFor(chat);
     App.attachments?.syncQueued?.();
     const host = byId("agentQueue");
     if (!host) return;
@@ -3837,8 +3854,6 @@
     const rows = queue.filter(item => !inTurn(item) || item.row);
     // Waits for the chat's computer, not for a run of this page.
     const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) || [] : [];
-    const chat = selectedMode() === "agent" && !registry.opening() ? openChat() : "";
-    const paused = pausedFor(chat);
     const active = Boolean(paused.length && !idleHere(chat));
     const continuing = active && Boolean(context?.metadata.nextPaused);
     const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), withdrawable(context, item)]),
@@ -5936,7 +5951,7 @@
       return false;
     };
     // Files without words go out under their names (attachments.js messageText).
-    const message = paused ? draft : retry ? String(retry.question || "") : String(App.quote?.compose?.(draft) ?? draft);
+    const message = paused ? draft : retry ? String(retry.question || "") : String(App.quote?.compose?.(draft, selected?.originals) ?? draft);
     const question = message.trim() ? message : !retry && !paused && App.attachments?.messageText?.(selected?.originals);
     if (!question) return;
     const settings = recovery?.config.agentSettings || {
@@ -5998,17 +6013,19 @@
       const onQueued = App.composerDrafts?.onQueued?.(originals, clear);
       const project = own && App.connectAccess?.known(own.device_id, home || "");
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
+      let refusal = "";
       const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, ...heard({ spoken }), files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
         ...(own ? { check, device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project) ? { own_copy: true } : {}) }
-          : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
+          : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) },
+        { refused: message => { refusal = message; } })
         .finally(() => { putAside = false; });
       if (stored) {
         if (onQueued) onQueued();
         else if (asked() === clicked) clear();
       }
-      if (!stored) App.showPopup?.(stored === null ? "A message with other settings is already waiting here. This one stays in the field."
-        : App.connectOutbox.offline?.() ? "This message can’t wait without a connection. It stays in the field." : "This message can’t wait for your computer. It stays in the field.");
+      if (!stored) App.showPopup?.(refusal || (stored === null ? "A message with other settings is already waiting here. This one stays in the field."
+        : App.connectOutbox.offline?.() ? "This message can’t wait without a connection. It stays in the field." : "This message can’t wait for your computer. It stays in the field."));
       return;
     }
     // What the AI may touch there, as it stands beside the model now.
@@ -6155,7 +6172,7 @@
         App.attachments?.detachForMessage?.(selected.originals);
       }
     } else if (!recovery && !retry) {
-      if (originals.some(file => file.markup)) markedUploads.set(context, originals);
+      if (originals.some(file => file.markup || file.passage)) markedUploads.set(context, originals);
       App.composerDrafts?.sending?.(context, originals);
       emptyField(input, originals);
     }
@@ -6174,7 +6191,7 @@
       if (left?.length) {
         const keys = queuedFiles(left);
         restoreUploadErrors(originals, files);
-        App.composerDrafts?.giveBack(context, { ...unpacked(left), files: originals.filter((_, i) => keys.includes(uploadKeys[i])) });
+        App.composerDrafts?.giveBack(context, { ...unpacked(left, originals), files: originals.filter((_, i) => keys.includes(uploadKeys[i])) });
       }
       sentInAnotherTab(context);
       return true;

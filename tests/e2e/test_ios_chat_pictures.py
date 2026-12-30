@@ -115,10 +115,10 @@ def test_two_waiting_pictures_leave_room_to_steer_and_go_out_separately(browser,
         frame(page, "activity", version=1, kind="status", id="r/status", status="working")
         page.wait_for_function("() => snapshots.at(-1).submit === 'stop'")
         for name in ("Eins.png", "Zwei.png", "Jetzt.png"):
-            assert page.evaluate("App.attachments.freeSlots()") == 2
+            assert page.evaluate("App.attachments.freeSlots()") == 5
             assert command(page, "paste", files=[{"name": name, "data": PNG, "mime": "image/png"}])
             page.wait_for_function("() => !App.attachments.isImporting() && snapshots.at(-1).blank === 'send'")
-            assert page.evaluate("App.attachments.freeSlots()") == 1
+            assert page.evaluate("App.attachments.freeSlots()") == 4
             if name == "Jetzt.png":
                 assert command(page, "send", text="Nur das dritte")
             else:

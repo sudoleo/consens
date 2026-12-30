@@ -94,32 +94,33 @@ def test_a_project_is_one_row_and_its_page_says_what_happens(browser, phase4_ser
         press(page, page.locator(".project-row", has_text="consens"))
         expect(page.locator("#projectPageTitle")).to_have_text("consens")
         expect(page.locator("#appSidebar")).not_to_have_class(re.compile(r"\bactive\b"))
-        working, updates = page.locator("#projectPageWorking > .project-entry"), page.locator("#projectPageLatest > .project-entry")
+        working, updates = page.locator("#projectPageWorking > .project-entry"), page.locator(".project-results > .project-entry")
         expect(working.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Zurück führt ins Projekt"])
-        expect(updates.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Tests für die Projektseite", "Projektchat", "Verlauf aufräumen", "Mails auf dem Handy"])
+        expect(updates.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Tests für die Projektseite", "Mails auf dem Handy"])
         expect(updates.first.locator(".project-entry-words")).to_have_text("So sieht der Verlauf jetzt aus: eine Zeile für das ganze Projekt.")
         expect(page.locator("#projectPageInner")).not_to_contain_text(CI)
-        picture = updates.first.locator(".project-entry-picture img")
+        picture = updates.first.locator(".project-entry-pictures img")
         expect(picture).to_be_visible()
         page.wait_for_function("image => image.naturalWidth > 0", arg=picture.element_handle())
-        # What happened stands over where it comes from.
-        words, source = (updates.first.locator(part).bounding_box() for part in (".project-entry-words", ".project-entry-from"))
-        assert words["y"] + words["height"] <= source["y"]
+        expect(page.locator("#projectPageStanding")).to_have_text("2 Aufgaben arbeiten")
+        # The newest result stands over what is at work, those before it below.
+        tops = [one.bounding_box()["y"] for one in (updates.first, working.first, updates.nth(1))]
+        assert tops == sorted(tops)
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         page.wait_for_timeout(600)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=str(Path(folder) / f"projekt-{name}.png"))
         # Completed tasks remain available after their unread marker has gone.
-        expect(page.locator("#projectPageDone b")).to_have_text("2")
-        expect(page.locator("#projectPageWait")).to_be_disabled()
+        expect(page.locator("#projectPageDone")).to_have_text("2 fertig")
+        expect(page.locator("#projectPageWait")).to_be_hidden()
         press(page, page.locator("#projectPageDone"))
         expect(page.locator("#projectPageFinished .project-from-name")).to_have_text(["Tests für die Projektseite", "Mails auf dem Handy"])
-        expect(page.locator("#projectPageWorking")).to_be_hidden()
-        expect(updates).to_have_count(5)
+        expect(working).to_have_count(2)
+        expect(updates).to_have_count(3)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=str(Path(folder) / f"fertige-aufgaben-{name}.png"))
-        press(page, page.locator("#projectPageWork"))
-        expect(working).to_have_count(2)
+        press(page, page.locator("#projectPageDone"))
+        expect(page.locator("#projectPageFinished")).to_be_hidden()
         # An update leads to the chat it comes from.
         updates.first.locator(".project-entry-open").click(position={"x": 60, "y": 14})
         expect(page.locator("#projectPage")).to_be_hidden()

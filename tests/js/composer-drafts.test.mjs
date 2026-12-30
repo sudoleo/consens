@@ -12,7 +12,7 @@ import { database } from "./helpers/indexedDb.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const BODY = `<div class="chat-input-container"><figure id="composerQuote" hidden><blockquote id="composerQuoteText"></blockquote>
-    <button id="composerQuoteRemove"></button></figure><div id="attachmentBar"></div>
+    <button id="composerQuoteRemove"></button></figure><div id="attachmentBar" data-max-files="2"></div>
     <button id="attachTrigger"></button><div id="attachMenu"></div><button id="attachUploadOption"></button>
     <input id="attachFileInput" type="file"><textarea id="questionInput"></textarea><button id="sendButton"></button></div>
   <div id="bookmarksContainer"></div><div id="threadHistory"></div><div id="agentQueue" hidden></div>
@@ -41,7 +41,7 @@ afterEach(async () => {
 const STORE = "consensio.composerDrafts.v1";
 
 // stored: what this tab's sessionStorage held before the load.
-async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner", before } = {}) {
+async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner", maxFiles = 2, before } = {}) {
   const runs = [];
   const uploads = [];
   let app = null;
@@ -49,7 +49,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
     "static/js/dictated-text.js", "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js",
     "static/js/agent-activity.js", "static/js/composer-quote.js", "static/js/attachments.js", "static/js/image-markup.js", "static/js/file-kinds.js", "static/js/agent-workspace.js",
     ...scripts, "static/js/hold-guard.js", "static/js/agent-chat.js", "static/js/run-view.js", "static/js/query-send.js"], {
-    body: BODY,
+    body: BODY.replace('data-max-files="2"', `data-max-files="${maxFiles}"`),
     before(window) {
       window.isUserPlus = true;
       if (stored) window.sessionStorage.setItem(STORE, stored);
@@ -339,6 +339,63 @@ describe("attachments of paused messages", () => {
     app.document.querySelectorAll("#attachmentBar .attachment-chip-preview")[index].click();
     return app.window.App.imageMarkup.editor(open.mock.calls[0][0]);
   }
+
+  it.each(["away", "editor"])("keeps the queued picture with its passage when the answer fails (%s)", async mode => {
+    const app = await boot({ scripts: ["static/js/modal-dialog.js", "static/js/device-store.js", "static/js/draft-files.js"],
+      before(w) { Object.defineProperty(w, "indexedDB", { value: database() }); } });
+    const { window, document } = app;
+    const { quote } = window.App;
+    app.show("alpha");
+    app.type("First");
+    window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.runs[0].options.onResponse(new Response());
+    quote.set([{ text: "The station", comment: "", link: "station" }]);
+    app.attach({ ...shot, passage: "station" });
+    app.type("Which?");
+    await window.sendQuestion();
+    if (mode === "away") {
+      app.show("beta");
+      app.attach(shot);
+    } else {
+      document.querySelector("#agentQueue .agent-queue-edit").click();
+      document.querySelector(".agent-note-editor textarea").value = "When?";
+    }
+    app.runs[0].resolve({ ok: false, status: 400, data: { detail: "No." } });
+    if (mode === "away") {
+      await vi.waitFor(() => expect(window.App.toast).toHaveBeenCalled());
+      expect(window.pendingAttachments).toEqual([shot]);
+      app.show("alpha");
+    } else {
+      await vi.waitFor(() => expect(document.querySelector(".agent-note-editor .confirm-cancel").textContent).toBe("Close"));
+      document.querySelector(".agent-note-editor .confirm-cancel").click();
+      await vi.waitFor(() => expect(app.input.value).toBe("When?"));
+    }
+    expect(app.files()).toEqual([shot.name]);
+    expect(quote.compose(app.input.value)).toContain("The station\n📎 Image 1");
+  });
+
+  it("counts paused files against their own messages only", async () => {
+    const app = await boot({ maxFiles: 5, scripts: ["static/js/device-store.js", "static/js/draft-files.js"],
+      before(w) { Object.defineProperty(w, "indexedDB", { value: database() }); } });
+    app.show("alpha");
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.runs[0].options.onResponse(new Response());
+    for (let n = 0; n < 2; n++) {
+      for (let i = 0; i < 5; i++) app.attach(shot);
+      app.type("Pictures " + n);
+      await app.window.App.agentChat.steer({ afterAnswer: true });
+    }
+    app.registry.cancel(app.registry.visible().runId, "user");
+    app.window.App.agentChat.syncComposer();
+    expect(app.document.querySelectorAll('#agentQueue [data-state="paused"]')).toHaveLength(2);
+    expect(app.window.App.attachments.freeSlots()).toBe(5);
+    app.attach(shot);
+    expect(app.window.App.attachments.freeSlots()).toBe(4);
+    expect(app.document.getElementById("attachmentLimitNotice")).toBeNull();
+  });
 
   it("ignores stale screenshot edits and removals when the chat changes or the same tray moves", async () => {
     const app = await tab(database());
@@ -912,7 +969,7 @@ describe("attachments of paused messages", () => {
     app.window.App.connectOutbox = { takes: () => true, put, waiting: () => [] };
     app.type("At home");
     await app.window.sendQuestion();
-    expect(put).toHaveBeenCalledWith(CHAT.alpha, expect.objectContaining({ text: "At home", files: [other] }));
+    expect(put).toHaveBeenCalledWith(CHAT.alpha, expect.objectContaining({ text: "At home", files: [other] }), expect.objectContaining({ refused: expect.any(Function) }));
     expect(app.files()).toEqual(["plan.txt"]);
   });
 });
@@ -933,6 +990,21 @@ async function withOutbox(online) {
   });
   return { ...app, requests, outbox: w.App.connectOutbox, offline() { online = false; }, reconnect() { online = true; w.dispatchEvent(new w.Event("online")); } };
 }
+
+it("explains the joined file limit and keeps both offline drafts", async () => {
+  const app = await withOutbox(false);
+  app.type("First");
+  app.attach();
+  app.attach();
+  await app.window.sendQuestion();
+  app.type("Second");
+  app.attach();
+  await app.window.sendQuestion();
+  expect(app.outbox.waiting(CHAT.alpha)).toMatchObject([{ text: "First" }]);
+  expect(app.input.value).toBe("Second");
+  expect(app.files()).toEqual(["plan.txt"]);
+  expect(app.window.App.showPopup).toHaveBeenCalledWith(expect.stringContaining("more than 2 files"));
+});
 
 it("keeps a follow-up in its chat when the token refresh goes offline", async () => {
   const app = await withOutbox(true);
@@ -1418,7 +1490,7 @@ describe("the draft of a chat", () => {
     app.type("Read this");
     app.attach();
     const sending = w.sendQuestion();
-    await vi.waitFor(() => expect(put).toHaveBeenCalledWith(CHAT.alpha, expect.objectContaining({ files: [FILE] })));
+    await vi.waitFor(() => expect(put).toHaveBeenCalledWith(CHAT.alpha, expect.objectContaining({ files: [FILE] }), expect.any(Object)));
     if (state === "away") { app.show("beta"); app.type("Keep this"); }
     if (state === "reading") {
       w.App.attachments.add([new w.File(["new"], "later.txt", { type: "text/plain" })], "drop");
@@ -1528,7 +1600,7 @@ describe("the draft of a chat", () => {
     await vi.waitFor(() => expect(app.files()).toEqual(["later.txt"]));
   });
 
-  it.each([false, true])("reserves the slot of a pending local import during restore (background: %s)", async away => {
+  it.each([false, true])("keeps a pending local import and all restored files (background: %s)", async away => {
     let reader;
     const app = await boot({ before(w) {
       w.FileReader = class { readAsDataURL() { reader = this; } };
@@ -1540,12 +1612,12 @@ describe("the draft of a chat", () => {
     await vi.waitFor(() => expect(reader).toBeDefined());
     if (away) app.show("beta");
     w.App.composerDrafts.addFiles("alpha", [FILE, { ...FILE, name: "extra.txt" }]);
-    if (!away) expect(app.files()).toEqual(["plan.txt", "incoming.txt"]);
+    if (!away) expect(app.files()).toEqual(["plan.txt", "extra.txt", "incoming.txt"]);
     reader.result = "data:text/plain;base64,bmV3";
     reader.onload();
     await app.settle();
     if (away) { expect(app.files()).toEqual([]); app.show("alpha"); }
-    expect(app.files()).toEqual(["plan.txt", "incoming.txt"]);
+    expect(app.files()).toEqual(["plan.txt", "extra.txt", "incoming.txt"]);
     expect(w.App.attachments.isImporting()).toBe(false);
   });
 
@@ -1669,6 +1741,29 @@ describe("the draft of a chat", () => {
     expect(app.input.value).toBe("");
   });
 
+  it("keeps a full marked draft intact", async () => {
+    const app = await boot({ maxFiles: 5 });
+    app.show("alpha");
+    const data = "A".repeat(4 * Math.ceil(5 * 1024 * 1024 / 3));
+    const file = { ...FILE, data, markup: { original: { data } } };
+    for (let i = 0; i < 5; i++) app.attach(file);
+    app.show("beta");
+    app.type("Other words");
+    app.show("gamma");
+    app.show("alpha");
+    expect(app.files()).toHaveLength(5);
+  });
+
+  it("restores all files beside a new pick", async () => {
+    const app = await boot();
+    app.show("beta");
+    app.attach();
+    app.window.App.composerDrafts.addFiles("beta", [{ ...FILE }, { ...FILE }]);
+    expect(app.files()).toHaveLength(3);
+    expect(app.window.App.attachments.freeSlots()).toBe(0);
+    expect(app.document.getElementById("attachmentLimitNotice")).not.toBeNull();
+  });
+
   it("is kept for the twenty chats left last, and files up to a limit in all", async () => {
     const app = await boot();
     const large = { ...FILE, data: "x".repeat(25 * 1024 * 1024) };
@@ -1678,6 +1773,7 @@ describe("the draft of a chat", () => {
       if (index > 18) app.attach(large);
     }
     app.show("chat-1");
+    expect(app.window.App.showPopup).toHaveBeenCalledWith(expect.stringMatching(/draft.*files|files.*draft/i));
     expect(app.input.value).toBe("Draft 1");
     app.show("chat-0");
     expect(app.input.value).toBe("");

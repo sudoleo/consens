@@ -13,17 +13,17 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 const BODY = `<div class="chat-input-container"><button id="attachTrigger"></button>
   <div id="attachMenu"></div><button id="attachUploadOption"></button>
-  <input id="attachFileInput" type="file"><div id="attachmentBar"></div>
+  <input id="attachFileInput" type="file"><div id="attachmentBar" data-max-files="2"></div>
   <textarea id="questionInput"></textarea></div>`;
 
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
-function boot(native, session = false) {
+function boot(native, session = false, max = 2) {
   const readers = [];
   const scripts = session ? ["static/js/auth-session-state.js", "static/js/run-registry.js"] : [];
   const ctx = loadScripts([...scripts, "static/js/attachments.js"], {
-    body: BODY,
+    body: BODY.replace('data-max-files="2"', `data-max-files="${max}"`),
     before(window) {
       window.App = { native };
       window.isUserPlus = true;
@@ -310,6 +310,14 @@ describe("the order of the picked files", () => {
     await finish(ctx, ctx.readers[2]);
     await finish(ctx, ctx.readers[1]);
     expect(names(ctx)).toEqual(["2.txt", "3.txt"]);
+  });
+
+  it("keeps the first five files and explains which one did not fit", async () => {
+    const ctx = boot(undefined, false, 5);
+    const said = noticed(ctx);
+    await pick(ctx, "1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt");
+    expect(names(ctx)).toEqual(["1.txt", "2.txt", "3.txt", "4.txt", "5.txt"]);
+    expect(said).toEqual(["5 of 6 files added. Missing: 6.txt. You can attach up to 5 files per question."]);
   });
 
   it("names the file over the limit and keeps the limit", async () => {

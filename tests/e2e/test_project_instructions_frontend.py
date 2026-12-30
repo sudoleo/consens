@@ -91,7 +91,7 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
     # The open chat is the other one: nothing says anything there.
     expect(glyph).to_be_hidden()
     page.evaluate('() => App.watch.openProject(App.chatProjects.ordered()[0].id)')
-    page.locator('#projectPageLatest .project-entry-open').click()
+    page.locator('.project-results .project-entry-open').click()
     expect(glyph).to_be_visible()
     page.wait_for_timeout(500)
     page.screenshot(path=str(SHOTS / 'project-instructions-chat-light.png'))

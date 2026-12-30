@@ -1495,9 +1495,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „Ändern“ reserviert Datei und Bild-Erwähnung gemeinsam.
   Jeder Tausch schickt ein `input`-Ereignis, damit Höhe, Senden-Knopf und
   Diktat mitgehen. Nichts anderes leert oder füllt das Feld beim
-  Chatwechsel. Höchstens 20 Entwürfe, Dateien zusammen bis 60 MB (base64),
-  die ältesten verlieren sie zuerst; `cleared` (Abmeldung, Kontowechsel)
-  vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
+  Chatwechsel. Höchstens 20 Entwürfe, für Dateien einschließlich der Originale
+  markierter Bilder stehen 60 × 1024² Base64-Zeichen zur Verfügung. Die zuletzt
+  abgelegte Dateiauswahl bleibt auch dann vollständig, wenn sie allein mehr Platz
+  braucht. Verdrängt sie Dateien älterer Entwürfe, erscheint ein Hinweis.
+  `cleared` (Abmeldung, Kontowechsel) vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
   anderer wirklich steht.
   **Neuladen:** Die Texte und was sie zitieren oder kommentieren (`App.quote.snapshot()`;
   nie temporäre Chats) stehen im sessionStorage
@@ -1577,9 +1579,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   während des Uploads und der Vorbereitung eines Vergleichs beim Entwurf.
   `files()` gibt sie bis zum Versand des Modellauftrags an den Dateispeicher.
   Bei Sitzungsablauf darf `setAside` noch die Dateien des bisherigen Kontos sichern.
-  Kommen bei einer Ablehnung mehr als zwei lokale Dateien zusammen, stellt
-  `addFiles` sie in einer leeren Ablage vollständig wieder her. `overLimit`
-  verlangt vor dem Senden eine Auswahl. Reservierte Dateien früherer
+  `addFiles` holt auch neben einer laufenden Auswahl alle Dateien zurück.
+  Bei mehr als fünf Dateien für dieselbe Nachricht zeigt `#attachmentLimitNotice`
+  die Grenze und `overLimit` verlangt vor dem Senden eine Auswahl. Reservierte Dateien früherer
   Nachrichten zählen nur für die Nachricht, zu der sie gehören.
   Ein aus einem anderen Chat gestoppter Vergleich gibt in der Vorbereitungsphase
   Text und Anhänge an seinen eigenen Entwurf zurück.
@@ -1606,10 +1608,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   den Upload. `stored` und `restored` übernehmen bei markierten Bildern auch
   `markup` in den lokalen Entwurf und in die Rückgabe nach erneuter Anmeldung
   desselben Kontos (`copy`). `composerDrafts.drop` meldet auch während des Lesens gelöschte
-  Chats. Bei der Wiederherstellung zählt `composerDrafts.addFiles` laufende
-  Lesevorgänge zum Dateilimit, im Feld über `App.attachments.freeSlots()`,
-  im Hintergrund über `tray.reads`. Platzhalter belegen bereits einen Platz
-  in der Dateiliste. Nie gespeichert werden Dateien temporärer Chats und aus
+  Chats. `App.attachments.freeSlots()` berücksichtigt Platzhalter und offene
+  Auswahlen und meldet auch bei Überschreitung der Grenze null freie Plätze.
+  Misslingt die Ablage im Browser oder fehlt der Verweis im Tab, warnt
+  `draftFiles` vor dem Verlust beim Neuladen. Nie gespeichert werden Dateien temporärer Chats und aus
   Google Drive. Für ein ausdrücklich angefordertes Neuladen liest `flush()`
   hinter ausstehenden Schreibvorgängen den Eintrag zurück und prüft Konto,
   Tab-Verweis, Chat-Zuordnung, Ablauf und aktuelle Anhangskennungen. Tests:
@@ -5064,6 +5066,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
+  `#attachmentBar` zeigt eine horizontal scrollbare Reihe. Auf Bildvorschauen
+  nennt `.attachment-passage` die Nummer der zugehörigen Textstelle. Hinweise
+  zu Modell und Größe stehen außerhalb der scrollbaren Reihe.
   Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
   Ein abgebrochener Lesevorgang zählt als Lesefehler. Überschreitet ein Bild
   nach der Kompression das Dateilimit, nennt die App Datei und Grenze und
@@ -5083,6 +5088,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fällt das Nachladen aus, meldet der Loader den Fehler und der Import gibt
   den Platz frei. `attachment-image.js` nutzt `createImageBitmap` wegen der
   Bildquellenrichtlinie und gibt den Bitmap-Speicher vor der JPEG-Kodierung frei.
+  Damit nicht fünf Kamerafotos gleichzeitig dekodiert im Speicher liegen,
+  werden Bilder auch im Browser nacheinander verkleinert.
   Nur ein kleineres JPEG mit höchstens 1568 px Kantenlänge ersetzt das Bild.
   Kleine Screenshots und Bilder ohne verfügbaren Decoder bleiben unverändert.
   Der Server
@@ -5956,7 +5963,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wartet Senden auf Bestätigung. Während der Auswahl (`runRegistry.choose`) kann eine wartende
   Nachricht ankommen. Ihre automatische Anzeige wartet auf die Entscheidung (`whenDecided`).
   Für Anhänge zu consens.io gelten `App.attachments.acceptsMime` und `maxFiles` je Frage
-  entsprechend `normalize_attachment_meta`. Bei langen Verläufen lädt `prepare` ältere
+  entsprechend `normalize_attachment_meta`. Die Übergabe kopiert bis zu fünf Dateien
+  zu consens.io und lässt so bei zehn Uploads pro Minute Platz für eine weitere
+  volle Nachricht. Zum Rechner gehen bis zu zehn Dateien. Bei langen Verläufen lädt `prepare` ältere
   Seiten bis zum ersten erreichbaren Beitrag. Ist der Anfang bekannt, zeigt die
   Vorschau den Auftrag mit Nutzerergänzungen zur Bestätigung. Bei einer Lücke
   reserviert `fitting` Platz für den Auszug ohne Dateien und den jüngsten Austausch.
@@ -7289,11 +7298,30 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     im Browser ihren Platz über ihre Worte wieder, die neueste Antwort zuerst.
   - In eine laufende Antwort gehen sie im Browser mit (`agent-chat.js` `steer`, `compose`
     statt `withLines`); ein Kommentar genügt dort als Nachricht. Über `NOTE_CHARS` (4000)
-    wartet die Nachricht auf das Ende. In der App bleiben sie für die nächste Frage liegen.
+    wartet die Nachricht auf das Ende. In der App bleiben Stellen ohne zugehörige
+    Bilder für die nächste Frage liegen.
   Die eigenen Kommentare stehen mit `↳ [n]` vor dem ersten Zitatmarker,
   die zugehörigen Auszüge als `[n]` dahinter. Fortsetzungen beginnen mit
   `›`. So bleiben fremde Worte außerhalb von `agent_memory.user_words`.
-  Ein einzelnes Zitat ohne Kommentar behält das einfache Format.
+  Ein einzelnes Zitat ohne Kommentar oder Bild behält das einfache Format.
+  `App.passages.passageButton` baut den Knopf für jede Stelle.
+  `App.attachments.bindPassage` bindet Auswahl, Einfügen und Ziehen an die
+  Kommentarblase, die Zeile oder den Dialog. Dessen Abbruch verwirft dort
+  hinzugefügte Bilder. Im Dialog hält `photoEdit.buttons` die Knöpfe je
+  Datei stabil, auch wenn ein anderes Bild fertig lädt. `passages.removing`
+  nimmt zum Entfernen vorgemerkte Bilder aus der Grenzprüfung heraus.
+  Im Hauptfeld gilt die mit `claim` gewählte Stelle.
+  `App.quote.link` und `numberOf` verbinden `item.link` und `file.passage`
+  lokal auch bei Umnummerierung, Dateinamen-Dubletten und nach dem Laden
+  aus `draft-files.js`. Die Kennung geht nie an das Modell. `compose` schreibt
+  unter die zitierte Stelle hinter dem Marker etwa `📎 Image 1, Image 3`,
+  gezählt in der Bildfolge der Nachricht. `split` liest dies als `item.images`.
+  `join` versetzt Bildnummern beim Zusammenführen im Postausgang, `draft`
+  und `unpack` ordnen sie beim Zurückholen den Dateien der Nachricht zu.
+  `filesForNote` findet sie anhand der lokalen Kennungen auch im offenen
+  Warte-Dialog. Nach einem Chatwechsel liefert `composerDrafts.originalsFor`
+  dazu die Ablage des Ursprungschats.
+  In der App gehen Stellen mit verknüpften Bildern auch beim Nachsteuern mit.
   `App.quote.split(text)` trennt die gesendete Nachricht wieder in
   `{typed, quote}` und gegebenenfalls `items` mit je `text` und `comment`.
   `App.fillQuestionText` (app-core.js,
@@ -11182,7 +11210,9 @@ pausiert. Text und Zitate im Feld bleiben beim Fortsetzen unberührt.
 
 Auch in einer laufenden Agent-Antwort macht ein frischer Anhang aus „Stop“ wieder „Send“. `app-init.js` aktualisiert bei
 `consensio:attachments-change` die Web- und iPhone-Taste. `agent-chat.js` ermittelt in `freshFiles`, was diese Nachricht mitnimmt.
-`attachments.syncQueued` blendet die reservierten Kacheln bis zum Empfang oder Zurückziehen aus. Sie belegen keinen der zwei Plätze der nächsten Nachricht.
+`agentChat.waitingAttachments` findet reservierte Dateien laufender und pausierter Nachrichten.
+`attachments.syncQueued` blendet ihre Kacheln bis zum Empfang oder Zurückziehen aus.
+Sie belegen keinen der fünf Plätze der nächsten Nachricht.
 Mehrere vorgemerkte Bildnachrichten mit eigenen Datei-IDs gehen über `pauseMessages` und `resumeMessages` einzeln in Reihenfolge hinaus, solange der Chat offen ist und die vorherige Antwort erfolgreich war. Bei `note_images`
 überträgt `sendPictures` die Bilder einzeln über Connect und reicht die Kennungen gemeinsam mit dem Text weiter
 ([Bildnachrichten](connect.md#bildnachrichten)). Die Quittung `from_user` entfernt nur die zugehörigen Entwurfsdateien.
@@ -11955,36 +11985,44 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Tests: `tests/js/chat-about.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/js/chat-list.test.mjs`,
   `tests/e2e/test_sidebar_projects_frontend.py`, `tests/e2e/test_chat_projects.py`.
 - **Seite Projekte** (`static/js/projects-page.js`, `App.projectsPage`, Gruppe `tasks`, `/app/projects`, `#projectsPage`,
-  `body.is-projects-view`; Aussehen `tasks.css`). Gleich große Kacheln, zwei je Zeile am Handy, drei am Mac, die ganze Kachel ein Knopf: zuerst
-  „New project“ (`#projectsPageNew`), dann beide Arten von Projekten. Eine Kachel sagt den Namen und ein Wort (`stateOf(id)`: Needs you, Working,
-  Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu das Zeichen; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
-  Die Reihenfolge (braucht jemanden, arbeitet, zuletzt benutzt) ist die beim Öffnen (`anew()`): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
+  `body.is-projects-view`; Aussehen `tasks.css`). Gleich große Kacheln, zwei je Zeile am Handy, drei am Mac, die ganze Kachel ein Knopf, für beide Arten von Projekten;
+  „New project“ (`#projectsPageNew`) steht als Knopf neben der Überschrift. Eine Kachel sagt den Namen und ein Wort (`stateOf(id)`: Needs you, Working,
+  Waiting, wenn nichts arbeitet und etwas wartet, Done bis zum Öffnen, sonst den Tag, `dayOf`), dazu einen Punkt oder den Kreis der Arbeit; bei zwei gleichen Namen eine leise zweite Zeile (`hint`).
+  Die Reihenfolge (braucht jemanden, arbeitet, wartet, zuletzt benutzt) ist die beim Öffnen (`anew()`), nach einem Neustart die, sobald die Rechner geantwortet haben (`ready()`, höchstens `SETTLES_MS`, oder bis eine Hand auf der Seite ist): Danach tauscht nichts unter dem Finger den Platz, ein Neues kommt ans Ende.
   Ein Name bricht nur zwischen Wörtern und hinter einem Bindestrich: `widest()` misst den breitesten Teil ohne Umbruch (`--widest`), und die Schrift wird etwas kleiner; erst was auch in der kleinsten Schrift nicht in die Kachel passt, wird getrennt (`has-long-word`).
   **Der Weg hinein und zurück.** `App.watch.openProjects()` und `openProject(id)`; ohne `id` ist es die Seite „New project“. Jede Seite ist ein Eintrag im Verlauf und merkt sich, wo sie stand (`stoodAt`). Am Handy schiebt
   `slide()` die Projektseite über die Kacheln und wieder weg, mit ihrem Feld; ein Finger, der nach rechts zieht, nimmt sie mit.
   Aus einem Chat des Projekts führt derselbe Zug auf die Projektseite (`leadsHome()`, `chatProjects.homeOf(chat)`), nicht in den Verlauf; an beiden Stellen öffnet er die Seitenleiste nicht (`app-init.js opensFrom`). Beide Seiten zeichnet der Start aus dem Gemerkten (`app-bootstrap.js`, `SEED_KEYS`).
   Tests: `tests/js/projects-page.test.mjs`, `tests/e2e/test_projects_frontend.py`.
 - **Projektseite** (`static/js/project-page.js`, `App.projectPage`, nachgeladene Gruppe `tasks`, `/app/project#<Projekt>`,
-  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), darunter der Name, offene Fragen, Aufgaben nach Status und separat die Updates (`lists()`). „Open project chat“ führt ausdrücklich in den steuernden Chat. „Turn off Go easy“ schaltet den Schonmodus am zugehörigen Rechner aus.
+  `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten. Oben „‹ Projects“ (`#projectPageBack`) und „…“ (`#projectPageMenu`, `static/js/project-menu.js`), dazwischen die Sprechblase „Open project chat“ (`#projectPageChat`) in den steuernden Chat. Ein Punkt daran (`has-news`) heißt: Er hat etwas gesagt, das keine Zeile auf der Seite hat, weil seine Aufgaben noch arbeiten.
+  Darunter der Name, ein Satz zum Stand, offene Fragen, das neueste Ergebnis, was arbeitet und die früheren Ergebnisse (`lists()`). Kein Teil steht ohne Inhalt da; Überschriften hat nur der Screenreader.
+  - **Der Satz** (`#projectPageStanding`, `sentence()`): was arbeitet und wer jemanden braucht, sonst was wartet (am Limit mit der Uhrzeit, `waits()`), „Nothing is working right now“ (etwas ist nicht fertig) oder seit wann alles fertig ist.
+    Er behauptet nur, was die Rechner gesagt haben (`quietness()`, `connectTasks.heard(devices)`): Bis dahin bleibt die Zeile leer, nach `HEARS_WITHIN_MS` oder ohne Verbindung heißt es „… isn’t reachable“; „All done“ bleibt auch dann wahr, außer dem Projekt fehlen Chats (`chatProjects.absent()`), die ein ausgeschalteter Rechner nicht liefert.
+    Arbeit auf einem Rechner, der weg ist, steht als `away` unter dem Wartenden; was ein anderes Abo gleich übernimmt (`balance: "moves"`), arbeitet (`chatProjects.nowOf`). Eine hier beantwortete Frage zählt sofort als Arbeit.
+    Die Lagen stehen als Tabelle in `tests/js/project-page.test.mjs`, deutsch und englisch.
+    Steht darin dieselbe Zeit wie am neuesten Ergebnis, fehlt sie dort.
   Beim Scrollen sammelt die Seite Aktualisierungen bis 120 ms nach der letzten Bewegung. Beim Verschieben misst und animiert sie nur sichtbare Zeilen.
   - **Was jemanden braucht** (`#projectPageAsks`): die Frage selbst, mit denselben Karten und Knöpfen wie im Chat beantwortbar (`App.orderAsks.follow` und `draw`, wer zuerst fragte, zuerst). Über einer Freigabe steht der Name der
     Aufgabe, denn ein Befehl sagt nicht, wofür er ist. Was kein Knopf beantwortet, Fehler und eine Frage, deren Rechner noch lädt, stehen in Worten da und führen in den Chat (`.project-ask-plain`).
-  - **Aufgaben** (`#projectPageTasks`) zählt aktive, wartende und fertige Aufgaben getrennt. Die Schalter öffnen oder schließen je eine Liste,
-    zunächst mit drei Zeilen, „Show all“ öffnet den Rest unabhängig vom Verlauf. Ohne Auswahl sieht man zuerst die aktiven, sonst die wartenden Aufgaben.
-    Aktive Zeilen (`#projectPageWorking`) nennen Laufzeit und Schritt, der nur auf Ergebnisse wartende Projektchat entfällt.
+  - **Aufgaben** (`#projectPageTasks`): höchstens drei, die arbeiten (`#projectPageWorking`), mit ihrem Schritt, sofern er etwas sagt (`NO_STEP`), und unter einer offenen Frage zwei; „2 more“ (`#projectPageWork`) zeigt die übrigen. Der nur auf Ergebnisse wartende Projektchat entfällt.
+    Die Zähler „4 waiting“, „3 done“ und „1 not finished“ (`GROUPS`) stehen nur da, wenn es solche gibt, und öffnen oder schließen je eine Liste, zunächst mit drei Zeilen;
+    „Show all“ öffnet den Rest unabhängig von den Ergebnissen. Solange nichts arbeitet, ist die Liste der wartenden von selbst offen. Arbeitet und wartet nichts, stehen die Zähler hinter den Ergebnissen.
     `#projectPageWaiting` enthält `queued` und `later`. „Start anyway“ gilt für eine konkrete wartende Anfrage. Beim Wiederverbinden
     liefert `connect/tasks.mjs` zu wartenden Aufgaben auch den Eintrag des zugehörigen Projektchats.
     Für `#projectPageFinished` bleibt nach dem Lesen der Status in `chat.task.state` maßgeblich. Eine laufende Aufgabe oder Rückfrage geht vor.
-    Gestoppte, bereits gelesene fehlgeschlagene und unklare Aufgaben sind unter „Other tasks“ erreichbar. Die Auswahl bleibt auf dem Rückweg aus dem Chat erhalten.
-    „Look for older tasks“ sucht über `connectChats.loadMore(device)` in weiteren Chatlisten des Ordnerrechners,
+    Gestoppte, bereits gelesene fehlgeschlagene und unklare Aufgaben sind unter „not finished“ erreichbar. Die Auswahl bleibt auf dem Rückweg aus dem Chat erhalten.
+    „Stop limiting parallel work“ steht unter den wartenden und schaltet den Schonmodus am zugehörigen Rechner aus. „Look for older tasks“ erscheint an einer Liste von Fertigem und wo nichts arbeitet und nichts fertig ist; es sucht über `connectChats.loadMore(device)` in weiteren Chatlisten des Ordnerrechners,
     bei einem Kontoprojekt mit fehlenden Zuordnungen auf allen verbundenen Rechnern. Pro Klick höchstens zehn Seiten, bis ein weiterer Projektchat auftaucht.
-  - **Updates** (`#projectPageLatest`), das Neueste zuerst: zuerst, was geschah, darunter klein, aus welchem Chat und wann (`.project-entry-from`, `.project-entry-time`). Hier steht das Ergebnis jedes Chats mit seinem letzten
-    Bild (`ended`) und, was eine Aufgabe unterwegs selbst sagt oder zeigt (`posted`, aus `task.updates`, [connect.md](connect.md#koordinierender-chat)). Was für Updates kommen, entscheidet der Nutzer mit einem Satz an den Projektchat, nicht die Seite.
+  - **Ergebnisse** (`.project-results`), je Chat eine Zeile: das neueste groß (`#projectPageNewest`), vier davor als Zeilen mit dem letzten Bild (`#projectPageLatest`), alle hinter „Show earlier“ (`#projectPageMore`). Was der Projektchat sagt,
+    solange seine Aufgaben arbeiten, ist keines. Ist eine Aufgabe zu Ende, steht dort ihr Ergebnis mit dem letzten Bild und dem, was mit ihm zusammen kam (`ended`); endete sie ohne Worte oder wurde gestoppt, ihre letzte Meldung.
+    Solange sie arbeitet oder jemanden braucht, steht dort die letzte, die sie unterwegs geschickt hat (`posted`, aus `task.updates`, [connect.md](connect.md#koordinierender-chat)). Frühere Meldungen zeigt die Seite nicht; ihre Bilder sind im Chat der Aufgabe
+    und in der großen Ansicht, die ein Tipp auf das Bild des neuesten Ergebnisses öffnet und die durch alle Bilder der Aufgabe blättert. Was unterwegs kommt, entscheidet der Nutzer mit einem Satz an den Projektchat, nicht die Seite.
     Wurde nach dem letzten Wort des Projektchats eine Aufgabe gestoppt (`chatProjects.halted`, aus `task.state` und den Zeiten der Einträge), zählt dieses Wort nicht als fertig, und die Kachel sagt nicht „Done“.
   Jede Zeile öffnet ihren Chat, von dem Zurück hierher führt. Geplante Aufgaben stehen hier nie: Sie gehören zu keinem Projekt.
   Das Menü hält alles, was man mit einem Projekt tun kann: wo der Ordner liegt, neuer Chat (nur wo das Feld einen Chat fortsetzt), Umbenennen (als Feld am Namen), Anweisungen, „Stop all“, solange etwas läuft, Löschen oder Ausblenden.
   Danach stehen wieder alle Projekte da (`leaves(id)`), Rückgängig führt zurück.
-  Nichts springt: Kommt oben etwas dazu, gleitet das Übrige an seinen Platz, und wer gescrollt hat, behält seine Stelle (`shifting()`, `data-flow`).
+  Nichts springt: Kommt oben etwas dazu, gleitet das Übrige an seinen Platz, und wer gescrollt hat, behält seine Stelle (`shifting()`).
   **Ohne Projekt in der Adresse** ist es „New project“ (`body.is-project-new`, `#projectPageStart`): Überschrift, ein Satz und das Feld eines neuen Chats, am Mac direkt darunter und mit Fokus, am Handy am Fuß. Der Ordner wird
   dort gewählt wie in jedem neuen Chat. Absenden beginnt das Projekt (`chatProjects.begin`) und tauscht nur die Adresse des Eintrags: Zurück führt in das Projekt.
   Beim Öffnen zeichnet allein der Listener von `project-page.js` auf `consensio:view-changed` die Seite. Beim direkten Wechsel
@@ -12046,7 +12084,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   - **Fragt eine Aufgabe etwas**, steht dieselbe Karte über dem Feld des Projektchats (`static/js/order-asks.js`, `App.orderAsks`, `#orderHold` hinter `#agentHold`), darüber der Name der Aufgabe als Weg dorthin. Frage, Freigabe
     und Prüferpause werden mit `connect-hold.js` gezeichnet und gehen auf demselben Weg an den Chat der Aufgabe; dort beantwortet, verschwindet die Karte hier. Eine nach der anderen, die eigene Frage des Projektchats zuerst.
     „Always allow“ und „Don’t ask again“ gelten für die Aufgabe und sagen das („… in this task“).
-  Tests: `tests/js/order-tasks.test.mjs`, `tests/js/order-asks.test.mjs`, `tests/js/project-page.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/e2e/test_project_feed_frontend.py`, `tests/e2e/test_project_page_real.py`, `tests/e2e/test_project_tasks_real.py`.
+  Tests: `tests/js/order-tasks.test.mjs`, `tests/js/order-asks.test.mjs`, `tests/js/project-page.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/e2e/test_project_states_frontend.py` (jeder Zustand der Seite), `tests/e2e/test_project_feed_frontend.py`, `tests/e2e/test_project_page_real.py`, `tests/e2e/test_project_tasks_real.py`.
 - **Anweisungen eines Projekts.** `static/js/project-instructions.js` (`App.projectInstructions`):
   „Instructions“ im Menü des Projekts öffnet `#projectInstructionsDialog` (`App.modalDialog`, Oberfläche
   von `App.confirm`, am Handy ein Blatt; ein Feld fester Höhe, Cancel · Save). Die Liste kennt nur, ob es
@@ -13521,10 +13559,16 @@ Entwuerfe und gespeicherte Nachrichten zeigen keine bearbeitbaren Datei-Chips.
 `css/composer-attachments.css` gestaltet ausschliesslich den Composer-Tray;
 Vorschau und Entfernen sind getrennte native Buttons.
 Frontend `attachments.js` baut Payload; Backend `app/services/llm/attachments.py`
-validiert: max **2** Dateien, serverseitig je **5 MB** und zusammen höchstens
-**6 MB** (Compare prüft die Summe ohne Bilder, die der Server erst verkleinert,
-schon beim Senden, `query-send.js` `beginContext`, und lässt Frage und Dateien
-im Feld; Agent lädt jede Datei einzeln hoch und kennt keine Summe), MIMEs PDF/DOCX/TXT/PNG/JPEG/WebP
+validiert maximal **5** Dateien. `MAX_ATTACHMENTS` gilt für Metadaten,
+Vergleiche, Agent und über `#attachmentBar[data-max-files]` für den ganzen
+Composer samt Drive, Entwürfen, Warteschlange, Outbox und Weitergabe.
+Connect prüft dieselbe Grenze in `api.mjs` (`FILES`). `runs.mjs` berücksichtigt
+bis zu zehn einschließlich früherer Dateien, die aktuellen zuerst.
+Pro Datei gelten serverseitig **5 MB**. Im Vergleich gilt zusätzlich
+`MAX_ATTACHMENT_TOTAL_BYTES` (**6 MB**, `data-compare-bytes`). Der Browser
+prüft die Summe einschließlich bereits verkleinerter Bilder beim Moduswechsel
+und vor dem Senden (`query-send.js`, `beginContext`). Frage und Dateien bleiben
+bei Überschreitung im Feld. Agent lädt jede Datei einzeln hoch. Erlaubte MIMEs PDF/DOCX/TXT/PNG/JPEG/WebP
 (TXT umfasst auch die UI-Endungen MD und CSV; gelesen als UTF-8, UTF-16 mit
 BOM oder Windows-1252 wie CSV aus deutschem Excel, `agent_file_extract.decode_text`,
 für Anhänge und Agent-Dateien gleich). Word- und Textdateien werden
@@ -15646,7 +15690,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
   bei consens gleich. Jeder neue Chat hat einen eigenen Eintrag (`new:<Kennung>`), jeder Eintrag
-  sein Konto und dessen Anmeldung. `alike` prüft beim Zusammenlegen auch
+  sein Konto und dessen Anmeldung. Die gemeinsame Grenze von 40 Millionen
+  JSON-Zeichen lässt Platz für fünf Dateien à 5 MiB in Base64 samt Metadaten.
+  `put` meldet dem Eingabefeld über `refused`, wenn das Speichern scheitert oder
+  beide Nachrichten zusammen mehr als fünf Dateien hätten. Die wartende
+  Nachricht bleibt dabei bestehen. `alike` prüft beim Zusammenlegen auch
   Prüfer, Anweisungen, Vergleichsmodelle, Weitergabe der Befunde, Vorschläge,
   ersetzten Turn, Zeitzone und MCP-Server. Bei Abweichung bleibt der zweite Text im Feld.
   Nach jeder bestätigten Datei sichert die Outbox deren ID und Metadaten.
@@ -21485,8 +21533,10 @@ Scans ohne Text bleiben ausdrücklich als unvollständig erkennbar. Kein OCR.
 ihn in den Modi `pdf-text` und `docx-text` (siehe Attachments). Word-XML liest
 überall `parse_xml` (expat ohne DTD und Entities).
 `FileContext` ergänzt `read_file`, gezielte Auszüge und native Bilder bei
-expliziter Modellfähigkeit. Von `read_file` geöffnete Bilder ergänzen die
-Nutzerauswahl (`selection()`), verdrängen sie aber nie. Native PDFs werden nur
+expliziter Modellfähigkeit. Das Hauptmodell erhält über `messages(file_ids=None)`
+neben der Nutzerauswahl bis zu fünf weitere Bilder oder gescannte PDFs,
+die es zuletzt über `read_file` geöffnet hat. Die gemeinsame Auswahl
+(`selection()`) bleibt auf fünf Dateien begrenzt, mit Vorrang für die Nutzerauswahl. Native PDFs werden nur
 gesendet, wenn ihre seitenbasierte Tokenreservierung ins Kontextfenster passt.
 Vergleiche erhalten die Auswahl (oder ihre `file_ids`), Worker nur explizite
 `file_ids`; Prüfer bekommen die Dateien der Nachricht mit. Private Bilddaten
@@ -21494,8 +21544,8 @@ werden nur im flüchtigen Provider-Payload ergänzt, mit konservativer
 Tokenreservierung und tatsächlicher Usage-Abrechnung. Seit 2026-10-15 (Audit
 A6) steht der Dateiblock des Hauptmodells direkt hinter der Frage der Nachricht
 (`DelegationLoop.turn_start` als `anchor`, Auszugssuche mit der Frage), nicht
-hinter dem neuesten Tool-Ergebnis: In jedem Schritt derselbe Block an derselben
-Stelle, also aus dem Prompt-Cache statt jedes Mal voll bezahlt. Vergleichs- und
+hinter dem neuesten Tool-Ergebnis. Solange die geöffneten Dateien gleich bleiben,
+steht derselbe Block an derselben Stelle für den Prompt-Cache bereit. Vergleichs- und
 andere Worker-Aufrufe hängen ihn weiter ans Ende ihres eigenen Prompts.
 `FileContext` (eine Instanz pro Turn) lädt Bild-/PDF-Bytes einmal pro Turn
 (`_raw`, gebunden an den SHA-256 des Datensatzes); die Metadaten liest jeder

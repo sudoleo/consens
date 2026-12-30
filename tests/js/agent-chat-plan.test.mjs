@@ -391,7 +391,7 @@ describe('a message to a chat whose computer is away', () => {
     expect(w.App.agentChat.sendBlocker()).toBeNull();
     await Promise.all([send('And the rent?'), w.App.agentChat.send()]);
     expect(put).toHaveBeenCalledTimes(1);
-    expect(put.mock.calls[0]).toEqual([`pc_${DEVICE}_${CHAT}`, expect.objectContaining({ text: 'And the rent?', model_id: 'plan:claude:m1', files: [] })]);
+    expect(put.mock.calls[0]).toEqual([`pc_${DEVICE}_${CHAT}`, expect.objectContaining({ text: 'And the rent?', model_id: 'plan:claude:m1', files: [] }), expect.any(Object)]);
     expect(streams).toEqual([]);
     expect(field.value).toBe('');
   });

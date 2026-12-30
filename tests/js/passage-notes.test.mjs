@@ -11,16 +11,19 @@ const BODY = `<main id="appMain"><div class="thread-history-answer-body"><p>An o
   <div id="agentAnswerBody"><p>The night <b>train</b>
     leaves at eight. <button>1 source</button>It arrives early.</p><p>The same words.</p></div></main>
   <div class="input-section"><figure id="composerQuote" hidden><blockquote id="composerQuoteText"></blockquote><button id="composerQuoteRemove"></button></figure>
+  <div id="attachmentBar" data-max-files="5"></div><button id="attachTrigger"></button>
+  <div id="attachMenu"></div><button id="attachUploadOption"></button><input id="attachFileInput" type="file">
   <textarea id="questionInput"></textarea></div>`;
 
 function boot({ mouse = true, native = null } = {}) {
-  const { window: w } = loadScripts(["static/js/composer-quote.js", "static/js/passage-notes.js", "static/js/native-passages.js"], {
+  const { window: w } = loadScripts(["static/js/attachments.js", "static/js/composer-quote.js", "static/js/passage-notes.js", "static/js/native-passages.js"], {
     body: BODY,
     before: window => {
+      window.auth = { currentUser: { uid: "u" } };
       window.matchMedia = () => ({ matches: mouse, addEventListener() {} });
       window.ResizeObserver = class { observe() {} disconnect() {} };
       window.App = { native, t: (text, vars) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), closeIcon: () => "",
-        modalDialog: { bind() {}, open() {}, close() {} }, motion: { ms: () => 0, ease: () => "" } };
+        modalDialog: { bind() {}, open(dialog) { dialog.open = true; }, close(dialog) { dialog.open = false; } }, motion: { ms: () => 0, ease: () => "" } };
       window.Range.prototype.getClientRects = () => [];
       window.Element.prototype.animate ||= () => {};
     },
@@ -78,6 +81,44 @@ describe("passages with a mouse", () => {
     w.App.passageNotes.find(items);
     expect(items.map(({ range }) => range && String(range).replace(/\s+/g, " "))).toEqual(["night train leaves", "eight. 1 sourceIt arrives", "same words", undefined]);
     expect(items[2].range.startContainer.parentElement.closest("#agentAnswerBody")).not.toBeNull();
+  });
+
+  it("replaces a picture at the limit without warning about the old copy", async () => {
+    const { d, w, quote } = boot({ mouse: false });
+    if (d.readyState === "loading") await new Promise(resolve => d.addEventListener("DOMContentLoaded", resolve));
+    quote.set([{ text: "leaves at eight", comment: "", link: "train" }]);
+    w.pendingAttachments = Array.from({ length: 5 }, () =>
+      ({ name: "train.png", mime: "image/png", data: "QQ==", passage: "train", size: 1 }));
+    w.renderAttachmentChips();
+    w.App.passages.edit();
+    d.querySelector(".passage-image").click();
+    const paste = new w.Event("paste", { bubbles: true, cancelable: true });
+    paste.clipboardData = { files: [new w.File(["B"], "next.png", { type: "image/png" })] };
+    d.querySelector(".passage-row textarea").dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(w.pendingAttachments.at(-1).data).toBe("Qg=="));
+    expect(d.querySelectorAll(".passage-images img")).toHaveLength(5);
+    expect(d.getElementById("attachmentLimitNotice")).toBeNull();
+    d.querySelector(".passage-done").click();
+    expect(w.pendingAttachments).toHaveLength(5);
+    expect(w.pendingAttachments.at(-1).name).toBe("next.png");
+  });
+
+  it("keeps focus when another picture loads and labels the pending one", () => {
+    const { d, w, quote } = boot({ mouse: false });
+    quote.set([{ text: "leaves at eight", comment: "", link: "train" }]);
+    const photo = { name: "train.png", mime: "image/png", data: "QQ==", passage: "train" };
+    w.pendingAttachments = [photo, { ...photo, data: "", loading: true }];
+    w.App.passages.edit();
+    const [ready, pending] = d.querySelectorAll(".passage-image");
+    expect.soft(pending.getAttribute("aria-label")).toMatch(/loading.*train.png/i);
+    ready.focus();
+    w.pendingAttachments[1] = { ...photo };
+    w.dispatchEvent(new w.Event("consensio:attachments-change"));
+    expect(d.activeElement === ready).toBe(true);
+    expect(d.querySelectorAll(".passage-images img")).toHaveLength(2);
+    ready.click();
+    expect(d.activeElement).toBe(d.querySelector(".passage-image"));
   });
 
   it("are a finger's card and sheet without a mouse, and the app's alone in the app", () => {
