@@ -4599,7 +4599,8 @@ Die KI eines Chats sieht und benutzt jedes Programm auf dem Computer wie der Men
   `wait`; `menu` nur auf dem Mac) bis zum ersten, der nicht geht, dann derselbe Blick.
 
 - **Der Teil des Systems** ist Quelltext im Programm, ohne Download und ohne Xcode: auf dem Mac `computer_mac.js` in `osascript`
-  (JXA), auf Windows `computer_windows.cs`, das Windows PowerShell bei jedem Start übersetzt. Beide sprechen eine
+  (JXA), auf Windows `computer_windows.cs`, das Windows PowerShell beim ersten Mal übersetzt und als
+  `hands-<Hash>.dll` unter `~/.consens/computer` behält. Beide sprechen eine
   JSON-Zeile je Anfrage und Antwort, enden nach 3 Minuten ohne Anfrage und lassen vorher los, was sie halten.
 - **Der Schalter** (`computer_leave.mjs`, `computer.json` je Verbindung) steht am Anfang auf „nicht entschieden“. Dann fragt der erste Chat,
   der den Computer sehen oder bedienen will, mit einer eigenen Art von Frage (`access.kind: "computer"`). Full Auto beantwortet sie nie,

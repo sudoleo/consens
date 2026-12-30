@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -133,18 +134,28 @@ const checks = {
 };
 
 let wrong = 0;
-if (!mac) for (const words of ["1", "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Web.Extensions"]) {
-  const from = performance.now();
-  spawnSync(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", words]);
-  console.log(`PowerShell alone (${words.slice(0, 8)}) ${Math.round(performance.now() - from)} ms`);
-}
-if (!mac) for (const round of [1, 2]) {
+if (!mac) {
   const { program, args, first } = computer.begins();
-  const at = (name) => `[Console]::Error.WriteLine('${name} ' + [DateTime]::Now.ToString('ss.fff'));`;
-  const words = `${at("begins")} ${args.at(-1)}`.replace("$there = $false", `${at("source read")} $there = $false`).replace("[ConsensHands]::Run()", `${at("loaded")} [ConsensHands]::Run(); ${at("over")}`);
-  const from = performance.now();
-  const { stdout, stderr } = spawnSync(program, [...args.slice(0, -1), words], { input: `${first}{"id":1,"do":"state"}\n`, encoding: "utf8" });
-  console.log(`staged ${round}: ${Math.round(performance.now() - from)} ms\n${stderr}${stdout}`);
+  const { childEnv } = await import("../../connect/policy.mjs");
+  const time = (name, options) => new Promise((done) => {
+    const from = performance.now();
+    const child = spawn(program, args, { stdio: ["pipe", "pipe", "pipe"], ...options });
+    child.stdout.once("data", () => { console.log(`way ${name}: ${Math.round(performance.now() - from)} ms`); child.stdin.end(); });
+    child.on("close", done);
+    child.stdin.write(first);
+  });
+  const missing = Object.keys(process.env).filter((name) => !(name in childEnv()));
+  console.log("way missing", missing.join(" "));
+  await time("made", {});
+  await time("plain", {});
+  await time("hidden", { windowsHide: true });
+  await time("home", { cwd: os.homedir() });
+  await time("env", { env: childEnv() });
+  await time("env and the modules of Windows alone", { env: { ...childEnv(), PSModulePath: path.join(path.dirname(POWERSHELL), "Modules") } });
+  args.push(args.pop().replace("Test-Path -LiteralPath $file", "[IO.File]::Exists($file)"));
+  await time("env without a command", { env: childEnv() });
+  const some = missing.filter((name) => !/^(GITHUB|RUNNER|ACTIONS|ANDROID|JAVA|GOROOT|npm_|INPUT)/i.test(name));
+  for (let i = 0; i < some.length; i += 8) await Promise.all(some.slice(i, i + 8).map((name) => time(`env and ${name}`, { env: { ...childEnv(), [name]: process.env[name] } })));
 }
 try {
   for (let i = 0; i < 100 && !fs.existsSync(file); i += 1) await sleep(200);
