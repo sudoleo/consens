@@ -33,7 +33,7 @@ test("a message is read while the command runs on, and the answer ends with what
   const { session, events, emit, moves, steps } = claude(t);
   const answer = session.ask("build", emit);
   await begun(events);
-  assert.equal(await session.note("n1", "make it blue"), true);
+  assert.equal(await session.note("n1", "make it blue", { personal: true }), true);
   assert.deepEqual(await answer, { k: "done", text: "Blue it is.\n\nBuilt.", model: "claude-opus-5-6", session: "s-1" });
   assert.deepEqual(moves(), ["background_tasks"]);
   assert.deepEqual(steps(), [["running", undefined, undefined], ["running", true, undefined], ["succeeded", false, 0]]);
@@ -41,6 +41,36 @@ test("a message is read while the command runs on, and the answer ends with what
   assert.deepEqual(order, [["note", "make it blue"], ["text", "Blue it is."], ["text", "\n\n"], ["text", "Built."]]);
   assert.ok(session.alive, "what goes on by itself belongs to this answer");
   assert.equal((await session.ask("hi", emit)).text, "hello");
+});
+
+test("Claude reads a worker report without moving a command or cancelling the following call", posix, async (t) => {
+  const { session, emit, events, moves } = claude(t);
+  const answer = session.ask("two build", emit);
+  await begun(events);
+  assert.equal(await session.note("report", "The tests passed. Anything else?"), true);
+  assert.equal((await answer).text, "Built at once.");
+  assert.deepEqual(moves(), []);
+  assert.equal(events.filter(({ k, id }) => k === "tool" && id === "c-2").at(-1).state, "succeeded");
+  assert.deepEqual(events.filter(({ k }) => k === "note").map(({ id }) => id), ["report"]);
+});
+
+test("only the person's own waiting time counts towards Claude's three seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const turn = new ClaudeTurn({ workspace: "/chat", emit() {}, finish() {} });
+  t.after(() => turn.behind.close());
+  const tool = "mcp__consens__list_chats";
+  for (const id of ["first", "report", "fresh", "due", "read"]) turn.behind.called(id, tool, {}, "batch");
+  turn.expect("initial");
+  turn.expect("worker", { id: "n1", text: "Done?", personal: false, at: Date.now() });
+  t.mock.timers.tick(3000);
+  assert.equal(await turn.behind.refused("report", tool), "");
+  turn.expect("person", { id: "n2", text: "Wait.", personal: true, at: Date.now() });
+  t.mock.timers.tick(2999);
+  assert.equal(await turn.behind.refused("fresh", tool), "");
+  t.mock.timers.tick(1);
+  assert.match(await turn.behind.refused("due", tool), /the person wrote to you/);
+  turn.user({ uuid: "person" });
+  assert.equal(await turn.behind.refused("read", tool), "");
 });
 
 test("a question Claude has read can still get a reply before its next long command finishes", async (t) => {
@@ -131,7 +161,7 @@ test("Claude Code can show a command before it is able to move it", posix, async
   const { session, events, emit, moves } = claude(t);
   const answer = session.ask("shy endless build", emit);
   await begun(events);
-  await session.note("n1", "make it blue");
+  await session.note("n1", "make it blue", { personal: true });
   await until(() => events.some(({ text }) => text === "Blue it is."), 3000);
   assert.deepEqual(moves(), ["background_tasks", "background_tasks"]);
   session.stop();
@@ -142,7 +172,7 @@ test("what ends while the model still speaks reaches it all the same", { ...posi
   const { session, events, emit, steps } = claude(t);
   const answer = session.ask("build breaks during reply", emit);
   await begun(events);
-  await session.note("n1", "make it blue");
+  await session.note("n1", "make it blue", { personal: true });
   assert.equal((await answer).text, "Blue it is.\n\nBuilt.");
   assert.deepEqual(steps().at(-1), ["succeeded", false, 2], "a command that ran and failed is a finished step");
 });
@@ -151,7 +181,7 @@ test("a command gets no more time than it had, and then the answer ends with wha
   const { session, events, emit, moves, steps } = claude(t, {}, { commandLimit: 200 });
   const answer = session.ask("endless build", emit);
   await begun(events);
-  await session.note("n1", "make it blue");
+  await session.note("n1", "make it blue", { personal: true });
   assert.equal((await answer).text, "Blue it is.");
   assert.deepEqual([moves(), steps().at(-1)[0]], [["background_tasks", "stop_task"], "failed"]);
 });
@@ -160,7 +190,7 @@ test("a Stop takes the command along", posix, async (t) => {
   const { session, events, emit, moves } = claude(t);
   const answer = session.ask("endless build", emit);
   await begun(events);
-  await session.note("n1", "make it blue");
+  await session.note("n1", "make it blue", { personal: true });
   await until(() => events.some(({ text }) => text === "Blue it is."));
   session.stop();
   assert.equal((await answer).code, "cancelled");
@@ -172,7 +202,7 @@ test("a command makes way also where the model asked for more in the same messag
   const { session, events, emit, moves, steps } = claude(t);
   const answer = session.ask("two build", emit);
   await begun(events);
-  await session.note("n1", "make it blue");
+  await session.note("n1", "make it blue", { personal: true });
   assert.equal((await answer).text, "Blue it is.\n\nBuilt.");
   assert.deepEqual(moves(), ["background_tasks"]);
   assert.deepEqual(steps().at(-1), ["succeeded", false, 0]);
@@ -226,7 +256,7 @@ test("one that does not know the request leaves everything as it was", posix, as
   const { session, events, emit, moves } = claude(t, { old: true });
   const answer = session.ask("build", emit);
   await begun(events);
-  await session.note("n1", "make it blue");
+  await session.note("n1", "make it blue", { personal: true });
   assert.equal((await answer).text, "Built at once.");
   assert.deepEqual(moves(), ["background_tasks"]);
 });

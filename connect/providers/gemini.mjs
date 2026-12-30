@@ -641,7 +641,7 @@ export class GeminiSession {
         const tool = turn?.known(params.toolCall);
         this.granted.set(tool?.toolCallId, "");
         const given = turn?.hold && !turn.leaving ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, cwd: cwdOf(tool, this.workspace), title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
-          folder: this.workspace, access: this.locked ? "read" : this.access, commands: this.commands, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.tell(turn, text),
+          folder: this.workspace, access: this.locked ? "read" : this.access, commands: this.commands, emit: turn.emit, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.tell(turn, text),
         }) : null;
         // With a stop, the protocol wants every open question taken back.
         if (!given || turn.leaving || turn.breaks !== breaks) return { outcome: { outcome: "cancelled" } };

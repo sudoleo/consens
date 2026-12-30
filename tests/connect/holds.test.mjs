@@ -6,7 +6,9 @@ import os from "node:os";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
-import { claudePermission, codexRequest, lockedName, mayWrite } from "../../connect/asking.mjs";
+import { claudePermission, codexRequest, geminiPermission, lockedName, mayWrite } from "../../connect/asking.mjs";
+import { instructions } from "../../connect/instructions.mjs";
+import { say } from "../../connect/text.mjs";
 import { Holds } from "../../connect/holds.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
@@ -187,6 +189,40 @@ test("a refused address is not asked for again in the same answer", async () => 
   const second = holds.ask({ host: "example.org" });
   holds.decide(holds.hold.id, { action: "deny" });
   assert.deepEqual([(await first).action, (await second).action, holds.hold], ["deny", "deny", null]);
+});
+
+test("worktree and command refusals give a specific reason without a grant or invented user input", async () => {
+  const folder = tempDir(), file = path.join(folder, ".claude", "worktrees", "private", "x.js");
+  const events = [];
+  const rights = {
+    folder, commands: "asks", access: "folder", there: () => true,
+    emit: event => events.push(event), tell: assert.fail, hold: assert.fail,
+  };
+  const write = await claudePermission({ tool_name: "Write", input: { file_path: file } }, rights);
+  assert.equal(write.behavior, "deny");
+  assert.match(write.message, /consens protects .*worktrees.*project copy.*outside/);
+  const patches = new Map([["move", [{ path: path.join(folder, "ok.js"), kind: { move_path: file } }]]]);
+  assert.deepEqual(await codexRequest("item/fileChange/requestApproval", { itemId: "move" }, { ...rights, patches }), { decision: "decline" });
+  const options = [{ kind: "allow_once", optionId: "yes" }, { kind: "reject_once", optionId: "no" }];
+  assert.deepEqual(await geminiPermission({ kind: "edit", files: [file], options }, rights), { yes: false, optionId: "no" });
+  assert.deepEqual(events.map(event => event.reason), ["worktree", "worktree", "worktree"]);
+  const command = { command: "secret", cwd: folder, additionalPermissions: {} };
+  assert.deepEqual(await codexRequest("item/commandExecution/requestApproval", command, rights), { decision: "decline" });
+  const bash = { tool_name: "Bash", input: { command: "x".repeat(20_001) } };
+  const holds = new Holds({ show: assert.fail });
+  const tooLong = await claudePermission(bash, { ...rights, hold: request => holds.ask(request) });
+  assert.match(tooLong.message, /consens blocked.*too long.*shorter/);
+  assert.doesNotMatch(tooLong.message, /person says/);
+  const off = await claudePermission(bash, { ...rights, commands: "" });
+  assert.match(off.message, /turned off in consens.*inspect/);
+  assert.deepEqual(events.slice(3).map(event => event.reason), ["command", "long", "off"]);
+  assert.ok(events.every(event => event.k === "blocked" && say("block." + event.reason, "de").includes("consens")));
+  assert.doesNotMatch(JSON.stringify(events), /private|secret/);
+  const denied = await claudePermission(bash, { ...rights, hold: async () => ({ action: "deny" }) });
+  assert.match(denied.message, /person did not allow/);
+  assert.equal(events.length, 6);
+  assert.match(instructions({ access: "all", commands: "free" }), /name the source when known.*permitted next step.*Never bypass/);
+  assert.match(say("person.blocked", "de"), /Worktree außerhalb.*\.claude/);
 });
 
 test("Claude's requests: only the known ones reach the person, everything else is a no", async () => {
@@ -425,6 +461,7 @@ test("read-only helpers have no shell or file editor, even with automatic approv
   assert.equal(await read("note.txt", { there: () => false }), null);
   assert.equal(await read("note.txt", { access: "all" }), null);
   fs.writeFileSync(path.join(workspace, ".env"), "private");
+  assert.match((await read(".claude/worktrees/test/x")).contentItems[0].text, /consens protects.*allowed project file/);
   for (const name of ["../note.txt", file, ".env"]) assert.equal((await read(name)).success, false);
   if (process.platform !== "win32") {
     fs.symlinkSync(file, path.join(workspace, "link"));

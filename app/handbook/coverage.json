@@ -246,6 +246,12 @@
   "projectPageChat": "project-chat",
   "projectPageEasy": "plan-load",
   "projectPageBack": "closes or goes back",
+  "projectPageWork": "project-page",
+  "projectPageWait": "project-page",
+  "projectPageDone": "project-page",
+  "projectPageOther": "project-page",
+  "projectPageAll": "project-page",
+  "projectPageOlder": "project-page",
   "projectPageMore": "project-page",
   "projectsPageNew": "projects",
   "projectPageMenu": "project-page"
@@ -1731,8 +1737,11 @@
    "1 thing needs you",
    "1 thing waiting",
    "Back to project",
+   "Look for older tasks",
    "Open project chat",
+   "Other tasks",
    "Project chat",
+   "Status unknown",
    "This project appears once {computer} is reachable.",
    "This project isn’t here anymore.",
    "Working on 1 thing",
@@ -1742,6 +1751,10 @@
   ],
   "project-chat": [
    "“{title}” reached its limit"
+  ],
+  "project-tasks": [
+   "Queued for delivery",
+   "Waiting for confirmation"
   ],
   "move-to-project": [
    "Add to chat",
@@ -1941,20 +1954,25 @@
    "Open Watch",
    "Open that chat",
    "Open the beginning",
+   "Pause schedule",
    "Paused. It looks again once you resume it.",
    "Registration is open",
    "Registration opens",
+   "Resume schedule",
    "Resume when you have enough allowance for the remaining events.",
    "Run now",
    "Running now · schedule paused",
    "Running · looking now",
    "Runs until you end it",
+   "Schedule paused.",
+   "Schedule resumed.",
    "Scheduled Watch run",
    "Scheduled Watch run · {time}",
    "Scheduled run",
    "Scheduled run · {time}",
    "Tell me when registration opens for",
    "The Agent looks on your schedule and writes to you only when something changes.",
+   "The schedule may have changed. Check it in Scheduled.",
    "This Watch no longer exists.",
    "This chat already has a Watch. End it first to start this one.",
    "Watch paused",
@@ -2487,6 +2505,7 @@
   "workspace-apps": [
    "A helper reported",
    "Already read · {host}",
+   "Answer started",
    "Building the project…",
    "Couldn’t search the web",
    "Imported a repository",
@@ -3572,8 +3591,6 @@
    "Works everywhere and doesn’t ask first.",
    "You choose the folders. It asks for anything else.",
    "Your files in {folder} are still there.",
-   "consens cannot use this folder. Choose a folder inside it.",
-   "consens can’t use this folder. Choose a folder inside it.",
    "{computer} hasn’t allowed it.",
    "{computer} isn’t reachable. Your answer did not arrive.",
    "{name} ({origin}) {text} Once it is on, your chats on the whole computer follow its instructions where they fit.",
@@ -3798,6 +3815,7 @@
    "This was declined on {computer}. You can ask again in an hour.",
    "You allowed it for this chat",
    "You allowed it once",
+   "consens cannot use this folder. To protect your files, choose the project folder or a worktree outside protected folders such as .claude and .git.",
    "{computer} is asking something else than what stands here. Reload the page and look again.",
    "{count} models answered",
    "{count} models are answering…",
@@ -3893,6 +3911,7 @@
    "The copy is gone. This chat works in the project now.",
    "The copy or project has changed. Check again before discarding.",
    "The folders or access have changed. Check the project and its copy again.",
+   "The project has changed. This working copy differs from the current project. Tests here cover only the copy. Compare both versions before applying changes.",
    "The working copy is missing",
    "The working copy is missing. If its drive is disconnected, reconnect it first.",
    "There was too much for one click. The next one goes on.",
@@ -3904,6 +3923,7 @@
    "Working copy",
    "Works in a copy of its own",
    "Your project has other changes at the same place. The AI has to combine them.",
+   "consens couldn’t fully compare the working copy with the project. Tests here cover only the copy. Check the project before applying changes.",
    "{count} commits stay in the copy."
   ],
   "plan-git": [
@@ -4210,6 +4230,7 @@
    "AIs from other providers",
    "Also checks commands and file changes at the end.",
    "An AI from another provider",
+   "Answer started at {time}",
    "Automatic checking is off right now.",
    "Checked during the work. Feedback sent only after the answer.",
    "Checked during the work. No live feedback sent.",
@@ -4225,6 +4246,7 @@
    "Feedback sent during the work.",
    "From {time} you can have other AIs check this answer.",
    "Give the feedback to {provider}",
+   "Information only. No reply requested.",
    "It’s best when a different AI checks than the one that answers.",
    "Live review was interrupted. The answer was checked at the end.",
    "Model and depth",
@@ -4234,7 +4256,9 @@
    "No reviewer chosen",
    "Not connected yet",
    "Not right now",
+   "Open the original answer",
    "Reads along live and pauses the work if there’s a risk.",
+   "Retry check with {provider}",
    "Review depth",
    "Review of the answer",
    "Several AIs checked your last answer. Go through the notes, improve the answer where they are right, and tell me where you see it differently.",
@@ -4244,6 +4268,7 @@
    "The check was interrupted.",
    "The confirmation for this check expired. Try again.",
    "The model you chose is no longer there.",
+   "The review from {provider} couldn’t be read. The answer is unchanged.",
    "This answer is too long to be checked.",
    "This time, check with",
    "This uses your {provider} limit.",
@@ -4646,6 +4671,7 @@
    "Update check failed ({at}).",
    "Update installation is pending. Connect will retry.",
    "Update it on {computer}, then try again. Your chats stay.",
+   "Update to {version} available. Connect updates automatically when no answers or projects are running.",
    "{program} is out of date",
    "{program} on {computer} is out of date."
   ],
@@ -4690,6 +4716,7 @@
    "Attach it again and send your message once more.",
    "Choose access",
    "Choose it again on {computer}.",
+   "Commands are turned off in consens for this answer. The AI can inspect available files directly.",
    "Nobody answered its question in time",
    "Send again",
    "Send answer",
@@ -4704,8 +4731,17 @@
    "The packages bubblewrap and socat are missing, or the system forbids bubblewrap.",
    "This chat may no longer work there. Choose its access again.",
    "This chat’s access has changed",
+   "This image path is outside the folders approved for this chat. You can attach a safe image directly in the chat.",
    "What this chat may do there was changed. Choose its access again.",
    "Your answer did not arrive. Try again.",
+   "consens allows only read access here. The AI can inspect files and suggest changes in the chat.",
+   "consens blocked the command because it was too long to show in full for approval. Propose shorter steps that can each be reviewed.",
+   "consens can’t safely present this command for approval. Use a single, fully visible command in the working folder without extra permissions.",
+   "consens can’t show this image from a protected path. Folders such as .claude and .git can contain credentials or settings. You can attach a safe image directly in the chat.",
+   "consens couldn’t verify that this file can be edited safely in the approved folder. Choose a regular file there without any links.",
+   "consens only allows this command within the sandbox. Choose a step that uses the files in the working folder.",
+   "consens protects .claude, including .claude/worktrees, from file edits. Use a separate project copy or an approved worktree outside .claude for this task.",
+   "consens protects files that control Git or the AI. Review the proposed change in the chat and apply it yourself if appropriate.",
    "macOS may show “node” when consens requests access to a folder. Other apps use node too. Only allow access if you expected this folder."
   ],
   "plan-setup-trouble": [
@@ -4947,7 +4983,9 @@
    "plan-approvals",
    "plan-later",
    "desktop-app",
-   "plan-limit-reached"
+   "plan-limit-reached",
+   "plan-copies",
+   "plan-access-problems"
   ],
   "desktop/src/words.rs": [
    "desktop-app",
@@ -5008,6 +5046,7 @@
   ],
   "static/js/agent-activity.js": [
    "steps",
+   "project-tasks",
    "plan-approvals",
    "agent-asks",
    "make-pictures",
@@ -5384,6 +5423,7 @@
    "plan-copy-trouble"
   ],
   "static/js/connect-rounds.js": [
+   "project-tasks",
    "plan-reviewers"
   ],
   "static/js/connect-search.js": [
@@ -5533,7 +5573,8 @@
   ],
   "static/js/markdown-stream.js": [
    "answer-contents",
-   "web-pictures"
+   "web-pictures",
+   "plan-access-problems"
   ],
   "static/js/memory-connections.js": [
    "memory-apps"
@@ -5873,6 +5914,14 @@
    "project-page",
    "plan-load",
    "plan-later"
+  ],
+  "static/js/watch-card.js": [
+   "start-watch",
+   "one-time-task",
+   "manage-watch",
+   "watch-problems",
+   "watch-limits",
+   "scheduled-page"
   ],
   "static/js/reaction-bar.js": [
    "react-while-working"

@@ -703,8 +703,10 @@ def test_stop_and_failure_leave_the_answer_and_a_new_click(browser, phase4_serve
             press(page, "Have Claude check this").click()
         expect(page.locator("#agentAnswer .plan-check-now")).to_have_text("Claude is checking…Stop")
         computer.end("failed", who=(OPUS,), code="review_unreadable", error="x")
-        expect(words).to_have_text("The check didn’t work.")
-        expect(page.locator("#answerStatus")).to_have_text("The check didn’t work.")
+        reason = "The review from Claude couldn’t be read. The answer is unchanged."
+        expect(words).to_have_text(reason)
+        expect(page.locator("#answerStatus")).to_have_text(reason)
+        expect(press(page, "Retry check with Claude")).to_be_visible()
         shot(page, f"9-fehler-{suffix(view)}")
         page.wait_for_timeout(1500)
         assert len(computer.asked) == 2, "nothing is tried again by itself"

@@ -62,7 +62,8 @@ def cli(tmp_path, request):
     (root / "app/services").mkdir()
     (root / "app/services/agent_tokens.py").write_text("def encoding(): return None\n", encoding="utf-8")
     (root / "firebase.json").write_text(json.dumps({
-        "emulators": {"firestore": {"host": "127.0.0.1", "port": 9876}}
+        "emulators": {"firestore": {"host": "127.0.0.1", "port": 9876},
+                      "logging": {"port": 9877}, "hub": {"port": 9878}}
     }), encoding="utf-8")
     (root / "playwright").mkdir()
     (root / "playwright/sync_api.py").write_text(
@@ -93,6 +94,21 @@ def main(tool, args=None):
     if tool == 'java':
         print('openjdk 21.0.8')
     if tool == 'firebase':
+        failure = os.environ.get('DEV_FAIL')
+        if failure in ('hub-collision', 'old-log') and not os.path.exists('claimed'):
+            from datetime import datetime, timezone
+            open('claimed', 'w').close()
+            at = datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z') if failure == 'hub-collision' else '2020-01-01T10:00:00.000Z'
+            with open('firebase-debug.log', 'w') as stream:
+                stream.write(f'[debug] [{at}] Error: listen EADDRINUSE: address already in use ::1:9878')
+            print('Error: An unexpected error has occurred.')
+            raise SystemExit(2)
+        if failure in ('port-taken', 'during-script') and not os.path.exists('claimed'):
+            open('claimed', 'w').close()
+            if failure == 'during-script':
+                print('Running script: test')
+            print('Error: Could not start Firestore Emulator, port taken.')
+            raise SystemExit(1)
         record('emulator-start', [])
         try:
             code = subprocess.run(args[-1], shell=True).returncode
@@ -136,6 +152,8 @@ with open(sys.argv[sys.argv.index('--plan') + 1], 'w', encoding='utf-8') as stre
 
     def run(target, *, failure="", test_path="", command="check", inherited=True, queued=None, plan=None, base=""):
         env = os.environ.copy()
+        env["LOCALAPPDATA" if WINDOWS else "HOME"] = str(tmp_path)
+        env["TMPDIR"] = str(tmp_path)
         env.update({
             "PATH": str(commands) + os.pathsep + env.get("PATH", ""),
             "JAVA_HOME": "", "DEV_SCRIPT": str(root / "dev.ps1"),
@@ -398,7 +416,7 @@ def test_browser_failure_restores_initially_absent_environment_entries(cli):
 
 
 def _run_announcing_the_queue(argv, tmp_path, env, queued):
-    """Run dev.ps1 and create ``queued`` the moment it says it is waiting.
+    """Run dev.ps1 and call ``queued`` the moment it says it is waiting.
 
     Its output goes to a file so the wait is visible while the run is still
     blocked in the queue.
@@ -409,7 +427,7 @@ def _run_announcing_the_queue(argv, tmp_path, env, queued):
     def announce():
         while not ended.wait(0.05):
             if "Queued behind" in output.read_text(errors="replace"):
-                queued.touch()
+                queued()
                 return
 
     with output.open("w") as stream:
@@ -440,12 +458,12 @@ def _hold_emulator_queue(shell, tmp_path, *, release):
         "[IO.File]::WriteAllText($owner, 'browser tests/e2e/test_other.py in another checkout'); "
         f"Set-Content -LiteralPath '{ready}' held; $until = (Get-Date).AddSeconds(40); "
         f"while (-not (Test-Path -LiteralPath '{queued}') -and (Get-Date) -lt $until) {{ Start-Sleep -Milliseconds 100 }}; "
-        f"{end}"])
+        f"{end}"], env={**os.environ, "TMPDIR": str(tmp_path)})
     deadline = time.monotonic() + 30
     while not ready.exists():
         assert holder.poll() is None and time.monotonic() < deadline, "queue holder did not start"
         time.sleep(0.1)
-    return holder, queued, released
+    return holder, queued.touch, released
 
 
 def test_browser_queues_behind_another_run_and_starts_when_it_ends(cli, tmp_path):
@@ -470,31 +488,46 @@ def test_queue_survives_a_run_that_died_without_releasing(cli, tmp_path):
     assert [call["tool"] for call in calls] == ["java", "firebase", "emulator-start", "node", "emulator-stop"]
 
 
-def test_browser_waits_for_an_emulator_port_held_outside_the_queue(cli, tmp_path):
+@pytest.mark.skipif(WINDOWS, reason="macOS splits global mutexes by TMPDIR")
+def test_a_run_outside_the_mutex_namespace_still_owns_the_queue(cli, tmp_path):
+    import fcntl
+
+    _, run = cli
+    lock = tmp_path / "Library/Caches/consens/check-firebase.lock"
+    lock.parent.mkdir(parents=True)
+    lock.with_suffix(".lock.txt").write_text("rules in a separate session")
+    with lock.open("a") as owner:
+        fcntl.flock(owner, fcntl.LOCK_EX)
+
+        result, calls = run("rules", queued=lambda: fcntl.flock(owner, fcntl.LOCK_UN))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Queued behind: rules in a separate session" in result.stdout
+    assert calls[-1]["tool"] == "emulator-stop"
+    assert lock.is_file() and not lock.with_suffix(".lock.txt").exists()
+
+
+@pytest.mark.parametrize("service", ["firestore", "logging", "hub"])
+def test_browser_waits_for_an_emulator_port_held_outside_the_queue(cli, service):
     """The port is freed once the run said it waits (``queued``): a fixed
     time let a slow start of dev.ps1 find it already free."""
-    _, run = cli
-    queued = tmp_path / "port-waited-for"
-    listener = socket.socket()
-    listener.bind(("127.0.0.1", 9876))
-    listener.listen()
+    root, run = cli
     closed = []
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        config = root / "firebase.json"
+        data = json.loads(config.read_text(encoding="utf-8"))
+        data["emulators"][service]["port"] = port
+        config.write_text(json.dumps(data), encoding="utf-8")
 
-    def close_once_waited_for():
-        deadline = time.monotonic() + 40
-        while not queued.exists() and time.monotonic() < deadline:
-            time.sleep(0.1)
-        closed.append(time.time())
-        listener.close()
+        def close_once_waited_for():
+            closed.append(time.time())
+            listener.close()
 
-    closer = threading.Thread(target=close_once_waited_for)
-    closer.start()
-    try:
-        result, calls = run("browser", test_path="tests/e2e/test_example.py", queued=queued)
-    finally:
-        closer.join()
+        result, calls = run("browser", test_path="tests/e2e/test_example.py", queued=close_once_waited_for)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "port 9876 is held by python" in result.stdout
+    assert f"port {port} is held by python" in result.stdout.lower()
     firebase = next(call for call in calls if call["tool"] == "firebase")
     assert firebase["time"] >= closed[0]
 
@@ -536,3 +569,11 @@ def test_missing_dependencies_have_actionable_error(cli, dependency):
     assert result.returncode == 1
     assert "npm ci" in result.stderr
     assert not calls
+
+@pytest.mark.parametrize("failure, starts", [("port-taken", 2), ("during-script", 1), ("hub-collision", 2), ("old-log", 1)])
+def test_retry_only_when_another_launcher_took_the_port_before_the_tests(cli, failure, starts):
+    _, run = cli
+    result, calls = run("browser", failure=failure, test_path="tests/e2e/test_example.py")
+    assert len([c for c in calls if c["tool"] == "firebase"]) == starts
+    assert (result.returncode == 0) == (starts == 2), result.stdout + result.stderr
+    assert len([c for c in calls if c["tool"] == "pytest"]) == starts - 1

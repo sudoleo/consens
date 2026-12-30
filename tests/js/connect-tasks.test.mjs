@@ -116,6 +116,16 @@ describe("App.connectTasks", () => {
     expect(state.addRows).toHaveBeenCalledWith([row]);
   });
 
+  it("can reconstruct a folder project when its coordinator rests behind the first page", async () => {
+    const { window, streams, state, tasks } = boot();
+    await settle();
+    const lead = { id: chat(3), coordinates: true }, worker = { id: chat(4), task: { by: lead.id } };
+    window.App.connect.readEntry = row => row;
+    streams[0].say({ all: true, rows: [worker, lead], tasks: [said(4, "failed", { later: "2027-01-03T08:00:00Z" })] });
+    expect(state.addRows).toHaveBeenCalledWith([worker, lead]);
+    expect(tasks.get(worker.id).state).toBe("later");
+  });
+
   it("never starts a waiting request from a previous turn", async () => {
     const run = { runId: "r", requestIdentity: "new", status: "running", bookmark: { id: chat(1) }, config: { executionMode: "agent", planDevice: MAC },
       metadata: { agentActivity: [{ kind: "status", status: "queued" }] } };
@@ -326,6 +336,19 @@ describe("App.connectTasks", () => {
     streams[0].say({ gone: [HEX(1)] });
     streams[0].say({ rows: [{ id: HEX(1), gist: "Finished" }] });
     expect(tasks.gist(chat(1))).toBe("Finished");
+  });
+
+  it("takes a correction missed offline from the same chat list entry, never from an older answer", async () => {
+    const { tasks, streams, window } = boot();
+    await settle();
+    const timestamp = "2026-12-29T11:00:00Z";
+    streams[0].say({ all: true, now: new Date(Date.now() - 1500).toISOString(), tasks: [said(1, "done", { gist: "Draft", ended_at: timestamp })] });
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [] });
+    window.App.connect.gist = () => "Corrected";
+    tasks.listed(MAC, [{ id: chat(1), timestamp: "2026-12-28T11:00:00Z" }]);
+    expect(tasks.gist(chat(1))).toBe("Draft");
+    tasks.listed(MAC, [{ id: chat(1), timestamp }]);
+    expect(tasks.gist(chat(1))).toBe("Corrected");
   });
 
   it("keeps the chat behind the page of its project up to date, but calls nothing there seen", async () => {

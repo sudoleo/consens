@@ -952,11 +952,11 @@ def _mended(text):
     return "".join(out)
 
 
-# A second report can be cut off before its first mark. Braces in prose
-# ("{x}") and numbered references ("[1]") are not competing reports.
-_SECOND_VALUE = re.compile(
-    r'\{\s*(?="|\})|\[(?![0-9]+\])\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)'
-)
+# A second report can be cut off before its first mark. A numbered reference
+# or a Markdown source like [2026 Report](https://…) is not another report.
+_LIST_START = r'(?![^\[\]{}\r\n]+\]\(https?://[^\s{}\[\]]+\))\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b|$)'
+_OPENING = re.compile(r'\{|(?:^\[|\[(?![0-9]+\]))' + _LIST_START)
+_SECOND_VALUE = re.compile(r'\{\s*(?="|\}|$)|\[(?![0-9]+\])' + _LIST_START)
 
 
 def _single_value(text, halt_entries):
@@ -989,7 +989,7 @@ def _read_json(text, *, halt_entries=()):
     raw = _FENCE.sub("", str(text or "").strip())
     # Keep a list around its first object, even with introductory words.
     # Falling back to that object could also accept a truncated outer list.
-    opening = re.search(r'\{|(?:^\[|\[(?![0-9]+\]))\s*(?=\{|\]|\[|"|-?\d|null\b|true\b|false\b)', raw)
+    opening = _OPENING.search(raw)
     if not opening:
         return None, None
     # An empty pair of brackets in prose cannot clear a review.

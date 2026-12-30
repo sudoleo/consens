@@ -336,6 +336,7 @@
   "Thanks, your feedback was sent.": "Danke, dein Feedback wurde gesendet.",
   "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   "Markdown renderer unavailable; displaying unformatted text.": "Markdown-Darstellung nicht verfügbar; Text wird unformatiert angezeigt.",
+  "consens can’t show this image from a protected path. Folders such as .claude and .git can contain credentials or settings. You can attach a safe image directly in the chat.": "consens zeigt dieses Bild nicht, weil der Pfad geschützt ist. Ordner wie .claude und .git können Zugangsdaten oder Einstellungen enthalten. Du kannst ein unbedenkliches Bild direkt im Chat anhängen.",
   "[Image not loaded: {alt}]": "[Bild nicht geladen: {alt}]",
   "[External image not loaded]": "[Externes Bild nicht geladen]",
   "Checklist item": "Checklistenpunkt",

@@ -23,7 +23,8 @@
   // computer -> {tasks: Map(id -> task), controller, delay, timer, heard, offset}
   const lines = new Map();
   const listeners = new Set();
-  // chat -> how its answer begins, as heard since the list was loaded.
+  // chat -> {words, at} in the computer's time. Its offset to this page
+  // can change on reconnect even for the same answer.
   const gists = new Map();
   // When it last ended. The entry of a chat keeps the time at which this page followed it from.
   const ends = new Map();
@@ -123,7 +124,7 @@
       // Stopped by another page.
       if (working(line.tasks.get(id)) && !ours(line.tasks.get(id).request) && onScreen({ behind: true })?.id === id) App.bookmarkUi?.refresh?.(id);
       // Gone while it worked: stopped, so there is no answer to speak of.
-      if (["running", "queued"].includes(line.tasks.get(id)?.state)) gists.set(id, "");
+      if (["running", "queued"].includes(line.tasks.get(id)?.state)) gists.set(id, { words: "", at: 0 });
       line.tasks.delete(id);
     }
     for (const raw of Array.isArray(data.deleted) ? data.deleted : []) App.connectChats?.forget?.(App.connect.chatId(device, raw));
@@ -133,7 +134,7 @@
       const entry = App.connect.readEntry(raw, device);
       if (!entry) continue;
       // A correction can arrive after this answer left the unread tasks.
-      if (typeof raw.gist === "string" && gists.get(entry.id)) gists.set(entry.id, text(raw.gist));
+      if (typeof raw.gist === "string" && gists.get(entry.id)?.words) preview(entry, raw.gist);
       if (!entry.archived) listed.set(entry.id, entry);
       App.bookmarkUi?.changed?.(entry);
     }
@@ -143,7 +144,7 @@
       const before = line.tasks.get(task.id)?.state;
       line.tasks.set(task.id, task);
       App.runRegistry?.outrun?.(task.id, task);
-      gists.set(task.id, task.gist);
+      gists.set(task.id, { words: task.gist, at: Date.parse(raw.ended_at) || 0 });
       if (task.ended) ends.set(task.id, task.ended);
       if (task.state === "done" && ["running", "queued", "asking"].includes(before)) App.bookmarkUi?.keepAhead?.(task.id);
     }
@@ -163,6 +164,12 @@
       && !App.runRegistry?.list?.().some(run => run.bookmark?.id === task.id)).map(task => listed.get(task.id) || ({
       id: task.id, chat_id: task.id, title: task.title, query: task.title, title_source: "user", mode: "Agent", execution_mode: "agent",
       project_id: null, pinned: false, pinned_at: null, timestamp: new Date(task.since || task.ended || Date.now()).toISOString() }));
+    // An idle coordinator on reconnect need not have a task in this snapshot.
+    // The ordinary list can defer older entries beyond its cursor.
+    if (data.all) for (const entry of listed.values()) {
+      if (entry.coordinates && !known.has(entry.id) && !line.tasks.has(entry.id)
+          && !App.runRegistry?.list?.().some(run => run.bookmark?.id === entry.id)) rows.push(entry);
+    }
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
     // Back after a while: what ended and was looked at elsewhere is no task any more.
     if (data.all === true && line.stood) App.runRegistry?.outrun?.("");
@@ -174,6 +181,22 @@
     look();
     changed();
     callStrain();
+  }
+
+  // A correction may have arrived while this page was asleep. A fresh list
+  // supersedes the remembered stream text only for the same or a newer answer.
+  function preview({ id, timestamp }, words) {
+    const at = Date.parse(timestamp) || 0;
+    if (at >= gists.get(id).at) gists.set(id, { words: text(words), at });
+  }
+  function listed(device, rows) {
+    const line = lines.get(device);
+    if (!line) return;
+    for (const row of rows) {
+      if (!gists.has(row.id) || line.tasks.has(row.id)) continue;
+      const gist = App.connect.gist(row.id);
+      if (gist && (gists.get(row.id).words || row.task?.state === "done")) preview(row, gist);
+    }
   }
 
   // How the computer is doing (docs/connect.md, "Wenn der Rechner kämpft"): null
@@ -627,12 +650,12 @@
     }),
     // Back at the chat from a page that lay over it.
     look() { bring(); look(); },
-    line, age, tell, stop, begin, resume, canResume, freeAt, connected,
+    line, age, tell, stop, begin, resume, canResume, freeAt, connected, listed,
     // Whether every computer that is on has said what it works on.
     heard: () => [...lines.values()].every(({ online, stood }) => stood || !online),
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
-    gist: id => inWords(gists.get(id) ?? App.connect.gist(id)), endedAt: id => ends.get(id) || 0,
+    gist: id => inWords(gists.get(id)?.words ?? App.connect.gist(id)), endedAt: id => ends.get(id) || 0,
     // What its computer says of its memory, or null, and the chat on screen, which connect-strain.js has a line for.
     strain: device => (connected() && lines.get(device)?.controller ? lines.get(device).strain || null : null), front: chatInFront,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });

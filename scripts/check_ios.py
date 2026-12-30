@@ -19,11 +19,12 @@ Needs a Mac with Xcode and the simulator named in DESTINATION.
 
 The CI runs the parts beside each other, each on a Mac of its own.
 
-Exit code: 0 green, 1 a step failed, 2 no Xcode here.
+Exit code: 0 green, 1 a step failed, 2 no Xcode or simulator unavailable.
 """
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -31,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 IOS = ROOT / "ios"
@@ -41,6 +43,9 @@ SOURCES = (
 # The CI's macOS image has the same device (.github/workflows/tests.yml, job ios).
 SIMULATOR = "iPhone 18 Pro"
 DESTINATION = f"platform=iOS Simulator,name={SIMULATOR}"
+# CoreSimulator devices belong to the Mac user, across worktrees and TMPDIRs.
+SIMULATOR_LOCK = Path.home() / "Library/Caches/consens/check-ios.lock"
+QUEUE_MINUTES = 120
 UI_TESTS = "ConsensUITests"
 # The tests of a part, as options for xcodebuild.
 PARTS = {"": [], "app": [f"-skip-testing:{UI_TESTS}"], "ui": [f"-only-testing:{UI_TESTS}"]}
@@ -56,6 +61,35 @@ RESULT_BUNDLE = IOS / "build" / "Tests.xcresult"
 # 60 s. On the CI's Mac the word that the app is gone can take longer, though
 # it ended at once: the test then fails before its first line.
 NOT_ENDED = re.compile(r"(?P<suite>\w+)\.(?P<test>\w+)\(\): Failed to terminate io\.consens\.app\b")
+
+
+@contextmanager
+def simulator_queue():
+    import fcntl  # Only the Mac runs the checks.
+
+    SIMULATOR_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    # Never unlink the file. A waiter may already have the old inode open.
+    # Closing the last descriptor releases the lock, including on a crash.
+    with SIMULATOR_LOCK.open("a+", encoding="utf-8") as lock:
+        started = notice = time.monotonic()
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                now = time.monotonic()
+                if now >= notice:
+                    lock.seek(0)
+                    owner = lock.read().strip() or "another iOS check"
+                    print(f"[ios] Queued behind {owner} for {SIMULATOR}. Waiting for it to finish.", flush=True)
+                    notice = now + 60
+                if now - started >= QUEUE_MINUTES * 60:
+                    raise TimeoutError(f"Gave up after {QUEUE_MINUTES} minutes waiting for {SIMULATOR}.") from None
+                time.sleep(3)
+        lock.truncate(0)
+        lock.write(f"PID {os.getpid()} in {ROOT}")
+        lock.flush()
+        yield lock.fileno()
 
 
 def own_warnings(output: str, ios: Path = IOS) -> list[str]:
@@ -130,12 +164,14 @@ def annotate(title: str, lines: list[str]) -> None:
 
 
 def run(label: str, command: list[str], strict: bool, bundle: Path | None = None,
-        repeated: bool = False) -> bool:
+        repeated: bool = False, *, lock_fd: int | None = None) -> bool:
     print(f"[ios] {label}", flush=True)
     if bundle:
         # xcodebuild refuses to write over an existing bundle.
         shutil.rmtree(bundle, ignore_errors=True)
-    result = subprocess.run(command, cwd=IOS, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    # A surviving xcodebuild still owns the simulator if the wrapper exits.
+    result = subprocess.run(command, cwd=IOS, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            pass_fds=() if lock_fd is None else (lock_fd,))
     output = result.stdout + result.stderr
     if result.returncode != 0:
         failures = failed_tests(bundle) if bundle else []
@@ -144,7 +180,7 @@ def run(label: str, command: list[str], strict: bool, bundle: Path | None = None
             print("\n".join(failures))
             print(f"[ios] The simulator did not report the app's end in time. Once more: {', '.join(again)}", flush=True)
             rest = [option for option in command if "-testing:" not in option]
-            return run(f"{label}, again", [*rest, *again], strict, bundle, repeated=True)
+            return run(f"{label}, again", [*rest, *again], strict, bundle, repeated=True, lock_fd=lock_fd)
         print("\n".join(output.splitlines()[-TAIL_LINES:] + failures))
         print(f"[ios] {label} failed (exit {result.returncode}).")
         annotate(f"iPhone app: {label}", (failures + reasons(output))[:ANNOTATED_LINES])
@@ -187,9 +223,16 @@ def main(argv: list[str] | None = None) -> int:
         # software keyboard on the same runner distort first-touch tests.
         "-parallel-testing-enabled", "NO", *PARTS[part], "-resultBundlePath", str(RESULT_BUNDLE),
     ], True, RESULT_BUNDLE))
-    for label, command, strict, bundle in steps:
-        if not run(label, command, strict, bundle):
-            return 1
+    # The derived data and result bundle are shared even before the first
+    # simulator test when two invocations use the same checkout.
+    try:
+        with simulator_queue() as lock_fd:
+            for label, command, strict, bundle in steps:
+                if not run(label, command, strict, bundle, lock_fd=lock_fd):
+                    return 1
+    except OSError as exc:
+        print(f"[ios] Cannot run the iPhone check: {exc}")
+        return 2
     print("[ios] OK")
     return 0
 

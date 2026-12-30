@@ -563,7 +563,8 @@
       // later, or its differences, sources or model answers arrived after the
       // follow-up had already moved it up (the footer then gains its tabs).
       const differences = turnData?.differences_data;
-      return JSON.stringify([turnId, question, turnData?.status || "", turnData?.agent_review?.status || "",
+      const run = turnData?.agent_settings?.watch_run;
+      return JSON.stringify([turnId, question, turnData?.status || "", turnData?.agent_review?.status || "", run?.task_id || run?.watch_id || "",
         String(turnData?.consensus || "").length,
         Array.isArray(differences?.differences) ? differences.differences.length : -1,
         differences?.agreement?.score ?? "",
@@ -648,7 +649,7 @@
       // A Watch's scheduled run (agent_watches.py): its task came from the
       // Watch, not from the user typing it then. A run that found nothing
       // folds into one line with its quiet neighbours (foldQuietRuns).
-      if (agentTurn) this.markWatchRun(question, turnData);
+      if (agentTurn) this.markWatchRun(question, turnData, chatId);
       if (agentTurn && this.quietWatchRun(turnData)) turn.classList.add("is-watch-quiet");
 
       // Anhaenge bleiben an ihrer Nachricht, auch wenn der Turn in den
@@ -973,14 +974,17 @@
     // words (agent-activity.js letterLine), for the bubble is the user's. The live question
     // (#threadAsk) gets it too (agent-chat.js), with every projection of the
     // run; it then puts the chat's days in order again (syncThread).
-    markWatchRun(question, turnData) {
+    markWatchRun(question, turnData, chatId) {
       if (!question) return;
       const run = turnData?.agent_settings?.watch_run;
       const scheduled = Boolean(run);
       const sentAt = turnTime(turnData);
       const live = question.id === "threadAsk";
+      const id = run?.plan ? run.task_id : run?.watch_id;
+      const report = turnData?.status === "completed" && chatId && id && !run.checks && !run.chats?.length && !turnData.agent_settings.temporary
+        && (run.plan ? turnData.plan_chat === chatId : !run.once && !run.event);
       // A streamed word projects the live turn again: only a change does work.
-      const signature = JSON.stringify([scheduled, run?.chats, sentAt,
+      const signature = JSON.stringify([scheduled, run?.plan, run?.chats, run?.checks, sentAt, chatId, id, Boolean(report),
         question.querySelector("[data-question]")?.dataset.question || ""]);
       if (live && question._watchRunSignature === signature) return;
       if (live) question._watchRunSignature = signature;
@@ -1006,6 +1010,7 @@
       // Screen readers hear it by its heading ("Your message" otherwise).
       const heading = question.querySelector(":scope > h2.visually-hidden");
       if (heading) heading.textContent = scheduled ? words : window.App.t("Your message");
+      question._schedule = null;
       if (!scheduled) label?.remove();
       else {
         if (!label) {
@@ -1022,6 +1027,7 @@
           const open = [...label.children].map(line => line.open);
           label.replaceChildren(...chats.map((chat, index) => Object.assign(window.App.agentActivity.letterLine(chat, text, clock), { open: open[index] === true })));
         } else label.textContent = words;
+        if (report) question._schedule = { label, chatId, id, plan: run.plan === true };
       }
       if (live) this.syncThread();
     },
@@ -1041,7 +1047,10 @@
       const history = document.getElementById("threadHistory");
       const ask = document.getElementById("threadAsk");
       if (!ask?.classList.contains("is-watch-run") && !ask?.querySelector(".thread-day")
-          && !history?.querySelector(".is-watch-run, .thread-day")) return;
+          && !history?.querySelector(".is-watch-run, .thread-day")) {
+        window.App.agentWatch?.runActions?.([]);
+        return;
+      }
       const items = [];
       for (const node of history?.children || []) {
         if (node.classList?.contains("thread-watch-fold")) items.push({ host: node, at: shownTime(node), fold: true });
@@ -1062,6 +1071,13 @@
       history?.querySelectorAll(".thread-day").forEach(node => node.remove());
       ask?.querySelectorAll(":scope > .thread-day").forEach(node => node.remove());
       const runs = items.filter(item => item.host.classList.contains("is-watch-run"));
+      // The newest visible report of each schedule keeps its action even after a reply.
+      const reports = new Map();
+      for (const { host, live, folded } of runs) {
+        const report = host._schedule;
+        if (report && !folded && (live || report.chatId === history.dataset.historyChat)) reports.set(report.id, report);
+      }
+      window.App.agentWatch?.runActions?.(reports.values());
       if (!runs.length) return;
       const days = new Set(items.filter(item => item.at !== null).map(item => dayStart(item.at)));
       if (days.size < 2 && runs.every(item => item.host.classList.contains("is-letter"))) return;
@@ -1113,6 +1129,7 @@
           else open.delete(key);
           button.setAttribute("aria-expanded", String(now));
           members.forEach(node => node.classList.toggle("is-watch-folded", !now));
+          this.syncThread();
         });
         row.append(button);
         group[0].before(row);
@@ -1191,7 +1208,7 @@
         }
         plan.push({ node, turn, built: options.adopt?.owns?.(turn) ? null : this.buildHistoryTurn(turn, chatId) });
       }
-      const nodes = plan.map(item => item.built ? item.built.node : options.adopt.take(item.turn));
+      const nodes = plan.map(item => item.built ? item.built.node : options.adopt.take(item.turn, chatId));
       if (same || !shown.length) {
         // A late review near the top need not remove any later answers,
         // including the one being read, or collapse their scroll range.

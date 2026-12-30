@@ -11,13 +11,13 @@ A project here holds chats and instructions. It has no shared files: a file belo
 
 ## The page of a project {#project-page}
 words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture updates, Bild-Updates, was ist passiert, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
-Open [[Projects]] and choose the project. Its page shows:
-- Requests for your attention. {% if has.own_plans %}Answer questions and approvals from your computer here. {% endif %}Tap other requests or errors to open their chats.
-- Active tasks with their current step and elapsed time.{% if has.own_plans %}
-- [[Waiting]] includes tasks that will resume later. Tap a task for the reason. If only memory or [[Go easy on this computer]] holds it back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %}
-- [[Updates]] shows the newest results first with chat, time and last picture.{% if has.own_plans %} Ask the project chat for picture updates from every task to see progress here as well.{% endif %}
+Open [[Projects]] and choose the project. Its page shows requests for your attention first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %} Tap other requests or errors to open their chats.
 
-Tap an entry for its chat. Go back or swipe right to return. Scheduled tasks stay separate.
+Under [[Tasks]], tap [[Active]], [[Queued]] or [[Done]] to open or close that list. Each count covers the whole group. [[Show all]] reveals tasks beyond the first three. Finished tasks stay here after you read them.{% if has.own_plans %} Check [[Other tasks]] for stopped tasks. [[Look for older tasks]] searches further back on your computer. Repeat while the button is available.
+
+[[Queued]] includes tasks that resume later. If only memory or [[Go easy on this computer]] holds one back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %}
+
+[[Updates]] lists results separately, newest first, with chat, time and last picture.{% if has.own_plans %} Ask the project chat for picture updates to follow progress.{% endif %} Tap an entry for its chat. Go back or swipe right to return. Scheduled tasks stay separate.
 
 “…” includes [[Instructions]], [[Rename]]{% if has.own_plans %}, the folder location and [[New chat]] where the field continues a project chat{% endif %}. [[Stop all]] ends all running and waiting answers and prevents automatic restarts.
 
@@ -37,9 +37,15 @@ The chats it starts can be stopped or written to and are never allowed more than
 After each message it can start up to {{ project_chat_starts }} chats and go on by itself up to {{ project_chat_wakes }} times. Stopping its answer lets the chats it started go on; [[Stop all]] in the menu “…” of the project ends all of them. All of it uses the limits of the own plan.
 
 ## How the tasks of a project work together {#project-tasks}
-words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken over, Konflikt, conflict, wait for the folder, wartet auf den Ordner, parallel tasks, Prüfer im Projektchat, reviewer, one voice, report, Prüfbericht
+words: Kopie, own copy, working copy, merge, zusammenführen, übernehmen, taken over, Konflikt, conflict, wait for the folder, wartet auf den Ordner, parallel tasks, Prüfer im Projektchat, reviewer, one voice, report, Prüfbericht, Nachrichten zwischen Chats, Zustellung, vorgemerkt, Wartezeit, Statusantwort, Auskunft, message delivery, full report
 needs: own_plans
-Every task works at once in its own copy of the project, so none waits for another. Once its answer is complete, consens brings its changes into the project folder by itself; that can be taken back in the chat of the task. If two tasks changed the same place, the task is asked to put both together. The person is asked only where something the project has would be lost, or for a protected file.
+Tasks usually use separate copies. Those that need the project folder take turns. Ask the project chat why a task is waiting. It knows when the folder is busy, memory is low, [[Go easy on this computer]] limits parallel work or the provider is busy. Automatic reports from tasks leave Claude’s current commands running.
+
+Once a task finishes in its copy, consens brings its changes into the project folder when the folder is free. You can undo that in the task’s chat. If two tasks changed the same place, the task is asked to put both together. The person is asked only where something the project has would be lost, or for a protected file.
+
+Chats on the same computer can send each other messages. Open the sending step to see the text and times. [[Queued for delivery]] means the message is saved. [[Answer started]] means the receiving chat has left the queue. [[Delivered]] means its model received the message. Time waiting for a slot or the folder is separate from work.
+
+A task can start an answer. An information-only update goes to the running answer or waits for the next one without starting it. Tasks still send their results to the project chat automatically. Expand a report and choose [[Open the original answer]] for its full text and context.
 
 In the project chat only one voice speaks: what it says while its tasks still work is not reviewed, and of the review of the result only the line above the answer says how it ended. Open that line to read the report.
 

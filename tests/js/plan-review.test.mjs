@@ -24,7 +24,7 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; resized.length = 0; });
 
 /** `answer(method, path, body)` plays the computer and consens: [status, data], or a Response. */
 async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = true, plans = { claude: true, chatgpt: true },
-  answer = () => [404, { code: 'interrupted' }], budget = 'ok', explained, consent = true, saved, history = false, pass } = {}) {
+  answer = () => [404, { code: 'interrupted' }], budget = 'ok', explained, consent = true, saved, history = false, pass, check = 0 } = {}) {
   const calls = [];
   const state = { answer, providers, online };
   const settings = new Map([['plan_check_explained', explained], ['findings_to_agent', pass]]);
@@ -52,7 +52,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online: state.online, providers: state.providers }] }));
+          return new Response(JSON.stringify({ devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online: state.online, providers: state.providers, check }] }));
         }
         calls.push([method, path, body]);
         const given = await state.answer(method, path, body);
@@ -252,9 +252,79 @@ it('never clicks for the user: a check the program no longer knows is read from 
     ? [200, { known: false, events: [] }]
     : [200, { turns: [{ id: TURN, agent_review: review({ source: 'plan', status: 'failed', audit: { reviewers: [{ status: 'failed', failure: { code: 'interrupted' } }] } }) }] }]) });
   await vi.waitFor(() => expect(words()).toBe('The check was interrupted.'));
-  expect(button().textContent).toBe('Have Claude check this');
+  expect(button().textContent).toBe('Retry check with Claude');
   expect(calls.every(([method]) => method === 'GET')).toBe(true);
   expect(state.online).toBe(true);
+});
+
+const unreadable = () => review({ source: 'plan', status: 'failed', request_id: 'failed-check', audit: {
+  reviewers: [{ provider: 'anthropic', model: { model: 'opus' }, status: 'failed', failure: { code: 'review_unreadable' } }],
+  feedback: { status: 'done' },
+} });
+
+it('keeps a failed check visible in a folded project and retries only that review, once', async () => {
+  const { w, body, turn, draw, calls, words, button } = await boot({ saved: unreadable(), check: 3, pass: true,
+    providers: { claude: plan({ models: [{ id: 'm', default: true }, { id: 'opus' }] }), chatgpt: plan() },
+    answer: (_method, _path, request) => [200, { review: review({ status: 'succeeded', source: 'plan', request_id: request.client_request_id,
+      audit: { reviewers: [{ provider: 'anthropic', status: 'completed', summary: 'Checked.' }], claims: [], unplaced: [] } }) }] });
+  body.closest('.agent-answer').id = 'agentAnswer';
+  body.id = 'agentAnswerBody';
+  turn.tasks = [{ id: 'one' }];
+  w.App.chatProjects = { handsOut: () => true };
+  w.App.planChecker = { source: () => 'same', modelOf: () => 'plan:chatgpt:m' };
+  draw();
+  w.App.planReview.finished(turn);
+  expect(words()).toBe('The review from Claude couldn’t be read. The answer is unchanged.');
+  expect(calls).toEqual([]);
+  const retry = button();
+  expect(retry.textContent).toBe('Retry check with Claude');
+  retry.click();
+  retry.click();
+  await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
+  expect(calls).toEqual([['POST', REVIEW, { model_id: 'plan:claude:opus', reasoning_effort: 'default', client_request_id: expect.any(String) }]]);
+  expect(calls[0][2].client_request_id).not.toBe('failed-check');
+  expect(turn.consensus).toBe(ANSWER);
+  expect(button()).toBeNull();
+  expect(words()).toBe('');
+  expect(w.App.agentChat.bringOver).not.toHaveBeenCalled();
+});
+
+it('keeps the failed review available after a refusal and while its computer is offline', async () => {
+  const { w, state, draw, words, button, turn, calls } = await boot({ saved: unreadable(), history: true, online: false,
+    answer: () => [409, { code: 'busy' }] });
+  w.App.chatProjects = { handsOut: () => true };
+  draw();
+  expect(words()).toContain('review from Claude');
+  expect(button()).toBeNull();
+  state.online = true;
+  await w.App.connect.load({ force: true });
+  button().click();
+  await vi.waitFor(() => expect(words()).toContain('Try again in a moment.'));
+  expect(button().textContent).toBe('Retry check with Claude');
+  expect(turn.consensus).toBe(ANSWER);
+  expect(calls.map(([method, path]) => [method, path])).toEqual([['POST', REVIEW]]);
+});
+
+it('recovers a lost retry by reading its progress, never by sending the question or another review', async () => {
+  const saved = unreadable();
+  saved.audit.feedback.status = 'live';
+  const { w, draw, turn, button, words, calls } = await boot({ saved, answer: (method, path) => {
+    if (method === 'POST') return new Response('bad gateway', { status: 502 });
+    if (path.includes('/live?')) return [200, { known: false, events: [] }];
+    return [200, { turns: [{ id: TURN }] }];
+  } });
+  expect(words()).toContain('review from Claude');
+  button().click();
+  await vi.waitFor(() => expect(calls).toHaveLength(3));
+  draw();
+  w.App.planReview.finished(turn);
+  expect(calls.map(([method]) => method)).toEqual(['POST', 'GET', 'GET']);
+  expect(calls[0][1]).toBe(REVIEW);
+  expect(calls[1][1]).toContain('/live?request_id=' + calls[0][2].client_request_id);
+  expect(calls[2][1]).toContain('/conversation?');
+  expect(words()).toContain('review from Claude');
+  expect(button().textContent).toBe('Retry check with Claude');
+  expect(turn.consensus).toBe(ANSWER);
 });
 
 it.each([

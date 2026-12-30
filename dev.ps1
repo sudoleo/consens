@@ -43,6 +43,7 @@ if ($Command -eq 'help') {
     Write-Host 'rules:    client SDK access checks using a disposable Firestore emulator'
     Write-Host '          browser and rules queue behind each other machine-wide (fixed ports): start, then wait'
     Write-Host 'ios:      the iPhone app on a Mac with Xcode: swift format, ConsensKit tests, app and UI tests in the simulator'
+    Write-Host '          Runs on the same Mac queue for the simulator, including check changed.'
     Write-Host '          GitHub Actions waits for the simulator to finish booting before starting the app tests.'
     Write-Host 'CI: pushes run backend/frontend and the dependency audit, and ios when a change reaches the app;'
     Write-Host '    browser-and-rules and Windows run nightly or by manual selection.'
@@ -152,20 +153,41 @@ function Invoke-BackendTests([string[]]$Paths) {
     if ($timed) { Invoke-DevStep 'Backend tests that measure time' $python (@('-m', 'pytest') + $timed + @('-q', '-m', 'tempo')) }
 }
 
-# Browser and rules runs share fixed ports (the emulator port from
-# firebase.json, the app test ports 8031/8033). So that sessions working in
-# parallel do not break each other's runs, a later run queues on a named mutex
-# per emulator port. The system releases it when the holding process ends, also
-# after a crash or kill. The port itself is checked too, because a direct
-# "firebase emulators:exec" or an orphaned emulator does not take the mutex.
+# Keep the per-port mutex for other checkouts. On macOS even Global\
+# mutexes are separate across TMPDIRs. Firebase also shares its hub and
+# logging ports across configurations with different Firestore ports.
 $queueMutex = $null
-$queueOwnerFile = $null
+$queueLock = $null
+$queueOwnerFiles = @()
 $queueMaxMinutes = 120
 
-function Get-PortListener([int]$Port) {
+function Test-DevPortBusy([int]$Port) {
+    # A listener can be invisible to lsof and GetActiveTcpListeners. Test
+    # binding locally without opening a connection to another process.
+    $addresses = @([Net.IPAddress]::Loopback)
+    if ([Net.Sockets.Socket]::OSSupportsIPv6) { $addresses += [Net.IPAddress]::IPv6Loopback }
+    foreach ($address in $addresses) {
+        $socket = [Net.Sockets.Socket]::new($address.AddressFamily, 'Stream', 'Tcp')
+        try {
+            if ($onWindows) { $socket.ExclusiveAddressUse = $true }
+            $socket.Bind([Net.IPEndPoint]::new($address, $Port))
+        }
+        catch [Net.Sockets.SocketException] {
+            if ($_.Exception.SocketErrorCode -notin @('AddressAlreadyInUse', 'AccessDenied')) { throw }
+            return $true
+        }
+        finally { $socket.Dispose() }
+    }
+    return $false
+}
+
+function Get-PortListener([int[]]$Ports) {
+    $Port = $Ports | Where-Object { Test-DevPortBusy $_ } | Select-Object -First 1
+    if (-not $Port) { return $null }
+    $busy = "port $port is in use outside dev.ps1"
     if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
         $listener = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $listener) { return $null }
+        if (-not $listener) { return $busy }
         $owner = $listener.OwningProcess
         $process = Get-CimInstance Win32_Process -Filter "ProcessId = $owner" -ErrorAction SilentlyContinue
         $name = if ($process) { $process.Name } else { 'a process' }
@@ -173,10 +195,10 @@ function Get-PortListener([int]$Port) {
     else {
         # macOS has no Get-NetTCPConnection; lsof names the listener ("+c 0": full command name).
         $lsof = Get-Command lsof -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $lsof) { return $null }
+        if (-not $lsof) { return $busy }
         $fields = @(& $lsof.Source '+c' '0' '-nP' "-iTCP:$Port" '-sTCP:LISTEN' '-Fpc' 2>$null)
         $pidField = $fields | Where-Object { $_ -like 'p*' } | Select-Object -First 1
-        if (-not $pidField) { return $null }
+        if (-not $pidField) { return $busy }
         $owner = $pidField.Substring(1)
         $commandField = $fields | Where-Object { $_ -like 'c*' } | Select-Object -First 1
         $name = if ($commandField) { $commandField.Substring(1) } else { 'a process' }
@@ -184,13 +206,16 @@ function Get-PortListener([int]$Port) {
     return "port $Port is held by $name (PID $owner) outside dev.ps1"
 }
 
-function Enter-EmulatorQueue([int]$Port, [string]$Description) {
+function Enter-EmulatorQueue([int]$Port, [int[]]$SharedPorts, [string]$Description) {
     # Unprefixed names are session-scoped. On Windows that session is the whole
     # desktop logon; .NET on macOS uses the Unix session, which each terminal or
     # task run has of its own, so the queue needs Global\ there.
     $mutexName = if ($onWindows) { "consensio-dev-emulator-$Port" } else { "Global\consensio-dev-emulator-$Port" }
     $script:queueMutex = New-Object System.Threading.Mutex($false, $mutexName)
     $ownerFile = Join-Path ([IO.Path]::GetTempPath()) "consensio-dev-emulator-$Port.txt"
+    $folder = if ($onWindows) { Join-Path $env:LOCALAPPDATA 'consens' } else { Join-Path $HOME 'Library/Caches/consens' }
+    $null = [IO.Directory]::CreateDirectory($folder)
+    $lockPath = Join-Path $folder 'check-firebase.lock'
     $started = Get-Date
     $lastNotice = $null
     $wait = 0
@@ -199,13 +224,27 @@ function Enter-EmulatorQueue([int]$Port, [string]$Description) {
         try { $owned = $script:queueMutex.WaitOne($wait) }
         catch [System.Threading.AbandonedMutexException] { $owned = $true }
         $wait = 5000
+        $holder = $null
+        $waitingFor = $ownerFile
         if ($owned) {
-            $holder = Get-PortListener $Port
-            if (-not $holder) { break }
+            try {
+                $script:queueLock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+            }
+            catch [IO.IOException] {
+                # Sharing violation (Windows) or EWOULDBLOCK (macOS, Linux).
+                if (($_.Exception.HResult -band 0xffff) -notin @(32, 35, 11)) { throw }
+            }
+            if ($script:queueLock) {
+                $holder = Get-PortListener (@($Port) + $SharedPorts)
+                if (-not $holder) { break }
+                $script:queueLock.Dispose()
+                $script:queueLock = $null
+            }
+            $waitingFor = "$lockPath.txt"
             $script:queueMutex.ReleaseMutex()
         }
-        else {
-            $holder = "$(Get-Content -LiteralPath $ownerFile -Raw -ErrorAction SilentlyContinue)".Trim()
+        if (-not $holder) {
+            $holder = "$(Get-Content -LiteralPath $waitingFor -Raw -ErrorAction SilentlyContinue)".Trim()
             if (-not $holder) { $holder = 'another browser or rules run' }
         }
         if (((Get-Date) - $started).TotalMinutes -ge $queueMaxMinutes) {
@@ -217,17 +256,23 @@ function Enter-EmulatorQueue([int]$Port, [string]$Description) {
         }
         if ($owned) { Start-Sleep -Seconds 3 }
     }
-    $script:queueOwnerFile = $ownerFile
-    [IO.File]::WriteAllText($ownerFile, "$Description in $PSScriptRoot (PID $PID, since $((Get-Date).ToString('HH:mm')))")
+    $script:queueOwnerFiles = @($ownerFile, "$lockPath.txt")
+    foreach ($file in $script:queueOwnerFiles) {
+        [IO.File]::WriteAllText($file, "$Description in $PSScriptRoot (PID $PID, since $((Get-Date).ToString('HH:mm')))")
+    }
     if ($lastNotice) { Write-Host ('[dev] Started after {0:N0} s in the emulator queue.' -f ((Get-Date) - $started).TotalSeconds) }
 }
 
 function Exit-EmulatorQueue {
     if (-not $script:queueMutex) { return }
-    if ($script:queueOwnerFile) { Remove-Item -LiteralPath $script:queueOwnerFile -ErrorAction SilentlyContinue }
+    foreach ($file in $script:queueOwnerFiles) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+    # The lock file stays in place so every process opens the same inode.
+    if ($script:queueLock) { $script:queueLock.Dispose() }
     try { $script:queueMutex.ReleaseMutex() } catch { }
     $script:queueMutex.Dispose()
     $script:queueMutex = $null
+    $script:queueLock = $null
+    $script:queueOwnerFiles = @()
 }
 
 # Bring the local main checkout up to date with origin/main. Dependencies
@@ -456,16 +501,53 @@ with sync_playwright() as p:
             Set-DevEnvironment 'GOOGLE_APPLICATION_CREDENTIALS' $null
             Invoke-DevStep 'Emulator isolation' $python @('-c', 'from app.core.e2e_profile import assert_safe_e2e_environment; assert_safe_e2e_environment()')
 
-            Enter-EmulatorQueue ([int]$firestore.port) "$Target $selectedTests"
-            # Firebase owns startup and shutdown, including a failing pytest
-            # command. No background process or second terminal is needed.
+            # Firebase CLI defaults when firebase.json only specifies Firestore.
+            $loggingPort = if ($config.emulators.logging.port) { $config.emulators.logging.port } else { 4500 }
+            $hubPort = if ($config.emulators.hub.port) { $config.emulators.hub.port } else { 4400 }
             $pytestPython = $venvPython.Replace('/', [IO.Path]::DirectorySeparatorChar)
             $testCommand = if ($Target -eq 'rules') { "node --test $selectedTests" }
             else { "$pytestPython -m pytest $selectedTests -q $(Get-ParallelOption $selectedTests $browserWorkers)".TrimEnd() }
-            Invoke-DevStep "$Target tests with temporary Firestore emulator" $firebase @(
+            $arguments = @(
                 'emulators:exec', '--only', 'firestore', '--project', $project,
                 '--config', 'firebase.json', '--non-interactive', $testCommand
             )
+            # Another launcher can claim the port between our probe and Firebase
+            # binding it. Retry only a confirmed collision before any test ran.
+            for ($attempt = 0; ; $attempt++) {
+                Enter-EmulatorQueue ([int]$firestore.port) @($loggingPort, $hubPort) "$Target $selectedTests"
+                Write-Host "[dev] $Target tests with temporary Firestore emulator"
+                $started = $false
+                $collision = $false
+                $before = [DateTimeOffset]::UtcNow.AddMilliseconds(-1)
+                & $firebase @arguments 2>&1 | ForEach-Object {
+                    $line = "$_"
+                    if ($line -match 'Running script:|Script exited|Script .* exited') { $started = $true }
+                    if ($line -match 'Could not start Firestore Emulator, port taken\.') { $collision = $true }
+                    Write-Host $line
+                }
+                if ($LASTEXITCODE -eq 0) { break }
+                # The hub prints only "unexpected error". Its own timestamped
+                # bind error distinguishes this start from older log entries.
+                if (-not $started -and -not $collision) {
+                    $log = Get-Content -LiteralPath 'firebase-debug.log' -Tail 60 -ErrorAction SilentlyContinue
+                    foreach ($line in $log) {
+                        if ($line -match '^\[debug\] \[([0-9T:.-]+Z)\] Error: listen EADDRINUSE: .*:(\d+)\s*$') {
+                            $stamp = [DateTimeOffset]::MinValue
+                            if (([int]$Matches[2] -in @($hubPort, $loggingPort, $firestore.port)) -and
+                                [DateTimeOffset]::TryParse($Matches[1], [ref]$stamp) -and $stamp -ge $before) {
+                                $collision = $true
+                            }
+                        }
+                    }
+                }
+                if ($started -or (-not $collision) -or $attempt -ge 2) {
+                    $script:devExitCode = $LASTEXITCODE
+                    throw "$Target tests with temporary Firestore emulator failed (exit $LASTEXITCODE)."
+                }
+                Exit-EmulatorQueue
+                Write-Host '[dev] Firestore port taken before tests started. Rejoining the queue.'
+                Start-Sleep -Seconds 2
+            }
         }
     }
     Write-Host "[dev] OK: $Target"

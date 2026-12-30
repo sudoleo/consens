@@ -109,6 +109,17 @@ def test_a_project_is_one_row_and_its_page_says_what_happens(browser, phase4_ser
         page.wait_for_timeout(600)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=str(Path(folder) / f"projekt-{name}.png"))
+        # Completed tasks remain available after their unread marker has gone.
+        expect(page.locator("#projectPageDone b")).to_have_text("2")
+        expect(page.locator("#projectPageWait")).to_be_disabled()
+        press(page, page.locator("#projectPageDone"))
+        expect(page.locator("#projectPageFinished .project-from-name")).to_have_text(["Tests für die Projektseite", "Mails auf dem Handy"])
+        expect(page.locator("#projectPageWorking")).to_be_hidden()
+        expect(updates).to_have_count(5)
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=str(Path(folder) / f"fertige-aufgaben-{name}.png"))
+        press(page, page.locator("#projectPageWork"))
+        expect(working).to_have_count(2)
         # An update leads to the chat it comes from.
         updates.first.locator(".project-entry-open").click(position={"x": 60, "y": 14})
         expect(page.locator("#projectPage")).to_be_hidden()

@@ -23,6 +23,10 @@
  ],
  "summaries": [
   {
+   "reply": "{\"marks\":[],\"summary\":\"See [2026 Report](https://example.org/year).\"}\nSources:\n- [2026 Report](https://example.org/year)",
+   "summary": "See [2026 Report](https://example.org/year)."
+  },
+  {
    "reply": "{\"marks\": [], \"summary\": \" Die Angaben zur\\n Höhe stimmen. \"}",
    "summary": "Die Angaben zur\n Höhe stimmen."
   },
@@ -1544,6 +1548,59 @@
      "quote": "Anfang … Mitte … Ende"
     }
    ]
+  },
+  {
+   "answer": 0,
+   "reply": "Source: [2026 Report](https://example.org/year)\n{\"marks\": [{\"quote\": \"330 m hoch\", \"kind\": \"doubtful\", \"note\": \"Das stimmt so nicht.\"}]}",
+   "marks": [
+    {
+     "quote": "330 m hoch",
+     "kind": "doubtful",
+     "note": "Das stimmt so nicht."
+    }
+   ],
+   "claims": [
+    {
+     "anchor": "Er ist ca. 330 m hoch, z. B. höher als das Chrysler Building.",
+     "audit": true,
+     "kind": "doubtful",
+     "agree": [],
+     "dissent": [
+      {
+       "model": "Anthropic",
+       "kind": "doubtful",
+       "note": "Das stimmt so nicht.",
+       "mark": 1,
+       "target": "330 m hoch"
+      }
+     ],
+     "sentence_id": 2,
+     "anchor_occurrence": 0
+    }
+   ],
+   "unplaced": []
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[],\"summary\":\"OK\"}\nSources:\n- [2026 Report](https://example.org/year)",
+   "marks": [],
+   "claims": [],
+   "unplaced": []
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]}\n- [2026 Report](https://example.org/year)\n{\"marks\":[",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]} [",
+   "marks": null
+  },
+  {
+   "answer": 0,
+   "reply": "{\"marks\":[]} {",
+   "marks": null
   },
   {
    "answer": 0,
