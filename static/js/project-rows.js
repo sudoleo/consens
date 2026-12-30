@@ -30,7 +30,8 @@
 
   // Settling a project is a choice about the history of this device.
   // Archiving its chats would also empty the project and hide its workers.
-  const keyOf = () => "consensio.settledProjects.v1." + (window.auth?.currentUser?.uid || App.authState?.uid || "");
+  // The kept list stands there before Firebase has named the account it is of.
+  const keyOf = () => "consensio.settledProjects.v1." + (window.auth?.currentUser?.uid || App.authState?.uid || App.authState?.expecting || "");
   let owner, quiet;
   function records() {
     const key = keyOf();
@@ -58,7 +59,9 @@
   function setSettled(id, on, { keyboard = false } = {}) {
     if (!App.chatProjects.about(id)) return;
     const list = records(), key = owner, noticeKey = key + "." + id;
-    const mark = { time: App.chatProjects.usedAt(id), state: App.chatProjects.stateOf(id) };
+    // A row keeps the time of its message until a reload; the answer was saved later.
+    const saved = App.chatProjects.chatsOf(id).map(chat => App.chatList.toTime(chat.timestamp) || 0);
+    const mark = { time: Math.max(App.chatProjects.usedAt(id), ...saved), state: App.chatProjects.stateOf(id) };
     if (on) list.set(id, mark);
     else list.delete(id);
     save();

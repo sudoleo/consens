@@ -1097,7 +1097,14 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
 - Arbeitet gerade jemand im Ordner selbst, steht `state: "waits"` da: Der Bericht geht schon hinaus, und die Änderungen folgen, sobald der Ordner frei ist.
 - Haben beide Seiten dieselbe Stelle geändert, bleibt das Projekt, wie es ist (`clash`). Der Bericht bittet den Projektchat, die Aufgabe beides in ihrer Kopie
   zusammenführen zu lassen; danach geht das Ergebnis hinüber. Den Nutzer fragt erst, was dabei etwas aus dem Projekt entfernen würde, und was geschützt ist (`asks`).
+  Bei einer Aufgabe darf eine Zeile dafür die Wörter beider Seiten enthalten. Eine zurückgesetzte Zahl oder Einrückung zählt als entfernt, auch wenn dieselben Wörter
+  anderswo in der Datei stehen (`difference.mjs overruled`).
 - Was die Aufgabe selbst committet und gepusht hat, kommt über Git ins Projekt und wird nicht zusätzlich hineingeschrieben (`pushed`).
+  Fehlt danach in der Kopie eine Datei, die Git im Projekt nicht kennt, nimmt sie kein Pull weg. Darüber entscheidet der Nutzer (`asks`).
+- Räumt ein Agent seine Kopie auf (`git stash -u`, `git clean`, `git checkout .`), fehlen dort Dateien des Nutzers, die Git nicht kennt, und seine
+  nicht committeten Änderungen sind zurückgesetzt. Solche Änderungen gehen nie von selbst hinüber, sondern stehen in `asks` (`repository.mjs uncommitted`).
+  Was der Chat selbst ins Projekt gebracht oder nur umbenannt hat, zählt nicht dazu.
+- Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
 - Sind alle 24 Plätze für Kopien belegt, weicht die älteste einer Aufgabe, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
 
@@ -4715,7 +4722,9 @@ Die KI eines Chats sieht und benutzt jedes Programm auf dem Computer wie der Men
 - **Eine Maus.** Ein Chat hat sie bis zum Ende seiner Antwort oder bis er sie 2 Minuten nicht benutzt (`holder`). Vor jedem Schritt muss
   der Nutzer 1 s nichts berührt haben; nach 15 s gibt der Schritt auf (`busy`). Eigene Eingaben zählen nicht als seine.
 - **Was die KI nicht darf.** Kennwortfelder, Seiten von consens, Fragen des Systems und Fenster des Programms selbst weist der Teil des
-  Systems ab, nicht der Prompt.
+  Systems ab, nicht der Prompt. Ein Kennwortfeld auch dann, wenn erst ein Tabulator im selben Text dorthin führt.
+- **Wie lange Marken gelten.** Der Teil des Systems kennt nur die Elemente des letzten Blicks, gleich welcher Chat ihn tat, und nach seinem
+  Ende keine mehr. `Computer.looked` hält fest, wessen Blick das ist; eine Marke aus einem anderen wird abgewiesen.
 - **Freigaben auf dem Mac.** Fehlt „Gerätesteuerung“ (`control`), zeigt macOS seine Frage, und der Aufruf wartet bis zu 2 Minuten darauf.
   Fehlt nur die Bildschirmaufnahme, geht es mit Text ohne Bild weiter.
 - **Von „node“ zu „consens“** (`own_name.mjs`). Benutzt die KI den Computer unter dem alten Namen, zieht der Dienst um: nur mit dem Node aus

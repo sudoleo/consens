@@ -173,6 +173,8 @@ function layers() {
   })).filter(({ alpha }) => alpha > 0);
 }
 const running = (pid) => { const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid); return there(app) ? app : null; };
+/** The name of the app's file, which the system does not translate. */
+const fileOf = (pid) => { const url = running(pid)?.bundleURL; return there(url) ? ObjC.unwrap(url.lastPathComponent).replace(/\.app$/, "") : ""; };
 const bundleOf = (pid) => { const app = running(pid); return (app && ObjC.unwrap(app.bundleIdentifier)) || ""; };
 function frontPid() {
   breathe();
@@ -192,7 +194,7 @@ function windows() {
   const named = new Map();
   return layers().filter(({ layer, w, h }) => layer === 0 && w > 40 && h > 40).slice(0, 60).map(({ id, pid, app, title, x, y, w, h }) => {
     if (!title && !named.has(pid)) named.set(pid, itemsOf(elementOf(pid), "AXWindows").map((element) => ({ rect: rectOf(element), title: words(get(element, "AXTitle")) })));
-    return { id, pid, app, title: title || named.get(pid).find(({ rect }) => rect && near(rect, { x, y, w, h }))?.title || "", x, y, w, h, front: pid === front };
+    return { id, pid, app, file: fileOf(pid), title: title || named.get(pid).find(({ rect }) => rect && near(rect, { x, y, w, h }))?.title || "", x, y, w, h, front: pid === front };
   });
 }
 function windowElement(target) {
@@ -334,9 +336,12 @@ function write(text, sure) {
     if (count % 5 === 0) sure(i);
     count += 1;
     if (signs[i] === "\n" || signs[i] === "\t") {
-      press({ code: signs[i] === "\n" ? 36 : 48, held: [] });
+      const tab = signs[i] === "\t";
+      press({ code: tab ? 48 : 36, held: [] });
       i += 1;
-      pause(15);
+      // The next field can be one for a password, and a program needs a moment to go there.
+      pause(tab ? 80 : 15);
+      if (tab) count = 0;
       continue;
     }
     let part = "";
@@ -437,10 +442,11 @@ const aim = (id) => {
 };
 const focused = (pid) => get(elementOf(pid), "AXFocusedUIElement");
 const isSecret = (element) => Boolean(element) && words(get(element, "AXSubrole")) === "AXSecureTextField";
+const noSecret = (field) => { if (isSecret(field)) fail("secret"); };
 /** Whether what is typed now arrives where it may. */
 function mayType(target) {
   const field = focused(target.pid);
-  if (isSecret(field)) fail("secret");
+  noSecret(field);
   const rect = field && rectOf(field);
   const under = rect && siteAt({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
   if (under) mine(under);
@@ -605,7 +611,10 @@ const DO = {
       press({ code: KEYS.backspace, held: [] });
       pause(60);
     }
-    write(text, (done) => { if (frontPid() !== target.pid) fail("lost_front", String(done)); });
+    write(text, (done) => {
+      if (frontPid() !== target.pid) fail("lost_front", String(done));
+      noSecret(focused(target.pid));
+    });
     return {};
   },
   key({ window, keys, time = 0 }) {
@@ -616,6 +625,7 @@ const DO = {
     mayType(target);
     for (const [index, stroke] of strokes.entries()) {
       if (index && frontPid() !== target.pid) fail("lost_front", String(index));
+      if (index) noSecret(focused(target.pid));
       press(stroke, time);
       pause(60);
     }

@@ -12,7 +12,7 @@ function boot({ answers = [], files = [], older = [], upload, download, target }
   let run = null;
   const say = (status, data, size = 1) => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data), blob: async () => new app.window.Blob(["x".repeat(size)]) });
   const moved = [], stored = [];
-  const app = loadScripts(["static/js/attachments.js", "static/js/composer-quote.js", "static/js/chat-handoff.js"], {
+  const app = loadScripts(["static/js/reactions.js", "static/js/attachments.js", "static/js/composer-quote.js", "static/js/chat-handoff.js"], {
     body: '<button id="attachTrigger"></button><div id="attachMenu"><button id="attachUploadOption"></button></div><input id="attachFileInput" type="file"><div id="attachmentBar" data-max-files="5"></div>',
     before(window) {
       window.crypto.randomUUID ??= () => crypto.randomUUID();
@@ -116,6 +116,14 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     const { carry, context } = boot(), run = context([turn(1, { left_chat: "c0" }), turn(2)]);
     await carry(run);
     expect(run.historyTurns.map(one => one.left_chat)).toEqual(["c0", OLD]);
+  });
+
+  it("leaves a reaction behind, whose words are for the model", async () => {
+    const { window, carry, context, sent } = boot();
+    const text = window.App.reactions.compose("👍", "Looking at trains");
+    expect(text).toContain("[Reaction");
+    await carry(context([turn(1, { agent_activity: [{ kind: "progress", from_user: true, text }] })]));
+    expect(sent[0].body.turns[0].question).toBe("Q1");
   });
 
   it("takes along what the user added while it was being answered, and no other step", async () => {

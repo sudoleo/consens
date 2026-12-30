@@ -19,6 +19,7 @@ import { promisify } from "node:util";
 import { cloned, copyNew } from "./clone.mjs";
 import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
 import { made } from "./engines.mjs";
+import { look as fileOf } from "./exchange.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { keptBack } from "./places.mjs";
@@ -851,8 +852,10 @@ export class Copies {
     // A previous push is only a hint. Suppress the decision only if Git still
     // accounts for every outstanding change and the copy has not moved on.
     const safe = checkPushed && !closed && may() && await this.checked(copy, now, found.map(one => one.name));
+    const gone = safe?.left?.length === 0 ? found.filter(({ mine }) => mine === null).map(({ name }) => name) : [];
+    const published = safe?.left?.length === 0 && !(await this.pushed(id, gone)).unknown.size;
     return { files: found.map((one) => ({ ...this.shown(one), seen: this.stamp(copy, one) })), left,
-      ...(safe?.left?.length === 0 && may() ? { published: true } : {}) };
+      ...(published && may() ? { published: true } : {}) };
   }
 
   /** The project's file as it is now, and as it would be with this change. */
@@ -1032,9 +1035,25 @@ export class Copies {
   /** Those of these files that the copy has committed and pushed (repository.mjs `pushed`). */
   async pushed(id, names) {
     const copy = this.get(id), repositories = [];
-    if (!this.repository || !names.length) return { names: new Set(), branch: "" };
+    if (!this.repository || !names.length) return { names: new Set(), unknown: new Set(), branch: "" };
     await this.look(copy, repositories);
     return this.repository.pushed(copy.folder, names, copy.project, repositories);
+  }
+
+  /** Of these changes those that would take work out of the project which Git does not have either (repository.mjs `uncommitted`). What this chat brought there itself is not meant, nor a file that only has another name now. */
+  async uncommitted(id, names) {
+    const copy = this.get(id), repositories = [];
+    const began = names.filter((name) => Object.hasOwn(copy.marks, name) && !layerOf(copy, name));
+    if (!this.repository || !began.length) return new Set();
+    await this.look(copy, repositories);
+    const lost = await this.repository.uncommitted(copy.folder, began, copy.project, repositories);
+    const fresh = names.filter((name) => !Object.hasOwn(copy.marks, name));
+    const sum = (folder, name) => fileOf(folder, name)?.sum;
+    for (const name of lost) {
+      const was = statOf(copy.folder, name) ? undefined : sum(copy.project, name);
+      if (was && fresh.some((other) => sum(copy.folder, other) === was)) lost.delete(name);
+    }
+    return lost;
   }
 
   /** Inert until the chat durably gives up this exact copy. */

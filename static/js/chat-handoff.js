@@ -83,7 +83,7 @@
   }
 
   const additions = turn => (Array.isArray(turn.agent_activity) ? turn.agent_activity : []).filter(item =>
-    item?.from_user && (item.text || Array.isArray(item.note_files) && item.note_files.length));
+    item?.from_user && !App.reactions?.read(item.text) && (item.text || Array.isArray(item.note_files) && item.note_files.length));
   const batches = (turn, added = additions(turn)) => [turn.attachments || [], ...added.map(item =>
     Array.isArray(item.note_files) ? item.note_files.filter(file => /^image\/(png|jpeg|webp|gif)$/.test(file?.mime)) : [])];
   const joined = (turn, added, carried) => App.quote.join([String(turn.question), ...added.map(item => String(item.text || ""))],

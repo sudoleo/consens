@@ -67,6 +67,15 @@ it("says of a chat how it stands itself, not what its tasks ask", async () => {
   }
 });
 
+it("goes from a chat of a project to the chats beside the project's row", async () => {
+  const { window, document } = await boot([{ id: "new", timestamp: ago(0) }, { id: "part", project_id: PROJECTS[0].id, timestamp: ago(1) }, { id: "next", timestamp: ago(2) }, { id: "old", timestamp: ago(3) }], { projects: PROJECTS });
+  const { chatList } = window.App;
+  document.querySelector('.bookmark[data-id="part"]').classList.add("is-active");
+  chatList.sync();
+  expect(layout(document).filter(name => ["new", "Thesis", "next", "old"].includes(name))).toEqual(["new", "Thesis", "next", "old"]);
+  expect([-1, 1].map(step => chatList.neighbour(step)?.dataset.id)).toEqual(["new", "next"]);
+});
+
 describe("the menu of a project", () => {
   it("settles only the project row on this device and lets Undo put it back", async () => {
     const project = PROJECTS[0];
@@ -105,6 +114,60 @@ describe("the menu of a project", () => {
     chatList.sync();
     expect(document.querySelector(".project-row")).not.toBeNull();
     expect(projectRows.settled(id)).toBe(false);
+  });
+
+  it("stays settled after a reload, though its last answer was saved after the message that moved it", async () => {
+    const { id } = PROJECTS[0];
+    const meta = { id: "a", timestamp: ago(1), project_id: id };
+    const first = await boot([meta], { projects: PROJECTS });
+    signedIn(first.window);
+    first.document.querySelector('.bookmark[data-id="a"]').dataset.sentAt = String(NOW);
+    first.window.App.chatList.sync();
+    // The answer is saved a while later. Its row keeps the time of the message.
+    meta.timestamp = new Date(NOW + 30000).toISOString();
+    first.window.App.projectRows.setSettled(id, true);
+    expect(first.document.querySelector(".project-row")).toBeNull();
+    const kept = Object.entries(first.window.localStorage);
+    expect(kept).toHaveLength(1);
+
+    const again = await boot([meta], { projects: PROJECTS });
+    kept.forEach(([key, value]) => again.window.localStorage.setItem(key, value));
+    signedIn(again.window);
+    again.window.App.chatList.sync();
+    expect(again.document.querySelector(".project-row")).toBeNull();
+    again.document.querySelector('.bookmark[data-id="a"]').dataset.sentAt = String(NOW + 60000);
+    again.window.App.chatList.sync();
+    expect(again.document.querySelector(".project-row")).not.toBeNull();
+  });
+
+  it("keeps a settled project out of the kept list before the sign-in is confirmed", async () => {
+    const { id } = PROJECTS[0];
+    const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
+    signedIn(window);
+    window.App.projectRows.setSettled(id, true);
+    // What this browser kept of the account stands there until Firebase has answered (auth-session-state.js).
+    window.auth = undefined;
+    window.App.authState = { known: false, uid: null, expecting: "u1", generation: 0 };
+    window.App.chatList.sync();
+    expect(document.querySelector(".project-row")).toBeNull();
+    window.App.authState = { known: true, uid: null, expecting: null, generation: 1 };
+    window.App.chatList.sync();
+    expect(document.querySelector(".project-row")).not.toBeNull();
+  });
+
+  it("gives the keyboard back to the button after a choice that opens nothing", async () => {
+    const { id } = PROJECTS[0];
+    const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
+    signedIn(window);
+    const button = document.getElementById("projectPageMenu"), stop = vi.fn();
+    window.App.projectRows.setSettled(id, true);
+    for (const [action, options] of [["restore", { overview: true }], ["stop", { stop }]]) {
+      button.focus();
+      window.App.projectMenu.open(button, id, { keyboard: true, ...options });
+      document.querySelector(`.bookmark-menu [data-action="${action}"]`).click();
+      expect([action, document.activeElement]).toEqual([action, button]);
+    }
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it("does not settle a project after the swipe has outlived the account", async () => {

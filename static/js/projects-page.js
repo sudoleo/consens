@@ -94,6 +94,8 @@
     const { fontFamily } = getComputedStyle(drawn);
     // At the size it is read in: larger letters of this typeface are narrower.
     ruler.font = `600 18px ${fontFamily}`;
+    // Linux may round every letter to whole pixels, differently at each size: a width would not hold for the smaller one.
+    ruler.textRendering = "geometricPrecision";
   }
   // In WebKit even a detached canvas can flush layout on measureText.
   // Read every width before inserting tiles or changing their styles.

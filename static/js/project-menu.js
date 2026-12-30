@@ -56,7 +56,8 @@
       if (!item) return;
       event.stopPropagation();
       const fromKeys = keyboard || event.detail === 0;
-      menus.close();
+      // The others move the focus themselves: to a field, a dialog or Undo.
+      menus.close({ focus: fromKeys && ["restore", "stop"].includes(item.dataset.action) });
       ({ settle: () => App.projectRows.setSettled(id, true, { keyboard: fromKeys }),
         restore: () => App.projectRows.setSettled(id, false),
         new: () => projects.newChat(id), stop, out: () => projects.takeOut(id, { keyboard: fromKeys }), rename: () => startRename(project),

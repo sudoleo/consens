@@ -124,6 +124,41 @@ test("where both changed the same place the project keeps what it has, until the
   assert.match(one.reports().at(-1), /because the person has to decide it in that chat: a\.txt/);
 });
 
+test("a value the person set in the project is not set back because the same words stand elsewhere in the file", async (t) => {
+  const one = await setup(t, { files: { "a.txt": "wait = 30\nname = x\n" } });
+  await one.give([{ title: "Mine", task: work(40, { "a.txt": "wait = 45\nname = x\nagain = 60\n" }) }]);
+  await until(() => one.named("Mine")?.twin);
+  const theirs = "wait = 60\nname = x\n";
+  fs.writeFileSync(path.join(one.project, "a.txt"), theirs);
+  await one.quiet();
+  await one.use([["message_chat", { kind: "request", chat_id: one.named("Mine").id, message: save({ "a.txt": "wait = 45\nname = x\nagain = 60\nmore = 1\n" }) }]]);
+  await one.quiet();
+  assert.equal(one.read("a.txt"), theirs);
+  assert.match(one.reports().at(-1), /because the person has to decide it in that chat: a\.txt/);
+});
+
+test("a copy from a version that left it to the person's click stays theirs to take over", async (t) => {
+  const one = await setup(t);
+  const { app } = one;
+  const deliver = t.mock.method(app.runs.projects, "deliver", async () => ({ state: "none", files: 0 }));
+  await one.give([{ title: "Old", task: save({ "old.txt": "old\n" }) }, { title: "New", task: save({ "new.txt": "new\n" }) }]);
+  await one.quiet();
+  deliver.mock.restore();
+  // Neither has been brought over, and only the newer version says that it is to be.
+  const without = (title) => { const { brought: _brought, ...chat } = one.named(title); return chat; };
+  const { started_by: { brings: _brings, ...by }, ...old } = without("Old");
+  app.store.save({ ...old, started_by: by });
+  app.store.save(without("New"));
+  app.coordination.recover();
+  await one.quiet();
+  assert.deepEqual([one.read("old.txt"), one.read("new.txt")], [null, "new\n"]);
+  const changes = (await one.server.ask("GET", `/agent/chats/${old.id}/changes`)).json;
+  assert.deepEqual([changes.delivery, changes.files.map((file) => file.path)], [undefined, ["old.txt"]]);
+  await one.say(old.id, "and now?");
+  await one.quiet();
+  assert.equal(one.read("old.txt"), null);
+});
+
 test("somebody at work in the project folder holds up neither the task nor its result, and the changes follow by themselves", async (t) => {
   const one = await setup(t);
   const other = await newChat(one.server), at = one.say(other, "steps hush");
@@ -180,6 +215,59 @@ test("what a task has pushed comes through Git, and only the rest is written int
   assert.equal((await changes()).json.published, true);
   fs.writeFileSync(path.join(folder, "new.txt"), "not pushed");
   assert.equal((await changes()).json.published, undefined);
+});
+
+test("a file Git never knew does not count as pushed when it is gone from the copy, and a name counts however the disk writes it", async (t) => {
+  const far = tempDir(), umlaut = "a\u0308.txt";
+  const one = await setup(t, { files: { [umlaut]: "1\n", ".gitignore": "*.log\n" }, prepare: (project) => {
+    git(far, "init", "--bare", "-b", "main");
+    git(project, "init", "-b", "main");
+    git(project, "add", "-A");
+    git(project, "commit", "-m", "one");
+    git(project, "remote", "add", "origin", far);
+    git(project, "push", "origin", "main");
+    fs.writeFileSync(path.join(project, "own.log"), "mine\n");
+  } });
+  await one.give([{ title: "Task", task: "slow" }]);
+  await until(() => one.named("Task")?.twin);
+  const { folder } = one.named("Task").twin;
+  fs.writeFileSync(path.join(folder, umlaut), "2\n");
+  fs.rmSync(path.join(folder, "a.txt"));
+  fs.rmSync(path.join(folder, "own.log"));
+  git(folder, "commit", "-am", "two");
+  git(folder, "push", "origin", "main");
+  await one.quiet();
+  const { brought: { turn: _turn, ...brought }, id } = one.named("Task");
+  assert.deepEqual(brought, { state: "done", files: 0, asks: ["own.log"], pushed: 2, branch: "main" });
+  assert.deepEqual([one.read(umlaut), one.read("a.txt"), one.read("own.log")], ["1\n", lines(), "mine\n"]);
+  assert.equal((await one.server.ask("GET", `/agent/chats/${id}/changes`)).json.published, undefined);
+});
+
+test("work of the person that no Git has does not go because the copy was cleaned up, and what the task made or renamed itself does", async (t) => {
+  const one = await setup(t, { files: { "notes.txt": "mine\n", "plan.txt": "a plan\n" }, prepare: (project) => {
+    git(project, "init", "-b", "main");
+    git(project, "add", "a.txt");
+    git(project, "commit", "-m", "one");
+    fs.writeFileSync(path.join(project, "a.txt"), lines({ 3: "not committed" }));
+  } });
+  await one.give([{ title: "Task", task: "slow" }]);
+  await until(() => one.named("Task")?.twin);
+  const { id, twin: { folder } } = one.named("Task");
+  assert.equal(one.read("notes.txt", folder), "mine\n");
+  // As `git stash -u` does it, which an agent takes for a clean start.
+  git(folder, "stash", "-u");
+  fs.writeFileSync(path.join(folder, "made.txt"), "1\n");
+  fs.writeFileSync(path.join(folder, "renamed.txt"), "a plan\n");
+  await one.quiet();
+  const all = () => ["a.txt", "notes.txt", "plan.txt", "renamed.txt", "made.txt"].map((name) => one.read(name));
+  assert.deepEqual(all(), [lines({ 3: "not committed" }), "mine\n", null, "a plan\n", "1\n"]);
+  assert.deepEqual(one.named("Task").brought.asks, ["a.txt", "notes.txt"]);
+  await one.use([["message_chat", { kind: "request", chat_id: id, message: "slow" }]]);
+  await until(() => one.app.runs.running.get(id)?.begun);
+  fs.rmSync(path.join(folder, "made.txt"));
+  fs.writeFileSync(path.join(folder, "a.txt"), lines({ 3: "not committed", 9: "nine" }));
+  await one.quiet();
+  assert.deepEqual(all(), [lines({ 3: "not committed", 9: "nine" }), "mine\n", null, "a plan\n", null]);
 });
 
 test("an old copy the project has all of makes room for the next one, and without room the task works in the project folder", async (t) => {

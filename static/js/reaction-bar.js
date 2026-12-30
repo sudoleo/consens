@@ -137,23 +137,27 @@
   const KEY = "consensio.answerReactions.v1", KEPT = 200;
   const uid = () => window.auth?.currentUser?.uid || "";
   // Without storage they stand for this page.
-  let marks = null, owner = "";
+  let marks = null, owner = "", stored = true;
+  function saved() {
+    try {
+      const known = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (known?.uid === uid() && Array.isArray(known.marks)) return new Map(known.marks);
+    } catch (_) { /* no storage */ }
+    return null;
+  }
   function kept() {
     if (marks && owner === uid()) return marks;
-    marks = new Map();
     owner = uid();
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (saved?.uid === owner && Array.isArray(saved.marks)) marks = new Map(saved.marks);
-    } catch (_) { /* no storage */ }
-    return marks;
+    return marks = saved() || new Map();
   }
   function keep(turnId, emoji) {
-    const all = kept();
+    // Another tab can have marked an answer since this one read them.
+    const all = (stored && saved()) || kept();
+    owner = uid();
     all.delete(turnId);
     if (emoji) all.set(turnId, emoji);
     marks = new Map([...all].slice(-KEPT));
-    try { localStorage.setItem(KEY, JSON.stringify({ uid: owner, marks: [...marks] })); } catch (_) { /* no storage */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ uid: owner, marks: [...marks] })); } catch (_) { stored = false; }
   }
   const SMILE = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 1 1-7.5-7.95M8.5 14.5a4.3 4.3 0 0 0 7 0M9 9.75v.01M15 9.75v.01M19 2.5v6M16 5.5h6"></path></svg>';
   function draw(pill) {

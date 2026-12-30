@@ -19,7 +19,7 @@ import { left } from "./carried.mjs";
 import { chatTools } from "./chats_tool.mjs";
 import { Coordination } from "./coordinate.mjs";
 import { fixingNote } from "./check_fixer.mjs";
-import { combine } from "./combine.mjs";
+import { brings, combine } from "./combine.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
 import { cloudNote } from "./cloud.mjs";
 import { picturesNote } from "./pictures.mjs";
@@ -1359,7 +1359,7 @@ export class Runs {
         chat: chatId, workspace: folder, reads, pictures: entry.pictures, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk,
-          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : (chat.started_by || chat.apart === "automatic") && !chat.by_hand ? "task" : "chat",
+          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : brings(chat) ? "task" : "chat",
           reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !desk && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
         }),
       };

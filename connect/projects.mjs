@@ -31,7 +31,7 @@ import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { approved } from "./combine.mjs";
-import { replaced, textOf } from "./difference.mjs";
+import { overruled, replaced, textOf } from "./difference.mjs";
 import { alike, look, sumOf } from "./exchange.mjs";
 import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
@@ -40,8 +40,6 @@ import { sessionsOf } from "./store.mjs";
 import { begin, entry } from "./undo.mjs";
 import { folded, written } from "./workspace.mjs";
 
-/** Every word a line of its own. Both sides often add something to the same line, like one more name in a list, and then nothing of either is gone. */
-const inWords = (text) => (text.match(/[\p{L}\p{N}_]+|\S/gu) || []).join("\n");
 /** What a model gets of a copy with a question: files by name, and characters of their lines for all together. The rest can be read in the copy. */
 const MOST = { most: 200, room: 40_000 };
 /** Chats with a copy of their own at the same time. Each can hold a whole project. */
@@ -510,15 +508,17 @@ export class Projects {
   /**
    * Brings over what a chat made in its copy, without a click. What it has
    * pushed comes into the project through Git, and what the person has to
-   * decide stays: a clash, a guarded file, and one that would take something
-   * out of the project again. Resolves to `{state, files, open?, asks?, branch?}`:
-   * "done", or "none" where there was nothing to bring.
+   * decide stays: a clash, a guarded file, one that would take something out
+   * of the project again, and one with which work would go that Git does not
+   * have. Resolves to `{state, files, open?, asks?, branch?}`: "done", or
+   * "none" where there was nothing to bring.
    */
   deliver(id, { undo }) {
     return this.alone(id, async () => {
       if (!this.reached(id)) no("access_denied");
       const copy = copyOf(this.store.get(id)), { files } = await this.copies.changes(copy, this.permission(id));
       const { names: pushed, branch } = await this.copies.pushed(copy, files.map((file) => file.path));
+      const uncommitted = await this.copies.uncommitted(copy, files.map((file) => file.path));
       const chat = this.store.get(id);
       const replaces = new Set(chat.replaces || []), clash = [], asks = [];
       const decisions = chat.combined?.twin === copy && chat.combined.turn === chat.turns.at(-1)
@@ -528,7 +528,7 @@ export class Projects {
         if (pushed.has(name)) continue;
         if (open === "clash" && decisions?.get(name)?.seen === seen && !replaces.has(name)) names.add(name);
         else if (open === "clash") clash.push(name);
-        else if (open || replaces.has(name)) asks.push(name);
+        else if (open || replaces.has(name) || uncommitted.has(name)) asks.push(name);
         else names.add(name);
       }
       while (names.size) {
@@ -657,7 +657,7 @@ export class Projects {
       both.set(name, there);
       const texts = [base, there, now].map((side) => (side?.bytes ? textOf(side.bytes) : null));
       // Said before it goes over: something the project has would be gone.
-      if (there && (texts.includes(null) || replaced(...(chat.started_by ? texts.map(inWords) : texts)))) replaces.add(name);
+      if (there && (texts.includes(null) || (chat.started_by ? overruled : replaced)(...texts))) replaces.add(name);
       else replaces.delete(name);
     }
     if (!both.size) return;

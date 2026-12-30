@@ -3026,10 +3026,11 @@
     const sent = metadata.reactionNotes ||= {};
     if (sent[quote]?.busy) return;
     const own = metadata.reactions ||= {};
-    const before = App.reactions.split(metadata.agentActivity || [], own).marks.get(quote) || "";
+    const markNow = () => App.reactions.split(metadata.agentActivity || [], own).marks.get(quote) || "";
+    let before = markNow();
     const next = before === emoji ? "" : emoji;
     const draw = mark => {
-      own[quote] = mark;
+      if (mark === undefined) delete own[quote]; else own[quote] = mark;
       if (registry.isVisible(context.runId)) registry.update(context.runId, () => {});
     };
     const note = sent[quote];
@@ -3041,7 +3042,7 @@
       // The one before goes first. Read already, it can only be followed by another.
       if (before) {
         const back = entry.id ? await chatFetch(`${notesUrl(context)}/${encodeURIComponent(entry.id)}`, { method: "DELETE", headers }) : null;
-        if (back?.ok) entry.id = "";
+        if (back?.ok) entry.id = before = "";
         else if (!next) {
           draw(before);
           App.showPopup?.("The agent has already read your reaction.");
@@ -3054,7 +3055,10 @@
       if (!response.ok) throw new Error("not taken");
       entry.id = id;
     } catch (_) {
-      draw(before);
+      // Only the answer to the request may be lost. Where the activity already
+      // says the same, it alone decides: the run can still read this one.
+      delete own[quote];
+      draw(markNow() === before ? undefined : before);
       if (registry.isAuthCurrent(context)) App.showPopup?.("Your reaction didn’t arrive. Try again.");
     } finally { entry.busy = false; }
   }
@@ -3500,13 +3504,15 @@
   }
   // Sends words nobody typed (reaction-bar.js). What stands in the field stays.
   async function tell(text) {
-    const chat = openChat(), before = registry.visible()?.runId;
+    const chat = openChat();
     if (!chat || !idleHere(chat)) {
       App.showPopup?.("The agent is still working. Try again when it is done.");
       return false;
     }
-    await resumeMessages(chat, { direct: true, key: ++queueSerial, noteId: newNote(), text });
-    return registry.visible()?.runId !== before;
+    // It resolves with the end of the answer. By then any chat can be open.
+    const item = { direct: true, key: ++queueSerial, noteId: newNote(), text };
+    await resumeMessages(chat, item);
+    return item.began === true;
   }
   async function resumeMessages(chat, item, { all = false } = {}) {
     if (!canStartPaused(chat, item, all) || startingNotes.has(item)) return;
@@ -3604,7 +3610,8 @@
   }
   function takeUnread(turn, queue = []) {
     const notes = (Array.isArray(turn?.unread_notes) ? turn.unread_notes : [])
-      .filter(note => typeof note?.id === "string" && typeof note.text === "string" && note.text.trim());
+      // A reaction is over with its answer: its words are for the model, nobody typed them.
+      .filter(note => typeof note?.id === "string" && typeof note.text === "string" && note.text.trim() && !App.reactions?.read(note.text));
     // One whose POST had no answer: the computer took it after all.
     for (const item of queue) if (notes.some(note => note.id === item.noteId)) item.state = "waiting";
     const here = queue.map(item => item.noteId).filter(Boolean);
@@ -6198,6 +6205,7 @@
     if (!retry?.resume) App.connectSeveral?.set(false);
     const uploadKeys = waited?.items && context.attachments.length ? selected?.keys ?? attachedNow() : [];
     if (paused) {
+      paused.item.began = true;
       if (paused.item.files) {
         // A retry must find the same identities, even if upload never finished.
         pausedUploads.set(context, selected.originals);

@@ -144,4 +144,33 @@ describe("reactions to what the agent says", () => {
     reactions.button(again, {});
     expect(again._reactPill).toBeNull();
   });
+
+  it("keeps what another tab marked since this one read the marks", () => {
+    const { window, reactions } = setup();
+    const { document, localStorage } = window, KEY = "consensio.answerReactions.v1";
+    const answer = turnId => {
+      const row = document.createElement("div"), body = document.createElement("div");
+      body._copyPill = document.createElement("button");
+      body._copyPill.className = "consensus-share-pill agent-copy-pill";
+      row.append(body._copyPill);
+      document.body.append(body, row);
+      reactions.button(body, { turnId, eligible: true });
+      return body._reactPill;
+    };
+    const press = pill => pill._menuRow(() => {}).firstElementChild.click();
+    const marks = () => JSON.parse(localStorage.getItem(KEY)).marks.map(([turnId]) => turnId);
+    const first = answer("t1"), second = answer("t2");
+    press(first);
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    localStorage.setItem(KEY, JSON.stringify({ ...saved, marks: [...saved.marks, ["elsewhere", "👎"]] }));
+    press(second);
+    expect(marks()).toEqual(["t1", "elsewhere", "t2"]);
+    // Without room in the storage they still stand on this page.
+    vi.spyOn(Object.getPrototypeOf(localStorage), "setItem").mockImplementation(() => { throw new Error("full"); });
+    const third = answer("t3");
+    press(third);
+    press(second);
+    reactions.button(third._answerBody, { turnId: "t3", eligible: true });
+    expect([first, second, third].map(pill => pill.dataset.mark)).toEqual(["👍", undefined, "👍"]);
+  });
 });

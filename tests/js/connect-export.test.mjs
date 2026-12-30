@@ -15,7 +15,7 @@ const here = value => value && new Date(Date.parse(value) + new Date(value).getT
 const local = turns.map(turn => ({ ...turn, created_at: here(turn.created_at), completed_at: here(turn.completed_at) }));
 
 function boot(fetch) {
-  const { window } = loadScripts(["static/js/connect-several.js", "static/js/connect-export.js"], { before(win) {
+  const { window } = loadScripts(["static/js/reactions.js", "static/js/connect-several.js", "static/js/connect-export.js"], { before(win) {
     win.auth = { currentUser: { uid: "u", getIdToken: async () => "token" } };
     win.App = { t: text => text, quote: { format }, connect: { chat: () => null, subscribe() {}, fetch } };
   } });
@@ -34,6 +34,12 @@ describe("a chat on the user's computer as a file", () => {
     expect(text).toContain("> Train\n\nFriday only\n\nUnder €600\n\n## Answer");
     expect(text.match(/Friday only|What time\?/g)).toEqual(["Friday only", "What time?"]);
     expect(text).not.toContain("Look up prices");
+  });
+
+  it("leaves out a reaction, whose words are for the model", () => {
+    const text = boot().write("Trip", [{ question: "Plan it", agent_activity: [{ from_user: true, text: "👍 “Looking at trains”\n[Reaction to what you just said: it is right. Go on as planned, no reply is needed.]" },
+      { from_user: true, text: "Friday only" }], consensus: "Done" }]);
+    expect(text).toContain("Plan it\n\nFriday only\n\n## Answer");
   });
 
   it("reads every page of the chat, and rejects when the computer is away", async () => {

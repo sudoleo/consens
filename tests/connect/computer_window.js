@@ -42,6 +42,9 @@ function run([file]) {
   parts.name = put($.NSTextField.alloc.initWithFrame(at(20, 330, 240, 24)), "Name");
   parts.name.stringValue = "old";
   parts.secret = put($.NSSecureTextField.alloc.initWithFrame(at(20, 295, 240, 24)), "Secret");
+  // Set by hand, the order of the tabulator stays. macOS works out its own only without this.
+  window.initialFirstResponder = parts.name;
+  parts.name.nextKeyView = parts.secret;
   parts.color = put($.NSPopUpButton.alloc.initWithFramePullsDown(at(20, 255, 160, 28), false), "Color");
   for (const one of ["Red", "Green", "Blue"]) parts.color.addItemWithTitle(one);
   parts.volume = put($.NSSlider.alloc.initWithFrame(at(20, 220, 240, 24)), "Volume");

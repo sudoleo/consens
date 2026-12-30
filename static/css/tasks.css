@@ -160,8 +160,9 @@ body:is(.is-projects-view, .is-project-view) .watch-back-to-chat { display: none
 }
 .project-tile-name, .project-tile-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .project-tile-name.has-long-word { hyphens: auto; hyphenate-limit-chars: 8 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
-/* As large as its widest word allows (projects-page.js widest). */
+/* As large as its widest word allows, in the unrounded widths it is measured in (projects-page.js lettering). */
 .project-tile-name {
+  text-rendering: geometricPrecision;
   padding-right: var(--sign-room); font-size: 1.125rem; font-weight: 600; line-height: 1.28;
   font-size: clamp(.9375rem, (100cqi - 2 * var(--tile-side) - var(--sign-room)) / (var(--widest, 1) * 1.02), 1.125rem);
 }

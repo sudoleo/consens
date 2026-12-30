@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { count, difference, join, MAX_TEXT, replaced, textOf } from "../../connect/difference.mjs";
+import { count, difference, join, MAX_TEXT, overruled, replaced, textOf } from "../../connect/difference.mjs";
 import { tempDir } from "./helpers.mjs";
 
 const text = (...lines) => lines.map((line) => `${line}\n`).join("");
@@ -179,6 +179,25 @@ test("whether somebody's lines still stand after another one was at the file", (
   for (const [name, there, now, gone] of cases) assert.equal(replaced(...[base, there, now].map((lines) => text(...lines))), gone, name);
   assert.equal(replaced("a\nb\n", "a\nB\n", "a\r\nB\r\nc\r\n"), false, "other line ends");
   assert.equal(replaced("", "mine\n", "other\n"), true, "a new file of both");
+});
+
+test("in a file two sides were put together in, a line may hold both, and none of them may be set back", () => {
+  const cases = [
+    ["one more name from each", "use a\nz\n", "use a, b\nz\n", "use a, c, b\nz\n", false],
+    ["both words in place of one", "x\n", "theirs\n", "theirs and mine\n", false],
+    ["the value is set back, and the same number stands elsewhere", "wait = 30\n", "wait = 60\n", "wait = 45\nagain = 60\n", true],
+    ["the indentation is set back", "if a:\n    b()\n    c()\n", "if a:\n    b()\nc()\n", "if a:\n    b()\n    c(1)\n", true],
+    ["the indentation stays", "if a:\n    b()\n    c()\n", "if a:\n    b()\nc()\n", "if a:\n    b()\nc(1)\n", false],
+    ["the line went into a block of the other side", "b(1)\n", "b(2)\n", "if a:\n    b(2)\n", false],
+    ["the line went elsewhere", "a\nb\nc\n", "a\nB 1\nc\n", "a\nc\nd\nB 1\n", false],
+    ["a word that was taken out is back", "f(a, b)\n", "f(a)\n", "f(a, b, c)\n", true],
+    ["other line ends", "a\nb\n", "a\nB\n", "a\r\nB\r\nc\r\n", false],
+  ];
+  for (const [name, base, there, now, gone] of cases) assert.equal(overruled(base, there, now), gone, name);
+  const large = (line) => Array.from({ length: 25_000 }, (_, i) => `let v${i} = ${i % 9}${line}\n`).join("");
+  const start = performance.now();
+  assert.equal(overruled(large(""), large(" + a"), large(" + a + b")), false);
+  assert.ok(performance.now() - start < 5000, `${Math.round(performance.now() - start)} ms`);
 });
 
 test("a difference that ends right at the last line it may have still says there is more", () => {

@@ -210,6 +210,48 @@ export function replaced(base, there, now) {
   });
 }
 
+/** Every word a line of its own. */
+const inWords = (text) => (text.match(/[\p{L}\p{N}_]+|\S/gu) || []).join("\n");
+const indentOf = (line) => line.slice(0, line.length - line.trimStart().length);
+
+/**
+ * The same for a file two sides were put together in. Both often add something
+ * to the same line, like one more name in a list, and then nothing of either is
+ * gone. Words alone cannot tell where they stand: the same number elsewhere
+ * would hide that a value was set back. So a changed line that is not there as
+ * it was has to be in one line of now, with its words in order.
+ */
+export function overruled(base, there, now) {
+  const texts = [base, there, now];
+  if (replaced(...texts.map(inWords))) return true;
+  const [was, own, all] = texts.map((text) => linesOf(text).map((line) => line.trimEnd()));
+  const times = (lines) => lines.reduce((sums, line) => sums.set(line, (sums.get(line) || 0) + 1), new Map());
+  const [before, mine, after] = [was, own, all].map(times);
+  const bare = new Set(was.map((line) => line.trimStart()));
+  // By word, so that a large file with many changed lines is not gone through once for each.
+  const having = new Map();
+  for (const line of after.keys()) {
+    const one = { indent: indentOf(line), words: inWords(line).split("\n") };
+    for (const word of new Set(one.words)) {
+      if (!having.has(word)) having.set(word, []);
+      having.get(word).push(one);
+    }
+  }
+  return [...mine].some(([line, count]) => {
+    if (!line || count <= (before.get(line) || 0) || (after.get(line) || 0) >= count) return false;
+    // Only where nothing else was changed in it: a line that moved into a block has its indentation from the other side.
+    const indented = bare.has(line.trimStart());
+    const wanted = inWords(line).split("\n");
+    const few = wanted.map((word) => having.get(word) || []).reduce((least, some) => (some.length < least.length ? some : least));
+    return !few.some((other) => {
+      if (indented && other.indent !== indentOf(line)) return false;
+      let at = 0;
+      for (const word of other.words) if (word === wanted[at]) at += 1;
+      return at === wanted.length;
+    });
+  });
+}
+
 /**
  * The lines for the page: `[" " | "+" | "-" | "@", text]`. "@" stands for a
  * part left out and names the next line on both sides; `from` does so for the

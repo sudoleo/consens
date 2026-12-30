@@ -90,6 +90,8 @@ const checks = {
     const { text } = await use({ do: "type", ref: ref("Secret"), text: "geheim" });
     assert.match(text, /password field/);
     assert.match((await use({ do: "click", ref: ref("Secret") }, { do: "type", text: "geheim" })).text, /1 of 2 steps done.*password field/);
+    assert.match((await use({ do: "type", ref: ref("Name"), text: "max\tgeheim" })).text, /0 of 1 steps done.*password field/);
+    assert.match((await use({ do: "click", ref: ref("Name") }, { do: "key", key: "Tab g" })).text, /1 of 2 steps done.*password field/);
     assert.equal((await settled()).secret, "");
   },
   async "a choice from a list that opens"() {

@@ -29,7 +29,11 @@ function desk(t, { platform = "darwin", times = {}, ...world } = {}) {
   set({});
   fs.writeFileSync(heard, "");
   const opened = [];
-  const computer = new Computer({ dir, platform, command: [process.execPath, FAKE, file, heard], times, run: async (_program, args) => { opened.push(args); return { code: 0, stdout: "", stderr: "" }; } });
+  const computer = new Computer({ dir, platform, command: [process.execPath, FAKE, file, heard], times, run: async (program, args) => {
+    if (program.endsWith("mdfind")) return { code: 0, stdout: now.apps || "", stderr: "" };
+    opened.push(args);
+    return now.unknown === args[1] ? { code: 1, stdout: "", stderr: `Unable to find application named '${args[1]}'` } : { code: 0, stdout: "", stderr: "" };
+  } });
   t.after(() => computer.quit("SIGKILL"));
   const all = () => fs.readFileSync(heard, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
   return { computer, set, opened, all, did: () => all().filter(([what]) => !["begin", "state", "windows", "parts", "picture", "pointer"].includes(what)) };
@@ -174,6 +178,56 @@ test("without leave to see the screen there is text, and a new leave counts at o
   assert.equal(place.all().filter(([what]) => what === "begin").length, 2);
 });
 
+test("without leave to see the screen its marks can be used, and the picture is there once it is allowed", async (t) => {
+  const place = desk(t, { state: { ...CALM.state, screen: false } });
+  const { look, use } = answer(place);
+  await look();
+  assert.match((await use({ do: "click", ref: "e1" })).text, /^Done\./);
+  assert.equal(place.did().at(-1)[2], "Save");
+  place.set({ state: CALM.state });
+  assert.ok((await use({ do: "click", ref: "e1" })).picture);
+});
+
+test("marks never reach what another chat looked at since", async (t) => {
+  const place = desk(t);
+  const [one, two] = [answer(place), answer(place, { chat: "c2" })];
+  await one.look({ window: "Mail" });
+  place.computer.holder.last = 0;
+  place.set({ parts: [part("Delete everything")] });
+  await two.look({ window: "Notes" });
+  two.run.over = true;
+  const { text } = await one.use({ do: "click", ref: "e1" });
+  assert.match(text, /0 of 1 steps done.*Look again/);
+  assert.deepEqual(place.did(), []);
+  assert.match((await one.use({ do: "click", ref: "e1" })).text, /^Done\./);
+});
+
+test("marks of a part of the system that has ended since are said to be old", async (t) => {
+  const place = desk(t);
+  const { look, use } = answer(place);
+  await look();
+  place.computer.quit();
+  assert.match((await use({ do: "click", ref: "e1" })).text, /0 of 1 steps done.*Look again/);
+});
+
+test("nothing is dropped at a place of a picture once the window has moved", async (t) => {
+  const place = desk(t);
+  const { look, use } = answer(place);
+  await look();
+  place.set({ windows: [window(1, "Notes", { front: true, x: 400 }), window(2, "Mail")] });
+  assert.match((await use({ do: "drag", ref: "e1", to_x: 100, to_y: 100 })).text, /moved since the picture/);
+  assert.deepEqual(place.did(), []);
+});
+
+test("an answer stopped while the part of the system starts leaves none of it running", async (t) => {
+  const place = desk(t, { times: { idle: 50 } });
+  const gone = new AbortController();
+  const asked = place.computer.ask("state", {}, gone.signal);
+  gone.abort();
+  await assert.rejects(asked);
+  await until(() => !place.computer.hands);
+});
+
 test("a locked screen and nobody at it are said as they are", async (t) => {
   const place = desk(t, { state: { ...CALM.state, locked: true } });
   const { look, events } = answer(place);
@@ -215,6 +269,20 @@ test("a program and an address are opened, a path and an option are not", async 
   assert.match((await use({ do: "open", address: "https://example.org/" })).text, /This is \[w3\] Browser/);
   for (const step of [{ app: "/bin/sh" }, { app: "-n" }, { address: "file:///etc/passwd" }, {}]) assert.match((await use({ do: "open", ...step })).text, /0 of 1 steps done/);
   assert.deepEqual(place.opened, [["-a", "Mail"], ["https://example.org/"]]);
+});
+
+test("an app is found by the name the Mac shows for it and by that of its file", async (t) => {
+  const settings = window(3, "System\u00adeinstellungen", { front: true, file: "System Settings" });
+  const shown = "   kMDItemDisplayName = System\u00adeinstellungen\n";
+  const place = desk(t, { unknown: "Systemeinstellungen", windows: [settings, window(1, "Notes")], apps: `/Volumes/Backup/Applications/System Settings.app${shown}/System/Applications/System Settings.app${shown}` });
+  const { look, use } = answer(place);
+  assert.match((await use({ do: "open", app: "Systemeinstellungen" })).text, /^Done\./);
+  assert.deepEqual(place.opened, [["-a", "Systemeinstellungen"], ["/System/Applications/System Settings.app"]]);
+  // It is in front already, so nothing on the screen changes.
+  assert.match((await use({ do: "open", app: "System Settings" })).text, /^Done\./);
+  for (const name of ["system settings", "Systemeinstellungen"]) assert.match((await look({ window: name })).text, /This is \[w1\]/);
+  place.set({ unknown: "Nothing" });
+  assert.match((await use({ do: "open", app: "Nothing" })).text, /there is no app Nothing on this computer/);
 });
 
 test("under the name of an old installation it says that consens moves, and asks for nothing that would not last", async (t) => {

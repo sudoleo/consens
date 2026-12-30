@@ -27,6 +27,14 @@ function proposal({ name, was, spelled, base, mine, there }) {
   return join(start, copy, project, tokens).text;
 }
 
+/**
+ * Whether what this chat makes in its copy goes into the project by itself. A
+ * task from a version that left this to the person's click has no mark of it:
+ * they may have taken something of it back, and nothing noted that then. Tasks
+ * without the mark that were brought over once are from a version in between.
+ */
+export const brings = chat => Boolean(chat?.twin && !chat.by_hand && (chat.apart === "automatic" || chat.started_by?.brings || (chat.started_by && chat.brought)));
+
 /** Called inside the same reservation and file checks as any automatic transfer. */
 export function approved(decisions, one, seen) {
   const match = decisions.get(one.name);
@@ -39,7 +47,7 @@ export async function combine(runs, run) {
   const { chat: id, provider, who, turn } = run;
   const { projects, store } = runs;
   const chat = store.get(id);
-  if (!chat?.twin || (!chat.started_by && chat.apart !== "automatic") || chat.by_hand || chat.archived_at ||
+  if (!brings(chat) || chat.archived_at ||
       chat.twin.folder !== run.folder || !runs.after) return;
   const still = () => {
     const current = store.get(id);
