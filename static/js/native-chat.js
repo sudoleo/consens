@@ -99,7 +99,21 @@
   // The page still holds the chat's first question where nobody sees it: in
   // the drawer beside the screen and in a heading for VoiceOver. iOS would
   // count and jump to those. They are back with the next touch.
+  let search = 0;
   function find() {
+    const request = ++search, here = channel, chat = openChat();
+    const ready = App.followup?.findInPage?.(true);
+    if (!ready) { openFind(); return; }
+    const current = () => request === search && channel === here && chat === openChat()
+      && !failed && !App.composer.isStartScreen() && !App.runRegistry?.opening?.();
+    ready.then(loaded => {
+      if (loaded && current()) openFind();
+    }, () => {
+      if (current()) App.toast?.({ message: App.t("Earlier messages couldn’t be loaded."), tone: "error" });
+    });
+  }
+
+  function openFind() {
     root.classList.add("is-finding");
     document.addEventListener("pointerdown", () => root.classList.remove("is-finding"), { once: true, capture: true });
     App.native.find().catch(() => root.classList.remove("is-finding"));
@@ -456,7 +470,10 @@
     const state = snapshot();
     // UIKit already has the text it just sent. Send a snapshot for a new
     // action (first letter, Stop, etc.) or a web revision, never per token.
-    if (last && Object.keys(state).every(key => key === "text" || key === "caret" || state[key] === last[key])) return;
+    if (last && Object.keys(state).every(key => key === "text" || key === "caret" || state[key] === last[key])) {
+      sayRoom();
+      return;
+    }
     if (last?.surface === "thread" && (state.surface !== "thread" || last.channel !== state.channel
         || (last.chat && last.chat !== state.chat))) App.chatScroll?.stopNative?.();
     last = state;
@@ -481,6 +498,10 @@
       box.style.removeProperty("--native-editor-height");
       App.resizeQuestionInput?.();
     }
+    sayRoom();
+  }
+
+  function sayRoom() {
     const room = aboveField();
     if (room === roomSaid) return;
     roomSaid = room;
@@ -494,6 +515,9 @@
   // page, just above the field (ChatComposer.swift).
   function aboveField() {
     if (!root.classList.contains("native-chat")) return 0;
+    // The chat still shows beside a History under the finger, which may go
+    // back again. A notice or a toast must not move for the attempt.
+    if (last?.surface === "covered" && byId("appSidebar")?.classList.contains("is-dragging")) return roomSaid;
     if (last?.surface === "start" && last.reviewers) return 42;
     return last?.surface === "thread" && last.latestInset !== null ? 56 : 0;
   }
@@ -557,7 +581,10 @@
     if (failed || !message || message.channel !== channel) return false;
     if (message.action === "height") {
       if (!Number.isFinite(message.height) || message.height < 44 || message.height > 480) return false;
-      const apply = () => box.style.setProperty("--native-editor-height", Math.ceil(message.height) + "px");
+      const height = Math.ceil(message.height) + "px";
+      // The app may repeat it when the chat comes back from under History.
+      if (box.style.getPropertyValue("--native-editor-height") === height) return true;
+      const apply = () => box.style.setProperty("--native-editor-height", height);
       if (message.draftMotion && message.revision === revision && last?.surface === "thread" && App.composerKeyboard?.moveDraft) {
         App.composerKeyboard.moveDraft(apply);
       } else apply();

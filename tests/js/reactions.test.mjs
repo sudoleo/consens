@@ -84,9 +84,10 @@ describe("reactions to what the agent says", () => {
 
   it("fetches the bar with the first words that can be reacted to, not for a finished response", () => {
     for (const canReact of [true, false]) {
-      const { window, render } = setup({ canReact, bar: false });
+      const { window, render, words } = setup({ canReact, bar: false });
       window.App.later = { ready: name => name !== "reaction-bar", load: vi.fn() };
       render([said, step]);
+      expect(words().hasAttribute("data-can-react")).toBe(canReact);
       if (canReact) expect(window.App.later.load).toHaveBeenCalledWith("reaction-bar", { quiet: true });
       else expect(window.App.later.load).not.toHaveBeenCalled();
       if (canReact) app.dom.window.close();

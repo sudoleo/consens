@@ -1596,8 +1596,8 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-progress > .agent-progress-update.agent-reactions-held { border-radius: var(--radius-xs); background: var(--hover); box-shadow: 0 0 0 8px var(--hover); }
 @media (max-width: 640px) { [data-reaction]::after { right: -15px; top: -12px; } }
 @media (pointer: coarse) {
-  /* The long press opens the reactions; Copy stands beside them. */
-  #agentAnswerActivity .agent-progress > .agent-progress-update { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* Keep text selectable wherever there is no long-press menu with Copy. */
+  #agentAnswerActivity .agent-progress > .agent-progress-update[data-can-react] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
 /* Apart from each other: only so can the build move the bar's rule to its group. */
 @media (prefers-reduced-motion: reduce) { [data-reaction]::after { animation: none; } }

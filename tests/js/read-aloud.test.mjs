@@ -23,10 +23,12 @@ function boot() {
 it("reads the answer's sentences in its language, without code, sources and marks", () => {
   const { App, body, spoken } = boot();
   expect(App.readAloud.start(body)).toBe(true);
+  expect(App.readAloud.currentBody()).toBe(body);
   for (let i = 0; i < 9 && App.readAloud.reading(); i += 1) spoken[spoken.length - 1].onend();
   expect(spoken.map(words => words.text.trim())).toEqual(["Der Plan", "Das ist nicht der Weg.", "Und die Karte ist mit dabei.", "Eins ist gut"]);
   expect(new Set(spoken.map(words => words.lang))).toEqual(new Set(["de"]));
   expect(App.readAloud.reading()).toBe(false);
+  expect(App.readAloud.currentBody()).toBeNull();
 });
 
 it("stops where the reader says so and when the answer leaves the page", () => {

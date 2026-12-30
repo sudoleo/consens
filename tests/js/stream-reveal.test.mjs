@@ -201,6 +201,64 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(lit()).toBe(0);
   });
 
+  it.each([
+    ["a paragraph", "", "p"],
+    ["a list", "- One item\n- ", "li:last-child"],
+  ])("rests between paints while the end of %s is out of view, and goes on at once on return", (_, lead, end) => {
+    vi.useFakeTimers();
+    try {
+      // As a browser: a block is looked at after the frame that names it.
+      // A long list itself still reaches into view while its end does not.
+      let report, away = false;
+      const watched = new Set(), fresh = new Set();
+      class Visibility {
+        constructor(callback) { report = callback; }
+        observe(node) { watched.add(node); fresh.add(node); }
+        unobserve(node) { watched.delete(node); fresh.delete(node); }
+      }
+      const look = nodes => {
+        const entries = [...nodes].map(target => ({ target, isIntersecting: !away || target.tagName === "UL" }));
+        fresh.clear();
+        if (entries.length) report(entries);
+      };
+      const { window, el, reveal, paint, painted, tick: frame, frames } = boot({ visibility: Visibility });
+      const tick = ms => { frame(ms); look(fresh); };
+      window.setTimeout = setTimeout;
+      window.clearTimeout = clearTimeout;
+      const wait = ms => { for (let at = 0; at < ms; at += 16) { vi.advanceTimersByTime(16); tick(16); } };
+      let text = lead + "The first words of it";
+      reveal.stream(el, text, paint);
+      wait(320);
+      text += " and some";
+      reveal.stream(el, text, paint);
+      away = true;
+      look(watched);
+      wait(320);
+      painted.length = 0;
+      let busy = 0;
+      for (let at = 0; at < 1600; at += 16) {
+        if (at % 48 === 0) { text += " word"; reveal.stream(el, text, paint); }
+        if (frames.length) busy++;
+        vi.advanceTimersByTime(16);
+        tick(16);
+      }
+      expect(painted.length).toBeGreaterThan(5);
+      expect(painted.length).toBeLessThan(11);
+      expect(busy).toBeLessThan(25);
+      // Never further behind than one rest and the unfinished word.
+      expect(text.length - painted.at(-1).length).toBeLessThan(40);
+      expect(watched.has(el.querySelector(end))).toBe(true);
+      expect(el.querySelectorAll("[data-lit]")).toHaveLength(0);
+      away = false;
+      look(watched);
+      expect(frames).toHaveLength(1);
+      wait(900);
+      expect(el.textContent).toContain(text.slice(lead.length));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("never allocates an invisible paragraph when a late chunk arrives as a whole", () => {
     const { el, reveal, paint, run, unseen } = boot();
     reveal.stream(el, "First paragraph.", paint);

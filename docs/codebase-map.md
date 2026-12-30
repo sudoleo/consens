@@ -1716,7 +1716,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Menüs und Verlauf dieselbe gebremste Kurve (`--ease-out` in
   `foundation.css`). Beim Aktivitätsblatt folgt die Abdunklung dem Blatt.
   `native-navigation.js` beobachtet die Schublade direkt und überspringt
-  reine Scrollklassen und deren Spiegelung an `body`. `ChatComposer` behält auf
+  reine Scroll- und Tastaturbewegungen an `body`. Für `open` zählt ein Dialog,
+  ein aufklappbares Detail im Antworttext lässt die Navigation in Ruhe.
+  `ChatSession` fasst noch nicht übermittelte Entwürfe je Kanal und Revision
+  bis zur nächsten Aktion zusammen. Die bestätigte Feldhöhe bleibt beim Wischen
+  zum Verlauf erhalten. `ChatComposer` behält auf
   anderen Tabs die letzte Position des Eingabefelds bei. Zum Start zählt
   `App.composer.isStartScreen()` auch die leere
   Vergleichsvorschau. `mobile-header.js` stellt `#newRunButton` in den Kopf des
@@ -4817,7 +4821,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
   sichtbare Absatz behält seine eigenen Knoten. Nach einer Leerzeile genügt
   bereits ein Buchstabe am linken Rand, um den vorigen Block abzuschließen.
-  Die lokalen Messproben erfassen [Eingabeverzögerung](stream-typing.md)
+  Außerhalb des Sichtbereichs bündelt `stream-reveal.js` neue Wörter bis zu
+  200 ms. Beim Zurückscrollen setzt die Animation ohne diese Wartezeit wieder ein.
+  `agent-chat.js` übernimmt Text anderer Chats in deren Zustand, ohne die
+  Oberfläche für jedes Textpaket zu aktualisieren. Änderungen der Arbeitsschritte
+  fasst es außerhalb des Sichtbereichs bis zu 300 ms zusammen, im Blickfeld
+  bis zu 100 ms. Die lokalen Messproben erfassen [Eingabeverzögerung](stream-typing.md)
   und [Bewegung vom ersten Schritt bis zur fertigen Antwort](stream-motion.md).
   `active()` ist nur mit CSS Custom Highlight API,
   ohne `prefers-reduced-motion` und ohne ausgeschaltete Kontoeinstellung
@@ -5616,7 +5625,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Frage, die oben noch als Kopf steht.
   `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
   Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
-  seinen Abstand zur Oberkante, dazu `scrollY`. Lädt der Projektchat hinter
+  seinen Abstand zur Oberkante, dazu `scrollY`. Beim Verlassen halbiert die Suche
+  den Bereich der möglichen Zeilen und überspringt eingeklappte Zeilen ohne Höhe.
+  Während der Rückkehr misst sie die gefundene Zeile in jedem Bild neu und sucht
+  sie nach einem Austausch der Ansicht erneut. Lädt der Projektchat hinter
   den Updates, bleibt die Lesestelle unberührt. Beim Öffnen nimmt
   `chatScroll.opened()` sie mit `take()` einmal; ist seither eine Antwort
   dazugekommen oder fertig geworden, steht der Chat wie sonst an seiner neuesten
@@ -6692,10 +6704,29 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Höhe ist die zuletzt ausgelegte (`--turn-height`), nie geschätzt; neue Breite
   oder Schrift misst alle einmal neu. Kehren mehrere Turns bei einem Wisch
   zurück, misst `wake` die letzte Unterkante über dem Leser und gleicht ihre
-  Verschiebung einmal für die ganze Gruppe aus. Seitensuche, Markieren, Drucken und
-  Bildschirmleser erreichen sie weiter, `innerText` dagegen ist für sie leer:
-  Text alter Turns über `textContent` oder einen Klon lesen. Muss vor
-  `thread-history.js` stehen, das es nach jeder Änderung des Verlaufs ruft.
+  Verschiebung einmal für die ganze Gruppe aus. Im Browser bleibt der Inhalt
+  für die Seitensuche und Auswahl im Dokument. Bei übersprungenen Abschnitten
+  kann `innerText` leer sein. `far-turns.js` steht vor `thread-history.js`.
+  In der iPhone-App kann eine weitere Grenze bei 5.000 px den Inhalt
+  abgeschlossener Agent-Antworten freigeben. Frage, Überschrift, Kennung und
+  gemessene Höhe bleiben erhalten. `thread-history.js` registriert dafür mit
+  `hold` die Funktionen zum Messen, Freigeben und Wiederaufbauen aus den
+  gespeicherten Gesprächsdaten. `buildHistoryAnswer` dient dem ersten Öffnen
+  und der Rückkehr zur Antwort. Der Text der laufenden Antwort, Eingaben,
+  Fokus, Markierungen, die vorgelesene Antwort (`readAloud.currentBody()`)
+  und manuell aufgeklappte Inhalte bleiben geschützt. Beim Zurückscrollen
+  kommt die nächste Antwort zuerst. Sprünge über den Vorlauf, einzelne
+  Treffer (`stand`), eine Auswahl über mehrere Antworten und Drucken
+  stellen den benötigten Inhalt direkt wieder her. Beim Lesen eines
+  einzelnen Artikels aus dem DOM vorher `farTurns.show(turn)` aufrufen.
+  `followup.findInPage()` hält die geladenen Texte bis zum Chatwechsel im
+  Dokument, `keepForReading(true)` für die Dauer von VoiceOver. Das iOS-Menü
+  wartet mit `findInPage(true)` auch auf frühere Seiten des aktuellen Chats.
+  Für Sprünge zurück zur Lesestelle merkt sich die Seite bis zu 512
+  Antworthöhen nach Chat, Turn, Textlänge und Fensterbreite. Einfache
+  Antworten weit unter dem Ziel können so mit ihrer Höhe beginnen. Ihr
+  Inhalt kommt bei Annäherung aus dem aktuellen Gespräch. Ein Kontowechsel,
+  eine andere Spaltenbreite oder Schrift leert den Zwischenspeicher.
 - **`chat-pages.js`** — `App.chatPages`: die Turns der zuletzt geöffneten Chats,
   soweit diese Seite sie hat. Ein Chat öffnet mit seiner neuesten Seite
   (`firebase.js loadBookmarkConversationOnce`, 20 Turns, `order=newest`); hat er
@@ -6741,8 +6772,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
   unter dem Finger). Verschiebt der Browser beim Einfügen den Ausschnitt
   anhand der vorübergehenden Höhe, stellt `build` die Lage im selben Bild
-  wieder her. Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
-  ruht, und zwar um ganze Pixel: Der Bruchteil bleibt als `padding-top` am Verlauf,
+  wieder her. Auf dem iPhone sind lange Fragen bereits vor der ersten
+  Höhenschätzung eingeklappt. Steht die erste Frage fest, kann die App
+  überschüssigen Platz bis zu zwei Bildschirmhöhen oberhalb des Fensters
+  ausgleichen, solange kein Finger aufliegt und der Chat keiner Antwort folgt.
+  Sonst wartet sie auf eine
+  ruhende Seite. Der Abgleich erfolgt in ganzen Pixeln. Der Bruchteil bleibt als `padding-top` am Verlauf,
   sonst stünde der gelesene Text danach einen Pixel daneben
   (`tests/e2e/test_chat_opening_frontend.py`). Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
   (was die Seite hat), `reach(turnId)` (lädt nach), `before(node)` (der Turn
@@ -10975,6 +11010,8 @@ und faltet nie, ohne eigene Statuszeile darunter, seit 2026-10-29, UX-Audit C9),
 **Reaktionen auf Zwischenmeldungen** (`reactions.js`, `App.reactions`): 👍, 👎
 oder 🤔 an einem `.agent-progress-update` des laufenden Turns, mit der Maus als
 Leiste daneben, mit dem Finger nach langem Druck darüber und mit „Kopieren“.
+Nur wenn der Chat Reaktionen annimmt, weicht die Textauswahl auf dem
+Touchscreen dem Menü (`data-can-react`).
 Die Leiste (`reaction-bar.js`) gehört nicht zum Start: `paint` holt die Gruppe
 `reaction-bar` still nach, sobald Wörter dastehen, auf die man reagieren kann.
 `agent-chat.js react` schickt sie als Notiz über `POST …/notes`, aber nie durch
@@ -19835,7 +19872,10 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
 - **Frontend-Build** (`npm run build`, esbuild): siehe
   `docs/frontend-build.md`. Skripte und HTML verwenden UTF-8.
   Bei `firebase.js` und `demo.js` sind die Eigenschaftsnamen auf `window` der
-  Vertrag. Interne Funktionsnamen dürfen in diesen ES-Modulen gekürzt werden.
+  Vertrag. Auch das klassische `app`-Skript erlaubt kurze lokale
+  Funktionsnamen ohne nachträgliches Setzen von `Function.name`. Seine
+  globalen Namen bleiben erhalten. Source Maps bilden Fehler in beiden
+  Varianten auf die ursprüngliche Datei und Zeile ab.
   `npm run build:check` meldet ein veraltetes
   `static/dist/`; dasselbe prüft `tests/test_frontend_build.py` ohne Node.
 - **Playwright-Smoke-Suite** (`tests/e2e/`, Python-Playwright):

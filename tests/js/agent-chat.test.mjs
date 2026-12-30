@@ -5454,7 +5454,7 @@ describe("single-model agent chat", () => {
 
   // The first visible delta starts the reveal in the same task. The next
   // ones share a frame with no second projection on the 100-ms beat.
-  it('projects the first words immediately and only replays a batch if a frame was delayed', async () => {
+  it('projects the first words immediately and paints a batch without a projection if a frame was delayed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const { window: w, document: d, dom } = boot();
@@ -5490,15 +5490,117 @@ describe("single-model agent chat", () => {
       handlers.delta.append(' Last.');
       await vi.advanceTimersByTimeAsync(100);
       expect(body.textContent).toBe('\nFirst words. More. Last.');
-      expect(projections).toHaveBeenCalledTimes(2);
+      expect(projections).toHaveBeenCalledTimes(1);
       w.App.renderComposerMode = vi.fn();
       resolve({ ok: true, data: { response: 'First words. More. Last.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),
         turn: { id: 'b'.repeat(32), consensus: 'First words. More. Last.', execution_mode: 'agent' }, bookmark_meta: { id: 'saved' } } });
       await pending;
       // The completed answer and its follow-up basis reach the DOM together.
-      expect(projections).toHaveBeenCalledTimes(3);
+      expect(projections).toHaveBeenCalledTimes(2);
       expect(w.App.renderComposerMode).toHaveBeenCalledOnce();
       expect(w.App.runRegistry.getSelectedConversationBasis().consensus).toBe('First words. More. Last.');
+      dom.window.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('wakes nobody for the words of a chat that is not on screen, and shows them all on return', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { window: w, document: d, dom } = boot();
+      await selectAgent(w);
+      w.renderMarkdownStream = vi.fn((el, md) => { el.textContent = md; });
+      w.resetMarkdownStream = vi.fn();
+      w.App.runRegistry.setProjector(context => context && w.App.agentChat.project(context));
+      let handlers, resolve;
+      w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(r => { resolve = r; }); });
+      d.getElementById('questionInput').value = 'Question';
+      const pending = w.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      const run = w.App.runRegistry.visible();
+      handlers.delta.append('First words.');
+      await vi.advanceTimersByTimeAsync(400);
+      w.App.runRegistry.clearVisible();
+      const events = [];
+      w.addEventListener('consensio:run-registry-change', event => events.push(event.detail.type));
+      const frames = vi.fn();
+      w.requestAnimationFrame = frames;
+      for (const words of [' More.', ' Even more.', ' Last.']) {
+        handlers.delta.append(words);
+        await vi.advanceTimersByTimeAsync(150);
+      }
+      expect(events).toEqual([]);
+      expect(frames).not.toHaveBeenCalled();
+      // A burst of steps reaches the rows of the other chats in one go.
+      for (let step = 0; step < 6; step++) {
+        handlers.activity.receive({ version: 1, kind: 'tool', id: `c:${step}/tool`, name: 'web_search', status: 'running' });
+        await vi.advanceTimersByTimeAsync(40);
+      }
+      expect(events.length).toBeLessThanOrEqual(1);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(events.length).toBeGreaterThan(0);
+      expect(events.length).toBeLessThanOrEqual(2);
+      // A question to the reader never waits for the beat.
+      events.length = 0;
+      handlers.hold.receive({ hold: { id: 'h1', ask: 'question', question: 'Which one?' } });
+      expect(events).toContain('updated');
+      handlers.hold.receive({ hold: null });
+      w.App.runRegistry.show(run.runId);
+      expect(d.getElementById('agentAnswerBody').textContent).toBe('First words. More. Even more. Last.');
+      expect(d.querySelectorAll('#agentAnswerActivity .agent-activity-tool')).toHaveLength(6);
+      resolve({ ok: true, data: { response: 'Final.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),
+        turn: { id: 'b'.repeat(32), consensus: 'Final.', execution_mode: 'agent' }, bookmark_meta: { id: 'saved' } } });
+      await pending;
+      dom.window.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws live lines out of view less often, and at once when the reader returns', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let report, watched = null;
+      const { window: w, document: d, dom } = boot({ setup(win) {
+        win.IntersectionObserver = class {
+          constructor(callback, options) { if (options?.rootMargin === '50% 0px') { report = callback; this.own = true; } }
+          observe(node) { if (this.own) watched = node; }
+          unobserve(node) { if (this.own && watched === node) watched = null; }
+          disconnect() {}
+        };
+      } });
+      await selectAgent(w);
+      w.App.runRegistry.setProjector(context => context && w.App.agentChat.project(context));
+      let handlers, resolve;
+      w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(r => { resolve = r; }); });
+      d.getElementById('questionInput').value = 'Question';
+      const pending = w.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      const step = id => handlers.activity.receive({ version: 1, kind: 'tool', id: `c:${id}/tool`, name: 'web_search', status: 'running' });
+      step(0);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(watched).toBe(d.getElementById('agentAnswerActivity'));
+      const render = vi.spyOn(w.App.agentActivity, 'render');
+      report([{ target: watched, isIntersecting: false }]);
+      for (let id = 1; id <= 12; id++) { step(id); await vi.advanceTimersByTimeAsync(50); }
+      const calls = render.mock.calls.length;
+      expect(calls).toBeGreaterThan(0);
+      expect(calls).toBeLessThanOrEqual(3);
+      await vi.advanceTimersByTimeAsync(400);
+      step(13);
+      await vi.advanceTimersByTimeAsync(1);
+      step(14);
+      const before = render.mock.calls.length;
+      report([{ target: watched, isIntersecting: true }]);
+      expect(render).toHaveBeenCalledTimes(before + 1);
+      expect(d.querySelectorAll('#agentAnswerActivity .agent-activity-tool')).toHaveLength(15);
+      // Nothing waits any more: another look draws nothing.
+      report([{ target: watched, isIntersecting: true }]);
+      expect(render).toHaveBeenCalledTimes(before + 1);
+      resolve({ ok: true, data: { response: 'Final.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),
+        turn: { id: 'b'.repeat(32), consensus: 'Final.', execution_mode: 'agent' }, bookmark_meta: { id: 'saved' } } });
+      await pending;
       dom.window.close();
     } finally {
       vi.useRealTimers();
