@@ -66,6 +66,8 @@ export class HelperReviews {
     const { provider, model } = own ? check : planModel(wanted);
     const refusal = helpers.refusal(provider, model);
     if (refusal) return `"${String(own ? model : wanted).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal)} Models right now: ${helpers.models()}.`;
+    const barred = !own && helpers.runs.balancer?.barred(run, wanted);
+    if (barred) return barred;
     const source = provider === one.provider ? "same" : "other";
     if (!checks?.may(one.provider, source)) return "This model cannot review that helper right now.";
     depth ??= checks.depths.includes("work") ? "work" : "answer";

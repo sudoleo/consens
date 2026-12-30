@@ -330,7 +330,7 @@ test("the agent chooses for its helpers: it gets the facts first, and its reason
   assert.match(turn.assistant_response, /REFUSED The person lets you choose the plan for each task\.[\s\S]*Claude\n[\s\S]*- week: 60% left[\s\S]*ChatGPT\n- 5 hours: unknown[\s\S]*Nothing was started\./);
   assert.equal(helpersOf(turn), undefined);
   // Those of the same moment hear it as well, and one that leaves it open later gets the plain way out.
-  const run = { turn, place: { access: "own" }, helpers: [] };
+  const run = { chat, provider: "claude", turn, place: { access: "own" }, helpers: [] };
   assert.match(app.balancer.handed(run, {}).ask, /Call again/);
   assert.equal(app.balancer.handed(run, { model: AUTO }).ask, "The plans were just listed.");
   run.toldPlans -= 5000;
@@ -419,7 +419,7 @@ test("the AI sees what the plans have left: unknown is unknown, and nobody is na
   const again = await ask();
   assert.match(again, /ChatGPT: used up until .* \(in 2 h\)[\s\S]*The person wants you to balance these plans/);
   app.balancer.who = { claude: app.balancer.who.claude };
-  assert.match(await ask(), /the person has not agreed to this account for balancing/);
+  assert.match(await ask(), /the person left this account out when they turned balancing on/);
 });
 
 test("the reviewer the person chose stays the one that reads", () => {

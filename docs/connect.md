@@ -2976,26 +2976,30 @@ reine Funktionen; `connect/balancer.mjs`, was das laufende Programm dazu weiß).
 | Weitermachen, wenn das Abo wieder kann, das die Arbeit hatte | niemand: Es geht dort mit demselben Modell und Denkaufwand weiter (`kind: "refilled"`, `by: "kept"`) |
 
 **Tatsachen** (`planFacts`): je Abo der Rest von 5 Stunden und Woche mit Auffüllzeit, das bisherige Tempo, das Alter der
-Werte, laufende und seither begonnene Antworten, was es in diesem Ordner nicht kann, seine Modelle mit Denkstufen und „small“;
-dazu Uhrzeit des Nutzers, Aufgabe (höchstens 1500 Zeichen), bisheriges Modell und gewünschter Denkaufwand. Was der Anbieter nicht
+Werte, laufende und seither begonnene Antworten, ob es hier Befehle ausführen kann oder vor jedem fragt (mit Full Auto nicht), seine Modelle mit Denkstufen und „small“;
+dazu Uhrzeit des Nutzers, Aufgabe (höchstens 1500 Zeichen), bisheriges Modell und gewünschter Denkaufwand. Geht ein Chat von selbst weiter, steht dabei, dass gerade niemand eine Rückfrage beantwortet. Was der Anbieter nicht
 gesagt hat, heißt „unknown“, auch nach einem Auffüllen, das noch niemand nachgesehen hat. Die Ziele stehen daneben als
 Prosa (`GOALS`): gute Arbeit zuerst, was ein starkes Modell begonnen hat nicht zum Sparen herabstufen, nichts verfallen lassen, nichts unnötig leerfahren, nicht grundlos wechseln.
 
 **Grenzen** (`bounds`): angemeldet, vom Ja gedeckt, hat Modelle, kann im Ordner arbeiten, nicht aufgebraucht, hat nicht
-eben erst abgelehnt. Ein Modell, das der Nutzer oder der Agent nennt, gilt immer. Ein Chat mit `plan:auto` behält Abo und Modell,
-solange es antworten kann (`by: "kept"`).
+eben erst abgelehnt. Ein Modell, das der Nutzer nennt, gilt immer, eines, das der Agent nennt, wenn das Ja beide Konten deckt (siehe unten). Ein Chat mit `plan:auto` behält Abo und Modell,
+solange es antworten kann (`by: "kept"`). „Abgemeldet“ und Fehler werden vorher nachgesehen (`confirm`): Ein veralteter Stand verschiebt
+keinen Chat und lehnt keinen ab.
 
 **Die kleine Frage** (`Balancer.decide`) läuft wie das [Benennen](#wie-ein-chat-zu-seinem-namen-kommt): ein
 eigenes, leeres Programm, kleinstes Modell, ohne Werkzeuge. Sie geht nur an ein Abo, das die Arbeit selbst bekommen dürfte.
 Gemini kann ohne Werkzeuge nicht laufen (`bare`) und wird deshalb nicht gefragt, aber gewählt werden kann es. Bei nur einem möglichen
-Abo entfällt sie. Alles zusammen dauert höchstens 3 s, davon höchstens 1 s für einen frischen Stand der Kontingente. Danach, und
+Abo entfällt sie. Wartet jemand auf die Antwort, dauert alles zusammen höchstens 3 s, davon höchstens 1 s für einen frischen Stand der Kontingente. Geht ein Chat von selbst
+weiter oder kommt ein Bericht, wartet niemand, dann sind es bis 20 s. Gefragt wird erst, wenn die Nachricht selbst erlaubt ist (Rechte, Anhänge, freier Platz). Danach, und
 wenn die Antwort kein mögliches Modell nennt, gilt der Ausweg (`fallback`): das bisherige Abo, sonst das zuletzt benutzte, sonst
 das mit dem meisten Rest der Woche. Ein kleines Modell nimmt er nur, wo schon eines arbeitete.
+Das Log zählt mit: `plan_chosen {provider, outcome: "chosen" | "late" | "invalid" | "failed" | "unasked", ms, longest, code?}`, ohne Chat und Inhalt.
 
 **Nach einem Limit** entsteht derselbe Auftrag wie bei [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht),
-mit allen Prüfungen von dort (Konto, Zugriff, Ordner, Archiv, neue Nachricht, Stopp). Kann ein anderes Abo, beginnt er nach
+mit allen Prüfungen von dort (Konto, Zugriff, Ordner, Archiv, neue Nachricht, Stopp). Schreibt der Nutzer, während der Auftrag gerade beginnt und noch nichts
+hinausging, geht seine Nachricht vor (`Later.overtaken`); solange eine Nachricht geprüft wird, beginnt in dem Chat nichts von selbst (`Api.arriving`). Kann ein anderes Abo, beginnt er nach
 1,5 s (`balance: "moves"`); sonst wartet er auf das, das zuerst wieder frei ist, bis zu 8 Tage (`"waits"`). Gewählt wird erst, wenn es
-so weit ist. Hat die Antwort schon etwas getan, geht sie weiter und wird nicht wiederholt. Aus einer eigenen Kopie geht erst ins Projekt,
+so weit ist, und die Wahl bleibt am Auftrag (`balance.choice`), falls er noch einmal warten muss. Hat die Antwort schon etwas getan, geht sie weiter und wird nicht wiederholt. Aus einer eigenen Kopie geht erst ins Projekt,
 was die Antwort fertig hat, die zu Ende kam. Ein Abo, das ablehnt, bevor
 etwas geschehen ist, wird in dieser Runde nicht noch einmal gefragt; nach 8 Runden ohne ein Wort des Nutzers ist Schluss (`often`). Prüft der
 [Prüfer](#prüfer) mit, bleibt es dasselbe Modell (`checkBy`). Nicht dabei: temporäre Chats, mehrere Modelle zugleich,
@@ -3003,7 +3007,13 @@ Helfer (der Agent erfährt vom Limit und verteilt neu), [geplante Aufgaben](#üb
 
 **Das Ja gilt den Konten, die beim Einschalten angemeldet sind** (`who` in `balance.json`, wie `agreed.mjs`). Ein Abo, das
 später dazukommt oder das Konto wechselt, bekommt nichts von selbst, steht in `left_out` und ist erst nach erneutem Einschalten dabei. Ein
-Gespräch, das mit einem anderen Konto begann, verlässt es nicht. Projekt-Anweisungen gehen mit wie bei einem Wechsel von Hand.
+Gespräch, das mit einem anderen Konto geführt wurde, bleibt auch mit `plan:auto` dort (`stays`), selbst wenn es am Limit ist. Ist dieses Konto
+nicht mehr da, wird die Nachricht abgelehnt (409 `account_changed` oder `signed_out`), bis der Nutzer selbst ein Modell wählt.
+Das Konto des Ja reist mit jeder Wahl mit und wird unmittelbar vor dem Absenden verglichen (`pledged`, `Runs.strayed`): Meldet sich dazwischen
+jemand anderes an, geht nichts hinaus, und die Antwort endet mit `account_changed`.
+In der Modellliste des Agenten steht an ausgelassenen Abos „left out of balancing“. Nennt er eines von sich aus, für einen Helfer, eine Aufgabe oder einen
+Prüfer eines Helfers, wird das abgelehnt (`barred`). Erlaubt bleiben das Abo, auf dem der Chat selbst läuft, und jedes Modell, das der Nutzer in dieser
+Nachricht mit `@` genannt hat. Umgekehrt gibt ein Chat auf einem ausgelassenen Abo von sich aus nichts an andere Abos ab. Projekt-Anweisungen gehen mit wie bei einem Wechsel von Hand.
 Einschalten braucht die [Unterschrift](#unterschrift) eines erlaubten Geräts, sobald der Rechner eines kennt, Ausschalten nie; es nimmt
 zurück, was wegen des Schalters noch wartet.
 
@@ -3041,11 +3051,11 @@ Die Dauer mit einem echten Abo ist nicht gemessen; `node tests/connect/balance_r
 
 `plan_limits` (`connect/limits_tool.mjs`) gibt jedem Agenten auf einem eigenen Abo dieselben Tatsachen, mit oder ohne Schalter. Es liest
 nur, fragt die Anbieter vorher neu (höchstens 4 s) und nennt weder Konto noch Adresse. `delegate` und `start_chat` weisen darauf hin.
-Beide nehmen je Aufgabe ein optionales `effort`, geprüft gegen die Stufen des Modells; ohne gilt bei demselben Modell die Stufe
+Beide nehmen je Aufgabe ein optionales `effort`, geprüft gegen die Stufen des genannten Modells; ohne `model` gilt die nächste passende. Ohne `effort` gilt bei demselben Modell die Stufe
 des Chats, sonst die übliche des Modells.
 
 Tests: `tests/connect/balance.test.mjs`, `balancer.test.mjs` mit gestellten Antworten, `balanced_work.test.mjs` (Wechsel mitten in der Arbeit,
-Abgleich und Übernahme ins Projekt je einmal), `tests/test_connect_line.py`.
+Abgleich und Übernahme ins Projekt je einmal), `balance_consent.test.mjs` (wessen Ja, bis zum Absenden), `tests/test_connect_line.py`.
 
 ## Gegenprüfung
 

@@ -80,6 +80,7 @@ export class Api {
     Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
+    this.arriving = new Map();
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
@@ -482,6 +483,18 @@ export class Api {
 
   /** `body` is what is asked for, `asked` the request the person signed for it (`resume`). `right` in its place: an order from before, with what its click was allowed and agreed to, and `still`, whether it stands (later.mjs). */
   async ask(asked, body = asked.json, right = null) {
+    if (right) return this.admitted(asked, body, right);
+    // While the message is looked at, which can take seconds, nothing begins in this chat by itself.
+    const came = Symbol("came");
+    this.arriving.set(came, body.chat_id);
+    try {
+      return await this.admitted(asked, body, null);
+    } finally {
+      this.arriving.delete(came);
+    }
+  }
+
+  async admitted(asked, body, right) {
     const id = ID.test(body.chat_id) ? body.chat_id : "";
     const chat = this.store.get(id);
     if (!chat) return missing();
@@ -497,10 +510,9 @@ export class Api {
     }
 
     // One model, or the same question to several of them (several.mjs).
-    const balanced = await this.balancer.message(id, body);
-    if (balanced?.refusal) return refuse(409, balanced.refusal, "", { recoverable: false });
-    const models = (Array.isArray(body.models) ? body.models : [balanced || body]).map((one) => this.asked(one || {}));
-    if (!models.length || models.length > MOST_ANSWERS || models.includes(null) || new Set(models.map(({ modelId }) => modelId)).size !== models.length) return refuse(422, "model_unavailable");
+    const open = !right && this.balancer.takes(body);
+    let models = open ? [] : (Array.isArray(body.models) ? body.models : [body]).map((one) => this.asked(one || {}));
+    if ((!models.length && !open) || models.length > MOST_ANSWERS || models.includes(null) || new Set(models.map(({ modelId }) => modelId)).size !== models.length) return refuse(422, "model_unavailable");
     const ids = Array.isArray(body.file_ids) ? body.file_ids : [];
     const files = ids.map((file) => this.store.file(id, file));
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
@@ -508,12 +520,30 @@ export class Api {
     const guide = said(body);
     if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
     const signedIn = this.providers.now();
+    if (!right && !chat.side_of) this.later.overtaken(id);
     // A stopped answer holds its chat until its provider has ended it. The next message waits for that here.
     const stopped = this.runs.of(id).filter((run) => run.stopping && run.request !== request);
     if (stopped.length) {
       let timer;
       await Promise.race([Promise.all(stopped.map((run) => run.finished)), new Promise((resolve) => { timer = setTimeout(resolve, this.closing); })]);
       clearTimeout(timer);
+      if (!this.store.get(id)) return missing();
+    }
+    // Which plan it goes to is still open. That can take a small question to one of them, and before the words leave for it the message has to be allowed.
+    let entered = null, picked = null;
+    if (open) {
+      const same = this.store.findTurn(id, turnId(id, request));
+      if (same) return this.repeat(chat, same, question, body);
+      const busy = this.runs.refusal(id, request);
+      if (busy) return refuse(409, busy, "", { recoverable: false });
+      if (body.resume === true && !this.goesOn(id, body.turn)) return stale();
+      if (chat.side_of && !this.runs.beside.ready(this.store.get(id))) return refuse(422, "invalid_request");
+      const { access, id: folder } = chat.side_of ? OWN : this.access.place(this.store.get(id), body.project);
+      entered = this.access.enter(asked, { access, folder, always: this.wantsAuto(id, body) || keyed(this.store.get(id)) });
+      picked = await this.balancer.message(id, body);
+      if (picked.refusal) return refuse(409, picked.refusal, picked.refusal === "account_changed" ? "This chat belongs to an account that balancing does not cover. Choose a model yourself to go on." : "", { recoverable: false });
+      models = [this.asked(picked)];
+      if (!models[0]) return refuse(422, "model_unavailable");
       if (!this.store.get(id)) return missing();
     }
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
@@ -530,7 +560,7 @@ export class Api {
     // The same question may have come a second time and begun while this one asked.
     const meanwhile = this.store.findTurn(id, turnId(id, request));
     if (meanwhile) return this.repeat(chat, meanwhile, question, body);
-    const refusal = this.runs.refusal(id, request) || models.map(({ provider, model }) => this.providers.refusal(provider, model)).find(Boolean);
+    const refusal = this.runs.refusal(id, request) || (right && [...this.arriving.values()].includes(id) && "busy") || models.map(({ provider, model }) => this.providers.refusal(provider, model)).find(Boolean);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Another page let it go on already, perhaps while this one asked: never twice.
     if (body.resume === true && !this.goesOn(id, body.turn)) return stale();
@@ -562,20 +592,30 @@ export class Api {
     if (current.coordinates && (apart || models.length > 1)) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
-    // A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level.
-    const { turn_count: begun, fresh } = this.store.get(id);
-    const auto = !right && !side && body.project?.auto === true && (!begun || Boolean(fresh) || this.runs.auto(id));
+    const auto = !right && !side && this.wantsAuto(id, body);
     if (auto) this.allSigned(id);
     // Taken back while this one asked.
     if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
-    const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(this.store.get(id)) });
+    if (entered && !this.stillAllowed(entered, place, auto || keyed(this.store.get(id)))) return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
+    const { device, signed, key = device } = right || entered || this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(this.store.get(id)) });
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, balance: right?.balance || balanced?.balance,
+      request, question, dictated: body.dictated === true, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, consensChats: !side && body.consens_chats === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || (right?.letters && right.letters[0].kind !== "task") ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, coordinates, agreed: right?.agreed, balance: right?.balance || picked?.balance, pledged: picked?.who,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
+  }
+
+  /** A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level. */
+  wantsAuto(id, body) {
+    const { turn_count: begun, fresh } = this.store.get(id);
+    return body.project?.auto === true && (!begun || Boolean(fresh) || this.runs.auto(id));
+  }
+
+  /** A signature counts once, so what it allowed a moment ago is looked at once more without it. */
+  stillAllowed({ key, signed }, { access, id }, always) {
+    return (signed || (access === "own" && !always)) && this.access.still({ access, id: access === "own" ? "" : id, device: key });
   }
 
   /** The conversation up to an answer in a chat of its own (branch.mjs). It begins no work and may do no more than this one, so it needs no signature. */

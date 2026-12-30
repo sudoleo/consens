@@ -335,7 +335,7 @@ export class Runs {
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `consensChats`: whether it may look through the chats that are kept there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. `coordinates`: this chat is to have others do the work on the project (coordinate.mjs). */
-  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null, balance = null }) {
+  start(chatId, { request, question, dictated = false, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, consensChats = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", askedNoteId = "", later = null, planned = null, fixing = null, letters = null, tamed = false, coordinates = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null, balance = null, pledged = "" }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     // Nobody said anything just now: it began at its time, by a switch, once a plan was free again or because another chat wrote. The person's word does more in a chat than ask, and none of that is for this one to do.
@@ -417,7 +417,7 @@ export class Runs {
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
     signedIn ??= parent?.run.verified || parent?.run.signedIn || this.gate.providers.now();
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, consensChats, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, consensChats, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed, pledged };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.coordinator = Boolean(chat.coordinates && !unprompted && !parent && !several);
@@ -1575,8 +1575,8 @@ export class Runs {
 
   // An interruption from a crash can still be resumed with its question.
   // An interruption at the account check must keep it out of future prompts.
-  changedLogin({ agreed, provider }) {
-    const code = agreed ? (this.gate.account(provider) ? "account_changed" : "signed_out") : "interrupted";
+  changedLogin({ agreed, pledged, provider }) {
+    const code = agreed || pledged ? (this.gate.account(provider) ? "account_changed" : "signed_out") : "interrupted";
     return { k: "failed", code, withheld: true };
   }
 
@@ -1593,6 +1593,8 @@ export class Runs {
     // A helper cannot choose a new account for its parent, even on a plan
     // outside a scheduled order. A retry already has a confirmed generation.
     if (changes > 1 || (changes && (run.verified || parent))) return this.changedLogin(run);
+    // Where the app chose the plan, it goes to the account the yes was for and to nobody else (balancer.mjs).
+    if (run.pledged && this.gate.account(provider) !== run.pledged) return this.changedLogin(run);
     if (!agreed && changes && this.gate.providers.same(provider, then) === UNKNOWN) return this.changedLogin(run);
     if (!agreed) return null;
     const asked = parent?.one.own ? parent.run : run;

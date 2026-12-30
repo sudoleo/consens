@@ -36,11 +36,13 @@ export class LimitsTool {
     return { parts: [this.told(run)] };
   }
 
-  told({ place, timezone, turn }) {
-    const { balancer } = this.runs, now = this.now();
+  told(run) {
+    const { place, timezone, turn } = run, { balancer } = this.runs, now = this.now();
     return [
-      `It is ${clockOf(now, timezone)} for the person. This chat works with ${turn.agent_settings.selection.model_id}.`, balancer.facts(place.access, timezone),
-      balancer.on
+      `It is ${clockOf(now, timezone)} for the person. This chat works with ${turn.agent_settings.selection.model_id}.`, balancer.facts(place.access, timezone, this.runs.freeIn(run)),
+      balancer.on && !balancer.pledge(run.provider)
+        ? "The person balances their plans, but left the account of this chat out: its work stays with its own plan, unless they name a model with @."
+        : balancer.on
         ? `The person wants you to balance these plans when you hand over work: choose \`model\` for each task and say why in \`reason\`. A model they named themselves holds.\n\n${GOALS}`
         : "Work goes to the plan of the model you name, without one to the plan of this chat. Moving work to another plan is for the person to want.",
     ].join("\n\n");

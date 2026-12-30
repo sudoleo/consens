@@ -206,16 +206,19 @@ export class Coordination {
   /** Which model a task gets. The one place that decides it, right before its chat begins. */
   model(run, { wish, effort, reason }) {
     const { selection } = run.turn.agent_settings, { balancer, helpers } = this.runs;
+    const named = balancer ? balancer.wish(wish) : wish;
     // Nobody waits for a task, so one that finds every plan used up begins with the first that is free again.
-    const balanced = balancer?.handed(run, { model: wish, level: effort });
+    const balanced = balancer?.handed(run, { model: named, level: effort });
     if (balanced?.ask) return { wrong: `${balanced.ask} Nothing was started.` };
-    const modelId = balanced?.model_id || wish || selection.model_id;
+    const modelId = balanced?.model_id || named || selection.model_id;
     const { provider, model } = planModel(modelId);
     const refusal = balanced ? balanced.refusal : helpers.refusal(provider, model);
     if (refusal) return { refusal, name: modelId.slice(0, 100) };
-    const thinks = helpers.thinks(modelId, effort ?? balanced?.reasoning_effort, run.turn.agent_settings);
+    const barred = !balanced && balancer?.barred(run, modelId);
+    if (barred) return { wrong: `${barred} Models right now: ${helpers.models()}.` };
+    const thinks = helpers.thinks(modelId, balanced ? balanced.reasoning_effort : effort, run.turn.agent_settings, !named);
     if (typeof thinks === "string") return { wrong: thinks };
-    return { provider, model_id: modelId, reasoning_effort: thinks.effortId, balance: balanced?.balance || (wish && balancer?.chosen(modelId, this.providers.label(provider, model), reason)) || null };
+    return { provider, model_id: modelId, reasoning_effort: thinks.effortId, who: balanced ? balanced.who : balancer?.pledge(provider) || "", balance: balanced?.balance || (named && balancer?.chosen(modelId, this.providers.label(provider, model), reason)) || null };
   }
 
   /** Begins a chat with a task. Resolves to it, or to `{ refused }`, and then nothing is left of it. */
@@ -238,8 +241,8 @@ export class Coordination {
     const halted = () => (run.stopping || run.over || !this.store.known(from) ? "This answer is being stopped." : run.paused ? PAUSED : "");
     if (halted()) return refuse(halted());
     if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return refuse("Nobody can say right now who is signed in with that plan.");
-    // The yes to balancing was for one account of each plan.
-    if (chosen.balance && chosen.balance.by !== "agent" && !this.runs.balancer.holds(chosen.provider, agreed.who)) return refuse("Somebody else may be signed in with that plan now.");
+    // The yes to balancing was for one account of each plan, and `agree` has just looked who is there now.
+    if (chosen.who && agreed.who[chosen.provider] !== chosen.who) return refuse("Somebody else may be signed in with that plan now.");
     const apart = read.apart && await this.room();
     if (halted()) return refuse(halted());
     const main = this.store.get(from);

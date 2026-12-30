@@ -95,6 +95,12 @@ export class Later {
     return run?.later?.order ? run : null;
   }
 
+  /** The person writes while a chat is about to go on, on another plan or by itself after a wait, and nothing has gone out yet: their words count. */
+  overtaken(chat) {
+    const run = this.running(chat);
+    if (run?.later.order.balance && !run.sentAt && !run.stopping) this.withdraw(chat);
+  }
+
   /** The answer it is to go on with, also while the click is still looked at. */
   turnOf(chat) {
     return (this.of(chat) || this.asking.get(chat) || this.running(chat)?.later.order)?.turn || "";
@@ -326,6 +332,8 @@ export class Later {
     if (first?.id !== order.turn) return "gone";
     const plans = order.balance ? Object.keys(order.who) : this.plans(first);
     await askAfresh(this.providers, plans);
+    // It would have to wait for its turn in any case, so nobody is asked in vain.
+    if (order.balance && this.runs.refusal(chat, requestOf(order.turn)) === "busy") return "wait";
     const wanted = order.balance ? await this.runs.balancer.wanted(this.store.known(chat), first, order) : null;
     // Everything from here to the question is one moment.
     const turn = this.stopped(chat);

@@ -15,7 +15,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { REASON } from "./balance.mjs";
+import { REASON, levelOf } from "./balance.mjs";
 import { reasonOf } from "./consens_helpers.mjs";
 import { FAILURES, turnId } from "./frames.mjs";
 import { HelperReviews } from "./helper_review.mjs";
@@ -113,7 +113,7 @@ export class Helpers {
   models(named = []) {
     let text = "";
     for (const { id, label, limited } of [...named.map(({ modelId, label }) => ({ id: modelId, label })), ...this.offers()]) {
-      const one = `${text && ", "}${id} (${label}${limited ? ", its plan's limit is reached" : ""})`;
+      const one = `${text && ", "}${id} (${label}${limited ? ", its plan's limit is reached" : ""}${this.runs.balancer?.left(planModel(id).provider) ? ", left out of balancing" : ""})`;
       if (text.length + one.length > MODELS_CHARS) return `${text}, …`;
       text += one;
     }
@@ -152,7 +152,7 @@ export class Helpers {
         ...(this.runs.consens?.able ? ["A model of consens named that way stands in the message as consens:… and can be used for that answer only. A helper with it works at consens and uses the person's daily allowance there. It searches and reads the web, but it has no files of this computer, runs no commands and cannot be messaged."] : []),
         "The person sees each helper with its title, model and progress, can write to it and can stop it. A helper uses the plan its model belongs to.",
         this.runs.balancer?.on
-          ? "The person wants you to balance their plans: look at `plan_limits` first, then choose `model` for each helper and say why in `reason`. A model they named themselves holds."
+          ? "The person wants you to balance their plans: look at `plan_limits` first, then choose `model` for each helper and say why in `reason`. A model they named themselves holds. One that is left out of balancing is open only where the person names it with @, or as this chat's own plan."
           : "`plan_limits` shows what each plan has left. Look there before you hand out several tasks.",
         `${this.runs.balancer?.on ? "" : "Without `model` a helper has the model of this chat. "}Models right now: ${this.models()}.`,
       ].join("\n"), object({
@@ -319,13 +319,15 @@ export class Helpers {
   /**
    * How much a task is to think, as `{ effortId, effort }`, or as text why that
    * cannot be. Unsaid, the chat's own model thinks as much as in the chat, and
-   * another one as much as it does by itself.
+   * another one as much as it does by itself. `open`: the call left the model
+   * open and could not know its levels, so the next one that fits will do.
    */
-  thinks(modelId, wanted, { selection }) {
+  thinks(modelId, wanted, { selection }, open = false) {
     if (wanted === undefined || wanted === "") wanted = modelId === selection.model_id ? selection.reasoning_effort : "default";
     else if (wanted !== "default") {
       const { efforts = [] } = this.offers().find(({ id }) => id === modelId) || {};
-      if (!efforts.includes(wanted)) return `${JSON.stringify(String(wanted).slice(0, 40))} is no \`effort\` of ${modelId}. ${efforts.length ? `It has: ${efforts.join(", ")}.` : "It has none to choose from, so leave it out."}`;
+      if (open) wanted = levelOf(efforts, wanted);
+      else if (!efforts.includes(wanted)) return `${JSON.stringify(String(wanted).slice(0, 40))} is no \`effort\` of ${modelId}. ${efforts.length ? `It has: ${efforts.join(", ")}.` : "It has none to choose from, so leave it out."}`;
     }
     return { effortId: wanted, effort: wanted === "default" ? "" : wanted };
   }
@@ -350,11 +352,12 @@ export class Helpers {
       if (task.length > TASK_CHARS) return `The task "${title}" is longer than ${TASK_CHARS} characters.`;
       if (Object.keys(entry).some((key) => !["title", "task", "model", "effort", "reason", "read_only", "review"].includes(key))) return "Each task accepts only `title`, `task`, `model`, `effort`, `review` and `read_only`.";
       if (entry.read_only !== undefined && typeof entry.read_only !== "boolean") return "`read_only` must be true or false.";
-      const balanced = this.runs.balancer?.handed(run, { model: entry.model, level: entry.effort, reads: entry.read_only === true });
+      const { balancer } = this.runs, named = balancer ? balancer.wish(entry.model) : entry.model;
+      const balanced = balancer?.handed(run, { model: named, level: entry.effort, reads: entry.read_only === true });
       if (balanced?.ask) return balanced.ask;
       if (balanced?.refusal) return `No plan can take "${title}" right now: ${reasonOf(run.provider, balanced.refusal)} Models right now: ${this.models(run.named)}.`;
       if (balanced?.until) return `Every plan is used up, the first one is free again at ${new Date(balanced.until).toISOString()}. \`plan_limits\` shows them.`;
-      const modelId = balanced?.model_id ?? entry.model ?? selection.model_id;
+      const modelId = balanced?.model_id ?? (named === "" && entry.model ? undefined : entry.model) ?? selection.model_id;
       if (String(modelId).startsWith("consens:")) {
         if (entry.review !== undefined) return "A helper at consens cannot be reviewed on the computer.";
         if (entry.effort !== undefined) return "A model of consens has no `effort` to choose here.";
@@ -366,11 +369,13 @@ export class Helpers {
       const { provider, model } = planModel(modelId);
       const refusal = this.refusal(provider, model);
       if (refusal) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal)} Models right now: ${this.models(run.named)}.`;
-      const thinks = this.thinks(modelId, entry.effort ?? balanced?.reasoning_effort, run.turn.agent_settings);
+      const barred = !balanced && balancer?.barred(run, modelId);
+      if (barred) return `${barred} Models right now: ${this.models(run.named)}.`;
+      const thinks = this.thinks(modelId, balanced ? balanced.reasoning_effort : entry.effort, run.turn.agent_settings, !named);
       if (typeof thinks === "string") return thinks;
       const check = this.reviews.requested(run, provider, entry.review);
       if (typeof check === "string") return check;
-      wanted.push({ ...(check ? { check } : {}), title, task, read_only: entry.read_only, modelId, provider, model, label: this.label(provider, model), ...thinks, balance: balanced?.balance || (entry.model && this.runs.balancer?.chosen(modelId, this.label(provider, model), entry.reason)) || null });
+      wanted.push({ ...(check ? { check } : {}), title, task, read_only: entry.read_only, modelId, provider, model, label: this.label(provider, model), ...thinks, pledged: balanced ? balanced.who : balancer?.pledge(provider) || "", balance: balanced?.balance || (named && balancer?.chosen(modelId, this.label(provider, model), entry.reason)) || null });
     }
     return { wanted, wish };
   }
@@ -560,7 +565,7 @@ export class Helpers {
   }
 
   begin(one, kept) {
-    const { call: { run }, helper, provider, label, wanted: { task, dictated, modelId, model, effort, effortId, files = [] } } = one;
+    const { call: { run }, helper, provider, label, wanted: { task, dictated, modelId, model, effort, effortId, files = [], pledged } } = one;
     if (!helper.id || !kept) {
       this.finish(one, { agent_failure: { code: "disk_full" } });
       return;
@@ -568,7 +573,7 @@ export class Helpers {
     try {
       if (one.wanted.check?.depth === "along") this.reviews.show(one, "running");
       this.runs.start(helper.id, {
-        request: helper.request, question: task, dictated, check: one.wanted.check, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy, askedNoteId: one.askedNoteId,
+        request: helper.request, question: task, dictated, check: one.wanted.check, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, pledged, askedBy: one.askedBy, askedNoteId: one.askedNoteId,
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
@@ -806,6 +811,8 @@ export class Helpers {
     const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused : null;
     const refusal = this.runs.refused(provider, wanted.model) || (this.limited(provider, refusedAt, Boolean(noteId)) && "limit_reached") || (!store.get(helper.id) && "provider_error");
     if (refusal) return `Helper ${number} cannot go on: ${reasonOf(provider, refusal)}`;
+    const barred = !noteId && this.runs.balancer?.barred(run, wanted.modelId);
+    if (barred) return `Helper ${number} cannot go on: ${barred}`;
     run.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
     const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, ...(helper.read_only ? { read_only: true } : {}), state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
