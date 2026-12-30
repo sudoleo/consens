@@ -1819,6 +1819,9 @@ export class Runs {
     if (run.planned) this.plans?.ended(run);
     if (run.fixing) this.fixer?.ended(run);
     this.news.ended(run);
+    // A reply after Settle reopens the chat. The page needs the actual
+    // entry with its project, even when it already knows the running task.
+    if (run.found?.archived_at && !this.store.known(run.chat)?.archived_at) this.tasks.listed(run.chat);
     this.told(run);
     if (run.apart) this.next();
     // One that never left the line says nothing about its provider.

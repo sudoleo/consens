@@ -422,6 +422,23 @@ test("settling an unread result removes it from tasks across reconnect and Undo 
   await until(() => again.now().has(chat));
 });
 
+test("only a fresh reply reopens a running archived chat and sends its real row", async t => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const page = watch(server);
+  const answer = server.request("POST", "/agent", question(chat, "slow hush"));
+  await until(() => app.runs.running.get(chat)?.session && page.now().has(chat));
+  await server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+  const rows = stream => stream.seen().flatMap(change => change.rows || []).filter(row => row.id === chat);
+  await until(() => rows(page).at(-1)?.archived);
+  const again = watch(server);
+  await until(() => rows(again).at(-1)?.archived);
+  app.runs.running.get(chat).session.hurried = true;
+  await answer.finish();
+  await until(() => [page, again].every(stream => rows(stream).at(-1)?.archived === false));
+  assert.equal(page.now().get(chat).state, "done");
+});
+
 test("a chat named, pinned or put away on one page is so on the others", async (t) => {
   const { server } = await computer(t);
   const chat = await newChat(server);
