@@ -412,9 +412,11 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   sich die Leiste auf dem Weg zum neuen Platz.
   Senkrecht scrollt die Liste. Ein Tipp daneben oder ein Tabwechsel schiebt
   die Zeile zurück. Im Browser schließt derselbe Zug das Menü.
-- **Ein Chat aus dem Verlauf** kommt ohne Sprung: Die Liste gleitet erst
-  hinaus, wenn die Seite dahinter gezeichnet ist. Die Ladezeilen verblassen,
-  und was der Schirm vom Chat zeigt, steigt Absatz für Absatz 14 px hoch und
+- **Ein Chat aus dem Verlauf** kommt ohne Sprung: Die Liste steht still, bis
+  die Seite dahinter gezeichnet ist, und gleitet dann vom Anfang an hinaus
+  (`historySlides` in `firebase.js`). Der Chat entsteht erst, wenn sie läuft.
+  Baut die Seite ihn vorher auf, fehlt im ersten Bild schon die halbe
+  Strecke. Die Ladezeilen verblassen, und was der Schirm vom Chat zeigt, steigt Absatz für Absatz 14 px hoch und
   blendet ein (`chatArrives` in `firebase.js`). Ein Chat, der sofort da ist,
   blendet nur kurz ein. Mit „Bewegung reduzieren“ steht er gleich da.
 - **Der Chat lässt sich nicht seitlich schieben.** Tabellen, Code, Formeln und

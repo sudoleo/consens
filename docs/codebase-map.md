@@ -22451,7 +22451,9 @@ an den Minuten-Platz, das ließ eine Minute lang eine breite Lücke vor dem
 Pfeil); bei 1 min weitet sich der Platz einmal weich (`setTitle` misst alte
 und neue Breite und animiert `width` mit `overflow: clip`, bei reduced-motion
 sofort). Das Endlabel behält mindestens den Platz, in dem die Uhr zuletzt
-tickte. Pfeil und Logos stehen beim Ticken innerhalb einer Einheit und am
+tickte; eine gespeicherte Antwort, deren Uhr hier nie lief, hält keinen Platz
+frei. In der App bleibt der Wortlaut auch in den anderen Tabs, in denen
+`html.native-chat` fehlt (`.native-tabs-ready` zählt mit). Pfeil und Logos stehen beim Ticken innerhalb einer Einheit und am
 Laufende still (Chevron bei 9 s und 10 s bzw. bei 1 min und „Thought for“ auf
 demselben Pixel), der Wortlaut bleibt.
 Zeilenstatus hängt per `aria-describedby` am Eintrag; Texte/Titel werden nur bei

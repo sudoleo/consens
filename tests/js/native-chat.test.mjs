@@ -290,6 +290,21 @@ describe("the iPhone chat editor", () => {
     expect(said).toHaveBeenCalledOnce();
   });
 
+  it("offers no way to the end of the chat before while another one loads", async () => {
+    const p = await phone();
+    p.window.App.composer.isStartScreen = () => false;
+    p.document.querySelector(".input-section").insertAdjacentHTML("beforeend", '<button class="chat-scroll-latest"></button>');
+    const inset = async loads => {
+      p.document.body.classList.toggle("chat-opening", loads);
+      p.chat.sync();
+      await p.frame();
+      return p.last().latestInset;
+    };
+    expect(await inset(false)).not.toBeNull();
+    expect(await inset(true)).toBeNull();
+    expect(await inset(false)).not.toBeNull();
+  });
+
   it("leaves room for a memory warning even at the end of the chat", async () => {
     const p = await phone();
     p.window.App.composer.isStartScreen = () => false;

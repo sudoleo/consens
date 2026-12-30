@@ -421,7 +421,9 @@
     const chat = openChat();
     // While a card asks, the run stands still and the card takes the room
     // above the field: with the keyboard up, the arrow lay on the question.
-    const latest = view === "thread" && !byId("agentHold")?.matches(":not([hidden])")
+    // And a chat that still loads has no end yet: the arrow of the one before
+    // hung over the list on its way out.
+    const latest = view === "thread" && !document.body.classList.contains("chat-opening") && !byId("agentHold")?.matches(":not([hidden])")
       && !!section.querySelector(".chat-scroll-latest:not([hidden])");
     const tray = view === "thread" || view === "start" ? trayHeight(latest) : 0;
     const mark = menus && view === "start" && !text && !preview && plainStart();

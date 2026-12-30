@@ -4149,6 +4149,22 @@ const nextPaint = () => new Promise(resolve => {
   if (document.hidden) resolve();
   else window.requestAnimationFrame(() => setTimeout(resolve));
 });
+// Once History is on its way out. A slide counts its time from the moment it is
+// asked for: with a chat to draw, or a page seen for the first time, its first
+// picture shows the list already half gone. Held until that page is painted, it
+// starts at its start, and the chat is built when it runs.
+async function historySlides() {
+  const slide = document.getElementById("appSidebar")?.getAnimations?.().find(one => one.transitionProperty === "transform");
+  slide?.pause();
+  await nextPaint();
+  // Taken back meanwhile, by a finger or another tap.
+  if (slide?.playState !== "paused") return;
+  slide.currentTime = slide.effect.getTiming().delay;
+  slide.play();
+  if (document.hidden) return;
+  await slide.ready.catch(() => {});
+  await nextPaint();
+}
 
 // Only a confirmed deletion, never a row absent from a page (it may be archived).
 function forgetDeletedBookmark(id, announce = false) {
@@ -4307,13 +4323,10 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     leave();
     registry.beginOpening(bookmarkId);
     if (!addressed || !document.body.classList.contains("chat-opening")) showChatOpening(bookmarkId);
-    // Closed in the same frame, the list slides while WebKit still builds the
-    // page behind it, and is half gone in the first picture anyone sees.
-    if (fromHistory) firstFrame = nextPaint().then(() => {
-      if (!wanted()) return undefined;
+    if (fromHistory) {
       window.App.chatScroll.closeMenu();
-      return nextPaint();
-    });
+      firstFrame = historySlides();
+    }
   }
   if (!standing && keeper && !known()) {
     const uid = sessionUid(), generation = authState.generation;

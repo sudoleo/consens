@@ -84,6 +84,7 @@ function harness(views, { fetch = null } = {}) {
     runRegistry: registryDouble(), usageLimit: { hide: vi.fn() } },
     innerWidth: 390, requestAnimationFrame: run => page.frames.push(run) };
   const document = { hidden: false, body: { classList: { contains: () => false } },
+    getElementById: () => ({ getAnimations: () => (page.slide ? [page.slide] : []) }),
     querySelector: selector => (selector === ".sidebar.active" ? page.menu : selector.includes("thread-opening") && page.opening) || null };
   const drawn = vi.fn();
   const cache = new Map();
@@ -434,16 +435,35 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     let resolve;
     win.App.keptChats = { view: () => new Promise(done => { resolve = done; }), keep: vi.fn() };
     if (source !== "memory") cache.delete("a");
+    // Held at its start until the page behind the list is painted.
+    const slide = page.slide = { transitionProperty: "transform", playState: "running", currentTime: 0,
+      effect: { getTiming: () => ({ delay: 40 }) }, ready: Promise.resolve(),
+      pause() { this.playState = "paused"; }, play() { this.playState = "running"; } };
     const opened = open("a");
-    // Not in the frame that still builds the page behind the list.
-    expect(page.log).toEqual(["opening a", "skeleton a"]);
-    await paint(page);
     expect(page.log).toEqual(["opening a", "skeleton a", "menu closes"]);
+    expect(slide.playState).toBe("paused");
+    await paint(page);
+    expect(slide).toMatchObject({ playState: "running", currentTime: 40 });
+    // The chat is built once it runs.
+    expect(page.log).toHaveLength(3);
     await paint(page);
     if (source !== "memory") resolve(source === "store" ? full : null);
     await opened;
     expect(page.log).toEqual(["opening a", "skeleton a", "menu closes", "chat a", "arrives after lines"]);
     expect(page.opening).toBe(false);
+  });
+
+  it("leaves an iPhone slide alone that was taken back before the first frame", async () => {
+    const { open, page, document } = await overB();
+    document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
+    const play = vi.fn();
+    page.slide = { transitionProperty: "transform", playState: "running", pause() {}, play };
+    const opened = open("a");
+    page.slide.playState = "idle";
+    await paint(page);
+    await opened;
+    expect(play).not.toHaveBeenCalled();
+    expect(page.log).toContain("chat a");
   });
 
   it("keeps a second choice ahead of the iPhone drawer's first frame", async () => {

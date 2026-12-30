@@ -347,7 +347,9 @@
   const HEAD_VERBS = Object.freeze({ working: 'Working for', reviewing: 'Reviewing',
     paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after', broken: 'Broke off after', limited: 'Limit reached after', ended: 'Ended after',
     cancelled: 'Stopped after', ready: 'Answer in', readyUntimed: 'Answer ready', queued: 'In line' });
-  const nativeChat = () => document.documentElement.classList.contains('native-chat');
+  // Not by the field alone: the app takes it away with every other tab, and
+  // the heads of the chat behind it changed their words meanwhile.
+  const nativeChat = () => document.documentElement.matches('.native-chat, .native-tabs-ready');
   const wide = window.matchMedia?.('(min-width: 641px)');
   // "Working for 12s" while it works, "Reviewing · 2m 19s" while the
   // reviewers check the written answer, "Paused · 1m 4s" (the clock stands
@@ -413,7 +415,9 @@
     // minute. The label a run ends with keeps at least the slot it ticked
     // in, so the end of the run does not move the line.
     if (now && unit) view.liveSlot = unit;
-    const slot = now || !unit || !view.liveSlot ? unit
+    // One that never ticked here (a saved answer) needs no slot: "1 Min."
+    // stood with a gap before the chevron.
+    const slot = now || !unit ? unit : !view.liveSlot ? ""
       : SLOTS[Math.max(SLOTS.indexOf(view.liveSlot), SLOTS.indexOf(unit))];
     const resize = view.title.isConnected && Boolean(verbEl.textContent) && (verbEl.textContent !== window.App.t(verb)
       || gapEl.textContent !== gap || (Boolean(timeEl.dataset.unit) && timeEl.dataset.unit !== slot) || noted);

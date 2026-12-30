@@ -67,14 +67,12 @@ def test_history_opens_the_destination_before_the_local_read_and_can_be_supersed
         expect(page.locator(".thread-opening")).to_have_count(0)
         # A memory hit also yields the first frame of the slide before it
         # renders a long transcript. It must not ask the local store again.
-        # The list stays for the frame that draws the page behind it.
         page.evaluate("toggleSidebarButton.click()")
         state(page, "history")
         assert page.evaluate("""() => {
             document.querySelector('.bookmark[data-id="Rome"] p').click();
             return [appSidebar.classList.contains('active'), App.runRegistry.opening(), !!document.querySelector('.thread-opening')];
-        }""") == [True, "Rome", True]
-        expect(page.locator(".sidebar.active")).to_have_count(0)
+        }""") == [False, "Rome", True]
         expect(answer).to_contain_text("Train to Rome.")
         expect(page.locator(".thread-opening")).to_have_count(0)
         assert not page.evaluate("'Rome' in reads")

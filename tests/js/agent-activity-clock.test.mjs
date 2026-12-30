@@ -22,6 +22,9 @@ describe("activity clock", () => {
     expect(title(64000, "succeeded")).toBe("Activity · 1m 4s");
     expect(title(65000, "failed")).toBe("Failed · 1m 5s");
     expect(title(65000, "limited")).toBe("Limit reached · 1m 5s");
+    // Another tab of the app is open: the field is away, the words stay.
+    app.document.documentElement.className = "native-tabs-ready";
+    expect(title(66000, "succeeded")).toBe("Activity · 1m 6s");
     activity.dispose(host);
     app.dom.window.close();
   });
@@ -60,10 +63,10 @@ describe("activity clock", () => {
     expect(title.textContent).toBe("Limit reached");
     expect(verb.dataset.ghost).toBeUndefined();
     activity.dispose(host);
-    // A saved turn that never ticked here sizes the slot by its own value.
+    // A saved turn that never ticked here keeps no room beyond its words.
     const saved = app.document.createElement("div");
     activity.render(saved, { running: false, elapsedMs: 18000, status: "succeeded", events: [] });
-    expect(saved.querySelector(".agent-activity-time").dataset.unit).toBe("seconds");
+    expect(saved.querySelector(".agent-activity-time").dataset.unit).toBe("");
     vi.useRealTimers();
     app.dom.window.close();
   });

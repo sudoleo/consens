@@ -938,7 +938,7 @@
       // first thought. The first call or work log changes the signature.
       if (!inline._toggle.hidden) {
         const n = App.format.number(visible.length);
-        const activityLabel = document.documentElement.classList.contains("native-chat")
+        const activityLabel = document.documentElement.matches(".native-chat, .native-tabs-ready")
           ? App.t("Details · {n}", { n }) : App.t("Activity · {n}", { n });
         inline._toggle.setAttribute("aria-label", activityLabel);
         if (inline._toggle.classList.contains("agent-activity-link")) setText(inline._toggle.firstElementChild, activityLabel);

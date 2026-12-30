@@ -243,10 +243,11 @@ html.native-app {
   }
   @media (prefers-reduced-motion: no-preference) {
     html.native-tabs-ready #appSidebar:not(.is-dragging) {
-      transition: transform var(--history-close, var(--dur-page) var(--ease-slide));
-      /* The list off the screen is drawn first: without the wait the slide
-         runs on meanwhile and starts half way in. */
-      &:where(.active) { transition: transform var(--history-open, var(--dur-page) var(--ease-slide) calc(var(--dur-press) / 2)); }
+      /* What comes into view is drawn first: without the wait the slide runs
+         on meanwhile, and its first picture shows it a quarter done. */
+      --history-wait: var(--dur-page) var(--ease-slide) calc(var(--dur-press) / 2);
+      transition: transform var(--history-close, var(--history-wait));
+      &:where(.active) { transition: transform var(--history-open, var(--history-wait)); }
     }
     html.native-tabs .agent-sidebar-scrim:not([data-dragging]) {
       transition: opacity var(--dur-sheet) var(--ease-out);
@@ -601,6 +602,11 @@ html.native-app {
   }
   html.native-tabs body:not(.keyboard-open) #systemPromptModal[data-presentation="page"] .settings-side {
     padding-bottom: calc(32px + var(--native-foot));
+    /* Gone above the tab bar, as in History: the glass is so clear that a
+       row's name stood between those of the tabs. */
+    --foot-fade: linear-gradient(#000 calc(100% - 32px - var(--native-foot)), transparent calc(100% - var(--native-foot)));
+    -webkit-mask-image: var(--foot-fade);
+    mask-image: var(--foot-fade);
   }
   /* Profile and Chat share the tab bar. Fade the whole page in place so
      its edge and scrim never travel behind the native editor. */
