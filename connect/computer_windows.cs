@@ -71,6 +71,7 @@ public static class ConsensHands {
   [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr window, bool alt);
   [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
   [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr thing, int index, StringBuilder text, int size, out int needed);
@@ -208,7 +209,7 @@ public static class ConsensHands {
     if (Higher(target.Process)) throw Fail("elevated", target.App);
     if (InFront(target)) return;
     if (IsIconic(target.Handle)) ShowWindow(target.Handle, 9);
-    for (int tries = 0; tries < 4; tries += 1) {
+    for (int tries = 0; tries < 6; tries += 1) {
       // Only the program that got the last input may put a window in front.
       if (tries == 0) Send(Moved(0, 0, 1));
       if (tries == 2) { Send(Stroke(0x12, true)); Send(Stroke(0x12, false)); }
@@ -218,12 +219,17 @@ public static class ConsensHands {
       BringWindowToTop(target.Handle);
       SetForegroundWindow(target.Handle);
       if (joined) AttachThreadInput(self, other, false);
+      if (tries == 3) SwitchToThisWindow(target.Handle, true);
+      if (tries == 4) try { AutomationElement.FromHandle(target.Handle).SetFocus(); } catch (Exception) { }
+      // A window that comes back from the task bar gets the keyboard with it.
+      if (tries == 5) { ShowWindow(target.Handle, 6); Thread.Sleep(300); ShowWindow(target.Handle, 9); }
       for (int i = 0; i < 10; i += 1) {
         Thread.Sleep(50);
         if (InFront(target)) return;
       }
     }
-    throw Fail("not_front", target.App);
+    var holds = Front();
+    throw Fail("not_front", holds == IntPtr.Zero || holds == target.Handle ? target.App : target.App + " (" + Read(holds).App + " stays there)");
   }
 
   // --- Elements -----------------------------------------------------------------------------------
@@ -643,12 +649,27 @@ public static class ConsensHands {
     }
     Thread.Sleep(200);
   }
+  /** Older programs do not know Control+A, and in some it means more than the field. */
+  static bool Selected() {
+    var field = Focused();
+    try {
+      object pattern;
+      if (field == null || field.Current.ControlType != ControlType.Edit || !field.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return false;
+      var text = (TextPattern)pattern;
+      var all = text.DocumentRange.GetText(-1);
+      if (all == "") return true;
+      text.DocumentRange.Select();
+      Thread.Sleep(60);
+      var chosen = text.GetSelection();
+      return chosen.Length == 1 && chosen[0].GetText(-1) == all;
+    } catch (Exception) { return false; }
+  }
   static void Type(Request request) {
     var target = Aim(request);
     Bring(target);
     MayType();
     if (request.Yes("replaces")) {
-      Strike(new List<ushort> { 0x11, 0x41 }, 0);
+      if (!Selected()) Strike(new List<ushort> { 0x11, 0x41 }, 0);
       Thread.Sleep(60);
       Strike(new List<ushort> { 0x08 }, 0);
       Thread.Sleep(60);

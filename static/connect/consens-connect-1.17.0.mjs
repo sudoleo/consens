@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
 // connect/cli.mjs
-import fs71 from "node:fs";
+import fs72 from "node:fs";
 import path73 from "node:path";
 import { spawn as spawn13 } from "node:child_process";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 import { isMainThread as isMainThread3 } from "node:worker_threads";
 
 // connect/app.mjs
-import fs64 from "node:fs";
+import fs65 from "node:fs";
 import os33 from "node:os";
 import path65 from "node:path";
 
@@ -33928,6 +33928,8 @@ ${shown.join("\n")}` : lines2.length ? `The page's text has ${lines2.length} lin
 
 // connect/computer.mjs
 import { spawn as spawn6 } from "node:child_process";
+import { createHash as createHash18 } from "node:crypto";
+import fs53 from "node:fs";
 import os23 from "node:os";
 import path56 from "node:path";
 
@@ -34006,6 +34008,7 @@ public static class ConsensHands {
   [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr window, bool alt);
   [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
   [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr thing, int index, StringBuilder text, int size, out int needed);
@@ -34143,7 +34146,7 @@ public static class ConsensHands {
     if (Higher(target.Process)) throw Fail("elevated", target.App);
     if (InFront(target)) return;
     if (IsIconic(target.Handle)) ShowWindow(target.Handle, 9);
-    for (int tries = 0; tries < 4; tries += 1) {
+    for (int tries = 0; tries < 6; tries += 1) {
       // Only the program that got the last input may put a window in front.
       if (tries == 0) Send(Moved(0, 0, 1));
       if (tries == 2) { Send(Stroke(0x12, true)); Send(Stroke(0x12, false)); }
@@ -34153,12 +34156,17 @@ public static class ConsensHands {
       BringWindowToTop(target.Handle);
       SetForegroundWindow(target.Handle);
       if (joined) AttachThreadInput(self, other, false);
+      if (tries == 3) SwitchToThisWindow(target.Handle, true);
+      if (tries == 4) try { AutomationElement.FromHandle(target.Handle).SetFocus(); } catch (Exception) { }
+      // A window that comes back from the task bar gets the keyboard with it.
+      if (tries == 5) { ShowWindow(target.Handle, 6); Thread.Sleep(300); ShowWindow(target.Handle, 9); }
       for (int i = 0; i < 10; i += 1) {
         Thread.Sleep(50);
         if (InFront(target)) return;
       }
     }
-    throw Fail("not_front", target.App);
+    var holds = Front();
+    throw Fail("not_front", holds == IntPtr.Zero || holds == target.Handle ? target.App : target.App + " (" + Read(holds).App + " stays there)");
   }
 
   // --- Elements -----------------------------------------------------------------------------------
@@ -34578,12 +34586,27 @@ public static class ConsensHands {
     }
     Thread.Sleep(200);
   }
+  /** Older programs do not know Control+A, and in some it means more than the field. */
+  static bool Selected() {
+    var field = Focused();
+    try {
+      object pattern;
+      if (field == null || field.Current.ControlType != ControlType.Edit || !field.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return false;
+      var text = (TextPattern)pattern;
+      var all = text.DocumentRange.GetText(-1);
+      if (all == "") return true;
+      text.DocumentRange.Select();
+      Thread.Sleep(60);
+      var chosen = text.GetSelection();
+      return chosen.Length == 1 && chosen[0].GetText(-1) == all;
+    } catch (Exception) { return false; }
+  }
   static void Type(Request request) {
     var target = Aim(request);
     Bring(target);
     MayType();
     if (request.Yes("replaces")) {
-      Strike(new List<ushort> { 0x11, 0x41 }, 0);
+      if (!Selected()) Strike(new List<ushort> { 0x11, 0x41 }, 0);
       Thread.Sleep(60);
       Strike(new List<ushort> { 0x08 }, 0);
       Thread.Sleep(60);
@@ -34702,7 +34725,7 @@ public static class ConsensHands {
 
 // connect/computer.mjs
 var IDLE2 = 18e4;
-var COMES_UP2 = 6e4;
+var COMES_UP2 = 12e4;
 var ANSWERS = 45e3;
 var WHY3 = {
   not_here: "This computer cannot be used this way: that works on a Mac and on Windows.",
@@ -34745,9 +34768,14 @@ var NoHands = class extends Error {
   }
 };
 var REFERENCES = ["UIAutomationClient", "UIAutomationTypes", "WindowsBase", "System.Core", "System.Drawing", "System.Windows.Forms", "System.Web.Extensions", "Microsoft.CSharp"];
-var BOOT = [
+var boot = (file) => [
   "$ErrorActionPreference = 'Stop'",
-  `try { Add-Type -TypeDefinition ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))) -ReferencedAssemblies ${REFERENCES.join(",")} } catch { [Console]::Out.WriteLine('{"ready":false}'); [Console]::Error.WriteLine($_.Exception.Message); foreach ($one in $_.TargetObject) { [Console]::Error.WriteLine($one) }; exit 1 }`,
+  `$file = '${file.replaceAll("'", "''")}'`,
+  "$source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))",
+  "$there = $false",
+  "if (Test-Path -LiteralPath $file) { try { [void][Reflection.Assembly]::LoadFrom($file); $there = $true } catch { } }",
+  '$fresh = "$file.$PID.dll"',
+  `try { if (-not $there) { try { Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} -OutputAssembly $fresh; Move-Item -Force -LiteralPath $fresh $file; [void][Reflection.Assembly]::LoadFrom($file) } catch { Remove-Item -Force -LiteralPath $fresh -ErrorAction SilentlyContinue; Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} } } } catch { [Console]::Out.WriteLine('{"ready":false}'); [Console]::Error.WriteLine($_.Exception.Message); foreach ($one in $_.TargetObject) { [Console]::Error.WriteLine($one) }; exit 1 }`,
   "[ConsensHands]::Run()"
 ].join("; ");
 var Computer = class {
@@ -34765,11 +34793,24 @@ var Computer = class {
   }
   begins() {
     if (this.command) return { program: this.command[0], args: this.command.slice(1) };
-    if (this.platform === "win32") return { program: POWERSHELL, args: ["-NoProfile", "-NonInteractive", "-Command", BOOT], first: `${Buffer.from(WINDOWS4).toString("base64")}
+    if (this.platform === "win32") return { program: POWERSHELL, args: ["-NoProfile", "-NonInteractive", "-Command", boot(this.made())], first: `${Buffer.from(WINDOWS4).toString("base64")}
 ` };
     const file = path56.join(privateDir(this.dir), "computer.js");
     writePrivate(file, MAC3);
     return { program: "/usr/bin/osascript", args: ["-l", "JavaScript", file] };
+  }
+  /** Where the program for Windows lies once it is made. Those of other versions go. */
+  made() {
+    const dir = privateDir(this.dir);
+    const name = `hands-${createHash18("sha256").update(WINDOWS4).digest("hex").slice(0, 16)}.dll`;
+    for (const one of fs53.readdirSync(dir)) {
+      if (!/^hands-.*\.dll$/.test(one) || one.startsWith(name)) continue;
+      try {
+        fs53.rmSync(path56.join(dir, one), { force: true });
+      } catch {
+      }
+    }
+    return path56.join(dir, name);
   }
   async start() {
     if (!this.there) throw new NoHands("not_here");
@@ -35435,10 +35476,10 @@ import path58 from "node:path";
 import { spawn as spawn7 } from "node:child_process";
 
 // connect/xcode.mjs
-import fs53 from "node:fs";
+import fs54 from "node:fs";
 import os24 from "node:os";
 import path57 from "node:path";
-import { createHash as createHash18 } from "node:crypto";
+import { createHash as createHash19 } from "node:crypto";
 
 // connect/simulator_source.mjs
 var SOURCE4 = '/// The one part of the simulator beside a chat that Node cannot do\n/// (connect/simulator.mjs): the picture of a booted iOS simulator, fingers and\n/// keys on it, and what stands on its screen.\n///\n/// Apple offers no public way to any of this. Xcode\'s own Simulator uses the\n/// frameworks CoreSimulator and SimulatorKit for it, and so does this file. It\n/// links neither: they lie elsewhere with every Xcode, so everything goes\n/// through the Objective-C runtime, and what is missing there is said instead of\n/// crashing. The program on the computer compiles this file with the person\'s\n/// own Xcode, without which there is no simulator anyway.\n///\n/// Usage: simulator <udid> <developer dir>. It reads one JSON object per line\n/// and writes messages: length (4 bytes, big-endian), kind (1 byte), content.\n/// Kind 1 is a picture with a JSON header in front (2 bytes for its length),\n/// kind 2 is JSON. It ends when its input closes.\nimport AppKit\nimport CoreMedia\nimport CoreVideo\nimport Foundation\nimport ImageIO\nimport IOSurface\nimport VideoToolbox\n\nsetvbuf(stdout, nil, _IOFBF, 0)\nsignal(SIGPIPE, SIG_IGN)\n\nstruct Failure: Error { let code: String }\n\n// MARK: - What goes out\n\nfinal class Out: @unchecked Sendable {\n    private let queue = DispatchQueue(label: "out", qos: .userInteractive)\n\n    private func write(_ kind: UInt8, _ parts: [Data]) {\n        queue.async {\n            var message = Data(capacity: 5 + parts.reduce(0) { $0 + $1.count })\n            withUnsafeBytes(of: UInt32(1 + parts.reduce(0) { $0 + $1.count }).bigEndian) { message.append(contentsOf: $0) }\n            message.append(kind)\n            parts.forEach { message.append($0) }\n            message.withUnsafeBytes { bytes in\n                var at = 0\n                while at < bytes.count {\n                    let done = Darwin.write(1, bytes.baseAddress! + at, bytes.count - at)\n                    if done < 0, errno == EINTR { continue }\n                    if done <= 0 { exit(0) }\n                    at += done\n                }\n            }\n        }\n    }\n\n    func say(_ words: [String: Any]) {\n        if let data = try? JSONSerialization.data(withJSONObject: words) { write(2, [data]) }\n    }\n\n    func show(_ header: [String: Any], _ picture: Data) {\n        guard let head = try? JSONSerialization.data(withJSONObject: header) else { return }\n        var size = Data()\n        withUnsafeBytes(of: UInt16(head.count).bigEndian) { size.append(contentsOf: $0) }\n        write(1, [size, head, picture])\n    }\n\n    func end(_ code: String) -> Never {\n        say(["t": "end", "code": code])\n        queue.sync {}\n        exit(1)\n    }\n}\nlet out = Out()\n\n// MARK: - The device\n\ntypealias ErrorPointer = AutoreleasingUnsafeMutablePointer<NSError?>\n\nfunc object(_ target: NSObject, _ name: String) -> NSObject? {\n    let selector = NSSelectorFromString(name)\n    guard target.responds(to: selector) else { return nil }\n    return target.perform(selector)?.takeUnretainedValue() as? NSObject\n}\n\nfunc way<T>(_ target: NSObject, _ name: String, as type: T.Type) -> (T, Selector)? {\n    let selector = NSSelectorFromString(name)\n    guard target.responds(to: selector), let found = target.method(for: selector) else { return nil }\n    return (unsafeBitCast(found, to: type), selector)\n}\n\nfunc symbol<T>(_ name: String, as type: T.Type) -> T? {\n    // RTLD_DEFAULT, which Swift does not know.\n    guard let found = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil }\n    return unsafeBitCast(found, to: type)\n}\n\nfunc findDevice(_ udid: String, developer: String) throws -> NSObject {\n    for path in [\n        "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/CoreSimulator",\n        "\\(developer)/../SharedFrameworks/SimulatorKit.framework/SimulatorKit",\n        "\\(developer)/Library/PrivateFrameworks/SimulatorKit.framework/SimulatorKit",\n    ] { _ = dlopen(path, RTLD_NOW) }\n    typealias Shared = @convention(c) (AnyObject, Selector, NSString, ErrorPointer) -> AnyObject?\n    typealias Set = @convention(c) (AnyObject, Selector, ErrorPointer) -> AnyObject?\n    var error: NSError?\n    let shared = NSSelectorFromString("sharedServiceContextForDeveloperDir:error:")\n    guard let type: AnyClass = NSClassFromString("SimServiceContext"), let found = class_getClassMethod(type, shared),\n          let context = unsafeBitCast(method_getImplementation(found), to: Shared.self)(type, shared, developer as NSString, &error) as? NSObject,\n          let (set, selector) = way(context, "defaultDeviceSetWithError:", as: Set.self),\n          let devices = (set(context, selector, &error) as? NSObject)?.value(forKey: "devices") as? [NSObject]\n    else { throw Failure(code: "unknown_xcode") }\n    guard let device = devices.first(where: { ($0.value(forKey: "UDID") as? NSUUID)?.uuidString == udid }) else { throw Failure(code: "no_device") }\n    return device\n}\n\n// MARK: - Its picture\n\n@objc protocol Display {\n    @objc(registerScreenCallbacksWithUUID:callbackQueue:frameCallback:surfacesChangedCallback:propertiesChangedCallback:)\n    func register(uuid: UUID, queue: DispatchQueue, frame: @convention(block) @escaping () -> Void, surfaces: @convention(block) @escaping () -> Void, properties: @convention(block) @escaping () -> Void)\n}\n\n/// What somebody wants to see of it. Without `video` each picture is a JPEG of its own.\nstruct Wish: Equatable {\n    var on = false\n    var video = false\n    var width = 0\n    var fps = 60\n    var bits = 6_000_000\n    var quality = 0.7\n}\n\nfinal class Camera: @unchecked Sendable {\n    /// Pictures on their way. The next one waits for the first of them to be seen, and is then the newest.\n    private static let flying = 3\n    /// What stands still is said again, for each time the encoder has more to give to it.\n    private static let settle: [Double] = [0.12, 0.35, 0.8]\n\n    private let queue: DispatchQueue\n    private let device: NSObject\n    private let native: CGSize\n    private var displays: [NSObject] = []\n    private var tokens: [UUID] = []\n    private var wish = Wish()\n    private var under = 0\n    private var sent: UInt64 = 0\n    private var last = 0.0\n    private var seed: UInt32 = 0\n    private var surfaceID: UInt32 = 0\n    private var dirty = false\n    private var due = false\n    private var fresh = true\n    private var stills = 0\n    private var stillTurn = 0\n    private var pool: CVPixelBufferPool?\n    private var poolSize = CGSize.zero\n    private var transfer: VTPixelTransferSession?\n    private var encoder: VTCompressionSession?\n\n    init(device: NSObject, queue: DispatchQueue) throws {\n        (self.device, self.queue) = (device, queue)\n        typealias Size = @convention(c) (AnyObject, Selector) -> CGSize\n        guard let type = object(device, "deviceType"), let (size, selector) = way(type, "mainScreenSize", as: Size.self) else { throw Failure(code: "unknown_xcode") }\n        native = size(type, selector)\n        VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)\n        if let transfer { VTSessionSetProperty(transfer, key: kVTPixelTransferPropertyKey_ScalingMode, value: kVTScalingMode_Normal) }\n        try wire()\n    }\n\n    var size: CGSize { native }\n\n    /// The device offers several displays, and which one is its screen shows only in the size of what it draws.\n    private func wire() throws {\n        guard let io = object(device, "io") else { throw Failure(code: "not_booted") }\n        _ = object(io, "updateIOPorts")\n        guard let ports = io.value(forKey: "deviceIOPorts") as? [NSObject] else { throw Failure(code: "unknown_xcode") }\n        displays = ports.compactMap { port in\n            guard let name = object(port, "portIdentifier"), "\\(name)" == "com.apple.framebuffer.display", let display = object(port, "descriptor"),\n                  display.responds(to: NSSelectorFromString("framebufferSurface")), display.responds(to: #selector(Display.register)) else { return nil }\n            return display\n        }\n        guard !displays.isEmpty else { throw Failure(code: "not_booted") }\n        for display in displays {\n            let changed: @convention(block) () -> Void = { [weak self] in self?.changed() }\n            let nothing: @convention(block) () -> Void = {}\n            // Only with somebody registered does the simulator draw into a surface at all.\n            (display as AnyObject).register(uuid: UUID(), queue: queue, frame: changed, surfaces: changed, properties: nothing)\n        }\n    }\n\n    private func surface() -> IOSurface? {\n        var best: IOSurface?\n        for display in displays {\n            guard let found = display.perform(NSSelectorFromString("framebufferSurface"))?.takeUnretainedValue() else { continue }\n            let one = unsafeBitCast(found, to: IOSurface.self)\n            let (width, height) = (CGFloat(IOSurfaceGetWidth(one)), CGFloat(IOSurfaceGetHeight(one)))\n            if (width == native.width && height == native.height) || (width == native.height && height == native.width) { return one }\n            if best == nil || IOSurfaceGetWidth(one) > IOSurfaceGetWidth(best!) { best = one }\n        }\n        return best\n    }\n\n    func want(_ new: Wish) {\n        if new.video != wish.video || new.width != wish.width || new.bits != wish.bits || new.fps != wish.fps { drop() }\n        // Whoever was on the way to what was shown before is not waited for.\n        under = 0\n        wish = new\n        again()\n    }\n\n    /// Somebody has come or lost a picture: the next one has to stand for itself.\n    func again() {\n        fresh = true\n        touch()\n    }\n\n    func seen(_ count: Int) {\n        under = max(0, under - count)\n        if dirty { take() }\n    }\n\n    private func changed() {\n        guard wish.on, let now = surface() else { return }\n        // The simulator also calls when it drew the same once more.\n        if IOSurfaceGetSeed(now) == seed, IOSurfaceGetID(now) == surfaceID {\n            // Its call can come a moment before the count goes up.\n            queue.asyncAfter(deadline: .now() + 0.004) { [weak self] in\n                guard let self, let now = self.surface(), IOSurfaceGetSeed(now) != self.seed || IOSurfaceGetID(now) != self.surfaceID else { return }\n                self.touch()\n            }\n            return\n        }\n        touch()\n    }\n\n    private func touch() {\n        dirty = true\n        stills = 0\n        stillTurn += 1\n        take()\n    }\n\n    private func take() {\n        guard wish.on, dirty, !due, under < Self.flying else { return }\n        let wait = last + 1 / Double(max(1, wish.fps)) - ProcessInfo.processInfo.systemUptime\n        if wait > 0.001 {\n            due = true\n            queue.asyncAfter(deadline: .now() + wait) { [weak self] in\n                self?.due = false\n                self?.take()\n            }\n            return\n        }\n        guard let now = surface(), let copy = scaled(now) else { return }\n        dirty = false\n        (seed, surfaceID) = (IOSurfaceGetSeed(now), IOSurfaceGetID(now))\n        last = ProcessInfo.processInfo.systemUptime\n        deliver(copy)\n        settle(copy)\n    }\n\n    /// At rest the picture gets sharp.\n    private func settle(_ picture: CVPixelBuffer) {\n        guard wish.video, stills < Self.settle.count else { return }\n        let turn = stillTurn\n        queue.asyncAfter(deadline: .now() + Self.settle[stills]) { [weak self] in\n            guard let self, self.stillTurn == turn, !self.dirty, self.wish.on, self.under < Self.flying else { return }\n            self.stills += 1\n            self.deliver(picture)\n            self.settle(picture)\n        }\n    }\n\n    /// A copy of its own: the simulator goes on drawing into the surface.\n    private func scaled(_ surface: IOSurface) -> CVPixelBuffer? {\n        var wrapped: Unmanaged<CVPixelBuffer>?\n        guard CVPixelBufferCreateWithIOSurface(nil, surface, nil, &wrapped) == kCVReturnSuccess, let source = wrapped?.takeRetainedValue(), let transfer else { return nil }\n        let (width, height) = (IOSurfaceGetWidth(surface), IOSurfaceGetHeight(surface))\n        let scale = wish.width > 0 ? min(1, Double(wish.width) / Double(width)) : 1\n        // The encoder takes even numbers only.\n        let size = CGSize(width: Int(Double(width) * scale / 2) * 2, height: Int(Double(height) * scale / 2) * 2)\n        if pool == nil || size != poolSize {\n            drop()\n            pool = nil\n            poolSize = size\n            CVPixelBufferPoolCreate(nil, nil, [\n                kCVPixelBufferWidthKey: Int(size.width), kCVPixelBufferHeightKey: Int(size.height),\n                kCVPixelBufferPixelFormatTypeKey: wish.video ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange : kCVPixelFormatType_32BGRA,\n                kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,\n            ] as CFDictionary, &pool)\n        }\n        var copy: CVPixelBuffer?\n        guard let pool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &copy) == kCVReturnSuccess, let copy else { return nil }\n        guard VTPixelTransferSessionTransferImage(transfer, from: source, to: copy) == noErr else { return nil }\n        return copy\n    }\n\n    private func drop() {\n        if let encoder { VTCompressionSessionInvalidate(encoder) }\n        encoder = nil\n        pool = nil\n        fresh = true\n    }\n\n    private func deliver(_ picture: CVPixelBuffer) {\n        let (width, height) = (CVPixelBufferGetWidth(picture), CVPixelBufferGetHeight(picture))\n        guard wish.video else {\n            guard let data = jpeg(picture, quality: wish.quality) else { return }\n            under += 1\n            out.show(["w": width, "h": height, "key": true], data)\n            return\n        }\n        if encoder == nil { encoder = session(width, height) }\n        guard let encoder else {\n            wish.video = false\n            out.say(["t": "no_video"])\n            drop()\n            touch()\n            return\n        }\n        under += 1\n        sent += 1\n        let options = fresh ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil\n        fresh = false\n        let time = CMTime(value: CMTimeValue(ProcessInfo.processInfo.systemUptime * 1_000_000), timescale: 1_000_000)\n        let status = VTCompressionSessionEncodeFrame(encoder, imageBuffer: picture, presentationTimeStamp: time, duration: .invalid, frameProperties: options, infoFlagsOut: nil) { [weak self] status, flags, sample in\n            guard status == noErr, !flags.contains(.frameDropped), let sample, let said = Self.chunk(sample) else {\n                self?.queue.async {\n                    self?.fresh = true\n                    self?.seen(1)\n                }\n                return\n            }\n            out.show(said.header.merging(["w": width, "h": height, "at": time.value]) { one, _ in one }, said.data)\n        }\n        if status != noErr {\n            under -= 1\n            drop()\n        }\n    }\n\n    private func session(_ width: Int, _ height: Int) -> VTCompressionSession? {\n        var made: VTCompressionSession?\n        for quick in [true, false] {\n            let kind = quick ? [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true] as CFDictionary : nil\n            if VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height), codecType: kCMVideoCodecType_H264, encoderSpecification: kind, imageBufferAttributes: nil, compressedDataAllocator: nil, outputCallback: nil, refcon: nil, compressionSessionOut: &made) == noErr, made != nil { break }\n        }\n        guard let made else { return nil }\n        for (key, value) in [\n            (kVTCompressionPropertyKey_RealTime, true as CFTypeRef), (kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel),\n            (kVTCompressionPropertyKey_AllowFrameReordering, false as CFTypeRef), (kVTCompressionPropertyKey_AverageBitRate, wish.bits as CFTypeRef),\n            (kVTCompressionPropertyKey_ExpectedFrameRate, wish.fps as CFTypeRef), (kVTCompressionPropertyKey_MaxKeyFrameInterval, 36_000 as CFTypeRef),\n        ] { VTSessionSetProperty(made, key: key, value: value) }\n        VTCompressionSessionPrepareToEncodeFrames(made)\n        return made\n    }\n\n    private static func chunk(_ sample: CMSampleBuffer) -> (header: [String: Any], data: Data)? {\n        guard let block = CMSampleBufferGetDataBuffer(sample) else { return nil }\n        var data = Data(count: CMBlockBufferGetDataLength(block))\n        let count = data.count\n        guard data.withUnsafeMutableBytes({ CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count, destination: $0.baseAddress!) }) == noErr else { return nil }\n        let marks = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]])?.first\n        guard marks?[kCMSampleAttachmentKey_NotSync] as? Bool != true else { return (["key": false], data) }\n        guard let format = CMSampleBufferGetFormatDescription(sample),\n              let atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any],\n              let about = atoms["avcC"] as? Data, about.count > 3 else { return nil }\n        let codec = "avc1." + about[1...3].map { String(format: "%02x", $0) }.joined()\n        return (["key": true, "codec": codec, "about": about.base64EncodedString()], data)\n    }\n\n    /// One picture as it is now, beside those that somebody watches. `turned`: by how many quarters to the left it is drawn, for the device always gives it as if it stood upright.\n    func still(longest: Double, quality: Double, turned: Int) -> (width: Int, height: Int, data: Data)? {\n        var wrapped: Unmanaged<CVPixelBuffer>?\n        var whole: CGImage?\n        guard let now = surface(), CVPixelBufferCreateWithIOSurface(nil, now, nil, &wrapped) == kCVReturnSuccess, let source = wrapped?.takeRetainedValue() else { return nil }\n        VTCreateCGImageFromCVPixelBuffer(source, options: nil, imageOut: &whole)\n        guard let whole else { return nil }\n        let scale = min(1, longest / Double(max(whole.width, whole.height)))\n        let (width, height) = (Double(whole.width) * scale, Double(whole.height) * scale)\n        let lies = turned % 2 != 0\n        let size = (width: Int((lies ? height : width).rounded()), height: Int((lies ? width : height).rounded()))\n        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let paper = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }\n        paper.interpolationQuality = .high\n        paper.translateBy(x: Double(size.width) / 2, y: Double(size.height) / 2)\n        paper.rotate(by: Double(turned) * .pi / 2)\n        paper.draw(whole, in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))\n        guard let picture = paper.makeImage(), let data = jpeg(picture, quality: quality) else { return nil }\n        return (size.width, size.height, data)\n    }\n\n    private func jpeg(_ picture: CVPixelBuffer, quality: Double) -> Data? {\n        var image: CGImage?\n        VTCreateCGImageFromCVPixelBuffer(picture, options: nil, imageOut: &image)\n        return image.flatMap { jpeg($0, quality: quality) }\n    }\n\n    private func jpeg(_ image: CGImage, quality: Double) -> Data? {\n        let data = NSMutableData()\n        guard let target = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }\n        CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)\n        return CGImageDestinationFinalize(target) ? data as Data : nil\n    }\n}\n\n// MARK: - Fingers and keys\n\nfinal class Hand {\n    private typealias Touch = @convention(c) (UnsafePointer<CGPoint>, UnsafePointer<CGPoint>?, UInt32, Int32, CGFloat, CGFloat, UInt32) -> UnsafeMutableRawPointer?\n    private typealias Key = @convention(c) (UInt32, UInt32) -> UnsafeMutableRawPointer?\n    private typealias Button = @convention(c) (Int32, Int32, Int32) -> UnsafeMutableRawPointer?\n    private typealias Send = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer, ObjCBool, AnyObject?, AnyObject?) -> Void\n\n    private static let screen: UInt32 = 0x32\n    private static let buttons: Int32 = 0x33\n    private static let edges: [String: UInt32] = ["left": 1, "top": 2, "bottom": 3, "right": 4]\n\n    private let device: NSObject\n    private let queue: DispatchQueue\n    private let client: NSObject\n    private let touches: Touch\n    private let keys: Key?\n    private let presses: Button?\n\n    init(device: NSObject, queue: DispatchQueue) throws {\n        (self.device, self.queue) = (device, queue)\n        typealias Make = @convention(c) (AnyObject, Selector, AnyObject, ErrorPointer) -> Unmanaged<AnyObject>?\n        let selector = NSSelectorFromString("initWithDevice:error:")\n        var error: NSError?\n        guard let type: AnyClass = NSClassFromString("_TtC12SimulatorKit24SimDeviceLegacyHIDClient"), let make = class_getMethodImplementation(type, selector), let raw = class_createInstance(type, 0) as? NSObject,\n              let touch = symbol("IndigoHIDMessageForMouseNSEvent", as: Touch.self) else { throw Failure(code: "unknown_xcode") }\n        guard let made = unsafeBitCast(make, to: Make.self)(Unmanaged.passRetained(raw).takeUnretainedValue(), selector, device, &error)?.takeUnretainedValue() as? NSObject else { throw Failure(code: "not_booted") }\n        client = made\n        touches = touch\n        keys = symbol("IndigoHIDMessageForKeyboardArbitrary", as: Key.self)\n        presses = symbol("IndigoHIDMessageForButton", as: Button.self)\n    }\n\n    private func send(_ message: UnsafeMutableRawPointer?) {\n        guard let message else { return }\n        guard let (send, selector) = way(client, "sendWithMessage:freeWhenDone:completionQueue:completion:", as: Send.self) else {\n            free(message)\n            return\n        }\n        send(client, selector, message, true, nil, nil)\n    }\n\n    /// Places are parts of the screen from 0 to 1, as it stands upright.\n    func touch(_ points: [CGPoint], down: Bool, edge: String = "") {\n        guard var first = points.first else { return }\n        // Moving is a press at another place. The function refuses the event that means it on the Mac.\n        let event: Int32 = down ? 1 : 2\n        if points.count > 1 {\n            var second = points[1]\n            send(touches(&first, &second, Self.screen, event, 1, 1, 0))\n        } else {\n            send(touches(&first, nil, Self.screen, event, 1, 1, Self.edges[edge] ?? 0))\n        }\n    }\n\n    func key(_ usage: UInt32, down: Bool) { send(keys?(usage, down ? 1 : 2)) }\n\n    func press(_ source: Int32, for time: Double = 0.05) {\n        send(presses?(source, 1, Self.buttons))\n        queue.asyncAfter(deadline: .now() + time) { [self] in send(presses?(source, 2, Self.buttons)) }\n    }\n\n    /// The press of a home button does not arrive in newer systems. Bringing the home screen to the front does the same.\n    func home() {\n        typealias Launch = @convention(c) (AnyObject, Selector, NSString, NSDictionary, UnsafeMutablePointer<pid_t>, ErrorPointer) -> ObjCBool\n        let device = self.device\n        DispatchQueue.global(qos: .userInitiated).async {\n            guard let (launch, selector) = way(device, "launchApplicationWithID:options:pid:error:", as: Launch.self) else { return }\n            var pid: pid_t = 0\n            var error: NSError?\n            _ = launch(device, selector, "com.apple.springboard", [:], &pid, &error)\n        }\n    }\n\n    /// 1 upright, 2 upside down, 3 and 4 on its sides. It goes to the system the way Xcode\'s Simulator sends it.\n    func turn(_ side: UInt32) -> Bool {\n        typealias Lookup = @convention(c) (AnyObject, Selector, NSString, ErrorPointer) -> mach_port_t\n        var error: NSError?\n        guard (1...4).contains(side), let (lookup, selector) = way(device, "lookup:error:", as: Lookup.self) else { return false }\n        let port = lookup(device, selector, "PurpleWorkspacePort", &error)\n        guard port != 0 else { return false }\n        var event = [UInt32](repeating: 0, count: 28)\n        return event.withUnsafeMutableBytes { bytes in\n            let base = bytes.baseAddress!\n            let header = base.assumingMemoryBound(to: mach_msg_header_t.self)\n            header.pointee.msgh_bits = mach_msg_bits_t(MACH_MSG_TYPE_COPY_SEND)\n            header.pointee.msgh_size = 108\n            header.pointee.msgh_remote_port = port\n            header.pointee.msgh_id = 0x7B\n            base.storeBytes(of: 50 | 0x20000, toByteOffset: 0x18, as: UInt32.self)\n            base.storeBytes(of: 4, toByteOffset: 0x48, as: UInt32.self)\n            base.storeBytes(of: side, toByteOffset: 0x4C, as: UInt32.self)\n            return mach_msg_send(header) == KERN_SUCCESS\n        }\n    }\n\n    func keyboard(connected: Bool) {\n        typealias Connect = @convention(c) (AnyObject, Selector, ObjCBool, UInt8, ErrorPointer) -> ObjCBool\n        var error: NSError?\n        guard let (connect, selector) = way(device, "setHardwareKeyboardEnabled:keyboardType:error:", as: Connect.self) else { return }\n        _ = connect(device, selector, ObjCBool(connected), 0, &error)\n    }\n}\n\n// MARK: - What stands on it\n\n/// The names and places of what is on the screen, as VoiceOver would read them.\n/// The system\'s translator asks for every single one through this class, which\n/// passes the question on to the simulator.\nfinal class Reader: NSObject, @unchecked Sendable {\n    private static let most = 400\n    private static let step: CGFloat = 36\n    private static let seconds = 6.0\n    private let device: NSObject\n    private let answers = DispatchQueue(label: "answers", qos: .userInitiated)\n    private let token = UUID().uuidString\n    private var translator: NSObject?\n    private var until = Date.distantPast\n\n    init(device: NSObject) {\n        self.device = device\n        super.init()\n        guard dlopen("/System/Library/PrivateFrameworks/AccessibilityPlatformTranslation.framework/AccessibilityPlatformTranslation", RTLD_NOW) != nil,\n              let type = NSClassFromString("AXPTranslator") as? NSObject.Type, let shared = type.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject,\n              ["setBridgeTokenDelegate:", "setSupportsDelegateTokens:", "setAccessibilityEnabled:"].allSatisfy({ shared.responds(to: NSSelectorFromString($0)) }) else { return }\n        shared.setValue(self, forKey: "bridgeTokenDelegate")\n        shared.setValue(true, forKey: "supportsDelegateTokens")\n        shared.setValue(true, forKey: "accessibilityEnabled")\n        translator = shared\n    }\n\n    func read() -> [String: Any]? {\n        typealias Front = @convention(c) (AnyObject, Selector, UInt32, NSString) -> AnyObject?\n        typealias At = @convention(c) (AnyObject, Selector, CGPoint, UInt32, NSString) -> AnyObject?\n        until = Date().addingTimeInterval(Self.seconds)\n        guard let translator, let (front, selector) = way(translator, "frontmostApplicationWithDisplayId:bridgeDelegateToken:", as: Front.self),\n              let found = front(translator, selector, 0, token as NSString) as? NSObject, let app = element(found) else { return nil }\n        let screen = app.accessibilityFrame()\n        var parts: [[String: Any]] = []\n        var known: [NSRect] = []\n        var met = Set<ObjectIdentifier>()\n        walk(app, screen, &parts, &known, &met, 0)\n        // Lists and bars keep their content from the walk. A look at points where nothing was found yet brings it.\n        if let (at, selector) = way(translator, "objectAtPoint:displayId:bridgeDelegateToken:", as: At.self), screen.width > 1 {\n            for y in stride(from: Self.step / 2, to: screen.height, by: Self.step) {\n                for x in stride(from: Self.step / 2, to: screen.width, by: Self.step * 1.5) where parts.count < Self.most && Date() < until {\n                    let point = CGPoint(x: screen.minX + x, y: screen.minY + y)\n                    guard !known.contains(where: { $0.contains(point) }), let hit = at(translator, selector, point, 0, token as NSString) as? NSObject, let one = element(hit) else { continue }\n                    let frame = one.accessibilityFrame()\n                    if known.contains(frame) { continue }\n                    if frame.width >= screen.width, frame.height >= screen.height { continue }\n                    walk(one, screen, &parts, &known, &met, 0)\n                }\n            }\n        }\n        var said: [String: Any] = ["w": screen.width, "h": screen.height, "parts": parts]\n        if let name = text(app, "accessibilityLabel") { said["app"] = name }\n        if found.responds(to: NSSelectorFromString("pid")), let pid = found.value(forKey: "pid") as? NSNumber { said["pid"] = pid }\n        return said\n    }\n\n    private func element(_ translation: NSObject) -> NSAccessibilityElement? {\n        typealias Turn = @convention(c) (AnyObject, Selector, AnyObject) -> AnyObject?\n        translation.setValue(token, forKey: "bridgeDelegateToken")\n        guard let translator, let (turn, selector) = way(translator, "macPlatformElementFromTranslation:", as: Turn.self) else { return nil }\n        return turn(translator, selector, translation) as? NSAccessibilityElement\n    }\n\n    private func walk(_ one: NSAccessibilityElement, _ screen: NSRect, _ parts: inout [[String: Any]], _ known: inout [NSRect], _ met: inout Set<ObjectIdentifier>, _ depth: Int) {\n        guard parts.count < Self.most, depth < 60, Date() < until, met.insert(ObjectIdentifier(one)).inserted else { return }\n        // Each child comes with a translation of its own that does not know yet whom to ask.\n        (one.value(forKey: "translation") as? NSObject)?.setValue(token, forKey: "bridgeDelegateToken")\n        let frame = one.accessibilityFrame()\n        let role = (text(one, "accessibilityRole") ?? "").replacingOccurrences(of: "AX", with: "")\n        let children = (one.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }\n        let (label, value, id) = (text(one, "accessibilityLabel"), text(one, "accessibilityValue"), text(one, "accessibilityIdentifier"))\n        let seen = frame.width > 0 && frame.height > 0 && frame.intersects(screen)\n        if depth > 0 || role != "Application", seen, label != nil || value != nil || (children.isEmpty && role != "Group" && !role.isEmpty) {\n            var part: [String: Any] = ["role": role, "x": frame.minX - screen.minX, "y": frame.minY - screen.minY, "w": frame.width, "h": frame.height, "depth": depth]\n            if let label { part["label"] = label }\n            if let value { part["value"] = value }\n            if let id { part["id"] = id }\n            if (one.value(forKey: "accessibilityEnabled") as? NSNumber)?.boolValue == false { part["off"] = true }\n            parts.append(part)\n        }\n        if children.isEmpty, seen, role != "Group", frame.width * frame.height < screen.width * screen.height / 2 { known.append(frame) }\n        for child in children { walk(child, screen, &parts, &known, &met, depth + 1) }\n    }\n\n    private func text(_ one: NSObject, _ key: String) -> String? {\n        let value = one.value(forKey: key)\n        let words = value as? String ?? (value as? NSAttributedString)?.string ?? (value as? NSNumber)?.stringValue ?? ""\n        return words.isEmpty ? nil : String(words.prefix(300))\n    }\n\n    private static func nothing() -> AnyObject? {\n        (NSClassFromString("AXPTranslatorResponse") as? NSObject.Type)?.perform(NSSelectorFromString("emptyResponse"))?.takeUnretainedValue()\n    }\n\n    @objc(accessibilityTranslationDelegateBridgeCallbackWithToken:)\n    func bridge(token: String) -> AnyObject {\n        let ask: @convention(block) (AnyObject?) -> AnyObject? = { [weak self] request in\n            guard let self, let request else { return Self.nothing() }\n            return self.ask(request)\n        }\n        return ask as AnyObject\n    }\n\n    private func ask(_ request: AnyObject) -> AnyObject? {\n        typealias Ask = @convention(c) (AnyObject, Selector, AnyObject, DispatchQueue, AnyObject) -> Void\n        final class Box { var value: AnyObject? }\n        guard Date() < until, let (send, selector) = way(device, "sendAccessibilityRequestAsync:completionQueue:completionHandler:", as: Ask.self) else { return Self.nothing() }\n        let (box, came) = (Box(), DispatchSemaphore(value: 0))\n        let done: @convention(block) (AnyObject?) -> Void = { answer in\n            box.value = answer\n            came.signal()\n        }\n        send(device, selector, request, answers, done as AnyObject)\n        return came.wait(timeout: .now() + 2) == .success ? box.value ?? Self.nothing() : Self.nothing()\n    }\n\n    @objc(accessibilityTranslationConvertPlatformFrameToSystem:withToken:)\n    func convert(rect: NSRect, withToken token: String) -> NSRect { rect }\n\n    @objc(accessibilityTranslationRootParentWithToken:)\n    func root(withToken token: String) -> AnyObject? { nil }\n}\n\n// MARK: - What comes in\n\nguard CommandLine.arguments.count == 3 else { out.end("usage") }\nlet work = DispatchQueue(label: "work", qos: .userInteractive)\nlet reading = DispatchQueue(label: "reading", qos: .userInitiated)\n\ndo {\n    let device = try findDevice(CommandLine.arguments[1], developer: CommandLine.arguments[2])\n    guard device.value(forKey: "stateString") as? String == "Booted" else { throw Failure(code: "not_booted") }\n    let camera = try Camera(device: device, queue: work)\n    let hand = try Hand(device: device, queue: work)\n    let reader = Reader(device: device)\n    out.say(["t": "ready", "w": camera.size.width, "h": camera.size.height])\n\n    func hear(_ said: [String: Any]) {\n        let number = { (key: String) in (said[key] as? NSNumber)?.doubleValue ?? 0 }\n        let place = { (x: String, y: String) in CGPoint(x: min(1, max(0, number(x))), y: min(1, max(0, number(y)))) }\n        switch said["t"] as? String {\n        case "want":\n            camera.want(Wish(on: said["on"] as? Bool ?? false, video: said["video"] as? Bool ?? false, width: Int(number("width")), fps: Int(number("fps")), bits: Int(number("bits")), quality: number("quality")))\n        case "seen": camera.seen(max(1, Int(number("count"))))\n        case "again": camera.again()\n        case "still":\n            guard let one = camera.still(longest: number("longest"), quality: number("quality"), turned: Int(number("turned"))) else { return out.say(["t": "no_still", "id": said["id"] ?? 0]) }\n            out.show(["still": said["id"] ?? 0, "w": one.width, "h": one.height], one.data)\n        case "touch":\n            hand.touch([place("x", "y")] + (said["x2"] != nil ? [place("x2", "y2")] : []), down: said["down"] as? Bool ?? false, edge: said["edge"] as? String ?? "")\n        case "key": hand.key(UInt32(max(0, min(0xFFFF, number("usage")))), down: said["down"] as? Bool ?? false)\n        case "press":\n            switch said["button"] as? String {\n            case "home": hand.home()\n            case "lock": hand.press(1)\n            case "siri": hand.press(0x400002, for: 0.3)\n            case "keyboard": hand.press(0x3F0)\n            case "switcher":\n                hand.press(0)\n                work.asyncAfter(deadline: .now() + 0.15) { hand.press(0) }\n            default: break\n            }\n        case "turn": out.say(["t": "turned", "id": said["id"] ?? 0, "done": hand.turn(UInt32(max(0, min(9, number("way")))))])\n        case "keyboard": hand.keyboard(connected: said["connected"] as? Bool ?? true)\n        case "read":\n            let id = said["id"] ?? 0\n            // On a queue of its own, for a full screen takes a second and fingers go on meanwhile.\n            reading.async { out.say((reader.read() ?? [:]).merging(["t": "screen", "id": id]) { _, own in own }) }\n        default: break\n        }\n    }\n\n    Thread.detachNewThread {\n        while let line = readLine() {\n            guard let said = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }\n            work.async { hear(said) }\n        }\n        exit(0)\n    }\n    // A device that is shut down says nothing. Its picture would stand there for ever.\n    let watch = DispatchSource.makeTimerSource(queue: .global())\n    watch.schedule(deadline: .now() + 2, repeating: 2)\n    watch.setEventHandler { if device.value(forKey: "stateString") as? String != "Booted" { out.end("shut_down") } }\n    watch.resume()\n    withExtendedLifetime((camera, hand, reader, watch)) { dispatchMain() }\n} catch {\n    out.end((error as? Failure)?.code ?? "unknown_xcode")\n}\n';
@@ -35449,7 +35490,7 @@ var USUAL = ["/Applications/Xcode.app", "/Applications/Xcode-beta.app"].map((app
 var TYPES2 = "/Library/Developer/CoreSimulator/Profiles/DeviceTypes";
 var LIST = 3e4;
 var COMPILE = 18e4;
-var BOOT2 = 24e4;
+var BOOT = 24e4;
 var FRESH4 = 3e3;
 var WHY4 = {
   no_xcode: "There is no Xcode on this computer.",
@@ -35472,10 +35513,10 @@ function developerDir({ platform = process.platform, env = process.env, home = o
   if (platform !== "darwin") return "";
   let selected = "";
   try {
-    selected = fs53.realpathSync(SELECTED2);
+    selected = fs54.realpathSync(SELECTED2);
   } catch {
   }
-  return [env.DEVELOPER_DIR, selected, ...USUAL, `${home}${USUAL[0]}`].find((dir) => dir && fs53.existsSync(path57.join(dir, "Platforms", "iPhoneSimulator.platform"))) || "";
+  return [env.DEVELOPER_DIR, selected, ...USUAL, `${home}${USUAL[0]}`].find((dir) => dir && fs54.existsSync(path57.join(dir, "Platforms", "iPhoneSimulator.platform"))) || "";
 }
 var versionOf3 = (runtime) => (/iOS-([\d-]+)$/.exec(runtime)?.[1] || "").replace(/-/g, ".");
 var rank3 = (version) => version.split(".").reduce((sum2, part2) => sum2 * 1e3 + Number(part2), 0);
@@ -35549,10 +35590,10 @@ var Xcode = class {
   }
   /** Starts it if it does not run. Resolves to whether that was needed. */
   async boot(id) {
-    const { code: code2, stderr } = await this.simctl(["boot", id], BOOT2);
+    const { code: code2, stderr } = await this.simctl(["boot", id], BOOT);
     const ran = code2 !== 0 && /current state: Booted/i.test(stderr);
     if (code2 !== 0 && !ran) throw new NoSimulator(/Invalid device|not found/i.test(stderr) ? "no_device" : "no_boot");
-    const { code: up } = await this.simctl(["bootstatus", id], BOOT2);
+    const { code: up } = await this.simctl(["bootstatus", id], BOOT);
     this.listed = null;
     if (up !== 0) throw new NoSimulator("no_boot");
     return !ran;
@@ -35577,22 +35618,22 @@ var Xcode = class {
     if (!dir) throw new NoSimulator("no_xcode");
     const about = await this.tool(["swiftc", "--version"]);
     if (about.code !== 0) throw new NoSimulator("setup");
-    const name = `simulator-${createHash18("sha256").update(`${SOURCE4}\0${dir}\0${about.stdout}${about.stderr}`).digest("hex").slice(0, 16)}`;
+    const name = `simulator-${createHash19("sha256").update(`${SOURCE4}\0${dir}\0${about.stdout}${about.stderr}`).digest("hex").slice(0, 16)}`;
     privateDir(this.dir);
     const file = path57.join(this.dir, name);
-    if (fs53.existsSync(file)) return file;
+    if (fs54.existsSync(file)) return file;
     const source = path57.join(this.dir, `${name}.swift`);
     const made2 = `${file}.new`;
-    fs53.writeFileSync(source, SOURCE4, { mode: 384 });
+    fs54.writeFileSync(source, SOURCE4, { mode: 384 });
     const { code: code2, stderr } = await this.tool(["--sdk", "macosx", "swiftc", "-swift-version", "5", "-O", source, "-o", made2], COMPILE);
-    fs53.rmSync(source, { force: true });
+    fs54.rmSync(source, { force: true });
     if (code2 !== 0) {
       const error = /license|first launch/i.test(stderr) ? "setup" : "no_helper";
       this.log("simulator_build_failed", { error, code: code2 });
       throw new NoSimulator(error);
     }
-    for (const old of fs53.readdirSync(this.dir)) if (old.startsWith("simulator-") && old !== path57.basename(made2)) fs53.rmSync(path57.join(this.dir, old), { force: true });
-    fs53.renameSync(made2, file);
+    for (const old of fs54.readdirSync(this.dir)) if (old.startsWith("simulator-") && old !== path57.basename(made2)) fs54.rmSync(path57.join(this.dir, old), { force: true });
+    fs54.renameSync(made2, file);
     return file;
   }
 };
@@ -36216,7 +36257,7 @@ var Simulators = class {
 };
 
 // connect/simulator_tool.mjs
-import fs54 from "node:fs";
+import fs55 from "node:fs";
 import os26 from "node:os";
 import path59 from "node:path";
 import { spawn as spawn8 } from "node:child_process";
@@ -36263,12 +36304,12 @@ var Wrong2 = class extends Error {
 var flat3 = (text6, most) => String(text6 ?? "").replace(/[\u200b-\u200f\u2060\ufeff]/g, "").replace(/\s+/g, " ").trim().slice(0, most).toWellFormed();
 function tail3(file, from = 0) {
   try {
-    const { size: size3 } = fs54.statSync(file);
+    const { size: size3 } = fs55.statSync(file);
     const start2 = Math.max(from, size3 - 64 * 1024);
     const bytes2 = Buffer.alloc(size3 - start2);
-    const open4 = fs54.openSync(file, "r");
-    fs54.readSync(open4, bytes2, 0, bytes2.length, start2);
-    fs54.closeSync(open4);
+    const open4 = fs55.openSync(file, "r");
+    fs55.readSync(open4, bytes2, 0, bytes2.length, start2);
+    fs55.closeSync(open4);
     return { text: bytes2.toString("utf8"), size: size3 };
   } catch {
     return { text: "", size: from };
@@ -36530,7 +36571,7 @@ ${devices.slice(0, 30).map((each2) => `- ${each2.name} (iOS ${each2.system})`).j
     const { data } = (await this.all.xcode.devices()).find((one) => one.id === device) || {};
     const dir = data ? path59.join(data, "tmp") : privateDir(path59.join(this.dir, "logs"));
     const logs = ["out", "err"].map((kind) => ({ file: path59.join(dir, `consens-${device}.${kind}`), read: 0 }));
-    for (const { file } of logs) fs54.writeFileSync(file, "", { mode: 384 });
+    for (const { file } of logs) fs55.writeFileSync(file, "", { mode: 384 });
     const env = { SIMCTL_CHILD_NSUnbufferedIO: "YES", SIMCTL_CHILD_OS_ACTIVITY_DT_MODE: "enable" };
     const began = Date.now();
     const { code: code2, stdout, stderr } = await this.all.xcode.simctl(["launch", "--terminate-running-process", `--stdout=${logs[0].file}`, `--stderr=${logs[1].file}`, device, id], 6e4, { env });
@@ -36756,9 +36797,9 @@ ${report}`;
   }
   report({ pid, began }) {
     try {
-      const files = fs54.readdirSync(this.reports).filter((name) => name.endsWith(".ips")).map((name) => path59.join(this.reports, name)).filter((file) => fs54.statSync(file).mtimeMs >= began);
+      const files = fs55.readdirSync(this.reports).filter((name) => name.endsWith(".ips")).map((name) => path59.join(this.reports, name)).filter((file) => fs55.statSync(file).mtimeMs >= began);
       for (const file of files) {
-        const text6 = fs54.readFileSync(file, "utf8");
+        const text6 = fs55.readFileSync(file, "utf8");
         if (new RegExp(`"pid"\\s*:\\s*${pid}\\b`).test(text6)) return crashWords(text6);
       }
     } catch {
@@ -36803,7 +36844,7 @@ ${report}`;
 };
 
 // connect/lookup.mjs
-import fs55 from "node:fs";
+import fs56 from "node:fs";
 import path60 from "node:path";
 import { isMainThread as isMainThread2, parentPort as parentPort2, Worker as Worker2, workerData as workerData2 } from "node:worker_threads";
 var LIMITS2 = { names: 6e4, depth: 40, walk: 1500, answer: 3e3, shown: 20, words: 120, fresh: 3e3, idle: 6e4, threads: 3 };
@@ -36834,7 +36875,7 @@ var HEAVY2 = /* @__PURE__ */ new Set([
 var UNWRITABLE = /[\p{Cc}\p{Cf}\u2028\u2029"]/u;
 function names3(given2, { home = "", limits = LIMITS2, clock = Date.now } = {}) {
   const until = clock() + limits.walk;
-  const folder = path60.join(fs55.realpathSync.native(path60.dirname(given2)), path60.basename(given2));
+  const folder = path60.join(fs56.realpathSync.native(path60.dirname(given2)), path60.basename(given2));
   const left2 = ignoredIn(folder, home);
   const found = [];
   let whole3 = true;
@@ -36846,8 +36887,8 @@ function names3(given2, { home = "", limits = LIMITS2, clock = Date.now } = {}) 
       const here = path60.join(folder, ...dir.split("/"));
       let entries2;
       try {
-        if (fs55.realpathSync.native(here) !== here) continue;
-        entries2 = fs55.readdirSync(here, { withFileTypes: true });
+        if (fs56.realpathSync.native(here) !== here) continue;
+        entries2 = fs56.readdirSync(here, { withFileTypes: true });
       } catch {
         whole3 = false;
         continue;
@@ -37659,11 +37700,11 @@ function shownHold({ access, request, choices, options: options2, ...hold }, fol
 }
 
 // connect/pair.mjs
-import fs56 from "node:fs";
+import fs57 from "node:fs";
 import os27 from "node:os";
 import readline2 from "node:readline/promises";
 import tty from "node:tty";
-import { createHash as createHash19, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash20, randomUUID as randomUUID10 } from "node:crypto";
 import { spawnSync as spawnSync5 } from "node:child_process";
 var BASE = "https://www.consens.io";
 function checkBase(value) {
@@ -37688,7 +37729,7 @@ async function askTerminal(question) {
   let opened = false;
   if (!input.isTTY) {
     try {
-      input = new tty.ReadStream(fs56.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
+      input = new tty.ReadStream(fs57.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
       opened = true;
     } catch {
       return null;
@@ -37834,7 +37875,7 @@ async function askCode({ code: code2, ask, print: print2, lang }) {
   }
   return wanted3;
 }
-var print = (token) => createHash19("sha256").update(token).digest("hex");
+var print = (token) => createHash20("sha256").update(token).digest("hex");
 function forgetToken(paths, over) {
   return locked(paths.device, () => {
     const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
@@ -37887,7 +37928,7 @@ function leaving(paths) {
 }
 
 // connect/running.mjs
-import fs58 from "node:fs";
+import fs59 from "node:fs";
 import net5 from "node:net";
 import os28 from "node:os";
 import path62 from "node:path";
@@ -37899,7 +37940,7 @@ import { StringDecoder as StringDecoder2 } from "node:string_decoder";
 import { stripVTControlCharacters as stripVTControlCharacters2 } from "node:util";
 
 // connect/listening.mjs
-import fs57 from "node:fs";
+import fs58 from "node:fs";
 import path61 from "node:path";
 var LOOK5 = 5e3;
 var SHELL = ["-NoProfile", "-NonInteractive", "-Command"];
@@ -37962,7 +38003,7 @@ function readProc(pids, root = "/proc", connected = false) {
   for (const name of ["tcp", "tcp6"]) {
     let text6 = "";
     try {
-      text6 = fs57.readFileSync(path61.join(root, "net", name), "utf8");
+      text6 = fs58.readFileSync(path61.join(root, "net", name), "utf8");
     } catch {
     }
     const endpoint = (text7) => {
@@ -37978,12 +38019,12 @@ function readProc(pids, root = "/proc", connected = false) {
   return pids.flatMap((pid) => {
     let names5 = [];
     try {
-      names5 = fs57.readdirSync(path61.join(root, String(pid), "fd"));
+      names5 = fs58.readdirSync(path61.join(root, String(pid), "fd"));
     } catch {
     }
     return names5.map((name) => {
       try {
-        const socket = open4.get(/^socket:\[(\d+)\]$/.exec(fs57.readlinkSync(path61.join(root, String(pid), "fd", name)))?.[1]);
+        const socket = open4.get(/^socket:\[(\d+)\]$/.exec(fs58.readlinkSync(path61.join(root, String(pid), "fd", name)))?.[1]);
         return socket?.remote ? connection(pid, socket.text, socket.remote) : socket && place2(pid, socket.text, socket.six);
       } catch {
         return null;
@@ -38162,8 +38203,8 @@ var Running2 = class extends EventEmitter {
       if (!lockable(this.platform)) throw Object.assign(new Error("lock"), { code: "lock" });
       const profile2 = path62.join(entry3.mark, "lock.sb");
       const shim = path62.join(entry3.mark, "listen.cjs");
-      const real3 = fs58.realpathSync(folder);
-      writePrivate(profile2, lockFor({ folder: real3, tmp: fs58.realpathSync(entry3.mark), access, search, home: this.home }));
+      const real3 = fs59.realpathSync(folder);
+      writePrivate(profile2, lockFor({ folder: real3, tmp: fs59.realpathSync(entry3.mark), access, search, home: this.home }));
       writePrivate(shim, LISTEN_HERE);
       env = { ...Object.fromEntries(["USER", "LOGNAME", "LANG", "TZ"].filter((name) => this.env[name]).map((name) => [name, this.env[name]])), ...quiet, SHELL: "/bin/sh", HOME: entry3.mark, NODE_OPTIONS: `--require=${shim}`, npm_config_update_notifier: "false", npm_config_cache: path62.join(entry3.mark, "npm") };
       [program, args] = [LOCK, ["-f", profile2, program, ...args]];
@@ -38428,7 +38469,7 @@ var Running2 = class extends EventEmitter {
   keep() {
     const kept = [...this.entries.values()].map(({ id, chat, command: command2, folder, title, wanted: wanted3, locked: locked3, access, state, code: code2, exit, since, ended: ended3, pid, birth, mark: mark2 }) => ({ id, chat, command: command2, folder, title, wanted: wanted3, locked: locked3, access, state, code: code2, exit, since, ended: ended3, pid, birth, mark: mark2 }));
     try {
-      if (kept.length || fs58.existsSync(this.file)) writeJson(this.file, { version: 1, entries: kept });
+      if (kept.length || fs59.existsSync(this.file)) writeJson(this.file, { version: 1, entries: kept });
     } catch (error) {
       this.note("save_failed", { error: error.code || error.name });
     }
@@ -38590,7 +38631,7 @@ ${log2}` : ""}`;
 };
 
 // connect/gauges.mjs
-import fs59 from "node:fs";
+import fs60 from "node:fs";
 import os29 from "node:os";
 var GB4 = 1024 ** 3;
 var OVER = 8e3;
@@ -38603,7 +38644,7 @@ var DISK_SHARE = 0.1;
 var later = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms).unref();
 });
-var statfs = () => fs59.promises.statfs(os29.homedir());
+var statfs = () => fs60.promises.statfs(os29.homedir());
 var Gauges = class {
   constructor({ strain, cpus = os29.cpus, disk: disk2 = statfs, clock = Date.now, wait: wait2 = later, patience = PATIENCE5 }) {
     Object.assign(this, { strain, cpus, room: disk2, clock, wait: wait2, patience });
@@ -38804,7 +38845,7 @@ async function visited(port, { platform = process.platform, execute = run, read:
 }
 
 // connect/relief.mjs
-import fs60 from "node:fs";
+import fs61 from "node:fs";
 var MB3 = 1024 ** 2;
 var GB5 = 1024 ** 3;
 var TIMES4 = {
@@ -38901,7 +38942,7 @@ var Relief = class {
   }
   /** The person may have a project open without this program in between, at its address on this computer. */
   async rest(entry3, critical, bytes2 = 0, spell = null) {
-    if (await visited(entry3.port, { ...this, read: (name) => fs60.readFileSync(`/proc/net/${name}`, "utf8") })) return;
+    if (await visited(entry3.port, { ...this, read: (name) => fs61.readFileSync(`/proc/net/${name}`, "utf8") })) return;
     if (!this.unused(entry3, critical)) return;
     this.running.stop(entry3.id, "scarce");
     if (spell) spell.freed += bytes2;
@@ -39222,10 +39263,10 @@ var ShowTool = class {
 };
 
 // connect/schedules.mjs
-import fs61 from "node:fs";
+import fs62 from "node:fs";
 import os30 from "node:os";
 import path63 from "node:path";
-import { createHash as createHash20 } from "node:crypto";
+import { createHash as createHash21 } from "node:crypto";
 import { pathToFileURL } from "node:url";
 var MOST_TASKS2 = 60;
 var MOST_RUNS2 = 10;
@@ -39251,7 +39292,7 @@ var moment2 = (value) => {
   return Number.isFinite(at2) && at2 > 0 && at2 < 4e12 ? at2 : null;
 };
 var iso4 = (at2) => at2 ? new Date(at2).toISOString() : null;
-var idOf = (source, id) => createHash20("sha256").update(`${source}\0${id}`).digest("hex").slice(0, 16);
+var idOf = (source, id) => createHash21("sha256").update(`${source}\0${id}`).digest("hex").slice(0, 16);
 var words6 = (name) => {
   const plain8 = text5(name, NAME_CHARS3);
   return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(plain8) ? plain8[0].toUpperCase() + plain8.slice(1).replace(/[-_]/g, " ") : plain8;
@@ -39271,8 +39312,8 @@ function fitting2(tasks) {
 var newestFirst = (runs4) => runs4.sort((a, b) => b.at.localeCompare(a.at)).slice(0, MOST_RUNS2);
 function readSmall(file) {
   try {
-    const { size: size3 } = fs61.statSync(file);
-    return size3 <= FILE_BYTES4 ? fs61.readFileSync(file, "utf8") : null;
+    const { size: size3 } = fs62.statSync(file);
+    return size3 <= FILE_BYTES4 ? fs62.readFileSync(file, "utf8") : null;
   } catch {
     return null;
   }
@@ -39280,14 +39321,14 @@ function readSmall(file) {
 function lastChanged(parent, name) {
   const under2 = (dir) => {
     try {
-      return fs61.readdirSync(dir, { withFileTypes: true }).filter((entry3) => entry3.isDirectory()).map((entry3) => path63.join(dir, entry3.name));
+      return fs62.readdirSync(dir, { withFileTypes: true }).filter((entry3) => entry3.isDirectory()).map((entry3) => path63.join(dir, entry3.name));
     } catch {
       return [];
     }
   };
   let best2 = null;
   for (const file of under2(parent).flatMap(under2).map((dir) => path63.join(dir, name))) {
-    const at2 = fs61.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+    const at2 = fs62.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
     if (at2 && (!best2 || at2 > best2.at)) best2 = { file, at: at2 };
   }
   return best2?.file || "";
@@ -39331,7 +39372,7 @@ var Schedules = class {
   async claudeApp(place3) {
     const file = lastChanged(path63.join(this.app, place3), "scheduled-tasks.json");
     if (!file) return null;
-    const known4 = JSON.parse(fs61.readFileSync(file, "utf8"));
+    const known4 = JSON.parse(fs62.readFileSync(file, "utf8"));
     const tasks = list6(known4?.scheduledTasks).filter(({ id }) => typeof id === "string" && id);
     const runs4 = tasks.length ? await this.claudeRuns(path63.dirname(file), { open: place3 === "claude-code-sessions" }) : /* @__PURE__ */ new Map();
     const now2 = this.clock();
@@ -39388,10 +39429,10 @@ var Schedules = class {
     return record3 ? { ...session, task, file: record3 } : null;
   }
   async claudeSessions(dir) {
-    const names5 = (await fs61.promises.readdir(dir)).filter((name) => /^local_[\w-]+\.json$/.test(name));
+    const names5 = (await fs62.promises.readdir(dir)).filter((name) => /^local_[\w-]+\.json$/.test(name));
     const files = (await Promise.all(names5.map(async (name) => {
       const file = path63.join(dir, name);
-      const { mtimeMs, size: size3 } = await fs61.promises.stat(file).catch(() => ({}));
+      const { mtimeMs, size: size3 } = await fs62.promises.stat(file).catch(() => ({}));
       return { file, mtimeMs, size: size3 };
     }))).filter(({ size: size3 }) => size3 && size3 <= FILE_BYTES4).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MOST_SESSIONS);
     const before = this.sessions;
@@ -39399,7 +39440,7 @@ var Schedules = class {
     for (const { file, mtimeMs, size: size3 } of files) {
       const stamp4 = `${mtimeMs} ${size3}`;
       let known4 = before.get(file);
-      if (known4?.stamp !== stamp4) known4 = { stamp: stamp4, session: sessionOf(await fs61.promises.readFile(file, "utf8").catch(() => "")) };
+      if (known4?.stamp !== stamp4) known4 = { stamp: stamp4, session: sessionOf(await fs62.promises.readFile(file, "utf8").catch(() => "")) };
       this.sessions.set(file, known4);
     }
     return [...this.sessions.values()].map(({ session }) => session).filter(Boolean);
@@ -39461,11 +39502,11 @@ var Schedules = class {
   // ChatGPT's app on this computer ------------------------------------------------
   async chatgptApp() {
     const root = path63.join(this.codex, "automations");
-    if (!fs61.existsSync(root)) return null;
+    if (!fs62.existsSync(root)) return null;
     const known4 = await this.codexRecords();
     const now2 = this.clock();
     const tasks = [];
-    for (const entry3 of fs61.readdirSync(root, { withFileTypes: true })) {
+    for (const entry3 of fs62.readdirSync(root, { withFileTypes: true })) {
       const told7 = entry3.isDirectory() ? readSmall(path63.join(root, entry3.name, "automation.toml")) : null;
       if (!told7) continue;
       let task;
@@ -39504,12 +39545,12 @@ var Schedules = class {
   async codexRecords() {
     const found = { tasks: /* @__PURE__ */ new Map(), runs: /* @__PURE__ */ new Map() };
     const file = path63.join(this.codex, "sqlite", "codex.db");
-    if (!fs61.existsSync(file)) return found;
+    if (!fs62.existsSync(file)) return found;
     let db;
     try {
       const { DatabaseSync } = await import("node:sqlite");
       const address3 = pathToFileURL(file);
-      if (!fs61.statSync(`${file}-wal`, { throwIfNoEntry: false })?.size) address3.searchParams.set("immutable", "1");
+      if (!fs62.statSync(`${file}-wal`, { throwIfNoEntry: false })?.size) address3.searchParams.set("immutable", "1");
       db = new DatabaseSync(address3, { readOnly: true });
       for (const row of db.prepare("SELECT * FROM automations LIMIT 500").all()) found.tasks.set(row.id, row);
       for (const row of db.prepare("SELECT * FROM automation_runs ORDER BY created_at DESC LIMIT 500").all()) {
@@ -39534,7 +39575,7 @@ var Records = class {
   find({ session, cwd }) {
     if (!session) return "";
     const name = `${session}.jsonl`, there2 = path63.join(this.dir, cwd.replace(/[^a-zA-Z0-9]/g, "-"), name);
-    if (fs61.existsSync(there2)) return there2;
+    if (fs62.existsSync(there2)) return there2;
     this.all ||= this.look();
     return this.all.get(name) || "";
   }
@@ -39546,7 +39587,7 @@ var Records = class {
 };
 var names4 = (dir) => {
   try {
-    return fs61.readdirSync(dir, { withFileTypes: true });
+    return fs62.readdirSync(dir, { withFileTypes: true });
   } catch {
     return [];
   }
@@ -39657,7 +39698,7 @@ var CloudTasks = class {
 };
 
 // connect/strain.mjs
-import fs62 from "node:fs";
+import fs63 from "node:fs";
 import os31 from "node:os";
 var MB4 = 1024 ** 2;
 var GB6 = 1024 ** 3;
@@ -39716,7 +39757,7 @@ function reader({ platform = process.platform, execute = run, total = os31.total
   const load = () => platform === "win32" ? 0 : os31.loadavg()[0] / os31.availableParallelism();
   const file = (name) => {
     try {
-      return fs62.readFileSync(name, "utf8");
+      return fs63.readFileSync(name, "utf8");
     } catch {
       return "";
     }
@@ -39726,7 +39767,7 @@ function reader({ platform = process.platform, execute = run, total = os31.total
       const { stdout } = await execute("/usr/sbin/sysctl", ["kern.memorystatus_level", "kern.memorystatus_vm_pressure_level", "vm.swapusage"], { env: { LC_ALL: "C" }, timeout: PATIENCE6 });
       let disk2 = null;
       try {
-        const { bavail, bsize } = fs62.statfsSync("/System/Volumes/VM");
+        const { bavail, bsize } = fs63.statfsSync("/System/Volumes/VM");
         disk2 = bavail * bsize;
       } catch {
       }
@@ -39866,7 +39907,7 @@ var Strain = class {
 
 // connect/view.mjs
 import net6 from "node:net";
-import { createHash as createHash21, randomBytes as randomBytes31 } from "node:crypto";
+import { createHash as createHash22, randomBytes as randomBytes31 } from "node:crypto";
 import { constants, createDeflateRaw } from "node:zlib";
 var [OPEN2, DATA2, END, CLOSE, ALLOW, PING] = [1, 2, 3, 4, 5, 6];
 var [OPENED, REFUSED3, PONG] = [16, 17, 20];
@@ -40276,13 +40317,13 @@ var Views = class {
     this.rest();
   }
 };
-var storeKey = ({ chat, folder, command: command2 }) => createHash21("sha256").update(`${chat}\0${folder}\0${command2}`).digest("hex").slice(0, 16);
+var storeKey = ({ chat, folder, command: command2 }) => createHash22("sha256").update(`${chat}\0${folder}\0${command2}`).digest("hex").slice(0, 16);
 
 // connect/window.mjs
 import { execFile as execFile3 } from "node:child_process";
 
 // connect/service.mjs
-import fs63 from "node:fs";
+import fs64 from "node:fs";
 import os32 from "node:os";
 import path64 from "node:path";
 var LABEL2 = "io.consens.connect";
@@ -40361,17 +40402,17 @@ var Service = class {
   /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
   async install() {
     const options2 = { command: this.command, home: this.paths.home };
-    fs63.mkdirSync(path64.dirname(this.file), { recursive: true });
+    fs64.mkdirSync(path64.dirname(this.file), { recursive: true });
     if (this.platform === "darwin") {
-      fs63.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
+      fs64.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
       return this.begin();
     }
     if (this.platform === "linux") {
-      fs63.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
+      fs64.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
       return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
     }
     const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os32.userInfo().username}` : os32.userInfo().username;
-    fs63.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
+    fs64.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
     await this.call(system("schtasks"), "/End", "/TN", TASK);
     return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
   }
@@ -40388,7 +40429,7 @@ var Service = class {
   }
   /** On a Mac: whether `program` is what the service starts. */
   runs(program) {
-    return this.installed() && fs63.readFileSync(this.file, "utf8").includes(`<string>${xml(program)}</string>`);
+    return this.installed() && fs64.readFileSync(this.file, "utf8").includes(`<string>${xml(program)}</string>`);
   }
   async remove() {
     if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL2}`);
@@ -40397,18 +40438,18 @@ var Service = class {
       await this.call(system("schtasks"), "/End", "/TN", TASK);
       await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
     }
-    fs63.rmSync(this.file, { force: true });
+    fs64.rmSync(this.file, { force: true });
     if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
   }
   installed() {
-    return fs63.existsSync(this.file);
+    return fs64.existsSync(this.file);
   }
   /** The system keeps one service per person, so it may belong to an installation in another folder. */
   ours() {
     if (!this.installed()) return false;
     const { home } = this.paths;
     const mark2 = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded2(home)}`)}</Arguments>` }[this.platform] || quoted6(`CONSENS_HOME=${home}`);
-    return fs63.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark2);
+    return fs64.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark2);
   }
 };
 
@@ -40853,7 +40894,7 @@ var App = class {
     if (this.runs.shut) return;
     this.runs.recover();
     this.names.all({ begun: true });
-    if (fs64.existsSync(this.copies)) this.runs.projects.tidy();
+    if (fs65.existsSync(this.copies)) this.runs.projects.tidy();
     this.api.branches.tidy();
     this.running.recover((chat) => !this.store.gone(chat)).then(() => this.names.projects()).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
@@ -41052,13 +41093,13 @@ var App = class {
 };
 
 // connect/desktop.mjs
-import fs68 from "node:fs";
+import fs69 from "node:fs";
 import path69 from "node:path";
 import readline3 from "node:readline";
 
 // connect/arrival.mjs
 import http5 from "node:http";
-import { createHash as createHash22, randomBytes as randomBytes32, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import { createHash as createHash23, randomBytes as randomBytes32, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 var LIFETIME = 10 * 6e4;
 var POLL = 25e3;
 var GOODBYE = 3e3;
@@ -41080,7 +41121,7 @@ wait();
 var Arrival = class {
   constructor({ base, lifetime = LIFETIME }) {
     Object.assign(this, { base, lifetime, verifier: randomBytes32(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
-    this.state = createHash22("sha256").update(this.verifier).digest("hex");
+    this.state = createHash23("sha256").update(this.verifier).digest("hex");
     this.code = new Promise((resolve, reject) => {
       Object.assign(this, { take: resolve, refuse: reject });
     });
@@ -41159,7 +41200,7 @@ var Arrival = class {
 };
 
 // connect/log.mjs
-import fs65 from "node:fs";
+import fs66 from "node:fs";
 var LIMIT2 = 1024 * 1024;
 var ERROR_KINDS = /* @__PURE__ */ new Set([
   "Error",
@@ -41226,8 +41267,8 @@ function logger(paths) {
   privateDir(paths.home);
   return (event, data = {}) => {
     try {
-      if ((fs65.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT2) fs65.renameSync(paths.log, `${paths.log}.1`);
-      fs65.appendFileSync(paths.log, `${JSON.stringify(diagnostic(event, data))}
+      if ((fs66.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT2) fs66.renameSync(paths.log, `${paths.log}.1`);
+      fs66.appendFileSync(paths.log, `${JSON.stringify(diagnostic(event, data))}
 `, { mode: 384 });
     } catch {
     }
@@ -41238,25 +41279,25 @@ function survive(log2) {
 }
 
 // connect/update.mjs
-import fs66 from "node:fs";
+import fs67 from "node:fs";
 import path66 from "node:path";
-import { createHash as createHash23, createPublicKey as createPublicKey3, verify as verify3 } from "node:crypto";
+import { createHash as createHash24, createPublicKey as createPublicKey3, verify as verify3 } from "node:crypto";
 
 // connect/release-key.mjs
 var RELEASE_KEY = "gx6qUm1vMJdLW3GSgPNOSSbLGm+vz0Y5/VhXT6QGk3Q=";
 
 // connect/update.mjs
-var digest2 = (bytes2) => createHash23("sha256").update(bytes2).digest("hex");
+var digest2 = (bytes2) => createHash24("sha256").update(bytes2).digest("hex");
 function contents(file) {
   try {
-    return fs66.readFileSync(file);
+    return fs67.readFileSync(file);
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw error;
   }
 }
 function complete2(file, sha256) {
-  if (!sha256) return fs66.statSync(file, { throwIfNoEntry: false })?.size > 0;
+  if (!sha256) return fs67.statSync(file, { throwIfNoEntry: false })?.size > 0;
   const bytes2 = contents(file);
   return bytes2?.length && digest2(bytes2) === sha256;
 }
@@ -41366,8 +41407,8 @@ var Updater = class {
         writeJson(this.stateFile, installed2, held);
         try {
           const dir = path66.join(this.dir, "versions");
-          for (const name of fs66.readdirSync(dir)) {
-            if (![version, previous].includes(name.replace(/\.mjs$/, ""))) fs66.rmSync(path66.join(dir, name), { force: true });
+          for (const name of fs67.readdirSync(dir)) {
+            if (![version, previous].includes(name.replace(/\.mjs$/, ""))) fs67.rmSync(path66.join(dir, name), { force: true });
           }
         } catch (error) {
           this.log("update_cleanup_failed", { error: updateFailure(error) });
@@ -41448,7 +41489,7 @@ import path68 from "node:path";
 import { spawn as spawn11 } from "node:child_process";
 
 // connect/own_name.mjs
-import fs67 from "node:fs";
+import fs68 from "node:fs";
 import path67 from "node:path";
 import { spawn as spawn10 } from "node:child_process";
 var NAME14 = "consens";
@@ -41469,7 +41510,7 @@ var OwnName = class {
   get due() {
     if (this.failed || this.platform !== "darwin" || path67.basename(this.program) !== "node") return false;
     try {
-      return fs67.realpathSync(path67.dirname(this.program)) === fs67.realpathSync(path67.join(this.paths.home, "node", "bin")) && this.service.ours() && this.service.runs(this.program);
+      return fs68.realpathSync(path67.dirname(this.program)) === fs68.realpathSync(path67.join(this.paths.home, "node", "bin")) && this.service.ours() && this.service.runs(this.program);
     } catch {
       return false;
     }
@@ -41484,13 +41525,13 @@ var OwnName = class {
     this.wanted = false;
     try {
       const named3 = path67.join(path67.dirname(this.program), NAME14);
-      if (!fs67.existsSync(named3)) {
+      if (!fs68.existsSync(named3)) {
         const fresh = `${named3}.${process.pid}`;
         try {
-          fs67.copyFileSync(this.program, fresh, fs67.constants.COPYFILE_FICLONE);
+          fs68.copyFileSync(this.program, fresh, fs68.constants.COPYFILE_FICLONE);
           replace(fresh, named3);
         } finally {
-          fs67.rmSync(fresh, { force: true });
+          fs68.rmSync(fresh, { force: true });
         }
       }
       const { code: code2, stdout } = await this.run(named3, ["--version"], { timeout: 2e4 });
@@ -41509,7 +41550,7 @@ var OwnName = class {
       return true;
     } catch (error) {
       this.failed = true;
-      fs67.rmSync(asksFile(this.paths), { force: true });
+      fs68.rmSync(asksFile(this.paths), { force: true });
       this.log("name_failed", { error: error.code || error.name });
       return false;
     }
@@ -41517,7 +41558,7 @@ var OwnName = class {
 };
 async function moveService({ paths, service, ask = tell, log: log2 = () => {
 }, comesUp = COMES_UP4, every = 1e3 }) {
-  const before = fs67.readFileSync(service.file);
+  const before = fs68.readFileSync(service.file);
   const up = async () => {
     for (const until = Date.now() + comesUp; Date.now() < until; ) {
       if ((await ask(paths, "status", { timeout: 2e3 }))?.listed === NAME14) return true;
@@ -41527,15 +41568,15 @@ async function moveService({ paths, service, ask = tell, log: log2 = () => {
   };
   if (await service.install() && await up()) return true;
   log2("name_undone", {});
-  fs67.rmSync(asksFile(paths), { force: true });
-  fs67.writeFileSync(service.file, before, { mode: 384 });
+  fs68.rmSync(asksFile(paths), { force: true });
+  fs68.writeFileSync(service.file, before, { mode: 384 });
   await service.begin();
   return false;
 }
 async function askAnew({ paths, computer, listed = listedAs(), every = 2e3, allows = ALLOWS }) {
   const file = asksFile(paths);
-  if (listed !== NAME14 || !fs67.existsSync(file)) return;
-  fs67.rmSync(file, { force: true });
+  if (listed !== NAME14 || !fs68.existsSync(file)) return;
+  fs68.rmSync(file, { force: true });
   try {
     let state = await computer.ask("state", { ask: "control" });
     for (const until = Date.now() + allows; !state.control && Date.now() < until; ) {
@@ -41871,7 +41912,7 @@ var Desktop = class {
     if (process.platform === "win32" || await findClaude({ hint: readJson(this.paths.settings, {})?.claude })) return;
     const { stdout } = await run(process.env.SHELL || "/bin/zsh", ["-ilc", "command -v claude"], { timeout: 5e3 });
     const found = stdout.trim().split("\n").at(-1);
-    if (!path69.isAbsolute(found || "") || !fs68.existsSync(found)) return;
+    if (!path69.isAbsolute(found || "") || !fs69.existsSync(found)) return;
     changeSettings(this.paths, (settings2) => ({ ...settings2, claude: found }));
     this.app?.providers.refresh("claude");
   }
@@ -41908,7 +41949,7 @@ var Desktop = class {
       // The service of a terminal installation began with the computer. The app does so from now on and answers "adopted".
       adopt: Boolean(this.device) && this.is("adopt"),
       // Never connected before: the app may begin by itself.
-      fresh: !this.device && !fs68.existsSync(this.paths.device),
+      fresh: !this.device && !fs69.existsSync(this.paths.device),
       // Helpers are part of the task they help and end with it.
       running: [...app?.runs.running.values() || []].filter((run2) => !run2.parent).map((run2) => {
         const { chat, request, provider: provider2, startedAt } = run2;
@@ -42147,7 +42188,7 @@ var Desktop = class {
     this.tell();
   }
   folder() {
-    fs68.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
+    fs69.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
     return this.open(this.paths.files);
   }
   web() {
@@ -42201,7 +42242,7 @@ async function desktop({ input = process.stdin, output: output3 = process.stdout
 }
 
 // connect/doctor.mjs
-import fs69 from "node:fs";
+import fs70 from "node:fs";
 import os35 from "node:os";
 import path70 from "node:path";
 async function sleepMinutes({ platform = process.platform, execute = run } = {}) {
@@ -42228,7 +42269,7 @@ function pendingCopies(device) {
   const pending2 = [];
   let ids;
   try {
-    ids = fs69.readdirSync(dir);
+    ids = fs70.readdirSync(dir);
   } catch (error) {
     return error.code === "ENOENT" ? [] : ["?"];
   }
@@ -42239,7 +42280,7 @@ function pendingCopies(device) {
       if (!copy2?.pending && !copy2?.going) continue;
       const name = path70.basename(copy2.folder);
       const aside = path70.join(path70.dirname(copy2.folder), `.${name}.leaving`);
-      const moved2 = copy2.going && fs69.lstatSync(aside, { throwIfNoEntry: false })?.isDirectory() && (sameFolder(copy2.made, identityOf(aside)) || !fs69.existsSync(copy2.folder));
+      const moved2 = copy2.going && fs70.lstatSync(aside, { throwIfNoEntry: false })?.isDirectory() && (sameFolder(copy2.made, identityOf(aside)) || !fs70.existsSync(copy2.folder));
       pending2.push((moved2 ? path70.basename(aside) : name).replace(/[\p{C}]/gu, ""));
     } catch {
       pending2.push(id);
@@ -42251,7 +42292,7 @@ async function storageFolder(target) {
   let dir = target;
   for (; ; ) {
     try {
-      await fs69.promises.lstat(dir);
+      await fs70.promises.lstat(dir);
       break;
     } catch (error) {
       const parent = path70.dirname(dir);
@@ -42259,9 +42300,9 @@ async function storageFolder(target) {
       dir = parent;
     }
   }
-  const real3 = await fs69.promises.realpath(dir);
-  if (!(await fs69.promises.stat(real3)).isDirectory()) throw new Error("not a folder");
-  if (dir !== target) await fs69.promises.access(real3, fs69.constants.W_OK | fs69.constants.X_OK);
+  const real3 = await fs70.promises.realpath(dir);
+  if (!(await fs70.promises.stat(real3)).isDirectory()) throw new Error("not a folder");
+  if (dir !== target) await fs70.promises.access(real3, fs70.constants.W_OK | fs70.constants.X_OK);
   return real3;
 }
 async function disk(place3, dir, statfs2) {
@@ -42273,9 +42314,9 @@ async function disk(place3, dir, statfs2) {
 }
 function settings(paths, found) {
   try {
-    const file = fs69.lstatSync(paths.settings, { throwIfNoEntry: false });
+    const file = fs70.lstatSync(paths.settings, { throwIfNoEntry: false });
     if (!file) return {};
-    const target = file.isSymbolicLink() ? fs69.statSync(paths.settings) : file;
+    const target = file.isSymbolicLink() ? fs70.statSync(paths.settings) : file;
     if (!target.isFile()) {
       found.push([false, "doctor.settings_read"]);
       return null;
@@ -42306,7 +42347,7 @@ async function provider(id, paths, config, live, drivers) {
     return [false, ...describe4(id, { state: "error", detail: "provider_error" })];
   }
 }
-async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady, statfs: statfs2 = fs69.promises.statfs }) {
+async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady, statfs: statfs2 = fs70.promises.statfs }) {
   const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os35.type()} ${os35.release()} ${process.arch}` }]];
   let device;
   try {
@@ -42591,7 +42632,7 @@ function decision({ kind, access, multiple }, answer) {
 }
 
 // connect/uninstall.mjs
-import fs70 from "node:fs";
+import fs71 from "node:fs";
 import path72 from "node:path";
 import { spawn as spawn12 } from "node:child_process";
 function forgetChats(paths, claude) {
@@ -42615,7 +42656,7 @@ function forgetChats(paths, claude) {
 }
 var folders = (dir) => {
   try {
-    return fs70.readdirSync(dir, { withFileTypes: true }).filter((entry3) => entry3.isDirectory()).map((entry3) => entry3.name);
+    return fs71.readdirSync(dir, { withFileTypes: true }).filter((entry3) => entry3.isDirectory()).map((entry3) => entry3.name);
   } catch {
     return [];
   }
@@ -42638,10 +42679,10 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left2 = [];
-  for (const name of fs70.existsSync(paths.home) ? ownNames(paths) : []) {
+  for (const name of fs71.existsSync(paths.home) ? ownNames(paths) : []) {
     if (!chats && name === path72.basename(paths.accounts)) continue;
     try {
-      fs70.rmSync(path72.join(paths.home, name), { recursive: true, force: true });
+      fs71.rmSync(path72.join(paths.home, name), { recursive: true, force: true });
     } catch {
       left2.push(path72.join(paths.home, name));
     }
@@ -42649,12 +42690,12 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   const bin = path72.join(paths.home, "bin");
   for (const name of ["consens-connect", "consens-connect.cmd"]) sweep(path72.join(bin, name));
   try {
-    fs70.rmdirSync(bin);
+    fs71.rmdirSync(bin);
   } catch {
   }
   if (!left2.length && chats) {
     try {
-      fs70.rmdirSync(paths.home);
+      fs71.rmdirSync(paths.home);
     } catch {
     }
   }
@@ -42691,9 +42732,9 @@ var Cli = class {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
     Object.assign(this, { flags, print: print2, ask, env, lang: language(env) });
     const installed2 = path73.join(this.paths.app, "consens-connect.mjs");
-    this.entry = fs71.existsSync(installed2) ? installed2 : fs71.realpathSync(process.argv[1] || fileURLToPath3(import.meta.url));
+    this.entry = fs72.existsSync(installed2) ? installed2 : fs72.realpathSync(process.argv[1] || fileURLToPath3(import.meta.url));
     const short4 = path73.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
-    this.name = fs71.existsSync(short4) ? short4 : `node ${this.entry}`;
+    this.name = fs72.existsSync(short4) ? short4 : `node ${this.entry}`;
     this.service = new Service({ paths: this.paths, command: [ownName(process.execPath), this.entry, "run"] });
   }
   say(key, values = {}) {
@@ -42857,7 +42898,7 @@ var Cli = class {
   }
   /** Only the desktop app calls this (desktop.mjs). */
   desktop() {
-    return desktop({ paths: this.paths, entry: fs71.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
+    return desktop({ paths: this.paths, entry: fs72.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
   }
   /** Only the service calls this, to go on under the name of consens (own_name.mjs). */
   async "own-name"() {
@@ -42866,8 +42907,8 @@ var Cli = class {
   work() {
     return work2({
       paths: this.paths,
-      entry: fs71.realpathSync(process.argv[1]),
-      ownName: new OwnName({ paths: this.paths, service: this.service, entry: fs71.realpathSync(process.argv[1]), log: logger(this.paths) }),
+      entry: fs72.realpathSync(process.argv[1]),
+      ownName: new OwnName({ paths: this.paths, service: this.service, entry: fs72.realpathSync(process.argv[1]), log: logger(this.paths) }),
       onConnected: () => {
         if (process.connected) process.send("welcome", () => {
         });
@@ -42994,7 +43035,7 @@ var Cli = class {
     if (signedIn2) this.say(revoked ? "logout.done" : "logout.local");
     stays();
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
-    if (fs71.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
+    if (fs72.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
     if (listed) this.say("uninstall.listed");
     return 0;
   }
@@ -43028,7 +43069,7 @@ async function main(argv, more = {}) {
   }
   return cli[command2](rest);
 }
-var started2 = isMainThread3 && process.argv[1] && fs71.realpathSync(process.argv[1]) === fileURLToPath3(import.meta.url);
+var started2 = isMainThread3 && process.argv[1] && fs72.realpathSync(process.argv[1]) === fileURLToPath3(import.meta.url);
 if (started2) {
   const code2 = await main(process.argv.slice(2));
   process.stdout.write("", () => process.exit(code2));

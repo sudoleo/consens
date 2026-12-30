@@ -79,7 +79,9 @@ const checks = {
   },
   async "keys and shortcuts of this keyboard"() {
     const main = mac ? "Command" : "Control";
-    done((await use({ do: "click", ref: ref("Name") }, { do: "key", key: `${main}+a ${main}+x` }, { do: "key", key: `${main}+v ${main}+v` })).text);
+    // The field of this window knows no Control+A, as in older programs.
+    const all = mac ? "Command+a" : "Home Shift+End";
+    done((await use({ do: "click", ref: ref("Name") }, { do: "key", key: `${all} ${main}+x` }, { do: "key", key: `${main}+v ${main}+v` })).text);
     assert.equal((await settled()).name, "Zoë Müßig-Yılmaz 你好 👍 @€{}\\~".repeat(2));
     done((await use({ do: "key", key: `${main}+z` }, { do: "key", key: "End Backspace" })).text);
     assert.match((await use({ do: "key", key: "Hyper+q" })).text, /there is no key Hyper\+q/);
@@ -134,6 +136,12 @@ let wrong = 0;
 try {
   for (let i = 0; i < 100 && !fs.existsSync(file); i += 1) await sleep(200);
   await sleep(500);
+  for (const time of ["first", "next"]) {
+    const from = performance.now();
+    await computer.ask("state").catch((error) => console.log(error.message, computer.said));
+    console.log(`the ${time} start ${Math.round(performance.now() - from)} ms`);
+    if (time === "first") { computer.quit(); await sleep(1000); }
+  }
   for (const [name, check] of Object.entries(checks)) {
     try {
       // What a check before this one left as the last look can be another window.

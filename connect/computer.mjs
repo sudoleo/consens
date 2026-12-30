@@ -7,6 +7,8 @@
  * computer_tool.mjs.
  */
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -16,8 +18,8 @@ import { childEnv } from "./policy.mjs";
 import { POWERSHELL, run as execute } from "./process.mjs";
 
 const IDLE = 180_000;
-/** Windows compiles its part each time, which takes a slow computer a while. */
-const COMES_UP = 60_000;
+/** Windows compiles its part the first time, which takes a slow computer a while. */
+const COMES_UP = 120_000;
 const ANSWERS = 45_000;
 
 /** Why something did not work, in words for the AI. `{detail}` is what the system's part added. */
@@ -65,10 +67,20 @@ export class NoHands extends Error {
 }
 
 const REFERENCES = ["UIAutomationClient", "UIAutomationTypes", "WindowsBase", "System.Core", "System.Drawing", "System.Windows.Forms", "System.Web.Extensions", "Microsoft.CSharp"];
-/** The source comes in as the first line: too long for a command line, and a file would need leave to run scripts. */
-const BOOT = [
+/**
+ * The source comes in as the first line: too long for a command line, and a file would need leave to run scripts.
+ * What was made of it stays in `file` for the next start. It gets that name only once it is whole.
+ */
+const boot = (file) => [
   "$ErrorActionPreference = 'Stop'",
-  `try { Add-Type -TypeDefinition ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))) -ReferencedAssemblies ${REFERENCES.join(",")} } `
+  `$file = '${file.replaceAll("'", "''")}'`,
+  "$source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))",
+  "$there = $false",
+  "if (Test-Path -LiteralPath $file) { try { [void][Reflection.Assembly]::LoadFrom($file); $there = $true } catch { } }",
+  "$fresh = \"$file.$PID.dll\"",
+  `try { if (-not $there) { try { Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} -OutputAssembly $fresh; Move-Item -Force -LiteralPath $fresh $file; [void][Reflection.Assembly]::LoadFrom($file) } `
+    // A folder that takes no program: then it is made anew each time.
+    + `catch { Remove-Item -Force -LiteralPath $fresh -ErrorAction SilentlyContinue; Add-Type -TypeDefinition $source -ReferencedAssemblies ${REFERENCES.join(",")} } } } `
     + "catch { [Console]::Out.WriteLine('{\"ready\":false}'); [Console]::Error.WriteLine($_.Exception.Message); foreach ($one in $_.TargetObject) { [Console]::Error.WriteLine($one) }; exit 1 }",
   "[ConsensHands]::Run()",
 ].join("; ");
@@ -90,10 +102,21 @@ export class Computer {
 
   begins() {
     if (this.command) return { program: this.command[0], args: this.command.slice(1) };
-    if (this.platform === "win32") return { program: POWERSHELL, args: ["-NoProfile", "-NonInteractive", "-Command", BOOT], first: `${Buffer.from(WINDOWS).toString("base64")}\n` };
+    if (this.platform === "win32") return { program: POWERSHELL, args: ["-NoProfile", "-NonInteractive", "-Command", boot(this.made())], first: `${Buffer.from(WINDOWS).toString("base64")}\n` };
     const file = path.join(privateDir(this.dir), "computer.js");
     writePrivate(file, MAC);
     return { program: "/usr/bin/osascript", args: ["-l", "JavaScript", file] };
+  }
+
+  /** Where the program for Windows lies once it is made. Those of other versions go. */
+  made() {
+    const dir = privateDir(this.dir);
+    const name = `hands-${createHash("sha256").update(WINDOWS).digest("hex").slice(0, 16)}.dll`;
+    for (const one of fs.readdirSync(dir)) {
+      if (!/^hands-.*\.dll$/.test(one) || one.startsWith(name)) continue;
+      try { fs.rmSync(path.join(dir, one), { force: true }); } catch { /* Another version still runs with it. */ }
+    }
+    return path.join(dir, name);
   }
 
   async start() {
