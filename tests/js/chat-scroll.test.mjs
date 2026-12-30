@@ -955,6 +955,31 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("stands still while the told work folds away over a finished answer", () => {
+    const app = boot({ executing: true, askAt: 2500 });
+    const main = app.document.querySelector(".container");
+    main.insertAdjacentHTML("afterbegin", '<div id="told"></div>');
+    let told = 2700;
+    main.querySelector("#told").getBoundingClientRect = () => ({ top: 2100 - app.window.scrollY, bottom: told - app.window.scrollY });
+    app.scroll(1900);
+    app.window.App.chatScroll.sent?.();
+    app.tick();
+    expect(app.window.scrollY).toBe(2400);
+    app.stop();
+    app.window.App.chatScroll.foldAbove(main.querySelector("#told"), () => { told -= 150; });
+    // A margin still has the lines' whole height in the first frame, and the finished answer brings its actions.
+    app.grow(30);
+    for (let gone = 0; gone < 150; gone += 15) {
+      app.grow(-15);
+      app.tick(1);
+      expect(app.window.scrollY).toBe(2400);
+      expect(app.document.documentElement.scrollHeight).toBeGreaterThanOrEqual(3200);
+    }
+    app.tick();
+    expect(app.window.scrollY).toBe(2400);
+    app.dom.window.close();
+  });
+
   it("holds the outside margins when a picture disappears with its first sentence already visible", () => {
     const app = boot({ executing: true });
     app.window.innerWidth = 390;

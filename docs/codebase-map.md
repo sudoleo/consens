@@ -5734,7 +5734,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   frei. Es erfasst die weggefallene Höhe einschließlich der Außenabstände
   eines Bildes, das ausbleibt (`agent-workspace.js fillMade`), der beantworteten Karte über dem Feld (`agent-chat.js leaveHold`) oder der Helfer über dem Feld
   (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `foldAbove(element, change)` klappt das Erzählte über einer fertigen Antwort ein und
-  bewegt dafür die Seite statt der Antwort (`closeTale`). `makeRoom(message, left)`
+  bewegt dafür die Seite statt der Antwort (`closeTale`). Der Platz
+  bleibt vom ersten Bild an gehalten, und das Mitlaufen ruht, bis der Gleitzug vorbei ist (`FOLDS_MS`). `makeRoom(message, left)`
   tut dasselbe, wenn die Antwort den Platz der Live-Zeilen um eine Nachricht
   einnimmt (`agent-activity.js land`): Die Seite bleibt so lang, dass der Browser
   die Scrollposition während des Gleitzugs nicht klemmt. Läge die Nachricht

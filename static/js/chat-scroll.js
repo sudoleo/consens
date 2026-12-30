@@ -191,7 +191,9 @@
           peak = Math.min(peak, content + MAX_RESERVE + given + pictureLines, Math.max(content, visible));
         }
         if (running) peak = Math.max(peak, content + lines);
-        else if (peak <= content) peak = 0;
+        // What folds away in a glide (foldAbove) still has its full height in
+        // the first frame: letting go there takes the page down with it.
+        else if (peak <= content && !given) peak = 0;
         holdingSpace = peak > content;
       }
       // The column's own floor (shell.css) still holds on a short page,
@@ -453,6 +455,11 @@
     trail = null;
     return true;
   }
+  // While told work folds away over the answer (foldAbove), the end comes
+  // closer in every frame. Going there meanwhile ends in the browser's clamp,
+  // which takes the page back with a jerk.
+  const FOLDS_MS = 340;
+  let foldsUntil = 0;
   function followStep(now) {
     attachFrame = 0;
     if (!attached) return;
@@ -468,6 +475,12 @@
         attachTimer = 0;
         if (!working()) { detach(); syncButton(); }
       }, ATTACH_TAIL_MS);
+    }
+    if (now < foldsUntil) {
+      stopNative();
+      trail = null;
+      attachFrame = window.requestAnimationFrame(followStep);
+      return;
     }
     const end = maxTop(), y = window.scrollY;
     if (end - y <= .5) { stopNative(); trail = null; return; }
@@ -577,6 +590,7 @@
     const gone = before - bottom();
     if (gone <= 0) return 0;
     given += gone;
+    foldsUntil = window.performance.now() + FOLDS_MS;
     const by = Math.max(0, Math.min(gone, y - top));
     if (jump && started !== null && !onTap) from -= by;
     if (by || window.scrollY !== y) write(y - by);

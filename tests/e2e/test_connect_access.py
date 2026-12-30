@@ -487,6 +487,8 @@ def test_the_text_stays_where_it_is_when_an_answered_card_goes(browser, phase4_s
         end = "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"
         page.wait_for_function(f"() => ({end})() <= 1")
         page.wait_for_timeout(500)
+        # The last pixels of the way there are no move of the card.
+        page.wait_for_function(f"() => ({end})() < .5")
         if up:
             page.evaluate("up => scrollBy(0, -up)", up)
         read_as_seen(card)
