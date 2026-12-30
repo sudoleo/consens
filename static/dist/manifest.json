@@ -1,5 +1,5 @@
 {
-  "sources": "f49499adc79a",
+  "sources": "cffe73415140",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -828,7 +828,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.f4c8ba6628d6.js",
+      "src": "/static/dist/firebase.14ecf9163722.js",
       "module": true,
       "defer": false
     },
@@ -973,7 +973,7 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.d606d495aeb6.js",
+      "src": "/static/dist/later-settings.d76ae34370e4.js",
       "style": "/static/dist/later-settings.97dfd0644a79.css"
     },
     {

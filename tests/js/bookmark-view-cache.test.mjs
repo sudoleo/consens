@@ -441,6 +441,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
       pause() { this.playState = "paused"; }, play() { this.playState = "running"; } };
     const opened = open("a");
     expect(page.log).toEqual(["opening a", "skeleton a", "menu closes"]);
+    await paint(page);
     expect(slide.playState).toBe("paused");
     await paint(page);
     expect(slide).toMatchObject({ playState: "running", currentTime: 40 });
@@ -460,6 +461,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     page.slide = { transitionProperty: "transform", playState: "running", pause() {}, play };
     const opened = open("a");
     page.slide.playState = "idle";
+    await paint(page);
     await paint(page);
     await opened;
     expect(play).not.toHaveBeenCalled();

@@ -4152,10 +4152,12 @@ const nextPaint = () => new Promise(resolve => {
 // Once History is on its way out. A slide counts its time from the moment it is
 // asked for: with a chat to draw, or a page seen for the first time, its first
 // picture shows the list already half gone. Held until that page is painted, it
-// starts at its start, and the chat is built when it runs.
+// starts at its start, and the chat is built when it runs. Two frames: after one,
+// the page is often drawn but not yet on screen, and the first step is a jump.
 async function historySlides() {
   const slide = document.getElementById("appSidebar")?.getAnimations?.().find(one => one.transitionProperty === "transform");
   slide?.pause();
+  await nextPaint();
   await nextPaint();
   // Taken back meanwhile, by a finger or another tap.
   if (slide?.playState !== "paused") return;

@@ -146,20 +146,36 @@ describe("Settings pages under a quick second tap", () => {
     expect(p.last(3)).toEqual([[p.pane, 400, 0], [ghost, 200, -120], [p.side, -60, -120]]);
   });
 
-  it("holds a slide until the new page is painted, never one that a finger let go", async () => {
+  it("holds a slide at its start until the new page is painted", async () => {
     const p = await boot();
-    const played = [];
-    const animate = p.window.Element.prototype.animate;
-    p.window.Element.prototype.animate = function (...args) {
-      return Object.assign(animate.apply(this, args), { pause: () => played.push("held"), play: () => played.push("runs") });
-    };
+    const waiting = [];
+    p.window.requestAnimationFrame = run => waiting.push(run);
     p.section();
-    expect(played).toEqual(["held", "held"]);
+    expect(p.motions).toHaveLength(0);
+    expect(p.pane.style.transform).toBe("translateX(400px)");
+    expect(p.side.style.transform).toBe("translateX(0px)");
+    expect(p.document.querySelector("[data-settings-top]")).toBe(p.pane);
     expect(p.side.querySelector("[data-settings-tab]").hasAttribute("data-settings-going")).toBe(true);
-    await vi.waitFor(() => expect(played).toEqual(["held", "held", "runs", "runs"]));
+    while (waiting.length) waiting.shift()();
+    expect(p.motions).toHaveLength(2);
+    expect([p.pane.style.transform, p.side.style.transform]).toEqual(["", ""]);
     p.motions.forEach(motion => motion.finish());
     await settle();
-    expect(p.document.querySelector("[data-settings-going], [data-settings-top]")).toBeNull();
+    expect(p.document.querySelector("[data-settings-going], [data-settings-top], [data-settings-moving]")).toBeNull();
+  });
+
+  it("goes back from where a page stands that has not begun to slide", async () => {
+    const p = await boot();
+    const waiting = [];
+    p.window.requestAnimationFrame = run => waiting.push(run);
+    p.section();
+    p.back();
+    while (waiting.length) waiting.shift()();
+    p.motions.forEach(motion => motion.finish());
+    await settle();
+    expect(p.level()).toBe(0);
+    expect([p.pane.style.transform, p.side.style.transform]).toEqual(["", ""]);
+    expect(p.ghosts()).toHaveLength(0);
   });
 
   it("keeps the height a pane was seen at when the bar above grows or shrinks", async () => {

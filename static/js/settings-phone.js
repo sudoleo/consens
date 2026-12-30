@@ -509,8 +509,9 @@
       if (ended) return;
       ended = true;
       state.moving = null;
+      if (!animations.length) for (const pane of [top, under, nodes.side]) if (pane) pane.style.transform = "";
       const [topMotion, underMotion, sideMotion] = animations;
-      if (letGo && leaves && isGhost(top)) topMotion.finished.then(() => top.remove(), () => top.remove());
+      if (letGo && topMotion && leaves && isGhost(top)) topMotion.finished.then(() => top.remove(), () => top.remove());
       else {
         if (isGhost(top)) top.remove();
         topMotion?.cancel();
@@ -533,20 +534,23 @@
     const timing = speed === undefined ? { duration: Math.max(120, (App.motion?.ms?.("page") || 320) * share), easing }
       : App.motion.carry(Math.max(1, Math.abs(to[0] - from[0])), width(), speed, "page");
     const options = { ...timing, fill: "forwards" };
-    const move = (pane, start, stop, y) =>
-      pane.animate([{ transform: at2d(start, y) }, { transform: at2d(stop, y) }], options);
-    animations = [move(top, from[0], to[0], rise(level)), move(under, from[1], to[1], rise(level - 1))];
-    if (side !== undefined) animations.push(move(nodes.side, side, -width() * UNDER, rise(0)));
+    const ways = [[top, from[0], to[0], rise(level)], [under, from[1], to[1], rise(level - 1)]];
+    if (side !== undefined) ways.push([nodes.side, side, -width() * UNDER, rise(0)]);
+    const run = () => {
+      animations = ways.map(([pane, start, stop, y]) => {
+        pane.style.transform = "";
+        return pane.animate([{ transform: at2d(start, y) }, { transform: at2d(stop, y) }], options);
+      });
+      animations[0].finished.then(() => end(), () => {});
+    };
     state.moving = { level, top, under, side: side !== undefined, finish: end };
-    animations[0].finished.then(() => end(), () => {});
+    if (speed !== undefined || document.hidden) return void run();
     // Held until the new page is painted: it takes longer than a frame, and the
     // slide would be a third of the way before its first picture. Not after a
-    // finger, which it follows on.
-    if (speed !== undefined || document.hidden || !animations[0].pause) return;
-    for (const motion of animations) motion.pause();
-    window.requestAnimationFrame(() => window.setTimeout(() => {
-      if (!ended) for (const motion of animations) motion.play();
-    }));
+    // finger, which it follows on. The panes stand there by their style: of an
+    // animation that is paused, WebKit shows a first picture from further on.
+    for (const [pane, start, , y] of ways) pane.style.transform = at2d(start, y);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => { if (!ended) run(); }));
   }
 
   // Everything stands at its end now, also a page still flying out.
