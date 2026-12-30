@@ -530,10 +530,12 @@
 
   // The chat above (-1) or below (1) the open one; from the start screen, the first.
   function neighbour(step) {
-    const rows = [...document.querySelectorAll("#bookmarksContainer .bookmark")]
-      .filter(row => isReachable(row) || row.classList.contains("is-active"));
-    const at = rows.findIndex(row => row.classList.contains("is-active"));
-    return at < 0 ? (step > 0 && rows[0]) || null : rows[at + step] || null;
+    const nodes = [...document.querySelectorAll("#bookmarksContainer > .bookmark, #bookmarksContainer > .project-row:not([hidden])")];
+    // A folded chat lies at the end of the list: its place is that of the row it stands with.
+    const from = nodes.find(node => node.classList.contains("is-active") && !node.classList.contains("is-folded"))
+      || nodes.find(node => node.classList.contains("is-around") && !node.classList.contains("is-folded"));
+    const rows = nodes.filter(node => node === from || (isRow(node) && isReachable(node)));
+    return from ? rows[rows.indexOf(from) + step] || null : (step > 0 && rows[0]) || null;
   }
   function openNeighbour(step) {
     const row = neighbour(step);

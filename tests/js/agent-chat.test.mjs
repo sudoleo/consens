@@ -2589,6 +2589,44 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  // A reaction shows at once and goes out as a message. One the agent will
+  // never read must not stay at its words, one it did read must not be missing.
+  it.each(["withdrawn", "arrived"])("shows only the reaction the agent has when the line breaks (%s)", async outcome => {
+    const { window, document, dom } = boot({ scripts: ["static/js/reactions.js"] });
+    await selectAgent(window);
+    window.App.runRegistry.setProjector(run => { if (run) window.App.agentChat.project(run); });
+    const said = "The session ends after 15 minutes.";
+    let handlers, broken = false, lost;
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn(async (url, options) => {
+      if (!String(url).endsWith("/notes")) return catalogFetch(url, options);
+      if (broken) { lost = JSON.parse(options.body); throw new TypeError("Failed to fetch"); }
+      return { ok: true, json: async () => added(options) };
+    });
+    document.getElementById("questionInput").value = "Question";
+    window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    runWorks(handlers);
+    handlers.activity.receive({ version: 1, step_id: "completion:1", id: "completion:1/note", kind: "progress", text: said });
+    const mark = () => document.querySelector("#agentAnswerActivity [data-reaction]")?.dataset.reaction;
+    const read = ({ note_id, text }) => handlers.activity.receive({ version: 1, step_id: "completion:2",
+      id: `completion:2/note-${note_id}`, kind: "progress", text, from_user: true });
+    if (outcome === "withdrawn") {
+      await window.App.agentChat.react(said, "\u{1F44D}");
+      expect(mark()).toBe("\u{1F44D}");
+    }
+    broken = true;
+    await window.App.agentChat.react(said, "\u{1F44E}");
+    expect(window.App.showPopup).toHaveBeenCalledWith("Your reaction didn’t arrive. Try again.");
+    // The one before was already taken back for it.
+    expect(mark()).toBeUndefined();
+    // Only the answer to the request was lost: the run read it all the same.
+    read(lost);
+    await vi.waitFor(() => expect(mark()).toBe("\u{1F44E}"));
+    dom.window.close();
+  });
+
   // Read further up, the message would come to stand out of sight.
   it("takes the chat to a message sent into the run, and keeps its line above the field only where it cannot", async () => {
     const { window, document, dom } = boot();
@@ -3228,6 +3266,27 @@ describe("single-model agent chat", () => {
       dom.window.close();
       return saved;
     }
+
+    // The mark under the answer stands on this (reaction-bar.js choose).
+    it("says that a reaction to a saved answer was sent, also when another chat is open by the end", async () => {
+      const { w, open, posts, dom } = await tab();
+      open(chat);
+      let finish;
+      const answer = w.streamSSERequest.getMockImplementation();
+      w.streamSSERequest.mockImplementationOnce((...args) => new Promise(resolve => { finish = () => resolve(answer(...args)); }));
+      const told = w.App.agentChat.tell("Think it over again.");
+      await vi.waitFor(() => expect(posts().map(body => body.question)).toEqual(["Think it over again."]));
+      open("c".repeat(32));
+      expect(w.App.runRegistry.visible()).toBeNull();
+      finish();
+      expect(await told).toBe(true);
+      // Nothing goes out without the account's yes.
+      w.App.aiConsent = { ensure: async () => false };
+      open(chat);
+      expect(await w.App.agentChat.tell("Explain this.")).toBe(false);
+      expect(posts()).toHaveLength(1);
+      dom.window.close();
+    });
 
     it.each(["read", "withdrawn", "unknown", "unreadable"])("checks an accepted note before resuming after Stop and reload (%s)", async outcome => {
       const first = await tab();

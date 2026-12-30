@@ -11045,7 +11045,8 @@ Touchscreen dem Menü (`data-can-react`).
 Die Leiste (`reaction-bar.js`) gehört nicht zum Start: `paint` holt die Gruppe
 `reaction-bar` still nach, sobald Wörter dastehen, auf die man reagieren kann.
 `agent-chat.js react` schickt sie als Notiz über `POST …/notes`, aber nie durch
-`metadata.queue`: Nach dem Lauf ginge sie dort als Frage hinaus. Der Text
+`metadata.queue`: Nach dem Lauf ginge sie dort als Frage hinaus. Aus demselben
+Grund lässt `takeUnread` sie unter den `unread_notes` des Computers weg. Der Text
 (`compose`) nennt die gemeinten Wörter und sagt dem Modell, was es tun soll.
 Daran erkennt ihn `read` wieder: `agent-activity.js` nimmt solche Notizen in
 `renderActivity` aus den Ereignissen (`split`) und setzt `data-reaction` an die

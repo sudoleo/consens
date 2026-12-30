@@ -730,6 +730,27 @@ describe('a message on the own plan', () => {
     expect(field.value).toBe('');
   });
 
+  // Tapped just before the end: its words are for the model, and nobody typed them.
+  it('lets a reaction go that the answer did not read, during the run and in the saved chat', async () => {
+    const { w, d, send, field } = await boot({ access: ['reactions'] });
+    const reaction = { id: 'r1', text: w.App.reactions.compose('👍', 'The tests pass.') };
+    const stream = w.streamSSERequest.getMockImplementation();
+    w.streamSSERequest.mockImplementationOnce(async (...args) => {
+      const result = await stream(...args);
+      result.data.turn.unread_notes = [reaction, { id: 'n1', text: 'And the rent?' }];
+      return result;
+    });
+    await send('What does the lease say?');
+    await vi.waitFor(() => expect(field.value).toBe('And the rent?'));
+    field.value = '';
+    w.App.runRegistry.showSavedView({ bookmarkId: CHAT }, { chatId: CHAT, bookmarkId: CHAT, executionMode: 'agent', question: 'First', consensus: 'Answer',
+      currentTurn: { id: 'saved', status: 'completed', execution_mode: 'agent', question: 'First', consensus: 'Answer', unread_notes: [{ ...reaction, id: 'r2' }] } });
+    w.App.agentChat.render();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(field.value).toBe('');
+    expect(d.getElementById('agentQueue').textContent).not.toContain('Reaction to');
+  });
+
   // The answer can end before the page hears that its message was taken.
   it('knows its own waiting message among them, also without an answer to it', async () => {
     const { w, streams, send, field } = await boot();
