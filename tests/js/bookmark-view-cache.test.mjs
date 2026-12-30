@@ -243,6 +243,44 @@ describe("a chat back from the view cache", () => {
     expect(cache.get("a")).toBe(full);
   });
 
+  it.each(["memory", "store"])("opens the fresh iPhone transcript once when it beats the first paint from %s", async source => {
+    const { open, document, win, drawn, cache, loadBookmarkView } = harness({ a: [full] });
+    document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
+    const previous = { ...full, turns: turns.slice(0, 1) };
+    if (source === "memory") cache.set("a", previous);
+    else win.App.keptChats = { view: async () => previous, keep: vi.fn() };
+    expect(await open("a")).toBe(true);
+    expect(loadBookmarkView).toHaveBeenCalledTimes(1);
+    expect(drawn).toHaveBeenCalledTimes(1);
+    expect(drawn.mock.calls[0][1]).toBe(turns);
+    expect(cache.get("a")).toBe(full);
+  });
+
+  it("drops both copies if another iPhone chat wins during the check", async () => {
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const { open, document, cache, drawn } = harness({ a: [pending], b: [other] });
+    document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
+    cache.set("a", full);
+    const opening = open("a");
+    await open("b");
+    finish(full);
+    expect(await opening).toBeUndefined();
+    expect(drawn).toHaveBeenCalledTimes(1);
+    expect(drawn.mock.calls[0][0].id).toBe("b");
+  });
+
+  it("keeps the complete iPhone copy when the check only has the bookmark", async () => {
+    const { open, document, drawn, cache, loadBookmarkView } = harness({ a: [failed] });
+    document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
+    cache.set("a", full);
+    expect(await open("a")).toBe(true);
+    expect(loadBookmarkView).toHaveBeenCalledTimes(1);
+    expect(drawn).toHaveBeenCalledTimes(1);
+    expect(drawn.mock.calls[0][1]).toBe(turns);
+    expect(cache.get("a")).toBe(full);
+  });
+
   it("is still drawn anew when the check finds a real change", async () => {
     const longer = { ...full, turns: [...turns, { id: "t3", question: "Third?", status: "completed", consensus: "Three" }] };
     const { open, drawn, cache } = harness({ a: [full, longer], b: [other] });
@@ -393,7 +431,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
     win.App.runRegistry.beginOpening = id => page.log.push("opening " + id);
     let resolve;
-    win.App.keptChats = { view: () => new Promise(done => { resolve = done; }) };
+    win.App.keptChats = { view: () => new Promise(done => { resolve = done; }), keep: vi.fn() };
     if (source !== "memory") cache.delete("a");
     const opened = open("a");
     expect(page.log).toEqual(["opening a", "skeleton a", "menu closes"]);

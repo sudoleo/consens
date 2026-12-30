@@ -53,7 +53,8 @@ def test_bookmark_writes_and_views_are_bound_to_auth_and_intent_generations():
     # After the one (parallel) load; the background check of a remembered chat
     # never draws over what a later request brought.
     assert open_bookmark.count("viewIsCurrent()") >= 2
-    assert "await checkShownBookmark(bookmarkId, cached, { opened: !onScreen })" in open_bookmark
+    assert "await checkShownBookmark(bookmarkId, cached, { opened: !onScreen, request })" in open_bookmark
+    assert "!(cached.asked > fresh.asked)" in open_bookmark
     shown_check = section(firebase, "async function checkShownBookmark(", "window.openBookmark =")
     assert "!(latest?.asked > fresh.asked)" in shown_check
     assert "isCurrentAuthenticatedUser(uid, generation)" in shown_check

@@ -9747,8 +9747,10 @@ kein Zeichen und keine drei Punkte: Ihre Worte stehen auf derselben Kante wie de
 Kopf darüber, in ruhiger Tinte, und ein weiches Band voller Tinte läuft ohne Pause
 hindurch (`.agent-current-status::after` und `label-shine`, genauso am laufenden
 Schritt im geöffneten Verlauf). Technisch liegt ein Schleier in der Seitenfarbe
-über den Worten, und das Band ist die Lücke darin; so verschiebt nur der
-Compositor etwas. Die Punkte stehen weiter im Text (`write`,
+über den Worten. Der Compositor verschiebt zwei gleiche Verläufe um genau
+eine Textbreite, sodass das Licht am Anfang wieder eintritt, während es das
+Ende verlässt. `updateTool` lässt die Überschrift bei weiteren Suchbegriffen
+stehen, damit der Schimmer weiterläuft. Die Punkte stehen weiter im Text (`write`,
 `.agent-progress-tail`), sichtbar aber nur, wo das Licht ruht (reduzierte Bewegung,
 erzwungene Farben). Bewegung ab dem Klick ist nötig, weil bis zum ersten Wort des
 Modells 0,7–2,3 s vergehen (p50 je Modell). Die Uhr im Kopf (`updateClock`) wartet per
@@ -11761,7 +11763,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   eingeblendeten Menüknopf stehen. Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
-  steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
+  steht im Browser sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
   unterwegs, wenn der Klick ankommt: `pointerdown` der Maus auf seiner Zeile
   fragt ihn an (`loadBookmarkAhead`; nicht beim Überfahren, der Server erlaubt
   30 Abrufe je Minute, und nicht unter dem Finger, der vielleicht scrollt).
@@ -11794,14 +11796,22 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
   In der iPhone-App beginnt der Wechsel aus dem Verlauf in einen anderen Chat
   (`fromHistory`) beim Tippen. `beginOpening` ordnet den Entwurf dem Ziel zu.
-  `showChatOpening` zeigt dessen Frage und das Menü schließt vor dem Lesen
-  der lokalen Kopie. Netz und Speicher laden parallel. Auch ein Treffer im
+  Das Menü schließt vor dem Lesen der lokalen Kopie. Auch ein Treffer im
   Arbeitsspeicher lässt dem Übergang sein erstes Bild (`nextPaint`).
+  Beim Öffnen aus dem Verlauf oder einer Mitteilung (`nativeOpening`)
+  zeigt das iPhone neutrale Ladezeilen. Die Listenfrage kann die erste Frage
+  des Chats sein. Netz und Gerätespeicher laden parallel. Bis die Ladezeilen
+  erscheinen (`--dur-press`, 80 ms ab Auswahl), hat ein vollständiges aktuelles
+  Transkript Vorrang. Sonst zeigt die App die verfügbare Kopie und verwendet
+  dieselbe Anfrage für den Abgleich. Die aktuelle Frage wird vor der ersten
+  Positionierung eingeklappt, wenn sie lang ist. Wandert diese Frage beim
+  Abgleich in den Verlauf, beendet `chat-scroll.js` die Ausrichtung an ihr.
+  Eine gemerkte Lesestelle und das Mitlaufen bleiben davon unabhängig.
   Die Auswahl bleibt über `wanted()` widerrufbar. Ein nicht erreichbarer
   Rechner wird vor dem Verlassen geprüft. Im mobilen Browser entsteht ein
   gemerkter Chat unter der Liste, nach einem Bild mit der markierten Zeile.
   Muss der Chat vom Server geladen werden, geht das Menü sofort
-  zu, und `showChatOpening` zeigt die Frage (aus der Listen-Meta), an ihrem
+  zu, und `showChatOpening` zeigt im Browser die Frage (aus der Listen-Meta), an ihrem
   endgültigen Platz, und erst nach `--dur-layer`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
   vorigen Chat nur aus; ein Fehler gibt ihn unverändert zurück), und

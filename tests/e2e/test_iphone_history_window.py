@@ -7,6 +7,7 @@ measure_iphone_history.py. HISTORY_ENGINE=webkit runs them in WebKit instead of
 the suite's Chromium.
 """
 import os
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -153,5 +154,97 @@ def test_earlier_messages_arrive_above_the_line_being_read(iphone, phase4_server
             still(reader.call("take"), "earlier messages")
             after = reader.call("top", "R053q")
             assert abs(after - before) <= 2, (before, after)
+
+    iphone(journey)
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_notification_keeps_the_first_visible_message_in_place(iphone, phase4_server, cached):
+    def journey(browser):
+        old, chat = Chat("B", 24), Chat("R", 42)
+        with history_phone(browser, phase4_server, old, chat) as reader:
+            page = reader.page
+            reader.open(old)
+            # With a slow connection the previous message is already readable
+            # when the latest arrives. Without a copy the long question needs
+            # its final fold before the first frame of the answer.
+            held = []
+            copy = None
+            if cached:
+                page.route(f"**/bookmarks/{chat.id}/conversation*", lambda route: held.append(route), times=1)
+                copy = {"bookmark": chat.detail, "turns": chat.turns[-20:-1], "conversationLoadFailed": False}
+            page.evaluate("""([id, cached]) => {
+                if (cached) App.keptChats = {...App.keptChats, view: async () => cached};
+                const first = cached ? "R041q" : "R042q";
+                window.positions = [];
+                function sample() {
+                    const ask = threadAskText.textContent.startsWith(first) ? threadAskText :
+                        [...threadHistory.querySelectorAll(".thread-history-question-text")]
+                            .find(node => node.textContent.startsWith(first));
+                    if (ask?.getClientRects().length) {
+                        const answer = cached ? null : agentAnswerBody;
+                        positions.push([ask.getBoundingClientRect().top, answer?.getBoundingClientRect().top ?? 0]);
+                    } else if (positions.length) positions.push([-1, -1]);
+                    window.sampling = requestAnimationFrame(sample);
+                }
+                sample();
+                dispatchEvent(new CustomEvent("consens-native:enter", {cancelable: true, detail: {view:"chat", chat:id}}));
+            }""", [chat.id, copy])
+            if cached:
+                expect(page.locator("#threadAskText")).to_contain_text("R041q")
+                page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                chat.answer(held.pop())
+            expect(page.locator("#threadAskText")).to_contain_text(chat.newest)
+            expect(page.locator("#threadAsk")).to_have_class(re.compile(r"\bis-long\b"))
+            page.wait_for_timeout(700)
+            positions = page.evaluate("() => { cancelAnimationFrame(sampling); return positions; }")
+            assert len(positions) > 2
+            assert 0 < positions[0][0] < 160, positions
+            for values in zip(*positions):
+                assert max(values) - min(values) <= 2, positions
+
+    iphone(journey)
+
+
+def test_running_search_shines_between_clock_ticks(iphone, phase4_server):
+    def journey(browser):
+        chat = Chat("S", 2)
+        with history_phone(browser, phase4_server, chat) as reader:
+            reader.open(chat)
+            page = reader.page
+            page.emulate_media(reduced_motion="no-preference")
+            host = page.locator("#agentAnswerActivity")
+
+            def search(*queries):
+                host.evaluate("""(host, queries) => App.agentActivity.render(host, {
+                  events: [{kind:'tool', id:'search', name:'web_search', status:'running', queries}],
+                  running:true, status:'running', elapsedMs:7300
+                })""", list(queries))
+
+            search("train times")
+            line = host.locator(".agent-progress .agent-current-status")
+            expect(line).to_be_in_viewport()
+            expect(line).to_contain_text("Searching the web")
+            # Sample only the words, away from the seconds and after the
+            # entrance. A ticking clock alone cannot change these pixels.
+            page.wait_for_timeout(450)
+            bounds = line.bounding_box()
+            frames = set()
+            for _ in range(10):
+                frames.add(page.screenshot(clip=bounds))
+                page.wait_for_timeout(40)
+            assert len(frames) >= 5
+            details = host.locator("details.agent-activity")
+            details.evaluate("el => el.open = true")
+            title = details.locator('.agent-activity-tool[data-status="running"] > strong')
+            expect(title).to_be_visible()
+            shine = """el => el.getAnimations({subtree:true}).find(a => a.animationName === 'label-shine')"""
+            animation = title.evaluate_handle(shine)
+            search("train times", "ticket price")
+            expect(details).to_contain_text("ticket price")
+            assert title.evaluate(f"(el, before) => !!before && ({shine})(el) === before", animation)
+            details.evaluate("el => el.open = false")
+            page.emulate_media(reduced_motion="reduce")
+            assert line.evaluate("el => getComputedStyle(el, '::after').animationName") == "none"
 
     iphone(journey)

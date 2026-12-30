@@ -1669,8 +1669,8 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
    Send something on the line moves in every frame. The quiet ink is the full
    one under a veil in the page's colour, and the band is the gap in the veil: a
    transform, which the compositor moves without painting the line again. The
-   veil is 2.6 labels wide and its pattern repeats every 1.6, so one period
-   always covers the whole label and the loop has no seam. The running step in
+   two copies each span one label. As the band leaves the last letters it
+   reaches the first, even on a short label. The running step in
    the opened timeline carries the same. */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .agent-current-status,
@@ -1682,8 +1682,9 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
   .agent-current-status::after,
   .agent-activity:is(.is-running, .is-refining) :is(.agent-activity-tool[data-status="running"], .agent-activity-current:not(.is-paused)) > strong::after {
     --veil: color-mix(in srgb, var(--bg-color, #fff) 40%, transparent);
-    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; pointer-events: none;
-    background: linear-gradient(100deg, var(--veil) 28%, transparent 48%, transparent 52%, var(--veil) 72%) 0 0 / 61.5385% 100% repeat-x;
+    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 200%; pointer-events: none;
+    background: linear-gradient(100deg, var(--veil) 28%, transparent 48%, transparent 52%, var(--veil) 72%) 0 0 / 50% 100% repeat-x;
+    will-change: transform;
     animation: label-shine var(--dur-beat) var(--ease-linear) infinite;
   }
 }
@@ -2166,7 +2167,10 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* The hand-over from the stroke to the plain mark colour (agent-review.js). */
 #agentAnswerBody.is-marks-settling :is(.cx-claim, .cx-spot) { transition: none; }
 /* One period of the veil's pattern. */
-@keyframes label-shine { from { transform: translateX(-61.5385%); } }
+@keyframes label-shine {
+  from { transform: translate3d(-50%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
 @keyframes agent-mark-stroke { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
 @keyframes agent-mark-dots { from { text-decoration-color: transparent; } }
 @keyframes agent-mark-badge { from { opacity: 0; transform: translateY(2px) scale(.9); } }

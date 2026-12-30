@@ -791,7 +791,7 @@
     if (!next && !App.runRegistry?.visible()) {
       const basis = App.runRegistry?.getSelectedConversationIdentity?.();
       if (basis?.bookmarkId) next = {
-        bookmarkId: basis.bookmarkId,
+        bookmarkId: basis.bookmarkId, turnId: basis.turnId,
         auth: { user: window.auth?.currentUser, uid: window.auth?.currentUser?.uid, generation: App.authState?.generation },
         config: { executionMode: basis.executionMode, agentMode: !document.body.classList.contains('direct-comparison-active') }
       };
@@ -811,6 +811,12 @@
       context = eligible ? next : null;
       peak = given = pictureLines = 0;
     } else if (button?.isConnected && reserve?.isConnected) {
+      // A late transcript can move the cached question into history.
+      // The correction for its layout must not chase a different question.
+      if (next.bookmarkId && context.turnId !== next.turnId) {
+        if (nativeChat() && jump === "open" && !place && !toEnd && context.turnId) pause();
+        context = next;
+      }
       // run-view calls changed() once the projection has actually written.
       return;
     }
@@ -899,6 +905,11 @@
     if (openWhenShown) { if (running && !working()) joins = { chat, place: null, until: Infinity }; return; }
     // A place is for this opening only, never for the chat opened next.
     if (!valid() || occupied()) { pendingPlace = null; return; }
+    // Runs from the registry skip the saved chat's pre-layout fold.
+    if (nativeChat() && context.runId) {
+      const ask = document.getElementById("threadAsk"), text = document.getElementById("threadAskText");
+      if (ask && text && !ask.classList.contains("is-long")) App.syncQuestionFold?.(ask, text);
+    }
     const live = running || working() || Boolean(App.readingPlace?.wasWriting?.()) || Boolean(heldEnd && heldEnd === chat);
     const read = App.readingPlace?.take({ running: live });
     const at = (!pendingPlace?.id || pendingPlace.id === chat ? pendingPlace?.where : null) || held || read;

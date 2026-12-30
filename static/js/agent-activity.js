@@ -2945,9 +2945,17 @@
     node._signature = signature;
     node.dataset.status = item.status;
     const pills = sourcePills(item.sources);
-    const title = document.createElement("strong");
-    title.textContent = historyTitle(item, textOnly, pills.length > 0, review);
-    node.replaceChildren(title);
+    // A refreshed search can bring more queries before it ends. Detaching
+    // the heading would restart its shine at every update.
+    let title = node.firstElementChild;
+    if (title?.tagName !== 'STRONG') {
+      title = document.createElement("strong");
+      node.replaceChildren(title);
+    } else {
+      while (title.nextSibling) title.nextSibling.remove();
+    }
+    const label = historyTitle(item, textOnly, pills.length > 0, review);
+    if (title.textContent !== label) title.textContent = label;
     if (item.text) {
       const text = document.createElement("p");
       text.textContent = String(item.text).slice(0, 8000);

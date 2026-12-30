@@ -35,8 +35,8 @@ def test_history_opens_the_destination_before_the_local_read_and_can_be_supersed
             page.wait_for_function("id => typeof reads[id] === 'function'", arg=name)
             expect(page.locator(".sidebar.active")).to_have_count(0)
             surface(page, "thread")
-            expect(page.locator(".thread-opening-question")).to_have_text(f"Trip to {name}")
-            expect(page.locator(".thread-opening-question")).to_be_visible()
+            expect(page.locator(".thread-opening .answer-skeleton")).to_be_visible()
+            expect(page.locator(".thread-opening-question")).to_have_count(0)
             expect(answer).to_be_hidden()
             assert page.evaluate("App.runRegistry.opening()") == name
             page.wait_for_function("id => snapshots.at(-1).title === id && !snapshots.at(-1).chat", arg=name, timeout=5000)
@@ -59,7 +59,8 @@ def test_history_opens_the_destination_before_the_local_read_and_can_be_supersed
         assert abs(page.evaluate("openingHeights[0]")) <= 10
         select("Vienna")
         page.evaluate("reads.Bern(null)")
-        expect(page.locator(".thread-opening-question")).to_have_text("Trip to Vienna")
+        assert page.evaluate("App.runRegistry.opening()") == "Vienna"
+        expect(page.locator(".thread-opening")).to_be_visible()
         page.evaluate("reads.Vienna(null)")
         expect(answer).to_be_visible()
         expect(answer).to_contain_text("Train to Vienna.")
@@ -70,8 +71,8 @@ def test_history_opens_the_destination_before_the_local_read_and_can_be_supersed
         state(page, "history")
         assert page.evaluate("""() => {
             document.querySelector('.bookmark[data-id="Rome"] p').click();
-            return [appSidebar.classList.contains('active'), document.querySelector('.thread-opening-question')?.textContent];
-        }""") == [False, "Trip to Rome"]
+            return [appSidebar.classList.contains('active'), App.runRegistry.opening(), !!document.querySelector('.thread-opening')];
+        }""") == [False, "Rome", True]
         expect(answer).to_contain_text("Train to Rome.")
         expect(page.locator(".thread-opening")).to_have_count(0)
         assert not page.evaluate("'Rome' in reads")
