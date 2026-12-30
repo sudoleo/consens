@@ -319,7 +319,8 @@ export class Balancer {
     if (now.able.length) return given(this.settled(found, now, { origin, wants }), origin && now.passed[origin.provider] ? "moved" : "started");
     if (!now.next) return { refusal: Balancer.refusal(now.passed) };
     // It is asked, refuses, and goes on by itself once it is free (later.mjs).
-    return given(this.settled(null, { ...now, able: [now.next] }, { origin, wants }), "waits", { until: now.next.until });
+    // A temporary chat gets no such order, so nothing is promised there.
+    return given(this.settled(null, { ...now, able: [now.next] }, { origin, wants }), ...(chat.temporary ? [origin ? "stays" : "started"] : ["waits", { until: now.next.until }]));
   }
 
   /** Those plans as a small model hears of them: with Full auto nothing is asked. */

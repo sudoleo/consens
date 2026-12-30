@@ -976,6 +976,18 @@ describe("Automatic on the user's own plans", () => {
     expect(connect.entry("plan:auto").device_id).toBe("two");
   });
 
+  it("is not held up by a computer that is asleep or was disconnected", async () => {
+    const { w, connect } = await boot([computer({ balance: 1 }), computer({ id: "two", balance: 1, online: false })]);
+    w.App.connectAccess = { of: () => access(false) };
+    expect(connect.entry("plan:auto")).toMatchObject({ device_id: DEVICE, reason: "off" });
+    connect.remember({ ...pick, device_id: "two" });
+    expect(connect.entry("plan:auto")).toMatchObject({ device_id: "two", reason: "offline" });
+    const key = "consensio.planPick.v1", saved = JSON.parse(w.localStorage.getItem(key));
+    w.localStorage.setItem(key, JSON.stringify({ ...saved, device: { ...saved.device, auto: "sold" } }));
+    expect(connect.entry("plan:auto")).toMatchObject({ device_id: DEVICE, reason: "off" });
+    expect(connect.entry("plan:auto#sold")).toMatchObject({ reason: "gone" });
+  });
+
   it.each([false, true])("counts a used up plan and accepts an order even when both are empty (%s)", async both => {
     const providers = { claude: limited(), chatgpt: both ? limited() : ready() };
     const { w, connect } = await boot([computer({ balance: 1, providers })]);

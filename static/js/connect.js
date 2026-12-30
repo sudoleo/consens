@@ -380,10 +380,12 @@
 
   function automaticEntry(wanted) {
     if (!state.allowed.length) return null;
-    const id = wanted || remembered().device.auto;
+    const saved = remembered().device.auto;
+    // A computer that was disconnected has no say in where new chats go.
+    const id = wanted || (state.status !== "ready" || state.devices.some(item => item.id === saved) ? saved : "");
     // The account remembers only the model. A quick “off” on one computer
-    // must not win while the one that has permission is still answering.
-    const rank = ["", "limited", "unavailable", "loading", "unknown", "offline", "off", "update"];
+    // must not win while the one that has permission is still answering. One that is asleep holds nothing up.
+    const rank = ["", "limited", "unavailable", "loading", "unknown", "off", "offline", "update"];
     const choices = id ? state.devices.filter(item => item.id === id) : state.devices;
     const [first] = choices.map(device => ({ device, reason: automaticStatus(device) }))
       .sort((a, b) => rank.indexOf(a.reason) - rank.indexOf(b.reason));

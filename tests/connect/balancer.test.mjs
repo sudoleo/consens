@@ -184,6 +184,22 @@ test("an answer that meets a limit goes on with another plan by itself, once, an
   }
 });
 
+test("all used up: a temporary chat is promised nothing, because it does not go on by itself", async (t) => {
+  const { server, app, drivers, turns, idle } = await balanced(t);
+  refuses(drivers.claude, 5 * HOUR);
+  refuses(drivers.chatgpt, 9000);
+  const usual = await newChat(server);
+  await server.ask("POST", "/agent", question(usual, "hi"));
+  await until(async () => (await turns(usual)).length === 2 && app.later.of(usual)?.balance?.now === false);
+  await idle();
+  const chat = await newChat(server, { temporary: true });
+  await server.ask("POST", "/agent", question(chat, "hi", { model_id: AUTO }));
+  await idle();
+  const all = await turns(chat);
+  assert.deepEqual([all.length, all[0].agent_settings.balance.kind, all[0].agent_settings.balance.until], [1, "started", undefined]);
+  assert.equal(app.later.of(chat), null);
+});
+
 test("all used up: it waits for the first that is free, and goes on there", async (t) => {
   const { now } = Date;
   let ahead = 0;
