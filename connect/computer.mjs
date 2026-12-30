@@ -68,8 +68,8 @@ const REFERENCES = ["UIAutomationClient", "UIAutomationTypes", "WindowsBase", "S
 /** The source comes in as the first line: too long for a command line, and a file would need leave to run scripts. */
 const BOOT = [
   "$ErrorActionPreference = 'Stop'",
-  `try { Add-Type -TypeDefinition ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))) -ReferencedAssemblies ${REFERENCES.join(",")} }`,
-  "catch { [Console]::Out.WriteLine('{\"ready\":false}'); [Console]::Error.WriteLine($_.Exception.Message); foreach ($one in $_.TargetObject) { [Console]::Error.WriteLine($one) }; exit 1 }",
+  `try { Add-Type -TypeDefinition ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))) -ReferencedAssemblies ${REFERENCES.join(",")} } `
+    + "catch { [Console]::Out.WriteLine('{\"ready\":false}'); [Console]::Error.WriteLine($_.Exception.Message); foreach ($one in $_.TargetObject) { [Console]::Error.WriteLine($one) }; exit 1 }",
   "[ConsensHands]::Run()",
 ].join("; ");
 
@@ -80,6 +80,8 @@ export class Computer {
     this.count = 0;
     /** The chat that has mouse and keyboard now, for there is one of each. */
     this.holder = null;
+    /** What the system's part said last before it ended, for the tests. */
+    this.said = "";
     /** A step was cut off, and a button may still be down. */
     this.unsure = false;
   }
@@ -103,6 +105,7 @@ export class Computer {
     this.hands = hands;
     const over = (code) => {
       if (this.hands === hands) this.hands = null;
+      this.said = hands.said;
       for (const { reject } of hands.waiting.values()) reject(new NoHands(code));
       hands.waiting.clear();
       hands.failed?.(new NoHands(code));

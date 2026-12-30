@@ -256,9 +256,17 @@ function bring(target) {
 
 const source = $.CGEventSourceCreate(-1);
 const pointer = () => { const { x, y } = $.CGEventGetLocation($.CGEventCreate($())); return { x, y }; };
-const post = (event) => $.CGEventPost(0, event);
+let own = 0;
+let person = Date.now() - 60_000;
+const lastInput = () => Date.now() - Number($.CGEventSourceSecondsSinceLastEventType(HID, ANY)) * 1000;
+/** What this program sends counts as input as well, and is not the person. */
+function notice() {
+  const last = lastInput();
+  if (last > own + 80) person = Math.max(person, last);
+}
+const post = (event) => { if (Date.now() > own + 80) notice(); $.CGEventPost(0, event); own = Date.now(); };
 /** How long nobody has touched mouse or keyboard. */
-const still = () => Number($.CGEventSourceSecondsSinceLastEventType(HID, ANY)) * 1000;
+const still = () => { notice(); return Date.now() - person; };
 const FLAGS = { command: 1 << 20, shift: 1 << 17, option: 1 << 19, control: 1 << 18, fn: 1 << 23 };
 const SAME = { cmd: "command", meta: "command", super: "command", win: "command", alt: "option", opt: "option", ctrl: "control", strg: "control", function: "fn", "⌘": "command", "⇧": "shift", "⌥": "option", "⌃": "control" };
 const KEYS = {

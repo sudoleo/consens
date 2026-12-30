@@ -2784,6 +2784,20 @@
   "can it reach our intranet",
   "let it test my site by clicking around"
  ],
+ "plan-computer": [
+  "Kannst du meinen PC steuern?",
+  "Funktioniert die Steuerung meines PCs aus consens?",
+  "Kann die KI Maus und Tastatur an meinem Rechner benutzen?",
+  "Klick für mich in einem Programm auf meinem Mac",
+  "Geht die Fernsteuerung auch unter Windows?",
+  "Warum steht da node bei den Bedienungshilfen?",
+  "Wo erlaube ich die Bildschirmaufnahme für consens?",
+  "Can the AI control my computer?",
+  "Let it use the mouse and keyboard on my Mac",
+  "Does computer use work on Windows?",
+  "Why does macOS ask to let consens control this computer?",
+  "Can it open an app on my desktop and click around?"
+ ],
  "plan-simulator": [
   "iPhone-App auf dem Mac ausprobieren lassen",
   "Xcode-Projekt bauen und auf einem virtuellen iPhone zeigen",

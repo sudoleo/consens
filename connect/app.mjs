@@ -25,7 +25,7 @@ import { Later } from "./later.mjs";
 import { Letters } from "./letters.mjs";
 import { Looks } from "./looks.mjs";
 import { Computer } from "./computer.mjs";
-import { computerDir, ComputerTools } from "./computer_tool.mjs";
+import { ComputerTools } from "./computer_tool.mjs";
 import { Simulators } from "./simulator.mjs";
 import { SimulatorTools } from "./simulator_tool.mjs";
 import { Lookup } from "./lookup.mjs";
@@ -111,7 +111,7 @@ export class App {
    * whether chats get a name from the plan (naming.mjs), `suggesting` whether
    * the plan is asked what the person may write next (next.mjs).
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, letters = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true, suggesting = true }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, letters = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true, suggesting = true, ownName = null }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage, paths.spent, paths.spentOwn].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -158,8 +158,8 @@ export class App {
     this.runs.simulator = new SimulatorTools(this.runs, this.simulators, projects, { dir: phones });
     this.runs.toolbox.parts.push(this.runs.simulator);
     // On the pages of consens the person answers what the AI may do.
-    this.computer = new Computer({ dir: computerDir(paths.home), closed: [new URL(device.base).hostname.toLowerCase()], log, ...hosts.computer });
-    this.runs.computer = new ComputerTools(this.runs, this.computer, projects);
+    this.computer = new Computer({ dir: paths.computer, closed: [new URL(device.base).hostname.toLowerCase()], log, ...hosts.computer });
+    this.runs.computer = new ComputerTools(this.runs, this.computer, projects, { ownName });
     this.runs.toolbox.parts.push(this.runs.computer);
     this.spent = new Spent({ paths, device, home, allowed: [], current: () => connectedAs(paths, device), strained: () => this.strain.level > 0, log, ...hosts.spent });
     for (const [id, driver] of Object.entries(drivers)) driver.onSpent = (model, parts) => this.spent.note(id, model, parts);

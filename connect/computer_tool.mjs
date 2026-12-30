@@ -7,7 +7,6 @@
  * There is one mouse and one keyboard: one chat has them at a time, and the
  * person comes first. Whoever takes the mouse stops the AI.
  */
-import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { ENDS, NoHands, WHY } from "./computer.mjs";
@@ -56,6 +55,9 @@ const BUTTONS = ["left", "right", "middle"];
 /** Where the mouse goes. */
 const PLACED = new Set(["click", "hover", "drag"]);
 
+/** own_name.mjs. */
+const MOVES = "macOS still lists consens as \"node\", from an older installation. Once no answer is running and the person is at this computer, consens restarts by itself under its own name. macOS then asks them again whether \"consens\" may control the computer and see the screen, and they switch on both. After that they can remove \"node\" from these lists. Tell the person so at the end of your answer.";
+
 const pause = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
 const refused = (reason) => ({ parts: [reason], failed: true });
 const object = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
@@ -65,8 +67,8 @@ class Wrong extends Error {}
 
 export class ComputerTools {
   /** `rights`: the ProjectTools of this program, for the two ask the same of a chat. */
-  constructor(runs, computer, rights, { times = {}, lang = language(), listed = listedAs() } = {}) {
-    Object.assign(this, { runs, computer, rights, lang, listed, times: { ...TIMES, ...times } });
+  constructor(runs, computer, rights, { times = {}, lang = language(), listed = listedAs(), ownName = null } = {}) {
+    Object.assign(this, { runs, computer, rights, lang, listed, ownName, times: { ...TIMES, ...times } });
     /** macOS shows its own question once; after that only its settings help. */
     this.asked = new Set();
   }
@@ -212,9 +214,15 @@ export class ComputerTools {
 
   /** Waits for what only the person can allow, where macOS asks them for it right now. */
   async ready(seat, said, gone, waiting) {
+    // macOS tells a program that runs already nothing of a leave to see the screen.
+    if (seat.sees === false) this.computer.quit();
     let state = await this.computer.ask("state", {}, gone);
     if (state.away) throw new NoHands("away");
     if (state.locked) throw new NoHands("locked");
+    const moves = this.ownName?.want();
+    if (!state.control && moves) throw Object.assign(new NoHands("not_allowed"), { message: `${WHY.not_allowed} ${MOVES} Nothing can be done with the computer in this answer: end it now, tell the person this in their own language, and that they send their task again once both are switched on.` });
+    if (moves && !seat.told) said.push(MOVES);
+    seat.told = true;
     if (!state.control) {
       state = await this.computer.ask("state", { ask: "control" }, gone);
       waiting("not_allowed");
@@ -225,7 +233,8 @@ export class ComputerTools {
       if (!state.control) throw Object.assign(new NoHands("not_allowed"), { message: `${WHY.not_allowed} ${this.howTo("control")}` });
     }
     seat.sees = state.screen;
-    if (!state.screen && !this.asked.has("screen")) {
+    if (!state.screen && moves) said.push(`${WHY.no_sight} So there is no picture, only what stands in the windows as text.`);
+    else if (!state.screen && !this.asked.has("screen")) {
       this.asked.add("screen");
       await this.computer.ask("state", { ask: "screen" }, gone);
       said.push(`${WHY.no_sight} So there is no picture, only what stands in the windows as text. ${this.howTo("screen")}`);
@@ -527,6 +536,3 @@ export class ComputerTools {
     if (this.computer.holder?.run === run) this.computer.holder = null;
   }
 }
-
-/** Where the program for a Mac lies while it runs. */
-export const computerDir = (home) => path.join(home, "computer");

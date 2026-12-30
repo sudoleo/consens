@@ -143,6 +143,9 @@ jobs:
       - run: npm ci
       - name: See and use the computer
         run: node tests/connect/computer.real.mjs computer-pictures
+      - name: An old service moves to the name of consens
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: node tests/connect/own_name.real.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

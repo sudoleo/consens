@@ -42,6 +42,7 @@ const call = async (name, input = {}) => {
   last = parts[0];
   const picture = parts.find((part) => part.type === "image");
   console.log(`${name} ${(input.steps || []).map((step) => step.do).join(",")} ${Math.round(performance.now() - from)} ms${failed ? ` FAILED ${last}` : ""}${picture ? "" : " (no picture)"}`);
+  if (failed && computer.said) console.log(computer.said);
   return { text: last, failed, picture };
 };
 const use = (...steps) => call("use_computer", { steps });
