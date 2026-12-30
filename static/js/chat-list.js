@@ -1,13 +1,13 @@
 // =====================================================================
 // chat-list.js
 // App.chatList: the order of the chats in the sidebar. One list for all of
-// them, whichever project they stand in and wherever they run: pinned ones
+// them, wherever they run: pinned ones
 // under "Pinned", the others newest first under quiet date headings: Today,
 // Yesterday, Previous 7 days, Previous 30 days, then the month, then the year.
-// Which project a chat stands in is said on its own second line
-// (chat-about.js). What a project chat gave to others belongs to that project
-// and stands on its page (project-page.js), not here: the chat that gave it
-// says how it goes. Only a search finds it.
+// The chats of a project stand on its page (project-page.js), not here, and
+// the entry Projects above the list says how they go (chat-projects.js told).
+// Only a search finds them, with the project on their second line
+// (chat-about.js); a pinned one keeps its row.
 //
 // firebase.js and run-view.js add, settle and remove rows wherever a chat
 // appears; none of them knows about headings. This module watches the list
@@ -227,14 +227,12 @@
     App.chatProjects?.arrange?.([...projects.values()], members);
 
     const isPinned = row => metas.get(row.dataset.id)?.pinned === true;
-    // The chats of a project stand with its one row (project-rows.js). One that somebody pinned keeps its own.
-    const folded = new Map([...members].map(([id, inside]) => [id, inside.filter(row => !isPinned(row) && !row.classList.contains("is-undo-pending"))]));
-    const inProject = new Set([...folded.values()].flat());
+    // The chats of a project stand on its page (project-page.js). One that somebody pinned keeps its row here.
+    const inProject = new Set([...members.values()].flat().filter(row => !isPinned(row) && !row.classList.contains("is-undo-pending")));
     const still = over || typing();
     const inbox = App.inbox?.on() ? App.inbox.sort(rows, metas, { still, part: isPart, inside: row => inProject.has(row) }) : null;
     const openRow = rows.find(row => row.classList.contains("is-active"));
-    const lines = App.projectRows?.place([...projects.values()], { rowsOf: id => folded.get(id), inbox: Boolean(inbox), open: openRow, still }) || [];
-    if (inbox?.held || App.projectRows?.held()) {
+    if (inbox?.held) {
       held = true;
       if (!over) { clearTimeout(retry); retry = setTimeout(sync, TYPING_MS); }
     }
@@ -264,7 +262,7 @@
       if (App.chatAbout) App.chatAbout.dress(row, placeOf.get(row) || null, { apart: Boolean(term) });
       else setClass(row, "is-quiet", !placeOf.has(row) && !row.dataset.task);
     }
-    App.chatProjects?.told?.();
+    App.chatProjects?.told?.({ inside: Boolean(openRow) && inProject.has(openRow) });
 
     const free = shown.filter(row => !inbox?.of(row));
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;
@@ -272,21 +270,12 @@
     const dated = free.filter(row => !isPinned(row)).sort(byTime);
     const groupFor = groupsAt(now);
     const dates = [];
-    const linesIn = group => (term ? [] : lines.filter(line => line.group === group));
     for (const row of dated) {
       const group = groupFor(Number(row.dataset.listTime)) || TODAY;
       if (dates.at(-1)?.group.key !== group.key) dates.push({ group, rows: [] });
       dates.at(-1).rows.push(row);
     }
     for (const { group, rows } of dates) order?.sort(group.key, rows);
-    // Among what somebody has put in an order of their own, a project stands where its time puts it.
-    const withLines = new Map(dates.map(({ group, rows }) => [group, [...rows]]));
-    for (const { node, time } of linesIn("").sort((a, b) => b.time - a.time)) {
-      const group = [...withLines.keys()].find(one => one.key === (groupFor(time) || TODAY).key) || groupFor(time) || TODAY, all = withLines.get(group) || [];
-      const next = all.findIndex(row => !App.projectRows.isRow(row) && Number(row.dataset.listTime) < time);
-      all.splice(next < 0 ? all.length : next, 0, node);
-      withLines.set(group, all);
-    }
 
     const activeProject = openRow ? accountProject(openRow) : null;
     App.projectInstructions?.show(App.chatProjects?.armed?.() || activeProject);
@@ -317,15 +306,16 @@
       App.connectChats.keep();
     }
 
-    for (const { node, group, time } of lines) setHidden(node, !group && (loading || time < oldest));
-    const sections = inbox ? App.inbox.GROUPS.map(group => ({ group, rows: App.projectRows ? App.projectRows.into(inbox.groups.get(group.key), linesIn(group.key), inbox) : inbox.groups.get(group.key) })) : [];
+    const sections = inbox ? App.inbox.GROUPS.map(group => ({ group, rows: inbox.groups.get(group.key) })) : [];
     if (pinned.length) {
       order?.sort("pinned", pinned);
       order?.register("pinned", pinned);
       sections.push({ group: PINNED, rows: pinned });
     }
-    for (const { group, rows } of dates) order?.register(group.key, rows);
-    for (const [group, rows] of [...withLines].sort(([one], [other]) => one.rank - other.rank)) sections.push({ group, rows });
+    for (const { group, rows } of dates) {
+      order?.register(group.key, rows);
+      sections.push({ group, rows });
+    }
     if (inbox && term) sections.push({ group: App.inbox.EARLIER, rows: App.inbox.earlierNodes(term) });
     // Loading, an empty search and a load error stay above the list;
     // "Load more" and what a search left out stay below it.
@@ -334,7 +324,6 @@
     const trailing = [];
     for (const node of children) {
       if (isRow(node)) continue;
-      if (App.projectRows?.isRow(node)) { if (!sections.some(({ rows: all }) => all.includes(node))) node.remove(); continue; }
       if (node.classList.contains("inbox-old")) { if (!sections.at(-1)?.rows.includes(node)) node.remove(); continue; }
       if (node.classList.contains(HEADING)) {
         if (headings.has(node.dataset.group)) node.remove();
@@ -519,7 +508,7 @@
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     const list = document.getElementById("bookmarksContainer");
     if (!step || !list?.contains(event.target)) return;
-    const items = [...list.querySelectorAll(".bookmark, .project-row:not([hidden]) > .project-row-open, .inbox-old")]
+    const items = [...list.querySelectorAll(".bookmark, .inbox-old")]
       .filter(node => !isRow(node) || isReachable(node)).map(node => (isRow(node) ? controlOf(node) : node)).filter(Boolean);
     const at = items.indexOf(event.target);
     const next = at >= 0 && items[at + step];
@@ -528,10 +517,10 @@
     next.focus();
   });
 
-  // The chat above (-1) or below (1) the open one; from the start screen, the first.
+  // The chat above (-1) or below (1) the open one; from the start screen and from a chat of a project, the first.
   function neighbour(step) {
-    const nodes = [...document.querySelectorAll("#bookmarksContainer > .bookmark, #bookmarksContainer > .project-row:not([hidden])")];
-    // A folded chat lies at the end of the list: its place is that of the row it stands with.
+    const nodes = [...document.querySelectorAll("#bookmarksContainer > .bookmark")];
+    // A folded task has the place of the project chat it stands with.
     const from = nodes.find(node => node.classList.contains("is-active") && !node.classList.contains("is-folded"))
       || nodes.find(node => node.classList.contains("is-around") && !node.classList.contains("is-folded"));
     const rows = nodes.filter(node => node === from || (isRow(node) && isReachable(node)));

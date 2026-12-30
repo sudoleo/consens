@@ -667,8 +667,8 @@ def test_choosing_a_chat_answers_at_once_and_loads_detail_and_transcript_togethe
         context.close()
 
 
-def test_one_project_row_leaves_room_for_older_chats_in_date_order(browser, phase4_server):
-    """A page of chats in one project counts as one visible row. Fill the
+def test_a_page_of_project_chats_leaves_room_for_older_chats(browser, phase4_server):
+    """A page of chats in one project shows no row at all. Fill the
     space with the next page, then let the reader ask for older chats."""
     context, page = _real_firebase_page(browser, phase4_server)
     pages, errors = [], []
@@ -693,15 +693,10 @@ def test_one_project_row_leaves_room_for_older_chats_in_date_order(browser, phas
                           **({} if cursor else {'projects': [project]})})
         page.route('**/bookmarks?*', bookmarks)
         page.evaluate('() => window.loadBookmarks()')
-        line = page.locator('#bookmarksContainer > .project-row')
-        expect(line).to_have_count(1)
-        expect(line.locator('.project-row-name')).to_have_text('Thesis')
-        expect(line.locator('.project-row-kind')).to_have_text('Project')
+        expect(page.locator('#sidebarProjects')).to_be_visible()
         expect(page.locator('.bookmark[data-id="filed0"]')).to_be_hidden()
         expect(page.locator('.bookmark[data-id="filed0"] .chat-place')).to_have_text('Thesis')
         expect(page.locator('.bookmark[data-id="loose0"]')).to_be_visible()
-        assert line.evaluate("""row => Boolean(row.compareDocumentPosition(
-            document.querySelector('.bookmark[data-id="loose0"]')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
         assert pages == ['', 'next']
         page.locator('#bookmarksLoadMore').click()
         expect(page.locator('.bookmark[data-id="oldest"]')).to_be_visible()

@@ -65,6 +65,17 @@
   }
   const inTurn = (one, other) => (RANK[one.state] ?? 3) - (RANK[other.state] ?? 3) || other.used - one.used;
 
+  function options(id) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "project-options" });
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg>';
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      App.projectMenu.open(button, id, { overview: true, keyboard: event.detail === 0 });
+    });
+    return button;
+  }
   function make(id) {
     const item = document.createElement("li"), tile = Object.assign(document.createElement("button"), { type: "button", className: "project-tile" });
     const [name, hint, word, sign] = ["project-tile-name", "project-tile-hint", "project-tile-word", "project-tile-sign"].map(className => Object.assign(document.createElement("span"), { className }));
@@ -77,8 +88,7 @@
       last = id;
       App.watch.openProject(id, { focus: event.detail === 0 });
     });
-    item.append(tile);
-    if (App.projectRows) item.append(App.projectRows.options(id));
+    item.append(tile, options(id));
     tiles.set(id, item);
     return item;
   }
@@ -130,7 +140,8 @@
   let watched = null;
   function dress(item, { name, hint, state, used }, wide) {
     const [title, more, word, sign] = item.firstChild.children;
-    if (App.projectRows) App.projectRows.label(item.lastElementChild, [name, hint].filter(Boolean).join(" · "));
+    const about = App.t("Project options: {name}", { name: [name, hint].filter(Boolean).join(" · ") });
+    if (item.lastElementChild.getAttribute("aria-label") !== about) item.lastElementChild.setAttribute("aria-label", about);
     if (title.textContent !== name) {
       title.textContent = name;
       title.style.setProperty("--widest", wide || "");

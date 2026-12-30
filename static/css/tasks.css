@@ -19,6 +19,9 @@ html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-tasks-sign { flex: none; margin-left: auto; }
 .sidebar-tasks-sign.spinner { width: 12px; height: 12px; color: var(--ink); }
 .sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.sidebar-tasks-sign > svg { display: block; width: 16px; height: 16px; margin: -1.5px; fill: none; stroke: var(--agree); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The open chat stands on the page of its project; an open page has the mark itself. */
+body:not(.is-watch-view) .sidebar-tasks-open.is-around,
 .sidebar-tasks-open[aria-current="page"] { background: var(--sidebar-active, var(--selected)); }
 .sidebar-tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {

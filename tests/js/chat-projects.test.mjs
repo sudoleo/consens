@@ -2,7 +2,8 @@
  * Projects beside the chat list (static/js/chat-projects.js with chat-list.js)
  * and the menu of one (project-menu.js).
  *
- * Every chat stands in one list by date and says its project; a chat naming a
+ * The chats of a project are not in the list, and the entry Projects says how
+ * they stand; a chat naming a
  * project the account does not have is an ordinary chat; a move is optimistic
  * and goes back when the server refuses it; a project begins with the first
  * message of its first chat and leaves nothing behind without one.
@@ -18,7 +19,7 @@ const DAY = 864e5;
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
 async function boot(bookmarks, { projects = [] } = {}) {
-  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/project-rows.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/project-menu.js", "static/js/chat-about.js"], {
+  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/project-menu.js", "static/js/chat-about.js"], {
     body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden><span class="sidebar-tasks-sign"></span></button><div class="project-head"><h1 id="projectPageTitle" tabindex="-1">Thesis</h1></div><button id="projectPageMenu"></button><input id="chatSearch" value=""><div id="bookmarksContainer">${bookmarks
       .map((meta) => `<div class="bookmark" data-id="${meta.id}"><p>${meta.id}</p><button class="bookmark-menu-button"></button></div>`)
       .join("")}<button id="bookmarksLoadMore"></button></div>`,
@@ -41,7 +42,7 @@ async function boot(bookmarks, { projects = [] } = {}) {
 function layout(document) {
   return Array.from(document.getElementById("bookmarksContainer").children)
     .filter((node) => !node.hidden && node.style.display !== "none" && !node.classList.contains("is-folded"))
-    .map((node) => node.dataset.id || node.id || node.querySelector(".project-row-name")?.textContent || node.textContent);
+    .map((node) => node.dataset.id || node.id || node.textContent);
 }
 
 const PROJECTS = [
@@ -67,122 +68,49 @@ it("says of a chat how it stands itself, not what its tasks ask", async () => {
   }
 });
 
-it("goes from a chat of a project to the chats beside the project's row", async () => {
+it("goes from a chat of a project to the first one of the list, and marks the entry Projects for it", async () => {
   const { window, document } = await boot([{ id: "new", timestamp: ago(0) }, { id: "part", project_id: PROJECTS[0].id, timestamp: ago(1) }, { id: "next", timestamp: ago(2) }, { id: "old", timestamp: ago(3) }], { projects: PROJECTS });
   const { chatList } = window.App;
   document.querySelector('.bookmark[data-id="part"]').classList.add("is-active");
   chatList.sync();
-  expect(layout(document).filter(name => ["new", "Thesis", "next", "old"].includes(name))).toEqual(["new", "Thesis", "next", "old"]);
-  expect([-1, 1].map(step => chatList.neighbour(step)?.dataset.id)).toEqual(["new", "next"]);
+  expect(layout(document).filter(name => ["new", "part", "next", "old"].includes(name))).toEqual(["new", "next", "old"]);
+  expect([-1, 1].map(step => chatList.neighbour(step)?.dataset.id)).toEqual([undefined, "new"]);
+  const marked = () => document.getElementById("sidebarProjects").classList.contains("is-around");
+  expect(marked()).toBe(true);
+  document.querySelector('.bookmark[data-id="part"]').classList.remove("is-active");
+  document.querySelector('.bookmark[data-id="next"]').classList.add("is-active");
+  chatList.sync();
+  expect(marked()).toBe(false);
+});
+
+it("says at the entry Projects what matters most of all of them", async () => {
+  const { window, document } = await boot([{ id: "t", timestamp: ago(0), project_id: PROJECTS[0].id }, { id: "m", timestamp: ago(0), project_id: PROJECTS[1].id }, { id: "a", timestamp: ago(0) }], { projects: PROJECTS });
+  const stands = {}, entry = document.getElementById("sidebarProjects"), sign = entry.querySelector(".sidebar-tasks-sign");
+  window.App.chatAbout = { ...window.App.chatAbout, standing: row => ({ state: stands[row.dataset.id] || "" }) };
+  const said = states => {
+    Object.assign(stands, { t: "", m: "", a: "" }, states);
+    window.App.chatList.sync();
+    return [entry.getAttribute("aria-label"), sign.classList.contains("is-waiting"), sign.classList.contains("spinner"), Boolean(sign.querySelector("svg"))];
+  };
+  expect(said({ t: "running", m: "done" })).toEqual(["Projects, one is working", false, true, false]);
+  expect(said({ t: "running", m: "asking" })).toEqual(["Projects, one needs you", true, false, false]);
+  expect(said({ m: "done" })).toEqual(["Projects, one has something new", false, false, true]);
+  expect(said({ m: "queued" })).toEqual(["Projects", false, false, false]);
+  // What a chat beside them does says its own row.
+  expect(said({ a: "running" })).toEqual(["Projects", false, false, false]);
 });
 
 describe("the menu of a project", () => {
-  it("settles only the project row on this device and lets Undo put it back", async () => {
-    const project = PROJECTS[0];
-    const { window, document, chatProjects } = await boot([{ id: "a", timestamp: NOW, project_id: project.id }], { projects: [project] });
-    signedIn(window);
-    let notice;
-    window.App.toast = info => { notice = info; };
-    const row = () => document.querySelector(".project-row");
-    const menu = row().querySelector(".project-options");
-    expect(menu.getAttribute("aria-label")).toBe("Project options: Thesis");
-    expect(menu.closest(".project-row-open")).toBeNull();
-    menu.click();
-    document.querySelector('[data-action="settle"]').click();
-    expect(row()).toBeNull();
-    expect(chatProjects.chatsOf(project.id).map(item => item.id)).toEqual(["a"]);
-    expect(window.fetch).not.toHaveBeenCalled();
-    const key = notice.key;
-    expect(notice).toMatchObject({ heading: "Thesis", message: "Off your history, still in Projects" });
-    expect(notice.mark.querySelector("svg")).not.toBeNull();
-    notice.undo();
-    expect(row()).not.toBeNull();
-    expect(notice).toMatchObject({ key, message: "Project is back in history." });
-  });
-
-  it("restores settled projects for new activity and never transfers the choice to another account", async () => {
-    const { id } = PROJECTS[0];
-    const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
-    signedIn(window);
-    const { projectRows, chatList } = window.App;
-    projectRows.setSettled(id, true);
-    window.auth.currentUser.uid = "u2";
-    chatList.sync();
-    expect(document.querySelector(".project-row")).not.toBeNull();
-    window.auth.currentUser.uid = "u1";
-    chatList.sync();
-    expect(document.querySelector(".project-row")).toBeNull();
-    document.querySelector('.bookmark[data-id="a"]').dataset.sentAt = String(NOW + 60000);
-    chatList.sync();
-    expect(document.querySelector(".project-row")).not.toBeNull();
-    expect(projectRows.settled(id)).toBe(false);
-  });
-
-  it("stays settled after a reload, though its last answer was saved after the message that moved it", async () => {
-    const { id } = PROJECTS[0];
-    const meta = { id: "a", timestamp: ago(1), project_id: id };
-    const first = await boot([meta], { projects: PROJECTS });
-    signedIn(first.window);
-    first.document.querySelector('.bookmark[data-id="a"]').dataset.sentAt = String(NOW);
-    first.window.App.chatList.sync();
-    // The answer is saved a while later. Its row keeps the time of the message.
-    meta.timestamp = new Date(NOW + 30000).toISOString();
-    first.window.App.projectRows.setSettled(id, true);
-    expect(first.document.querySelector(".project-row")).toBeNull();
-    const kept = Object.entries(first.window.localStorage);
-    expect(kept).toHaveLength(1);
-
-    const again = await boot([meta], { projects: PROJECTS });
-    kept.forEach(([key, value]) => again.window.localStorage.setItem(key, value));
-    signedIn(again.window);
-    again.window.App.chatList.sync();
-    expect(again.document.querySelector(".project-row")).toBeNull();
-    again.document.querySelector('.bookmark[data-id="a"]').dataset.sentAt = String(NOW + 60000);
-    again.window.App.chatList.sync();
-    expect(again.document.querySelector(".project-row")).not.toBeNull();
-  });
-
-  it("keeps a settled project out of the kept list before the sign-in is confirmed", async () => {
-    const { id } = PROJECTS[0];
-    const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
-    signedIn(window);
-    window.App.projectRows.setSettled(id, true);
-    // What this browser kept of the account stands there until Firebase has answered (auth-session-state.js).
-    window.auth = undefined;
-    window.App.authState = { known: false, uid: null, expecting: "u1", generation: 0 };
-    window.App.chatList.sync();
-    expect(document.querySelector(".project-row")).toBeNull();
-    window.App.authState = { known: true, uid: null, expecting: null, generation: 1 };
-    window.App.chatList.sync();
-    expect(document.querySelector(".project-row")).not.toBeNull();
-  });
-
   it("gives the keyboard back to the button after a choice that opens nothing", async () => {
     const { id } = PROJECTS[0];
     const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
     signedIn(window);
     const button = document.getElementById("projectPageMenu"), stop = vi.fn();
-    window.App.projectRows.setSettled(id, true);
-    for (const [action, options] of [["restore", { overview: true }], ["stop", { stop }]]) {
-      button.focus();
-      window.App.projectMenu.open(button, id, { keyboard: true, ...options });
-      document.querySelector(`.bookmark-menu [data-action="${action}"]`).click();
-      expect([action, document.activeElement]).toEqual([action, button]);
-    }
+    button.focus();
+    window.App.projectMenu.open(button, id, { keyboard: true, stop });
+    document.querySelector('.bookmark-menu [data-action="stop"]').click();
+    expect(document.activeElement).toBe(button);
     expect(stop).toHaveBeenCalledOnce();
-  });
-
-  it("does not settle a project after the swipe has outlived the account", async () => {
-    const { id } = PROJECTS[0];
-    const { window, document } = await boot([{ id: "a", timestamp: NOW, project_id: id }], { projects: PROJECTS });
-    signedIn(window);
-    const [action] = window.App.projectRows.swipe(document.querySelector(".project-row"));
-    expect(action).toMatchObject({ action: "settle", full: true });
-    window.auth.currentUser.uid = "u2";
-    action.run();
-    expect(window.App.projectRows.settled(id)).toBe(false);
-    window.auth.currentUser.uid = "u1";
-    expect(window.App.projectRows.settled(id)).toBe(false);
   });
 
   const menuOf = (document, window, id, options) => {
@@ -191,7 +119,7 @@ describe("the menu of a project", () => {
     return [...document.querySelectorAll(".bookmark-menu-item")];
   };
 
-  it("only offers to settle a project with an entry in history", async () => {
+  it("only offers to delete a project on its tile", async () => {
     const { id } = PROJECTS[0];
     const { window, document } = await boot([{ id: "pinned", project_id: id, pinned: true, timestamp: NOW }], { projects: PROJECTS });
     expect(window.App.chatProjects.homeOf("pinned")).toBe(id);
@@ -379,9 +307,9 @@ describe("projects in the chat list", () => {
     { id: "p", timestamp: ago(40), pinned: true, pinned_at: ago(1) },
   ];
 
-  it("has one row for a project by its last chat, and a pinned chat keeps its own", async () => {
+  it("has no row for a project nor for its chats, and a pinned chat keeps its own", async () => {
     const { document } = await boot(CHATS, { projects: PROJECTS });
-    expect(layout(document)).toEqual(["Pinned", "m1", "p", "Today", "a", "Yesterday", "Thesis", "bookmarksLoadMore"]);
+    expect(layout(document)).toEqual(["Pinned", "m1", "p", "Today", "a", "bookmarksLoadMore"]);
     expect(["a", "t1", "m1"].map(id => placeOf(document, id))).toEqual(["", "Thesis", "Move"]);
     expect(document.querySelector('[data-id="t1"]').classList.contains("in-project")).toBe(true);
     const list = document.getElementById("bookmarksContainer");

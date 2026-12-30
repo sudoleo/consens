@@ -388,8 +388,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
-- **Eine Projektzeile nach links ziehen** zeigt „Erledigt“. Weiterziehen und loslassen
-  nimmt den Eintrag aus dem Verlauf. Das Löschen eines Projekts bleibt im Menü.
+- **Projekte** haben im Verlauf keine Zeile. Der Eintrag „Projekte“ darüber zeigt
+  Punkt, Ring oder Haken, wenn eins jemanden braucht, arbeitet oder fertig ist.
 - **Eine Chatzeile im Verlauf nach links ziehen** zeigt daneben Anheften,
   Löschen und Erledigt (`native-list-swipe.js`): dieselben Aktionen wie im
   Menü der Zeile, mit derselben Rückfrage oder demselben „Rückgängig“. Weit

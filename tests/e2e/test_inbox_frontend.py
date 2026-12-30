@@ -96,14 +96,14 @@ def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None, more=(), co
 
 
 def shown(page):
-    """The groups as they are seen, with their rows, "#" before the one of a project."""
+    """The groups as they are seen, with their rows."""
     return page.evaluate("""() => {
       const found = {};
       let name = '';
       for (const node of document.querySelectorAll('#bookmarksContainer > *')) {
         if (!node.getClientRects().length) continue;
         if (node.matches('.chat-list-heading')) found[name = node.firstChild.data.trim()] = [];
-        else (found[name] ||= []).push(node.matches('.project-row') ? `# ${node.querySelector('.project-row-name').textContent}` : node.querySelector('p').textContent);
+        else (found[name] ||= []).push(node.querySelector('p').textContent);
       }
       return found;
     }""")
@@ -132,7 +132,7 @@ def row(page, title):
 def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_server, view):
     context, page, _ = inbox(browser, phase4_server, view)
     assert shown(page) == {"Für dich": ["Mietvertrag prüfen", "Flüge nach Lissabon"], "Arbeitet": ["App für meine Ausgaben"],
-                           "Heute": ["Wärmepumpe im Altbau"], "Letzte 7 Tage": ["Nachtzug oder Flug", "# Steuer 2026", "Balkonkraftwerk"]}
+                           "Heute": ["Wärmepumpe im Altbau"], "Letzte 7 Tage": ["Nachtzug oder Flug", "Balkonkraftwerk"]}
     expect(row(page, "Mietvertrag").locator(".chat-state")).to_have_text("Limit erreicht")
     # The "!" of a used-up plan keeps clear of the name and of the check to settle with.
     spent = row(page, "Mietvertrag")
@@ -159,7 +159,7 @@ def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_serv
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
-def test_a_chat_moved_into_a_project_goes_into_its_row(browser, phase4_server, view):
+def test_a_chat_moved_into_a_project_leaves_the_list(browser, phase4_server, view):
     context, page, _ = inbox(browser, phase4_server, view)
     try:
         chat, pending = row(page, "Wärmepumpe"), []
@@ -174,9 +174,8 @@ def test_a_chat_moved_into_a_project_goes_into_its_row(browser, phase4_server, v
         assert pending[0].request.post_data_json == {"project_id": TAX}
         _json(pending[0], {"status": "success"})
         page.wait_for_timeout(400)
-        # Its row stands where the newest of its chats stood.
         listed = shown(page)
-        assert (listed["Heute"], listed["Letzte 7 Tage"]) == (["# Steuer 2026"], ["Nachtzug oder Flug", "Balkonkraftwerk"])
+        assert "Heute" not in listed and listed["Letzte 7 Tage"] == ["Nachtzug oder Flug", "Balkonkraftwerk"]
     finally:
         context.close()
 
@@ -210,7 +209,6 @@ def test_a_snoozed_account_chat_stays_hidden_beside_its_project_and_rests_there(
         # In its project it is one of the chats of before, and nothing that waits for anybody.
         expect(page.locator(".project-results .project-from-name")).to_have_text(["Belege prüfen", "Belege sortieren"])
         expect(page.locator("#projectPageAsks > *, #projectPageWorking > *")).to_have_count(0)
-        expect(page.locator(".project-row", has_text="Steuer 2026")).to_be_visible()
         expect(chat).to_be_hidden()
         page.locator("#sidebarChats").click()
         expect(page.locator(".chats-reminder")).to_be_visible()
@@ -218,7 +216,7 @@ def test_a_snoozed_account_chat_stays_hidden_beside_its_project_and_rests_there(
         context.close()
 
 
-def test_a_new_run_in_a_project_brings_its_row_above(browser, phase4_server):
+def test_a_new_run_in_a_project_turns_the_ring_at_projects(browser, phase4_server):
     context, page, _ = inbox(browser, phase4_server)
     try:
         page.evaluate("id => App.chatProjects.newChat(id)", TAX)
@@ -228,14 +226,12 @@ def test_a_new_run_in_a_project_brings_its_row_above(browser, phase4_server):
             config: {executionMode: 'agent', projectId}});
           App.runRegistry.setStatus(__newChat.runId, 'running');
         }""")
-        project = page.locator(".project-row", has_text="Steuer 2026")
+        entry = page.locator("#sidebarProjects")
         page.mouse.move(900, 500)
-        expect(project).to_have_attribute("data-state", "works")
-        expect(project.locator(".chat-state")).to_have_text("Arbeitet")
-        expect(project.locator(".chat-sign.spinner")).to_be_visible()
+        expect(entry).to_have_accessible_name("Projekte, eins arbeitet")
+        expect(entry.locator(".sidebar-tasks-sign.spinner")).to_be_visible()
         expect(page.locator('#bookmarksContainer .bookmark[data-id="new-receipts"]')).to_be_hidden()
-        heading = project.evaluate("node => { while (!node.matches('.chat-list-heading')) node = node.previousElementSibling; return node.dataset.group; }")
-        assert heading == "running"
+        assert "Arbeitet" not in shown(page) or "New receipts" not in shown(page)["Arbeitet"]
     finally:
         context.close()
 

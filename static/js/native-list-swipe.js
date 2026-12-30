@@ -3,9 +3,7 @@
 // The iPhone app's History: a chat's row pulled to the left shows Pin, Delete
 // and Settle beside it; pulled far to the left and let go, it does the one
 // marked `full` (Settle). All are the row's own menu actions (firebase.js,
-// App.chatRow). A project has only Settle (App.projectRows), with the
-// same Undo as its menu. In a browser the
-// same finger closes the drawer (app-init.js), and nothing here runs.
+// App.chatRow). In a browser the same finger closes the drawer (app-init.js), and nothing here runs.
 //
 // The row is a scroller (native-navigation.css) and iOS moves it. Nothing
 // here draws a frame: this module puts the buttons there once a row gives,
@@ -24,7 +22,7 @@
   const GAP = 8, SLOT = 44 + GAP;
   // A trembling thumb at the threshold ticks once.
   const SLACK = 10;
-  const ROW = "#bookmarksContainer :is(.bookmark[data-id], .project-row[data-project])";
+  const ROW = "#bookmarksContainer .bookmark[data-id]";
   let open = null;
   let touching = false;
 
@@ -59,9 +57,7 @@
   }
 
   function show(row) {
-    const actions = row.dataset.project && App.projectRows?.isRow(row)
-      ? App.projectRows.swipe(row)
-      : App.chatRow?.actions(row.dataset.id, row.querySelector(":scope > .bookmark-menu-button")) || [];
+    const actions = App.chatRow?.actions(row.dataset.id, row.querySelector(":scope > .bookmark-menu-button")) || [];
     if (!actions.length) return null;
     const tray = document.createElement("div");
     tray.className = "bookmark-swipe";

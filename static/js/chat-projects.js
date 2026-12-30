@@ -4,8 +4,9 @@
 // behave alike: those the person made (app/services/chat_projects.py) and
 // those that a project chat makes of a folder on the user's computers
 // (connect-folders.js). They are looked at and begun on pages of their own
-// (projects-page.js, all of them; project-page.js, one). In the list of chats
-// a project is one row (project-rows.js) in place of its chats. This module keeps the projects and does what is done with
+// (projects-page.js, all of them; project-page.js, one). The list of chats has
+// neither a project nor its chats: the entry Projects above it says when one
+// works, needs the person or has something new. This module keeps the projects and does what is done with
 // them: begin a chat or a whole project, rename, delete with Undo, move a chat
 // in or out. A folder is the computer's: it can only be hidden, and it is
 // never filled from here, for a chat that has begun keeps the folder it works
@@ -40,7 +41,8 @@
 //   left(id)             it was deleted
 //   ordered()            the person's own projects, newest first
 //   arrange(list, chats) both kinds with their rows, as the list just found them
-//   told()               the rows say how their chats stand: the entry of the sidebar and the pages follow
+//   told({inside})       the rows say how their chats stand: the entry of the sidebar and the pages follow;
+//                        inside: the open chat has no row of its own, so the entry is marked for it
 //   all()                both kinds, {id, name, hint, folder}
 //   stateOf(id)          "needs" the person, "works", "waits" while nothing in it does, "done" and not seen yet, or ""
 //   standing(id)         how one chat stands itself, without what it gave to others
@@ -230,13 +232,24 @@
     return states.some(state => NEEDS.includes(state)) ? "needs" : states.includes("running") ? "works" : states.some(state => WAITS.includes(state)) ? "waits" : states.includes("done") ? "done" : "";
   }
 
-  function told() {
+  // What matters most of all projects, with the signs a chat's row has.
+  const ENTRY = Object.freeze({ needs: "Projects, one needs you", works: "Projects, one is working", done: "Projects, one has something new" });
+  const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.2L13 4.8"/></svg>';
+  function told({ inside = false } = {}) {
     const entry = document.getElementById("sidebarProjects"), list = all();
     if (entry) {
-      const none = !list.length && !offered, needs = list.some(({ id }) => stateOf(id) === "needs");
+      const none = !list.length && !offered, states = new Set(list.map(({ id }) => stateOf(id)));
+      const state = Object.keys(ENTRY).find(one => states.has(one)) || "";
       if (entry.hidden !== none) entry.hidden = none;
-      entry.querySelector(".sidebar-tasks-sign").classList.toggle("is-waiting", needs);
-      const label = App.t(needs ? "Projects, one needs you" : "Projects");
+      if (entry.classList.contains("is-around") !== inside) entry.classList.toggle("is-around", inside);
+      const sign = entry.querySelector(".sidebar-tasks-sign");
+      if ((sign.dataset.state || "") !== state) {
+        sign.dataset.state = state;
+        sign.classList.toggle("is-waiting", state === "needs");
+        sign.classList.toggle("spinner", state === "works");
+        sign.innerHTML = state === "done" ? TICK : "";
+      }
+      const label = App.t(ENTRY[state] || "Projects");
       if (entry.getAttribute("aria-label") !== label) entry.setAttribute("aria-label", label);
     }
     nameByTitle();

@@ -41,7 +41,7 @@ class Working(Scene):
         given = lambda number, state="running", **told: {"task": {"by": f"{LEAD:032x}", "serves": ["o1"], "begun": _iso(minutes=-9), "state": state, **told}}
         shown = {"pictures": [{"id": PICTURE, "width": 1200, "height": 750, "title": "Verlauf"}],
                  "updates": [{"id": "u1", "at": _iso(minutes=-5), "text": "Ich habe mir den Verlauf angesehen und fange mit den Zeilen an."},
-                             {"id": "u2", "at": _iso(seconds=-50), "text": "So sieht der Verlauf jetzt aus: eine Zeile für das ganze Projekt.", "pictures": [PICTURE]}]}
+                             {"id": "u2", "at": _iso(seconds=-50), "text": "So sieht der Verlauf jetzt aus: ruhig und ohne Projekte.", "pictures": [PICTURE]}]}
         super().__init__(extra=[
             self.made(LEAD, "Projektseite neu bauen", minutes=-4, coordinates=True, orders=[{"id": "o1", "text": "Alles auf einmal"}], order="o1",
                       gist="Ich habe vier Aufgaben verteilt. Zwei laufen noch, die Tests sind schon durch."),
@@ -49,7 +49,7 @@ class Working(Scene):
             self.made(TESTS, "Tests für die Projektseite", "chatgpt", minutes=-1, gist="Alle 48 Tests laufen durch. Zwei davon sind neu und prüfen, dass Geplantes draußen bleibt.", **given(TESTS, "done")),
             self.made(MAILS, "Mails auf dem Handy", days=-1, gist="Die Mails haben jetzt auf jedem Handy die richtige Breite.", **given(MAILS, "done")),
             self.made(0x705, CI, "chatgpt", minutes=-6, gist="Alles grün."), self.made(0x706, REPORT, minutes=-7, gist="Unvollständiger Bericht.")])
-        self.work = [task(CART, "Verlauf aufräumen", provider="chatgpt", since=_iso(minutes=-3), step={"kind": "tool", "name": "vm_write_file", "status": "running", "path": "static/js/project-rows.js"}),
+        self.work = [task(CART, "Verlauf aufräumen", provider="chatgpt", since=_iso(minutes=-3), step={"kind": "tool", "name": "vm_write_file", "status": "running", "path": "static/js/chat-list.js"}),
                      task(HEADER, "Zurück führt ins Projekt", since=_iso(minutes=-6), step={"kind": "tool", "name": "vm_run", "status": "running", "command": "npm test"}), *more]
 
     def made(self, number, title, provider="claude", **more):
@@ -68,36 +68,42 @@ class Working(Scene):
 
 def works(page, computer):
     page.evaluate("tasks => window.__tasks({ all: true, now: new Date().toISOString(), tasks })", computer.work)
-    expect(page.locator(".project-row", has_text="consens")).to_have_attribute("data-state", "works")
+    expect(page.locator("#sidebarProjects > .sidebar-tasks-sign")).to_have_class(re.compile(r"\bspinner\b"))
     page.wait_for_timeout(500)
 
 
-# The list of chats as it is read from top to bottom, "#" before the row of a project.
-ROWS = """() => [...document.querySelectorAll('#bookmarksContainer > *')].filter(node => node.checkVisibility()).map(node => node.matches('.project-row')
-  ? '# ' + [node.querySelector('.project-row-name').textContent, node.querySelector('.chat-state').textContent].filter(Boolean).join(' · ')
-  : node.matches('.bookmark') ? node.querySelector('p').textContent : '').filter(Boolean)"""
+# The list of chats as it is read from top to bottom.
+ROWS = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmark')].filter(node => node.checkVisibility()).map(node => node.querySelector('p').textContent)"""
+
+
+def into(page):
+    press(page, page.locator("#sidebarProjects"))
+    page.wait_for_function("() => !document.body.classList.contains('is-paging')")
+    press(page, page.locator("#projectsPage .project-tile", has_text="consens").first)
+    expect(page.locator("#projectPageTitle")).to_have_text("consens")
+    page.wait_for_function("() => !document.body.classList.contains('is-paging')")
 
 
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-hell", "handy-dunkel"])
-def test_a_project_is_one_row_and_its_page_says_what_happens(browser, phase4_server, name):  # noqa: F811
+def test_the_entry_projects_and_the_page_of_one_say_what_happens(browser, phase4_server, name):  # noqa: F811
     computer = Working()
     context, page = scene(browser, phase4_server, name, computer)
     try:
         works(page, computer)
         snap(page, f"verlauf-{name}")
         rows = page.evaluate(ROWS)
-        assert [row for row in rows if row.startswith("# consens")] == ["# consens · 2 arbeiten"]
+        expect(page.locator("#sidebarProjects")).to_have_accessible_name("Projekte, eins arbeitet")
         assert not {"Projektseite neu bauen", "Verlauf aufräumen", "Zurück führt ins Projekt", "Tests für die Projektseite", "Mails auf dem Handy"} & set(rows)
         # What only runs in the same folder is a chat like any other.
         assert {CI, REPORT} <= set(rows)
 
-        press(page, page.locator(".project-row", has_text="consens"))
+        into(page)
         expect(page.locator("#projectPageTitle")).to_have_text("consens")
         expect(page.locator("#appSidebar")).not_to_have_class(re.compile(r"\bactive\b"))
         working, updates = page.locator("#projectPageWorking > .project-entry"), page.locator(".project-results > .project-entry")
         expect(working.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Zurück führt ins Projekt"])
         expect(updates.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Tests für die Projektseite", "Mails auf dem Handy"])
-        expect(updates.first.locator(".project-entry-words")).to_have_text("So sieht der Verlauf jetzt aus: eine Zeile für das ganze Projekt.")
+        expect(updates.first.locator(".project-entry-words")).to_have_text("So sieht der Verlauf jetzt aus: ruhig und ohne Projekte.")
         expect(page.locator("#projectPageInner")).not_to_contain_text(CI)
         picture = updates.first.locator(".project-entry-pictures img")
         expect(picture).to_be_visible()
@@ -158,7 +164,7 @@ def test_a_finger_leads_from_a_chat_back_to_its_project(browser, phase4_server):
     context, page = scene(browser, phase4_server, "handy-hell", computer)
     try:
         works(page, computer)
-        press(page, page.locator(".project-row", has_text="consens"))
+        into(page)
         expect(page.locator("#projectPageTitle")).to_have_text("consens")
         page.locator(".project-entry", has_text="Tests für die Projektseite").locator(".project-entry-open").tap()
         expect(page.locator("#projectPage")).to_be_hidden()
