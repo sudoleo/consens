@@ -11,11 +11,11 @@ A project here holds chats and instructions. It has no shared files: a file belo
 
 ## The page of a project {#project-page}
 words: Projektseite, overview, Übersicht, Status, Stand, Updates, feed, picture updates, Bild-Updates, was ist passiert, how far, was läuft gerade im Projekt, project dashboard, open tasks, done chats, fertig, stop all, alles anhalten
-Open [[Projects]] and choose the project. A sentence below its name says how it stands{% if has.own_plans %}, also when a limit ends{% endif %}. What needs you comes first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %} Tap anything else to open its chat.
+Open [[Projects]] and choose the project. A sentence below its name says how it stands{% if has.own_plans %}, also when a limit ends{% endif %}. What needs you comes first.{% if has.own_plans %} Answer questions and approvals from your computer here.{% endif %} Tap anything else to open it.
 
 The newest result stands there with its picture, earlier ones in short; [[Show earlier]] adds more. Each task has one row, with its result or last update.{% if has.own_plans %} Ask the project chat for picture updates.{% endif %}
 
-Three tasks at work show their current step, “2 more” the others. Tap “4 waiting” or “3 done” to open or close that list, [[Show all]] for the rest. Finished tasks stay after reading.{% if has.own_plans %} “1 not finished” holds stopped tasks. Below an open list of finished tasks, [[Look for older tasks]] searches further back on your computer.
+Up to three tasks at work show their step, “2 more” the others. Tap “4 waiting” or “3 done” to open or close that list, [[Show all]] for the rest. Finished tasks stay after reading.{% if has.own_plans %} “1 not finished” holds stopped tasks. Below an open list of finished tasks, [[Look for older tasks]] searches further back on your computer.
 
 Waiting tasks include those that resume later. If only memory or [[Go easy on this computer]] holds one back, choose [[Start anyway]] for this task or [[Stop limiting parallel work]] for the computer.{% endif %} Scheduled tasks stay separate.
 

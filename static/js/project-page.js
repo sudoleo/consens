@@ -214,11 +214,11 @@
   function sentence({ asks, working, waiting, finished, others, halted, broken, quiet, off, blind, since }) {
     // While something needs the person, the project chat at work is not worth a word.
     const needs = asks.length, busy = quiet === "soon" ? 0 : needs ? working.filter(item => !item.lead).length : working.length, count = App.format.number(busy);
+    if (needs === 1 && asks[0].lead) return App.t("The project chat needs you");
     if (needs && busy) {
       const both = busy === 1 ? ["1 task is working, 1 needs you", "1 task is working, {needs} need you"] : ["{count} tasks are working, 1 needs you", "{count} tasks are working, {needs} need you"];
       return App.t(both[needs === 1 ? 0 : 1], { count, needs: App.format.number(needs) });
     }
-    if (needs === 1 && asks[0].lead) return App.t("The project chat needs you");
     if (needs) return some(needs, "1 task needs you", "{count} tasks need you");
     if (quiet === "soon") return null;
     if (busy === 1 && working[0].lead) return App.t("The project chat is working");
@@ -231,10 +231,11 @@
       if (quiet) return App.t("Your computer isn’t reachable");
       return open ? App.t("Nothing is working right now") : "";
     }
-    const day = 86400000, today = new Date(Date.now()).setHours(0, 0, 0, 0);
-    if (since >= today) return App.t("All done since {time}", { time: App.format.time(since) });
-    if (since >= today - day) return App.t("All done since yesterday");
-    return since >= today - 6 * day ? App.t("All done since {time}", { time: App.format.weekday(since) }) : App.t("All done on {date}", { date: App.format.date(since, { long: true }) });
+    // Rounded, because a day is an hour shorter or longer when the clocks change.
+    const start = value => new Date(value).setHours(0, 0, 0, 0), days = Math.round((start(Date.now()) - start(since)) / 86400000);
+    if (days <= 0) return App.t("All done since {time}", { time: App.format.time(since) });
+    if (days === 1) return App.t("All done since yesterday");
+    return days <= 6 ? App.t("All done since {time}", { time: App.format.weekday(since) }) : App.t("All done on {date}", { date: App.format.date(since, { long: true }) });
   }
 
   function waits(waiting) {
