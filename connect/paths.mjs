@@ -21,6 +21,7 @@ export function locate(env = process.env) {
     tmp: path.join(home, "tmp"),
     changes: path.join(home, "changes"),
     skills: path.join(home, "skills"),
+    computer: path.join(home, "computer"),
     log: path.join(home, "connect.log"),
     status: path.join(home, "status.json"),
     usage: path.join(home, "usage.json"),

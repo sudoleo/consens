@@ -95,13 +95,7 @@ export class Service {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     if (this.platform === "darwin") {
       fs.writeFileSync(this.file, launchAgent(options), { mode: 0o600 });
-      await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
-      // launchd needs a moment to let go of the old one.
-      for (let i = 0; i < 10; i += 1) {
-        if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
-        await new Promise((resolve) => { setTimeout(resolve, 300); });
-      }
-      return false;
+      return this.begin();
     }
     if (this.platform === "linux") {
       fs.writeFileSync(this.file, systemdUnit(options), { mode: 0o600 });
@@ -112,6 +106,22 @@ export class Service {
     fs.writeFileSync(this.file, `\ufeff${windowsTask({ ...options, user })}`, "utf16le");
     await this.call(system("schtasks"), "/End", "/TN", TASK);
     return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
+  }
+
+  /** On a Mac: what the file says now runs in place of what ran before. */
+  async begin() {
+    await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
+    // launchd needs a moment to let go of the old one.
+    for (let i = 0; i < 40; i += 1) {
+      if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+    }
+    return false;
+  }
+
+  /** On a Mac: whether `program` is what the service starts. */
+  runs(program) {
+    return this.installed() && fs.readFileSync(this.file, "utf8").includes(`<string>${xml(program)}</string>`);
   }
 
   async remove() {

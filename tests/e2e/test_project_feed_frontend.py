@@ -96,7 +96,7 @@ def test_a_project_is_one_row_and_its_page_says_what_happens(browser, phase4_ser
         expect(page.locator("#appSidebar")).not_to_have_class(re.compile(r"\bactive\b"))
         working, updates = page.locator("#projectPageWorking > .project-entry"), page.locator(".project-results > .project-entry")
         expect(working.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Zurück führt ins Projekt"])
-        expect(updates.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Tests für die Projektseite", "Verlauf aufräumen", "Mails auf dem Handy"])
+        expect(updates.locator(".project-from-name")).to_have_text(["Verlauf aufräumen", "Tests für die Projektseite", "Mails auf dem Handy"])
         expect(updates.first.locator(".project-entry-words")).to_have_text("So sieht der Verlauf jetzt aus: eine Zeile für das ganze Projekt.")
         expect(page.locator("#projectPageInner")).not_to_contain_text(CI)
         picture = updates.first.locator(".project-entry-pictures img")
@@ -116,7 +116,7 @@ def test_a_project_is_one_row_and_its_page_says_what_happens(browser, phase4_ser
         press(page, page.locator("#projectPageDone"))
         expect(page.locator("#projectPageFinished .project-from-name")).to_have_text(["Tests für die Projektseite", "Mails auf dem Handy"])
         expect(working).to_have_count(2)
-        expect(updates).to_have_count(4)
+        expect(updates).to_have_count(3)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=str(Path(folder) / f"fertige-aufgaben-{name}.png"))
         press(page, page.locator("#projectPageDone"))

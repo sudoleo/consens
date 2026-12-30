@@ -5,8 +5,8 @@
 // it; what is at work, and behind counts what waits and what is done, also once
 // it was read; and what came before, a line each. Once nothing works or waits,
 // the counts stand last. A result is what came of a
-// chat or what a task posted while it worked (connect/chats_tool.mjs
-// post_update). What runs at set times is no part of it: it has the page
+// chat, or the last a task posted while it still works (connect/chats_tool.mjs
+// post_update): each chat has one row. What runs at set times is no part of it: it has the page
 // Scheduled.
 //
 // Behind it lies the project chat, which hands out tasks (docs/connect.md
@@ -31,9 +31,12 @@
   const App = window.App = window.App || {};
   // The newest result and as many before it as a glance takes in.
   const SHOWN = 5;
-  const TASK_PREVIEW = 3;
+  // Of the tasks at work one less stands below a question, which comes first.
+  const TASK_PREVIEW = 3, BELOW_ASKS = 2;
   // The lists behind a count: its button, and what that says of one and of many.
   const GROUPS = { waiting: ["projectPageWait", "1 waiting", "{count} waiting"], finished: ["projectPageDone", "1 done", "{count} done"], others: ["projectPageOther", "1 not finished", "{count} not finished"] };
+  // What a tool without words of its own is said to do (agent-activity.js stepLabel). The sign beside it says as much.
+  const NO_STEP = "Working on a step…";
   // Longer words stand in smaller letters: a name, and what a result says.
   const LONG_NAME = 44, LONG_WORDS = 180;
   // As many as a computer takes in one request (connect/api.mjs).
@@ -144,19 +147,25 @@
         said: status, gist: "", pictures: [] });
     }
     // A task that brought nothing stands in the count of those that are not finished.
-    const tells = item => !(between && item.lead) && (item.gist || item.said || item.pictures.length || !item.worker || item.state === "done" || item.worker.state === "done");
+    const tells = item => !(between && item.lead) && (item.gist || item.pictures.length || !item.worker || item.state === "done" || item.worker.state === "done");
     const over = [...finished, ...(lead && !between ? rest.filter(item => item.lead) : [])];
     return { main, asks, halted, since: finished.length ? Math.max(...over.map(item => item.time)) : 0, working: running.map(task => at.get(task.id)), waiting: queued.map(task => at.get(task.id)), finished, others,
       busy: items.some(item => works(item) || item.state === "asking"),
-      latest: [...rest.map(ended).filter(tells), ...items.flatMap(posted)].sort((one, other) => other.time - one.time) };
+      latest: [...rest.filter(item => tells(item) || item.updates.length).map(ended), ...items.filter(item => stands.has(item.id) && item.updates.length).map(posted)].sort((one, other) => other.time - one.time) };
   }
-  // The end of a chat shows its last picture, unless an update has shown it.
+  // What a task posted on its way is over with its result. One that ended without words, or was stopped, has its last
+  // post to say what there is. The picture is the last one, with those that were posted together with it.
   function ended(item) {
-    const told = new Set(item.updates.flatMap(update => update.pictures)), last = item.pictures.at(-1);
-    return { ...item, pictures: last && !told.has(last.id) ? [last] : [] };
+    const last = item.updates.at(-1), picture = item.pictures.at(-1), done = item.state === "done" || item.worker?.state === "done";
+    const together = item.updates.findLast(update => update.pictures.includes(picture?.id));
+    return { ...item, ...(last && !(done && item.gist) ? { gist: "", said: last.text } : {}), shown: together ? picturesOf(item, together) : picture ? [picture] : [] };
   }
-  const posted = item => item.updates.map(update => ({ ...item, key: `${item.id} ${update.id}`, state: "", gist: "", said: update.text, time: App.chatList.toTime(update.at) || 0,
-    pictures: update.pictures.map(id => item.pictures.find(picture => picture.id === id)).filter(Boolean) }));
+  // Still at work or waiting for somebody: beside its own row, the last it posted.
+  function posted(item) {
+    const last = item.updates.at(-1);
+    return { ...item, key: `news ${item.id}`, state: "", gist: "", said: last.text, time: App.chatList.toTime(last.at) || 0, shown: picturesOf(item, last) };
+  }
+  const picturesOf = (item, update) => update.pictures.map(id => item.pictures.find(picture => picture.id === id)).filter(Boolean);
 
   // ---- How it stands, in one sentence -------------------------------------------------
 
@@ -291,13 +300,16 @@
     if (item.said) return item.said;
     if (!works(item)) return item.gist ? App.connectTasks.line({ state: "done", gist: item.gist }) : "";
     const task = App.connectTasks.get(item.id);
+    if (task?.state === "running" && !task.said && App.agentActivity.stepWords(task.step) === NO_STEP) return "";
     return task ? App.connectTasks.line(task) : App.t(item.state === "running" ? "Working" : "Waiting");
   };
   function dressLine(made, item, moves) {
     const words = wordsNow(item);
     // What it is doing changes under the reader's eyes; a result does not.
     if (moves && works(item)) App.taskRows.swap(made.words, words); else say(made.words, words);
-    made.line.hidden = !words;
+    // Once a row at work had a line it keeps the room for it: nothing below it moves with each step.
+    made.stepped = works(item) && (made.stepped || Boolean(words));
+    made.line.hidden = !words && !made.stepped;
   }
   // `large`: the newest result, with all it says and shows.
   function dressEntry(made, item, large) {
@@ -321,16 +333,20 @@
       sign.classList.toggle("visually-hidden", fresh);
       sign.setAttribute("aria-label", App.t(running ? "Working" : "Done, not opened yet"));
     }
-    const pictures = works(item) ? [] : large ? item.pictures : item.pictures.slice(-1), key = pictures.map(picture => picture.id).join(), kept = row.querySelector(".project-entry-pictures");
+    const pictures = works(item) ? [] : large ? item.shown : (item.shown || []).slice(-1), key = pictures.map(picture => picture.id).join(), kept = row.querySelector(".project-entry-pictures");
     const broken = kept?.querySelector(".is-failed") && App.connect.devices().find(device => device.id === App.connect.chat(item.id)?.device)?.online;
+    // The newest one's open large; in a small row a press on them is one on the row, which opens the chat.
+    if (kept) kept.inert = !large;
     if (made.pictures === key && !broken) return;
     made.pictures = key;
     kept?.remove();
     if (!key) return;
     const frames = element("div", "project-entry-pictures");
-    // The whole row opens the chat, in which they can be looked at.
-    frames.inert = true;
-    frames.append(...pictures.map(picture => App.agentWorkspace.pictureTile(item.id, { ...picture, title: picture.title || item.title }, () => null, [])));
+    frames.inert = !large;
+    // Large, one pages through all the task has shown, also what was over with its result.
+    const all = item.pictures, gallery = all.map(({ id, width, height, title, svg }) => ({ fileId: id, name: "picture", mime: svg ? "image/svg+xml" : "image/png", title: title || item.title, width, height, removable: false, ...(svg ? { picture: "svg" } : {}) }));
+    const among = file => ({ gallery, index: gallery.findIndex(one => one.fileId === file) });
+    frames.append(...pictures.map(picture => App.agentWorkspace.pictureTile(item.id, { ...picture, title: picture.title || item.title }, among, all)));
     row.append(frames);
   }
   const rowsOf = (items, large = false) => items.map(item => {
@@ -342,7 +358,7 @@
     if (chosen && !found[chosen].length) chosen = null;
     return chosen ?? (!found.working.length && found.waiting.length ? "waiting" : "");
   }
-  const seen = list => (whole.has(list) ? found[list] || [] : (found[list] || []).slice(0, TASK_PREVIEW));
+  const seen = list => (whole.has(list) ? found[list] || [] : (found[list] || []).slice(0, list === "working" && found.asks.length ? BELOW_ASKS : TASK_PREVIEW));
   const results = () => (more ? found.latest : found.latest.slice(0, SHOWN));
   // An account project knows which chats it lacks. A folder project can
   // have tasks further down its computer's list without knowing their ids.
@@ -793,18 +809,19 @@
     });
   }
   // The button goes, so the keyboard goes on with the first row it brought.
-  function unfold(list, from, open) {
+  function unfold(list, open) {
+    const from = node(list).children.length;
     open();
     drawEntries();
     node(list).children[from]?.querySelector("button")?.focus({ preventScroll: true });
   }
-  node("projectPageWork")?.addEventListener("click", () => { if (current()) unfold("projectPageWorking", TASK_PREVIEW, () => whole.add("working")); });
+  node("projectPageWork")?.addEventListener("click", () => { if (current()) unfold("projectPageWorking", () => whole.add("working")); });
   node("projectPageAll")?.addEventListener("click", () => {
     const group = current() && openGroup();
-    if (group) unfold(node(GROUPS[group][0]).getAttribute("aria-controls"), TASK_PREVIEW, () => whole.add(group));
+    if (group) unfold(node(GROUPS[group][0]).getAttribute("aria-controls"), () => whole.add(group));
   });
   node("projectPageOlder")?.addEventListener("click", older);
-  node("projectPageMore")?.addEventListener("click", () => { if (current()) unfold("projectPageLatest", SHOWN - 1, () => { more = true; }); });
+  node("projectPageMore")?.addEventListener("click", () => { if (current()) unfold("projectPageLatest", () => { more = true; }); });
   node("projectPageMenu")?.addEventListener("click", event => {
     const { folder } = projects.about(id) || {};
     App.projectMenu.open(event.currentTarget, id, { keyboard: event.detail === 0, chat: Boolean(found?.main),

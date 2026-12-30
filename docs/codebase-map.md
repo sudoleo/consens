@@ -11972,7 +11972,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Beim Scrollen sammelt die Seite Aktualisierungen bis 120 ms nach der letzten Bewegung. Beim Verschieben misst und animiert sie nur sichtbare Zeilen.
   - **Was jemanden braucht** (`#projectPageAsks`): die Frage selbst, mit denselben Karten und Knöpfen wie im Chat beantwortbar (`App.orderAsks.follow` und `draw`, wer zuerst fragte, zuerst). Über einer Freigabe steht der Name der
     Aufgabe, denn ein Befehl sagt nicht, wofür er ist. Was kein Knopf beantwortet, Fehler und eine Frage, deren Rechner noch lädt, stehen in Worten da und führen in den Chat (`.project-ask-plain`).
-  - **Aufgaben** (`#projectPageTasks`): höchstens drei, die arbeiten (`#projectPageWorking`), mit ihrem Schritt; „2 more“ (`#projectPageWork`) zeigt die übrigen. Der nur auf Ergebnisse wartende Projektchat entfällt.
+  - **Aufgaben** (`#projectPageTasks`): höchstens drei, die arbeiten (`#projectPageWorking`), mit ihrem Schritt, sofern er etwas sagt (`NO_STEP`), und unter einer offenen Frage zwei; „2 more“ (`#projectPageWork`) zeigt die übrigen. Der nur auf Ergebnisse wartende Projektchat entfällt.
     Die Zähler „4 waiting“, „3 done“ und „1 not finished“ (`GROUPS`) stehen nur da, wenn es solche gibt, und öffnen oder schließen je eine Liste, zunächst mit drei Zeilen;
     „Show all“ öffnet den Rest unabhängig von den Ergebnissen. Solange nichts arbeitet, ist die Liste der wartenden von selbst offen. Arbeitet und wartet nichts, stehen die Zähler hinter den Ergebnissen.
     `#projectPageWaiting` enthält `queued` und `later`. „Start anyway“ gilt für eine konkrete wartende Anfrage. Beim Wiederverbinden
@@ -11981,9 +11981,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
     Gestoppte, bereits gelesene fehlgeschlagene und unklare Aufgaben sind unter „not finished“ erreichbar. Die Auswahl bleibt auf dem Rückweg aus dem Chat erhalten.
     „Stop limiting parallel work“ steht unter den wartenden und schaltet den Schonmodus am zugehörigen Rechner aus. „Look for older tasks“ erscheint an einer Liste von Fertigem und wo nichts arbeitet und nichts fertig ist; es sucht über `connectChats.loadMore(device)` in weiteren Chatlisten des Ordnerrechners,
     bei einem Kontoprojekt mit fehlenden Zuordnungen auf allen verbundenen Rechnern. Pro Klick höchstens zehn Seiten, bis ein weiterer Projektchat auftaucht.
-  - **Ergebnisse** (`.project-results`), das neueste groß mit allen seinen Bildern (`#projectPageNewest`), vier davor als Zeilen mit dem letzten Bild (`#projectPageLatest`), alle hinter „Show earlier“ (`#projectPageMore`). Was der Projektchat sagt,
-    solange seine Aufgaben arbeiten, ist keines. Hier steht das Ergebnis jedes Chats mit seinem letzten
-    Bild (`ended`) und, was eine Aufgabe unterwegs selbst sagt oder zeigt (`posted`, aus `task.updates`, [connect.md](connect.md#koordinierender-chat)). Was unterwegs kommt, entscheidet der Nutzer mit einem Satz an den Projektchat, nicht die Seite.
+  - **Ergebnisse** (`.project-results`), je Chat eine Zeile: das neueste groß (`#projectPageNewest`), vier davor als Zeilen mit dem letzten Bild (`#projectPageLatest`), alle hinter „Show earlier“ (`#projectPageMore`). Was der Projektchat sagt,
+    solange seine Aufgaben arbeiten, ist keines. Ist eine Aufgabe zu Ende, steht dort ihr Ergebnis mit dem letzten Bild und dem, was mit ihm zusammen kam (`ended`); endete sie ohne Worte oder wurde gestoppt, ihre letzte Meldung.
+    Solange sie arbeitet oder jemanden braucht, steht dort die letzte, die sie unterwegs geschickt hat (`posted`, aus `task.updates`, [connect.md](connect.md#koordinierender-chat)). Frühere Meldungen zeigt die Seite nicht; ihre Bilder sind im Chat der Aufgabe
+    und in der großen Ansicht, die ein Tipp auf das Bild des neuesten Ergebnisses öffnet und die durch alle Bilder der Aufgabe blättert. Was unterwegs kommt, entscheidet der Nutzer mit einem Satz an den Projektchat, nicht die Seite.
     Wurde nach dem letzten Wort des Projektchats eine Aufgabe gestoppt (`chatProjects.halted`, aus `task.state` und den Zeiten der Einträge), zählt dieses Wort nicht als fertig, und die Kachel sagt nicht „Done“.
   Jede Zeile öffnet ihren Chat, von dem Zurück hierher führt. Geplante Aufgaben stehen hier nie: Sie gehören zu keinem Projekt.
   Das Menü hält alles, was man mit einem Projekt tun kann: wo der Ordner liegt, neuer Chat (nur wo das Feld einen Chat fortsetzt), Umbenennen (als Feld am Namen), Anweisungen, „Stop all“, solange etwas läuft, Löschen oder Ausblenden.
@@ -16555,6 +16556,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Gleichzeitige Starts kompilieren den Helfer nur einmal. Jeder Chat startet ihn mit seiner Geräte-ID.
   `tests/connect/simulator.test.mjs` nutzt auf allen Systemen Node als Xcode-Ersatz.
   `tests/connect/simulator.real.mjs` und `tests/e2e/test_connect_simulator_real.py` nutzen echtes Xcode.
+- `computer.mjs` (`Computer`: startet und fragt den Teil des Systems, `computer_mac.js` oder `computer_windows.cs`, als Text eingebettet
+  über `computer_source.mjs`) und `computer_tool.mjs` (`look_at_computer`, `use_computer`: Rückfrage, Vorrang des Nutzers, eine Maus), `computer_leave.mjs` (`ComputerLeave`: der Schalter, `POST /connect/d/{device}/computer`)
+  ([Vertrag](connect.md#den-computer-bedienen)). `own_name.mjs` (`OwnName`, `moveService`, `askAnew`) bringt einen alten Dienst von
+  „node“ zu „consens“. Tests: `tests/connect/{computer,own_name}.test.mjs`, echt `{computer,own_name}.real.mjs`.
 - `doctor.mjs` (`examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
   `gauges.mjs` (`diskSpace`) den freien Platz für Connect-Daten, Chatverläufe des verbundenen Kontos
   und Arbeitsdateien [am jeweiligen Speicherort](connect.md#das-programm-im-einzelnen).

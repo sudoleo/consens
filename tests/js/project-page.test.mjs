@@ -66,7 +66,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         // The card of a question is order-asks.js's; here it says which one it follows.
         orderAsks: { follow(task, told) { calls.follow(task.id); calls.told = told; return { close: calls.closed }; },
           draw(host, reader, task, focus) { calls.focus = focus; host.hidden = !task.ready; if (task.ready && !host.firstElementChild) host.innerHTML = `<div class="agent-hold-card ${task.ready}"><div class="agent-hold-body"><div class="agent-hold-title">${task.asks}</div></div><button class="agent-ask-choice">Yes</button></div>`; } },
-        agentActivity: { sentences: (text) => text.split(/(?<=[.!?]) /) }, agentWorkspace: { pictureTile: calls.tile },
+        agentActivity: { stepWords: (step) => (step?.name === "odd" ? "Working on a step…" : ""), sentences: (text) => text.split(/(?<=[.!?]) /) }, agentWorkspace: { pictureTile: calls.tile },
         projectsPage: { timeOf: (time) => `day ${Math.round((NOW - time) / 86400000)}`, moving: () => state.moving === true },
         watch: { onward: calls.onward, openProjects: calls.back, openProject: calls.page }, planLater: { drop: calls.drop, button: () => null },
         inbox: { on: () => false, when: () => "Mon" },
@@ -154,20 +154,51 @@ describe("the page of a project", () => {
     if (still) expect(calls.onward.mock.invocationCallOrder[0]).toBeLessThan(prepareThread.mock.invocationCallOrder[0]);
   });
 
-  it("has the updates a task posts among the others, each with its own time and pictures", () => {
+  it("has one row for each task: the last it posted while it works, then its result, with its last picture", () => {
     const pictures = ["f_1", "f_2", "f_3"].map((id) => ({ id, width: 400, height: 300, title: "" }));
     const updates = [{ id: "u1", at: at(3), text: "The cart stands.", pictures: ["f_1", "f_2"] }, { id: "u2", at: at(1), text: "Now the mail.", pictures: ["gone"] }];
-    const { document, state, draw } = boot({ chats: [lead(2), given(2, 0, "running", { pictures, updates })], tasks: [task(2, "running")] });
+    const { document, state, draw, calls } = boot({ chats: [lead(2), given(2, 0, "running", { pictures, updates })], tasks: [task(2, "running")] });
     const shown = () => [...document.querySelectorAll(".project-results > li")].map((node) => [...node.querySelectorAll("figure")].map((tile) => tile.id));
-    expect(read(document)).toEqual(["~ Chat 2 | running words", "Chat 2 | Now the mail. | day 0", "Chat 2 | The cart stands. | day 0"]);
-    // The newest one shows all its pictures, one before it the last.
-    expect(shown()).toEqual([[], ["2 f_2"]]);
-    // Its result comes on top and shows the last picture that no update has shown. The pictures lead nowhere by themselves: the whole row opens the chat.
+    expect([read(document), shown()]).toEqual([["~ Chat 2 | running words", "Chat 2 | Now the mail. | day 0"], [[]]]);
+    // A newer one takes the place of the one before in the same row.
+    const node = document.querySelector("#projectPageNewest > li");
+    updates.push({ id: "u3", at: at(0.5), text: "Two drafts.", pictures: ["f_1", "f_2"] });
+    draw();
+    expect([read(document)[1], shown(), document.querySelector("#projectPageNewest > li") === node]).toEqual(["Chat 2 | Two drafts. | day 0", [["2 f_1", "2 f_2"]], true]);
+    // The result takes over, with the last picture. It opens large and pages through all the task has shown.
     state.tasks = [task(2, "done", { gist: "The cart is ready." })];
     draw();
-    expect(read(document)[0]).toBe("Chat 2 | The cart is ready.");
-    expect(shown()).toEqual([["2 f_3"], [], [], ["2 f_2"]]);
-    expect(document.querySelector(".project-entry-pictures").inert).toBe(true);
+    expect([read(document)[0], shown(), read(document).filter((line) => line.startsWith("Chat 2"))]).toEqual(["Chat 2 | The cart is ready.", [["2 f_3"], []], ["Chat 2 | The cart is ready."]]);
+    expect(document.querySelector(".project-entry-pictures").inert).toBe(false);
+    const [, , among, all] = calls.tile.mock.lastCall;
+    expect([among("f_2").index, among("f_2").gallery.map((one) => one.fileId), all]).toEqual([1, ["f_1", "f_2", "f_3"], pictures]);
+  });
+
+  it("shows the pictures that were posted together, and has the last post where a task ended without words", () => {
+    const pictures = ["f_1", "f_2"].map((id) => ({ id, width: 400, height: 300, title: "" }));
+    const updates = [{ id: "u1", at: at(3), text: "Two drafts.", pictures: ["f_1", "f_2"] }];
+    const tiles = (document) => [...document.querySelectorAll("#projectPageNewest figure")].map((tile) => tile.id);
+    const done = boot({ chats: [given(2, 1, "done", { pictures, updates })] }).document;
+    expect([read(done), tiles(done)]).toEqual([["Chat 2 | Gist 2"], ["2 f_1", "2 f_2"]]);
+    const stopped = boot({ chats: [{ ...given(2, 1, "stopped", { pictures, updates }), gist: "" }] }).document;
+    expect([read(stopped), tiles(stopped)]).toEqual([["Chat 2 | Two drafts. | day 0"], ["2 f_1", "2 f_2"]]);
+  });
+
+  it("says no step that says nothing, and keeps the room of a line once there was one", () => {
+    const step = { kind: "tool", name: "odd" };
+    const { document, state, draw } = boot({ chats: [row(1, 1), row(2, 1)], tasks: [task(1, "running", { step }), task(2, "running")] });
+    const lines = () => [...document.querySelectorAll("#projectPageWorking .project-entry-line")].map((line) => [line.textContent, line.hidden]);
+    expect(lines()).toEqual([["", true], ["running words", false]]);
+    state.tasks = [task(1, "running", { step }), task(2, "running", { step })];
+    draw();
+    expect(lines()).toEqual([["", true], ["", false]]);
+  });
+
+  it("has two of those at work below a question", () => {
+    const { document } = boot({ chats: [1, 2, 3, 4].map((number) => row(number, 1)), tasks: [task(1, "asking"), ...[2, 3, 4].map((number) => task(number, "running"))] });
+    expect([document.querySelectorAll("#projectPageWorking > li").length, counts(document)]).toEqual([2, ["1 more"]]);
+    document.getElementById("projectPageWork").click();
+    expect(document.activeElement).toBe(document.getElementById("projectPageWorking").children[2].querySelector("button"));
   });
 
   it("keeps a queue apart from updates and offers only safe starts", async () => {

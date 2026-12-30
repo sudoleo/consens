@@ -50,6 +50,7 @@ export class Holds {
    * `{command, why, folder, outside, stays}`, `{host}` that a command wants to reach,
    * `{host, page: true}` the AI wants to read from, with `loads` one a project of the chat loads from,
    * `{cloud: {title, task}}`, an order for the person's cloud computer (cloud.mjs),
+   * `{computer: true}`, whether the AI may use this computer itself (computer_leave.mjs),
    * `{question, options, multiple}`, or `{halt, seconds}` of a reviewer. `stays`: the command
    * goes on after the answer, so each start of it needs a yes of its own.
    * Resolves to `{action, text?, picked?, reason?}`, where only "continue" is a yes.
@@ -72,11 +73,13 @@ export class Holds {
    * only letter by letter. Asked anew each time, so that Full auto ends with the
    * switch. A question of the AI and a reviewer's halt are never decided by it,
    * nor is the cloud computer: that yes has to reach consens, and with the
-   * switch on the message brought it along (cloud.mjs).
+   * switch on the message brought it along (cloud.mjs). Whether the AI may use the
+   * computer itself is a choice for all chats, so no switch of one of them makes it.
    */
-  known({ command, folder = "", host, page, loads, stays, cloud }) {
+  known({ command, folder = "", host, page, loads, stays, cloud, computer }) {
     // A provider cannot turn the parent’s Full auto or a saved grant into extra rights for a reader.
-    if (this.readOnly && (command !== undefined || host !== undefined || cloud)) return "deny";
+    if (this.readOnly && (command !== undefined || host !== undefined || cloud || computer)) return "deny";
+    if (computer) return "";
     if (cloud) return this.clouded ? "continue" : this.refused.has(CLOUD) ? "deny" : "";
     if ((command !== undefined || host !== undefined) && this.free()) return "continue";
     if (stays) return "";
@@ -101,7 +104,7 @@ export class Holds {
         entry.resolve({ action: known });
         continue;
       }
-      const { command, why, folder, outside, stays, host, page, loads, question, options = [], multiple, halt, cloud, seconds = this.seconds } = entry.request;
+      const { command, why, folder, outside, stays, host, page, loads, question, options = [], multiple, halt, cloud, computer, seconds = this.seconds } = entry.request;
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
@@ -112,6 +115,7 @@ export class Holds {
         id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: seconds, kind: asks ? "ask" : "access", proof: asks || halt || cloud ? this.signed : true,
         ...(halt || (asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
           : cloud ? { access: { kind: "cloud", title: cut(cloud.title, 200), task: cut(cloud.task, TEXT) } }
+          : computer ? { access: { kind: "computer" } }
           : { ...(this.offers() ? { auto: true } : {}), access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads, whole: true } : {}) } })),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), seconds * 1000);

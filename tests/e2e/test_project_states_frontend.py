@@ -214,6 +214,11 @@ def test_the_page_of_a_project_in_every_state(browser, phase4_server, kind, view
         expect(page.locator("#projectPageWorking > li")).to_have_count(works)
         expect(page.locator(".project-counts button:visible")).to_have_text(counts)
         expect(page.locator(".project-results > li")).to_have_count(results)
+        if kind in ("viele", "frage") and view.startswith("mac"):
+            # What is at work and the counts are in sight at once, also below an open question.
+            foot = page.locator(".input-section .chat-input-container").bounding_box()["y"]
+            shown = [page.locator(part).first.bounding_box() for part in ("#projectPageWorking > li", ".project-counts")]
+            assert all(box["y"] + box["height"] <= foot for box in shown), (shown, foot)
         # What is at work stands over what came before; the counts of what is over stand last.
         if kind in ("viele", "fertig"):
             tops = [page.locator(part).bounding_box()["y"] for part in (".project-counts", "#projectPageLatest")]
@@ -223,9 +228,22 @@ def test_the_page_of_a_project_in_every_state(browser, phase4_server, kind, view
         assert page.evaluate("""() => [...document.querySelectorAll('#projectPageInner section, #projectPageInner ul')]
           .filter(one => one.checkVisibility() && one.getBoundingClientRect().height && !one.innerText.trim() && !one.querySelector('img')).map(one => one.id)""") == []
         snap(page, f"nachher-{kind}-{view}")
+        if kind == "frage":
+            # The picture is small enough to leave room, and a press on it shows it large. Back leads to the page.
+            page.locator("#projectPageNewest .agent-vm-picture-open").click()
+            large = page.locator("dialog[open] img, [role=dialog]:visible img").first
+            expect(large).to_be_visible()
+            page.wait_for_timeout(600)
+            assert large.bounding_box()["width"] >= page.locator("#projectPageNewest img").bounding_box()["width"]
+            snap(page, f"nachher-bild-gross-{view}")
+            page.keyboard.press("Escape")
+            expect(large).to_be_hidden()
+            expect(page.locator("#projectPageTitle")).to_be_visible()
         fits = "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
         assert page.evaluate(fits)
         if kind == "viele":
+            # A step without words of its own is not mentioned.
+            expect(page.locator("#projectPageInner")).not_to_contain_text("an einem Schritt")
             # The list of chats counts the same.
             expect(page.locator(".project-row", has_text=NAME).locator(".chat-state")).to_have_text("5 arbeiten · 4 warten")
             # Only what a full memory or going easy holds back can be begun at once.
@@ -238,8 +256,12 @@ def test_the_page_of_a_project_in_every_state(browser, phase4_server, kind, view
             snap(page, f"nachher-wartende-{view}")
         if kind == "zwanzig":
             page.locator("#projectPageMore").click()
-            expect(page.locator(".project-results > li")).to_have_count(24)
+            expect(page.locator(".project-results > li")).to_have_count(21)
             expect(page.locator("#projectPageMore")).to_be_hidden()
+            # One row for each task, and none of what was over with its result.
+            names = page.locator(".project-results .project-from-name").all_text_contents()
+            assert len(set(names)) == 21, names
+            assert not [words for words in page.locator(".project-results").all_text_contents() if "Ein erster Entwurf steht." in words]
         if kind == "lang":
             page.set_viewport_size({"width": 320, "height": 640})
             assert page.evaluate(fits)

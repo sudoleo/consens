@@ -12,6 +12,7 @@ import { desktop } from "./desktop.mjs";
 import { describe, examine, plansOf } from "./doctor.mjs";
 import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
+import { OwnName, moveService } from "./own_name.mjs";
 import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
 import { commandMode } from "./policy.mjs";
@@ -228,9 +229,14 @@ class Cli {
     return desktop({ paths: this.paths, entry: fs.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
   }
 
+  /** Only the service calls this, to go on under the name of consens (own_name.mjs). */
+  async "own-name"() {
+    return await moveService({ paths: this.paths, service: this.service, log: logger(this.paths) }) ? 0 : 1;
+  }
+
   work() {
     return work({
-      paths: this.paths, entry: fs.realpathSync(process.argv[1]),
+      paths: this.paths, entry: fs.realpathSync(process.argv[1]), ownName: new OwnName({ paths: this.paths, service: this.service, entry: fs.realpathSync(process.argv[1]), log: logger(this.paths) }),
       onConnected: () => {
         if (process.connected) process.send("welcome", () => {});
       },
@@ -389,7 +395,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "tools", "asks", "devices", "commands", "doctor", "uninstall", "token", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "tools", "asks", "devices", "commands", "doctor", "uninstall", "token", "own-name", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);

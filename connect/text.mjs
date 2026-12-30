@@ -301,6 +301,11 @@ In a single chat you can always choose less, and change this later: consens-conn
   "person.disk_full": ["Auf diesem Computer ist kein Platz mehr. Mach etwas Platz frei und versuche es noch einmal.", "There is no space left on this computer. Free up some space and try again."],
   "person.failed": ["Das hat nicht geklappt. Versuche es noch einmal.", "That did not work. Please try again."],
   "person.removed": ["Weggenommen: {name}", "Taken away: {name}"],
+  "computer.ask": ["Diesen Computer bedienen: Fenster sehen, klicken und tippen", "Use this computer: see the windows, click and type"],
+  "computer.why": [
+    "Gilt für diese Antwort. Die KI kann dann alles bedienen, was du auf diesem Computer öffnen kannst. Sobald du die Maus bewegst, hält sie an.",
+    "For this answer. The AI can then use anything you can open on this computer. It holds still as soon as you move the mouse.",
+  ],
   "window.access": ["Was darf consens auf diesem Mac?", "What may consens do on this Mac?"],
   "window.access_text": [
     "Ordner auswählen: Es arbeitet nur dort und fragt dich vor allem anderen.\n\nGanzer Computer: Es darf überall lesen, ändern und Befehle ausführen, ohne zu fragen.",
