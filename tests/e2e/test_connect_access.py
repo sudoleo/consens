@@ -1635,7 +1635,7 @@ def test_claude_code_can_be_put_there_from_here(browser, phase4_server, view):
         press.click()
         expect(dialog).to_contain_text("Wird eingerichtet")
         claude(state="signed_out", detail="signed_out")
-        expect(dialog.locator(".connect-claude-signin code")).to_have_text("~/.local/bin/claude", timeout=8000)
+        expect(dialog.locator(".connect-claude-signin code")).to_have_text("~/.local/bin/claude auth login", timeout=8000)
         picture(page, "33-claude-anmelden", view)
         claude()
         expect(dialog).to_contain_text("Alles bereit", timeout=8000)

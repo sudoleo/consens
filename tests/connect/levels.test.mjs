@@ -186,6 +186,15 @@ test("a git command knows the person's name and what they never commit, and noth
   assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent" });
 });
 
+test("project agents distinguish the computer's Git login from the cloud connection", () => {
+  for (const access of ["folder", "all"]) {
+    const prompt = instructions({ access, project: true, commands: "asks" });
+    assert.match(prompt, /check the local repository first/);
+    assert.match(prompt, /GitHub connection in consens Settings is for the cloud workspace/);
+  }
+  assert.doesNotMatch(instructions({ side: true, access: "all" }), /check the local repository first/);
+});
+
 test("a full memory arrives whole", () => {
   const memory = `${"A note. ".repeat(1000)}\n${Array.from({ length: 100 }, (_one, i) => `- m${i} ${"x".repeat(294)}`).join("\n")}\nEND OF USER MEMORY.`;
   assert.ok(instructions({ profile: { memory }, commands: "contained", access: "own" }).endsWith(memory));

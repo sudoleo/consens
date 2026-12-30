@@ -219,6 +219,14 @@ test("the other plan is asked in the same words as consens' models (tests/test_c
   assert.ok(alongInstructions(new Date(), "").includes(`\n\n${halting}\n\n`));
 });
 
+test("every reviewer can explain why it cannot independently run git log", () => {
+  for (const prompt of [reviewInstructions(), reviewInstructions(new Date(), "", true), alongInstructions()]) {
+    assert.match(prompt, /cannot run commands or open the user's project/);
+    assert.match(prompt, /answering agent can check the project with git log/);
+    assert.match(prompt, /Connecting GitHub in consens does not give a reviewer local access/);
+  }
+});
+
 test("one click is one review, on whatever device it is repeated", async (t) => {
   const { server, drivers } = await computer(t);
   const { chat, address } = await answered(server, "pause");

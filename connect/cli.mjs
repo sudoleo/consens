@@ -50,6 +50,25 @@ export function options(argv) {
   return { command: words[0] || "help", rest: words.slice(1), flags };
 }
 
+// A successful schtasks /Run only means Windows queued the task. An offline
+// reply still proves that the local process started and owns the connection.
+export async function startPaired({ service, status, wait = sleep }) {
+  const windows = service.platform === "win32";
+  const installed = await service.install().catch(error => {
+    if (!windows) throw error;
+    return false;
+  });
+  if (!installed) return windows ? "foreground" : "no_service";
+  let live;
+  for (let i = 0; i < 60; i++) {
+    await wait(500);
+    live = await status();
+    if (live?.online) return "done";
+    if (windows && !live && i >= 19) return "foreground";
+  }
+  return live ? "waiting" : "no_service";
+}
+
 class Cli {
   constructor({ flags, print = console.log, ask = askTerminal, env = process.env }) {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
@@ -108,21 +127,16 @@ class Cli {
     }
     this.say("access.now", { level: this.level(level) });
     if (level === "folder") this.say("folder.hint");
+    const automatic = this.flags.service !== false && this.env.CONSENS_SERVICE !== "off";
+    if (automatic) this.say("pair.starting");
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
-    if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
-    else if (!await this.service.install()) {
-      this.say("pair.no_service");
-      return 0;
-    }
-    let live = null;
-    for (let i = 0; i < 60 && !live?.online; i += 1) {
-      await sleep(500);
-      live = await tell(this.paths, "status", { timeout: 2000 });
-    }
-    this.say(live?.online ? "pair.done" : "pair.waiting");
-    return 0;
+    if (!automatic) return 0;
+    const result = await startPaired({ service: this.service, status: () => tell(this.paths, "status", { timeout: 2000 }) });
+    if (readDevice(this.paths)?.token !== device.token) return 1;
+    this.say(`pair.${result}`);
+    return result === "foreground" ? this.run() : 0;
   }
 
   /** The app connects, and its window asks whose account it is and what the chats may do. */

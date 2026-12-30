@@ -78,8 +78,9 @@ SIGN_IN_ELSEWHERE = {
     "You didn’t finish signing in.",
     "Finish signing in to {service} for {account} in the other window, then return here.",
     "Finish signing in to {service} in the other window, then return here.",
-    "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line.",
-    "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line.",
+    "Sign in to Claude", "After you sign in, this window updates automatically.",
+    "Paste this line into PowerShell on {computer}. Press Enter and sign in with your Claude plan in the browser.",
+    "Paste this line into Terminal on {computer}. Press Enter and sign in with your Claude plan in the browser.",
     "The sign-in didn’t work. On the computer, this line in Terminal does it too.",
     "The sign-in didn’t work. On the computer, this line in PowerShell does it too.",
     "Opening the sign-in page…", "This server wants you to sign in.",
@@ -101,7 +102,9 @@ SIGN_IN_ELSEWHERE = {
 
 
 def test_one_style_for_logging_in_and_email():
-    assert offenders(re.compile(r"\b(log(in|out))\b(?<!\bagy login)", re.I)) == []  # a command of Google's
+    # Commands must keep the spelling of the provider's CLI.
+    claude = {'& "$HOME/.local/bin/claude.exe" auth login', "~/.local/bin/claude auth login"}
+    assert offenders(re.compile(r"\b(log(in|out))\b(?<!\bagy login)", re.I), allow=claude) == []
     assert offenders(re.compile(r"\bsign(ed|ing)?[ -]?in\b", re.I), allow=SIGN_IN_ELSEWHERE) == []
     assert offenders(re.compile(r"\be-mail", re.I)) == []
 

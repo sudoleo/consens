@@ -713,9 +713,7 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
 
         computer.devices.append(device(name=name, platform=system, claude=provider("claude", "signed_out", "signed_out"), chatgpt=provider("chatgpt", "absent")))
         expect(dialog.get_by_role("heading")).to_have_text(f"Dein {own} ist verbunden", timeout=9000)
-        # Claude is signed in by the user alone: no button of ours claims to.
-        expect(dialog.get_by_role("button", name=re.compile("Claude"))).to_have_count(0)
-        expect(dialog.get_by_role("link", name="Claude: So geht’s")).to_have_attribute("href", re.compile("^https://code\\.claude\\.com/docs/"))
+        expect(dialog.get_by_role("button", name="Claude: Anmelden")).to_be_visible()
         login = dialog.get_by_role("button", name="Weiter mit ChatGPT")
         expect(login).not_to_have_class(re.compile("is-light"))
         expect(dialog.get_by_role("button", name="Loslegen")).to_have_count(0)
@@ -1390,7 +1388,7 @@ def test_the_program_comes_back_to_the_connected_computer(browser, phase4_server
     try:
         expect(dialog.get_by_role("heading")).to_have_text("Dein Mac ist verbunden")
         expect(dialog.get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible()
-        expect(dialog.get_by_role("link", name="Claude: So geht’s")).to_be_visible()
+        expect(dialog.get_by_role("button", name="Claude: Anmelden")).to_be_visible()
         assert page.evaluate("location.pathname + location.search") == "/app"
     finally:
         context.close()
@@ -1915,8 +1913,12 @@ def test_settings_name_the_one_way_on(browser, phase4_server):
         expect(rows).to_have_count(2)
         expect(rows.first).to_contain_text("Abo mit Claude Code")
         expect(rows.last).to_contain_text("ChatGPT Free geht ohne Abo")
-        expect(rows.first.get_by_role("link")).to_have_attribute("href", re.compile("^https://code.claude.com/"))
-        assert rows.first.get_by_role("button").count() == 0
+        rows.first.get_by_role("button", name=re.compile("Anmelden")).click()
+        dialog = page.locator("#connectDialog")
+        expect(dialog.get_by_role("heading")).to_have_text("Bei Claude anmelden")
+        expect(dialog.locator("code")).to_have_text("~/.local/bin/claude auth login")
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
         page.wait_for_timeout(300)
         shot(page, "einstellungen-abgemeldet-desktop-hell")
         more = group.locator(f'[data-focus="more-{MAC}"]')

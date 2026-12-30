@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 
+import { startPaired } from "../../connect/cli.mjs";
 import { address, listen, tell } from "../../connect/control.mjs";
 import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
 import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
@@ -196,6 +198,20 @@ test("the linux and windows services quote what their systems would read as sign
   assert.match(task, /LeastPrivilege/);
 });
 
+test("after pairing, a Windows task that never starts falls back to this terminal", async () => {
+  const start = (status, install = async () => true, platform = "win32") =>
+    startPaired({ service: { platform, install }, wait: async () => {}, status });
+  let calls = 0;
+  assert.equal(await start(() => { calls++; return null; }), "foreground");
+  assert.equal(calls, 20);
+  assert.equal(await start(() => null, async () => false), "foreground");
+  assert.equal(await start(() => null, async () => { throw new Error("unavailable"); }), "foreground");
+  assert.equal(await start(() => ({ online: false })), "waiting", "a local process must not be started twice");
+  const reports = [null, { online: false }, { online: true }];
+  assert.equal(await start(() => reports.shift()), "done");
+  assert.equal(await start(() => null, async () => false, "linux"), "no_service");
+});
+
 test("installing again replaces the running service, and removing takes the file away", async (t) => {
   for (const [platform, first] of [["darwin", "bootout"], ["linux", "--user daemon-reload"], ["win32", "/End"]]) {
     const home = tempDir(t);
@@ -353,6 +369,18 @@ test("doctor explains why a different folder was spared", async (t) => {
   const [, key] = lines.find(([, name]) => name === "doctor.copy_kept");
   assert.match(say(key, "de"), /anderer Ordner.*nicht gelöscht/);
   assert.match(say(key, "en"), /different folder.*left untouched/);
+});
+
+test("status names the installed Claude binary even before a new PATH takes effect", t => {
+  const home = tempDir(t);
+  t.mock.method(os, "homedir", () => home);
+  const login = () => describe("claude", { state: "signed_out" })[1].login;
+  assert.equal(login(), "claude auth login");
+  const bin = path.join(home, ".local", "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const windows = process.platform === "win32";
+  fs.writeFileSync(path.join(bin, windows ? "claude.exe" : "claude"), "");
+  assert.equal(login(), windows ? '& "$HOME/.local/bin/claude.exe" auth login' : "~/.local/bin/claude auth login");
 });
 
 test("every state has words, and the doctor finishes without anything installed", async (t) => {

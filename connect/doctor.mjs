@@ -173,6 +173,12 @@ export const plansOf = (live) => PROVIDERS.filter((id) => !CATALOG[id].waits || 
 export function describe(id, { state, detail, account }) {
   const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
   if (detail === "account_unnamed") return [`state.${detail}.${id}`, values];
+  if (id === "claude" && state === "signed_out") {
+    const windows = process.platform === "win32";
+    const native = path.join(os.homedir(), ".local", "bin", windows ? "claude.exe" : "claude");
+    values.login = !fs.existsSync(native) ? "claude auth login"
+      : windows ? '& "$HOME/.local/bin/claude.exe" auth login' : "~/.local/bin/claude auth login";
+  }
   if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];
   if (id === "gemini" && detail === "update_required") return [`state.${detail}.${id}`, values];
   if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];

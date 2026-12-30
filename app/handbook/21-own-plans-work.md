@@ -53,7 +53,7 @@ Up to {{ copies }} copies per computer and {{ copy_files }} files per project. I
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen
 needs: own_plans
-In a folder with Git, the panel beside the chat ([[This chat]]) shows branch, open files and the pull request with its checks. Its buttons ask the AI to [[Commit]], [[Commit and push]], [[Open a pull request]] or bring in the newest main branch; it uses the Git and GitHub login of the computer.
+In a folder with Git, the panel beside the chat ([[This chat]]) shows branch, open files and the pull request with its checks. Its buttons ask the AI to [[Commit]], [[Commit and push]], [[Open a pull request]] or bring in the newest main branch; it uses the Git and GitHub login of the computer. Existing local history needs no GitHub connection. Connecting GitHub in consens is for the cloud workspace.
 
 Failed checks: read the log there, rerun a job, or [[Fix failed checks automatically]]: the AI then tries up to {{ fix_tries }} times and pushes, as long as the computer is on; it stops when the same checks fail again without a new commit, at the limit of the plan, when one writes in the chat oneself, or when the computer was away for more than 2 hours. [[Checks need approval on GitHub]]: somebody has to allow them there. [[Choose a pull request]]: several belong to the folder. [[Have the AI fix it]] does it once, [[Have the AI combine them]] solves conflicts with the main branch. [[Have {provider} check the whole change]] lets an own plan read the complete change once. All of it counts towards the plan.
 
@@ -108,9 +108,9 @@ Skills and tools (MCP servers) set up for Claude Code or ChatGPT on the computer
 ## Have an answer checked {#plan-reviewers}
 words: reviewer, prüfen lassen, check this, second opinion, Prüfer beim eigenen Abo, Quick Normal Thorough, Claude checks ChatGPT, consens checks, gegenprüfen, review depth, feedback, soll jemand gegenlesen, GPT soll drüberschauen, let GPT look over it, code review, vor dem Merge prüfen, before I merge, kontrollieren lassen, let the other one check, Zweitmeinung, reviewed by another AI
 needs: own_plans
-To check a saved answer, choose [[Have consens check this]] or another plan below it. The check uses the reviewer model selected when you click. If the confirmation expires, click again. The answer stays in the chat.
+Below a saved answer, choose [[Have consens check this]] or another plan. The selected model checks it. If confirmation expires, click again. Reviewers cannot open the project or run commands. For Git history, ask the answering agent to run git log.
 
-If the check fails, the reason stays below the answer, even in a project chat with the activity closed. The retry button names the reviewer. It prefers the previous reviewer when available. It checks the saved answer and chat again without repeating the task, replaying commands or automatically changing the answer. The reviewer uses its usual allowance.
+A failure stays below the answer even with project activity closed. Retry names the reviewer and prefers the previous one if available. It rechecks the saved chat and answer without repeating the task, rerunning commands or changing the answer automatically. Usual limits apply.
 
 To check each new answer automatically, open [[Reviewers]] in the (+) menu or in the model’s menu and choose one; it then stands beside the model. You can use the other plan, the same plan or consens.
 

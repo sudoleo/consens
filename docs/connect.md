@@ -5670,8 +5670,9 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
 - **Stand:** `installing`, danach der gewöhnliche. Geht es nicht, wieder `absent` mit dem Grund in
   `detail`: `provider_busy` (Anthropic nicht erreichbar), `disk_full`, `provider_error`,
   `cancelled` (15 Minuten oder das Programm ging zu). Der Grund bleibt bis zum nächsten Versuch.
-- **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Die Seite nennt danach die Zeile fürs
-  Terminal mit vollem Pfad, weil ein schon offenes Terminal den Namen noch nicht kennt. Sie
+- **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Die Seite zeigt auch bei
+  bereits installiertem Claude Code die Zeile für `auth login` mit dem Pfad der Standardinstallation,
+  weil ein offenes Terminal den Namen unter Umständen noch nicht kennt. Sie
   startet Claude Code nicht und sieht nur, wann es angemeldet ist.
 - **Fähigkeit.** `hello` trägt `installs` (ab 1), `GET /agent/connect` reicht die Zahl weiter, solange
   der Rechner verbunden ist. Ohne sie zeigt die Seite wie bisher den Weg zur Anleitung.
@@ -6278,8 +6279,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
-  `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
+- Claude nicht angemeldet: Die Anleitung zeigt unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
+  sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
   früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
   ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an

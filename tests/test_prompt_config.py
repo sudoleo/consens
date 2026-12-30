@@ -219,6 +219,8 @@ def test_admin_get_lists_the_code_prompts_read_only(client):
     # GitHub: only with credentials in the backend (agent_github.py).
     from app.services.prompt_defaults import AGENT_GITHUB_PROMPT
     assert texts["agent_github"] == AGENT_GITHUB_PROMPT and "github_import" in texts["agent_github"]
+    assert "Settings → Connections → GitHub → Connect GitHub" in texts["agent_github"]
+    assert "does not import commit history" in texts["agent_github"]
     # The workspace on demand: its short block until open_workspace.
     from app.services.prompt_defaults import AGENT_WORKSPACE_CLOSED_PROMPT
     assert texts["agent_workspace_closed"] == AGENT_WORKSPACE_CLOSED_PROMPT

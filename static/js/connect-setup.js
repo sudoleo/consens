@@ -161,6 +161,8 @@
     const device = computer();
     if (device) {
       if (flow.welcome) return "welcome";
+      if (device.online && flow.plan === "claude" && connect.allowed().includes("claude")
+        && programWay(device, "claude", programState("claude"))?.[0] === "instructions") return "claude";
       if (device.online && flow.plan === "gemini") {
         const provider = programState("gemini");
         if (verifying(provider)) return "verify";
@@ -182,7 +184,8 @@
     // A terminal line belongs to one pairing. Another window may be
     // connecting a different computer to this account at the same time.
     if (flow.device || flow.update || flow.view === "line" || flow.handing) return;
-    const found = flow.known ? devices.find(device => !flow.known.includes(device.id)) : devices.find(device => device.online);
+    const found = flow.known ? devices.find(device => !flow.known.includes(device.id)) : devices.find(device => device.online)
+      || (flow.plan && devices.length === 1 ? devices[0] : null);
     if (found) flow.device = found.id;
   }
 
@@ -495,10 +498,24 @@
       },
     },
     away: {
-      key: () => [computer()?.name, connect.guide()],
-      draw: () => [scene.stage({ platform: system(), plans: connect.allowed(), away: true }),
-        body(headline(t("{computer} isn’t reachable", { computer: computer().name })), lead("Wake it up, then it goes on here by itself."),
-          end(waiting(say().waiting), connect.guide() && foot(link("connect-link", "More about this", connect.guide("device_offline")))))],
+      key: () => [flow.device, computer()?.name, system(), connect.guide()],
+      draw() {
+        const help = system() === "windows" && node("details", "connect-signin-help");
+        if (help) help.append(node("summary", "connect-link", "PC already on?"),
+          commandBox("Open the consens app on your PC. If you set it up in PowerShell, run this line there and leave the window open.",
+            '& "$HOME/.consens/bin/consens-connect.cmd" run', "run"));
+        return [scene.stage({ platform: system(), plans: connect.allowed(), away: true }),
+          body(headline(t("{computer} isn’t reachable", { computer: computer().name })), lead("Wake it up, then it goes on here by itself."), help,
+            end(waiting(say().waiting), foot(connect.guide() && link("connect-link", "More about this", connect.guide("device_offline")),
+              quiet("Connect another computer", event => open({ opener: event.currentTarget, plan: flow.plan, another: true }), "another"))))];
+      },
+    },
+    claude: {
+      key: () => [flow.device, system(), computer().name],
+      draw: () => [scene.stage({ platform: system(), plans: ["claude"], low: true }),
+        body(headline("Sign in to Claude"), terminalSignIn("claude"),
+          end(foot(node("span", "", "After you sign in, this window updates automatically."),
+            link("connect-link", "Show how", PROVIDERS.claude.signIn))))],
     },
     google: {
       key: () => [flow.device, system(), programState("gemini").state, programState("gemini").detail, flow.error],
@@ -566,6 +583,8 @@
     const { installs, signsIn } = PROVIDERS[plan];
     if (unheard || detail === "update_required") return null;
     if (state === "absent") return device.installs >= installs ? ["install", "Install"] : null;
+    // Signing in to Claude happens on the computer. No login request goes to Connect.
+    if (plan === "claude" && state === "signed_out" && (!detail || detail === "signed_out")) return ["instructions", "Sign in"];
     if (!(device.installs >= signsIn)) return null;
     if (state === "signing_in") return ["login", "Open again"];
     if (plan === "gemini" && verifying({ state, detail })) return ["continue", "Continue"];
@@ -621,14 +640,14 @@
   // that only from a browser that was allowed there.
   async function start(device, plan, what) {
     flow.error = "";
-    if (what === "continue") {
+    if (what === "continue" || what === "instructions") {
       flow.plan = plan;
       draw();
       return;
     }
     const run = setupRun;
     if (await App.connectAccess?.ready(device) === false || run !== setupRun || !ui.dialog.open || device !== flow.device) return;
-    if (plan === "gemini") flow.plan = plan;
+    if (plan === "gemini" || plan === "claude") flow.plan = plan;
     const before = flow.doing;
     const verify = what === "verify";
     if (!verify) flow.doing = { ...before, [plan]: { device, what, at: Date.now() } };
@@ -663,10 +682,15 @@
   function terminalSignIn(plan) {
     const windows = system() === "windows";
     const [line, words] = plan === "claude"
-      ? [windows ? '& "$HOME\\.local\\bin\\claude.exe"' : "~/.local/bin/claude",
-        windows ? "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line." : "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line."]
+      ? [windows ? '& "$HOME/.local/bin/claude.exe" auth login' : "~/.local/bin/claude auth login", // i18n-ignore
+        t(windows ? "Paste this line into PowerShell on {computer}. Press Enter and sign in with your Claude plan in the browser."
+          : "Paste this line into Terminal on {computer}. Press Enter and sign in with your Claude plan in the browser.", { computer: computer().name })]
       : [windows ? '$env:Path += ";$env:LOCALAPPDATA\\agy\\bin"; agy login' : 'PATH="$HOME/.local/bin:$PATH" agy login', // i18n-ignore
         windows ? "The sign-in didn’t work. On the computer, this line in PowerShell does it too." : "The sign-in didn’t work. On the computer, this line in Terminal does it too."];
+    return commandBox(words, line, plan);
+  }
+
+  function commandBox(words, line, plan) {
     const box = node("div", "connect-claude-signin");
     const snippet = node("div", "memory-snippet connect-command");
     const code = data("code", "", line);
@@ -690,7 +714,7 @@
     const plans = connect.allowed();
     const ready = plans.filter(usable);
     const rows = node("ul", "connect-plans");
-    let signIn = null, note = flow.error, guide = "", next = null;
+    let signIn = null, note = flow.error, guide = "";
     const coming = [];
     for (const plan of plans) {
       const { state, detail, plan: tariff, account } = planState(plan);
@@ -707,7 +731,6 @@
         rows.append(programRowIn(plan, now, way));
         if (now.state === "signing_in") write(rows.lastChild.querySelector("small"), words.signing);
         if (now.state === "absent" && now.detail && !note) { note = MISSED[now.detail] ? t(MISSED[now.detail], { maker }) : FAILED; guide = setup; }
-        if (plan === "claude" && now.state === "signed_out" && flow.doing.claude?.done) next = terminalSignIn(plan);
         if (what === "install" || now.state === "installing") coming.push(plan);
       }
       else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
@@ -720,10 +743,9 @@
     }
     const said = note ? foot(node("span", "is-error", note), guide && link("connect-link", "Show how", guide))
       : foot(coming.length ? node("span", "", origin(coming)) : undecided() ? data("span", "", App.connectAccess.undecided(flow.device)) : node("span", "", words.awake));
-    // The line to copy takes the place of the picture, or it would stand below the edge.
-    return [...(next ? [] : [scene.stage({ platform: system(), plans: plansOnScreen(), check: true, low: plans.length > 2 })]),
+    return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true, low: plans.length > 2 }),
       body(headline(ready.length > 1 && ready.length === plans.length ? "Everything is ready" : words.connected),
-        rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), next, ready.length ? signIn : null,
+        rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), ready.length ? signIn : null,
         end(ready.length ? big("Get started", goOn) : signIn, said))];
   }
 
@@ -1029,7 +1051,8 @@
     Object.assign(flow, { plan, device: device || "", known: another ? connect.devices().map(item => item.id) : null, welcome: false, started: false,
       update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
     if (flow.view === "what") flow.view = "invite";
-    if (device || fresh) Object.assign(flow, { view: "invite", from: "" });
+    // A provider opened from Limits must not resume a stale PowerShell pairing.
+    if (device || fresh || (plan && !terminal && !another && connect.devices().length)) Object.assign(flow, { view: "invite", from: "" });
     else if (terminal) Object.assign(flow, { view: "line", from: "" });
     // The download of a moment ago is still what is waited for.
     if (flow.view === "wait" && Date.now() - flow.loadedAt > DOWNLOAD_MS) flow.view = "invite";

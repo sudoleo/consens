@@ -15790,6 +15790,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections, „Installieren“ für Claude Code und Googles `agy`, „Anmelden“ für Gemini (`start`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“, „Gemini einrichten“); `connect-scene.js` zeichnet dazu.
+  Auch für vorhandenes Claude Code öffnet die Ansicht `claude` die Anleitung mit einer
+  kopierbaren lokalen Zeile. Nur der Nutzer startet die Anmeldung. Ein einzelner bekannter
+  Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
   Beim Öffnen des Rechnermenüs lädt die Seite den Stand erneut und aktualisiert auch die
   eingeblendete Versionsnummer. `GET /agent/connect` übernimmt sie bei verbundenen Geräten
@@ -16111,6 +16114,13 @@ nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
 Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 [`docs/connect.md`](connect.md#das-programm-im-einzelnen)):
 
+- Bei fehlenden Belegen erklären Prüfer (`connect/review.mjs` und `app/services/connect_review.py`)
+  ihren Zugriff. Eigene Git-Befehle kann nur der ausführende Agent im Projekt prüfen.
+  `connect/instructions.mjs` unterscheidet den lokalen Git-Zugang von der GitHub-Verbindung
+  des Cloud-Arbeitsplatzes (`AGENT_GITHUB_PROMPT`).
+- Beim Verbinden im Terminal prüft `startPaired` in `cli.mjs` den lokalen Start von Connect.
+  Unter Windows übernimmt bei fehlendem Start der Aufseher im PowerShell-Fenster.
+  Antwortet der lokale Prozess ohne Verbindung zum Server, versucht er es selbst weiter.
 - `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
   `store.mjs` (Chats als Dateien), `runs.mjs` (ein Lauf je Chat und die Schlange),
   `slots.mjs` (parallele Antworten, Helfer und geplante Läufe nach freiem Speicher,

@@ -120,10 +120,10 @@ const MESSAGES = {
     "This consens account will then be able to use your plans through this computer:\n\n  {account}\n\nIs that your own account? Connect? (y/n) ",
   ],
   "pair.browser": [
-    "\nDiesen Browser gleich mit erlauben? {name}\nSag nur Ja, wenn auf consens.io vor dir dieselbe Zahl steht: {number}\nVerbinden geht auch ohne. Erlauben? (j/n, Enter = nein) ",
-    "\nAllow this browser right away? {name}\nSay yes only if consens.io in front of you shows the same number: {number}\nConnecting works without it as well. Allow? (y/n, Enter = no) ",
+    "\nDiesen Browser gleich mit erlauben? {name}\nSag nur Ja, wenn auf consens.io vor dir dieselbe Zahl steht: {number}\nTippe j zum Erlauben oder n zum Überspringen (Enter = nein) ",
+    "\nAllow this browser right away? {name}\nSay yes only if consens.io in front of you shows the same number: {number}\nType y to allow or n to skip (Enter = no) ",
   ],
-  "pair.browser_no": ["Der Browser ist nicht erlaubt. Das geht später auf consens.io.", "The browser is not allowed. You can do that later on consens.io."],
+  "pair.browser_no": ["Dieser Browser ist noch nicht freigegeben. Auf consens.io kannst du ihn unter Einstellungen → Verbindungen → Dieses Gerät erlauben.", "This browser hasn’t been approved. You can allow it on consens.io under Settings → Connections → This device."],
   "pair.window": ["Bestätige die Verbindung jetzt in der consens-App auf diesem Computer.", "Now confirm the connection in the consens app on this computer."],
   "pair.busy": ["In der consens-App ist schon eine Verbindung offen. Schließ sie dort erst ab.", "A connection is already being set up in the consens app. Finish it there first."],
   "pair.declined": ["Nicht verbunden. Es wurde nichts freigegeben.", "Not connected. Nothing was shared."],
@@ -132,6 +132,11 @@ const MESSAGES = {
     "Connecting needs a terminal you can answer in. Run there: {command} pair",
   ],
   "pair.still": ["Dieser Computer bleibt mit {account} verbunden.", "This computer stays connected to {account}."],
+  "pair.starting": ["Connect startet. Lass dieses Fenster noch offen.", "Starting Connect. Keep this window open for now."],
+  "pair.foreground": [
+    "Windows hat den Hintergrundstart nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es offen und mach auf consens.io weiter.",
+    "Windows hasn’t confirmed the background start. Connect will run in this window. Leave it open and continue on consens.io.",
+  ],
   "pair.done": ["Verbunden. Du kannst dieses Fenster schließen und auf consens.io weitermachen.", "Connected. You can close this window and continue on consens.io."],
   "pair.waiting": [
     "Der Computer ist angemeldet, erreicht consens.io aber noch nicht. Er versucht es von selbst weiter.",
@@ -184,8 +189,8 @@ const MESSAGES = {
   ],
   "state.absent.chatgpt": ["ChatGPT: nicht angemeldet. Anmelden: {command} login", "ChatGPT: not signed in. Sign in: {command} login"],
   "state.signed_out.claude": [
-    "Claude: kein Claude-Abo angemeldet. Anmelden: claude auth login",
-    "Claude: no Claude plan signed in. Sign in: claude auth login",
+    "Claude: kein Claude-Abo angemeldet. Anmelden: {login}",
+    "Claude: no Claude plan signed in. Sign in: {login}",
   ],
   "state.signed_out.chatgpt": ["ChatGPT: nicht angemeldet. Anmelden: {command} login", "ChatGPT: not signed in. Sign in: {command} login"],
   "state.absent.gemini": [

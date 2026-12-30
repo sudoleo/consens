@@ -177,3 +177,47 @@ it("names what an update waits for, and keeps the general sentence for an older 
   expect(await words(async () => ({ answers: 0, chats: [], projects: [], more: 0 }))).toContain("installs itself in a moment");
   expect(await words(async () => { throw new Error("not_available"); })).toContain("when no answers or projects are running");
 });
+
+it("takes a Windows user from an offline PC to Claude sign-in without another pairing or installation", async () => {
+  const claude = { state: "signed_out", detail: "signed_out" };
+  const pc = { id: "pc", name: "Desktop", online: false, platform: "windows", installs: 2,
+    providers: { claude, chatgpt: { state: "ready" } } };
+  let refresh;
+  const connect = {
+    PROVIDERS: { claude: { name: "Claude", program: "Claude Code", signIn: "https://example.org", installs: 1 },
+      chatgpt: { name: "ChatGPT", family: "openai" } },
+    allowed: () => ["claude", "chatgpt"], devices: () => [pc], status: () => "ready", handheld: () => false,
+    systemOf: platform => platform, title: (node, text) => Object.assign(node, { textContent: text }),
+    subscribe(fn) { refresh = fn; }, load: vi.fn(async () => true), request: vi.fn(), ask: vi.fn(),
+    guide: () => "", ofSeveral: name => name, app: () => null, leftOf: () => null,
+  };
+  const { window, document } = loadScripts([
+    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/connect-scene.js", "static/js/connect-setup.js",
+  ], {
+    body: '<div id="ownPlansSettings"></div>',
+    before(win) { win.App = { connect, copyText: vi.fn(), userSettings: { get: () => true } }; },
+  });
+  const { App } = window;
+  App.connectSetup.open({ plan: "claude" });
+  const dialog = document.querySelector("#connectDialog");
+  expect(dialog.dataset.view).toBe("away");
+  dialog.querySelector("summary").click();
+  dialog.querySelector("[data-focus=copy-run]").click();
+  expect(App.copyText.mock.calls[0][0]).toBe('& "$HOME/.consens/bin/consens-connect.cmd" run');
+  pc.online = true;
+  refresh();
+  expect(dialog.dataset.view).toBe("claude");
+  expect(dialog.textContent).toContain("PowerShell on Desktop");
+  expect(dialog.textContent).not.toContain("Get started");
+  dialog.querySelector("[data-focus=copy-claude]").click();
+  expect(App.copyText.mock.calls[1][0]).toBe('& "$HOME/.local/bin/claude.exe" auth login');
+  App.modalDialog.close(dialog);
+  document.querySelector("#ownPlansSettings [data-focus=login-claude-pc]").click();
+  expect(dialog.dataset.view).toBe("claude");
+  claude.state = "ready";
+  refresh();
+  expect(dialog.dataset.view).toBe("connected");
+  expect(dialog.textContent).toContain("Everything is ready");
+  expect(connect.request).not.toHaveBeenCalled();
+  expect(connect.ask).not.toHaveBeenCalled();
+});
