@@ -35,6 +35,10 @@ export async function bundle(version = VERSION, { desktop = false } = {}) {
       // The program is one file, so the text of the helper it compiles on the computer stands in it.
       name: "simulator",
       setup: ({ onLoad }) => onLoad({ filter: /connect[\\/]simulator_source\.mjs$/ }, () => ({ contents: `export const SOURCE = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "connect", "simulator.swift"), "utf8").replaceAll("\r\n", "\n"))};`, loader: "js" })),
+    }, {
+      // The same of what uses the computer itself.
+      name: "computer",
+      setup: ({ onLoad }) => onLoad({ filter: /connect[\\/]computer_source\.mjs$/ }, () => ({ contents: Object.entries({ MAC: "computer_mac.js", WINDOWS: "computer_windows.cs" }).map(([name, file]) => `export const ${name} = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "connect", file), "utf8").replaceAll("\r\n", "\n"))};`).join("\n"), loader: "js" })),
     }],
   });
   return Buffer.from(outputFiles[0].contents);

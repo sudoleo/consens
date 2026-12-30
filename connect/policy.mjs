@@ -86,6 +86,8 @@ const PROJECT_TOOLS = ["start_project", "running_project"];
 const PAGE_TOOLS = ["look_at_page", "act_on_page", "show_in_browser"];
 /** And with the iOS simulator (simulator_tool.mjs). */
 const SIMULATOR_TOOLS = ["run_in_simulator", "use_simulator"];
+/** And with this computer itself (computer_tool.mjs). */
+const COMPUTER_TOOLS = ["look_at_computer", "use_computer"];
 /** And with the image model of consens (pictures.mjs). */
 const PICTURE_TOOLS = ["create_image"];
 /** And with the person's cloud computer (cloud.mjs). */
@@ -105,7 +107,7 @@ const SHOW_TOOLS = ["show_pictures"];
 /** What the chat that coordinates a project has of them (coordinate.mjs): work in the project is done in the chats it begins. */
 export const COORDINATING = [...CHAT_TOOLS, ...SHOW_TOOLS, ...PICTURE_TOOLS, ...SCHEDULE_TOOLS];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...COMPUTER_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

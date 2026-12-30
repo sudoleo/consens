@@ -24,6 +24,8 @@ import { LiveRuns } from "./live.mjs";
 import { Later } from "./later.mjs";
 import { Letters } from "./letters.mjs";
 import { Looks } from "./looks.mjs";
+import { Computer } from "./computer.mjs";
+import { computerDir, ComputerTools } from "./computer_tool.mjs";
 import { Simulators } from "./simulator.mjs";
 import { SimulatorTools } from "./simulator_tool.mjs";
 import { Lookup } from "./lookup.mjs";
@@ -155,6 +157,10 @@ export class App {
     this.runs.toolbox.parts.push(this.looks);
     this.runs.simulator = new SimulatorTools(this.runs, this.simulators, projects, { dir: phones });
     this.runs.toolbox.parts.push(this.runs.simulator);
+    // On the pages of consens the person answers what the AI may do.
+    this.computer = new Computer({ dir: computerDir(paths.home), closed: [new URL(device.base).hostname.toLowerCase()], log, ...hosts.computer });
+    this.runs.computer = new ComputerTools(this.runs, this.computer, projects);
+    this.runs.toolbox.parts.push(this.runs.computer);
     this.spent = new Spent({ paths, device, home, allowed: [], current: () => connectedAs(paths, device), strained: () => this.strain.level > 0, log, ...hosts.spent });
     for (const [id, driver] of Object.entries(drivers)) driver.onSpent = (model, parts) => this.spent.note(id, model, parts);
     this.pictures = new Pictures(this.runs, device);
@@ -454,6 +460,7 @@ export class App {
     this.views.stop();
     this.extras.logins.end();
     this.simulators.close();
+    this.computer.quit();
     const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing, ...installs]);
     this.link.stop();
     this.lookup.stop();
