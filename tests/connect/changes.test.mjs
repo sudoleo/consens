@@ -507,6 +507,47 @@ test("an answer that is stopped has its list as well, and Stop waits for it only
   assert.ok(Date.now() - begun < 2000);
 });
 
+test("a question goes out while its folder is still being looked at, where the program asks before each step", async (t) => {
+  for (const asks of [true, false]) {
+    const { server, app, drivers } = await computer(t);
+    const chat = await newChat(server);
+    await server.ask("POST", "/agent", question(chat, "hi"));
+    fs.writeFileSync(path.join(app.store.get(chat).folder, "alt.txt"), "x\n");
+    const { claude } = drivers, open = claude.open.bind(claude), begin = app.changes.begin.bind(app.changes);
+    const looked = Promise.withResolvers();
+    let noted;
+    claude.open = async (options) => {
+      const session = await open(options), ask = session.ask.bind(session);
+      session.asksBeforeSteps = asks;
+      session.ask = (text, emit, more) => { noted = more.noted; return ask(text, emit, more); };
+      return session;
+    };
+    for (const entry of app.runs.ready.values()) app.runs.closeWarm(entry.chat);
+    app.changes.begin = (given) => { const job = begin(given); job.ready = looked.promise.then(() => true); return job; };
+    const answer = server.request("POST", "/agent", question(chat, "again"));
+    if (asks) await until(() => noted);
+    else {
+      await until(() => app.runs.running.get(chat)?.changing);
+      await sleep(50);
+      assert.equal(noted, undefined, "Codex would begin to write unasked");
+    }
+    let free = false;
+    const waiting = asks && noted().then(() => { free = true; });
+    await sleep(5);
+    assert.equal(free, false, "the first step waits instead");
+    looked.resolve();
+    await waiting;
+    assert.equal((await answer.finish()).frames.at(-1).data.turn.status, "completed");
+  }
+});
+
+test("an answer that is over before its folder was looked at has changed nothing", async () => {
+  const { changes, folder } = place({ "a.txt": "1\n" });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder });
+  assert.equal(await changes.finish(job), null);
+  assert.equal(changes.jobs.size, 0);
+});
+
 test("built into one file, the thread does its work and nothing else of the program begins in it", async () => {
   const { folder, dir, chat, at } = place({ "a.txt": "1\n" });
   const file = path.join(tempDir(), "consens connect.mjs");

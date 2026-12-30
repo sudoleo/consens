@@ -9176,7 +9176,9 @@ ein laufender Turn beim Deploy gut sechs Minuten. Deployt wird über die
 Render-API, manuell und nur auf Max' Ansage; ohne den Schlüssel auf dem
 Rechner (eine Sitzung in der Cloud) über `.github/workflows/deploy-render.yml`
 (nur `workflow_dispatch`, deployt den Commit des Laufs und wartet auf `live`,
-seit 2026-12-18). **Vor jedem Deploy** nennt
+seit 2026-12-18). **Vor jedem Deploy** prüft `node scripts/build_connect.mjs --check --release`,
+ob das Programm für eigene Abos zum Stand von `connect/` passt, sonst vorher eine Fassung bauen
+(`connect.md`, „Eine Fassung veröffentlichen“). Außerdem nennt
 `scripts/running_agent_turns.py` (nur lesend, seit 2026-10-29, A-R10) die
 laufenden und pausierten Agent-Turns aus ihren Root-Belegen (`run_status`,
 `lease_until`, `hold`), ohne Inhalte; Exit 1, solange einer läuft oder
@@ -16852,7 +16854,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   sofort (`chatgpt.mjs note`, [Vertrag](connect.md)).
 - `providers/`: `claude.mjs`, `chatgpt.mjs` und `gemini.mjs` treiben die Programme der Anbieter
   (Gemini über `agy acp`, mit seinen Grenzen: [`connect.md`](connect.md#gemini)),
-  `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos. `catalog.mjs`
+  `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos. `claude_account.mjs` sagt, wer bei Claude Code
+  angemeldet ist, und startet es dafür nur, wenn sich an einer der Stellen etwas geändert hat, aus denen
+  `claude auth status` antwortet ([Vertrag](connect.md#anmeldung-vor-dem-absenden)); Test `tests/connect/claude_account.test.mjs`. `catalog.mjs`
   ist die eine Liste der Anbieter: Name, Marke, kleine Modelle und worin sich ihre Programme für den Rest
   unterscheiden (`keepsStart`, `opensByCommand`, `placesCommands`, `takesMemory`, `bare`, `waits`). `planModel` liest `plan:<Anbieter>:<Modell>`;
   eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,
@@ -16987,8 +16991,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   einer laufenden Prüfung führt bei Misserfolg zu genau einer Folgeprüfung,
   sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
-  und `manifest.json`. Beide sind eingecheckt. Nach jeder Änderung an `connect/`
-  erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel. Auch unter Windows muss das
+  und `manifest.json`. Beide sind eingecheckt. Einmal vor dem
+  Veröffentlichen erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest ([Ablauf](connect.md)); dazwischen sind sie älter
+  als `connect/`. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel, `--check --release` auch den Stand. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
   Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert

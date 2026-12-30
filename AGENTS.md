@@ -72,6 +72,10 @@
   Änderung auf `main` liegt, aber noch nicht live ist. Für die iPhone-App
   gilt dasselbe: TestFlight oder App Store nur auf ausdrückliche Ansage in
   der laufenden Session.
+- **Connect-Programm nur zum Veröffentlichen bauen:** Eine Änderung an
+  `connect/` braucht weder neue Version noch `npm run build:connect`. Beides
+  geschieht einmal vor dem Deploy (`docs/connect.md`, „Eine Fassung
+  veröffentlichen“); davor prüft `node scripts/build_connect.mjs --check --release`.
 - **CI nach jedem Push prüfen, ohne darauf zu warten:** Ein rotes `main` bremst
   alle folgenden Sessions, und die verursachende Session kennt den Fehler am
   besten. Nach jedem Push auf `main` deshalb

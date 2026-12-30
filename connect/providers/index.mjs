@@ -16,7 +16,8 @@ import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller, ClaudeKeeper, GeminiInstaller, GeminiKeeper, GeminiSignIn } from "../vendor.mjs";
 import { CATALOG, PROVIDERS } from "./catalog.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
-import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
+import { ClaudeSession, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
+import { ClaudeAccount } from "./claude_account.mjs";
 import { findGemini, GeminiSession, geminiFailure, geminiStatus, readGeminiModels, readGeminiUsage } from "./gemini.mjs";
 import { lendKeys } from "./server_keys.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
@@ -59,7 +60,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null, guard: new Guard(), installer: new ClaudeInstaller({ log }), keeper: new ClaudeKeeper({ log }) });
+    Object.assign(this, { paths, log, program: null, guard: new Guard(), accounts: new ClaudeAccount(), installer: new ClaudeInstaller({ log }), keeper: new ClaudeKeeper({ log }) });
   }
 
   async look() {
@@ -69,7 +70,7 @@ export class RealClaude {
     // `missed`: why it could not be put here when somebody asked for it (vendor.mjs).
     if (!this.program) return { ...EMPTY, detail: this.missed || "" };
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
-    const status = await claudeStatus(this.program.command);
+    const status = await this.accounts.status(this.program.command, { anew: true });
     const models = status.state === "ready" ? await readClaudeModels({ command: this.program.command }) : [];
     if (!models) return { ...EMPTY, state: "signed_out", detail: "signed_out" };
     return { ...EMPTY, ...status, models };
@@ -81,7 +82,7 @@ export class RealClaude {
 
   /** Who is signed in, without the rest of a look. */
   whose() {
-    return this.program && !this.program.outdated ? claudeStatus(this.program.command) : this.look();
+    return this.program && !this.program.outdated ? this.accounts.status(this.program.command) : this.look();
   }
 
   /** A Claude Code that is running anyway answers for free; another one is started only for this and ends at once. */

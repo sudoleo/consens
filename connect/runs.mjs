@@ -1408,8 +1408,8 @@ export class Runs {
     const opened = await this.opened(run, folder, words);
     if (opened.k) return opened;
     const { entry, known, missed, cut, where, may, beside, besideText, auto } = opened;
-    // Whatever the answer changes must not be taken for what was there before.
-    await Promise.race([run.changing?.ready, run.halted]);
+    // Whatever the answer changes must not be taken for what was there before. Where each step is asked about first, the first one waits for that and not the question.
+    if (!entry.session.asksBeforeSteps) await Promise.race([run.changing?.ready, run.halted]);
     // Ended while the program opened (shutdown): no one else would close it.
     if (run.over) {
       this.discard(entry);
@@ -1522,6 +1522,7 @@ export class Runs {
       } : undefined,
       shows: Boolean(entry.door && !run.parent && !run.side), tells: Boolean(entry.door && !run.parent && !run.side),
       hints: (handoff) => (listening && !run.over && run.hints?.(handoff)) || null,
+      noted: () => run.changing?.ready,
       waits: () => listening && !run.over && this.relief?.breath(run),
     });
     // Whatever the provider program does with a Stop, the chat is free again.
