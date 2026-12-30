@@ -845,10 +845,14 @@ export class Copies {
   }
 
   /** For the page and the agent. `left`: ignored differences kept only in the copy. */
-  async changes(id, may = always) {
+  async changes(id, may = always, checkPushed = false) {
     const copy = this.get(id);
-    const { found, left } = await this.changed(copy, may);
-    return { files: found.map((one) => ({ ...this.shown(one), seen: this.stamp(copy, one) })), left };
+    const { found, left, now, closed } = await this.changed(copy, may);
+    // A previous push is only a hint. Suppress the decision only if Git still
+    // accounts for every outstanding change and the copy has not moved on.
+    const safe = checkPushed && !closed && may() && await this.checked(copy, now, found.map(one => one.name));
+    return { files: found.map((one) => ({ ...this.shown(one), seen: this.stamp(copy, one) })), left,
+      ...(safe?.left?.length === 0 && may() ? { published: true } : {}) };
   }
 
   /** The project's file as it is now, and as it would be with this change. */

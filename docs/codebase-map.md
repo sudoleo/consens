@@ -16279,7 +16279,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Auftrag gebunden. Bei alten Aufträgen gilt die Kopierwahl im Turn. Wird die Kopie
   verworfen, darf nur ein neuer Auftrag im Original starten.
   `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt die Kopie auf, `clashes`/`merged` lassen
-  das Modell in der Kopie zusammenführen. `sync`/`recover` richten nach jedem Schreiben und nach einem
+  das Modell in der Kopie zusammenführen. Bei automatischen Kopien prüft `combine.mjs` noch
+  während der Antwort, ob sich die Arbeit beider Seiten erhalten lässt. `askAside` befragt
+  dasselbe Modell ohne Werkzeuge zu den Unterschieden. `Projects.deliver` und `transfer`
+  prüfen beim Übernehmen erneut Datei, Freigabe und Hash des lokalen Vorschlags.
+  `sync`/`recover` richten nach jedem Schreiben und nach einem
   Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf`
   aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.

@@ -2760,8 +2760,23 @@ Bestehende Kopien behalten ihre Vereinbarung. Nach einem erfolgreichen Abschluss
 meldet `GET …/changes` für automatische Kopien `delivery: "pending"` oder `"waits"` mit leerer Dateiliste.
 Ein ausdrücklich gewähltes `own_copy: true` bleibt von Hand zu übernehmen.
 
+**Überschneidungen in automatischen Kopien.** Vor dem Abschluss einer erfolgreichen Antwort
+prüft `combine.mjs` auch Änderungen an verschiedenen Wörtern derselben Zeile sowie angehängte Zeilen.
+Bei einem passenden Vorschlag erhält das antwortende Modell über sein bisheriges Abo einen
+werkzeuglosen Aufruf mit den betroffenen Ausschnitten. Die Antwort darf nur Nummern der passenden
+Vorschläge auswählen. Sie liefert weder Pfade noch Dateiinhalt. Der bisherige Zeilenvergleich
+und die automatische Übernahme konfliktfreier Dateien bleiben unabhängig davon.
+Der Aufruf setzt ein Abo mit werkzeuglosem Modus voraus. Die Auswahl beschränkt sich auf lesbare
+Textdateien mit unveränderten Rechten. Umbenennungen, geschützte Dateien und bereits gepushte
+Änderungen bleiben ausgenommen. Bei ausbleibender Antwort, unklarer Zuordnung oder einem
+Abbruch bleiben offene Änderungen in der Kopie sichtbar.
+Mit der Auswahl speichert Connect nur Dateinamen und Prüfsummen für diese Kopie und Antwort.
+Bei der Übernahme erzeugt es den Vorschlag unter der Ordnerreservierung aus den aktuellen Dateien
+erneut. Beide Dateistände und das Ergebnis müssen weiterhin passen. Für das Schreiben und
+Zurücknehmen gilt derselbe Ablauf wie für die übrigen konfliktfreien Dateien.
+
 **Auf der Seite.**
-- „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) zeigt die Auswahl.
+- Bei älteren Programmen zeigt „In eigener Kopie“ im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet) die Auswahl.
   Wer den Schalter ausschaltet, arbeitet im Original. Die Antwort wartet dann auf den freien Ordner.
   Der Browser merkt sich die direkte Auswahl für 50 Chats (`consensio.planDirect.v1`).
 - Der Kopierwunsch gilt für diesen Chat, bis der Rechner die Kopie angelegt hat. Lehnt er die erste
@@ -2770,12 +2785,13 @@ Ein ausdrücklich gewähltes `own_copy: true` bleibt von Hand zu übernehmen.
   eigene Kopien. Der [Projektchat](#koordinierender-chat) liest den Ordner nur.
 - Am Ordner-Knopf steht dann „website · Kopie“ mit dem Zeichen für Kopie. Die Leiste sagt
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
-- Erst nach dem Öffnen der Zusammenfassung unter der Antwort sieht man die Dateien, Konflikte,
-  „Ins Projekt übernehmen“, „Kopie verwerfen“ und die Zahl der Commits. Nach dem Übernehmen gibt es
-  „Übernahme zurücknehmen“ (`connect-copy.js`). Hat ein anderes Fenster die
-  Kopie verworfen, sagt die Seite das beim nächsten Klick und die Liste geht.
+- Im Menü der Chatleiste stehen die Dateien, Konflikte, „Ins Projekt übernehmen“, „Kopie verwerfen“
+  und die Zahl der Commits. Nach der Übernahme bleibt „Übernahme zurücknehmen“ dort erreichbar.
+  Unter der Antwort steht nur bei Handlungsbedarf ein kurzer Hinweis, der die Dateiliste öffnet
+  (`connect-copy.js`). Solange Connect auf den Projektordner wartet, prüft die Seite den Stand weiter.
+  Hat ein anderes Fenster die Kopie verworfen, verschwindet auch der Hinweis.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
-  sichtbare Nachricht. Von selbst geschieht das nur bei den Aufgaben eines Projektchats.
+  sichtbare Nachricht. Die automatische Prüfung davor braucht keine weitere Nachricht.
 - Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
 - Ein temporärer Chat hat den Eintrag „Kopie verwerfen“ in der Leiste nicht; seine Kopie geht mit ihm.
 

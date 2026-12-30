@@ -57,7 +57,17 @@
     lists.add(list);
     const turn = ++list.turn;
     const { device, chat } = partsOf(spec.answer);
-    const found = await App.connect.ask(device, "GET", `/agent/chats/${chat}/changes`);
+    let found;
+    try {
+      found = await App.connect.ask(device, "GET", `/agent/chats/${chat}/changes`);
+    } catch (error) {
+      if (list.turn !== turn || uid !== App.connect.user() || !lists.has(list)) return;
+      if (spec.inline && !spec.apart) {
+        notice(list, 0, t("Connect couldn’t check the copy. Check which changes reached the project."));
+        App.connectPanel?.refresh();
+      }
+      throw error;
+    }
     if (list.turn !== turn || uid !== App.connect.user()) return;
     // A list whose chat left the page would keep all of that chat in memory.
     for (const one of lists) if (one !== list && one.found && !one.host.isConnected) lists.delete(one);
@@ -73,8 +83,32 @@
     } else list.delay = 0;
   }
 
+  // Only a decision belongs under an answer. The panel retains the full list and undo,
+  // even when all files have arrived. Waiting for a writer is handled by the poll above.
+  function notice(list, files, words) {
+    const { host } = list;
+    list.summary = { files };
+    if (words && host.querySelector(".copy-decision")?.textContent === words) return;
+    App.projectChanges.clear(host);
+    if (!words) return;
+    const link = given(element("button", "copy-decision", [words]));
+    link.type = "button";
+    link.setAttribute("aria-controls", "connectPanel");
+    link.addEventListener("click", () => App.connectPanel.showMissing({ own: true, list: list.spec }, link));
+    host.append(link);
+  }
+
+  function decision(files, stopped) {
+    if (files.some(file => file.open === "guarded")) return t("Protected files remain in the copy. Review them before taking them over.");
+    if (files.some(file => file.open === "unreadable")) return t("Connect couldn’t read every change. Check the files in the copy.");
+    if (files.some(file => file.open === "clash" || file.replaces)) return t("Two changes conflict. Choose which version to keep.");
+    if (stopped) return t("The answer stopped. Check which changes to keep.");
+    return t("Some changes are still in the copy. Choose whether to apply them.");
+  }
+
   function render(list) {
     const { spec, found, host, stays } = list;
+    list.summary = null;
     if (spec.own && found.own === true && found.missing === true) {
       const button = given(element("button", "text-link", [t("Create a new copy")]));
       button.type = "button";
@@ -92,6 +126,13 @@
     const taken = !detached && found.taken?.id && listOf(found.taken).length ? found.taken : null;
     if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits && !pending) : !all.length && !taken) {
       App.projectChanges.clear(host);
+      return;
+    }
+    if (spec.inline && !spec.apart) {
+      const remains = total > 0;
+      const message = pending || found.published === true ? "" : remains ? decision(all, spec.stopped)
+        : found.commits ? t("Commits remain in the copy. Check whether to keep them.") : "";
+      notice(list, total, message);
       return;
     }
     const { device, chat } = partsOf(spec.answer);
@@ -269,7 +310,7 @@
   function gone(chat, project) {
     App.connect.learn(chat, project);
     App.connectAccess.dropped(chat);
-    for (const one of lists) if (one.spec.own && one.spec.chat === chat) { App.projectChanges.clear(one.host); lists.delete(one); }
+    for (const one of lists) if (one.spec.own && one.spec.chat === chat) { one.turn += 1; one.summary = null; App.projectChanges.clear(one.host); lists.delete(one); }
     App.connect.changed();
     App.toast?.({ message: t("The copy is gone. This chat works in the project now.") });
   }

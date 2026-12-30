@@ -502,12 +502,13 @@
 
   // The files of the answer they took that are not in their project yet.
   function showMissing(entry, from) {
-    const body = down({ kind: "missing", title: App.t("Not in your project yet"), from });
+    const body = enter(from, { chat: entry.list.chat, kind: "missing", title: entry.own ? App.t("Working copy") : App.t("Not in your project yet") });
     if (!body) return;
     const host = element("div", "");
     body.append(host);
-    // Discarded from in here, there is nothing left to stand in this level.
-    below.draw = () => { if (host._copy && !host._changes) back(); };
+    // Opening from an answer also refreshes the folder. That may finish
+    // before the file list has arrived. Only a loaded, cleared list is gone.
+    below.draw = () => { if (host._copy?.found && !host._changes) back(); };
     App.connectSeveral.follows(host, { ...entry.list, apart: true, bring() {
       if (wide()) back();
       else shut({ back: true });
@@ -558,7 +559,7 @@
   function lacking(view, own) {
     return view.running ? [] : (App.connectSeveral?.waiting?.(view.chat) || []).filter(entry => entry.own === own).map(entry => ({
       key: `missing:${entry.answer}`, glyph: "changes", arrow: true, run: node => showMissing(entry, node),
-      words: entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) }));
+      words: !entry.files ? App.t("Working copy") : entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) }));
   }
 
   function projectsOf(view) {
@@ -769,6 +770,6 @@
     draw();
   }
 
-  App.connectPanel = Object.freeze({ follow, openQuestion, open: openHere, take, back, shut, enter, room, helpersMoved, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  App.connectPanel = Object.freeze({ follow, openQuestion, showMissing, open: openHere, take, back, shut, enter, room, helpersMoved, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

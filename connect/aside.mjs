@@ -1,6 +1,6 @@
 /**
  * A small question of this program's own, beside or after an answer, to the
- * smallest model of the plan that answers: what the chat is about (naming.mjs)
+ * same plan that answers: a proposed merge (combine.mjs), or on its smallest model, what the chat is about (naming.mjs)
  * and what the person may write next (next.mjs). It has no tools, takes no
  * place from an answer, and nobody hears of it when it fails.
  */
@@ -30,9 +30,9 @@ export function smallest(provider, models) {
  * first. `asked` = {chat, provider, main, who, ground} as gate.mjs reads it,
  * `still()` whether anybody wants to know by now.
  */
-export async function askAside({ runs, reviews, providers, room, longest }, asked, { system, text, still, ended }) {
+export async function askAside({ runs, reviews, providers, room, longest }, asked, { system, text, still, ended, model = null }) {
   const { chat, provider } = asked;
-  const plan = CATALOG[provider].bare ? smallest(provider, providers.states[provider].models) : null;
+  const plan = CATALOG[provider].bare ? model || smallest(provider, providers.states[provider].models) : null;
   if (!plan || !still() || runs.gate.refused({ to: provider, ...asked }, { soon: true }) || !await room().catch(() => false)) return null;
   const asking = runs.asking(provider, () => asked);
   let timer;
