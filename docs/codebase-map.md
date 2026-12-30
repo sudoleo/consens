@@ -17209,7 +17209,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
   Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
 - `connect/folder_tool.mjs` bietet `work_in_folder` für signierte, direkt gestellte Aufgaben mit `all`
-  und leerer Ordner-ID an. `Access.locate` erkennt eine explizite Freigabe wieder oder merkt die geprüfte
+  und leerer Ordner-ID an. Chatordner bleiben gesperrt. Bei einer Kopie oder einem ihrer Unterordner
+  liefert `Projects.originalForCopy` nach Prüfung beider Ordner und der Freigabe einen Pfadhinweis.
+  Erst ein eigener Aufruf für das Original kann den Chat zuordnen.
+  `Access.locate` erkennt eine explizite Freigabe wieder oder merkt die geprüfte
   Identität nur für `all` in `located`. `run.target` reserviert das Ziel, bei Belegung macht `Projects.part`
   die automatische Kopie. `Changes.begin` erfasst den Bestand vor Rückgabe. `shownPath` verwendet
   `working()` als Bezug für Änderungen, auch wenn der Prozess noch im Ordner der Anhänge gestartet ist.

@@ -36,6 +36,7 @@ import { alike, look, sumOf } from "./exchange.mjs";
 import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
+import { lies, within } from "./places.mjs";
 import { sessionsOf } from "./store.mjs";
 import { begin, entry } from "./undo.mjs";
 import { folded, written } from "./workspace.mjs";
@@ -110,6 +111,24 @@ export class Projects {
     const project = this.of(main) || "";
     if (main.apart && !main.twin) return "";
     return project && main.twin ? main.twin.folder : project;
+  }
+
+  /** A hint only. The copy and the original must still match the record and the chat's current access. */
+  originalForCopy(real) {
+    for (const chat of this.store.chats.values()) {
+      const key = copyOf(chat);
+      if (!key) continue;
+      const folder = chat.copy ? chat.folder : chat.twin.folder;
+      if (!folder || !within(folder, real) || !lies(folder, real)) continue;
+      try {
+        const copy = this.copies.get(key);
+        const owner = chat.parent ? this.store.get(chat.parent.chat) : chat;
+        if (copy.folder === folder && copy.made === (chat.copy ? chat.folder_at : chat.twin.at) &&
+            !copy.going && owner && this.of(owner) === copy.project && this.copies.here(copy)) return copy.project;
+      } catch { /* Missing or replaced copies cannot identify a project. */ }
+      return "";
+    }
+    return "";
   }
 
   // A chosen answer has its own files. Its target can cease to belong to

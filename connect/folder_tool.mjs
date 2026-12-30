@@ -2,13 +2,13 @@
 import { publicProject } from "./access.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { projectRules } from "./instructions.mjs";
-import { realFolder, remote } from "./places.mjs";
+import { realFolder, remote, within } from "./places.mjs";
 import { changedFiles } from "./workspace.mjs";
 
 const refused = (reason) => ({ parts: [reason], failed: true });
 const TOOL = {
   name: "work_in_folder",
-  description: "Set this chat's working folder once, before edits or delegation. Find the existing project read-only using the person's request. If several folders fit or none is clear, ask which one. Skip this for general questions, downloads, scratch work or work across projects. Wait for the result before changing anything. Use the returned working directory, which may be an isolated copy.",
+  description: "Set this chat's working folder before edits or delegation. Find the original project read-only using the person's request. Never select a consens chat folder or copy. If several projects fit or none is clear, ask which one. Skip this for general questions, downloads, scratch work or work across projects. Only a successful selection binds the chat. Use the returned working directory, which may be an isolated copy.",
   inputSchema: {
     type: "object", additionalProperties: false, required: ["path"],
     properties: { path: { type: "string", description: "Absolute path of the existing project directory on this computer." } },
@@ -31,6 +31,16 @@ export class FolderTool {
     run.locating = true;
     try {
       const real = realFolder(input?.path), at = real && identityOf(real);
+      if (at && within(realFolder(runs.files) || runs.files, real)) {
+        const project = runs.projects.originalForCopy(real);
+        return refused([
+          "This is a consens chat folder. It cannot be selected. No working folder was set.",
+          "If the task applies only to another chat's copy, leave the original untouched and keep that work in the owning chat.",
+          project ? "For work on that project, retry work_in_folder with the original project folder " + JSON.stringify(project) + "."
+            : "For project work, identify the original project folder read-only and retry work_in_folder. Ask if unclear.",
+          "Wait for success and use only the returned working directory.",
+        ].join(" "));
+      }
       if (!at || !runs.access.usable({ path: real }) || await remote(real)) return refused("Choose an existing, local project directory. Ask if the right one is unclear.");
       if (!current()) return refused("The chat is no longer available.");
       const busy = Boolean(runs.atWork(real));

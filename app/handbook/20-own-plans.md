@@ -44,6 +44,8 @@ words: working directory, Projektordner, Ordner wählen, choose folder, change f
 needs: own_plans
 With [[Whole computer]] on an approved device, describe the project. The agent can locate the working folder and keep it for this chat. If several folders fit, it asks. A general question needs no project. The sidebar or history shows the folder name and icon. A new unrelated chat starts without the previous project's folder.
 
+For project work, the agent selects the original folder. If it finds another chat’s copy first, it can still select the original. When the original is busy, consens can prepare a separate copy. To change only an existing copy, ask in the chat that owns it.
+
 Open (+) → [[Folder]] to check or narrow access. With restricted access or an older Connect, use the folder button beside (+) or at the top. Pick [[No folder]], an allowed folder or [[Whole computer]]. Another folder starts a new chat. To add one, use the computer's own browser → [[Choose a folder]] or [[Choose another folder]] and allow it there. On a phone choose from the list.
 
 If the folder was moved, renamed or deleted, choose another one; the chat's words stay readable.

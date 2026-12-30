@@ -4136,6 +4136,9 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
 - Einen bestehenden Ordner kann eine Anfrage nicht wechseln. Bei 409 `project_fixed` beginnt die Seite einen neuen Chat.
 - In einer signierten, persönlich gestarteten Antwort auf `all` ohne Ordner kann der Agent mit
   `work_in_folder` einmalig den Arbeitsordner festlegen. Bei unklarer Zuordnung soll er nachfragen.
+  Ein abgewiesener Chatordner verbraucht diese Wahl nicht. Erkennt Connect eine Arbeitskopie
+  und kann das Original noch zuordnen und prüfen, nennt es dem Agenten dessen Pfad für einen
+  erneuten Aufruf. Aufträge nur für die Kopie bleiben im zugehörigen Chat.
   `folder_tool.mjs` prüft den realen lokalen Pfad, die Identität und die Freigabe und wartet vor dem
   ersten Schreibzugriff auf die Bestandsaufnahme. Gleichzeitige Arbeit löst eine automatische Kopie aus.
   Der laufende Prozess erhält den absoluten Arbeitsort samt Projektregeln. Pfadangaben für Änderungen

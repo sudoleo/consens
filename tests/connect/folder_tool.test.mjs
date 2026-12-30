@@ -38,7 +38,7 @@ test("a signed whole-computer answer binds once, without granting a folder to ot
   assert.deepEqual(app.access.shown("", {}).chosen, chosen);
   assert.deepEqual(app.access.shown("", {}).folders, folders);
   assert.equal(app.runs.placeOf(chat), folder);
-  assert.match(drivers.claude.log.at(-1).instructions, /work_in_folder/);
+  assert.match(drivers.claude.log.at(-1).instructions, /work_in_folder.*original project folder/);
   const turn = app.store.turn(chat, 1);
   assert.match(turn.assistant_response, /Use this project only/);
   assert.equal(turn.agent_settings.project.id, bound.id);
@@ -98,6 +98,63 @@ test("a concurrent writer triggers an automatic copy, and a known folder keeps i
     app.runs.stop(other, writer.request);
     await working;
   }
+});
+
+async function withCopy(t) {
+  const setup = await start(t);
+  const { app, server, browser, original } = setup;
+  const other = await newChat(server);
+  await browser.send(server, "POST /agent", question(other, "hello", { project: { ...ALL, id: original }, own_copy: true }));
+  return { ...setup, other, copy: app.store.get(other).twin.folder };
+}
+
+test("a chat copy and its subfolders suggest the verified original without binding or redirecting edits", async (t) => {
+  const { app, chat, project, original, live, other, copy } = await withCopy(t);
+  const sub = path.join(copy, "build");
+  fs.mkdirSync(sub);
+  const { run, call, finish } = await live();
+  const initial = run.folder;
+  try {
+    for (const target of [copy, sub]) {
+      const reply = await call(target);
+      assert.equal(reply.isError, true);
+      const reason = reply.content[0].text;
+      assert.ok(reason.includes(JSON.stringify(project)), reason);
+      assert.match(reason, /retry work_in_folder/i);
+      assert.match(reason, /only.*copy.*owning chat/i);
+      assert.equal(run.folder, initial);
+      assert.equal(app.store.get(chat).project.id, "");
+    }
+    assert.equal((await call(project)).isError, false);
+    assert.equal(app.store.get(chat).project.id, original);
+    assert.equal(run.folder, project);
+    assert.equal(app.runs.placeOf(other), copy);
+    assert.ok(fs.existsSync(sub));
+    assert.ok(!fs.existsSync(path.join(project, "build")));
+  } finally { await finish(); }
+});
+
+test("revoked access or a replacement of either folder suppresses the project hint", async (t) => {
+  const { app, live, original, project, copy } = await withCopy(t);
+  const { run, call, finish } = await live();
+  try {
+    const noHint = async (target) => {
+      const reply = await call(target);
+      assert.equal(reply.isError, true);
+      assert.ok(!reply.content[0].text.includes(JSON.stringify(project)));
+      assert.equal(run.place.id, "");
+    };
+    await noHint(run.folder);
+    for (const folder of [copy, project]) {
+      fs.renameSync(folder, folder + "-old");
+      fs.mkdirSync(folder);
+      await noHint(copy);
+      fs.rmdirSync(folder);
+      fs.renameSync(folder + "-old", folder);
+    }
+    app.access.removeFolder(original);
+    await noHint(copy);
+  } finally { await finish(); }
 });
 
 test("replacing a directory needs a new explicit grant, which reopens the existing chat", async (t) => {
