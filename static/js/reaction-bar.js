@@ -1,60 +1,83 @@
-// The bar with 👍 👎 🤔: beside the words under the mouse, over the words a
-// finger holds. What a tap means and how it is drawn is reactions.js.
+// The bar with 👍 👎 🤔: at the end of the first line under the mouse, over the
+// words a finger holds, and over the button under a finished answer. It opens
+// where the mark will stand. What a tap means to a running agent and how its
+// mark is drawn is reactions.js.
 //
-// App.reactionBar: { painted }
+// A finished answer has no run that could read a note. 👍 only marks it, in this
+// browser; 👎 and 🤔 go out as the person's next message (agent-chat.js tell).
+//
+// App.reactionBar: { painted, button, box }
 (function () {
   const App = window.App = window.App || {};
-  const HOLD_MS = 450, HOLD_SLOP = 10, LEAVE_MS = 180, GAP = 8;
+  const HOLD_MS = 450, HOLD_SLOP = 10, REST_MS = 120, LEAVE_MS = 280, EDGE = 8, MARK = 12;
+  // The bar opens under the mouse: a click meant for the button is not one for 👍.
+  const MEANT_MS = 300;
   const WORDS = "#agentAnswerActivity .agent-progress:not(.agent-progress-gone) > .agent-progress-update";
+  const PILL = ".agent-react-pill";
 
-  function buttons(words, done) {
-    const row = document.createElement("div");
-    row.className = "agent-reactions";
-    row.setAttribute("role", "group");
-    row.setAttribute("aria-label", App.t("React to this message"));
-    for (const [emoji, name] of App.reactions.KINDS) {
+  function choices(mark, pick) {
+    return App.reactions.KINDS.map(([emoji, name]) => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.emoji = emoji;
       button.title = App.t(name);
       button.setAttribute("aria-label", App.t(name));
       button.setAttribute("data-i18n-skip", "");
+      button.setAttribute("aria-pressed", String(emoji === mark));
       button.textContent = emoji;
       button.addEventListener("click", event => {
         event.stopPropagation();
         App.haptic?.("light");
-        App.agentChat?.react?.(words._text, emoji);
-        done();
+        pick(emoji);
       });
-      row.append(button);
-    }
-    press(row, words.dataset.reaction || "");
-    return row;
+      return button;
+    });
   }
   function press(row, mark) {
     for (const button of row.querySelectorAll("[data-emoji]")) button.setAttribute("aria-pressed", String(button.dataset.emoji === mark));
   }
 
-  let bar = null, leaving = 0;
+  // `coming`: what the mouse rests on. `chosen`: what was just reacted to; it
+  // gets no bar again before the mouse has left it.
+  let bar = null, leaving = 0, resting = 0, coming = null, chosen = null;
+  function stay() { clearTimeout(leaving); leaving = 0; }
+  function wait() { clearTimeout(resting); resting = 0; coming = null; }
   function close() {
-    clearTimeout(leaving);
-    bar?.words.classList.remove("agent-reactions-open", "agent-reactions-held");
-    bar?.node.remove();
+    stay();
+    wait();
+    if (!bar) return;
+    const { at, node } = bar;
     bar = null;
+    at.classList.remove("agent-reactions-held");
+    if (at.matches(PILL)) at.setAttribute("aria-expanded", "false");
+    if (node.contains(document.activeElement)) at.focus({ preventScroll: true });
+    if (App.motion?.leave) App.motion.leave(node, () => node.remove(), { token: "press" }); else node.remove();
   }
   function place() {
     if (!bar) return;
-    if (!bar.words.isConnected || !bar.words.matches(WORDS)) { close(); return; }
-    const range = document.createRange();
-    range.selectNodeContents(bar.words);
-    const text = range.getBoundingClientRect?.() || bar.words.getBoundingClientRect();
-    const { offsetWidth: width, offsetHeight: height } = bar.node;
-    // Beside the first line where there is room, else over the corner of the words.
-    const beside = !bar.touch && text.right + GAP + width <= document.documentElement.clientWidth - GAP;
-    bar.node.style.left = `${Math.max(GAP, beside ? text.right + GAP : text.right - width)}px`;
+    const { at, node, touch } = bar;
+    if (!at.isConnected || !at.matches(`${WORDS}, ${PILL}`)) { close(); return; }
+    const { offsetWidth: width, offsetHeight: height } = node;
+    const room = document.documentElement.clientWidth - EDGE;
+    const put = (left, top) => {
+      node.style.left = `${Math.max(EDGE, Math.min(left, room - width))}px`;
+      node.style.top = `${top}px`;
+    };
+    const box = at.getBoundingClientRect();
+    if (at.matches(PILL)) {
+      // The first of them over the button.
+      const half = (node.firstElementChild?.offsetWidth || 0) / 2 + (node.firstElementChild?.offsetLeft || 0);
+      put((box.left + box.right) / 2 - half, (box.top + box.bottom - height) / 2);
+      return;
+    }
+    const line = App.reactions.firstLine(at) || box;
+    // At the end of the first line and high enough to cover the mark that
+    // stands there (reactions.js), else over the line.
+    const beside = !touch && line.right + 3 + width <= room;
     // Over the words, under them where the top of the screen is too near.
-    const over = text.top - height - (bar.touch ? 14 : 2);
-    bar.node.style.top = `${beside ? text.top - 4 : over >= 56 ? over : text.bottom + 14}px`;
+    const over = line.top - height - MARK;
+    put(beside ? line.right + 3 : line.right + MARK - width,
+      beside ? line.top - 14 : over >= 56 ? over : box.bottom + MARK);
   }
   function copyButton(words) {
     const button = document.createElement("button");
@@ -70,37 +93,162 @@
     });
     return button;
   }
-  function open(words, touch = false) {
-    clearTimeout(leaving);
-    if (bar?.words === words) return;
+  function open(at, touch = false) {
+    if (bar?.at === at) return;
     close();
-    const node = buttons(words, close);
+    const pill = at.matches(PILL), since = performance.now();
+    const node = document.createElement("div");
+    node.className = "agent-reactions";
+    node.setAttribute("role", "group");
+    node.setAttribute("aria-label", App.t(pill ? "React to this answer" : "React to this message"));
+    node.append(...choices(pill ? at.dataset.mark || "" : at.dataset.reaction || "", emoji => {
+      if (pill && !touch && performance.now() - since < MEANT_MS) return;
+      chosen = { at, emoji };
+      close();
+      if (pill) choose(at._answerBody, emoji);
+      else App.agentChat?.react?.(at._text, emoji);
+    }));
     // A finger's long press stands where it would select text, so Copy comes along.
-    if (touch) { node.classList.add("is-touch"); node.append(copyButton(words)); }
-    // The mark gives way to the bar, which shows it pressed.
-    words.classList.add("agent-reactions-open");
-    words.classList.toggle("agent-reactions-held", touch);
-    bar = { words, node, touch };
+    if (touch) node.classList.add("is-touch");
+    if (touch && !pill) node.append(copyButton(at));
+    at.classList.toggle("agent-reactions-held", touch && !pill);
+    if (pill) at.setAttribute("aria-expanded", "true");
+    bar = { at, node, touch };
     document.body.append(node);
     place();
+    App.tooltip?.settle?.(at);
+  }
+  const box = at => (bar?.at === at ? bar.node.getBoundingClientRect() : null);
+  function comes(node) {
+    if (App.motion?.reduced()) return;
+    node.animate?.([{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "none" }],
+      { pseudoElement: "::after", duration: App.motion?.ms("state") ?? 200, easing: App.motion?.ease("out") || "ease-out" });
   }
   // The run wrote the words anew, perhaps with another mark.
   function painted(node, mark) {
-    if (bar?.words === node) { press(bar.node, mark); place(); }
+    if (bar?.at === node) { press(bar.node, mark); place(); }
+    // Only what was just pressed comes in moving.
+    if (chosen?.at !== node || !chosen.emoji) return;
+    if (mark === chosen.emoji) comes(node);
+    chosen.emoji = "";
   }
+
+  // --- Under a finished answer -----------------------------------------------
+  const KEY = "consensio.answerReactions.v1", KEPT = 200;
+  const uid = () => window.auth?.currentUser?.uid || "";
+  // Without storage they stand for this page.
+  let marks = null, owner = "";
+  function kept() {
+    if (marks && owner === uid()) return marks;
+    marks = new Map();
+    owner = uid();
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved?.uid === owner && Array.isArray(saved.marks)) marks = new Map(saved.marks);
+    } catch (_) { /* no storage */ }
+    return marks;
+  }
+  function keep(turnId, emoji) {
+    const all = kept();
+    all.delete(turnId);
+    if (emoji) all.set(turnId, emoji);
+    marks = new Map([...all].slice(-KEPT));
+    try { localStorage.setItem(KEY, JSON.stringify({ uid: owner, marks: [...marks] })); } catch (_) { /* no storage */ }
+  }
+  const SMILE = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 1 1-7.5-7.95M8.5 14.5a4.3 4.3 0 0 0 7 0M9 9.75v.01M15 9.75v.01M19 2.5v6M16 5.5h6"></path></svg>';
+  function draw(pill) {
+    const mark = kept().get(pill._answerBody._reacts?.turnId) || "";
+    if (mark) pill.dataset.mark = mark; else delete pill.dataset.mark;
+    pill.parentNode.parentNode?.classList?.toggle("has-reaction", Boolean(mark));
+    const name = App.reactions.KINDS.find(([emoji]) => emoji === mark)?.[1];
+    pill.setAttribute("aria-label", name ? `${App.t("React to this answer")}: ${App.t(name)}` : App.t("React to this answer"));
+  }
+  async function choose(body, emoji) {
+    const pill = body._reactPill, { turnId, older } = body._reacts || {};
+    if (!pill || !turnId) return;
+    const before = kept().get(turnId) || "";
+    const set = mark => { keep(turnId, mark); draw(pill); };
+    set(before === emoji ? "" : emoji);
+    if (before === emoji) return;
+    comes(pill);
+    const words = emoji === "👎" ? App.t("👎 This is the wrong direction. Think it over again and tell me briefly what you suggest instead.")
+      : emoji === "🤔" ? App.t("🤔 Please explain this again, briefly and in plain words.") : "";
+    if (!words) return;
+    // The chat went on from it: the message says which answer is meant.
+    const about = older ? `\n\n“${App.reactions.quoteOf(body.textContent)}…”` : "";
+    if (await App.agentChat?.tell?.(words + about) !== true) set(before);
+  }
+  // On a phone "…" holds what the row has no room for (answer-copy.js): there
+  // the three stand in its sheet themselves, not behind one more tap.
+  function menuRow(body, done) {
+    const row = document.createElement("div");
+    row.className = "agent-reactions-row";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", App.t("React to this answer"));
+    row.append(...choices(kept().get(body._reacts?.turnId) || "", emoji => { done(); choose(body, emoji); }));
+    for (const button of row.children) { button.setAttribute("role", "menuitem"); button.tabIndex = -1; }
+    return row;
+  }
+  function createPill(body) {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "consensus-share-pill agent-react-pill";
+    pill.dataset.section = "react";
+    pill.innerHTML = SMILE;
+    pill.setAttribute("aria-haspopup", "true");
+    pill.setAttribute("aria-expanded", "false");
+    pill._answerBody = body;
+    pill._menuRow = done => menuRow(body, done);
+    pill.addEventListener("click", event => {
+      open(pill, event.pointerType === "touch");
+      if (!event.detail) bar?.node.querySelector("button")?.focus();
+    });
+    return pill;
+  }
+  function button(body, { turnId = "", eligible = false } = {}) {
+    const row = body._copyPill?.parentNode;
+    if (!eligible || !turnId || !row) {
+      if (bar && bar.at === body._reactPill) close();
+      body._reactPill?.parentNode?.parentNode?.classList?.remove("has-reaction");
+      body._reactPill?.remove();
+      body._reactPill = null;
+      return;
+    }
+    const pill = body._reactPill ||= createPill(body);
+    // The last of the answer's actions, also behind the offer to check it:
+    // on a phone it gives way to that by CSS.
+    const before = [...row.children].findLast(node => node !== pill && node.matches(".consensus-share-pill:not(.agent-more-pill), .plan-check"));
+    if (before.nextElementSibling !== pill) {
+      const left = pill.parentElement;
+      before.after(pill);
+      // Copy went into another row; the last to leave takes the empty one along.
+      if (left?.matches(".agent-watch-pill-row:empty")) left.remove();
+    }
+    pill.classList.toggle("agent-react-waits", row.matches(".agent-review") && body._branchPill?.parentNode === row);
+    draw(pill);
+  }
+
   const offered = target => {
-    const words = target?.closest?.(WORDS);
-    return words?._text && App.agentChat?.canReact?.() ? words : null;
+    const at = target?.closest?.(`${WORDS}, ${PILL}`);
+    if (at?.matches(PILL)) return at;
+    return at?._text && App.agentChat?.canReact?.() ? at : null;
   };
   document.addEventListener("pointerover", event => {
     if (event.pointerType !== "mouse") return;
-    if (bar?.node.contains(event.target)) { clearTimeout(leaving); return; }
-    const words = offered(event.target);
-    if (words) { open(words); return; }
-    if (!bar) return;
-    // Time to cross the gap between the words and the bar.
-    clearTimeout(leaving);
-    leaving = setTimeout(close, LEAVE_MS);
+    if (bar?.node.contains(event.target)) { stay(); wait(); return; }
+    const at = offered(event.target);
+    if (chosen && chosen.at !== at) chosen = null;
+    if (at && at === bar?.at) { stay(); wait(); return; }
+    if (bar) leaving ||= setTimeout(close, LEAVE_MS);
+    if (at === coming) return;
+    wait();
+    // A mouse on its way across, or marking words, asks for nothing.
+    if (!at || chosen || event.buttons) return;
+    coming = at;
+    resting = setTimeout(() => {
+      wait();
+      if (at.isConnected && offered(at) && window.getSelection()?.isCollapsed !== false) open(at);
+    }, REST_MS);
   }, { passive: true });
   document.addEventListener("scroll", place, { passive: true, capture: true });
   window.addEventListener("resize", close, { passive: true });
@@ -110,6 +258,7 @@
   const drop = () => { clearTimeout(hold?.timer); hold = null; };
   document.addEventListener("pointerdown", event => {
     drop();
+    wait();
     if (bar && !bar.node.contains(event.target)) close();
     if (event.pointerType === "mouse" || event.target?.closest?.("a, button")) return;
     const words = offered(event.target);
@@ -130,5 +279,5 @@
     if (window.matchMedia?.("(pointer: coarse)").matches && offered(event.target)) event.preventDefault();
   });
 
-  App.reactionBar = { painted };
+  App.reactionBar = { painted, button, box };
 })();

@@ -1119,7 +1119,7 @@ def test_native_submission_review_and_quoted_follow_up(browser, phase4_server):
         menu = page.get_by_role("menu", name="More actions")
         expect(menu).to_be_visible()
         expect(menu.get_by_role("menuitem")).to_have_text([
-            "Copy answer", "Read aloud", "Share publicly", "Notes 4", "Start Watch", "Continue in a new chat",
+            "👍", "👎", "🤔", "Copy answer", "Read aloud", "Share publicly", "Notes 4", "Start Watch", "Continue in a new chat",
             "Ask on the side",
         ])
         menu.get_by_role("menuitem", name="4 notes").tap()

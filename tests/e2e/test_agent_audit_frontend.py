@@ -1709,7 +1709,7 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
             ["agent-copy-pill", "agent-share-pill", "differences", "sources", "agent-watch-pill",
              "agent-more-pill"] if phone
             else ["differences", "sources", "agent-copy-pill", "agent-watch-pill", "agent-share-pill",
-                  "agent-branch-pill"]), cells
+                  "agent-branch-pill", "react"]), cells
         # One row: every cell on the same line, none over the next.
         assert len({round(cell["top"]) for cell in cells}) == 1, cells
         assert all(a["right"] <= b["left"] + 0.5 for a, b in zip(cells, cells[1:])), cells

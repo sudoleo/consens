@@ -56,7 +56,7 @@ describe("reactions to what the agent says", () => {
     expect(words().dataset.reaction).toBeUndefined();
   });
 
-  it("offers three under the mouse and sends the one pressed", () => {
+  it("offers three where the mouse rests and sends the one pressed", async () => {
     const { window, render, words, react } = setup();
     render([said, step]);
     const over = target => {
@@ -64,21 +64,34 @@ describe("reactions to what the agent says", () => {
       event.pointerType = "mouse";
       target.dispatchEvent(event);
     };
+    const shown = () => window.document.querySelector(".agent-reactions");
+    // Only passing by.
     over(words());
-    const bar = window.document.querySelector(".agent-reactions");
+    over(window.document.body);
+    await new Promise(resolve => setTimeout(resolve, 160));
+    expect(shown()).toBeNull();
+    over(words());
+    expect(shown()).toBeNull();
+    await vi.waitFor(() => expect(shown()).not.toBeNull());
+    const bar = shown();
     expect([...bar.querySelectorAll("button")].map(one => [one.textContent, one.getAttribute("aria-label")]))
       .toEqual([["👍", "Looks right"], ["👎", "Wrong direction"], ["🤔", "Explain this"]]);
     bar.querySelector("button").click();
     expect(react).toHaveBeenCalledWith(SAID, "👍");
-    expect(window.document.querySelector(".agent-reactions")).toBeNull();
+    expect(shown()).toBeNull();
+    // Pressed: no new bar over the mark while the mouse is still there.
+    over(words());
+    await new Promise(resolve => setTimeout(resolve, 160));
+    expect(shown()).toBeNull();
   });
 
-  it("offers none once the agent reads no more messages", () => {
+  it("offers none once the agent reads no more messages", async () => {
     const { window, render, words } = setup({ canReact: false });
     render([said, step]);
     const event = new window.Event("pointerover", { bubbles: true });
     event.pointerType = "mouse";
     words().dispatchEvent(event);
+    await new Promise(resolve => setTimeout(resolve, 160));
     expect(window.document.querySelector(".agent-reactions")).toBeNull();
   });
 
@@ -92,5 +105,43 @@ describe("reactions to what the agent says", () => {
       else expect(window.App.later.load).not.toHaveBeenCalled();
       if (canReact) app.dom.window.close();
     }
+  });
+
+  it("marks a finished answer here, and says 👎 and 🤔 to the agent", async () => {
+    const { window, reactions } = setup();
+    const { document } = window;
+    const make = () => {
+      const row = document.createElement("div"), body = document.createElement("div");
+      row.className = "agent-watch-pill-row";
+      body.textContent = "The session stays. Is that enough?";
+      body._copyPill = document.createElement("button");
+      body._copyPill.className = "consensus-share-pill agent-copy-pill";
+      row.append(body._copyPill);
+      document.body.append(body, row);
+      return body;
+    };
+    const tell = window.App.agentChat.tell = vi.fn(async () => true);
+    const pick = (body, emoji) => [...body._reactPill._menuRow(() => {}).children].find(one => one.dataset.emoji === emoji).click();
+    const body = make();
+    reactions.button(body, { turnId: "t1", eligible: true });
+    expect(body._copyPill.nextElementSibling).toBe(body._reactPill);
+    pick(body, "👍");
+    expect(body._reactPill.dataset.mark).toBe("👍");
+    expect(tell).not.toHaveBeenCalled();
+    // The same answer drawn again, and the same one pressed again.
+    const again = make();
+    reactions.button(again, { turnId: "t1", eligible: true, older: true });
+    expect(again._reactPill.dataset.mark).toBe("👍");
+    pick(again, "👍");
+    expect(again._reactPill.dataset.mark).toBeUndefined();
+    pick(again, "👎");
+    await vi.waitFor(() => expect(tell).toHaveBeenCalledTimes(1));
+    expect(tell.mock.calls[0][0]).toMatch(/^👎 .+\n\n“The session stays\. Is that enough…”$/);
+    // Not sent: no mark that says otherwise.
+    tell.mockResolvedValue(false);
+    pick(again, "🤔");
+    await vi.waitFor(() => expect(again._reactPill.dataset.mark).toBe("👎"));
+    reactions.button(again, {});
+    expect(again._reactPill).toBeNull();
   });
 });
