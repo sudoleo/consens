@@ -3352,8 +3352,10 @@ des Chats (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check
   acht Schritten, nach viel Text oder nach einer Pause, die mit jeder Runde länger wird.
   Früher kommt eine Runde nur, wenn etwas gelöscht wurde (auch per Befehl), und nach dem
   ersten Schritt auf Inhalte aus dem Netz, nach der ersten nie öfter als einmal in der
-  Minute. Nur ansehen und suchen löst nie eine aus. Jede Runde liest nur, was neu
-  ist.
+  Minute. Beim ausdrücklich gründlich geprüften Helfer zählen auch abgeschlossene
+  Lese- und Suchschritte für die normalen Runden. So kann der Prüfer bei einer reinen
+  Codeprüfung schon während der Arbeit Hinweise geben. Im Hauptchat löst reines Lesen
+  und Suchen keine Runde aus. Jede Runde liest nur, was neu ist.
 - Vor jeder Runde sieht das Programm nach, ob die Tiefe noch offen ist, ob dem Abo des
   Prüfers in jedem bekannten Zeitraum noch 15 % bleiben und ob 2 GB Arbeitsspeicher frei
   sind. Fehlt etwas, endet das Mitlesen und die fertige Antwort wird wie bei `work` geprüft.
@@ -3451,8 +3453,10 @@ Hinweise ankamen; an der Antwort stehen sie als `findings` mit `on: "work"`.
 Was das Mitlesen erreicht hat, steht bei „Gründlich“ als `agent_settings.live_review` am Turn,
 festgehalten **vor** der Prüfung am Ende (`Checks.concluding`): `sent` (ein Hinweis kam an),
 `missed` (es gab einen, er kam nicht mehr an), `unavailable` (das Mitlesen brach ab), `read`
-(gelesen, kein Hinweis) oder `final` (die Antwort war vor der ersten Runde fertig). Die
-Prüfnachricht nennt es in einem Satz (`review-message.js`), und bei einer Folgefrage erfährt
+(gelesen, kein Hinweis) oder `final` (die Antwort war vor der ersten Runde fertig).
+Eine fertige Runde bleibt bei einem späteren Abbruch als gelesen vermerkt. Bei Helfern
+nennt der Bericht zusätzlich einen späteren Abbruch (`live_interrupted`) oder nur
+teilweise zugestellte Hinweise (`live_missed`). Die Prüfnachricht nennt es in einem Satz (`review-message.js`), und bei einer Folgefrage erfährt
 die KI, ob sie während der Arbeit einen Hinweis bekam (`followUp`). Ohne das Feld entscheidet
 die Oberfläche nach `delivered` an den Befunden.
 

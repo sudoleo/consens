@@ -11010,6 +11010,8 @@ und faltet nie, ohne eigene Statuszeile darunter, seit 2026-10-29, UX-Audit C9),
 **Reaktionen auf Zwischenmeldungen** (`reactions.js`, `App.reactions`): 👍, 👎
 oder 🤔 an einem `.agent-progress-update` des laufenden Turns, mit der Maus als
 Leiste daneben, mit dem Finger nach langem Druck darüber und mit „Kopieren“.
+Nur wenn der Chat Reaktionen annimmt, weicht die Textauswahl auf dem
+Touchscreen dem Menü (`data-can-react`).
 Die Leiste (`reaction-bar.js`) gehört nicht zum Start: `paint` holt die Gruppe
 `reaction-bar` still nach, sobald Wörter dastehen, auf die man reagieren kann.
 `agent-chat.js react` schickt sie als Notiz über `POST …/notes`, aber nie durch

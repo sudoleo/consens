@@ -14,6 +14,15 @@
 - Änderungen als gesamten Nutzerweg prüfen. Bei einem neuen Anbieter auch
   Einrichtung, Modellauswahl, Chat, Limits, Nutzungsübersicht und Handbuch
   abgleichen. Fehlende Messwerte kenntlich machen und aus Summen heraushalten.
+- **Stolpersteine sofort aufschreiben:** Hält dich consens selbst auf (ein
+  Werkzeug schlägt fehl, eine Meldung führt in die Irre, etwas kommt beim Nutzer
+  nicht an, eine Regel oder ein Testlauf steht im Weg), lege gleich eine kurze
+  Datei in `docs/stolpersteine/` an und committe sie mit deiner Arbeit. Form und
+  Grenzen stehen in [`docs/stolpersteine/README.md`](docs/stolpersteine/README.md).
+  Das Repo ist öffentlich: keine privaten Inhalte, mögliche Sicherheitslücken nur
+  in der Antwort an den Nutzer. Nicht nebenbei beheben; umgesetzt wird erst, was
+  der Nutzer nach der Prüfung freigibt. Wer nur liest oder nichts committet,
+  nennt den Fund am Ende seiner Antwort.
 
 ## Features eigenständig liefern und integrieren
 

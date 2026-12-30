@@ -118,7 +118,9 @@ export class HelperReviews {
       : review.depth === "answer" ? "Quick: answer only."
       : ["unavailable", "final"].includes(live) ? "Final review only." : "";
     const verdict = !review && receipt ? "No final review was recorded." : reviewTold(turn);
-    return [verdict, [receipt, scope].filter(Boolean).join(" ")].filter(Boolean).join("\n");
+    const interrupted = turn.agent_settings?.live_interrupted && "Live review was interrupted after a completed round.";
+    const missed = turn.agent_settings?.live_missed && "Other findings did not reach the helper live.";
+    return [verdict, [receipt, interrupted, missed, scope].filter(Boolean).join(" ")].filter(Boolean).join("\n");
   }
 
   /** The turn with its running review, or null where it may not go out. */

@@ -154,26 +154,29 @@ test("what the person keeps from the models stays with them, but not that there 
   assert.equal(reviewState({ status: "failed" }), "");
 });
 
-test("thorough review reaches a working helper and returns its final review once", async (t) => {
-  const { server, app, drivers } = await computer(t);
-  app.api.checks.room = async () => true;
-  drivers.claude.pace = 60;
-  drivers.chatgpt.pace = 20;
-  const chat = await newChat(server);
-  const asked = server.ask("POST", "/agent", question(chat, use(part("sourced steps", { review: { model: GPT, depth: "along" } }))));
-  const child = await until(() => [...app.runs.running.values()].find(run => run.parent));
-  const { turn, response } = last(await asked);
-  assert.match(response, /Thorough: findings reached the helper live/);
-  assert.equal(child.session.hints.length, 1);
-  assert.match(child.session.hints[0], /That is no step/);
-  const [saved] = await turnsOf(server, helperOf(turn).id);
-  assert.equal(saved.agent_settings.live_review, "sent");
-  assert.equal(saved.agent_review.status, "succeeded");
-  assert.equal(saved.agent_review.depth, "along");
-  assert.deepEqual(steps(turn).map(step => [step.status, step.label]), [["succeeded", "GPT Test"]]);
-  assert.equal(new Set(reviews(drivers).map(log => log.id)).size, 1);
-  assert.equal(turn.agent_review, undefined);
-});
+for (const [model, label] of [[GPT, "GPT Test"], ["plan:claude:sonnet", "Claude Sonnet"]]) {
+  test(`${label} reaches a working Opus helper and returns its thorough review once`, async (t) => {
+    const { server, app, drivers } = await computer(t);
+    app.api.checks.room = async () => true;
+    drivers.claude.pace = 60;
+    drivers.chatgpt.pace = 20;
+    const chat = await newChat(server);
+    const task = model === GPT ? "sourced steps" : "sourced steps inspect only";
+    const asked = server.ask("POST", "/agent", question(chat, use(part(task, { model: OPUS, review: { model, depth: "along" } }))));
+    const child = await until(() => [...app.runs.running.values()].find(run => run.parent));
+    const { turn, response } = last(await asked);
+    assert.match(response, /Thorough: findings reached the helper live/);
+    assert.equal(child.session.hints.length, 1);
+    assert.match(child.session.hints[0], /That is no step/);
+    const [saved] = await turnsOf(server, helperOf(turn).id);
+    assert.equal(saved.agent_settings.live_review, "sent");
+    assert.equal(saved.agent_review.status, "succeeded");
+    assert.equal(saved.agent_review.depth, "along");
+    assert.deepEqual(steps(turn).map(step => [step.status, step.label]), [["succeeded", label]]);
+    assert.equal(new Set(reviews(drivers).map(log => log.id)).size, 1);
+    assert.equal(turn.agent_review, undefined);
+  });
+}
 
 test("quick and normal are explicit choices, including for a helper that goes on", async (t) => {
   const { server, drivers } = await computer(t);
@@ -214,6 +217,24 @@ test("the helper reports a final check alone when live reading could not start",
   assert.equal(saved.agent_review.status, "succeeded");
   assert.match(response, /Live review unavailable. Final review only./);
   assert.doesNotMatch(response, /reached the helper live/);
+});
+
+test("a later interruption does not erase the reviewer's completed live round", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  app.api.checks.room = async () => true;
+  drivers.claude.pace = 60;
+  drivers.chatgpt.pace = 20;
+  const chat = await newChat(server);
+  const asked = server.ask("POST", "/agent", question(chat, use(part("steps", { review: { model: GPT, depth: "along" } }))));
+  const child = await until(() => [...app.runs.running.values()].find(run => run.parent && run.watch?.read));
+  child.watch.stop("no_room");
+  const { turn, response } = last(await asked);
+  const [saved] = await turnsOf(server, helperOf(turn).id);
+  assert.equal(saved.agent_settings.live_review, "read");
+  assert.equal(saved.agent_settings.live_interrupted, true);
+  assert.equal(saved.agent_review.status, "succeeded");
+  assert.match(response, /Thorough: read along. Live review was interrupted after a completed round/);
+  assert.doesNotMatch(response, /Final review only/);
 });
 
 test("stopping the helper during the final review leaves the answer and stops its reviewer", async (t) => {

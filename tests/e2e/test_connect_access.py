@@ -1559,7 +1559,9 @@ def test_claude_code_can_be_put_there_from_here(browser, phase4_server, view):
         page.evaluate("""() => { window.__across = []; (function look() { requestAnimationFrame(look);
           const toast = document.querySelector('#connectDialog .toast')?.getBoundingClientRect(), top = document.getElementById('connectDialog').firstElementChild.getBoundingClientRect().top;
           if (toast && innerWidth < 700 && top - toast.height >= 68 && toast.top < top && toast.bottom > top) window.__across.push([toast.bottom, top]); })(); }""")
-        station.known = "allowed"
+        # The dialog can show progress while the signed request is still on its way.
+        with page.expect_response(lambda answer: answer.url.endswith("/providers/claude/install"), timeout=8000):
+            station.known = "allowed"
         expect(dialog).to_contain_text("Wird eingerichtet", timeout=8000)
         assert "POST /providers/claude/install" in station.signed
         if view[0] < 700:
