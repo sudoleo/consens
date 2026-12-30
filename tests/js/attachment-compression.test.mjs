@@ -186,13 +186,13 @@ describe("client-side image compression", () => {
     expect(App.attachments.isImporting()).toBe(true);
     const original = App.attachments.exchange(null);
     expect(App.attachments.isImporting()).toBe(false);
-    expect(original.files).toMatchObject([{ name: "first.png", loading: true }]);
+    expect(original.files).toMatchObject([{ name: "Image 1 - first.png", loading: true }]);
     pending.resolve(null);
     // The slot already exists. Only the bytes prove the old draft finished reading.
     await vi.waitFor(() => expect(original.files[0]?.data).toBe("AAAAAAAAAAA="));
     expect(await picked).toHaveLength(0);
     App.attachments.exchange(original);
-    expect(harness.window.pendingAttachments[0].name).toBe("first.png");
+    expect(harness.window.pendingAttachments[0].name).toBe("Image 1 - first.png");
     expect(App.attachments.isImporting()).toBe(false);
   });
 
@@ -205,7 +205,7 @@ describe("client-side image compression", () => {
     expect(await pick(harness, file)).toEqual([]);
     expect(App.attachments.isImporting()).toBe(false);
     App.attachmentImage = image;
-    expect((await pick(harness, file, [3000, 2000]))[0].name).toBe("photo.jpg");
+    expect((await pick(harness, file, [3000, 2000]))[0].name).toBe("Image 1.jpg");
   });
 
   it("reads a document without loading the image module", async () => {
@@ -228,7 +228,7 @@ describe("client-side image compression", () => {
     expect(attachments).toHaveLength(1);
     expect(attachments[0].mime).toBe("image/jpeg");
     // Der Name darf keinen Typ mehr behaupten, den die Datei nicht mehr hat.
-    expect(attachments[0].name).toBe("photo.jpg");
+    expect(attachments[0].name).toBe("Image 1.jpg");
     expect(attachments[0].size).toBe(ENCODED_BYTES);
     // Laengste Kante auf 1568, Seitenverhaeltnis erhalten; gemalt wird die
     // Bitmap der gewaehlten Datei.
@@ -255,7 +255,7 @@ describe("client-side image compression", () => {
 
     expect(attachments).toHaveLength(1);
     expect(attachments[0].mime).toBe("image/webp");
-    expect(attachments[0].name).toBe("photo.webp");
+    expect(attachments[0].name).toBe("Image 1.webp");
     expect(harness.alerts).toEqual([]);
   });
 
@@ -283,7 +283,7 @@ describe("client-side image compression", () => {
 
     expect(attachments).toHaveLength(1);
     expect(attachments[0].mime).toBe("image/png");
-    expect(attachments[0].name).toBe("screenshot.png");
+    expect(attachments[0].name).toBe("Image 1 - screenshot.png");
     expect(harness.drawn).toEqual([]);
     expect(harness.closed).toEqual(["screenshot.png"]);
   });

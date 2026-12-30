@@ -44,7 +44,7 @@ def test_a_large_photo_is_shrunk_in_the_browser_under_the_apps_csp(app_page, get
     app_page.locator('#attachFileInput').set_input_files({'name': 'photo.png', 'mimeType': 'image/png', 'buffer': photo})
     expect(app_page.locator('#attachmentBar .attachment-chip:not(.is-loading)')).to_have_count(1)
     attached = app_page.evaluate("() => window.pendingAttachments.map(a => ({ name: a.name, mime: a.mime, size: a.size }))")
-    assert [(a['name'], a['mime']) for a in attached] == [('photo.jpg', 'image/jpeg')]
+    assert [(a['name'], a['mime']) for a in attached] == [('Image 1.jpg', 'image/jpeg')]
     assert attached[0]['size'] < len(photo) // 2
     assert not [e for e in get_console_errors() if 'content security policy' in e.lower()]
 
@@ -173,7 +173,7 @@ def test_each_image_of_a_message_gets_its_own_preview_also_after_reopening(brows
         reopened = page.evaluate("() => [...document.querySelectorAll('#threadAskAttachments img.attachment-chip-thumb')].map(i => i.src)")
         # data: URLs (the CSP allows no blob: images), one picture per tile.
         assert len(set(reopened)) == 2 and all(src.startswith('data:image/png;base64,') for src in reopened)
-        assert page.evaluate("() => [...document.querySelectorAll('#threadAskAttachments img.attachment-chip-thumb')].map(i => i.alt)") == ['image.png', 'image.png']
+        assert page.evaluate("() => [...document.querySelectorAll('#threadAskAttachments img.attachment-chip-thumb')].map(i => i.alt)") == ['Image 1.png', 'Image 2.png']
         assert not errors
     finally:
         context.close()

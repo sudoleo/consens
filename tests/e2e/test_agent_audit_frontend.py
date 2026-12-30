@@ -1862,7 +1862,7 @@ def test_a_message_with_files_has_no_pencil(browser, phase4_server, words):
         expect(page.locator("#agentAnswerBody")).to_contain_text("A report.")
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         expect(page.locator("#threadAskAttachments .attachment-chip")).to_have_count(1)
-        expect(page.locator("#threadAskText")).to_have_text(words or "bericht.png")
+        expect(page.locator("#threadAskText")).to_have_text(words or "[Image 1]")
         page.wait_for_timeout(300)
         expect(page.locator("#threadAsk .thread-ask-edit")).to_be_hidden()
         # Nor does a stray call give the words back without the file.

@@ -2361,6 +2361,7 @@ body:not(.is-hero) .consensus-section::before {
    Tooltip/Alt-Text und in der Vorschau. Ohne Rahmenlinie und mit den Ecken
    der Blase: eine Linie um ein dunkles Bild las sich wie ein leerer Platzhalter. */
 .message-attachments .attachment-chip.is-image-tile {
+  position: relative;
   padding: 0;
   background: none;
 }

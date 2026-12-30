@@ -5082,7 +5082,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
   `#attachmentBar` zeigt eine horizontal scrollbare Reihe. Auf Bildvorschauen
-  nennt `.attachment-passage` die Nummer der zugehörigen Textstelle. Hinweise
+  nennt `.attachment-passage` die Nummer der zugehörigen Textstelle, sonst die
+  des Bilds: Jedes Bild heißt „Image N“ (`numbered`, fortlaufend im Chat), und
+  `pointAt` setzt `[Image N]` an die Schreibmarke, damit der Text ein Bild
+  nennen kann. Die Nummer steckt im Dateinamen, weil jedes Modell den bekommt;
+  `unpoint` nimmt die Marken mit dem Bild wieder heraus. Hinweise
   zu Modell und Größe stehen außerhalb der scrollbaren Reihe.
   Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
   Ein abgebrochener Lesevorgang zählt als Lesefehler. Überschreitet ein Bild

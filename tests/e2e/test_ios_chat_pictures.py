@@ -42,6 +42,8 @@ def test_send_picture_while_answering(browser, phase4_server, live):
         expect(page.locator("#attachmentBar")).to_be_visible()
         page.wait_for_function("() => !App.attachments.isImporting() && snapshots.at(-1).blank === 'send'")
         expect(page.locator("#attachmentProviderNotice")).to_have_count(0)
+        # The app's own field gets the mark, with the caret after it.
+        assert page.evaluate("[snapshots.at(-1).text, snapshots.at(-1).caret]") == ["[Bild 1] ", 9]
         assert not command(page, "stop", text="")
         assert command(page, "send", text="")
         expect(page.locator("#attachmentBar")).to_be_hidden()
@@ -49,14 +51,14 @@ def test_send_picture_while_answering(browser, phase4_server, live):
         if live:
             page.wait_for_function("() => App.runRegistry.visible().metadata.queue[0]?.state === 'waiting'")
             note, = computer.notes
-            assert note["image_text"] == "Ansicht.png" and "text" not in note
+            assert note["image_text"] == "Bild 1 - Ansicht.png" and "text" not in note
             assert computer.uploads == [base64.b64decode(PNG)]
             key, = note["file_ids"]
-            assert note["attached"][key]["name"] == "Ansicht.png"
+            assert note["attached"][key]["name"] == "Bild 1 - Ansicht.png"
             frame(page, "activity", version=1, kind="progress", id=f"r/note-{note['note_id']}", from_user=True,
                   text=note["image_text"], note_files=[{"id": key, "name": note["image_text"], "mime": "image/png", "size": len(computer.uploads[0])}])
             page.wait_for_function("() => pendingAttachments.length === 0")
-            expect(page.locator(".agent-user-message-text").last).to_have_text("Ansicht.png")
+            expect(page.locator(".agent-user-message-text").last).to_have_text("Bild 1 - Ansicht.png")
             expect(page.locator(".agent-user-message .attachment-chip-preview img")).to_be_visible()
             page.locator(".agent-user-message .attachment-chip-preview").click()
             expect(page.locator("#attachmentViewerBody img").first).to_be_visible()
@@ -130,13 +132,14 @@ def test_two_waiting_pictures_leave_room_to_steer_and_go_out_separately(browser,
         page.wait_for_function("() => App.runRegistry.visible().metadata.queue.at(-1)?.state === 'waiting'")
         note, = computer.notes
         key, = note["file_ids"]
-        assert note["attached"][key]["name"] == "Jetzt.png"
+        # It goes on after the two that wait.
+        assert note["attached"][key]["name"] == "Bild 3 - Jetzt.png"
         assert note["image_text"] == "Nur das dritte"
         assert len(computer.uploads) == 1
         frame(page, "activity", version=1, kind="progress", id=f"r/note-{note['note_id']}", from_user=True,
-              text=note["image_text"], note_files=[{"id": key, "name": "Jetzt.png", "mime": "image/png", "size": len(computer.uploads[0])}])
+              text=note["image_text"], note_files=[{"id": key, "name": "Bild 3 - Jetzt.png", "mime": "image/png", "size": len(computer.uploads[0])}])
         page.wait_for_function("() => pendingAttachments.length === 2")
-        for index, name in enumerate(("Eins.png", "Zwei.png")):
+        for index, name in enumerate(("[Bild 1] ", "[Bild 2] ")):
             body = page.evaluate("window.__asked.at(-1).body")
             done = turn(index + 1, body["question"], "Fertig", plan="claude", client_request_id=body["client_request_id"])
             computer.turns.setdefault(chat, []).append(done)
