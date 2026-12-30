@@ -793,8 +793,15 @@
           // A finger that moved makes no tap; should a browser still send the
           // click of this gesture, it lands nowhere. The next real tap counts.
           function swallowNextClick() {
-            const swallow = event => { event.preventDefault(); event.stopPropagation(); };
-            window.addEventListener("click", swallow, { capture: true, once: true });
+            // Only the browser's own click belongs to the gesture. The app's tab
+            // bar opens its views with a click from script and sends no pointerdown.
+            const swallow = event => {
+              if (!event.isTrusted) return;
+              event.preventDefault();
+              event.stopPropagation();
+              forget();
+            };
+            window.addEventListener("click", swallow, true);
             const forget = () => {
               window.removeEventListener("click", swallow, true);
               window.removeEventListener("pointerdown", forget, true);

@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from test_agent_audit_frontend import finished_events, reviewer_sessions
-from test_ios_navigation import phone, state, tap
+from test_ios_navigation import NAVIGATION, phone, state, tap
 from test_phase4_frontend import _json, phase4_server  # noqa: F401
 from test_touch_layers import lift, swipe
 
@@ -324,6 +324,18 @@ def test_the_last_move_of_the_finger_decides(app, points, up, there):
       return App.settingsPhone.level();
     }""", [points, up])
     assert level == (0 if there else 1)
+
+
+def test_a_tab_opens_right_after_a_swipe_that_opened_nothing(app):
+    app.evaluate(FINGER)
+    app.evaluate("async () => { await App.later.before(editSystemPromptBtn); }")
+    # The app's bar sends no pointerdown, and its tap can come within the time
+    # in which the browser's own click of the swipe is still kept away.
+    assert app.evaluate("""async ([points, event]) => {
+      await finger(document.body, points, 372);
+      dispatchEvent(new CustomEvent(event, {detail: {tab: 'profile'}}));
+      return systemPromptModal.open;
+    }""", [AWAY_AND_BACK, NAVIGATION["event"]])
 
 
 def test_a_settings_page_goes_on_at_the_fingers_speed(app):

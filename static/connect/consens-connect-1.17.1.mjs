@@ -3938,6 +3938,11 @@ function generated(dir, entries2) {
 }
 function snapshot(folder, shown) {
   const files = /* @__PURE__ */ new Map();
+  let real3 = folder;
+  try {
+    if (shown?.size) real3 = fs8.realpathSync.native(folder);
+  } catch {
+  }
   let left2 = MAX_ENTRIES;
   const visit = (dir, depth2) => {
     let entries2;
@@ -3959,9 +3964,10 @@ function snapshot(folder, shown) {
       if (!entry3.isFile()) continue;
       try {
         const stat = fs8.lstatSync(full2);
-        if (shown?.get(full2) === markOf2(stat)) continue;
+        const name = path6.relative(folder, full2);
+        if (shown?.get(path6.join(real3, name)) === markOf2(stat)) continue;
         const { size: size3, mtimeMs, ino } = stat;
-        files.set(path6.relative(folder, full2), `${size3} ${mtimeMs} ${ino}`);
+        files.set(name, `${size3} ${mtimeMs} ${ino}`);
       } catch {
       }
     }
@@ -9562,7 +9568,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.0";
+var VERSION = "1.17.1";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs

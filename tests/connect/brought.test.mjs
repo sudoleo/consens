@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { MOST_TWINS } from "../../connect/projects.mjs";
-import { granted, newChat, png, question, until } from "./helpers.mjs";
+import { granted, newChat, png, question, tempDir, until } from "./helpers.mjs";
 
 const lines = (changed = {}) => Array.from({ length: 20 }, (_, i) => `${changed[i + 1] || `line ${i + 1}`}\n`).join("");
 const save = (files) => `save ${JSON.stringify(files)}`;
@@ -150,8 +150,7 @@ test("half of an answer goes nowhere", async (t) => {
 });
 
 test("what a task has pushed comes through Git, and only the rest is written into the project", async (t) => {
-  const far = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "far-"));
-  t.after(() => fs.rmSync(far, { recursive: true, force: true }));
+  const far = tempDir();
   const one = await setup(t, { prepare: (project) => {
     git(far, "init", "--bare", "-b", "main");
     git(project, "init", "-b", "main");
