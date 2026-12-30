@@ -2,6 +2,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebas
 import { getAuth, initializeAuth, signInWithEmailAndPassword, signInWithCustomToken, signOut, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification, onIdTokenChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
 import {
   GoogleAuthProvider,
+  OAuthProvider,
+  reauthenticateWithPopup,
+  updateProfile,
   signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
@@ -22,6 +25,9 @@ const {
 const googleProvider = new GoogleAuthProvider();
 // Optional: Kontoauswahl erzwingen
 googleProvider.setCustomParameters({ prompt: "select_account" });
+const appleProvider = new OAuthProvider("apple.com");
+appleProvider.addScope("email");
+appleProvider.addScope("name");
 
 if (!window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey) {
   console.error("[FATAL] FIREBASE_CONFIG fehlt/leer. Abbruch (kein Auto-Init).", window.FIREBASE_CONFIG);
@@ -60,15 +66,17 @@ function trackAppEvent(eventName, eventData = {}) {
 // A first Google sign-in creates the account, so both timestamps match.
 // (Read from metadata rather than getAdditionalUserInfo: the test doubles of
 // the auth module export only what the app already imports.)
-function trackGoogleSignIn(result) {
+function trackProviderSignIn(result, method) {
   let isNew = false;
   try {
     const meta = result?.user?.metadata || {};
     const created = Date.parse(meta.creationTime), last = Date.parse(meta.lastSignInTime);
     isNew = Number.isFinite(created) && Number.isFinite(last) && Math.abs(last - created) < 60000;
   } catch (_) {}
-  trackAppEvent(isNew ? "signup" : "login", { method: "google" });
+  trackAppEvent(isNew ? "signup" : "login", { method });
 }
+const trackGoogleSignIn = result => trackProviderSignIn(result, "google");
+const trackAppleSignIn = result => trackProviderSignIn(result, "apple");
 
 // Der Bestaetigungslink soll nicht in einer Firebase-Sackgasse enden, sondern
 // zurueck in die App fuehren — dort steht die getippte Frage noch im Feld.
@@ -1258,7 +1266,7 @@ window.refreshUsageData = async function () {
 // ---------------------------------------------------------------------------
 
 const REMEMBERED_EMAIL_KEY = "consensio.authEmail";
-const GOOGLE_REDIRECT_KEY = "consensio.googleRedirectPending";
+const REDIRECT_KEY = "consensio.googleRedirectPending";
 // An app saved to the iPhone home screen (navigator.standalone exists only on
 // iOS) keeps its own storage, and a link from the mail opens Safari: a login
 // there never reaches the app's window. There the mail sets a password (the
@@ -1353,6 +1361,25 @@ function mapGoogleSignInError(error) {
   }
 }
 
+function mapAppleSignInError(error) {
+  switch (error?.code) {
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+    case "auth/user-cancelled":
+      return "The Apple window closed before you were logged in. Try again, or use your email below.";
+    case "auth/popup-blocked":
+      return "Your browser blocked the Apple window. Allow pop-ups for consens.io and try again, or use your email below.";
+    case "auth/account-exists-with-different-credential":
+      return "There is already an account with this email address. Log in the way you did before.";
+    case "auth/user-disabled":
+    case "auth/too-many-requests":
+    case "auth/network-request-failed":
+      return mapGoogleSignInError(error);
+    default:
+      return "Logging in with Apple didn’t work this time. Try again, or use your email below.";
+  }
+}
+
 // --- Environment --------------------------------------------------------
 
 function isCoarsePointer() {
@@ -1388,7 +1415,7 @@ function authDomainIsFirstParty() {
   return String(window.FIREBASE_CONFIG?.authDomain || "") === window.location.host;
 }
 
-function prefersGoogleRedirect() {
+function prefersRedirect() {
   return authDomainIsFirstParty() && isMobileBrowser();
 }
 
@@ -1459,15 +1486,24 @@ const registerErr = document.getElementById("registerError");
 const googleBtn = document.getElementById("googleLoginButton");
 const googleLabelEl = document.getElementById("googleLoginLabel");
 const googleErr = document.getElementById("googleError");
+const appleBtn = document.getElementById("appleLoginButton");
+const appleLabelEl = document.getElementById("appleLoginLabel");
+const appleErr = document.getElementById("appleError");
+// Only where the server can also end Apple's tokens again (apple_sign_in.py).
+// An app's own browser has no window for it.
+const APPLE_SIGN_IN_OFFERED = window.App?.native
+  ? window.APPLE_SIGN_IN?.app === true && window.App.native.can("sign-in.apple")
+  : window.APPLE_SIGN_IN?.web === true && !inAppBrowserName();
+appleBtn.hidden = !APPLE_SIGN_IN_OFFERED;
 const inAppNoticeEl = document.getElementById("inAppBrowserNotice");
 const inAppNameEl = document.getElementById("inAppBrowserName");
 const inAppHintEl = document.getElementById("inAppBrowserHint");
 const inAppOpenEl = document.getElementById("inAppOpenBrowser");
 const inAppCopyEl = document.getElementById("inAppCopyLink");
-// Without Google the email form stands alone, with no "or with email" above it.
+// Without either the email form stands alone, with no "or with email" above it.
 if (GOOGLE_SIGN_IN_UNAVAILABLE) {
   googleBtn.hidden = true;
-  document.getElementById("oauthDivider").hidden = true;
+  document.getElementById("oauthDivider").hidden = !APPLE_SIGN_IN_OFFERED;
 }
 
 const registrationSuccessEl = document.getElementById("registrationSuccess");
@@ -1529,6 +1565,12 @@ function setGooglePending(isPending, label = "Waiting for Google…") {
   googleLabelEl.textContent = isPending ? label : "Continue with Google";
 }
 
+function setApplePending(isPending, label = "Waiting for Apple…") {
+  appleBtn.disabled = isPending;
+  appleBtn.setAttribute("aria-busy", String(isPending));
+  appleLabelEl.textContent = isPending ? label : "Continue with Apple";
+}
+
 function clearFieldErrors() {
   loginErr.textContent = "";
   registerErr.textContent = "";
@@ -1541,6 +1583,7 @@ function clearFieldErrors() {
 function clearAuthMessages() {
   clearFieldErrors();
   googleErr.textContent = "";
+  appleErr.textContent = "";
   showingResetNotice = false;
   loginNoticeEl.textContent = "";
 }
@@ -1974,10 +2017,10 @@ inAppCopyEl.addEventListener("click", () => {
 });
 
 function startGoogleRedirect() {
-  try { sessionStorage.setItem(GOOGLE_REDIRECT_KEY, "1"); } catch (_) {}
+  try { sessionStorage.setItem(REDIRECT_KEY, "1"); } catch (_) {}
   setGooglePending(true, "Opening Google…");
   signInWithRedirect(auth, googleProvider).catch(error => {
-    try { sessionStorage.removeItem(GOOGLE_REDIRECT_KEY); } catch (_) {}
+    try { sessionStorage.removeItem(REDIRECT_KEY); } catch (_) {}
     setGooglePending(false);
     googleErr.textContent = mapGoogleSignInError(error);
     trackAppEvent("auth_google_login_result", { status: "error", flow: "redirect", code: error?.code || "unknown" });
@@ -2019,7 +2062,7 @@ function handleGoogleSignIn() {
     trackAppEvent("auth_google_login_blocked", { browser: inApp });
     return;
   }
-  if (prefersGoogleRedirect()) {
+  if (prefersRedirect()) {
     trackAppEvent("auth_google_login_started", { flow: "redirect" });
     startGoogleRedirect();
     return;
@@ -2049,6 +2092,63 @@ function handleGoogleSignIn() {
 }
 
 googleBtn.addEventListener("click", handleGoogleSignIn);
+
+// --- Continue with Apple ----------------------------------------------------
+
+function appleSignedIn(result, flow) {
+  trackAppEvent("auth_apple_login_result", { status: "success", flow });
+  trackAppleSignIn(result);
+  setApplePending(true, "Signing you in…");
+}
+
+function appleFailed(error, flow) {
+  const code = error?.code === "cancelled" ? "auth/user-cancelled" : error?.code;
+  setApplePending(false);
+  appleErr.textContent = mapAppleSignInError({ code });
+  trackAppEvent("auth_apple_login_result", { status: "error", flow, code: code || "unknown" });
+}
+
+// In the iPhone app iOS shows its own sheet, and Firebase checks the token.
+async function startAppAppleSignIn() {
+  const { idToken, nonce, name } = await window.App.native.signInWithApple();
+  const result = await signInWithCredential(auth, appleProvider.credential({ idToken, rawNonce: nonce }));
+  // Apple says the name once, and only to the app: Firebase never hears it.
+  if (name && result?.user && !result.user.displayName) {
+    await updateProfile(result.user, { displayName: name }).catch(() => {});
+  }
+  return result;
+}
+
+function startAppleRedirect() {
+  try { sessionStorage.setItem(REDIRECT_KEY, "apple"); } catch (_) {}
+  setApplePending(true, "Opening Apple…");
+  signInWithRedirect(auth, appleProvider).catch(error => {
+    try { sessionStorage.removeItem(REDIRECT_KEY); } catch (_) {}
+    appleFailed(error, "redirect");
+  });
+}
+
+function handleAppleSignIn() {
+  if (appleBtn.disabled) return;
+  clearAuthMessages();
+  const native = Boolean(window.App?.native);
+  const flow = native ? "app" : prefersRedirect() ? "redirect" : "popup";
+  trackAppEvent("auth_apple_login_started", { flow });
+  if (flow === "redirect") { startAppleRedirect(); return; }
+  setApplePending(true);
+  // The pop-up opens inside the click, as Google's does.
+  (native ? startAppAppleSignIn() : signInWithPopup(auth, appleProvider))
+    .then(result => {
+      appleSignedIn(result, flow);
+      continueSignedIn();
+    })
+    .catch(error => {
+      if (error?.code === "auth/popup-blocked" && authDomainIsFirstParty()) { startAppleRedirect(); return; }
+      appleFailed(error, flow);
+    });
+}
+
+appleBtn.addEventListener("click", handleAppleSignIn);
 
 // --- Opening and closing ----------------------------------------------------
 
@@ -2163,16 +2263,28 @@ if (HOME_SCREEN_APP) {
 
 // --- Coming back ---------------------------------------------------------
 
-// Back from Google's redirect: the dialog shows that sign-in is finishing,
-// onIdTokenChanged takes over, and a failure lands next to the Google button.
-(function resumeGoogleRedirect() {
-  let pending = false;
+// Back from Google's or Apple's redirect: the dialog shows that sign-in is finishing,
+// onIdTokenChanged takes over, and a failure lands next to its button.
+(function resumeRedirect() {
+  let pending = "";
   try {
-    pending = sessionStorage.getItem(GOOGLE_REDIRECT_KEY) === "1";
-    sessionStorage.removeItem(GOOGLE_REDIRECT_KEY);
+    pending = sessionStorage.getItem(REDIRECT_KEY) || "";
+    sessionStorage.removeItem(REDIRECT_KEY);
   } catch (_) {}
   if (!pending) return;
   showAuthModal("login");
+  if (pending === "apple") {
+    setApplePending(true, "Signing you in…");
+    getRedirectResult(auth)
+      .then(result => {
+        if (!result?.user) { setApplePending(false); return; }
+        appleSignedIn(result, "redirect");
+        setApplePending(false);
+        closeAuthModal();
+      })
+      .catch(error => appleFailed(error, "redirect"));
+    return;
+  }
   setGooglePending(true, "Signing you in…");
   getRedirectResult(auth)
     .then(result => {
@@ -2420,6 +2532,21 @@ linkConfirmBtn.addEventListener("click", () => {
 })();
 
 // --- Account löschen (DSGVO Art. 17) ---
+// Apple wants its access ended with the account, and only the person can hand
+// over what that takes: a last confirmation in Apple's window. Closing it stops
+// the deletion; anything else that goes wrong there does not.
+async function appleProof() {
+  if (!auth.currentUser.providerData?.some(({ providerId }) => providerId === "apple.com") || !APPLE_SIGN_IN_OFFERED) return null;
+  try {
+    if (window.App?.native) return { code: (await window.App.native.signInWithApple()).code };
+    const result = await reauthenticateWithPopup(auth.currentUser, appleProvider);
+    return { access_token: OAuthProvider.credentialFromResult(result)?.accessToken };
+  } catch (error) {
+    if (["cancelled", "auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"].includes(error?.code)) return false;
+    return null;
+  }
+}
+
 // The app asks once, in its own dialog (App.confirm), and says how it went
 // in the notice line (App.toast). After a deletion the line is read before
 // the page leaves for the start page.
@@ -2437,6 +2564,14 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
     danger: true,
   });
   if (!confirmed || !auth.currentUser) return;
+  button.disabled = true;
+  const apple = await appleProof();
+  button.disabled = false;
+  if (apple === false) {
+    window.App.toast({ message: "Nothing was deleted. Confirm with Apple to delete your account." });
+    return;
+  }
+  if (!auth.currentUser) return;
 
   const failed = error => {
     trackAppEvent("auth_account_deletion_result", { status: "error" });
@@ -2452,7 +2587,7 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
     const res = await fetch("/delete_account", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id_token: token })
+      body: JSON.stringify({ id_token: token, ...(apple ? { apple } : {}) })
     });
     const data = await window.App.readJson(res).catch(() => ({}));
     if (res.status === 202 && data.cleanup_pending === true) {

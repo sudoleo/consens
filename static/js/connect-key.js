@@ -50,7 +50,12 @@
             const asked = all.get(uid);
             asked.onsuccess = () => {
               if (asked.result?.privateKey) give(asked.result);
-              else { all.put(pair, uid); give(pair); }
+              else {
+                // A browser may refuse to write a key down (iOS did, right after
+                // the app was replaced). Thrown in here, no promise would hear it.
+                try { all.put(pair, uid); } catch (_) { all.transaction.abort(); return; }
+                give(pair);
+              }
             };
           });
         } catch (_) { lasting = false; }

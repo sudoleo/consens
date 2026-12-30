@@ -154,6 +154,14 @@ describe("native bridge", () => {
     expect(postMessage).toHaveBeenCalledWith(request);
   });
 
+  it("asks the app for what Apple's sheet gives", async () => {
+    const { ok, ...given } = replies.signedInApple;
+    const { window, postMessage } = inApp(replies.signedInApple);
+    await expect(window.App.native.signInWithApple()).resolves.toEqual(given);
+    expect(postMessage).toHaveBeenCalledWith(fixture("sign-in-apple").request);
+    await expect(inApp(replies.cancelled).window.App.native.signInWithApple()).rejects.toMatchObject({ code: "cancelled" });
+  });
+
   it("says when the person closed Google's page", async () => {
     const { window } = inApp(replies.cancelled);
     await expect(window.App.native.signInWithGoogle()).rejects.toMatchObject({ code: "cancelled" });

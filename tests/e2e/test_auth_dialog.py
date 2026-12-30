@@ -29,8 +29,8 @@ RECORDING_AUTH_STUB = (
     )
     .replace(
         "export async function signInWithPopup() { return { user: auth.currentUser }; }",
-        """export async function signInWithPopup() {
-  window.__authCalls.push(["popup"]);
+        """export async function signInWithPopup(_auth, provider) {
+  window.__authCalls.push(["popup", provider.providerId || "google.com"]);
   const error = new Error("closed");
   error.code = "auth/popup-closed-by-user";
   throw error;
@@ -41,6 +41,7 @@ RECORDING_AUTH_STUB = (
         """export async function signInWithCredential(_auth, credential) {
   window.__authCalls.push(["credential", credential.providerId, credential.idToken]);
   sessionStorage.setItem("e2e.credential", credential.idToken);
+  if (credential.rawNonce) sessionStorage.setItem("e2e.nonce", credential.rawNonce);
   sessionStorage.setItem("e2e.uid", "google-user");
   await window.__switchE2EUser("google-user");
   return { user: auth.currentUser };
@@ -48,7 +49,7 @@ RECORDING_AUTH_STUB = (
     )
     .replace(
         "export async function signInWithRedirect() {}",
-        'export async function signInWithRedirect() { window.__authCalls.push(["redirect"]); }',
+        'export async function signInWithRedirect(_auth, provider) { window.__authCalls.push(["redirect", provider.providerId || "google.com"]); }',
     )
     .replace(
         "export async function getRedirectResult() { return null; }",
@@ -81,6 +82,18 @@ LINK_CODE = "Ab3_" + "x" * 39
 BRIDGE_FIXTURES = Path(__file__).resolve().parents[2] / "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge"
 
 
+PHONE_WITH_OWN_AUTH_DOMAIN = """
+  Object.defineProperty(navigator, 'userAgent', { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
+    + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" });
+  let config;
+  Object.defineProperty(window, 'FIREBASE_CONFIG', {
+    configurable: true,
+    get: () => config,
+    set: value => { config = { ...value, authDomain: location.host }; },
+  });
+"""
+
+
 def _in_the_app(sign_in_reply):
     manifest = json.loads((BRIDGE_FIXTURES / "manifest.json").read_text(encoding="utf-8"))
     reply = json.loads((BRIDGE_FIXTURES / "replies.json").read_text(encoding="utf-8"))[sign_in_reply]
@@ -88,12 +101,18 @@ def _in_the_app(sign_in_reply):
     return f"""
       window.consensNative = Object.freeze({json.dumps(manifest)});
       window.webkit = {{ messageHandlers: {{ consens: {{ postMessage: async message => {{
-        if (message.type !== "sign-in.google") return {{ ok: true }};
+        if (!message.type.startsWith("sign-in.")) return {{ ok: true }};
         const asked = JSON.parse(sessionStorage.getItem("e2e.bridge") || "[]");
         sessionStorage.setItem("e2e.bridge", JSON.stringify([...asked, message]));
         return {json.dumps(reply)};
       }} }} }} }};
     """
+
+
+def _apple_offered(app=False, web=False):
+    """As the server says it where Apple's key is set (app/services/apple_sign_in.py)."""
+    return ("Object.defineProperty(window, 'APPLE_SIGN_IN', { set() {}, get: () => ("
+            + json.dumps({"app": app, "web": web}) + ") });")
 
 
 def _asked_the_app(page):
@@ -536,7 +555,7 @@ def test_closed_google_window_is_explained_next_to_the_google_button(browser, ph
         expect(page.locator("#googleError")).to_contain_text("The Google window closed before you were logged in")
         expect(page.locator("#googleLoginButton")).to_be_enabled()
         expect(page.locator("#googleLoginLabel")).to_have_text("Continue with Google")
-        assert _calls(page) == [["popup"]]
+        assert _calls(page) == [["popup", "google.com"]]
     finally:
         context.close()
 
@@ -572,6 +591,121 @@ def test_the_iphone_app_says_when_google_was_closed(browser, phase4_server):
         context.close()
 
 
+def test_apple_shows_only_where_the_server_offers_it(browser, phase4_server):
+    for script, shown in (("", False), (_apple_offered(app=True), False), (_apple_offered(web=True), True),
+                          (_in_the_app("signedInApple") + _apple_offered(web=True), False),
+                          (_in_the_app("signedInApple") + _apple_offered(app=True), True)):
+        context, page = _guest_page(browser, phase4_server, init_script=script)
+        try:
+            page.click("#authTopLoginBtn")
+            expect(page.locator("#googleLoginButton")).to_be_visible()
+            expect(page.locator("#appleLoginButton")).to_be_visible(visible=shown)
+        finally:
+            context.close()
+
+
+def test_the_iphone_app_signs_in_with_what_apples_sheet_gave(browser, phase4_server):
+    given = _bridge_fixture("replies")["signedInApple"]
+    context, page = _guest_page(
+        browser, phase4_server, init_script=_in_the_app("signedInApple") + _apple_offered(app=True) + LINK_PERSISTENCE)
+    try:
+        page.click("#authTopLoginBtn")
+        with page.expect_navigation():
+            page.click("#appleLoginButton")
+        page.wait_for_function("() => !!window.__consensioAuthState?.uid")
+        expect(page.locator("#loginModal")).to_be_hidden()
+        assert page.evaluate("() => ['credential', 'nonce'].map(name => sessionStorage.getItem('e2e.' + name))") == [
+            given["idToken"], given["nonce"]]
+        assert _asked_the_app(page) == [_bridge_fixture("sign-in-apple")["request"]]
+    finally:
+        context.close()
+
+
+def test_a_closed_apple_window_is_explained_next_to_its_button(browser, phase4_server):
+    for script, calls in ((_in_the_app("cancelled") + _apple_offered(app=True), []),
+                          (_apple_offered(web=True), [["popup", "apple.com"]])):
+        context, page = _guest_page(browser, phase4_server, init_script=script)
+        try:
+            page.click("#authTopLoginBtn")
+            page.click("#appleLoginButton")
+            expect(page.locator("#appleError")).to_contain_text("The Apple window closed before you were logged in")
+            expect(page.locator("#googleError")).to_be_empty()
+            expect(page.locator("#appleLoginButton")).to_be_enabled()
+            expect(page.locator("#appleLoginLabel")).to_have_text("Continue with Apple")
+            assert _calls(page) == calls
+        finally:
+            context.close()
+
+
+def test_a_phone_goes_to_apple_and_comes_back(browser, phase4_server):
+    context, page = _guest_page(
+        browser, phase4_server, init_script=PHONE_WITH_OWN_AUTH_DOMAIN + _apple_offered(web=True))
+    try:
+        page.click("#authTopLoginBtn")
+        page.click("#appleLoginButton")
+        expect(page.locator("#appleLoginLabel")).to_have_text("Opening Apple…")
+        assert _calls(page) == [["redirect", "apple.com"]]
+        # Back without an account: the dialog is there, and the button works again.
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("() => (window.__authCalls || []).some(call => call[0] === 'redirect-result')")
+        expect(page.locator("#loginModal")).to_be_visible()
+        expect(page.locator("#appleLoginButton")).to_be_enabled()
+        expect(page.locator("#googleLoginButton")).to_be_enabled()
+    finally:
+        context.close()
+
+
+def _delete_with_apple(browser, server, script, popup=""):
+    """Asks for the deletion of an account that uses Apple: what the server was sent, and what the page says."""
+    stub = FIREBASE_AUTH_STUB.replace(
+        "    emailVerified: true,", '    emailVerified: true,\n    providerData: [{ providerId: "apple.com" }],', 1)
+    assert stub != FIREBASE_AUTH_STUB
+    if popup:
+        stub = stub.replace("export async function reauthenticateWithPopup() {",
+                            "export async function reauthenticateWithPopup() { " + popup, 1)
+    sent = []
+
+    def before_goto(page):
+        page.context.route("https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js",
+                           lambda route: route.fulfill(content_type="application/javascript", body=stub))
+        page.route("**/delete_account", lambda route: (sent.append(route.request.post_data_json),
+                                                       route.fulfill(json={"status": "deleted"}))[-1])
+
+    context, page = _real_firebase_page(browser, server, init_script=script, before_goto=before_goto)
+    try:
+        page.evaluate("() => document.getElementById('deleteAccountBtn').click()")
+        page.locator("#appConfirmDialog").get_by_role("button", name="Delete account").click()
+        toast = page.locator("#appToasts .toast.is-shown")
+        expect(toast).to_be_visible()
+        return sent, toast.inner_text()
+    finally:
+        context.close()
+
+
+def test_deleting_an_account_hands_over_what_ends_the_access_at_apple(browser, phase4_server):
+    in_app = _in_the_app("signedInApple") + _apple_offered(app=True)
+    code = _bridge_fixture("replies")["signedInApple"]["code"]
+    for script, popup, proof in (
+        (in_app, "", {"code": code}),
+        (_apple_offered(web=True), "", {"access_token": "apple-access-token"}),
+        # Apple is away or not set up: the account goes all the same.
+        (_in_the_app("failed") + _apple_offered(app=True), "", None),
+        (_apple_offered(web=True), 'throw { code: "auth/internal-error" };', None),
+        ("", "", None),
+    ):
+        sent, said = _delete_with_apple(browser, phase4_server, script, popup)
+        assert [body.get("apple") for body in sent] == [proof]
+        assert "have been deleted" in said
+
+
+def test_closing_apples_window_deletes_nothing(browser, phase4_server):
+    for script, popup in ((_in_the_app("cancelled") + _apple_offered(app=True), ""),
+                          (_apple_offered(web=True), 'throw { code: "auth/popup-closed-by-user" };')):
+        sent, said = _delete_with_apple(browser, phase4_server, script, popup)
+        assert sent == []
+        assert "Nothing was deleted" in said
+
+
 def test_in_app_browser_gets_a_way_out_instead_of_a_dead_google_button(browser, phase4_server):
     ua = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
           "(KHTML, like Gecko) Mobile/15E148 [LinkedInApp]/9.30.1234")
@@ -594,23 +728,12 @@ def test_in_app_browser_gets_a_way_out_instead_of_a_dead_google_button(browser, 
 
 
 def test_phone_with_first_party_auth_domain_uses_the_redirect_and_resumes(browser, phase4_server):
-    ua = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
-          "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
-    first_party = f"""
-      Object.defineProperty(navigator, 'userAgent', {{ get: () => {json.dumps(ua)} }});
-      let config;
-      Object.defineProperty(window, 'FIREBASE_CONFIG', {{
-        configurable: true,
-        get: () => config,
-        set: value => {{ config = {{ ...value, authDomain: location.host }}; }},
-      }});
-    """
-    context, page = _guest_page(browser, phase4_server, init_script=first_party)
+    context, page = _guest_page(browser, phase4_server, init_script=PHONE_WITH_OWN_AUTH_DOMAIN)
     try:
         page.click("#authTopLoginBtn")
         page.click("#googleLoginButton")
         expect(page.locator("#googleLoginLabel")).to_have_text("Opening Google…")
-        assert _calls(page) == [["redirect"]]
+        assert _calls(page) == [["redirect", "google.com"]]
         assert page.evaluate("() => sessionStorage.getItem('consensio.googleRedirectPending')") == "1"
 
         # Back from Google with an account: the dialog closes by itself.

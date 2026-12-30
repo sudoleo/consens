@@ -22,6 +22,7 @@ TRACKED = (
     "privacy.html",
     "terms.html",
     "imprint.html",
+    "support.html",
     "questions.html",
     "share.html",
     "topics.html",

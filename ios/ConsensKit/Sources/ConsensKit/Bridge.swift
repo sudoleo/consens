@@ -80,6 +80,7 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// What other apps shared waits in the app until an account can take it.
     /// The app says so with `consens-native:enter` (`Entrance.shared`).
     case sharedItems = "shared-items"
+    case signInApple = "sign-in.apple"
     case signInGoogle = "sign-in.google"
     /// Not a request: the app tells the page whether to do without glass
     /// (`Transparency`), as a `consens-native:transparency` event.
@@ -142,6 +143,8 @@ public enum BridgeCommand: Equatable, Sendable {
     case openExternal(URL)
     /// The page's theme, which the status bar and the native sheets follow.
     case appearance(Appearance)
+    /// Apple's own sheet, for signing in and to end Apple's tokens with the account.
+    case signInWithApple
     /// Google's sign-in, which Google refuses inside the web view.
     case signInWithGoogle
     case webSignIn(URL)
@@ -357,6 +360,9 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return .success(.appearance(payload.scheme))
+        case Capability.signInApple.rawValue:
+            guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
+            return .success(.signInWithApple)
         case Capability.signInGoogle.rawValue:
             guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
             return .success(.signInWithGoogle)
@@ -601,9 +607,9 @@ enum WebAddress {
 
 /// The answer to one request. `completed` says whether the person went
 /// through with it (a share sheet can be dismissed); it is absent where
-/// there is nothing to decide. `idToken` is Google's, for the page to sign
-/// in to Firebase with. `callback` is the address a `web-sign-in` ended at,
-/// for the page to redeem. `files` are a pick's, empty when the person closed
+/// there is nothing to decide. `idToken` is Google's or Apple's, for the page to
+/// sign in to Firebase with; `nonce`, `code` and `name` come with Apple's.
+/// `callback` is the address a `web-sign-in` ended at, for the page to redeem. `files` are a pick's, empty when the person closed
 /// the picker. `connected` and `tokenId` say whether the widget holds a
 /// token for this origin, and which. `id`, `text` and `files` are a drop's.
 /// `permission`, `token` and `environment` are about notifications, where
@@ -622,13 +628,17 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public let token: String?
     public let environment: PushEnvironment?
     public let key: String?
+    public let nonce: String?
+    public let code: String?
+    public let name: String?
     public let error: BridgeFailure?
 
     private init(
         ok: Bool, completed: Bool? = nil, idToken: String? = nil, callback: URL? = nil, files: [PickedFile]? = nil,
         connected: Bool? = nil, tokenId: String? = nil, id: String? = nil, text: String? = nil,
         permission: PushPermission? = nil, token: String? = nil, environment: PushEnvironment? = nil,
-        key: String? = nil, error: BridgeFailure? = nil
+        key: String? = nil, nonce: String? = nil, code: String? = nil, name: String? = nil,
+        error: BridgeFailure? = nil
     ) {
         self.ok = ok
         self.completed = completed
@@ -643,6 +653,9 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         self.token = token
         self.environment = environment
         self.key = key
+        self.nonce = nonce
+        self.code = code
+        self.name = name
         self.error = error
     }
 
@@ -652,6 +665,10 @@ public struct BridgeReply: Codable, Equatable, Sendable {
 
     public static func signedIn(idToken: String) -> BridgeReply {
         BridgeReply(ok: true, idToken: idToken)
+    }
+
+    public static func signedIn(_ apple: AppleSignIn.Grant) -> BridgeReply {
+        BridgeReply(ok: true, idToken: apple.idToken, nonce: apple.nonce, code: apple.code, name: apple.name)
     }
 
     public static func signedIn(callback: URL) -> BridgeReply {
@@ -702,6 +719,9 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         if let token { result["token"] = token }
         if let environment { result["environment"] = environment.rawValue }
         if let key { result["key"] = key }
+        if let nonce { result["nonce"] = nonce }
+        if let code { result["code"] = code }
+        if let name { result["name"] = name }
         if let error { result["error"] = error.rawValue }
         if let files {
             result["files"] = files.map(\.webObject)

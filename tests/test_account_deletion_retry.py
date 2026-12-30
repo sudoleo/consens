@@ -428,3 +428,20 @@ def test_failed_disconnect_callback_is_repeated_by_device_area(accounts, monkeyp
     assert account_deletion.hub.of_token(line.device.token_hash) is None
     assert FirestoreAccountDeletion(accounts).retry_pending() == 1
     assert callback.call_count == 2
+
+
+def test_the_access_at_apple_is_ended_even_when_apple_was_away_at_first(accounts, monkeypatch):
+    owner, kept = "deleting", {"token": "lasting", "hint": "refresh_token", "client": "app"}
+    service = FirestoreAccountDeletion(accounts)
+    job = service._job_ref(owner)
+    revoke = Mock(side_effect=[account_deletion.apple_sign_in.AppleUnavailable("down"), None])
+    monkeypatch.setattr(account_deletion.apple_sign_in, "revoke", revoke)
+
+    service.start(owner, apple=kept)
+    # Asking for the deletion again, without the proof, keeps the first one.
+    service.start(owner)
+    assert service.cleanup_uid(owner) == ["apple_sign_in"]
+    assert job.get().to_dict()["apple_grant"] == kept
+    assert service.cleanup_uid(owner) == []
+    assert [call.args for call in revoke.call_args_list] == [(kept,), (kept,)]
+    assert "apple_grant" not in job.get().to_dict()

@@ -3,11 +3,11 @@
 Die App verbindet die SwiftUI-Tab-Leiste und den Chat-Kopf mit einem nativen
 UIKit-Textfeld. Eine gemeinsame `WebPage` für `https://www.consens.io/app`
 zeigt den Verlauf, die Nachrichten, die Modellwahl und die Prüfung.
-iOS übernimmt außerdem Google-Anmeldung, Dateien und Fotos, externe Links
+iOS übernimmt außerdem die Anmeldung mit Apple und Google, Dateien und Fotos, externe Links
 in Safari, Teilen, Tastatur und Erscheinungsbild. Von außen führen
 Siri, Kurzbefehle, das Menü des App-Symbols und geöffnete Dateien hinein.
 Geteiltes aus anderen Apps nimmt eine Erweiterung an. Später kommen
-Apple-Login und Universal Links dazu.
+Universal Links dazu.
 
 Warum kein SwiftUI-Nachbau: Außer `/api/v1` hat keine Route einen festen
 Vertrag (SSE-Frames ohne Schema, Modelllisten nur im HTML von `/app`,
@@ -82,7 +82,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
   (`alert`/`confirm`/`prompt` und `<input type="file">`), `FilePicker`,
   `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `WebSignIn`
-  (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
+  (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `AppleLogin` (Apples Sheet), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `TransparencyRelay`,
   `NetworkWatch`, `StartPages` (die aufgehobene Seite), `AppTabBar`, `Shortcuts` (App Intents) und `Door`
@@ -988,6 +988,7 @@ App-Version**.
 | `chat-suggestion` | keine eigene Anfrage | keine | `chat-controls.suggestion` trägt, was als Nächstes geschrieben werden könnte (`composer-next.js`). Die App zeigt es im leeren Feld in Grau; ihr Pfeil sendet die Aktion `suggestion` an `App.nativeChat.receive`, und die Seite setzt es als Entwurf ein. |
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
+| `sign-in.apple` | `{}` | `{idToken, nonce, code, name?}` | `App.native.signInWithApple()`: Anmelden und die Bestätigung vor dem Löschen des Kontos; unten |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
 | `web-sign-in` | `{url}` (nur `https`) | `{callback}`: die Adresse `consens-sign-in://callback?…`, bei der die Anmeldung endete | `App.native.webSignIn(url)`: Anmeldung bei einem Dienst unter „Eigene Werkzeuge“, bei GitHub, Gmail und Google Kalender (`App.mcpSignIn.inApp`, `agent-mcp-sign-in.js`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | angenommen, ohne Wirkung: Die App vibriert nicht. Ein anderer `kind` ist `invalid` |
@@ -1016,6 +1017,7 @@ Regeln:
   kennen.
 - Was eine fehlende Fähigkeit im Web bedeutet: ohne `sign-in.google` gibt es
   keinen Google-Knopf (Google sperrt OAuth in eingebetteten WebViews), ohne
+  `sign-in.apple` keinen Apple-Knopf, ohne
   `web-sign-in` steht bei der Anmeldung eines eigenen Werkzeugs, bei GitHub und Google, dass die App
   zuerst aktualisiert werden muss, ohne
   `universal-links` gilt der Weg der Home-Bildschirm-App (Passwort-Mail statt
@@ -1053,6 +1055,42 @@ Anmelden „accounts.google.com“ verwenden“).
   `tests/e2e/test_auth_dialog.py` (das Web meldet sich mit dem Token der App
   an). Den echten Weg prüft nur eine Anmeldung von Hand
   ([smoke-checklist.md](smoke-checklist.md)).
+
+## Mit Apple anmelden
+
+Apple verlangt den Knopf neben dem von Google. Er steht im Login-Dialog über
+dem von Google, sobald der Server ihn anbietet (`offered()` in
+`app/services/apple_sign_in.py`, als `window.APPLE_SIGN_IN` in der Seite).
+Ohne Apples Schlüssel bleibt er überall verborgen: Es entstünden sonst Konten,
+deren Zugang bei Apple beim Löschen niemand beenden kann.
+
+- **In der App** zeigt `AppleLogin` Apples eigenes Sheet. Die Anfrage trägt den
+  SHA-256 eines einmaligen Werts, die Antwort den Wert selbst; Firebase
+  vergleicht beide (`signInWithCredential` mit `rawNonce`). Den Namen nennt
+  Apple nur beim ersten Mal und nur der App, das Web trägt ihn ins Konto ein.
+- **Im Browser** öffnet Firebase Apples Fenster, auf Handys die
+  Weiterleitung wie bei Google. In den eingebauten Browsern anderer Apps fehlt
+  der Knopf.
+- **Konto löschen:** Apple verlangt, dass der Zugang mitendet. Wer Apple
+  verbunden hat, bestätigt deshalb nach der Rückfrage noch einmal bei Apple.
+  Schließt die Person das Fenster, wird nichts gelöscht; jeder andere Fehler
+  bei Apple hält die Löschung nicht auf. Die App schickt den einmaligen Code
+  (der Server tauscht ihn sofort), der Browser ein Zugangstoken. Der
+  Löschauftrag hebt es bis zum Widerruf auf und versucht es erneut, solange
+  Apple nicht antwortet.
+- **Einrichten:** Apple Developer: „Sign in with Apple“ für die App-ID
+  `io.consens.app`, eine Services ID mit der Domain und der Rückadresse
+  `https://<authDomain>/__/auth/handler`, ein Schlüssel dafür, und der Absender
+  der Mails unter „Email Communication“ (sonst kommt bei verborgener Adresse
+  keine an). Firebase: die iOS-App `io.consens.app` und den Anbieter Apple mit
+  Services ID, Team, Schlüssel-ID und Schlüssel. Server: `APPLE_SIGN_IN_KEY_ID`,
+  `APPLE_SIGN_IN_PRIVATE_KEY` (Inhalt der `.p8`-Datei), `APPLE_SIGN_IN_TEAM_ID`
+  (sonst `APNS_TEAM_ID`) und für Browser `APPLE_SIGN_IN_SERVICE_ID`. Die
+  Server-Werte zuletzt: Mit ihnen erscheint der Knopf.
+- Tests: `AppleSignInTests.swift`, `tests/test_apple_sign_in.py`,
+  `tests/test_account_deletion_retry.py`, `tests/js/native-bridge.test.mjs`,
+  `tests/e2e/test_auth_dialog.py`. Den echten Weg prüft nur eine Anmeldung von
+  Hand ([smoke-checklist.md](smoke-checklist.md)).
 
 ## Bei einem eigenen Werkzeug, GitHub oder Google anmelden
 
@@ -1581,6 +1619,7 @@ enthält. Welche Daten die App sammelt, gehört in App Store Connect.
 
 Offen, in dieser Reihenfolge:
 
-1. Mit Apple anmelden (Pflicht neben Google-Login), Universal Links
-   (`/.well-known/apple-app-site-association`, Fähigkeit `universal-links`).
-2. Der App-Store-Eintrag.
+1. „Mit Apple anmelden“ bei Apple, Firebase und auf dem Server einrichten (oben).
+2. Universal Links (`/.well-known/apple-app-site-association`, Fähigkeit
+   `universal-links`).
+3. Der App-Store-Eintrag. Die Hilfe-Adresse dafür ist `/support`.

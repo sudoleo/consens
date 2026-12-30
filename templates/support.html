@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "partials/font_preload.html" %}
+  <meta name="description" content="Help with consens.io on the web and in the iPhone app: contact, logging in, your account and your data.">
+  <title>Support | consens.io</title>
+<link rel="stylesheet" href="{{ asset_url('/static/css/public-pages.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('/static/css/public-shell.css') }}">
+  {% include "partials/head_icons.html" %}
+  <script src="{{ asset_url('/static/js/public-theme.js') }}"></script>
+  {% include "partials/analytics.html" %}
+</head>
+<body class="reading-page">
+  {% include "partials/public_nav.html" %}
+
+  <main id="main" class="page-shell">
+    <header class="page-header">
+      <h1>Support</h1>
+      <p class="lead">Something isn’t working, or you have a question about consens.io on the web or in the iPhone app? Write to us.</p>
+    </header>
+
+    <div class="page-content">
+      <section class="legal-panel" id="contact">
+        <h2>Contact</h2>
+        <p>Email: <a href="mailto:contact@consens.io">contact@consens.io</a></p>
+        <p>You can write in English or German. It helps to say what you did, what happened instead, and which device you use. Please never send a password.</p>
+        <p>In the app you can also choose “Send feedback”: on a computer at the bottom of the sidebar, on an iPhone in your profile.</p>
+      </section>
+
+      <section class="legal-panel" id="log-in">
+        <h2>Logging in</h2>
+        <ul>
+          <li>No email from us after a minute? Look in your spam folder, then have the link sent again.</li>
+          <li>Forgot your password? Choose “Forgot password?” in the login window, or have a login link emailed to you.</li>
+          <li>Log in the same way as the first time. Another way with another email address opens a different account.</li>
+        </ul>
+      </section>
+
+      <section class="legal-panel" id="iphone">
+        <h2>iPhone app</h2>
+        <ul>
+          <li>The app needs iOS 26 or later and an internet connection.</li>
+          <li>If something looks stuck or out of date, close the app completely and open it again.</li>
+          <li>Dictation needs access to the microphone. You can allow it in the iPhone’s settings under consens.</li>
+        </ul>
+      </section>
+
+      <section class="legal-panel" id="account">
+        <h2>Your account and your data</h2>
+        <p>You can delete your account in the app at any time: open Settings (on an iPhone, your profile), then Account, then “Delete account”. This permanently removes your account, your chats and the data stored about you.</p>
+        <p>What is stored and for how long is in the <a href="/privacy">Privacy Notice</a>. For questions about it, write to the address above.</p>
+      </section>
+
+      <section class="legal-panel" id="how-to">
+        <h2>How something works</h2>
+        <p>Ask in the app, for example “How do I delete a chat?”. It knows its own handbook and tells you where to find things.</p>
+        <div class="links">
+          <a href="/app{% if request.state.language == 'de' %}?lang=de{% endif %}" class="button-secondary">Open the app</a>
+          <a href="/privacy" class="button-secondary">Privacy</a>
+          <a href="/terms" class="button-secondary">Terms</a>
+          <a href="/imprint" class="button-secondary">Imprint</a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  {% include "partials/public_footer.html" %}
+
+</body>
+</html>

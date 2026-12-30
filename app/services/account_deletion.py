@@ -14,6 +14,7 @@ from app.core.security import invalidate_auth_tombstone_cache
 from app.services import (
     account_changes,
     account_tier,
+    apple_sign_in,
     connect_devices,
     follow_challenges,
     memory_connections,
@@ -62,7 +63,7 @@ class FirestoreAccountDeletion:
         self._db = db
         self._api_cleanup = FirestoreApiAccountCleanup(db)
 
-    def start(self, uid: str, *, email: str = "") -> dict:
+    def start(self, uid: str, *, email: str = "", apple: dict | None = None) -> dict:
         uid = self._validate_uid(uid)
         now = datetime.now(timezone.utc)
         ref = self._job_ref(uid)
@@ -86,6 +87,8 @@ class FirestoreAccountDeletion:
         normalized_email = str(email or "").strip().lower()
         if normalized_email:
             payload["email"] = normalized_email
+        if apple:
+            payload["apple_grant"] = apple
         ref.set(payload, merge=True)
         invalidate_auth_tombstone_cache(uid, blocked=True)
         # A recently checked line can vouch for the account without a read.
@@ -117,6 +120,9 @@ class FirestoreAccountDeletion:
         errors: list[str] = []
 
         areas = (
+            # First: the person has just confirmed at Apple, and a browser's token
+            # is good for an hour only.
+            ("apple_sign_in", lambda: apple_sign_in.revoke(job.get("apple_grant"))),
             ("api_access", lambda: self._delete_api_access(uid)),
             # Tokens through which other AI tools read memory (routers/mcp.py).
             ("memory_connections", lambda: self._delete_memory_connections(uid)),
@@ -200,6 +206,7 @@ class FirestoreAccountDeletion:
                 "cleanup_pending": False,
                 "cleanup_errors": [],
                 "email": firestore.DELETE_FIELD,
+                "apple_grant": firestore.DELETE_FIELD,
                 "completed_at": now,
                 "tombstone_expires_at": now + AUTH_TOMBSTONE_RETENTION,
                 "updated_at": now,

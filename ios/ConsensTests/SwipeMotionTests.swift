@@ -91,7 +91,8 @@ import WebKit
             const tap = \(tap);
             await pull(tap ? width : stop + 12);
             const settle = button(), seen = [];
-            row.addEventListener("scroll", () => { if (settle.isConnected) seen.push(settle.getBoundingClientRect().right); });
+            // On the window, ahead of the page's own listener: that one takes the button away on the last step.
+            window.addEventListener("scroll", () => { if (settle.isConnected) seen.push(settle.getBoundingClientRect().right); }, true);
             finger("touchend");
             // Without the places to rest: they could take the row there at once.
             if (tap) settle.click(); else row.scrollTo({left: row.scrollWidth, behavior: "smooth"});

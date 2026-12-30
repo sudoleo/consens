@@ -80,7 +80,7 @@ def delete_account_api(monkeypatch):
         cleaned=[],
         errors=[],
     )
-    deletion.start = lambda uid, email="": deletion.started.append((uid, email))
+    deletion.start = lambda uid, email="", **apple: deletion.started.append((uid, email, *apple.values()))
     deletion.cleanup_uid = lambda uid: deletion.cleaned.append(uid) or deletion.errors
     monkeypatch.setattr(users_router, "account_deletion", deletion)
     monkeypatch.setattr(
@@ -102,6 +102,16 @@ def test_delete_account_cascades_into_the_owner_chats(delete_account_api):
     assert response.status_code == 200
     assert deletion.started == [(UID, "owner@example.test")]
     assert deletion.cleaned == [UID]
+
+
+def test_delete_account_hands_over_what_ends_the_access_at_apple(delete_account_api, monkeypatch):
+    client, deletion = delete_account_api
+    monkeypatch.setattr(users_router.apple_sign_in, "grant", lambda proof: {"token": proof["code"]})
+    assert client.post("/delete_account", headers=AUTH, json={"apple": {"code": "one-time"}}).status_code == 200
+    # Apple did not take it: the account goes all the same.
+    monkeypatch.setattr(users_router.apple_sign_in, "grant", lambda proof: None)
+    assert client.post("/delete_account", headers=AUTH, json={"apple": {"code": "old"}}).status_code == 200
+    assert deletion.started == [(UID, "owner@example.test", {"token": "one-time"}), (UID, "owner@example.test")]
 
 
 def test_delete_account_reports_a_failed_chat_cascade_instead_of_hiding_it(

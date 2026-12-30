@@ -31,7 +31,7 @@ from app.services.usage_repository import (
     UsageTransitionError,
 )
 from app.services.account_deletion import FirestoreAccountDeletion
-from app.services import account_language, ai_consent, agent_memory, memory_edit, persistence_guard, usage_overview, user_memory, user_settings
+from app.services import account_language, ai_consent, apple_sign_in, agent_memory, memory_edit, persistence_guard, usage_overview, user_memory, user_settings
 from app.services.user_memory import FirestoreUserMemoryRepository
 
 router = APIRouter()
@@ -782,7 +782,8 @@ def delete_account(request: Request, data: dict = Body(default={})):
         raise HTTPException(status_code=401, detail="Authentication failed")
     try:
         user = auth.get_user(uid)
-        account_deletion.start(uid, email=str(user.email or ""))
+        apple = apple_sign_in.grant(data.get("apple"))
+        account_deletion.start(uid, email=str(user.email or ""), **({"apple": apple} if apple else {}))
     except Exception as exc:
         logging.error(
             "delete_account: durable deletion job could not start category=%s",

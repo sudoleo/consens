@@ -95,6 +95,14 @@
   "Can I set a password for an account made with Google?",
   "The mail for choosing a new password didn't come"
  ],
+ "apple-login-trouble": [
+  "Anmeldung über Apple klappt nicht",
+  "Das Apple-Fenster geht sofort wieder zu",
+  "Nach dem Anmelden mit Apple sind meine Chats weg",
+  "Ich habe bei Apple meine E-Mail verborgen, jetzt habe ich zwei Konten",
+  "Sign in with Apple does nothing",
+  "Apple says there is already an account with this email"
+ ],
  "google-login-trouble": [
   "Anmeldung über Google klappt nicht",
   "Das Google-Fenster geht nicht auf",

@@ -67,6 +67,10 @@
       },
       launchDictation: (action, account) => post("launch-dictation", { action, account }, "")
         .then(reply => reply.completed === true),
+      // Apple's own sheet: {idToken, nonce} for signInWithCredential, `code`
+      // for the server to end Apple's tokens with (deleting the account), and
+      // `name` on the very first sign-in only. "cancelled" as below.
+      signInWithApple: () => post("sign-in.apple", {}, "").then(({ idToken, nonce, code, name }) => ({ idToken, nonce, code, name })),
       // Google's ID token, for signInWithCredential. Google refuses its
       // sign-in inside the app's web view, so the app shows it in Safari's
       // sheet. Rejects with code "cancelled" when the person closed it.

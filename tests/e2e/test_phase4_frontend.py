@@ -46,6 +46,14 @@ export class GoogleAuthProvider {
   setCustomParameters() {}
   static credential(idToken) { return { providerId: "google.com", idToken }; }
 }
+export class OAuthProvider {
+  constructor(providerId) { this.providerId = providerId; }
+  addScope() {}
+  credential(made) { return { providerId: this.providerId, ...made }; }
+  static credentialFromResult() { return { accessToken: "apple-access-token" }; }
+}
+export async function reauthenticateWithPopup() { return { user: auth.currentUser }; }
+export async function updateProfile(user, changes) { Object.assign(user, changes); }
 export const browserLocalPersistence = {};
 export const browserSessionPersistence = {};
 export const indexedDBLocalPersistence = {};

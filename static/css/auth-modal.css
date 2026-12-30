@@ -165,7 +165,7 @@
   user-select: none;
 }
 
-#loginModal .oauth-button img {
+#loginModal .oauth-button :is(img, svg) {
   flex: 0 0 auto;
   width: 20px;
   height: 20px;
@@ -188,12 +188,12 @@
   cursor: progress;
 }
 
-#loginModal [aria-busy="true"] img { animation: auth-pulse var(--dur-beat) var(--ease-standard) infinite alternate; }
+#loginModal [aria-busy="true"] :is(img, svg) { animation: auth-pulse var(--dur-beat) var(--ease-standard) infinite alternate; }
 
 @keyframes auth-pulse { from { opacity: 1; } to { opacity: 0.35; } }
 
 @media (prefers-reduced-motion: reduce) {
-  #loginModal [aria-busy="true"] img { animation: none; }
+  #loginModal [aria-busy="true"] :is(img, svg) { animation: none; }
 }
 
 /* In LinkedIn, Instagram & co. Google refuses to sign in at all. */

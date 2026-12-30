@@ -1825,6 +1825,14 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       „accounts.google.com“ verwenden“ → Googles Seite nennt consens.io →
       nach der Anmeldung ist die App angemeldet. Googles Seite schließen
       zeigt „The Google window closed before you were logged in. …“.
+- [ ] Am Gerät, sobald Apple eingerichtet ist: „Continue with Apple“ → Apples
+      Sheet → die App ist angemeldet, der Name steht im Profil. Abbrechen
+      zeigt „The Apple window closed before you were logged in. …“. Dasselbe
+      einmal in Safari und einmal mit „E-Mail-Adresse verbergen“ (kommt die
+      Mail zum Bestätigen oder Zurücksetzen an?).
+- [ ] Danach das Testkonto löschen: Apple fragt noch einmal. Abbrechen löscht
+      nichts; nach dem Bestätigen steht consens in den iPhone-Einstellungen
+      unter „Mit Apple anmelden“ nicht mehr.
 - [ ] Kaltstart (App im App-Umschalter beenden, neu öffnen), hell und
       dunkel: Startbildschirm, dann dieselbe Fläche mit dem Zeichen an
       derselben Stelle, dann blendet die Seite ein; nie Weiß auf Dunkel,

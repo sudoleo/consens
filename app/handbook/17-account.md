@@ -11,7 +11,7 @@ There is no button for it. Either write to contact@consens.io, or create a new a
 
 ## Delete the account {#delete-account}
 words: Konto löschen, close account, remove account, alle Daten löschen, GDPR, DSGVO, erase, Account löschen, kündigen, cancel, alles weg von mir, will raus, komplett löschen, delete everything about me, leave, aufhören, abmelden für immer, Mitgliedschaft beenden, cancel my account, Konto schließen, get rid of my account
-[[Settings]] → [[Account]] → [[Delete account]]. It asks once more and then deletes the account, its chats and everything stored about the person. It cannot be undone, so download first what should be kept. Shared pages end as well.
+[[Settings]] → [[Account]] → [[Delete account]]. It asks once more and then deletes the account, its chats and everything stored about the person. It cannot be undone, so download first what should be kept. Shared pages end as well. Whoever logs in with Apple confirms there once more first; closing that window deletes nothing.
 
 Chats of the own Claude or ChatGPT plan lie on the computer and are not touched; delete them there. There is no subscription to cancel.
 
