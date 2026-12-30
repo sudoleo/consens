@@ -2544,16 +2544,19 @@ span.settings-row-chevron {
     margin: 0 16px 18px;
   }
 
-  #systemPromptModal[data-presentation="page"] .settings-search input {
+  dialog.modal[data-presentation="page"] :is(.settings-search input, .chat-archive-search) {
     min-height: 44px;
-    padding-left: 36px;
+    padding-inline: 16px;
+    border: 0;
     border-radius: var(--radius-pill);
     background: var(--well);
     box-shadow: inset 0 0 0 1px var(--line-soft);
     font-size: 17px;
   }
 
-  #systemPromptModal[data-presentation="page"] .settings-search input:focus {
+  #systemPromptModal[data-presentation="page"] .settings-search input { padding-left: 36px; }
+
+  dialog.modal[data-presentation="page"] :is(.settings-search input, .chat-archive-search):focus {
     background: var(--well);
     box-shadow: inset 0 0 0 1px var(--field-focus-border), var(--field-focus-ring);
   }
