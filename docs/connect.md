@@ -892,7 +892,8 @@ sofort, und keine Anfrage hält das Programm auf. Helfer-, Neben- und temporäre
 stehen nicht darin, archivierte schon.
 
 **Archiv.** `PATCH /bookmarks/{chat}/archive {archived}`, `GET /bookmarks/archived?cursor&limit`.
-Die Einträge tragen `archived` und `archived_at` und fehlen in der gewöhnlichen Liste. Eine
+Die Einträge tragen `archived` und `archived_at` und fehlen in der gewöhnlichen Liste.
+Auch ein ungelesenes Ergebnis bringt sie über `GET /tasks` beim Wiederverbinden nicht zurück. Eine
 neue Frage und jede Antwort, die danach endet, holen den Chat zurück, nicht aber ein geplanter Lauf ohne Neues. Eine laufende Antwort läuft weiter.
 Das Archivieren zieht eine noch wartende Fortsetzung zurück. Wurde sie an kein Modell
 geschickt, bleibt der Chat im Archiv.
@@ -1115,7 +1116,7 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
   Was der Chat selbst ins Projekt gebracht oder nur umbenannt hat, zählt nicht dazu.
 - Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
-- Sind alle 24 Plätze für Kopien belegt, weicht die älteste einer Aufgabe, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
+- Ab 24 Kopien kann eine ungenutzte automatische oder Aufgaben-Kopie weichen, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
 
 **Updates.** Die Seite des Projekts zeigt, was geschieht. Von selbst steht dort das Ergebnis jeder Aufgabe. Will der Nutzer mehr, sagt er es dem Projektchat in seinen Worten („ich will Bild-Updates aus jeder Session“):
 Der gibt es mit der Aufgabe weiter, auch an laufende mit `message_chat`, und die Aufgabe schickt unterwegs `post_update`. Text (400 Zeichen) und Kennungen der Bilder stehen an ihrem Eintrag
@@ -2772,13 +2773,16 @@ selbst bei gleichen Dateien eine Git-Warnung aus. Das gilt auch bei unklarem Git
 In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an
 einem Stand etwas geändert, warnt es auch dann vor möglichem Verlust.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
-den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm nur die Kopie einer Aufgabe eines Projektchats, von der
+den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm nur eine automatische oder Aufgaben-Kopie, von der
 das Projekt nachweislich alles hat, und nur, wenn der Platz für eine neue gebraucht wird.
 
 **Automatische Wahl.** Ab `copies: 2` schickt die Seite bei einer normalen Nachricht mit Projektordner
 `auto_workspace: true` in der unterschriebenen Anfrage. Bei der Annahme prüft Connect mit `Runs.atWork`,
 ob dort gerade jemand arbeitet. Ist Platz, arbeitet der zweite Chat parallel in einer Kopie
-(`apart: "automatic"`). Ohne Platz oder ohne diese Fähigkeit warten direkte Schreiber aufeinander.
+(`apart: "automatic"`). Für automatische Kopien sind 24 eine Aufräumschwelle. Bei genug freiem Speicherplatz
+beginnt die Kopie auch darüber. Parallel prüft Connect bis zu vier ungenutzte Kopien, beim
+nächsten Mal die nächsten. Änderungen in Git und laufende Arbeiten schützen die Kopie.
+Direkte Schreiber warten aufeinander. „Aufgaben ansehen“ öffnet die laufenden Chats.
 Bestehende Kopien behalten ihre Vereinbarung. Nach einem erfolgreichen Abschluss gilt die automatische
 Übernahme der [Projektaufgaben](#koordinierender-chat), auch beim Wiederanlauf. Solange sie aussteht,
 meldet `GET …/changes` für automatische Kopien `delivery: "pending"` oder `"waits"` mit leerer Dateiliste.

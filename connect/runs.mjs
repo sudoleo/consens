@@ -721,6 +721,9 @@ export class Runs {
     // Until everything is copied nobody may put the project back to how it was.
     run.folder = run.place.path;
     await this.undo.quiet(run.folder);
+    // A scan of old copies can take longer than the answer. It must not
+    // hold the source folder or delay admission.
+    if (apart === "automatic" && this.projects.full === "copies_full") void this.coordination?.room();
     const made = this.projects.part(run.chat, () => Boolean(run.stopping || run.over));
     const code = await Promise.race([made, run.halted.then(() => "cancelled")]);
     run.folder = "";

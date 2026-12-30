@@ -405,6 +405,23 @@ test("what waited when the program ended is interrupted, not begun later", async
   assert.equal(next.drivers.claude.log.length, 0);
 });
 
+test("settling an unread result removes it from tasks across reconnect and Undo restores it", async t => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "answer"));
+  const page = watch(server);
+  await until(() => page.now().has(chat));
+  const settle = archived => server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived });
+  await settle(true);
+  await until(() => !page.now().has(chat));
+  const again = watch(server);
+  await until(() => again.seen().length);
+  assert.equal(again.now().has(chat), false);
+  assert.ok((await server.ask("GET", "/bookmarks/archived")).json.bookmarks.some(row => row.id === chat));
+  await settle(false);
+  await until(() => again.now().has(chat));
+});
+
 test("a chat named, pinned or put away on one page is so on the others", async (t) => {
   const { server } = await computer(t);
   const chat = await newChat(server);

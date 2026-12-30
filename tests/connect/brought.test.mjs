@@ -57,6 +57,35 @@ test("Connect chooses the folder at admission, applies safe work after the other
   assert.equal(read("old.txt"), null);
 });
 
+test("a full set of protected copies does not queue an automatic writer", async t => {
+  const { app, server, say, main, quiet, read } = await setup(t);
+  for (let i = 0; i < MOST_TWINS; ++i) app.store.save({ ...app.store.get(main), id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none" } });
+  const first = await newChat(server), next = await newChat(server);
+  const writing = say(first, "steps hush");
+  await until(() => app.runs.running.get(first)?.begun);
+  try {
+    await say(next, save({ "new.txt": "ok" }), { auto_workspace: true });
+    assert.equal(app.store.get(next).apart, "automatic");
+    assert.equal(read("new.txt"), null);
+  } finally {
+    app.runs.stop(first, app.runs.running.get(first).request);
+    await writing;
+  }
+  await quiet();
+  assert.equal(read("new.txt"), "ok");
+  const folder = app.store.get(next).twin.folder;
+  const spare = () => app.runs.projects.spare(() => true, async () => {});
+  fs.writeFileSync(path.join(folder, "local"), "mine");
+  await spare();
+  assert.equal(read("local", folder), "mine");
+  fs.unlinkSync(path.join(folder, "local"));
+  let idle = true;
+  await app.runs.projects.spare(() => idle, async () => { idle = false; });
+  assert.equal(app.store.get(next).twin.folder, folder);
+  await spare();
+  assert.equal(app.store.get(next).twin, undefined);
+});
+
 test("an interrupted automatic copy is retried in isolation on the next message", async (t) => {
   const { app, server, say, read, quiet, project } = await setup(t);
   const writer = await newChat(server), other = await newChat(server);

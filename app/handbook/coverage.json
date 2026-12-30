@@ -4621,6 +4621,7 @@
    "This chat fills {share} of what the AI can take in at once."
   ],
   "plan-load": [
+   "Another chat is using this folder. You can stop it in Tasks.",
    "Browser of the AI",
    "Command using {size} ended",
    "Connect your computer in the settings to give it several tasks at once.",
@@ -4652,6 +4653,7 @@
    "Stop limiting parallel work",
    "Taking a look…",
    "The computer didn’t answer. Try again in a moment.",
+   "View tasks",
    "Virtual machine",
    "Waiting because you’re going easy on your computer",
    "Waiting because you’re going easy on your computer…",

@@ -477,6 +477,21 @@ describe("App.connectTasks", () => {
     expect(streams).toHaveLength(2);
   });
 
+  it("never recreates an archived project result as a loose sidebar entry", async () => {
+    const { streams, state, window, tasks } = boot();
+    await settle();
+    window.App.connect.readEntry = row => row;
+    window.bookmarksData = [{ id: chat(4) }];
+    streams[0].say({ all: true, tasks: [said(4, "done")] });
+    window.bookmarksData = [];
+    streams[0].say({ rows: [{ id: chat(4), archived: true }], tasks: [said(4, "done")] });
+    streams[0].say({ tasks: [said(5, "running")] });
+    expect(tasks.get(chat(4))).toBeFalsy();
+    // Old Connect sends the unread tasks again without any archive metadata.
+    streams[0].say({ all: true, tasks: [said(4, "done"), said(6, "done"), said(7, "failed")] });
+    expect(state.addRows.mock.calls.flat(2).map(row => row.id)).toEqual([chat(5)]);
+  });
+
   it("gives a chat that began elsewhere its row, once", async () => {
     const { streams, state, window } = boot();
     await settle();

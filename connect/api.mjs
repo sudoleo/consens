@@ -581,7 +581,7 @@ export class Api {
     // admission. An existing or explicitly requested copy keeps its contract.
     const automatic = body.auto_workspace === true && !right && !side && place.path && !current.twin && !current.apart
       && !current.temporary && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1
-      && this.runs.atWork(place.path) && !this.runs.projects.full;
+      && this.runs.atWork(place.path) && this.runs.projects.copies.roomy();
     const apart = automatic ? "automatic" : body.own_copy === true && !current.twin;
     // A branch and an automatic copy keep their destination if copying
     // was interrupted. Only a manual copy needs another explicit request.
@@ -592,7 +592,7 @@ export class Api {
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
     if (coordinates && (!place.path || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
     if (current.coordinates && (apart || models.length > 1)) return refuse(422, "invalid_request");
-    const crowded = apart && this.runs.projects.full;
+    const crowded = apart && !automatic && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
     const auto = !right && !side && this.wantsAuto(id, body);
     if (auto) this.allSigned(id);

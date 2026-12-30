@@ -65,6 +65,8 @@ In a project with chats on the own computer, consens asks before the instruction
 
 ## Settle, rename, hide or delete a project {#manage-project}
 words: Projekt erledigt, Projekt aus Verlauf nehmen, Projekt wieder anzeigen, settle project, umbenennen, löschen, ausblenden, delete project, hide project, verstecken, remove, Projekt weg, rename, Ordner umbenennen, Ordner löschen, was passiert mit den Chats im Ordner, delete a folder, rename the folder, Ordner weg, sind die Unterhaltungen dann auch weg, Ordner wegmachen, folder name
+On a project page, [[Settle]] on a finished chat moves it to [[All chats]] and removes it from the sidebar.
+
 In the list of chats, open “…” beside a project and choose [[Settle]]. On this device its row stays out of the list until new activity. Its chats and tasks stay in [[Projects]]. Use [[Undo]] or “…” on the project tile → [[Show in history]] to bring it back.
 
 Use [[Delete project]] in the same menu or at the top of the project page to remove the project and its instructions. Its chats stay. [[Undo]] is offered for a moment. For [[Rename]], open “…” at the top of the project page.

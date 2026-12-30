@@ -62,8 +62,9 @@
     return [shortage(device, strain), done].filter(Boolean).join(" ");
   }
   // Above the field there is room for a few words: the answer itself says the rest.
-  // `waits`: why the message on screen has not begun, "memory" or "easy", "" where it has.
+  // `waits`: why the message on screen has not begun, "" where it has.
   function brief(waits, last) {
+    if (waits === "folder") return t("Another chat is using this folder. You can stop it in Tasks.");
     if (waits) return waits === "easy" ? t("Going easy on your computer") : t("Low on memory");
     return last.kind === "project" ? t("Project using {size} stopped", { size: size(last.bytes) }) : t("Command using {size} ended", { size: size(last.bytes) });
   }
@@ -90,10 +91,11 @@
     hide.setAttribute("aria-label", "Hide");
     hide.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
     const acts = el("span", "computer-strain-acts");
-    acts.append(start, off, easy, more);
+    const show = press("computer-strain-act", "View tasks", () => App.watch.openTasks());
+    acts.append(start, off, easy, more, show);
     node.append(dot, words, acts, hide);
     node.hidden = true;
-    return Object.assign(node, { _parts: { words, start, off, easy, more, hide } });
+    return Object.assign(node, { _parts: { words, start, off, easy, more, show, hide } });
   }
 
   // From now on, before it gets short (docs/connect.md, "Rechner schonen").
@@ -117,10 +119,11 @@
     node.toggleAttribute("data-waits", Boolean(waits));
     node.dataset.level = waits === "easy" ? "easy" : strain?.level || "tight";
     write(node._parts.words, words);
-    start.hidden = !waits;
+    start.hidden = !waits || waits === "folder";
+    node._parts.show.hidden = waits !== "folder";
     off.hidden = waits !== "easy" || !App.computerLoad?.goEasy;
     easy.hidden = Boolean(chat) || strain?.easy !== false || !App.computerLoad?.goEasy;
-    more.hidden = waits === "easy";
+    more.hidden = waits === "easy" || waits === "folder";
     // What waits is the user's own message: that is not put away.
     hide.hidden = Boolean(waits);
     node.hidden = false;
@@ -131,7 +134,7 @@
     const id = document.body.classList.contains("is-hero") ? "" : tasks.front();
     const own = id ? connect.chat(id) : null;
     const task = own ? tasks.get(id) : null;
-    const waits = task?.state === "queued" && task.short !== "folder" ? task.short || "" : "";
+    const waits = task?.state === "queued" ? task.short || "" : "";
     const ended = own && !waits ? (tasks.strain(own.device)?.ended || []).filter(item => item.chat === own.chat) : [];
     if (!waits && !ended.length) { if (bar) bar.hidden = true; return; }
     if (!bar?.isConnected) {

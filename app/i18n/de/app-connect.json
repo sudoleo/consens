@@ -1456,6 +1456,8 @@
   "consens stopped a project that used {size}.": "consens hat ein Projekt gestoppt, das {size} belegt hat.",
   "consens ended a command that used {size}. The answer goes on.": "consens hat einen Befehl beendet, der {size} belegt hat. Die Antwort läuft weiter.",
   "consens freed {size}.": "consens hat {size} freigemacht.",
+  "Another chat is using this folder. You can stop it in Tasks.": "Ein anderer Chat arbeitet in diesem Ordner. Unter „Aufgaben“ kannst du ihn stoppen.",
+  "View tasks": "Aufgaben ansehen",
   "Low on memory": "Arbeitsspeicher knapp",
   "Command using {size} ended": "Befehl mit {size} beendet",
   "Project using {size} stopped": "Projekt mit {size} gestoppt",

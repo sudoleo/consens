@@ -130,13 +130,14 @@
     }
     for (const raw of Array.isArray(data.deleted) ? data.deleted : []) App.connectChats?.forget?.(App.connect.chatId(device, raw));
     // Named, pinned or settled on another page. An older program does not say so.
-    const listed = new Map();
+    const listed = new Map(), archived = new Set();
     for (const raw of Array.isArray(data.rows) ? data.rows : []) {
       const entry = App.connect.readEntry(raw, device);
       if (!entry) continue;
       // A correction can arrive after this answer left the unread tasks.
       if (typeof raw.gist === "string" && gists.get(entry.id)?.words) preview(entry, raw.gist);
-      if (!entry.archived) listed.set(entry.id, entry);
+      if (entry.archived) archived.add(entry.id);
+      else listed.set(entry.id, entry);
       App.bookmarkUi?.changed?.(entry);
     }
     for (const raw of Array.isArray(data.tasks) ? data.tasks : []) {
@@ -159,9 +160,17 @@
       steps.push(id);
     }
     if (only) { if (steps.length) changed(steps); return; }
+    // Older programs can keep sending the unread result after Settle.
+    // Rebuilding a placeholder for it would put it back outside the project.
+    for (const id of archived) {
+      if (["done", "failed"].includes(line.tasks.get(id)?.state)) line.tasks.delete(id);
+    }
     // A chat that began on another page has no row here yet.
     const known = new Set((window.bookmarksData || []).map(item => item?.id));
+    // A completed task alone says nothing about archive membership on
+    // reconnect. Only the bookmark list can restore a finished chat.
     const rows = [...line.tasks.values()].filter(task => !known.has(task.id)
+      && (working(task) || task.later || listed.has(task.id))
       && !App.runRegistry?.list?.().some(run => run.bookmark?.id === task.id)).map(task => listed.get(task.id) || ({
       id: task.id, chat_id: task.id, title: task.title, query: task.title, title_source: "user", mode: "Agent", execution_mode: "agent",
       project_id: null, pinned: false, pinned_at: null, timestamp: new Date(task.since || task.ended || Date.now()).toISOString() }));
@@ -209,7 +218,7 @@
       ended: (Array.isArray(raw.ended) ? raw.ended : []).slice(-3).map(one => ({ kind: one?.kind === "project" ? "project" : "command", chat: text(one?.chat, 32), bytes: bytes(one?.bytes) })) };
   }
   // What draws it comes with the first word of it.
-  const wantsStrain = () => [...lines.values()].some(({ strain, tasks }) => strain || [...tasks.values()].some(({ short }) => short && short !== "folder"));
+  const wantsStrain = () => [...lines.values()].some(({ strain, tasks }) => strain || [...tasks.values()].some(({ short }) => short));
   const callStrain = () => { if (App.later && !App.later.ready("connect-strain") && wantsStrain()) App.later.load("connect-strain", { quiet: true }); };
 
   // --- The lines ----------------------------------------------------------------

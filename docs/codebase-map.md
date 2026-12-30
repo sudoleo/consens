@@ -17291,7 +17291,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `Tasks.listed` meldet die Zuordnung an die Seiten. Beim nächsten Start zählt die neue `origin`.
 - `connect-access.js autoWorkspace` lässt für normale Nachrichten mit Ordner den Rechner entscheiden
   (`copies: 2`, signiertes `auto_workspace`). `Api.ask` prüft die Belegung vor `Runs.start`. Ist der
-  Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Diese Kopien nutzen wie Aufgaben
+  Ordner belegt und Platz für eine Kopie, gilt `apart: "automatic"`. Ab 24 Kopien läuft für diese Chats
+  die Bereinigung über `Coordination.room` neben dem Start. `Projects.spare` prüft rotierend
+  höchstens vier Kandidaten und kontrolliert vor dem Freigeben erneut den Leerlauf.
+  `connect-strain.js` öffnet bei Ordnerwartezeiten die Aufgaben. Diese Kopien nutzen wie Aufgaben
   `Coordination.fresh/bring/recover` und `Projects.deliver`. Solange die Übernahme aussteht, liefert
   `GET …/changes` nur den Status `delivery` und eine leere Liste. `connect-copy.js` fragt mit wachsendem Abstand nach.
   Nur ältere Programme mit `copies: 1` zeigen die manuelle Wahl im Menü. Eine ausdrückliche
@@ -17524,7 +17527,8 @@ Leerlauf und ohne Abfrage im Takt.**
   auf deren Antwort (`changingBookmarks`). Fremde Läufe zeichnet `connect-tasks.js` wie eigene.
 - **Abo-Chats** haben ihre eigene Leitung zum Rechner (`GET /tasks`, [Vertrag](connect.md#viele-aufgaben-gleichzeitig)).
   `connect-tasks.js` übernimmt darüber fremde Fragen, Stops und Antworten im offenen Chat (`bring`) und die
-  Listeneinträge (`rows`).
+  Listeneinträge (`rows`). Erledigte Chats bleiben auch mit ungelesenem Ergebnis aus dem
+  Aufgabenstrom. Für ältere Rechner entfernt die Seite beim Archivieren das Ergebnis lokal.
 - **Kosten.** Offen und still: 0 Reads. Eine Frage anderswo: das Mitlaufen des offenen Chats liest dessen
   neueste Turns, die Liste und die Hilfseinträge (`…/agents`, aus dem Gedächtnis des Laufs) nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
   `two_devices_server.py`).

@@ -43,7 +43,7 @@ import { folded, written } from "./workspace.mjs";
 
 /** What a model gets of a copy with a question: files by name, and characters of their lines for all together. The rest can be read in the copy. */
 const MOST = { most: 200, room: 40_000 };
-/** Chats with a copy of their own at the same time. Each can hold a whole project. */
+/** Limit for manual copies and cleanup threshold for automatic ones. */
 export const MOST_TWINS = 24;
 /** So many old copies are compared for one that can go: each means reading a whole project. */
 const LOOKED_AT = 4;
@@ -256,6 +256,7 @@ export class Projects {
       if (final) await before();
       const current = this.store.get(id);
       if (!current || (!current.twin && !current.apart)) return null;
+      if (consent?.spare && !consent.idle()) return { unavailable: true };
       if (!current.twin) {
         if (consent) return { unavailable: true };
         continue;
@@ -265,7 +266,7 @@ export class Projects {
       // A preview can write between every warning and click, even on exit.
       // A yes for this copy lets us stop it. Only the final comparison can release it.
       if (!final && consent?.copy === copy && digest(consent.seen)) continue;
-      lost = await this.lost(id, final).catch(() => null);
+      lost = await this.lost(id, final, consent?.spare).catch(() => null);
       if (!lost || !digest(lost.snapshot) || !digest(lost.comparison)) return { unavailable: true };
       if (this.store.get(id)?.twin?.id !== copy || !this.reached(id)) return { unavailable: true };
       // Two warnings can have identical counts even when the project now
@@ -274,6 +275,7 @@ export class Projects {
       const seen = createHash("sha256").update(JSON.stringify(state)).digest("hex");
       if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen };
     }
+    if (consent?.spare && (!consent.idle() || lost.files || lost.git || lost.pushed)) return { unavailable: true };
     const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, by_hand: _byHand, ...chat } = this.store.get(id);
     this.rememberDiscard(chat);
@@ -291,8 +293,8 @@ export class Projects {
   }
 
   /** What would go with the copy of a chat. What was committed there and pushed is not lost, whatever the project has. */
-  lost(id, final = false) {
-    return this.copies.unsaved(copyOf(this.store.get(id)), this.permission(id), final);
+  lost(id, final = false, automatic = false) {
+    return this.copies.unsaved(copyOf(this.store.get(id)), this.permission(id), final, automatic);
   }
 
   /** That the person put an end to the copy, for a model that has not worked in the project since. */
@@ -562,13 +564,22 @@ export class Projects {
     });
   }
 
-  /** Makes room for one more copy: the oldest one of a task goes whose every change the project has. `idle(id)`: nothing is at work with it. */
+  /** Makes room for one more copy: only idle task or automatic copies whose changes the project has. `idle(id)`: nothing is at work with it. */
   async spare(idle, before) {
-    const old = [...this.store.chats.values()].filter((chat) => chat.started_by && chat.twin && !chat.by_hand && idle(chat.id)).sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1)).slice(0, LOOKED_AT);
+    const eligible = chat => chat?.twin && (chat.started_by || chat.apart === "automatic") && !chat.by_hand
+      && !chat.taking && !chat.undoing && !chat.picking && idle(chat.id);
+    const candidates = [...this.store.chats.values()].filter(eligible).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+    // Rotate past expensive, dirty copies instead of scanning the same four forever.
+    const start = candidates.findIndex(chat => chat.id === this.lastChecked) + 1;
+    const old = candidates.slice(start).concat(candidates.slice(0, start)).slice(0, LOOKED_AT);
     for (const { id } of old) {
+      this.lastChecked = id;
       const lost = await this.rejoin(id, null).catch(() => null);
       if (!lost?.copy || lost.files || lost.git || !idle(id)) continue;
-      if (await this.rejoin(id, { copy: lost.copy, seen: lost.seen, spare: true }, () => before(id)).catch(() => ({})) === null) return;
+      if (await this.rejoin(id, { copy: lost.copy, seen: lost.seen, spare: true, idle: () => eligible(this.store.get(id)) }, () => {
+        if (!eligible(this.store.get(id))) no("cancelled");
+        return before(id);
+      }).catch(() => ({})) === null) return;
     }
   }
 

@@ -194,8 +194,13 @@ export class Coordination {
 
   /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
   async room() {
-    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id);
-    if (projects.full === "copies_full") await projects.spare(idle, (id) => this.vacate(id)).catch((error) => this.log("copy_failed", { error: error.code || error.name }));
+    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id) && !this.runs.undo.at(id) && !projects.replacing.has(id) && !this.store.get(id)?.running;
+    if (projects.full === "copies_full") {
+      this.cleaning ??= projects.spare(idle, (id) => this.vacate(id))
+        .catch((error) => this.log("copy_failed", { error: error.code || error.name }))
+        .finally(() => { this.cleaning = null; });
+      await this.cleaning;
+    }
     return !projects.full;
   }
 
