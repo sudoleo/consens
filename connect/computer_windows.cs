@@ -395,6 +395,10 @@ public static class ConsensHands {
     if (root.Handle != target.Handle && !Belongs(root, target)) throw Fail("covered", root.App);
   }
   static AutomationElement Focused() { try { return AutomationElement.FocusedElement; } catch { return null; } }
+  static void NoSecret() {
+    var field = Focused();
+    try { if (field != null && field.Current.IsPassword) throw Fail("secret"); } catch (ElementNotAvailableException) { }
+  }
   static void MayType() {
     var field = Focused();
     if (field == null) return;
@@ -498,7 +502,10 @@ public static class ConsensHands {
   static void Write(string text, Action<int> sure) {
     text = text.Replace("\r\n", "\n").Replace('\r', '\n');
     for (int i = 0; i < text.Length; i += 1) {
-      if (i % 16 == 0) sure(i);
+      var tabbed = i > 0 && text[i - 1] == '\t';
+      // The next field can be one for a password, and a program needs a moment to go there.
+      if (tabbed) Thread.Sleep(80);
+      if (tabbed || i % 16 == 0) sure(i);
       if (text[i] == '\n' || text[i] == '\t') { Strike(new List<ushort> { (ushort)(text[i] == '\n' ? 0x0D : 0x09) }, 0); continue; }
       var pair = char.IsHighSurrogate(text[i]) && i + 1 < text.Length ? 2 : 1;
       var inputs = new List<Input>();
@@ -688,7 +695,7 @@ public static class ConsensHands {
       Strike(new List<ushort> { 0x08 }, 0);
       Thread.Sleep(60);
     }
-    Write(request.Text("text"), done => { if (!InFront(target)) throw Fail("lost_front", Convert.ToString(done)); });
+    Write(request.Text("text"), done => { if (!InFront(target)) throw Fail("lost_front", Convert.ToString(done)); NoSecret(); });
   }
   static void Key(Request request) {
     var target = Aim(request);
@@ -698,6 +705,7 @@ public static class ConsensHands {
     if (strokes.Count == 0) throw Fail("no_key");
     for (int i = 0; i < strokes.Count; i += 1) {
       if (i > 0 && !InFront(target)) throw Fail("lost_front", Convert.ToString(i));
+      if (i > 0) NoSecret();
       Strike(strokes[i], (int)request.Number("time"));
       Thread.Sleep(60);
     }

@@ -4613,7 +4613,9 @@ Die KI eines Chats sieht und benutzt jedes Programm auf dem Computer wie der Men
 - **Eine Maus.** Ein Chat hat sie bis zum Ende seiner Antwort oder bis er sie 2 Minuten nicht benutzt (`holder`). Vor jedem Schritt muss
   der Nutzer 1 s nichts berührt haben; nach 15 s gibt der Schritt auf (`busy`). Eigene Eingaben zählen nicht als seine.
 - **Was die KI nicht darf.** Kennwortfelder, Seiten von consens, Fragen des Systems und Fenster des Programms selbst weist der Teil des
-  Systems ab, nicht der Prompt.
+  Systems ab, nicht der Prompt. Ein Kennwortfeld auch dann, wenn erst ein Tabulator im selben Text dorthin führt.
+- **Wie lange Marken gelten.** Der Teil des Systems kennt nur die Elemente des letzten Blicks, gleich welcher Chat ihn tat, und nach seinem
+  Ende keine mehr. `Computer.looked` hält fest, wessen Blick das ist; eine Marke aus einem anderen wird abgewiesen.
 - **Freigaben auf dem Mac.** Fehlt „Gerätesteuerung“ (`control`), zeigt macOS seine Frage, und der Aufruf wartet bis zu 2 Minuten darauf.
   Fehlt nur die Bildschirmaufnahme, geht es mit Text ohne Bild weiter.
 - **Von „node“ zu „consens“** (`own_name.mjs`). Benutzt die KI den Computer unter dem alten Namen, zieht der Dienst um: nur mit dem Node aus

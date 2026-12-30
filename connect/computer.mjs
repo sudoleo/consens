@@ -66,6 +66,9 @@ export class NoHands extends Error {
   }
 }
 
+/** A long name can carry signs nobody sees, such as where it may be parted: "System\u00adeinstellungen". */
+export const plainName = (name) => name.replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, "").normalize("NFC").trim().toLowerCase();
+
 const REFERENCES = ["UIAutomationClient", "UIAutomationTypes", "WindowsBase", "System.Core", "System.Drawing", "System.Windows.Forms", "System.Web.Extensions", "Microsoft.CSharp"];
 /**
  * The source comes in as the first line: too long for a command line, and a file would need leave to run scripts.
@@ -200,11 +203,11 @@ export class Computer {
   /** One request to the system's part. `gone` cuts it off in the middle: a text that is being typed must stop with the answer. */
   async ask(what, more, gone) {
     clearTimeout(this.timer);
-    await this.start();
     const cut = () => { this.unsure = true; this.quit("SIGKILL"); };
-    if (gone?.aborted) throw new NoHands("ended");
-    gone?.addEventListener("abort", cut, { once: true });
     try {
+      await this.start();
+      if (gone?.aborted) throw new NoHands("ended");
+      gone?.addEventListener("abort", cut, { once: true });
       return await this.send(what, more);
     } finally {
       gone?.removeEventListener("abort", cut);
@@ -217,9 +220,26 @@ export class Computer {
   /** An app by its name, or an address with what the person has for it. */
   async open({ app, address }, gone) {
     if (this.platform === "win32") return this.ask("open", app ? { app } : { address }, gone);
-    const { code, stderr } = await this.run("/usr/bin/open", app ? ["-a", app] : [address], { env: childEnv(), timeout: 20_000 });
-    if (code !== 0) throw app && /unable to find application/i.test(stderr) ? new NoHands("no_app", app) : new NoHands("broken", stderr.trim().slice(0, 300));
+    const opens = (...args) => this.run("/usr/bin/open", args, { env: childEnv(), timeout: 20_000 });
+    let { code, stderr } = await opens(...(app ? ["-a", app] : [address]));
+    if (code !== 0 && app && /unable to find application/i.test(stderr)) {
+      const file = await this.shownAs(app);
+      if (!file) throw new NoHands("no_app", app);
+      ({ code, stderr } = await opens(file));
+    }
+    if (code !== 0) throw new NoHands("broken", stderr.trim().slice(0, 300));
     return {};
+  }
+
+  /** `open` knows an app of the Mac only by the name of its file: Calculator, which a German Mac shows as Rechner. */
+  async shownAs(app) {
+    const { stdout } = await this.run("/usr/bin/mdfind", ["-attr", "kMDItemDisplayName", "kMDItemContentType == 'com.apple.application-bundle'"], { env: childEnv(), timeout: 5000 });
+    const homes = ["/System/Applications/", "/Applications/", path.join(os.homedir(), "Applications/")];
+    for (const line of stdout.split("\n")) {
+      const [file, name] = line.split(/ {3}kMDItemDisplayName = /);
+      if (name && plainName(name) === plainName(app) && homes.some((home) => file.startsWith(home))) return file;
+    }
+    return "";
   }
 
   /** Without a signal it ends in order: its input is over, and it lets go of what it holds. */

@@ -9,7 +9,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { ENDS, NoHands, WHY } from "./computer.mjs";
+import { ENDS, NoHands, plainName, WHY } from "./computer.mjs";
 import { listedAs } from "./listed.mjs";
 import { questioned } from "./pause.mjs";
 import { language, say } from "./text.mjs";
@@ -64,6 +64,8 @@ const pause = (time) => new Promise((resolve) => { setTimeout(resolve, time); })
 const refused = (reason) => ({ parts: [reason], failed: true });
 const object = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
 const flat = (text, most) => String(text ?? "").replace(/[\u200b-\u200f\u2060\ufeff]/g, "").replace(/\s+/g, " ").trim().slice(0, most).toWellFormed();
+/** On a Mac an app also has the name of its file, which is another one where the system speaks another language. */
+const called = ({ app, file = "" }, name, same = (one) => one.includes(name)) => [app, file].some((one) => one && same(plainName(one)));
 const quoted = (text, most) => JSON.stringify(flat(text, most));
 class Wrong extends Error {}
 
@@ -162,9 +164,17 @@ export class ComputerTools {
     try {
       await this.leave(run, seat, gone);
       this.take(run);
+      const blind = seat.sees === false;
+      // macOS tells a program that runs already nothing of a leave to see the screen. Before steps it has to stay: the marks are its.
+      if (blind && !wanted.steps) this.computer.quit();
       await this.ready(seat, said, gone, (reason) => show("running", { reason }));
-      if (wanted.steps) await this.use(run, seat, wanted.steps, said, gone);
-      else await this.choose(seat, wanted, gone);
+      if (wanted.steps) {
+        await this.use(run, seat, wanted.steps, said, gone);
+        if (blind && !seat.sees && !gone.aborted) {
+          this.computer.quit();
+          seat.sees = (await this.computer.ask("state", {}, gone)).screen;
+        }
+      } else await this.choose(seat, wanted, gone);
       if (run.over || gone.aborted) return refused("This was cut off.");
       this.wanted();
       const seen = await this.see(run, seat, wanted, said, gone);
@@ -259,8 +269,6 @@ export class ComputerTools {
 
   /** Waits for what only the person can allow, where macOS asks them for it right now. */
   async ready(seat, said, gone, waiting) {
-    // macOS tells a program that runs already nothing of a leave to see the screen.
-    if (seat.sees === false) this.computer.quit();
     let state = await this.computer.ask("state", {}, gone);
     if (state.away) throw new NoHands("away");
     if (state.locked) throw new NoHands("locked");
@@ -306,11 +314,11 @@ export class ComputerTools {
   }
 
   window(seat, name) {
-    const plain = flat(name, 200).replace(/^\[|\]$/g, "").toLowerCase();
+    const plain = plainName(flat(name, 200).replace(/^\[|\]$/g, ""));
     if (!plain) return null;
     if (/^w\d+$/.test(plain)) return seat.windows.get(plain) || null;
     const open = seat.open || [];
-    return open.find(({ app }) => app.toLowerCase() === plain) || open.find(({ app }) => app.toLowerCase().includes(plain)) || open.find(({ title }) => title.toLowerCase().includes(plain)) || null;
+    return open.find((one) => called(one, plain, (name) => name === plain)) || open.find((one) => called(one, plain)) || open.find(({ title }) => title.toLowerCase().includes(plain)) || null;
   }
 
   async choose(seat, { window, screen }, gone) {
@@ -384,6 +392,8 @@ export class ComputerTools {
     if (ref !== undefined && ref !== "") {
       const index = this.index(ref);
       if (!seat.refs[index]) throw new Wrong(`there is no ${flat(ref, 20)} in the last look.`);
+      // The system's part keeps one look, that of whichever chat looked last, and none beyond its end.
+      if (this.computer.looked?.seat !== seat || this.computer.looked.hands !== this.computer.hands) throw new Wrong("the marks of the last look no longer count. Look again.");
       if (seat.refs[index].window !== seat.target) throw new Wrong("this mark belongs to another window than the one you use now. Look at that one first.");
       return { [names[0]]: index };
     }
@@ -410,7 +420,8 @@ export class ComputerTools {
     }
     if (!seat.target) throw new Wrong("no window is open. The step `open` starts a program.");
     // A place of a picture counts only as long as the window is where it was.
-    if (seat.view?.window && !ref && Number.isFinite(x) && what !== "place") {
+    const placed = (!ref && Number.isFinite(x)) || (what === "drag" && !step.to && Number.isFinite(step.to_x));
+    if (seat.view?.window && placed && what !== "place") {
       if (seat.view.window !== seat.target) throw new Wrong("the picture shows another window than the one you use now. Look again.");
       const now = (await this.windows(seat, gone)).find(({ id }) => id === seat.target);
       if (!now) throw new NoHands("no_window");
@@ -465,7 +476,7 @@ export class ComputerTools {
       await pause(300);
       const open = await this.windows(seat, gone);
       const front = this.first(open);
-      if (front && (!before.has(front.id) || front.id !== was || (name && front.app.toLowerCase().includes(name.toLowerCase())) || front.title !== before.get(front.id).title)) {
+      if (front && (!before.has(front.id) || front.id !== was || (name && called(front, plainName(name))) || front.title !== before.get(front.id).title)) {
         seat.target = front.id;
         await pause(700);
         return;
@@ -507,6 +518,7 @@ export class ComputerTools {
     let read = { parts: [], menus: [] };
     try {
       read = await this.computer.ask("parts", { window: target.id }, gone);
+      this.computer.looked = { seat, hands: this.computer.hands };
     } catch (error) {
       if (!(error instanceof NoHands) || ENDS.has(error.code)) throw error;
       said.push(`What stands in the window cannot be read: ${error.message}`);

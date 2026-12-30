@@ -8,16 +8,21 @@ import fs from "node:fs";
 import readline from "node:readline";
 
 const [world, heard] = process.argv.slice(2);
+/** As in the real one, marks are numbers into what this process read last, whichever chat asked for it. */
+let kept = [];
 const say = (words) => process.stdout.write(`${JSON.stringify(words)}\n`);
 
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, do: what, ...more } = JSON.parse(line);
   const now = JSON.parse(fs.readFileSync(world, "utf8"));
-  fs.appendFileSync(heard, `${JSON.stringify([what, more])}\n`);
+  fs.appendFileSync(heard, `${JSON.stringify([what, more, ...(Number.isInteger(more.part) ? [kept[more.part]?.name ?? null] : [])])}\n`);
   if (now.dies === what) process.exit(3);
   if (now.silent === what) return;
   const error = now.errors?.[what];
   if (error) return say({ id, ok: false, error: error[0], detail: error[1] || "" });
+  if (what === "parts") kept = now.parts;
+  const marks = [more.part, more.to_part].filter(Number.isInteger);
+  if (marks.some((one) => !kept[one])) return say({ id, ok: false, error: "no_part", detail: "" });
   const answers = {
     state: now.state, windows: { screens: now.screens, windows: now.windows }, pointer: { x: 0, y: 0, still: now.still },
     parts: { parts: now.parts, menus: ["File"], cut: false },
