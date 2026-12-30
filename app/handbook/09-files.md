@@ -5,7 +5,9 @@ Attach files and photos, get documents and pictures made, look at them, and dict
 words: upload, PDF, Word, docx, CSV, Excel, xlsx, Text, attachment, Datei hochladen, anhängen, Dokument, Anhang, drag and drop, reinziehen, Foto, Bild, paste, einfügen, screenshot, Foto schicken, Dokument schicken, PDF lesen lassen, send a photo, upload a document, Datei rein, wo lade ich hoch, Büroklammer, paperclip, how do I add a file, Rechnung hochladen, Vertrag prüfen lassen, Datei mitschicken
 (+) at the message field → [[Files]], on a phone also [[Photos]] and [[Camera]]; or drag a file into the window, or paste a screenshot. Types: PDF, Word (.docx), TXT, MD, CSV, PNG, JPG, WebP.
 
-Up to {{ files_per_message }} files per message, {{ file_mb }} MB each; photos may have up to {{ picture_mb }} MB, the page makes them smaller. More files go into the next message; the agent still has the earlier ones.
+Up to {{ files_per_message }} files per message, {{ file_mb }} MB each; photos may have up to {{ picture_mb }} MB, the page makes them smaller. Pictures added to comments on selected passages count toward the same limit. Scroll the row sideways to see every file. If you choose too many at once, the first ones that fit stay in the field. Send the remaining files in another message.
+
+Even with a full message, the agent can open pictures and scanned PDFs already in this chat if the model supports them. It keeps up to {{ files_per_message }} additional visual files open at once.
 
 An Excel file: save it as CSV or PDF first. Audio and video cannot be attached.
 
@@ -16,7 +18,7 @@ words: too large, not supported, upload failed, zu groß, nicht unterstützt, Ho
 - Type not supported: save it as PDF, .docx, CSV or a picture.
 - [[This file couldn’t be uploaded. Try again.]]: connection; try again.
 - Only partly readable: usually a scan or a very long PDF. Take photos of the pages or paste the text.
-- In [[Compare]], all files of a question together may have 6 MB, pictures not counted.
+- In [[Compare]], all files together may have {{ compare_file_mb }} MB after the browser reduces the pictures. If they exceed that limit, they stay in the field. Remove a file or switch back to a chat.
 - [[Too many uploads in a short time. Please wait a few minutes.]]: just that.
 - Storage of the account full: see the limits below, or remove old files in their chats.
 

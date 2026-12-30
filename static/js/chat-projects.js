@@ -41,8 +41,9 @@
 //   arrange(list, chats) both kinds with their rows, as the list just found them
 //   told()               the rows say how their chats stand: the entry of the sidebar and the pages follow
 //   all()                both kinds, {id, name, hint, folder}
-//   stateOf(id)          "needs" the person, "works", "done" and not seen yet, or ""
+//   stateOf(id)          "needs" the person, "works", "waits" while nothing in it does, "done" and not seen yet, or ""
 //   standing(id)         how one chat stands itself, without what it gave to others
+//   nowOf(id, state)     that state as it is true right now: "away" for work on a computer that cannot be reached
 //   halted(id)           this project chat has said nothing since one of its tasks was stopped
 //   known(id), nameOf(id), heard()   heard: consens has named the projects
 //   bring(id), hasChats(id), onPage(id)   all chats of the project whose page is open, whether they are here, and
@@ -178,7 +179,15 @@
   }
   const all = () => [...ordered(), ...folders.values()].map(project => about(project.id)).filter(Boolean);
 
-  const NEEDS = ["asking", "failed"], WORKS = ["running", "queued", "later"];
+  const NEEDS = ["asking", "failed"], WAITS = ["queued", "later", "away"];
+  // What a computer last said stays when it goes away, and nobody knows what became of its work. What another plan takes
+  // over at once (docs/connect.md "Abos von selbst ausgleichen") does not wait.
+  function nowOf(id, state) {
+    if (!["running", "queued", "later"].includes(state)) return state || "";
+    const own = App.connect?.chat?.(id);
+    if (own && App.connect.devices().find(device => device.id === own.device)?.online === false) return "away";
+    return state === "later" && App.connectTasks?.get?.(id)?.balance === "moves" ? "running" : state;
+  }
   const giverOf = id => App.connectTasks?.partOf?.(metaOf(id)) || "";
   // One of its tasks was stopped after its last word: what it said before is no result of theirs, and nothing more comes.
   function halted(id) {
@@ -189,7 +198,7 @@
   // it went, unless it was stopped before it could.
   function newsOf(row) {
     const { state } = App.chatAbout?.standing(row) || {};
-    if (state !== "done") return state || "";
+    if (state !== "done") return nowOf(row.dataset.id, state);
     if (halted(row.dataset.id)) return "";
     const giver = giverOf(row.dataset.id), from = giver && rowOf(giver);
     return !from || halted(giver) || !["", "done"].includes(App.chatAbout.standing(from).state || "") ? state : "";
@@ -200,9 +209,12 @@
     return "alone" in own ? own.alone || { state: "" } : own;
   }
   function stateOf(id) {
+    const rows = members.get(id) || [], news = new Map(rows.map(row => [row.dataset.id, newsOf(row)]));
+    // A project chat that has given away tasks is at work until they are over. How the project stands is up to them.
+    const open = new Set([...news].filter(([, state]) => state === "running" || WAITS.includes(state)).map(([chat]) => giverOf(chat)));
     // The project is not done with what was done before the rest was stopped.
-    const states = (members.get(id) || []).map(row => { const state = newsOf(row); return state === "done" && halted(giverOf(row.dataset.id)) ? "" : state; });
-    return states.some(state => NEEDS.includes(state)) ? "needs" : states.some(state => WORKS.includes(state)) ? "works" : states.includes("done") ? "done" : "";
+    const states = [...news].map(([chat, state]) => (state === "running" && open.has(chat)) || (state === "done" && halted(giverOf(chat))) ? "" : state);
+    return states.some(state => NEEDS.includes(state)) ? "needs" : states.includes("running") ? "works" : states.some(state => WAITS.includes(state)) ? "waits" : states.includes("done") ? "done" : "";
   }
 
   function told() {
@@ -1023,7 +1035,7 @@
   }
 
   App.chatProjects = Object.freeze({
-    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, stateOf, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
     choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),

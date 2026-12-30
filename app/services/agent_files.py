@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.observability import safe_exception
 from app.services import agent_file_extract, persistence_guard
 from app.services.chat_store import ChatStore, ChatNotFound
-from app.services.llm.attachments import parse_attachments
+from app.services.llm.attachments import MAX_ATTACHMENTS, parse_attachments
 from app.services.agent_tools import ReadOnlyTool
 from app.services.agent_tokens import pdf_visual_tokens
 
@@ -500,7 +500,8 @@ class AgentFiles:
 # What read_file says of a file without text parts (FileContext.read): where
 # its content is, since ``excerpts`` is empty.
 READ_VISUAL_NOTE = ("This file has no text to excerpt (a picture, or a PDF of scanned pages). The file itself "
-                    "comes with your next step, as far as this model takes pictures or PDFs.")
+                    "comes with your next step, as far as this model takes pictures or PDFs. "
+                    f"Only the last {MAX_ATTACHMENTS} additional visual files stay open.")
 
 
 # A file's text lies in parts of up to about 4,000 characters (the upload
@@ -527,6 +528,7 @@ class FileContext:
         # Files the model opened itself; kept apart so they never evict the
         # user's explicit selection from later evidence.
         self.read_ids = []
+        self._reads_lock = threading.Lock()
         # Object bytes by file id, with the hash they were checked against:
         # every step and every comparison answer of the turn sends the same
         # image/PDF, so it is downloaded once per turn, not once per call.
@@ -559,7 +561,10 @@ class FileContext:
                 + ". A file still being processed can be read once it is ready.") from None
         visual = data["mime"].startswith("image/") or not data["parts"]
         if visual and args.file_id not in self.file_ids:
-            self.read_ids = [fid for fid in self.read_ids if fid != args.file_id][-(4):] + [args.file_id]
+            # Several read_file calls can finish in parallel in one step.
+            with self._reads_lock:
+                recent = [fid for fid in self.read_ids if fid != args.file_id]
+                self.read_ids = [*recent, args.file_id][-MAX_ATTACHMENTS:]
         result = self._excerpts(data, args)
         if visual and not result["excerpts"]:
             # Without it the result reads as an empty file: a picture or a
@@ -596,7 +601,7 @@ class FileContext:
 
     def selection(self):
         """User selection first, then visual files the model opened, at most five."""
-        return list(dict.fromkeys([*self.file_ids, *self.read_ids]))[:5]
+        return list(dict.fromkeys([*self.file_ids, *self.read_ids]))[:MAX_ATTACHMENTS]
 
     def attachment(self, file_id):
         """``(metadata, bytes)`` of one file of this chat, downloaded once per
@@ -621,13 +626,17 @@ class FileContext:
         """``messages`` with one user message of file evidence, inserted after
         ``messages[:anchor]`` (default: at the end).
 
-        A fixed ``anchor`` and ``query`` keep the block byte-identical in
-        every step of a turn, so providers serve it from the prompt cache."""
-        ids = self.selection() if file_ids is None else file_ids
+        A fixed ``anchor`` and ``query`` keep unchanged evidence byte-identical
+        across steps, so providers can serve it from the prompt cache."""
+        # Only the agent that opened the files gets its additional visual
+        # evidence. Explicit worker selections keep their own bound.
+        ids = self.file_ids if file_ids is None else file_ids
+        if len(ids) > MAX_ATTACHMENTS:
+            raise FileUnavailable("Select at most five files for a model call.")
+        if file_ids is None:
+            ids = [*ids, *self.read_ids]
         if not ids:
             return messages
-        if len(ids) > 5:
-            raise FileUnavailable("Select at most five files for a model call.")
         from app.services.llm import agent_model_metadata
         metadata = agent_model_metadata.snapshot().get(model.model, {})
         modalities = (metadata.get("architecture") or {}).get("input_modalities", [])

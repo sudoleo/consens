@@ -71,7 +71,7 @@ def inside(page, project):
     """The chats on the page of this project."""
     page.evaluate("id => App.watch.openProject(id)", project)
     expect(page.locator("#projectPageTitle")).to_be_visible()
-    return page.locator("#projectPageLatest .project-from-name")
+    return page.locator(".project-results .project-from-name")
 
 
 @VIEWS

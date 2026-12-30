@@ -17,7 +17,7 @@ from app.services import image_decode
 
 logger = logging.getLogger(__name__)
 
-MAX_ATTACHMENTS = 2
+MAX_ATTACHMENTS = 5
 MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024  # 5 MB pro Datei (Eingang)
 MAX_ATTACHMENT_BASE64_CHARS = 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3)
 

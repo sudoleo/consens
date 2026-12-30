@@ -32,7 +32,7 @@
   // Under the megabyte that both sides take, with room for the signature.
   const MOST_BYTES = 900000;
   // consens takes ten files a minute, and this message may bring some itself.
-  const MOST_FILES = { here: 4, computer: 10 };
+  const COMPUTER_FILES = 10;
   const FILE_BYTES = 5 * 1024 * 1024;
   const FILES_MS = 45000;
   const HEX = /^[0-9a-f]{32}$/;
@@ -82,22 +82,29 @@
     return all;
   }
 
+  const additions = turn => (Array.isArray(turn.agent_activity) ? turn.agent_activity : []).filter(item =>
+    item?.from_user && (item.text || Array.isArray(item.note_files) && item.note_files.length));
+  const batches = (turn, added = additions(turn)) => [turn.attachments || [], ...added.map(item =>
+    Array.isArray(item.note_files) ? item.note_files.filter(file => /^image\/(png|jpeg|webp|gif)$/.test(file?.mime)) : [])];
+  const joined = (turn, added, carried) => App.quote.join([String(turn.question), ...added.map(item => String(item.text || ""))],
+    batches(turn, added), carried);
+  const metadata = ({ id, name, mime, size }) => ({ id, name: String(name || "file").slice(0, 200), mime: String(mime || "").slice(0, 100), size: Number(size) || 0 });
+
   function wire(turn, shortened) {
     const settings = turn.agent_settings || {};
     const label = settings.several && !settings.picked ? settings.several.map(one => one.label).join(", ") : settings.label || App.agentChat.modelLabel(settings.model_id);
     // What the user added while it was being answered is no step of the work.
-    const added = (Array.isArray(turn.agent_activity) ? turn.agent_activity : []).filter(item => item?.from_user && item.text).map(item => String(item.text));
+    const added = additions(turn);
     const names = turn.plan_chat || turn.answer_origin === "plan" ? App.planShare?.names(turn) : null;
     // The quote marker must come after all of the user's own words.
-    const question = added.length ? App.quote.join([String(turn.question), ...added]) : String(turn.question);
+    const question = added.length ? joined(turn, added) : String(turn.question);
     const answer = String(turn.consensus || "");
     const completed = turn.status === "completed" || (turn.status === "pending" && turn.agent_answer_fixed === true);
     if (Math.max(question.length, answer.length) > TEXT_CHARS - 10 || turn.sources?.length > 50) shortened.add(idOf(turn));
     return { id: idOf(turn), question: excerpt(question, TEXT_CHARS - 10), answer: tail(answer, TEXT_CHARS - 10),
       status: completed ? "completed" : "failed", label: String(label || "").slice(0, 80), model_id: String(settings.model_id || "").slice(0, 160),
       ...(turn.created_at ? { created_at: String(turn.created_at) } : {}), ...(turn.completed_at ? { completed_at: String(turn.completed_at) } : {}),
-      attachments: (turn.attachments || []).filter(file => HEX.test(file?.id)).slice(0, 10)
-        .map(({ id, name, mime, size }) => ({ id, name: String(name || "file").slice(0, 200), mime: String(mime || "").slice(0, 100), size: Number(size) || 0 })),
+      attachments: (turn.attachments || []).filter(file => HEX.test(file?.id)).slice(0, COMPUTER_FILES).map(metadata),
       sources: (Array.isArray(turn.sources) ? turn.sources : []).filter(source => /^https?:/.test(source?.url)).slice(0, 50)
         .map(({ id, url, title }) => ({ ...(id ? { id: String(id) } : {}), url: String(url), title: String(title || "").slice(0, 300) })),
       ...(turn.made_images > 0 ? { made_images: Math.min(turn.made_images, 99) } : {}),
@@ -130,7 +137,7 @@
     if (kept.length === turns.length || first.earlier) return { sent: kept, long: MOST_BYTES - room > 100000 };
     const original = wire(first, shortened);
     const quote = { id: original.id, status: original.status, label: original.label, model_id: original.model_id,
-      question: excerpt(original.question, 4000), answer: "[…]", attachments: [], sources: [],
+      question: excerpt(joined(first, additions(first), []), 4000), answer: "[…]", attachments: [], sources: [],
       ...(original.place_names ? { place_names: original.place_names } : {}) };
     const reserved = bytes(quote);
     while (kept.length > 1 && (kept.length >= MOST_TURNS || room < reserved)) room += bytes(kept.shift());
@@ -222,7 +229,7 @@
 
   // A file is copied once, under its original id. Attachments have priority.
   function selection(turns, files, to, folder, full) {
-    const most = to ? MOST_FILES.computer : MOST_FILES.here;
+    const most = to ? COMPUTER_FILES : App.attachments.maxFiles;
     const shortened = new Set();
     const { sent, quote, long } = fitting(turns, shortened), queue = [], left = [];
     const originals = new Map(turns.map(turn => [idOf(turn), turn]));
@@ -242,6 +249,19 @@
       else queue.push([{ ...file, size: meta.size }, { id: file.id, turn_id: turn, answer }]);
     }
     for (const turn of [...sent].reverse()) {
+      // The quota is for the transfer, while each addition had its own quota.
+      // Choose newest first, then restore the reading order for the recipient.
+      const source = originals.get(turn.id), added = additions(source), groups = batches(source, added);
+      if (turn !== quote && groups.slice(1).some(group => group.length)) {
+        const start = queue.length;
+        for (const file of groups.flat().reverse()) {
+          if (!HEX.test(file?.id)) continue;
+          take(metadata(file), turn.id, false, !to && !App.attachments.acceptsMime(file.mime) ? App.t("unsupported file type") : "");
+        }
+        turn.attachments = queue.slice(start).reverse().map(([file]) => file);
+        turn.question = excerpt(joined(source, added, turn.attachments), turn.question.length);
+        continue;
+      }
       // consens keeps only the first accepted metadata entries per question
       // (normalize_attachment_meta). It refuses uploads for any other id.
       let accepted = 0;
@@ -253,7 +273,7 @@
     }
     // A result copied from a previous chat is stored as an upload with
     // its original turn. An attachment outside the excerpt must stay out.
-    const attached = new Set(turns.flatMap(turn => (turn.attachments || []).map(file => file?.id)));
+    const attached = new Set(turns.flatMap(turn => batches(turn).flat().map(file => file?.id)));
     const made = (files || []).filter(file => originals.has(file.turn_id) && (["vm_file", "made_image", "document"].includes(file.kind)
       || (file.kind === "upload" && !attached.has(file.id))))
       .sort((a, b) => (newest.get(b.turn_id) ?? -1) - (newest.get(a.turn_id) ?? -1));
@@ -263,7 +283,7 @@
         : !newest.has(file.turn_id) ? App.t("outside the excerpt") : "");
     }
     for (const turn of turns) {
-      for (const file of turn.attachments || []) if (file) take(file, idOf(turn), false, App.t("outside the excerpt"));
+      for (const file of batches(turn).flat()) if (file) take(file, idOf(turn), false, App.t("outside the excerpt"));
     }
     // A return starts just after the known seam, even at a page boundary.
     const more = Boolean(quote || sent.length < turns.length

@@ -50,21 +50,21 @@ def test_a_new_project_begins_with_a_message_and_is_nothing_before(journey):
     # Turned back, with words in the field and without: there is no project, here or on the server.
     page.locator('#sidebarProjects').click()
     tiles = page.locator('#projectsPage .project-tile')
-    expect(tiles).to_have_text(['New project'])
+    expect(tiles).to_have_count(0)
     for words in ('', 'Three days in Lisbon'):
-        tiles.first.click()
+        page.locator('#projectsPageNew').click()
         field = page.locator('#questionInput')
         expect(field).to_be_focused()
         expect(field).to_have_attribute('placeholder', 'What is it about?')
         if words:
             page.keyboard.type(words)
         page.locator('#projectPageBack').click()
-        expect(tiles).to_have_text(['New project'])
+        expect(tiles).to_have_count(0)
     assert not asked and _projects(j) == []
     page.locator('#projectsPage').screenshot(path=str(SHOTS / 'projects-none.png'))
 
     # Sent, it is one, and its chat stands there. The field goes to its place in one movement.
-    tiles.first.click()
+    page.locator('#projectsPageNew').click()
     question = 'Plan three days in Lisbon by train for ' + j.uid
     page.fill('#questionInput', question)
     before = page.locator('.input-section .chat-input-container').bounding_box()
@@ -90,14 +90,14 @@ def test_a_new_project_begins_with_a_message_and_is_nothing_before(journey):
     # Back leads to the project, whose address is its own by now, and from there to all of them.
     page.go_back()
     expect(page.locator('#projectPageTitle')).to_have_text(project['name'])
-    expect(page.locator('#projectPageLatest > .project-entry')).to_have_count(1)
+    expect(page.locator('.project-results > .project-entry')).to_have_count(1)
     assert page.url.endswith('/app/project#' + project['id'])
     page.go_back()
-    expect(tiles).to_have_count(2)
-    expect(tiles.nth(1).locator('.project-tile-name')).to_have_text(project['name'])
+    expect(tiles).to_have_count(1)
+    expect(tiles.first.locator('.project-tile-name')).to_have_text(project['name'])
 
     # A name the person gives stays, whatever title comes.
-    tiles.nth(1).click()
+    tiles.first.click()
     page.locator('#projectPageMenu').click()
     page.locator('.bookmark-menu-item[data-action="rename"]').click()
     page.locator('.project-head > input').fill('Lisbon')
@@ -167,7 +167,7 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     entry.click()
     page.locator('#projectsPage .project-tile', has_text='Thesis').click()
     expect(page.locator('#projectPageTitle')).to_have_text('Thesis')
-    page.locator('#projectPageLatest .project-entry-open').click()
+    page.locator('.project-results .project-entry-open').click()
     expect(page.locator('#projectPage')).to_be_hidden()
     expect(row).to_have_class(re.compile('is-active'))
     expect(line).to_have_class(re.compile('is-around'))
@@ -199,7 +199,7 @@ def test_a_chat_moves_into_a_project_is_found_by_it_and_stays_when_it_is_deleted
     tile.locator('.project-options').click()
     expect(page.locator('.bookmark-menu-item[data-action="delete"]')).to_have_text("Delete project")
     page.locator('.bookmark-menu-item[data-action="delete"]').click()
-    expect(page.locator('#projectsPage .project-tile')).to_have_text(['New project'])
+    expect(page.locator('#projectsPage .project-tile')).to_have_count(0)
     expect(row).to_be_visible()
     with page.expect_response(lambda r: '/projects/' in r.url and r.request.method == 'DELETE', timeout=15000) as deleted:
         pass

@@ -789,6 +789,8 @@
       "provides": {
         "passages": {
           "until": {
+            "showProblem": false,
+            "removing": false,
             "enabled": false,
             "render": null,
             "edit": null,

@@ -7,6 +7,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // and nothing continues a chat or writes a consensus (that pipeline runs on
 // the server for Watches, the API and topics).
 const BODY = `
+  <div id="attachmentBar" data-compare-bytes="6291456"></div>
   <textarea id="questionInput"></textarea>
   <button id="sendButton"></button>
   <input type="checkbox" id="reasoningToggle">
@@ -248,10 +249,15 @@ describe("Compare: the one run the browser starts besides Agent", () => {
       "The attachments are too large together. The limit is 6 MB per question.");
     expect(document.getElementById("questionInput").value).toBe("Compare these");
 
-    // The server shrinks an image before it counts it: a PDF beside one goes out.
-    pending = [file("a.pdf", "application/pdf", 5 * MB), file("photo.jpg", "image/jpeg", 1.4 * MB)];
+    // Compare sends one JSON body per provider, including prepared images.
+    pending = Array.from({ length: 5 }, (_, i) => file(i + ".jpg", "image/jpeg", 1.4 * MB));
     const later = window.Date.now() + 1000;
     window.Date.now = () => later;
+    await window.sendQuestion();
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(document.getElementById("questionInput").value).toBe("Compare these");
+    pending = [file("a.pdf", "application/pdf", 5 * MB), file("photo.jpg", "image/jpeg", 0.9 * MB)];
+    window.Date.now = () => later + 1000;
     await window.sendQuestion();
     expect(window.fetch.mock.calls.map(([url]) => url)).toEqual(["/prepare"]);
     dom.window.close();

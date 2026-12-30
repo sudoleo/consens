@@ -53,6 +53,7 @@
     box.hidden = !state.text;
     window.App.chatList?.draftsChanged?.();
     window.App.passages?.render(state.items);
+    window.App.attachments?.syncPassages?.();
     if (window.App.agentChat?.isSelected?.()) window.updateQuestionInputAccess?.();
   }
 
@@ -72,7 +73,7 @@
     const parts = [first, second].map(raw => raw && !Array.isArray(raw) && typeof raw === "object" ? raw : { quote: raw });
     const lines = parts.flatMap(part => part.lines || []);
     const [own, more] = parts.map(({ quote }) => Array.isArray(quote) ? quote : quote ? [{ text: quote, comment: "" }] : []);
-    const added = more.filter(item => !own.some(({ text, comment }) => text === item.text && (comment || "") === (item.comment || "")));
+    const added = more.filter(item => !own.some(({ text, comment, link }) => link === item.link && text === item.text && (comment || "") === (item.comment || "")));
     const quote = own.length && added.length ? [...own, ...added] : parts[0].quote || parts[1].quote || "";
     return lines.length ? { quote, lines } : quote;
   }
@@ -80,11 +81,11 @@
   // Messages that were written one after the other, as one draft: the words of
   // all, and their comments apart from them again. `spoken`: what of all of
   // them was dictated.
-  function unpack(messages, spoken) {
+  function unpack(messages, spoken, batches = []) {
     let quote = "";
-    const text = messages.map(message => {
-      const back = draft(message, spoken);
-      if (!back.quote?.lines && (window.App.native || !back.quote)) return message;
+    const text = messages.map((message, index) => {
+      const back = draft(message, spoken, batches[index]);
+      if (!back.quote?.lines && ((window.App.native && !back.quote?.some?.(item => item.link)) || !back.quote)) return message;
       quote = quote ? both(quote, back.quote) : back.quote;
       return back.text;
     }).filter(words => words?.trim()).join("\n\n");
@@ -92,11 +93,21 @@
   }
 
   // One message as the draft it was: what set() takes, and the typed words.
-  function draft(message, spoken = []) {
+  function draft(message, spoken = [], files) {
     const { typed, quote, items = quote, lines } = split(message);
     const restored = typeof items === "string" && items.length > MAX_QUOTE_CHARS
       ? [{ text: items, comment: "", whole: true }] : items;
     for (const item of Array.isArray(items) ? items : []) {
+      if (item.images && files) {
+        const pictures = files.filter(isPicture);
+        for (const n of item.images) {
+          const picture = pictures[n - 1];
+          if (picture) {
+            item.link ||= picture.passage;
+            picture.passage = link(item);
+          }
+        }
+      }
       if (item.text.length > MAX_QUOTE_CHARS) item.whole = true;
       const heard = spoken.filter(piece => item.comment.includes(piece));
       if (heard.length) item.spoken = heard;
@@ -106,8 +117,24 @@
 
   // Several messages as one (connect-outbox.js). One after the other, only the
   // passages and comments of the last could be told from the words around them.
-  function join(messages) {
-    return composeDrafts(messages.map(message => draft(message)));
+  function join(messages, batches = [], carried = null) {
+    // When a conversation changes sides some pictures stay behind. The numbers
+    // in the quote belong to the pictures that actually go, in their final order.
+    const kept = carried?.filter(isPicture).map(file => file.id);
+    let offset = 0;
+    return composeDrafts(messages.map((message, index) => {
+      const part = draft(message);
+      const items = part.quote?.lines ? part.quote.quote : part.quote;
+      const pictures = batches[index]?.filter(isPicture) || [];
+      if ((kept || offset) && Array.isArray(items)) {
+        for (const item of items) if (item.images) {
+          item.images = kept ? item.images.map(n => kept.indexOf(pictures[n - 1]?.id) + 1).filter(Boolean)
+            : item.images.map(n => n + offset);
+        }
+      }
+      offset += pictures.length;
+      return part;
+    }));
   }
 
   function composeDrafts(drafts) {
@@ -124,8 +151,8 @@
     // On a failed send restore the words and notes without DOM ranges
     // from a previous rendering of the answer.
     const items = Array.isArray(raw) ? raw : [{ text: raw }];
-    state.items = items.map(({ text, comment, asked, spoken, whole }) => ({
-      text: normalize(text, whole ? Infinity : MAX_QUOTE_CHARS), ...(whole ? { whole: true } : {}), comment: String(comment || ""), ...(asked ? { asked: true } : {}), ...(spoken ? { spoken } : {})
+    state.items = items.map(({ text, comment, asked, spoken, whole, link }) => ({
+      ...(link ? { link } : {}), text: normalize(text, whole ? Infinity : MAX_QUOTE_CHARS), ...(whole ? { whole: true } : {}), comment: String(comment || ""), ...(asked ? { asked: true } : {}), ...(spoken ? { spoken } : {})
     })).filter(item => item.text);
     render();
     return state.text;
@@ -135,6 +162,12 @@
   // is typed there is the comment on it, not a question about all of them.
   const joined = (...parts) => parts.map(part => part.trim()).filter(Boolean).join("\n");
   const asked = () => state.items.find(item => item.asked);
+
+  // Draft links survive renumbering and duplicate filenames. Only ordinals in
+  // the outgoing image list belong in the message, never a local identifier.
+  const link = (item = asked()) => item ? (item.link ||= crypto.randomUUID()) : undefined;
+  const numberOf = key => key ? state.items.findIndex(item => item.link === key) + 1 : 0;
+  const isPicture = file => file.mime?.startsWith("image/") && !file.previewOnly;
 
   function claim() {
     const item = state.items.at(-1);
@@ -196,6 +229,12 @@
   }
 
   function apply(items) {
+    // Removing a passage also withdraws the images explicitly added to it.
+    const removed = state.items.filter(old => old.link && !items.some(item => item.link === old.link));
+    if (removed.length) {
+      window.pendingAttachments = window.pendingAttachments.filter(file => !removed.some(old => old.link === file.passage));
+      window.renderAttachmentChips();
+    }
     items.forEach(item => { if (item.comment) delete item.asked; });
     state.items = items;
     render();
@@ -208,8 +247,8 @@
   function passages() {
     // Side answers and reviews have already been limited by their sender.
     // Keep that distinction when the passage editor or a draft restores them.
-    if (state.items.length < 2 && !state.items[0]?.comment && !state.items[0]?.whole && !asked()) return state.text;
-    return state.items.map(({ text, comment, asked, spoken, whole }) => ({ text, comment, ...(whole ? { whole: true } : {}), ...(asked ? { asked } : {}), ...(spoken ? { spoken } : {}) }));
+    if (!state.items[0]?.link && state.items.length < 2 && !state.items[0]?.comment && !state.items[0]?.whole && !asked()) return state.text;
+    return state.items.map(({ text, comment, asked, spoken, whole, link }) => ({ text, comment, ...(link ? { link } : {}), ...(whole ? { whole: true } : {}), ...(asked ? { asked } : {}), ...(spoken ? { spoken } : {}) }));
   }
   // What of the comments was dictated in the field (settle) and still stands there.
   const spoken = () => state.items.flatMap(item => item.spoken || []);
@@ -264,23 +303,28 @@
     return lines.length ? [typed, lineNotes().compose(lines)].filter(text => text.trim()).join("\n\n") : typed;
   }
 
-  function compose(question) {
+  function compose(question, files) {
     // A single passage needs no number: the question stands above it.
     const mine = state.items.length > 1 || state.items[0]?.comment.trim() ? asked() : null;
     const words = mine ? String(question ?? "").trim() : "";
     const own = withLines(words ? "" : question);
     if (!state.text) return own;
-    return framed(own.trim() ? own : "", words ? state.items.map(item => item === mine ? { ...item, comment: joined(item.comment, words) } : item) : state.items);
+    const pictures = (files || window.pendingAttachments || []).filter(file => isPicture(file) && file.data);
+    return framed(own.trim() ? own : "", state.items.map(item => {
+      const images = item.link ? pictures.flatMap((file, i) => file.passage === item.link ? [i + 1] : []) : [];
+      return { ...item, images, comment: words && item === mine ? joined(item.comment, words) : item.comment };
+    }));
   }
   // A whole message to the AI with the words of another one under it, sent
   // without the field: what is being written there stays.
   const frame = (typed, text, max) => framed(typed.trim(), [{ text: normalize(text, max), comment: "" }]);
   function framed(typed, items) {
-    if (items.length > 1 || items[0].comment.trim()) {
+    if (items.length > 1 || items[0].comment.trim() || items[0].images?.length) {
       const notes = items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
         .filter(Boolean).join("\n");
       const words = [typed, notes].filter(Boolean).join("\n\n");
-      const quotes = items.map((item, i) => numbered(i + 1, item.text)).join("\n");
+      const quotes = items.map((item, i) => numbered(i + 1, item.text)
+        + (item.images?.length ? "\n📎 " + item.images.map(n => "Image " + n).join(", ") : "")).join("\n");
       return (words ? words + FORMAT.typedMarker : FORMAT.quoteOnlyPrefix) + quotes + FORMAT.close;
     }
     return typed
@@ -298,7 +342,9 @@
       const prefix = "[" + (items.length + 1) + "] ";
       if (line.startsWith(prefix)) items.push({ text: line.slice(prefix.length), comment: "" });
       else if (items.length && line.startsWith("›")) items.at(-1).text += "\n" + line.slice(2);
-      else return { typed, quote };
+      else if (items.length && !items.at(-1).images && /^📎 Image [1-9]\d*(?:, Image [1-9]\d*)*$/.test(line)) {
+        items.at(-1).images = line.match(/\d+/g).map(Number);
+      } else return { typed, quote };
     }
     const boundary = typed.lastIndexOf("\n\n");
     const tail = boundary < 0 ? typed : typed.slice(boundary + 2);
@@ -313,7 +359,7 @@
         item.comment = label[2];
       }
       typed = boundary < 0 ? "" : typed.slice(0, boundary);
-    } else if (items.length === 1) return { typed, quote };
+    } else if (items.length === 1 && !items[0].images) return { typed, quote };
     return { typed, quote, items };
   }
 
@@ -337,7 +383,7 @@
   function bind() {
     const { remove, input } = els();
     remove?.addEventListener("click", () => {
-      clear();
+      apply([]);
       if (window.App.nativeChat?.focus()) return;
       input?.focus({ preventScroll: true });
     });
@@ -350,6 +396,8 @@
     claim,
     settle,
     askedNumber,
+    link,
+    numberOf,
     whole,
     apply,
     snapshot,

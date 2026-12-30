@@ -117,7 +117,7 @@ def test_unread_edit_survives_the_end_of_the_response(browser, phase4_server, le
         context.close()
 
 
-def test_restoring_files_leaves_space_for_a_local_import(browser, phase4_server):
+def test_restoring_files_keeps_every_file_beside_a_local_import(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, before_goto=_pro_account())
     try:
         # Keep the actual reader and upload input, delay only the read itself.
@@ -130,16 +130,19 @@ def test_restoring_files_leaves_space_for_a_local_import(browser, phase4_server)
         page.locator("#attachFileInput").set_input_files({"name": "new.txt", "mimeType": "text/plain", "buffer": b"new"})
         page.wait_for_function("() => window.finishRead && App.attachments.isImporting()")
         page.evaluate("""() => {
-          const restored = ["one.txt", "two.txt"].map(name => ({ name, data: "b2xk", size: 3, mime: "text/plain" }));
+          const restored = ["one.txt", "two.txt", "three.txt", "four.txt", "five.txt"].map(name => ({ name, data: "b2xk", size: 3, mime: "text/plain" }));
           App.composerDrafts.addFiles(App.composerDrafts.current(), restored);
         }""")
-        # A local read may already have a placeholder. It still owns the second slot.
+        # A reload can find more than one message. Only the writer can choose what to remove.
         names = "() => window.getAttachmentsPayload().map(file => file.name)"
-        assert page.evaluate(names) == ["one.txt"]
+        assert page.evaluate(names) == ["one.txt", "two.txt", "three.txt", "four.txt", "five.txt"]
         assert page.evaluate("() => App.attachments.freeSlots()") == 0
         page.evaluate("() => window.finishRead()")
         page.wait_for_function("() => !App.attachments.isImporting()")
-        assert page.evaluate(names) == ["one.txt", "new.txt"]
+        assert page.evaluate(names) == ["one.txt", "two.txt", "three.txt", "four.txt", "five.txt", "new.txt"]
+        expect(page.locator("#attachmentLimitNotice")).to_contain_text("5")
+        page.locator("#attachmentBar .attachment-chip-remove").first.click()
+        expect(page.locator("#attachmentLimitNotice")).to_have_count(0)
     finally:
         context.close()
 

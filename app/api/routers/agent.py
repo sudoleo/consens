@@ -44,6 +44,7 @@ from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
                                            agent_model_options, default_agent_model_id, free_default_effort,
                                            resolve_agent_model)
+from app.services.llm.attachments import MAX_ATTACHMENTS
 from app.services.llm.credentials import resolve_developer_api_keys, openrouter_api_key
 from app.services.llm.provider_runtime import AnalysisBudgetExceeded, ProviderCancellation, ProviderCancelled
 from app.services.llm.streaming import SSE_HEADERS, SSE_PADDING
@@ -205,7 +206,7 @@ class AgentRequest(BaseModel):
     # Ignored: the contradiction source check is gone; pages still open
     # from before keep sending it.
     check_sources: bool = False
-    file_ids: list[str] = Field(default_factory=list, max_length=5)
+    file_ids: list[str] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
     google_selection: GoogleSelection | None = None
     google_data_consent: bool = False
     # Ignored since the Agent has one mode: the route sets what

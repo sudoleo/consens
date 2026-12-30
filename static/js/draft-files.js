@@ -121,13 +121,13 @@
     return own.id;
   }
   function stored(file) {
-    const { name, mime, size, data, markup } = file;
+    const { name, mime, size, data, markup, passage } = file;
     const id = identity(file);
-    return { name, mime, size, data, ...(markup && { markup }), id, expires: identities.get(file).expires };
+    return { name, mime, size, data, ...(markup && { markup }), ...(passage && { passage }), id, expires: identities.get(file).expires };
   }
-  function restored({ name, mime, size, data, markup, id, expires }) {
+  function restored({ name, mime, size, data, markup, passage, id, expires }) {
     if (expires !== undefined && !(expires > Date.now())) return null;
-    const file = { name, mime, size, data, ...(markup && { markup }) };
+    const file = { name, mime, size, data, ...(markup && { markup }), ...(passage && { passage }) };
     if (typeof id === "string" && id && Number.isFinite(expires)) identities.set(file, { id, expires, name, data });
     return file;
   }
@@ -173,6 +173,9 @@
         if (written !== now || tab !== place.tab || uidNow() !== uid) return;
         if (kept) mark(place);
         else if (!named) mark(null);
+        if (!kept || marker()?.tab !== tab) {
+          App.showPopup?.("The browser couldn’t save your draft files. Send them before you reload or close this tab.");
+        }
       });
   }
 
