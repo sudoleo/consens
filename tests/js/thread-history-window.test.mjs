@@ -270,6 +270,27 @@ describe("a window of a long chat", () => {
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
   });
 
+  it("removes the spare room on the phone before a fling can reach the blank above the first question", async () => {
+    const chat = longChat();
+    chat.document.documentElement.classList.add("native-chat");
+    const build = chat.followup.buildHistoryTurn;
+    chat.followup.buildHistoryTurn = turn => {
+      const item = build(turn);
+      if (turn.position <= 10) item.node.dataset.tall = 100;
+      return item;
+    };
+    chat.followup.renderStoredTurns(turns("A", 1, 20));
+    chat.scroll(10 * TURN);
+    const before = chat.screenTop("A12");
+    await chat.settle();
+    expect(chat.rows()).toHaveLength(20);
+    expect(chat.room()).toBe(0);
+    expect(chat.screenTop("A12")).toBe(before);
+    chat.scroll(0);
+    await chat.rest();
+    expect(chat.screenTop("A1")).toBe(0);
+  });
+
   it("gives back what the stretch had too much only once the page rests", async () => {
     const chat = longChat();
     const build = chat.followup.buildHistoryTurn;
@@ -374,6 +395,23 @@ describe("a window of a long chat", () => {
     expect(chat.questions()).toContain("A 29");
     expect(await chat.followup.reach("gone")).toBe(false);
     expect(chat.followup.stand("A1")).toBe(true);
+  });
+
+  it("waits for all earlier pages before the iOS menu counts matches", async () => {
+    const chat = longChat({ c40: { turns: turns("A", 21, 40), cursor: "c20" }, c20: { turns: turns("A", 1, 20), cursor: "" } });
+    chat.followup.renderStoredTurns(marked(turns("A", 41, 60), "c40"));
+    expect(await chat.followup.findInPage(true)).toBe(true);
+    expect(chat.asked).toHaveBeenCalledTimes(2);
+    expect(chat.questions()).toEqual(names("A", 1, 60));
+  });
+
+  it("does not start iOS search in a different chat while loading a page", async () => {
+    const chat = longChat({ c20: { turns: turns("A", 1, 20), cursor: "" } });
+    chat.followup.renderStoredTurns(marked(turns("A", 21, 40), "c20"));
+    const loading = chat.followup.findInPage(true);
+    chat.followup.renderStoredTurns(turns("B", 1, 3));
+    expect(await loading).toBe(false);
+    expect(chat.questions()).toEqual(names("B", 1, 3));
   });
 
   it("edits an old question after a page of hidden or overlapping turns", async () => {

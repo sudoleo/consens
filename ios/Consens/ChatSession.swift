@@ -43,6 +43,11 @@ final class ChatSession {
     @ObservationIgnored private var measuredSurface: ChatControls.Surface = .start
     /// The channel of a height that has not gone out yet.
     @ObservationIgnored private var heightQueued: String?
+    /// The height the page holds. Nil once it may have dropped it.
+    @ObservationIgnored private var heightTold: Int?
+    /// The last edit in line, as long as it has not gone out and nothing
+    /// that depends on its words stands behind it.
+    @ObservationIgnored private var waitingEdit: Edit?
     @ObservationIgnored private var draftMotion = false
     @ObservationIgnored private var microphoneTap: ContinuousClock.Instant?
     @ObservationIgnored private var page: WebPage?
@@ -113,9 +118,14 @@ final class ChatSession {
         if next.focus > 0 && (changedOwner || next.focus != old?.focus) {
             pendingFocus = true
         }
+        // The web editor takes the native height off the page. A History that
+        // was only pulled over the chat leaves it there.
+        if changedOwner || next.surface == .web { heightTold = nil }
         // The large start editor may have been the last one measured before
         // visiting a project. Its height would move the chat twice on return.
-        if next.visible && next.surface == measuredSurface && (changedOwner || old?.visible != true) && height > 0 {
+        if next.visible && next.surface == measuredSurface && (changedOwner || old?.visible != true) && height > 0
+            && heightTold != height
+        {
             deliver(.height)
         }
         let display = next.presentation
@@ -407,6 +417,18 @@ final class ChatSession {
     private static let receive =
         "if (location.origin === new URL(origin).origin) return window.App?.nativeChat?.receive(message)"
 
+    private final class Edit {
+        let channel: String
+        let revision: Int
+        var message: [String: Any]
+
+        init(channel: String, revision: Int, message: [String: Any]) {
+            self.channel = channel
+            self.revision = revision
+            self.message = message
+        }
+    }
+
     private func deliver(_ action: Action, pastedText: String? = nil, choice: (String, Int)? = nil) {
         guard let page, let controls else { return }
         if action == .height {
@@ -430,6 +452,18 @@ final class ChatSession {
             message["end"] = NSMaxRange(selection)
             message["pastedText"] = pastedText
         }
+        // Each edit holds the whole draft. While the page is busy the latest
+        // takes the place of the one in line, or the page would work through
+        // every state in between before it gets to Send or another tab.
+        var edit: Edit?
+        if action == .edit {
+            if let waitingEdit, waitingEdit.channel == controls.channel, waitingEdit.revision == controls.revision {
+                waitingEdit.message = message
+                return
+            }
+            edit = Edit(channel: controls.channel, revision: controls.revision, message: message)
+        }
+        if action != .height { waitingEdit = edit }
         // WebKit can be busy parsing a large answer. Preserve the order
         // of a final edit, the tap and the next keystroke across that wait.
         // Start the handoff on touch-up, before UIKit begins resigning the
@@ -438,6 +472,10 @@ final class ChatSession {
         outgoing = Task.immediate { [weak self, outgoing, origin] in
             await outgoing?.value
             await attached?.value
+            if let edit {
+                message = edit.message
+                if self?.waitingEdit === edit { self?.waitingEdit = nil }
+            }
             if action == .height, let self {
                 if heightQueued == controls.channel { heightQueued = nil }
                 guard self.controls?.surface == measuredSurface else { return }
@@ -448,8 +486,11 @@ final class ChatSession {
                 draftMotion = false
             }
             guard self?.controls?.channel == controls.channel else { return }
+            // Before the wait: a web editor that takes over in it clears this.
+            if action == .height { self?.heightTold = message["height"] as? Int }
             let result = try? await page.callJavaScript(
                 Self.receive, arguments: ["origin": origin, "message": message])
+            if action == .height, result as? Bool != true { self?.heightTold = nil }
             // A full attachment tray or a short normalized string leaves the
             // paste in the field, with UIKit's own undo and selection.
             if let pastedText, result as? Bool != true, let self,

@@ -197,10 +197,12 @@
 
     // Observe the state changes, never the text or every streamed answer node.
     // The drawer itself is observed below. Its mirrors (page-state.js)
-    // and the scroll markers affect CSS only. Don't walk the whole chat
-    // looking for sheets or schedule another editor snapshot for those.
+    // and the scroll markers affect CSS only, as do the marks of a keyboard
+    // on its way: keyboard-open alone says that it is up. Don't walk the whole
+    // chat looking for sheets or schedule another editor snapshot for those.
     const visual = new Set(["is-sidebar-over", "is-sidebar-open", "is-sidebar-collapsed", "is-sidebar-dragged",
-      "chat-scroll-following", "chat-scroll-attached", "is-reading-chrome-hidden"]);
+      "chat-scroll-following", "chat-scroll-attached", "is-reading-chrome-hidden",
+      "keyboard-moving", "keyboard-room", "keyboard-hero-rise"]);
     const bodyState = () => [...document.body.classList].filter(name => !visual.has(name)).join(" ");
     let previous = bodyState();
     const observer = new MutationObserver(records => {
@@ -215,8 +217,10 @@
     observer.observe(views, { attributes: true, attributeFilter: ["data-active"] });
     // The full-screen activity panel uses a body class. Some sheets
     // share no <dialog> and only toggle their backdrop's hidden property.
+    // A <details> in an answer opens too, and covers nothing.
+    const layer = { hidden: backdrops, open: "dialog" };
     const layers = new MutationObserver(records => {
-      if (records.some(r => r.attributeName !== "hidden" || r.target.matches(backdrops))) sync();
+      if (records.some(r => !layer[r.attributeName] || r.target.matches(layer[r.attributeName]))) sync();
     });
     layers.observe(document.body, {
       subtree: true, attributes: true, attributeFilter: ["open", "data-sheet", "data-settings-level", "hidden"],

@@ -119,6 +119,34 @@ describe("a tap on the iPhone tab bar", () => {
     expect(p.setNavigation).toHaveBeenLastCalledWith({ tab: "chat", visible: true, language: "en" });
   });
 
+  it("asks once for a keyboard, not again for its ride, and never for a fold in an answer", async () => {
+    const p = bar();
+    await p.settle();
+    const { body } = p.document;
+    const sync = vi.spyOn(p.window.App.nativeChat, "sync");
+    body.classList.add("keyboard-open", "keyboard-moving", "keyboard-room");
+    await p.settle();
+    expect(sync).toHaveBeenCalledOnce();
+    expect(p.setNavigation).toHaveBeenLastCalledWith({ tab: "chat", visible: false, language: "en" });
+    body.classList.remove("keyboard-moving");
+    body.classList.add("keyboard-hero-rise");
+    await p.settle();
+    const fold = p.document.createElement("details");
+    body.append(fold);
+    fold.open = true;
+    await p.settle();
+    expect(sync).toHaveBeenCalledOnce();
+
+    body.classList.remove("keyboard-open");
+    await p.settle();
+    expect(p.setNavigation).toHaveBeenLastCalledWith({ tab: "chat", visible: true, language: "en" });
+    const dialog = p.document.createElement("dialog");
+    body.append(dialog);
+    dialog.setAttribute("open", "");
+    await p.settle();
+    expect(p.setNavigation).toHaveBeenLastCalledWith({ tab: "chat", visible: false, language: "en" });
+  });
+
   // The stylesheet slides History off the chat, and only off the chat.
   it("says what History makes way for, for that one change", async () => {
     const p = bar();

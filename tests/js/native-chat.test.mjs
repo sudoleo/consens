@@ -110,7 +110,13 @@ describe("the iPhone chat editor", () => {
     expect(moveDraft).not.toHaveBeenCalled();
     p.command("height", { height: 385, draftMotion: true });
     expect(moveDraft).toHaveBeenCalledOnce();
-    expect(p.input.parentElement.style.getPropertyValue("--native-editor-height")).toBe("385px");
+    const { style } = p.input.parentElement;
+    expect(style.getPropertyValue("--native-editor-height")).toBe("385px");
+    // The same height again touches neither the style nor a running ride.
+    const write = vi.spyOn(style, "setProperty");
+    expect(p.command("height", { height: 384.6, draftMotion: true })).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+    expect(moveDraft).toHaveBeenCalledOnce();
   });
 
   it("keeps plan actions with their run and sends the localized steps only while open", async () => {
@@ -250,6 +256,38 @@ describe("the iPhone chat editor", () => {
     await p.frame();
     expect(room()).toBe("0px");
     expect(said).toHaveBeenCalledTimes(2);
+  });
+
+  it("moves no notice for a History that is only pulled over the chat, and does once it stays", async () => {
+    const p = await phone();
+    const section = p.document.querySelector(".input-section");
+    const room = () => section.style.getPropertyValue("--native-above-field");
+    p.document.body.insertAdjacentHTML("beforeend", '<aside id="appSidebar"></aside>');
+    const drawer = p.document.getElementById("appSidebar").classList;
+    p.window.App.composer.isStartScreen = () => false;
+    section.insertAdjacentHTML("beforeend", '<button class="chat-scroll-latest"></button>');
+    p.chat.sync();
+    await p.frame();
+    expect(room()).toBe("56px");
+    const said = vi.fn();
+    p.window.addEventListener("consensio:field-room", said);
+    const pull = async on => { drawer.toggle("is-dragging", on); p.cover(on); await p.frame(); };
+    await pull(true);
+    expect(p.last().surface).toBe("covered");
+    expect(p.chat.aboveField()).toBe(56);
+    await pull(false);
+    expect(p.last().surface).toBe("thread");
+    expect(said).not.toHaveBeenCalled();
+
+    await pull(true);
+    const messages = p.publish.mock.calls.length;
+    // Let go, and History stays: the app has nothing new to learn.
+    drawer.replace("is-dragging", "active");
+    p.chat.sync();
+    await p.frame();
+    expect(p.publish).toHaveBeenCalledTimes(messages);
+    expect(room()).toBe("0px");
+    expect(said).toHaveBeenCalledOnce();
   });
 
   it("leaves room for a memory warning even at the end of the chat", async () => {
@@ -517,11 +555,41 @@ describe("the iPhone chat editor", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
+  it("opens find once the earlier pages arrive and reports a load failure", async () => {
+    const p = await phone();
+    const app = p.window.App;
+    app.composer.isStartScreen = () => false;
+    app.nativeModelMenu = () => ({});
+    app.native.find = vi.fn(async () => {});
+    app.toast = vi.fn();
+    const select = async () => {
+      p.chat.sync();
+      await p.frame();
+      const { key, json } = await p.chat.menu({ kind: "options", channel: p.last().channel, revision: p.last().revision });
+      const row = JSON.parse(json).find(({ title }) => title === "Find in chat");
+      expect(p.command("choice", { key, index: row.run })).toBe(true);
+    };
+    let complete;
+    app.followup = { findInPage: vi.fn(() => new Promise(resolve => { complete = resolve; })) };
+    await select();
+    expect(app.followup.findInPage).toHaveBeenCalledWith(true);
+    expect(app.native.find).not.toHaveBeenCalled();
+    complete(true);
+    await Promise.resolve();
+    expect(app.native.find).toHaveBeenCalledOnce();
+    app.followup.findInPage.mockRejectedValueOnce(new Error("offline"));
+    await select();
+    expect(app.toast).toHaveBeenCalledWith({ message: "Earlier messages couldn’t be loaded.", tone: "error" });
+    expect(app.native.find).toHaveBeenCalledOnce();
+  });
+
   it("finds words with iOS' own search in a chat, not on the start screen", async () => {
     const p = await phone();
     let start = true;
     p.window.App.composer.isStartScreen = () => start;
-    p.window.App.native.find = vi.fn(async () => {});
+    const show = vi.fn();
+    p.window.App.followup = { findInPage: show };
+    p.window.App.native.find = vi.fn(async () => { expect(show).toHaveBeenCalledOnce(); });
     p.window.App.nativeModelMenu = () => ({});
     const options = async () => {
       p.chat.sync();
@@ -535,6 +603,7 @@ describe("the iPhone chat editor", () => {
     const row = rows.find(({ title }) => title === "Find in chat");
     expect(p.command("choice", { key, index: row.run })).toBe(true);
     expect(p.window.App.native.find).toHaveBeenCalledOnce();
+    expect(show).toHaveBeenCalledOnce();
     // Words outside the screen are no hits, until the page is touched again.
     const { classList } = p.document.documentElement;
     expect(classList.contains("is-finding")).toBe(true);

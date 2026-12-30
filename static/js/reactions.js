@@ -51,8 +51,10 @@
     if (said) for (const [quote, emoji] of marks) if (said.startsWith(quote)) mark = emoji;
     if (mark) { if (node.dataset.reaction !== mark) node.dataset.reaction = mark; }
     else if (node.dataset.reaction) delete node.dataset.reaction;
+    const available = Boolean(App.agentChat?.canReact?.());
+    node.toggleAttribute("data-can-react", available);
     if (App.later?.ready("reaction-bar") !== false) App.reactionBar?.painted(node, mark);
-    else if (App.agentChat?.canReact?.()) App.later.load("reaction-bar", { quiet: true });
+    else if (available) App.later.load("reaction-bar", { quiet: true });
   }
 
   App.reactions = { KINDS, compose, read, split, paint, quoteOf };

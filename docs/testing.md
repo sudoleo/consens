@@ -855,6 +855,31 @@ venv\Scripts\python.exe scripts\agent_tool_budget.py --write  # neue Zahlen als 
 
 ## Browser-E2E
 
+### Lange Chats auf dem iPhone
+
+`tests/e2e/test_iphone_history_window.py` liest einen synthetischen Chat
+in beide Richtungen. Der Test prüft die Zeilenfolge, die Lesestelle beim
+Chatwechsel, schnelle Sprünge, verspätete Nachrichten und die Zahl der noch
+im Dokument vorhandenen Antworten. Er läuft regulär in Chromium. Für
+WebKit auf dem Mac und eine zusätzliche Messung mit 120 Nachrichten gelten
+folgende Aufrufe im eingerichteten Checkout.
+
+```sh
+venv/bin/python -m playwright install webkit
+HISTORY_ENGINE=webkit pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_iphone_history_window.py
+HISTORY_LABEL=vergleich pwsh ./dev.ps1 check browser -TestPath tests/e2e/measure_iphone_history.py
+```
+
+Die Messung speichert drei Läufe in `test-results/iphone-history/vergleich.json`.
+Für einen Vergleich die gleichen Messdateien, die gleiche WebKit-Version und
+dieselbe Anzahl Nachrichten in beiden Arbeitskopien verwenden. Der Aufruf
+`venv/bin/python tests/e2e/measure_iphone_history.py vorher.json nachher.json`
+zeigt Mediane und Spannweiten. Die Probe erfasst Zeitabstände in WebKit,
+Positionsänderungen und Elemente im Dokument. Der Bildtakt und das Verhalten
+bei echten Fingergesten auf dem Gerät brauchen eine gesonderte Prüfung.
+
+### Weitere Browserprüfungen
+
 Die neuen Google-/Gmail-/Workspace-/Modusselektor-Browserdateien verwenden den
 writerfreien Phase-4-Server mit API-Doubles. Ohne Emulator zum Beispiel:
 
