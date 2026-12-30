@@ -1900,7 +1900,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     der Monatsgruppen der Chatliste), `weekday(v, {style})` → „Monday“/„Mon“/„M“
     (die Tage im Zeitplan einer Watch), `time(v, {timeZone})` → „14:03“
     (24 h wie die Watch-Zeiten), `dateTime` → „Oct 19, 14:03“, `upcoming(v)` →
-    „today, 14:30“/„tomorrow, 09:00“/„Friday, 09:00“, `relative(v)` →
+    „today, 14:30“/„tomorrow, 09:00“/„Friday, 09:00“. `upcomingSentence(v, [heute, morgen, später], vars)`
+    wählt für die Wartezeit einen ganzen übersetzten Satz mit Uhrzeit und gegebenenfalls Tag. `relative(v)` →
     „just now“/„12m ago“/„3h ago“/„yesterday“/„4 days ago“/„on Oct 3“,
     `duration(ms, {minutes})` → „23s“/„3m 7s“/„1h 2m 5s“ bzw. „5h 12m“ (die
     eine Schreibweise für Zeitspannen: „Thought for“, Reset, Agent-Zeilen,
@@ -15665,13 +15666,18 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Abo braucht daneben sein Feld `plan_checker_<abo>` in `user-settings.js` und eigene Sätze,
   wo heute beide zusammen genannt sind.
 - [Abos von selbst ausgleichen](connect.md#abos-von-selbst-ausgleichen): `connect.automatic`
-  prüft `balance: 1` und zwei bereite Abos pro Rechner für den ersten Eintrag der
+  prüft `balance: 1` und zwei angemeldete Abos mit Modellen (auch `limited`) pro Rechner für den ersten Eintrag der
   Modellauswahl (`model-picker.js`, auch das native Menü). `connect-access.js` liest
   `balance` aus `/access`. Auswahl und Schalter in Verbindungen (`connect-approve.js`)
   teilen `POST /balance`. Konten in `left_out` brauchen eine eigene Bestätigung.
   `plan:auto#<device>` steht im Feld, `plan:auto` nur im Einzelauftrag. Bei einem
   gespeicherten Chat stellt `agent-chat.js` die Wahl aus `balance.asked` wieder her
-  und nennt bei Ausfall das Ersatzmodell. Die Antwort behält das tatsächliche Modell.
+  und nennt nur bei bestätigtem `balance.on === false` ein lokales Ersatzmodell.
+  Die Kontowahl bleibt erhalten. Ohne gemerkten Rechner hat ein eingeschalteter Vorrang.
+  Bei `offline` wartet die Nachricht eines bestehenden Chats in der Outbox, bei unbekanntem
+  Zugriff lässt sich der Status erneut abfragen. Sind alle zugelassenen Abos am Limit,
+  bleibt Senden möglich und der Rechner verwaltet das Warten. Ablehnungen vor der
+  Anbieterwahl zeigen die Fehlerkarte ohne erfundenen Anbieter. Die Antwort behält das tatsächliche Modell.
   `connect-panel.js` zeigt den Grund als Text in „Dieser Chat“, die Antwort nur bei
   `moved`, `refilled` oder `waits`. `moves` und `waits` aus Fehler oder `connect-tasks.js` ersetzen
   die Limit-Karte durch eine Zeile mit der bestehenden Aktion `not-later`.

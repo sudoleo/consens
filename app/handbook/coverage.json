@@ -3821,6 +3821,8 @@
   ],
   "plan-balance": [
    "All plans are at their limit. Continuing at {time}.",
+   "All plans are at their limit. Continuing on {day} at {time}.",
+   "All plans are at their limit. Continuing tomorrow at {time}.",
    "Automatic isn’t available. Choose a model.",
    "Automatic isn’t available. Your next message will use {model}.",
    "Balance plans automatically",

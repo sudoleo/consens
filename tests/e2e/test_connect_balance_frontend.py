@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from test_connect_access import Habits
-from test_connect_frontend import (MAC, MENU, VIEWS, _in_the_app, _iso, ask, chat_row, frame, open_app, open_models, shot, side,
+from test_connect_frontend import (MAC, MENU, VIEWS, _in_the_app, _iso, ask, chat_row, frame, open_app, open_models, provider, shot, side,
                                    suffix, turn)
 from test_ios_navigation import command, native_menu
 from test_phase4_frontend import _json, phase4_server  # noqa: F401
@@ -110,10 +110,13 @@ def test_choose_and_send(browser, phase4_server, view):
         context.close()
 
 
-def test_switch_off_falls_back_and_new_account_needs_a_choice(browser, phase4_server):
+@VIEWS
+def test_switch_off_falls_back_and_new_account_needs_a_choice(browser, phase4_server, view):
     computer = Balanced(on=True)
     computer.left = ["chatgpt"]
-    context, page = open_app(browser, phase4_server, computer)
+    computer.devices[0]["providers"]["claude"] = provider("claude", "limited", used=(1, 0.6))
+    phone = view[0] < 700
+    context, page = open_app(browser, phase4_server, computer, view, handheld=phone)
     try:
         ready(page)
         open_models(page)
@@ -122,12 +125,16 @@ def test_switch_off_falls_back_and_new_account_needs_a_choice(browser, phase4_se
         page.locator(MENU).get_by_role("button", name="Automatisch wählen").click()
         expect(page.locator("#agentModelDropdown")).to_have_value(f"plan:auto#{MAC}")
         assert not computer.changes
+        if phone:
+            page.locator("#toggleSidebarButton").click()
         page.locator("#editSystemPromptBtn").click()
         page.locator("#settingsTabConnections").click()
+        if phone:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
         switch = page.locator("#ownPlansSettings").get_by_role("switch", name="Abos von selbst ausgleichen")
         expect(switch).to_be_checked()
         switch.evaluate("node => node.scrollIntoView({block: 'center'})")
-        shot(page, "verbindungen")
+        shot(page, f"verbindungen-{suffix(view)}")
         include = page.locator("#ownPlansSettings").get_by_role("button", name="ChatGPT dazunehmen")
         include.click()
         expect(page.locator("#appConfirmBody")).to_contain_text("ChatGPT (OpenAI)")
@@ -140,6 +147,79 @@ def test_switch_off_falls_back_and_new_account_needs_a_choice(browser, phase4_se
         expect(page.locator("#agentModelDropdown")).not_to_have_value(f"plan:auto#{MAC}")
         assert page.evaluate("App.agentChat.pick().device_id") == MAC
         assert computer.changes == [(True, "de"), (False, "de")]
+    finally:
+        context.close()
+
+
+def test_one_empty_plan_still_offers_the_switch(browser, phase4_server):
+    computer = Balanced()
+    computer.devices[0]["providers"]["claude"] = provider("claude", "limited", used=(1, 0.6))
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        ready(page)
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        switch = page.locator("#ownPlansSettings").get_by_role("switch", name="Abos von selbst ausgleichen")
+        expect(switch).to_be_visible()
+        expect(switch).not_to_be_checked()
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_two_empty_plans_accept_the_message_and_wait(browser, phase4_server, view):
+    computer = Balanced(on=True)
+    computer.devices[0]["providers"] = {plan: provider(plan, "limited", used=(1, 1)) for plan in computer.access}
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
+    try:
+        ready(page)
+        open_models(page)
+        side(page, "Automatisch").click()
+        page.locator(MENU).get_by_role("button", name="Automatisch wählen").click()
+        expect(page.locator("#agentModelDropdown")).to_have_value(f"plan:auto#{MAC}")
+        question = "Plane eine Reise nach Wien für das Wochenende."
+        ask(page, question)
+        body = page.evaluate("window.__asked[0].body")
+        assert body["model_id"] == "plan:auto"
+        chat = body["chat_id"]
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        later = computer.devices[0]["providers"]["chatgpt"]["usage"][1]["resets_at"]
+        failure = {"code": "limit_reached", "later": later, "balance": "waits"}
+        ended = turn(13, question, "", id="d" * 32, client_request_id=body["client_request_id"], failure=failure)
+        ended["agent_settings"]["balance"] = {"kind": "waits", "asked": "plan:auto", "until": later}
+        computer.turns[chat] = [ended]
+        frame(page, "error", **failure, recoverable=True, recovery_state="saved", saved_answer={
+            "chat_id": chat, "turn_id": ended["id"], "turn": ended, "response": "", "temporary": False,
+            "bookmark_meta": next(row for row in computer.chats if row["id"] == chat)})
+        page.evaluate("() => window.__end()")
+        expect(page.locator("#agentAnswerError")).to_contain_text("Alle Abos sind am Limit. Am ")
+        expect(page.locator("#agentAnswerErrorActions [data-action=not-later]")).to_be_visible()
+        expect(page.locator("#agentPlanCard")).to_be_hidden()
+        expect(page.locator("#agentModelDropdown")).to_have_value(f"plan:auto#{MAC}")
+        page.mouse.move(2, 2)
+        shot(page, f"warten-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def test_automatic_message_waits_for_the_sleeping_computer(browser, phase4_server):
+    computer = Balanced(on=True)
+    chat = chat_row(12, "Reise nach Wien", provider="chatgpt")
+    done = turn(13, "Reise nach Wien", "Mit dem Nachtzug")
+    done["agent_settings"]["balance"] = {"kind": "started", "asked": "plan:auto"}
+    computer.chats, computer.turns = [chat], {chat["id"]: [done]}
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        ready(page)
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat['id']}")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Nachtzug")
+        computer.devices[0]["online"] = False
+        page.evaluate("() => App.connect.load({force: true})")
+        expect(page.locator("#agentModelDropdown")).to_have_value(f"plan:auto#{MAC}")
+        page.locator("#questionInput").fill("Wann fährt er ab?")
+        page.locator("#sendButton").click()
+        expect(page.locator(".agent-queue-item.is-outbox")).to_contain_text("Wartet auf deinen Computer")
+        assert not page.evaluate("window.__asked")
     finally:
         context.close()
 
@@ -160,7 +240,7 @@ def test_iphone_menu_uses_web_choice(browser, phase4_server):
         context.close()
 
 
-@pytest.mark.parametrize("kind", ["moves", "waits", "started", "stays", "refilled"])
+@pytest.mark.parametrize("kind", ["moves", "waits", "started", "stays", "refilled", "moved"])
 def test_open_saved_chat(browser, phase4_server, kind):
     computer = Balanced(on=True)
     chat = chat_row(12, "Reise nach Wien", provider="chatgpt")
@@ -172,6 +252,9 @@ def test_open_saved_chat(browser, phase4_server, kind):
         computer.task = {**failure, "id": chat["id"], "provider": "chatgpt", "state": "failed"}
     done = turn(13, "Reise nach Wien", "Mit dem Nachtzug", failure=failure)
     done["agent_settings"]["balance"] = {"kind": "started" if pending else kind, "reason": reason, "asked": "plan:auto"}
+    if kind == "moved":
+        # A specific model was picked before the limit, so there is no asked: plan:auto.
+        del done["agent_settings"]["balance"]["asked"]
     if kind == "refilled":
         done["agent_settings"]["balance"].update(reason="", provider="chatgpt", by="kept", passed={"other": "unknown"})
     computer.chats, computer.turns = [chat], {chat["id"]: [done]}
@@ -180,7 +263,8 @@ def test_open_saved_chat(browser, phase4_server, kind):
         ready(page)
         page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat['id']}")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Nachtzug")
-        expect(page.locator("#agentModelDropdown")).to_have_value(f"plan:auto#{MAC}")
+        expected = done["agent_settings"]["model_id"] if kind == "moved" else "plan:auto"
+        expect(page.locator("#agentModelDropdown")).to_have_value(f"{expected}#{MAC}")
         line = page.locator("#agentAnswerError")
         if pending:
             expect(line).to_contain_text("mit einem anderen Abo" if kind == "moves" else "Alle Abos sind am Limit")
@@ -191,6 +275,9 @@ def test_open_saved_chat(browser, phase4_server, kind):
             with page.expect_response(lambda response: response.url.endswith("/later") and response.request.method == "DELETE"):
                 actions.locator('[data-action="not-later"]').click()
             assert computer.cancelled
+        elif kind == "moved":
+            expect(line).to_have_text(reason)
+            expect(line.locator("b")).to_have_count(0)
         elif kind == "refilled":
             expect(line).to_contain_text("ChatGPT ist wieder frei")
         else:

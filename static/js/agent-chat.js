@@ -141,7 +141,7 @@
     const side = chatSide();
     if (side === "") return null;
     const named = App.connect.entry(side ? { ...value, device_id: side } : value);
-    if (named?.model_id === "plan:auto" && named.reason === "unavailable") {
+    if (named?.model_id === "plan:auto" && named.reason === "off") {
       // A stale preference cannot send a conversation to another computer.
       const id = named.device_id;
       const fallback = id && (App.connect.firstReady(undefined, id) || App.connect.firstKnown(id));
@@ -228,8 +228,8 @@
   function repairSelection(previous, source, current) {
     if (!previous.model_id) return;
     if (previous.model_id === "plan:auto" && current.model_id !== previous.model_id && isPlanId(current.model_id)) {
+      // Switching this computer off says nothing about the others on the account.
       selections.set(selectionKey(), current);
-      if (source === "account") rememberSelection(current, { derived: true });
       App.toast?.({ message: App.t("Automatic isn’t available. Your next message will use {model}.", { model: modelLabel(current.model_id) }) });
       return;
     }
@@ -1144,7 +1144,7 @@
       actions.push(other ? [`send-with:${other.id}`, `${failure?.resumable === true ? 'Continue' : 'Send'} with ${other.label}`] : ['choose-model', 'Choose another model']);
     }
     // A computer newer than this page can name an end it does not know yet.
-    if (!failure?.error && code && code !== 'cancelled' && (device || isPlanId(model))) {
+    if (!note && !failure?.error && code && code !== 'cancelled' && (device || isPlanId(model))) {
       const card = App.connect?.card?.({ ...failure, code: 'provider_error', plan: failure.plan || App.connect.planOf(model) }, { retry, device });
       if (card) return { card };
     }

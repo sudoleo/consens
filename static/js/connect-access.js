@@ -123,7 +123,7 @@
     if (!able(id)) return Promise.resolve(false);
     const own = lane(id);
     if (own.loading) return own.loading;
-    if (!force && own.status === "ready" && Date.now() - own.at < FRESH_MS) return Promise.resolve(true);
+    if (!force && own.status === "ready" && (!deviceOf(id)?.balance || own.balance) && Date.now() - own.at < FRESH_MS) return Promise.resolve(true);
     const uid = connect.user();
     if (own.status !== "ready") own.status = "loading";
     own.loading = (async () => {
@@ -137,6 +137,8 @@
       } catch (_) {
         if (uid !== connect.user() || lanes.get(id) !== own) return false;
         ok = false;
+        // A previous “off” must not replace the account pick after a failed lookup.
+        own.balance = null;
         if (own.status !== "ready") own.status = "failed";
       }
       own.loading = null;

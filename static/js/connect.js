@@ -346,8 +346,10 @@
   // Automatic is a choice on one computer, never a provider or a model for
   // a comparison. Only its answers have an author.
   const AUTO = "plan:auto";
+  // A plan at its limit is still signed in (connect/providers/index.mjs unready).
+  const connectedPlan = (device, plan) => device.providers[plan]?.models.length && ["ready", "limited"].includes(device.providers[plan].state);
   const automaticDevices = () => state.devices.filter(device => device.balance && device.online && !device.updateRequired
-    && state.allowed.filter(plan => device.providers[plan]?.models.length && !blocked(device, plan)).length >= 2);
+    && state.allowed.filter(plan => connectedPlan(device, plan)).length >= 2);
   const automaticState = device => device?.balance && App.connectAccess?.of?.(device.id)?.balance;
   const participants = device => state.allowed.filter(plan => known(device, plan));
   const labels = (ids, makers = false) => new Intl.ListFormat(App.lang === "de" ? "de" : "en").format(ids.map(id => {
@@ -360,17 +362,43 @@
     return { on: raw.on, plans: plans("plans"), left_out: plans("left_out") };
   }
 
+  function automaticStatus(device) {
+    if (["idle", "loading"].includes(state.status)) return "loading";
+    if (state.status !== "ready") return "unknown";
+    if (!device) return "gone";
+    if (!device.online) return "offline";
+    if (device.updateRequired || !device.balance) return "update";
+    const access = App.connectAccess?.of?.(device.id);
+    if (["idle", "loading"].includes(access?.status)) return "loading";
+    if (access?.status !== "ready" || !access.balance) return "unknown";
+    if (access.balance.on === false) return "off";
+    const plans = access.balance.plans.filter(plan => connectedPlan(device, plan));
+    if (!plans.length) return "unavailable";
+    // The computer accepts this message and waits for the first refill.
+    return plans.some(plan => !blocked(device, plan)) ? "" : "limited";
+  }
+
   function automaticEntry(wanted) {
+    if (!state.allowed.length) return null;
     const id = wanted || remembered().device.auto;
-    const device = id ? state.devices.find(item => item.id === id) : automaticDevices()[0] || (state.devices.length === 1 ? state.devices[0] : null);
-    const access = device?.balance && App.connectAccess?.of?.(device.id);
-    const loading = ["idle", "loading"].includes(state.status) || (device?.online && ["idle", "loading"].includes(access?.status));
-    const on = !loading && device?.online && !device.updateRequired && access?.balance?.on
-      && access.balance.plans.some(plan => device.providers[plan]?.models.length && !blocked(device, plan));
+    // The account remembers only the model. A quick “off” on one computer
+    // must not win while the one that has permission is still answering.
+    const rank = ["", "limited", "unavailable", "loading", "unknown", "offline", "off", "update"];
+    const choices = id ? state.devices.filter(item => item.id === id) : state.devices;
+    const [first] = choices.map(device => ({ device, reason: automaticStatus(device) }))
+      .sort((a, b) => rank.indexOf(a.reason) - rank.indexOf(b.reason));
+    const { device, reason = automaticStatus(null) } = first || {};
+    const available = !reason || reason === "limited";
+    const why = () => {
+      if (reason === "offline") return t("{computer} isn’t reachable.", { computer: device.name });
+      if (reason === "update") return t("The consens app on {computer} is out of date.", { computer: device.name });
+      if (reason === "gone") return t("This computer is no longer connected.");
+      if (reason === "unknown") return device ? t("{computer} didn’t answer. Try again.", { computer: device.name }) : t("Your computers could not be loaded.");
+      return t("Automatic isn’t available. Choose a model.");
+    };
     return { id: AUTO + "#" + (device?.id || id || ""), model_id: AUTO, device_id: device?.id || id || "", device, plan: "auto",
       provider: AUTO, provider_label: t("Automatic"), label: t("Automatic"), reasoning_efforts: ["default"], reasoning_available: false,
-      available: Boolean(on), reason: on ? "" : loading ? "loading" : "unavailable",
-      unavailable_reason: on || loading ? "" : t("Automatic isn’t available. Choose a model.") };
+      available, reason, unavailable_reason: available || reason === "loading" ? "" : why() };
   }
 
   const pendingBalance = new Set();
@@ -421,7 +449,8 @@
     const time = latest ? task.later : Date.parse(failure.later);
     if (!time || !["moves", "waits"].includes(kind)) return "";
     if (kind === "moves") return t("Limit reached. Continuing on another plan…");
-    return t("All plans are at their limit. Continuing at {time}.", { time: until(time) });
+    return App.format.upcomingSentence(time, ["All plans are at their limit. Continuing at {time}.",
+      "All plans are at their limit. Continuing tomorrow at {time}.", "All plans are at their limit. Continuing on {day} at {time}."]);
   }
 
   const automatic = { pending, devices: automaticDevices, state: automaticState, set: setBalance, read: readBalance,
@@ -786,16 +815,17 @@
     const code = failure?.code || failure?.error_code || "";
     if (failure?.plan === CONSENS) return helperCard(code, device, failure.cloud);
     const plan = PROVIDERS[failure?.plan] ? failure.plan : "";
-    if (!plan || !code) return null;
+    if (!code || (!plan && !device)) return null;
+    // An automatic request can be refused before a provider has been chosen.
     const provider = PROVIDERS[plan];
     const computer = text(failure.device_name) || t("Your computer");
-    const vars = { provider: provider.name, computer };
+    const vars = { provider: provider?.name, computer };
     const other = ["choose-model", "Choose another model"];
     // An answer that had begun goes on where it was; the message is not asked a second time.
     const resume = retry ? [["continue", "Continue"]] : [];
     const again = failure.resumable === true ? resume : retry ? [["retry", "Try again"]] : [];
     const partial = (title, body, actions = [...again, other]) => ({ title, tone: "partial", body, actions });
-    if (code === "limit_reached") {
+    if (provider && code === "limit_reached") {
       const reset = Date.parse(failure.resets_at || "");
       const free = freeAgain(failure.resets_at, plan, device);
       const next = retry ? continueWith(plan, device) : [other];
@@ -819,17 +849,17 @@
       return partial("Your computer isn’t reachable",
         t("{computer} is asleep, switched off or offline. Wake it up, then try again.", vars));
     }
-    if (code === "signed_out") {
+    if (provider && code === "signed_out") {
       return partial(t("{provider} is signed out", vars),
         t("Sign in to {provider} on {computer}, then send your message again.", vars),
         [[`connect:${plan}`, "Show how"], ...again, other]);
     }
-    if (code === "not_eligible") {
+    if (provider && code === "not_eligible") {
       return { title: t("This {provider} plan can’t be used here", vars), tone: "dispute",
         body: t("{provider} doesn’t allow this plan in other apps. An account from work or school may need an administrator’s approval.", vars),
         actions: [other] };
     }
-    if (code === "sandbox_unavailable") {
+    if (provider && code === "sandbox_unavailable") {
       return partial("The answer couldn’t start",
         plan === "gemini" ? t("Usually this is because the project has its own hooks, plugins, servers or agents. {program} would start them on {computer} without asking you, so nothing was run.", { ...vars, program: PROVIDERS.gemini.program })
           : t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars),
@@ -840,7 +870,7 @@
         t("Update it on {computer}, then try again. Your chats stay.", vars),
         [["connect-update", "Show how"], ...again, other]);
     }
-    if (code === "session_uncertain") {
+    if (provider && code === "session_uncertain") {
       return partial(t("{provider}’s answer broke off", vars),
         t("Some steps may have already taken effect. Check what changed before you continue. Nothing restarts automatically."),
         [...(failure.resumable === true ? resume : []), other]);
@@ -855,22 +885,22 @@
       return partial("This model needs a newer Claude Code",
         t("Open a terminal on {computer} and run “claude update”. Then try again.", vars));
     }
-    if (code === "declined") {
+    if (provider && code === "declined") {
       return partial(t("{provider} declined to go on", vars),
         t("The safeguards of {provider} stopped this answer. They are sometimes wrong. Put your message differently or choose another model.", vars),
         [other]);
     }
-    if (code === "cut_short") {
+    if (provider && code === "cut_short") {
       return partial("The answer got too long",
         failure.resumable === true ? t("{provider} stopped in the middle. “Continue” picks up from there.", vars) : t("{provider} stopped in the middle.", vars));
     }
     const direct = ["work-direct", "Work in the project directly"];
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
-      account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
-      provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
+      account_changed: provider && [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
+      provider_busy: [provider ? t("{provider} is busy right now", vars) : "This model is busy right now", [...again, other]],
       checkout_changed: ["The pull request or local changes could no longer be confirmed. No attempt was used.", []],
-      provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
+      provider_error: [provider ? t("{provider} couldn’t finish this answer", vars) : "This model couldn’t finish its answer", [...again, other]],
       not_resumable: ["This answer has gone on already", []],
       busy: [failure.same_chat ? "An answer is already running in this chat" : t("{computer} is busy right now", vars), again],
       disabled: ["Your own plans aren’t available right now", [other]],
@@ -884,7 +914,7 @@
       copy_incomplete: ["The project copy wasn’t finished", [["own-copy", "Create a copy and send"]], t("Nothing was sent. You can discard the copy in the project panel.")],
       copies_full: ["There are too many project copies", [direct, ...again], t("Discard one that a chat no longer needs.")],
       copy_large: ["This project is too large for a copy of its own", [direct]],
-      too_large: [t("This message is too large for {provider}", vars), [other]],
+      too_large: provider && [t("This message is too large for {provider}", vars), [other]],
       task_changed: ["The task was changed before this run could begin", []],
       source_unreadable: ["Couldn’t read the local Git commit", []],
       source_overtaken: ["The Git commit changed again before this run began", []],
@@ -1483,8 +1513,8 @@
 
   function failureWords(failure, device) {
     if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
-    const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
-    return view && (failure.plan || ["disk_full", "chat_damaged", "helper_unavailable", "image_unavailable", "cloud_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+    if (failure.code === "device_offline") return "Your computer isn’t reachable.";
+    return card(failure, { retry: false, device })?.title || "Your computer couldn’t do that. Try again.";
   }
 
   function readResponse(response, device, chat = "") {

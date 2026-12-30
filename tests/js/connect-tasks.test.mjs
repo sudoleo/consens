@@ -132,7 +132,7 @@ describe("App.connectTasks", () => {
     expect(tasks.heard([MAC])).toBe(false);
     const later = "2027-01-03T08:00:00Z";
     streams[0].say({ all: true, tasks: [said(1, "failed", { later, balance: "moves" }), said(2, "failed", { later, balance: "waits" }), said(3, "failed", { later }), said(4, "running", { balance: "moves" })] });
-    expect([1, 2, 3, 4].map((number) => tasks.get(chat(number)).balance)).toEqual(["moves", "", "", ""]);
+    expect([1, 2, 3, 4].map((number) => tasks.get(chat(number)).balance)).toEqual(["moves", "waits", "", ""]);
     expect([tasks.heard([MAC]), tasks.heard(["e".repeat(16)])]).toEqual([true, true]);
   });
 

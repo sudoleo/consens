@@ -169,6 +169,15 @@
     return date(day, { now }) + ", " + clock;
   }
 
+  // The day changes the sentence around the time, including its preposition.
+  function upcomingSentence(value, [today, tomorrow, other], vars) {
+    const day = new Date(value), days = Math.round((startOfDay(day) - startOfDay(new Date(Date.now()))) / DAY);
+    const when = { ...vars, time: time(day) };
+    if (days <= 0) return App.t(today, when);
+    if (days === 1) return App.t(tomorrow, when);
+    return App.t(other, { ...when, day: days < 7 ? weekday(day) : date(day) });
+  }
+
   // A span of time, the one way the app writes it: "23s", "3m 7s",
   // "1h 2m 5s". `minutes: true` drops the seconds and rounds up to at
   // least a minute ("5h 12m", "1m") for what lies ahead (a reset).
@@ -213,7 +222,7 @@
     return number(numeric) + " " + (numeric === 1 ? singular : plural);
   }
 
-  App.format = Object.freeze({ LOCALE, number, figure, time, date, month, weekday, dateTime, upcoming, duration, relative, count, toDate });
+  App.format = Object.freeze({ LOCALE, number, figure, time, date, month, weekday, dateTime, upcoming, upcomingSentence, duration, relative, count, toDate });
 
   // ------------------------------------------------------------------
   // App.words -- the glossary. One word per state.

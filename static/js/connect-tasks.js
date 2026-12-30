@@ -70,7 +70,8 @@
     App.connect.setAuthor(id, plan);
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     const later = raw.state === "failed" ? at(raw.later) : 0;
-    return { id, device, ...(["moves", "waits"].includes(raw.balance) ? { balance: raw.balance } : {}), state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, quiet: raw.quiet === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+    const balance = later && ["moves", "waits"].includes(raw.balance) ? raw.balance : "";
+    return { id, device, balance, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, quiet: raw.quiet === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
       asks: raw.waiting === true ? text(raw.asks, 300) : "",
       // Which question of its own that is. None where one of its helpers asks.
       ask: raw.waiting === true ? text(raw.ask, 40) : "",

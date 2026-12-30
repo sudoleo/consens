@@ -11,15 +11,7 @@
   const DAY = 86400000;
   const asking = new Set();
 
-  // As a sentence says it: the hour today, the day before it otherwise.
-  function at(time, [today, tomorrow, other], vars) {
-    const start = value => new Date(value).setHours(0, 0, 0, 0);
-    const days = Math.round((start(time) - start(Date.now())) / DAY);
-    const clock = App.format.time(time);
-    if (days <= 0) return t(today, { ...vars, time: clock });
-    if (days === 1) return t(tomorrow, { ...vars, time: clock });
-    return t(other, { day: days < 7 ? App.format.weekday(time) : App.format.date(time), time: clock, ...vars });
-  }
+  const at = App.format.upcomingSentence;
   const offerOf = time => at(time, ["Continue at {time}", "Continue tomorrow at {time}", "Continue on {day} at {time}"]);
   const comingOf = time => at(time, ["Continues at {time}", "Continues tomorrow at {time}", "Continues on {day} at {time}"]);
 

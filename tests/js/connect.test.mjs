@@ -938,6 +938,65 @@ it.each(['token', 'signature'])('drops a history grant when the account changes 
 
 describe("Automatic on the user's own plans", () => {
   const pick = { model_id: "plan:auto", device_id: DEVICE };
+  const access = (on = true) => ({ status: "ready", balance: { on, plans: on ? ["claude", "chatgpt"] : [], left_out: [] } });
+  const limited = () => ({ ...ready(), state: "limited", usage: [{ window: "five_hour", used: 1, resets_at: iso(Date.now() + HOUR) }] });
+
+  it("has no automatic pick when this account has no plans", async () => {
+    const { connect } = await boot([], { plans: {} });
+    expect(connect.entry(pick)).toBeNull();
+    expect(connect.entry("plan:auto")).toBeNull();
+  });
+
+  it.each([
+    [{ online: false }, access(false), "offline"],
+    [{}, { status: "failed" }, "unknown"],
+    [{}, { status: "ready", balance: null }, "unknown"],
+    [{}, { status: "loading" }, "loading"],
+    [{}, access(false), "off"],
+    [{ update_required: true }, access(false), "update"],
+  ])("keeps a disturbance distinct from a switch turned off (%s, %s)", async (device, lane, reason) => {
+    const { w, connect } = await boot([computer({ balance: 1, ...device })]);
+    w.App.connectAccess = { of: () => lane };
+    expect(connect.entry(pick)).toMatchObject({ available: false, reason });
+    if (reason === "unknown") expect(connect.sendBlocker(pick)).toMatchObject({ action: "plans-reload" });
+  });
+
+  it("waits for the other computer before settling on an explicit off and respects a named computer", async () => {
+    const { w, connect } = await boot([computer({ balance: 1 }), computer({ id: "two", balance: 1 })]);
+    const lanes = { [DEVICE]: access(false), two: { status: "loading" } };
+    w.App.connectAccess = { of: id => lanes[id] };
+    expect(connect.entry("plan:auto").reason).toBe("loading");
+    lanes.two = { status: "failed" };
+    expect(connect.entry("plan:auto").reason).toBe("unknown");
+    lanes.two = access();
+    expect(connect.entry("plan:auto")).toMatchObject({ device_id: "two", available: true });
+    expect(connect.entry(pick)).toMatchObject({ device_id: DEVICE, reason: "off" });
+    connect.remember({ ...pick, device_id: "two" });
+    lanes[DEVICE] = access();
+    expect(connect.entry("plan:auto").device_id).toBe("two");
+  });
+
+  it.each([false, true])("counts a used up plan and accepts an order even when both are empty (%s)", async both => {
+    const providers = { claude: limited(), chatgpt: both ? limited() : ready() };
+    const { w, connect } = await boot([computer({ balance: 1, providers })]);
+    w.App.connectAccess = { of: () => access(), blocker: () => null };
+    expect(connect.automatic.devices().map(device => device.id)).toEqual([DEVICE]);
+    expect(connect.entry(pick)).toMatchObject({ available: true, reason: both ? "limited" : "" });
+    expect(connect.sendBlocker(pick)).toBeNull();
+    expect(connect.entry("plan:claude:m1").available).toBe(false);
+  });
+
+  it("uses whole sentences for a wait across midnight", async () => {
+    const { w, connect } = await boot();
+    const noon = new Date(2026, 11, 25, 12).getTime();
+    vi.spyOn(w.Date, "now").mockReturnValue(noon);
+    const line = days => connect.automatic.pending({ code: "limit_reached", balance: "waits", later: iso(noon + days * 24 * HOUR) }, OWN);
+    expect(line(0)).toBe("All plans are at their limit. Continuing at 12:00.");
+    expect(line(1)).toBe("All plans are at their limit. Continuing tomorrow at 12:00.");
+    expect(line(3)).toBe("All plans are at their limit. Continuing on Monday at 12:00.");
+    expect(line(9)).toBe("All plans are at their limit. Continuing on Jan 3, 2027 at 12:00.");
+  });
+
   it("only offers a capable computer with two ready plans, and needs its own agreement", async () => {
     const { w, connect } = await boot([computer(), computer({ id: "one", balance: 1, providers: { claude: ready() } }),
       computer({ id: "two", balance: 1 })]);

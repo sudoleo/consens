@@ -11,6 +11,8 @@
   "Include {plans}": "{plans} dazunehmen",
   "Limit reached. Continuing on another plan…": "Limit erreicht. Es geht mit einem anderen Abo weiter…",
   "All plans are at their limit. Continuing at {time}.": "Alle Abos sind am Limit. Um {time} geht es weiter.",
+  "All plans are at their limit. Continuing tomorrow at {time}.": "Alle Abos sind am Limit. Morgen um {time} geht es weiter.",
+  "All plans are at their limit. Continuing on {day} at {time}.": "Alle Abos sind am Limit. Am {day} um {time} geht es weiter.",
   "Switched to {model}.": "Zu {model} gewechselt.",
   "Waiting for a plan to refill.": "Wartet, bis ein Abo wieder verfügbar ist.",
   "Use Automatic": "Automatisch wählen",
