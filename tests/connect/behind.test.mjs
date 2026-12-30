@@ -290,6 +290,28 @@ test("before a command begins the program can hold it for a moment, and Claude C
   assert.equal(said.length, 1);
 });
 
+test("no step of any kind begins before it is known what was in the folder", posix, async (t) => {
+  const { session, emit } = claude(t);
+  assert.equal(session.asksBeforeSteps, true);
+  await session.ask("hi", emit);
+  for (const [name, input] of [["Bash", { command: "npm test" }], ["Write", { file_path: "a.txt", content: "a" }], ["mcp__own__save", {}]]) {
+    const said = [], noted = Promise.withResolvers();
+    session.turn = { noted: () => noted.promise };
+    session.lines.send = (message) => said.push(message);
+    const asked = session.permit({ request_id: "x", request: { subtype: "hook_callback", callback_id: "PreToolUse", input: { tool_name: name, tool_input: input } } });
+    await new Promise(setImmediate);
+    assert.deepEqual(said, [], name);
+    noted.resolve();
+    await asked;
+    assert.equal(said.length, 1);
+  }
+  session.turn = null;
+});
+
+test("a program that asks nobody before its steps says so", posix, async (t) => {
+  for (const more of [{ review: true }, { mend: true }, { commands: "" }]) assert.equal(claude(t, {}, more).session.asksBeforeSteps, false);
+});
+
 test("only a chat that runs commands has them at all", posix, async (t) => {
   for (const [more, off] of [[{}, undefined], [{ commands: "" }, "1"], [{ review: true }, "1"]]) {
     const { session, emit, seen } = claude(t, {}, more);

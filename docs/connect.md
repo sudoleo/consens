@@ -2471,6 +2471,7 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   mit dem bisherigen Verlauf. Dazu muss Claude Code noch vor der Versandprüfung genau
   die angeforderte Sitzungs-ID als fehlend melden. Dieselbe Meldung während oder nach
   der Prüfung löst keine Wiederholung aus, weil die Frage schon unterwegs sein könnte.
+<a id="anmeldung-vor-dem-absenden"></a>
 - **Wer angemeldet ist, wird direkt vor dem Absenden festgestellt** (`Providers.fresh`), denn ein
   Wechsel im Terminal meldet sich nicht: vor jeder Nachricht, beim Weitermachen nach einem Halt
   und vor allem, was von selbst hinausgeht. Eine Notiz geht in die laufende Antwort, ohne dass
@@ -2479,6 +2480,14 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   dem Versand prüft Connect das Konto auch bei gleichen Marken. Das gilt für Fragen,
   Helferaufträge, Prüfungen und Verbesserungen ebenso wie für Titel, Eingabevorschläge
   und Zusammenfassungen. Bei Claude fragt es `claude auth status`, bei ChatGPT die eigene Anmeldung.
+  - **Claude Code muss dafür nicht jedes Mal starten** (`providers/claude_account.mjs`). `claude auth status`
+    fragt niemanden, auch nicht das Netz: Es liest die Adresse aus `~/.claude.json`, ob ein Zugang hinterlegt ist
+    (`~/.claude/.credentials.json`, auf dem Mac der Schlüsselbund), und die Einstellungen. Geprüft am 2026-12-30 mit
+    2.1.358 und einer erfundenen Anmeldung ohne Netz; auch ein abgelaufener Zugang ändert die Auskunft nicht.
+    Solange alle diese Stellen und das Programm selbst sind wie um die letzte Auskunft herum, gilt sie weiter.
+    Verglichen wird ihr Inhalt als Prüfsumme, die nur im Arbeitsspeicher liegt, vom Schlüsselbund nur, wann der
+    Eintrag geschrieben wurde, nie der Schlüssel. Ist etwas anders oder nicht lesbar, wird Claude Code gefragt,
+    beim vollen Blick (`look`) immer. Das dauert 7 statt 83 ms und lässt einem Wechsel entsprechend weniger Zeit.
   Kann es niemand sagen, geht nichts von selbst hinaus. Eine ausdrücklich gestellte Frage
   kann dann eine eigene Sitzung beginnen.
   - Hat jemand schon vor der Eingabe im Terminal das Konto gewechselt, kann Connect das
@@ -2489,7 +2498,7 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   - Wechselt das Konto beim Warten oder Öffnen, bricht die Frage ab. Erst eine neue Eingabe
     geht an das neue Konto. Die vor Arbeitsbeginn unterbrochene Frage bleibt im Chat lesbar,
     wird aber auch als Teil des Verlaufs, für den Titel und für Vorschläge ausgelassen.
-  - Eine Auskunft zählt nur, wenn die Marken währenddessen stillstanden, denn sonst kann sich
+  - Eine neue Auskunft zählt nur, wenn die Marken währenddessen stillstanden, denn sonst kann sich
     dahinter jemand angemeldet haben. Claude Code schreibt bei der Arbeit oft in eine dieser
     Dateien, die Auskunft selbst ließ sie unverändert und kam in unter 0,1 s (gemessen ohne
     Anmeldung). Deshalb fragt das Programm bis zu viermal, mit Pausen von 50, 200 und 500 ms.
@@ -3764,6 +3773,19 @@ ersten Wort:
 - Die 4,7 s von Codex mit persönlicher Konfiguration waren 0,9 s Warten auf
   MCP-Server und 3,4 s Denken auf der Stufe `xhigh`; beides gibt es hier nicht.
 
+**Zwischen Eingang und Übergabe an Claude** lagen im Programm bei einer Folgefrage 91 ms, in einem großen
+Projekt 135 bis 152 ms, jetzt 34 und 46 ms (Mac M6, Median, 2026-12-30, echte Kontoprüfung, Attrappe als Modell). Mit
+echtem Claude und einem Befehl in diesem Projekt: 56 statt 151 ms. Zwei Dinge machten es aus:
+- Die Kontoprüfung startete jedes Mal ein ganzes Claude Code ([Anmeldung](#anmeldung-vor-dem-absenden)).
+- Die Frage wartete, bis der Stand des Ordners festgehalten war. Den braucht erst der erste Schritt: Claude Code
+  fragt vor jedem (`PreToolUse`), und dort wartet er (`noted`, `ClaudeSession.asksBeforeSteps`). Ohne Befehle sind
+  Hooks in den Einstellungen aus, dort wartet weiter die Frage. Codex und Gemini
+  fragen nicht vor jedem Schritt, ihre Frage wartet weiter. Endet eine Antwort vorher, hat sie nichts geändert.
+
+Vom Rest sind gut 10 ms drei Schreibvorgänge, die die Nachricht gegen Verlust sichern. Ein Befehl braucht im Ordner
+rund 80 ms statt 14 ms ohne Schutz: Claude Code baut für jeden den Schutz neu auf, consens' eigene Regeln machen
+davon 5 bis 10 ms aus.
+
 <a id="beim-schreiben-öffnen"></a>
 **Beim Schreiben öffnen.** Mit dem ersten Zeichen einer Nachricht sagt die Seite dem Rechner, wohin
 sie gehen und womit sie gefragt wird (`static/js/connect-warm.js`), danach höchstens einmal in der Minute
@@ -4988,7 +5010,8 @@ steht das Vorher damit auch für die Downloads fest. Die Frage darf sofort weite
 Ende bleibt. Ist die Antwort fertig, bevor der Thread läuft, wartet das Ende die am Anfang gesparte Zeit
 nach (`owed`), sonst fehlten Liste und Rücknahme. Bereits eine versteckte Datei oder ein Unterordner und jedes fremde Projekt erfordern
 die vollständige Bestandsaufnahme in einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
-die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
+darauf wird höchstens 1,5 s gewartet: bei Claude vor dem ersten Schritt, nicht vor der Frage (`noted`), bei Codex und Gemini, die
+nicht vor jedem Schritt fragen, vor der Frage. Ist die Antwort vorher zu Ende, konnte nichts geschehen, und sie hat keine Liste. Gewartet wird am Ende, auch nach Stopp, höchstens 0,5 s auf den
 Vergleich. Danach geht es ohne Liste oder mit einer unvollständigen weiter. Gemessen am Mac mit
 20 000 Dateien: 0,2 bis 0,3 s vorher, 0,1 s am Ende, und das übrige Programm stand nie länger als
 3 ms. Endet eine Antwort, weil das Programm beendet wird, hat sie keine Liste. Was zu groß,

@@ -477,14 +477,15 @@ export class Changes {
     this.jobs = new Set();
   }
 
-  /** Before an answer. `ready` resolves when it may begin to write. `finish` or `drop` has to follow. Never throws: without it only the list is missing. */
+  /** Before an answer, whose question need not wait. `ready` resolves when it may begin to write. `finish` or `drop` has to follow. Never throws: without it only the list is missing. */
   begin({ chat, turn, folder, workspace = false }) {
     const at = identityOf(folder);
     const empty = workspace && Boolean(at) && emptyWorkspace(folder, at);
-    const job = { chat, turn, folder, marks: new Map(), empty, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null, owed: empty ? Date.now() + this.limits.before : 0 };
+    const job = { chat, turn, folder, marks: new Map(), empty, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null, noted: empty, owed: empty ? Date.now() + this.limits.before : 0 };
     this.jobs.add(job);
     job.worker = this.run({ changes: "look", folder, at, empty, place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
     job.ready = empty ? Promise.resolve(true) : reply(job.worker, "ready", this.limits.before);
+    if (!empty) job.ready.then(() => { job.noted = true; });
     return job;
   }
 
@@ -522,6 +523,11 @@ export class Changes {
   async finish(job, edited = [], { shared = null, commands = [], parallel = null } = {}, placed = new Map()) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
+    // No step begins before `ready`, so nothing changed. Half a look would take the files it had not reached for new ones.
+    if (!job.noted) {
+      worker.terminate();
+      return null;
+    }
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
     // Nobody waited for this thread at the start. After a short answer it may not be up yet, and the list and the way back would be lost.

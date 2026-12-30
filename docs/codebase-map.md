@@ -16852,7 +16852,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   sofort (`chatgpt.mjs note`, [Vertrag](connect.md)).
 - `providers/`: `claude.mjs`, `chatgpt.mjs` und `gemini.mjs` treiben die Programme der Anbieter
   (Gemini über `agy acp`, mit seinen Grenzen: [`connect.md`](connect.md#gemini)),
-  `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos. `catalog.mjs`
+  `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos. `claude_account.mjs` sagt, wer bei Claude Code
+  angemeldet ist, und startet es dafür nur, wenn sich an einer der Stellen etwas geändert hat, aus denen
+  `claude auth status` antwortet ([Vertrag](connect.md#anmeldung-vor-dem-absenden)); Test `tests/connect/claude_account.test.mjs`. `catalog.mjs`
   ist die eine Liste der Anbieter: Name, Marke, kleine Modelle und worin sich ihre Programme für den Rest
   unterscheiden (`keepsStart`, `opensByCommand`, `placesCommands`, `takesMemory`, `bare`, `waits`). `planModel` liest `plan:<Anbieter>:<Modell>`;
   eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,

@@ -582,6 +582,8 @@ export class ClaudeSession {
     this.checked = new Promise((resolve) => { this.settle = resolve; });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
+    /** Whether no step of it begins before `permit` has let it. Only where its settings leave hooks on for certain (policy.mjs `privateFor`). */
+    this.asksBeforeSteps = !review && !mend && Boolean(hears || commands);
     const hooks = review || mend ? {} : { ...BEFORE_A_STEP, ...(hears || commands ? AFTER_A_STEP : {}) };
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}), ...(onSuggestion && this.lasts ? { promptSuggestions: true } : {}) } });
   }
@@ -657,6 +659,8 @@ export class ClaudeSession {
     if (request.subtype === "hook_callback" && request.callback_id === "PreToolUse") {
       const { tool_name: name, tool_input: given, tool_use_id: call } = request.input || {};
       const input = name === "Bash" && inFront(given);
+      // Until it is known what was in the folder. Also after Stop, for a step can still get through before Claude Code reads that.
+      await turn?.noted?.();
       // On a computer that runs out of memory it begins a moment later (relief.mjs), long before Claude Code would stop waiting for this.
       if (name === "Bash") await turn?.waits?.();
       const why = await turn?.behind?.refused(call, name);
@@ -711,8 +715,9 @@ export class ClaudeSession {
    * Resolves with the closing event, `done` or `failed`. Everything before goes
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
+   * `noted` holds every step back until it resolves.
    */
-  ask(text, emit, { hold, working, begin = () => null, there = () => true, hints, waits, inspected, shows = false, tells = false, command = "" } = {}) {
+  ask(text, emit, { hold, working, begin = () => null, there = () => true, hints, noted, waits, inspected, shows = false, tells = false, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -722,7 +727,7 @@ export class ClaudeSession {
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, working, emit, finish, review: this.review, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there, hints, waits, inspected, shows, tells });
+      Object.assign(turn, { hold, there, hints, noted, waits, inspected, shows, tells });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
