@@ -1030,8 +1030,9 @@ export class Api {
   /** Whether the AI may use this computer itself (computer_leave.mjs). On, it reaches everything there, so an approved browser says so. */
   letUse(asked) {
     const { on } = asked.json;
-    if (typeof on !== "boolean" || !this.runs.computer?.shown()) return refuse(422, "invalid_request");
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
     if (on) this.access.admit(asked, { always: this.access.state.devices.length > 0 });
+    if (!this.runs.computer?.shown()) return refuse(422, "invalid_request");
     this.runs.computer.allow(on);
     return json(200, { computer: this.runs.computer.shown() });
   }

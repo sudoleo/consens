@@ -305,4 +305,7 @@ test("the switch comes over the line, on only from an approved browser, and is k
   assert.equal((await server.ask("POST", "/computer", { on: false })).status, 200);
   assert.equal((await server.ask("POST", "/computer", { on: "yes" })).status, 422);
   assert.deepEqual(await shown(), { on: false });
+  const linux = await granted(t, { hosts: { computer: { platform: "linux" } } });
+  assert.equal((await linux.server.ask("POST", "/computer", { on: true })).status, 403);
+  assert.equal((await linux.browser.send(linux.server, "POST /computer", { on: true })).status, 422);
 });
