@@ -1,5 +1,5 @@
 {
-  "sources": "6be4037e40ec",
+  "sources": "afe80acb04a2",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -317,6 +317,8 @@
     "static/js/push.js",
     "static/js/query-send.js",
     "static/js/quota-panel.js",
+    "static/js/quote-back.js",
+    "static/js/quote-refs.js",
     "static/js/reaction-bar.js",
     "static/js/reactions.js",
     "static/js/read-aloud.js",
@@ -820,7 +822,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.dc78900eaba0.js",
+      "src": "/static/dist/auth.4eecf017f242.js",
       "module": false,
       "defer": true
     },
@@ -838,7 +840,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.2d406af05293.js",
+      "src": "/static/dist/app.5700c6054a16.js",
       "module": false,
       "defer": true
     }
@@ -847,6 +849,11 @@
     {
       "name": "demo-scenario",
       "src": "/static/dist/later-demo-scenario.6124e39f6b98.js"
+    },
+    {
+      "name": "quote-back",
+      "src": "/static/dist/later-quote-back.d71a201df6c6.js",
+      "style": "/static/dist/later-quote-back.b90883fc84a6.css"
     },
     {
       "name": "text-bands",
@@ -951,8 +958,8 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.7d4ea7138565.js",
-      "style": "/static/dist/later-tasks.964f04623ee7.css"
+      "src": "/static/dist/later-tasks.c95c4f9a3c69.js",
+      "style": "/static/dist/later-tasks.4360bf211ffd.css"
     },
     {
       "name": "github",
@@ -1023,7 +1030,7 @@
     },
     {
       "name": "plan-later",
-      "src": "/static/dist/later-plan-later.9491f6bbf39d.js"
+      "src": "/static/dist/later-plan-later.84a2683c9915.js"
     },
     {
       "name": "plan-hint",
@@ -1110,7 +1117,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.09f81dcb6d33.css",
+    "app": "/static/dist/app.431f2e12f886.css",
     "home": "/static/dist/home.49e48c38296a.css",
     "landing": "/static/dist/landing.a309bdcf33e1.css",
     "public": "/static/dist/public.796df8361562.css"
@@ -1118,7 +1125,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "e792529e3057",
+      "hash": "4dd213e40afc",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1348,7 +1355,7 @@
     "later-plan-check-menu.1cf5c9b7a121.js",
     "later-plan-hint.11b47f6eaff0.js",
     "later-plan-hint.20d054085a33.js",
-    "later-plan-later.84a2683c9915.js",
+    "later-plan-later.9491f6bbf39d.js",
     "later-plan-later.d8f8ddfec02a.js",
     "later-plan-project.18fb3abc70d2.js",
     "later-project-files.aa1665ffc0b1.css",
@@ -1361,6 +1368,8 @@
     "later-project-view.91f542377146.js",
     "later-quota-panel.3c1f965c00eb.css",
     "later-quota-panel.5a696b0ca9bd.js",
+    "later-quote-back.a0fea24b4cad.css",
+    "later-quote-back.eb8db3447186.css",
     "later-reaction-bar.b8b92ec03f23.css",
     "later-reaction-bar.6634ff52d4cf.css",
     "later-reaction-bar.e6e9d01ade22.js",
@@ -1382,7 +1391,7 @@
     "later-sidebar-drafts.6fa45417c4f7.css",
     "later-sidebar-drafts.1962ff3f90d5.js",
     "later-sidebar-drafts.147e4ef48ad6.js",
-    "later-tasks.4360bf211ffd.css",
+    "later-tasks.964f04623ee7.css",
     "later-tasks.f07ceb3dbc23.css",
     "later-tasks.856c4a6bdc9d.js",
     "later-tasks.e80431ee9af6.js",

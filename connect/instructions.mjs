@@ -280,9 +280,10 @@ const byWhom = ({ label, several, picked } = {}) => (several && !picked ? `${sev
  * What happened in the chat since this provider last answered in it, put in
  * front of the question. The newest turns matter most, so the oldest go first
  * when it is too long. `cut` (resume.mjs) says what became of the last one.
+ * `count.told` afterwards: how many of the turns stand there.
  */
-export function withHistory(turns, question, cut = "") {
-  const earlier = told(turns).replace(/<\/?earlier_in_this_chat>/gi, tag => tag.replace("<", "&lt;"));
+export function withHistory(turns, question, cut = "", count = {}) {
+  const earlier = told(turns, count).replace(/<\/?earlier_in_this_chat>/gi, tag => tag.replace("<", "&lt;"));
   return [...(earlier ? [`<earlier_in_this_chat>\n${earlier}\n</earlier_in_this_chat>`] : []), ...(cut ? [cut] : []), question].join("\n\n");
 }
 
@@ -395,8 +396,20 @@ function requestExcerpt(turn) {
   return first.length > 4000 ? `${first.slice(0, 2000).toWellFormed()} […] ${first.slice(-2000).toWellFormed()}` : first;
 }
 
+const HANDED_FILES = 50;
+/**
+ * What another provider got of the chat as it took over, for the page: the line
+ * where the model changes opens to it. Only what this program did itself, and
+ * nothing of what the model made of it. `back`: it has answered here before.
+ */
+export function handedOver(missed, told, back) {
+  const names = (files) => [...new Set(files.map(({ name }) => name))].slice(0, HANDED_FILES);
+  const here = names(missed.files.filter(({ placed }) => placed)), gone = names(missed.files.filter(({ placed }) => !placed)).filter((name) => !here.includes(name));
+  return { turns: told, of: missed.count, ...(back ? { back: true } : {}), ...(here.length ? { files: here } : {}), ...(gone.length ? { missing: gone } : {}) };
+}
+
 /** The turns as a model reads them. */
-export function told(turns) {
+export function told(turns, counted = {}) {
   const raw = Array.isArray(turns);
   const { recent, count } = raw ? { recent: turns.toReversed(), count: turns.length } : turns;
   let room = HISTORY_CHARS;
@@ -412,6 +425,7 @@ export function told(turns) {
   const quote = original && parts.length < count && count > 1 ? `[Original request, historical quotation] ${original}` : "";
   while (room < quote.length && parts.length > 1) room += parts.pop().length;
   parts.reverse();
+  counted.told = parts.length;
   const left = count - parts.length;
   // Else the model takes the rest for the whole and says so to the person.
   if (left) parts.unshift(left === 1 ? "[The first message and its answer are too long to stand here]" : `[The first ${left} messages and their answers are too long to stand here]`);

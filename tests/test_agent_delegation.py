@@ -301,17 +301,21 @@ def test_admin_enabled_delegation_is_frozen_and_replay_does_not_consult_new_conf
     assert len(calls) == 1
 
 
-def test_stop_joins_all_helpers_and_accounts_every_started_step(store):
+def test_stop_joins_all_helpers_and_accounts_every_started_step(store, monkeypatch):
     script = Conversation()
     loop = script.loop = make_loop(store, script.factory)
-    source = loop.run()
-    for event in source:
-        if event.get("agent", {}).get("status") == "completed":
+    state = loop._state
+
+    def stop_with_the_first(worker, status, **patch):
+        # Not on its event: that comes once it is saved, and the run can be over by then.
+        state(worker, status, **patch)
+        if status == "completed":
             loop.cancellation.cancel()
-            break
+
+    monkeypatch.setattr(loop, "_state", stop_with_the_first)
     with pytest.raises(ProviderCancelled):
-        list(source)
-    assert all(not worker.thread.is_alive() for worker in loop.workers.values())
+        list(loop.run())
+    assert len(loop.workers) == 2 and all(not worker.thread.is_alive() for worker in loop.workers.values())
     assert totals(store)["unsettled_calls"] == 0
     assert store.get_turn(UID, loop.chat_id, loop.turn_id)["error_code"] == "cancelled"
 

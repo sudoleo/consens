@@ -25,6 +25,7 @@ from markdown_it.token import Token
 
 from app.core.math_assets import formula_spans, math_spans as _math_spans
 from app.core.svg import is_svg
+from app.services import quote_refs
 from app.services.source_catalog import canonical_source_url
 
 _MD = (
@@ -855,7 +856,7 @@ def markdown_to_plaintext(md_text, limit=None, sources=None):
     Quellen-Marker wie "[S1]" werden entfernt – in einem SEO-Snippet sind sie
     nur technisches Rauschen.
     """
-    text = SOURCE_RUN_RE.sub("", str(md_text or ""))
+    text = SOURCE_RUN_RE.sub("", quote_refs.strip(md_text))
     tokens = _MD.parse(text)
     _normalize_citation_links(tokens, sources, strip=True)
     html = _MD.renderer.render(tokens, _MD.options, {"plain": True})

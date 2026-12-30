@@ -30,7 +30,7 @@ from app.services.agent_comparison import AgentPreferences, comparison_selection
 from app.services.agent_runs import AgentRunStore, DICTATED_NOTE, get_agent_turn_context
 from app.services.agent_sessions import HoldActionRefused, NotesFull
 from app.services.agent_policy import AgentPolicy
-from app.services import agent_mcp, mcp_connections
+from app.services import agent_mcp, mcp_connections, quote_refs
 from app.services.agent_delegation import DelegationLoop
 from app.services.agent_provider_limits import AgentProviderCooldown, agent_failure, provider_cooldowns
 from app.services.agent_tools import configured_model
@@ -912,6 +912,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         app_context = get_agent_turn_context(model, config, payload.timezone)
         if payload.dictated:
             app_context += "\n" + DICTATED_NOTE
+        if quote_refs.numbered(payload.question):
+            app_context += "\n" + quote_refs.NOTE
         if payload.project_page and not (event or temporary or beside):
             app_context += "\n" + chat_projects.page_note(payload.project_page)
         # The user restored the VM since the last message (restore_agent_vm):

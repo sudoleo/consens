@@ -11,7 +11,7 @@ The answer goes on when the page is closed: it is in the chat afterwards.
 
 ## Choose or change the model {#choose-model}
 words: switch model, LLM, GPT, Claude, Gemini, DeepSeek, Grok, Kimi, Qwen, Mistral, Muse, which model, welches Modell, Modell wechseln, Modellauswahl, umstellen, default model, Standardmodell, best model, anderes Modell nehmen, wer antwortet mir, which AI is answering, welche KI ist das, schlaueres Modell, better model, stärkeres Modell, Modell unavailable, wo steht welches Modell, Modelle fehlen, use GPT instead
-The name of the model stands at the message field; tapping it opens the list. The choice counts from the next message on, also in the middle of a chat, and is remembered for new chats. Where another model goes on in a chat, a thin line names both. A running answer keeps the model it began with.
+The name of the model stands at the message field; tapping it opens the list. The choice counts from the next message on, also in the middle of a chat, and is remembered for new chats. Where another model goes on in a chat, a thin line names both. Tap it for what the new model was given and why the one before stopped. Files it did not get are named below. A running answer keeps the model it began with.
 
 In the iPhone app the name stands at the top. Its menu begins with the models chosen last; the others are under [[All models]].
 
@@ -151,5 +151,7 @@ The same “/” menu has commands: new chat, temporary chat, ask on the side, c
 ## Ask about a passage {#quote-passage}
 words: quote, zitieren, markieren, select text, Text markieren, nachfragen zu Stelle, highlight, Stelle, comment on passage, follow-up, zu diesem Satz fragen, ask about this sentence, Absatz markieren, nur diesen Teil, einzelne Stelle ansprechen, refer to a paragraph, comment, Kommentar zu einer Stelle
 Select text in an answer: a small menu offers to ask about it, on the side or in the chat. The passage stands above the field as [[Quoted]] and can be removed there with ×. The same menu saves something to memory.
+
+After comments on several passages, the answer shows above each part the beginning of the quote it answers. Hold it to see the whole quote, tap it to keep it open. It appears only where the model says which passage it means.
 
 To send pictures with a question about a passage in the chat, use the picture button beside its comment, paste a screenshot there or drop pictures there. On a phone, the message field belongs to the passage named in its hint. Tap the passage card to edit the comments and pictures together, then tap [[Done]]. A number on each thumbnail shows which passage it belongs to. Removing a passage also removes its pictures. All passages together share the limit of {{ files_per_message }} files for the message.

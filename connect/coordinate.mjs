@@ -31,7 +31,8 @@
  * An order is a message of the person's from which tasks came, and its id the
  * turn that gave the first of them. A chat names the orders it works for
  * (`serves`), the coordinating one their words (`orders`). What a task tells
- * while it works (`post_update`, chats_tool.mjs) stands at it as `updates`.
+ * while it works (`post_update`, chats_tool.mjs) stands at it as `updates`,
+ * what the person answered its questions as `decided`.
  */
 import { randomBytes } from "node:crypto";
 
@@ -68,6 +69,9 @@ const PICTURES_NAMED = 12;
 /** What a task tells the person while it works, the newest ones. */
 const UPDATES = 12;
 export const UPDATE_CHARS = 400;
+/** What the person answered it, the newest of it, for the row it has in the project chat. */
+const DECIDED = 5;
+const DECIDED_CHARS = 600;
 /** File names one report has. */
 const NAMED = 12;
 
@@ -201,6 +205,17 @@ export class Coordination {
     if (!chat?.started_by) return;
     const one = { id: randomBytes(6).toString("hex"), at: new Date().toISOString(), text: text.slice(0, UPDATE_CHARS).toWellFormed(), ...(pictures.length ? { pictures } : {}) };
     this.store.keep({ ...chat, updates: [...(chat.updates || []), one].slice(-UPDATES) });
+    this.runs.tasks.listed(id);
+  }
+
+  /** What the person answered a task: it stands with the task in the chat that gave it (order-tasks.js). A yes to a command or an address is no such answer. */
+  decided(id, { id: hold, kind, request, choices = [] }, { action, choice, choices: several, text }) {
+    const chat = this.store.known(id);
+    if (!chat?.started_by || kind !== "ask") return;
+    const answer = action === "choose" ? (Array.isArray(several) ? [...new Set(several)] : [choice]).map((index) => choices[index]).filter(Boolean).join(", ") : action === "steer" ? String(text).trim() : "";
+    if (!answer) return;
+    const one = { id: hold, at: new Date().toISOString(), question: request.slice(0, DECIDED_CHARS).toWellFormed(), answer: answer.slice(0, DECIDED_CHARS).toWellFormed() };
+    this.store.keep({ ...chat, decided: [...(chat.decided || []), one].slice(-DECIDED) });
     this.runs.tasks.listed(id);
   }
 

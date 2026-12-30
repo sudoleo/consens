@@ -29,12 +29,13 @@ import { guideText, keeps, markOf, pageNote } from "./guide.mjs";
 import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { autoNote, copyNote, history, instructions, projectRules, withHistory } from "./instructions.mjs";
+import { autoNote, copyNote, handedOver, history, instructions, projectRules, withHistory } from "./instructions.mjs";
 import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { CATALOG } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
+import { quoteNote } from "./quote_refs.mjs";
 import { cutOff, resumable, withoutWork } from "./resume.mjs";
 import { chosen, heardWords } from "./spoken.mjs";
 import { Kept } from "./kept.mjs";
@@ -727,7 +728,7 @@ export class Runs {
     return code;
   }
 
-  /** A reused copy can miss changes even when there is nothing to bring over. */
+  /** A reused copy can miss changes even when there is nothing to bring over. Only the model hears of it (copyNote): it compares, the person can do nothing about it. */
   async checkProject(run, twin) {
     try {
       const copy = this.projects.copies.get(twin.id);
@@ -741,8 +742,6 @@ export class Runs {
       this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
       run.copyStatus = "unchecked";
     }
-    if (!run.copyStatus || run.stopping || run.over) return;
-    run.writer.activity("copy", "note", "progress", { text: say("copy." + run.copyStatus, this.known.value.language), noted_at: new Date().toISOString() });
   }
 
   /** What the answer changed in its folder, for the turn. */
@@ -886,8 +885,12 @@ export class Runs {
     const { action, choice, choices, text } = answer;
     const said = JSON.stringify([id, action, choice, choices, action === "steer" ? text : undefined]);
     if (run.decided === said) return "";
+    const { hold } = run.holds;
     const wrong = run.holds.decide(id, answer);
-    if (!wrong) run.decided = said;
+    if (!wrong) {
+      run.decided = said;
+      this.coordination.decided(chatId, hold, answer);
+    }
     return wrong;
   }
 
@@ -1432,14 +1435,15 @@ export class Runs {
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
     const warning = copyNote(run.copyStatus || run.parent?.run.copyStatus);
-    const notes = `${helped}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
+    const notes = `${helped}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words || run.letters ? "" : quoteNote(turn.question)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     // The provider also limits the total text it inlines, in the order received.
     const carried = new Map(missed.files.filter((file) => file.placed).map((file) => [file.id, file]));
     for (const file of own) carried.delete(file.id);
     const recent = [...carried.values()].slice(Math.max(0, carried.size + own.length - MOST_FILES));
     const attached = [...own, ...recent].slice(0, MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
-    const whole = withHistory(missed, question + notes, cut);
+    const counted = {}, whole = withHistory(missed, question + notes, cut, counted);
+    const takesOver = last && !words && !run.side && !run.parent && !run.several && missed.count > 0 && last.provider !== provider;
     // A replacement may share the run. Only this attempt owns its callbacks.
     let listening = true, dispatched = false;
     const begin = async () => {
@@ -1470,6 +1474,7 @@ export class Runs {
       if (refused) return refused;
       this.dispatch(run, Date.now());
       dispatched = true;
+      if (takesOver) turn.agent_handoff = handedOver(missed, counted.told, (known?.seen || 0) > 0);
       return null;
     };
     const asking = entry.session.ask(words || (beside ? [besideText, beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {

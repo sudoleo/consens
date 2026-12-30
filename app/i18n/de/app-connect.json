@@ -1262,6 +1262,14 @@
   "There are several files with this name in the project.": "Im Projekt gibt es mehrere Dateien mit diesem Namen.",
   "This file can’t be shown here. Text up to 512 KB, PDFs and pictures up to 3 MB open here, but no files that may hold passwords or keys.": "Diese Datei lässt sich hier nicht anzeigen. Es öffnen sich Texte bis 512 KB sowie PDFs und Bilder bis 3 MB, aber keine Dateien, in denen Passwörter oder Schlüssel stehen könnten.",
   "Files open here once this browser is allowed on the computer.": "Dateien öffnen sich hier, sobald dieser Browser am Computer erlaubt ist.",
+  "{files} and {count} more": "{files} und {count} weitere",
+  "The conversation so far was too long to hand over to {model}.": "Das bisherige Gespräch war zu lang, um es {model} zu übergeben.",
+  "{model} got the last message and its answer. What came before was too long.": "{model} hat die letzte Nachricht mit ihrer Antwort bekommen. Was davor stand, war zu lang.",
+  "{model} got the last {count} messages and their answers. What came before was too long.": "{model} hat die letzten {count} Nachrichten mit ihren Antworten bekommen. Was davor stand, war zu lang.",
+  "{model} got what was said since its last answer.": "{model} hat bekommen, was seit der eigenen letzten Antwort gesagt wurde.",
+  "{model} got the conversation so far.": "{model} hat das bisherige Gespräch bekommen.",
+  "With it: {files}": "Dazu: {files}",
+  "{model} didn’t get {files}.": "{model} hat {files} nicht bekommen.",
   "Model changed from {from} to {to}": "Modell gewechselt von {from} zu {to}",
   "Continued from {computer}": "Weitergeführt von {computer}",
   "Continued from consens.io": "Weitergeführt von consens.io",
@@ -1555,5 +1563,7 @@
   "{count} tokens": "{count} Tokens",
   "API value is an estimate: what the same use would cost at the providers’ list prices (as of {date}). You pay only for your plans.": "Der API-Wert ist eine Schätzung: So viel würde dieselbe Nutzung zu den Listenpreisen der Anbieter kosten (Stand {date}). Du zahlst nur deine Abos.",
   "Counted from what the programs of your plans record on your computer. Only the sums leave it.": "Gezählt aus dem, was die Programme deiner Abos auf deinem Computer aufzeichnen. Nur die Summen verlassen ihn.",
-  "Connect {provider}, and this page shows what your plan uses on your computer.": "Verbinde {provider}, dann siehst du hier, was dein Abo auf deinem Computer verbraucht."
+  "Connect {provider}, and this page shows what your plan uses on your computer.": "Verbinde {provider}, dann siehst du hier, was dein Abo auf deinem Computer verbraucht.",
+  "You: {answer}": "Du: {answer}",
+  "Show quote: {quote}": "Zitat zeigen: {quote}"
 }

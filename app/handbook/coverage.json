@@ -173,6 +173,7 @@
   "agreementDisplaySelect": "agreement",
   "rawDisplaySwitch": "text-size",
   "settingsPlanRow": "tiers",
+  "settingsLimitsCard": "allowance",
   "settingsQuotaUsage": "usage-page",
   "dictationLaunchSwitch": "dictation",
   "dictationAutoSwitch": "dictation-auto-send",
@@ -449,6 +450,7 @@
    "Previous model unavailable. Selected {label} for your next message.",
    "Reload models",
    "Starts a new chat",
+   "The conversation so far was too long to hand over to {model}.",
    "The models are still loading",
    "The running response keeps its settings. Changes apply to your next message.",
    "This chat stays where it began. Start a new chat for this model.",
@@ -458,6 +460,10 @@
    "{from} isn’t available in your plan right now, so {to} answered.",
    "{model} answers through your {provider} plan",
    "{model} answers through your {provider} plan on {computer}",
+   "{model} got the conversation so far.",
+   "{model} got the last message and its answer. What came before was too long.",
+   "{model} got the last {count} messages and their answers. What came before was too long.",
+   "{model} got what was said since its last answer.",
    "{selectedCount} models selected"
   ],
   "reasoning": [
@@ -1053,7 +1059,8 @@
    "Remove passage {number}",
    "Remove the quoted passage",
    "Selected passages",
-   "Show all {count} passages"
+   "Show all {count} passages",
+   "Show quote: {quote}"
   ],
   "reviewers": [
    "<0>Reviewers</0> <1>Other AIs check the Agent’s work and mark doubtful passages in its answers.</1>",
@@ -3212,7 +3219,6 @@
   ],
   "allowance": [
    "(last confirmed value)",
-   "<circle class=\"limits-ring-arc\" cx=\"28\" cy=\"28\" r=\"25\" stroke-dasharray=\"",
    "A Compare run uses about {share}.",
    "A Reasoning run uses about {share}.",
    "Check your remaining allowance in ChatGPT settings.",
@@ -4004,7 +4010,6 @@
    "The copy is gone. This chat works in the project now.",
    "The copy or project has changed. Check again before discarding.",
    "The folders or access have changed. Check the project and its copy again.",
-   "The project has changed. This working copy differs from the current project. Tests here cover only the copy. Compare both versions before applying changes.",
    "The working copy is missing",
    "The working copy is missing. If its drive is disconnected, reconnect it first.",
    "There was too much for one click. The next one goes on.",
@@ -4017,7 +4022,6 @@
    "Working copy",
    "Works in a copy of its own",
    "Your project has other changes at the same place. The AI has to combine them.",
-   "consens couldn’t fully compare the working copy with the project. Tests here cover only the copy. Check the project before applying changes.",
    "{count} commits stay in the copy."
   ],
   "plan-git": [
@@ -5902,6 +5906,9 @@
   ],
   "static/js/temporary-chat.js": [
    "temporary-chat"
+  ],
+  "static/js/quote-back.js": [
+   "quote-passage"
   ],
   "static/js/model-switch.js": [
    "choose-model"

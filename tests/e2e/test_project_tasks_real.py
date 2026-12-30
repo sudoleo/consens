@@ -74,6 +74,8 @@ def rows(page):
       row.querySelector('.tasks-time:not(.is-silent)')?.textContent || '', [...row.querySelectorAll('.task-pictures img')].filter(img => img.naturalWidth > 0).length])""")
 
 
+# A question where it takes its answer: in the row of the task.
+HERE = ".order-ask-now:not([hidden], [inert]) .agent-hold-card"
 CARDS = "#orderHold:not([hidden]) .agent-hold-card"
 # Where on the screen something stands, frame by frame while the page goes on.
 WATCH = """selector => { const at = document.querySelector(selector); window.__places = []; window.__watching = true;
@@ -124,13 +126,31 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     line.click()
     # The pictures of one that is still at work, small below its line. The newest two, and how many more there are.
     comes(lambda: rows(page), [["works", "Versandkosten im Warenkorb", "", 2], ["works", "Neue Röstungen auf der Startseite", "", 0], ["needs", "Datenschutzseite prüfen", "Braucht dich", 0]])
-    # What a task asks stands over the field of the project chat, with its name.
-    card = page.locator(CARDS)
-    expect(card.locator(".order-ask-task")).to_have_text("Datenschutzseite prüfen")
+    # What a task asks stands in its row, and nowhere else.
+    card = page.locator(HERE)
     expect(card.locator(".agent-hold-title")).to_have_text(QUESTION)
+    expect(page.locator(CARDS)).to_have_count(0)
     page.wait_for_timeout(600)
     assert inside(card)
+    # Below its name, and at the same edge.
+    asks = page.locator(".order-tasks .tasks-row", has=card)
+    name, title, answer = (asks.locator(one).first.bounding_box() for one in (".tasks-name", ".agent-hold-title", ".agent-ask-choice"))
+    assert abs(name["x"] - title["x"]) < 1 and abs(name["x"] - answer["x"]) < 1 and title["y"] >= name["y"] + name["height"]
     snap(page, f"aufgaben-1-frage-{tag}")
+    # Folded, the question stands over the field, with the name of the task. The rows stay as high as they were.
+    height = asks.bounding_box()["height"]
+    line.click()
+    over = page.locator(CARDS)
+    expect(over.locator(".order-ask-task")).to_have_text("Datenschutzseite prüfen")
+    expect(over.locator(".agent-hold-title")).to_have_text(QUESTION)
+    page.wait_for_timeout(600)
+    assert inside(over)
+    snap(page, f"aufgaben-1-eingeklappt-{tag}")
+    line.click()
+    expect(card).to_be_visible()
+    expect(over).to_have_count(0)
+    page.wait_for_timeout(600)
+    assert abs(asks.bounding_box()["height"] - height) < 1
     if view == DESKTOP:
         # Among all chats the project is one row.
         comes(lambda: listed(page), [[LOOKED, "", ""]])
@@ -166,10 +186,22 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     page.keyboard.press("Escape")
     expect(page.locator("#attachmentViewerModal")).to_be_hidden()
 
-    # Answered here, it is answered: the task goes on, and nothing asks any more.
-    card.get_by_role("button", name="Nein, entfernen").click()
-    expect(page.locator("#orderHold")).to_be_hidden()
+    # Answered here, it is answered: the task goes on, and nothing asks any more. What was said stays in the row.
     page.evaluate(WATCH, ".order-tasks .tasks-row")
+    card.get_by_role("button", name="Nein, entfernen").click()
+    expect(card).to_have_count(0)
+    expect(page.locator(CARDS)).to_have_count(0)
+    said = page.locator(".order-tasks .order-said-open")
+    expect(said).to_have_text("Du: Nein, entfernen")
+    expect(said).to_have_attribute("aria-expanded", "false")
+    page.wait_for_timeout(500)
+    snap(page, f"aufgaben-4-beantwortet-{tag}")
+    said.press("Enter")
+    expect(page.locator(".order-tasks .order-said-question")).to_have_text(QUESTION)
+    page.wait_for_timeout(400)
+    snap(page, f"aufgaben-4-aufgeklappt-{tag}")
+    said.press("Enter")
+    expect(page.locator(".order-tasks .order-said-question")).to_be_hidden()
     comes(lambda: [row[0] for row in rows(page)], ["works", "done", "done"])
     assert [turn["assistant_response"] for turn in computer.turns() if turn.get("status") == "completed" and "neuesten Stand" in turn["assistant_response"] and "Google" not in turn["assistant_response"]]
     ended(page, "Google Analytics steht nicht mehr")
@@ -226,6 +258,7 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     fold.scroll_into_view_if_needed()
     fold.click()
     comes(lambda: [row[3] for row in rows(page)], [2, 2, 0])
+    expect(page.locator(".order-tasks .order-said-open")).to_have_text("Du: Nein, entfernen")
     until(lambda: page.locator(".thread-history-turn:visible").count() == page.locator(".thread-history-turn").count() > 1)
     page.wait_for_timeout(500)
     snap(page, f"aufgaben-5-offen-{tag}")
@@ -236,6 +269,9 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     page.reload(wait_until="domcontentloaded")
     expect(line).to_have_text("3 Dinge fertig", timeout=30_000)
     until(lambda: page.locator(".thread-history-turn:visible").count() == 1)
+    # What was answered as well: the computer keeps it.
+    line.click()
+    expect(page.locator(".order-tasks .order-said-open")).to_have_text("Du: Nein, entfernen")
     assert page.failures == []
 
 
@@ -259,9 +295,16 @@ def test_leave_for_a_task_is_given_in_the_project_chat(browser, served):
     expect(line).to_have_text("2 Dinge brauchen dich")
     line.click()
     comes(lambda: [row[:3] for row in rows(page)], [["needs", "Alte Fotos löschen", "Braucht dich"], ["needs", "Links im Fuß prüfen", "Braucht dich"]])
+    # Unfolded, each asks in its own row, and nothing covers them.
+    here = page.locator(HERE)
+    expect(here.first.locator("pre")).to_have_text("rm -rf fotos/alt")
+    expect(card).to_have_count(0)
     page.wait_for_timeout(600)
-    assert inside(card)
+    assert inside(here.first)
+    expect(page.locator(".chat-scroll-latest")).to_be_hidden()
     snap(page, f"freigabe-1-{tag}")
+    line.click()
+    expect(card.locator("pre")).to_have_text("rm -rf fotos/alt")
 
     # The same question in the chat of the task, in another tab.
     task = page.evaluate("() => window.bookmarksData.find(one => one.title === 'Alte Fotos löschen').id")

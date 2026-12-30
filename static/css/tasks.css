@@ -380,6 +380,32 @@ body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 #orderHold > .agent-hold-card { grid-template-columns: minmax(0, 1fr); }
 #orderHold > .agent-hold-card > .agent-hold-glyph { display: none; }
 #orderHold > .agent-hold-card .agent-hold-actions { margin-left: 0; }
+/* In the row of the task, at the edge of its name: the question while it stands there, and what was answered. Its
+   word at the other edge is only read out then. */
+.order-ask { grid-column: 1 / -1; min-width: 0; margin: 0 12px 0 calc(12px + var(--sign) + var(--sign-gap)); }
+.order-ask[hidden] { display: none; }
+.order-ask > .order-ask-now { margin: 0; padding: 2px 0 var(--space-4); }
+.order-ask-now.agent-hold > .agent-hold-card.agent-hold-card { grid-template-columns: minmax(0, 1fr); max-height: none; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.order-ask-now.agent-hold > .agent-hold-card > .agent-hold-glyph { display: none; }
+.order-ask-now.agent-hold > .agent-hold-card .agent-hold-actions { position: static; margin: var(--space-3) 0 0; padding: 0; background: none; }
+.tasks-brief .tasks-row.has-ask .tasks-time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.order-said { padding-bottom: 10px; }
+.order-said-open {
+  position: relative; display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; margin: -4px 0 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-3);
+  cursor: pointer; font: inherit; font-size: var(--font-size-sm); line-height: 20px; text-align: left;
+}
+/* A finger needs more than the line is high. */
+.order-said-open::after { content: ""; position: absolute; inset: -8px -8px; }
+.order-said-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-said-open > svg { flex: none; width: 12px; height: 12px; transition: transform var(--dur-state) var(--ease-standard); }
+.order-said-open[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.order-said-open:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.order-said-all { display: grid; gap: var(--space-3); padding: var(--space-1) 0 var(--space-1); font-size: var(--font-size-sm); line-height: var(--line-height-ui); overflow-wrap: anywhere; }
+.order-said-all[hidden] { display: none; }
+.order-said-all > p { display: grid; gap: 1px; margin: 0; }
+.order-said-question { color: var(--ink-3); }
+.order-said-answer { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .order-said-open:hover { color: var(--ink); } }
 /* Folded with their order: opened there. */
 .thread-history-turn[data-order-folded], .thread-watch-run[data-order-folded] { display: none; }
 .order-tasks[data-folded] ~ .agent-watch-pill-row { display: none; }

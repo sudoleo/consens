@@ -235,7 +235,11 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     comes(lambda: under(page), all_done)
     page.wait_for_timeout(500)
     assert len(letters(page)) == 4 and all("ist fertig" in line for line in letters(page))
-    assert places(page)[:-1] == stood[:-1]
+    # Nothing moved, but that the question in the row of the third is one line now that it is answered.
+    now = places(page)
+    assert now[:3] == stood[:3]
+    closed = stood[3][0] - now[3][0]
+    assert closed > 0 and [[top + closed, left] for top, left in now[3:-1]] == stood[3:-1]
     snap(page, f"projekt-5-projektchat-{tag}")
     page.locator(".order-tasks .tasks-count").click()
     comes(lambda: under(page), all_done[:1])

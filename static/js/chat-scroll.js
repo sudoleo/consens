@@ -286,6 +286,14 @@
     return Boolean(header?.getClientRects().length)
       && button.parentElement.getBoundingClientRect().top - BUTTON_ROOM < header.getBoundingClientRect().bottom;
   }
+  // A question in the row of its task (order-asks.js) is read and answered right where the button would stand.
+  function overAsk() {
+    const { top } = button.parentElement.getBoundingClientRect();
+    return [...document.querySelectorAll(".order-ask-now:not([hidden])")].some(ask => {
+      const box = ask.getBoundingClientRect();
+      return box.height > 0 && box.top < top && box.bottom > top - BUTTON_ROOM;
+    });
+  }
   // A comment on a changed line, an earlier question: with the keyboard up
   // the button would stand on the field or its actions.
   function writing() {
@@ -317,7 +325,7 @@
       // On the phone the header and field stay fixed while the page
       // coasts. Focus and resize still check their clearance.
       if (scrolling === true && distance > SHOW_FAR && (showTimer || (!button.hidden && nativeChat()))) return;
-      const away = distance > NEAR_END && (crowded() || writing()), far = showFrom(distance);
+      const away = distance > NEAR_END && (crowded() || writing() || overAsk()), far = showFrom(distance);
       if (distance <= far || away) {
         if (showTimer) window.clearTimeout(showTimer);
         showTimer = 0;
@@ -332,7 +340,7 @@
         showTimer = window.setTimeout(() => {
           showTimer = 0;
           const distance = distanceToEnd();
-          if (distance > showFrom(distance) && !crowded() && !writing()) {
+          if (distance > showFrom(distance) && !crowded() && !writing() && !overAsk()) {
             App.motion?.resume?.(button);
             button.hidden = false;
             App.nativeChat?.sync();
@@ -1104,6 +1112,6 @@
   function returnTo(where, id) { pendingPlace = typeof where === "function" ? { where, id } : null; }
   // Whether the reader is at the end, or on the way there.
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor,
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveTurn, preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor, syncButton: () => syncButton(),
     stopNative, writing: () => { if (jump && !following()) pause(); } };
 })(window, document);

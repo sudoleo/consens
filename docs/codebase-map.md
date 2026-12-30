@@ -12101,8 +12101,11 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
     da und wird geholt, sobald er wieder da ist.
   - **Sind alle fertig**, klappen auch die Antworten auf Zwischenergebnisse in die Zeile (`data-order-folded` an den Turns); offen bleibt die
     letzte Antwort, ohne die Zeile des Ergebnisses darüber; auch die Knöpfe unter der Antwort, die verteilt hat, gehen mit (`data-folded`). Was gerade gelesen wird, klappt erst zu, wenn es aus dem Fenster ist (`read`, `waits`). Wer eine zugeklappte Antwort sucht oder verlinkt, bekommt sie aufgeklappt (`reveal`). Antworten, die abbrachen, klappen nie weg.
-  - **Fragt eine Aufgabe etwas**, steht dieselbe Karte über dem Feld des Projektchats (`static/js/order-asks.js`, `App.orderAsks`, `#orderHold` hinter `#agentHold`), darüber der Name der Aufgabe als Weg dorthin. Frage, Freigabe
-    und Prüferpause werden mit `connect-hold.js` gezeichnet und gehen auf demselben Weg an den Chat der Aufgabe; dort beantwortet, verschwindet die Karte hier. Eine nach der anderen, die eigene Frage des Projektchats zuerst.
+  - **Fragt eine Aufgabe etwas**, steht dieselbe Karte in ihrer Zeile (`static/js/order-asks.js`, `App.orderAsks.row`, `.order-ask` vor den Bildern). Frage, Freigabe
+    und Prüferpause werden mit `connect-hold.js` gezeichnet und gehen auf demselben Weg an den Chat der Aufgabe; dort beantwortet, verschwindet die Karte hier. Ist keine fragende Zeile in Sicht (eingeklappt, weggescrollt),
+    steht die Frage über dem Feld (`#orderHold` hinter `#agentHold`), darüber der Name der Aufgabe als Weg dorthin: eine nach der anderen, die eigene Frage des Projektchats zuerst. Bedienbar ist jede Frage nur an einer Stelle (`settle`), die andere ist `inert`
+    und hält der Zeile ihre Höhe. Solange jemand an einer Karte ist oder die Antwort unterwegs ist, wechselt sie den Platz nicht. „Neueste Nachricht“ weicht einer Frage in der Zeile (`chat-scroll.js overAsk`).
+  - **Was der Nutzer antwortete**, bleibt dort als Zeile „Du: …“, die sich zur Frage öffnet: sofort von dieser Seite, dann aus `task.decided` ([connect.md](connect.md#koordinierender-chat)). Freigaben hinterlassen keine.
     „Always allow“ und „Don’t ask again“ gelten für die Aufgabe und sagen das („… in this task“).
   Tests: `tests/js/order-tasks.test.mjs`, `tests/js/order-asks.test.mjs`, `tests/js/project-page.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/e2e/test_project_states_frontend.py` (jeder Zustand der Seite), `tests/e2e/test_project_feed_frontend.py`, `tests/e2e/test_project_page_real.py`, `tests/e2e/test_project_tasks_real.py`.
 - **Anweisungen eines Projekts.** `static/js/project-instructions.js` (`App.projectInstructions`):
@@ -15980,7 +15983,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `model-switch.js` (`App.modelSwitch.{ranOn, mark}`, Gruppe von `thread-history.js`): die Linie „Gemini Helium → Claude Opus 5.6“ über der
   ersten Nachricht, die ein anderes Modell beantwortet. Verglichen werden die Namen aus `agent_settings`; ohne bekanntes Modell (Compare,
   Automatisch vor der Wahl, offene Auswahl unter mehreren Antworten) steht keine. `mark` läuft mit `followup.syncThread` und nach jedem Nachbau älterer Runden.
+  Wo es mehr zu sagen gibt, öffnet sich die Linie: warum das Modell davor nicht fertig wurde und was das nächste vom Gespräch bekam (`agent_handoff`,
+  Felder in [connect.md](connect.md), „Was ein anderes Modell bekam“). Hat der Nachfolger geantwortet, steht der Grund eines Abbruchs ohne Text nur noch dort (`settle`, `SETTLED`); Gründe, aus denen
+  noch etwas zu tun bleibt, und Dateien, die das nächste Modell nicht bekam, stehen offen da.
   Tests: `tests/js/model-switch.test.mjs`, `tests/e2e/test_connect_frontend.py`.
+- `quote-refs.js` (`App.quoteRefs.{place, strip}`, vor `markdown-stream.js`, das sie bei jedem Zeichnen fragt): Beantwortet eine Antwort mehrere kommentierte Stellen (`composer-quote.js`), steht über jedem Teil der Anfang
+  des Zitats; halten zeigt es ganz, antippen lässt es offen. Im Start liegt nur, was die Marken aus dem Text nimmt und dort eine verborgene `.quote-mark` lässt;
+  Zeile und Zitat zeichnet `quote-back.js` (Gruppe `quote-back`), das mit der ersten Marke kommt. Die Zuordnung nennt das Modell selbst mit `↳ [2]` am Anfang des Absatzes, darum gebeten im selben Lauf (`connect/quote_refs.mjs`, `app/services/quote_refs.py`, gleicher Wortlaut).
+  Ohne Marke oder bei unbekannter Nummer steht nichts. Der Text kommt aus einem Attribut, damit Prüfermarken, Suche und Auswahl nur die Worte der Antwort sehen; Kopieren, Teilen, Export, Listen und Benachrichtigungen nehmen die Marken heraus (`strip`).
+  Tests: `tests/js/quote-refs.test.mjs`, `tests/connect/quote_refs.test.mjs`, `tests/test_quote_refs.py` (gemeinsam: `tests/fixtures/quote_refs.json`), `tests/e2e/test_connect_frontend.py`.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`. Das gilt auch für `Dockerfile:8`, `Makefile:2` und
@@ -16367,9 +16378,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   lesend den Projektordner mit dem letzten gemeinsamen Stand und der Kopie. Dabei zählen auch
   Änderungen an Dateien, die in der Kopie niemand bearbeitet hat. Neue ignorierte Dateien,
   geschützte Pfade und Git-Metadaten bleiben außen vor. Bei abweichendem Projektstand oder
-  unvollständiger Prüfung bekommen der Chat einen Hinweis (`copy/note`) und das Modell
-  `copyNote` zur Aussagekraft von Tests. Der Hinweis allein zählt in `withoutWork` nicht als
-  begonnene Arbeit. Die Prüfung ändert weder die Kopienwahl noch die Übernahme oder Dateizählung.
+  unvollständiger Prüfung bekommt nur das Modell `copyNote` zur Aussagekraft von Tests; die Person
+  kann daran nichts tun. In Verläufen älterer Versionen steht noch ein Hinweis (`copy/note`), er zählt in
+  `withoutWork` nicht als begonnene Arbeit. Die Prüfung ändert weder die Kopienwahl noch die Übernahme oder Dateizählung.
   `Projects.permission` prüft bei mehreren Antworten auch während eines Vergleichs, ob das
   Ziel der gewählten Antwort noch das des Elternchats ist. Andernfalls zeigt `connect-copy.js`
   mit `detached` nur die Änderungen der Antwort. Auch eine zurückgekehrte Kopie bleibt unberührt.

@@ -44,7 +44,7 @@ function whole(folder) {
   });
 }
 
-test("a reused copy warns before tests about changes in the original, without exposing names or touching either version", async t => {
+test("a reused copy tells the model before tests about changes in the original, and the person nothing, without exposing names or touching either version", async t => {
   const { project, copies, put, read } = place(t);
   const { folder, id, made } = await copies.make(project, "work");
   const twin = { folder, id, at: made };
@@ -57,7 +57,7 @@ test("a reused copy warns before tests about changes in the original, without ex
     const writer = new Writer({ turn, record() {} });
     const run = { chat: "one", provider: "chatgpt", place: { path: project }, writer, turn, named: [], halted: new Promise(() => {}) };
     assert.equal(await runs.parted(run), "");
-    assert.ok(withoutWork(turn), "an app warning alone does not count as work on a resumed answer");
+    assert.ok(withoutWork(turn));
     const notes = () => turn.agent_activity.filter(item => item.kind === "progress");
     const before = notes().map(item => item.text);
     let received;
@@ -82,8 +82,7 @@ test("a reused copy warns before tests about changes in the original, without ex
   const before = [whole(project), whole(folder)];
   const [note, warnings] = await check();
   assert.match(note, /original project has changes.*Before testing.*only to the copy.*Do not refresh/);
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /Projekt hat sich geändert.*Tests.*Kopie/);
+  assert.deepEqual(warnings, []);
   assert.ok(!JSON.stringify([note, warnings]).includes("b.js") && !note.includes(project));
   assert.deepEqual([whole(project), whole(folder)], before);
   assert.deepEqual(names((await copies.changes(id)).files), ["a.txt"]);
@@ -105,7 +104,7 @@ test("a reused copy warns before tests about changes in the original, without ex
   runs.may = () => false;
   const [unclear, messages] = await check();
   assert.match(unclear, /could not be fully compared/);
-  assert.match(messages[0], /nicht vollständig/);
+  assert.deepEqual(messages, []);
   assert.equal(read("a.txt", folder), "my pending work");
 });
 

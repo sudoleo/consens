@@ -1120,6 +1120,9 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
 Der gibt es mit der Aufgabe weiter, auch an laufende mit `message_chat`, und die Aufgabe schickt unterwegs `post_update`. Text (400 Zeichen) und Kennungen der Bilder stehen an ihrem Eintrag
 (`task.updates: [{id, at, text, pictures?}]`, die letzten 12, `posted`); die Bilder selbst sind Dateien ihres Chats wie jedes gezeigte Bild. Bei consens steht nichts davon.
 
+**Antworten des Nutzers.** Was er einer Aufgabe auf ihre Frage antwortet, steht an ihrem Eintrag (`task.decided: [{id, at, question, answer}]`, die letzten 5, je 600 Zeichen,
+`Coordination.decided`), gleich ob im Projektchat oder im Chat der Aufgabe gegeben. Freigaben für Befehle und Adressen stehen dort nie.
+
 **Zwischenstände werden nicht geprüft.** Was der Projektchat sagt, solange noch etwas von ihm Verteiltes arbeitet, trägt `interim: true` am Turn und bekommt keinen Prüfer (`checks.mjs interim`). Geprüft werden die Aufgaben und das
 Ergebnis am Ende. Wie die Seite das zeigt: [codebase-map.md](codebase-map.md), „Projektseite“.
 
@@ -5125,6 +5128,11 @@ Sie kann schon die fertige Antwort enthalten. Bei alten
 Chats ohne Kennungen liest Connect die fehlenden Positionen einzeln und ergänzt
 die Kennungen beim nächsten Speichern des Chats. Die Turn-Dateien bleiben
 maßgeblich für Text, Rechte und Dateinamen.
+
+**Was ein anderes Modell bekam**, steht im Turn, dessen Antwort es begann: `agent_handoff: {turns, of, back?,
+files?, missing?}`. `of` Nachrichten gab es seit der letzten Antwort dieses Anbieters (`back`: er hatte hier schon
+geantwortet), `turns` davon passten hinein, dazu die Namen der mitgegebenen und der fehlenden Dateien. Geschrieben wird es
+erst, wenn die Nachricht hinausgeht (`instructions.mjs handedOver`).
 
 **Wie voll der Chat ist**, steht nach jeder fertigen Antwort im Turn: `agent_context: {used,
 window}` in Tokens. Codex meldet beides von selbst (`thread/tokenUsage/updated`), Claude Code

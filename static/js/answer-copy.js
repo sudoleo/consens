@@ -124,7 +124,7 @@
   }
 
   function markdown(body) {
-    const source = body.dataset.markdown || "";
+    const source = App.quoteRefs?.strip(body.dataset.markdown) ?? (body.dataset.markdown || "");
     const boxes = ownNodes(body, ".md-task-box");
     if (!boxes.length && !source.includes("picture:")) return source;
     let marks;
