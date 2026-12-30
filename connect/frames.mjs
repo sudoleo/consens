@@ -109,7 +109,7 @@ const capital = (word) => word.slice(0, 1).toUpperCase() + word.slice(1);
 
 export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
-  search: "web_search", fetch: "read_source", own: "own_tool", browse: "browser", simulate: "simulator",
+  search: "web_search", fetch: "read_source", own: "own_tool", browse: "browser", simulate: "simulator", operate: "computer",
 };
 
 function toolFields(tool) {
@@ -130,6 +130,8 @@ function toolFields(tool) {
   if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources", "pages"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   // The same of the simulator, with the app that runs in it as `title` (simulator_tool.mjs).
   if (tool.name === "simulate") return Object.fromEntries(["action", "target", "title", "device", "command", "page", "view", "reason", "app"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
+  // The same of the computer itself, with the program that was used as `title` (computer_tool.mjs).
+  if (tool.name === "operate") return Object.fromEntries(["action", "target", "title", "page", "view", "reason"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   // The display text cannot distinguish a list from a single name containing a comma.
   if (tool.name === "write" || tool.name === "edit") {
     // An empty completion withdraws the preview as proof, but not as a possible attempt.

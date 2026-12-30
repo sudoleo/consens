@@ -70,6 +70,8 @@
     // The workspace's browser, a computer of its own (agent_browser.py).
     browser: ['Browser', 'Using the browser…', 'Used the browser'],
     simulator: ['Simulator', 'Using the simulator…', 'Used the simulator'],
+    // The user's own computer itself, any program on it (connect/computer_tool.mjs).
+    computer: ['Computer', 'Using the computer…', 'Used the computer'],
     // Where it is logged in, Settings → Connections (agent-sign-ins.js).
     note_sign_in: ['Logins', 'Updating the logins…', 'Updated the logins'],
     request_domain: ['Network', 'Asking for access…', 'Got access'],
@@ -1014,6 +1016,7 @@
   const calmBrowser = { read: 'Reading the page…', text: 'Reading the page…', find: 'Reading the page…',
     screenshot: 'Looking at the page…', look: 'Looking at the page…', use: 'Trying out the page…', download: 'Downloading a file…', upload: 'Uploading a file…' };
   const calmSimulator = { run: 'Starting the app…', look: 'Looking at the app…', use: 'Trying out the app…', tap: 'Trying out the app…', swipe: 'Trying out the app…', type: 'Trying out the app…', restart: 'Starting the app…' };
+  const calmComputer = { look: 'Looking at the screen…', open: 'Opening a program…' };
   const CALM_PACKAGES_CHARS = 40;
   // What a command is for, read off the program it starts and nothing else:
   // one that is not in here keeps the general words instead of a guess.
@@ -1065,6 +1068,7 @@
       return calmBrowser[item.action] || tools.browser[1];
     }
     if (item.name === 'simulator') return calmSimulator[item.action] || tools.simulator[1];
+    if (item.name === 'computer') return item.reason === 'not_allowed' ? computerEnds.not_allowed : calmComputer[item.action] || tools.computer[1];
     return stepLabel(item);
   }
   // A step of a chat that is not open, for the lists (connect-tasks.js): what
@@ -1146,7 +1150,7 @@
 
   // What only a task needs: something is made, changed, run or handed on.
   const WORK = new Set(['vm_exec', 'vm_write_file', 'vm_edit_file', 'vm_install_packages', 'vm_start_process', 'vm_show_app',
-    'vm_render_office', 'browser', 'simulator', 'delegate', 'ask_several', 'compare_models', 'open_workspace', 'github_import', 'prepare_pull_request']);
+    'vm_render_office', 'browser', 'simulator', 'computer', 'delegate', 'ask_several', 'compare_models', 'open_workspace', 'github_import', 'prepare_pull_request']);
   // One lookup can use two phrasings and open the result. Wait for
   // evidence of broader work, not a keyword in the question or the note.
   function workScope(tools, written) {
@@ -1545,7 +1549,7 @@
   // through App.t (the line is data-i18n-skip).
   const vmTools = new Set(['vm_exec', 'vm_read_file', 'vm_write_file', 'vm_edit_file', 'vm_share_file',
     'github_import', 'vm_start_process', 'vm_process_output', 'vm_stop_process', 'vm_view_image',
-    'vm_save_picture', 'vm_render_office', 'vm_install_packages', 'browser', 'simulator', 'request_domain', 'vm_show_app']);
+    'vm_save_picture', 'vm_render_office', 'vm_install_packages', 'browser', 'simulator', 'computer', 'request_domain', 'vm_show_app']);
   const vmVerbs = { vm_read_file: ['Reading the file', 'Read the file'],
     vm_write_file: ['Writing the file', 'Wrote the file'], vm_edit_file: ['Editing the file', 'Edited the file'],
     vm_share_file: ['Sharing the file', 'Shared the file'],
@@ -1583,9 +1587,17 @@
     open: ['Opening', 'Opened'], restart: ['Starting the app anew', 'Started the app anew'] };
   const simulatorEnds = { no_xcode: 'Xcode is missing', no_devices: 'Xcode has no iOS simulator yet', setup: 'Xcode isn’t set up yet',
     no_boot: 'The simulator didn’t start', shut_down: 'The simulator was shut down' };
+  // Any program on the user's own computer (connect/computer_tool.mjs).
+  const computerVerbs = { look: ['Looking at the screen', 'Looked at the screen'], use: ['Using the computer', 'Used the computer'],
+    open: ['Opening', 'Opened'], window: ['Switching to', 'Switched to'], click: ['Clicking', 'Clicked'], hover: ['Pointing at', 'Pointed at'],
+    drag: ['Dragging', 'Dragged'], type: ['Typing into', 'Typed into'], key: ['Pressing', 'Pressed'], scroll: ['Scrolling', 'Scrolled'],
+    menu: ['Choosing from the menu', 'Chose from the menu'], place: ['Moving the window', 'Moved the window'] };
+  const computerEnds = { not_allowed: 'Waiting for your permission in the settings of the Mac', locked: 'The screen is locked',
+    away: 'Nobody is logged in at the computer', taken: 'Another chat is using the mouse',
+    off: 'Turned off in Settings', elevated: 'This program runs as administrator', blocked: 'Windows blocks what this needs' };
   // Steps that show a screen they looked at: their picture is a file of the chat on the user's own computer.
-  const looksAt = item => item.name === 'browser' || item.name === 'simulator';
-  const verbsOf = item => (item.name === 'browser' ? browserVerbs[item.action] : item.name === 'simulator' ? simulatorVerbs[item.action] : vmVerbs[item.name]);
+  const looksAt = item => ['browser', 'simulator', 'computer'].includes(item.name);
+  const verbsOf = item => (item.name === 'browser' ? browserVerbs[item.action] : item.name === 'simulator' ? simulatorVerbs[item.action] : item.name === 'computer' ? computerVerbs[item.action] : vmVerbs[item.name]);
   const pageEnds = { no_browser: 'No browser on this computer', no_memory: 'Too little free memory',
     memory: 'Ended · too much memory', no_start: 'The browser didn’t start', hangs: 'The browser ended', gone: 'The browser ended' };
   // A page by its name: the host of its address, without "www.".
@@ -1600,7 +1612,7 @@
   // Kosten“); an opened page by its title (its host after it, the address on
   // hover).
   function vmTargetKind(item) {
-    if (item.name === 'simulator') return 'text';
+    if (['simulator', 'computer'].includes(item.name)) return 'text';
     if (item.name !== 'browser') return 'code';
     if (item.target || ['look', 'use'].includes(item.action)) return 'text';
     if (item.action === 'find' && item.query) return 'quote';
@@ -1613,6 +1625,7 @@
     if (item.name === 'request_domain') return item.domain;
     if (item.name === 'vm_show_app') return Number.isInteger(item.app_port) ? String(item.app_port) : item.process;
     if (item.name === 'simulator') return ['rotate', 'appearance'].includes(item.action) ? '' : item.target;
+    if (item.name === 'computer') return item.target || item.title;
     if (item.name === 'browser') {
       if (item.target) return item.target;
       if (item.action === 'open') return item.title || hostOf(item.url) || item.url;
@@ -1683,7 +1696,9 @@
   }
   function vmMeta(item) {
     if (vmOutcomes[item.outcome]) return App.t(vmOutcomes[item.outcome]);
-    if (item.status === 'running') return '';
+    const computer = item.name === 'computer' && Object.hasOwn(computerEnds, item.reason || '') ? App.t(computerEnds[item.reason]) : '';
+    if (item.status === 'running') return computer;
+    if (computer) return item.reason === 'not_allowed' ? App.t('Not allowed on the Mac yet') : computer;
     if (item.name === 'browser' && Object.hasOwn(pageEnds, item.reason || '')) return App.t(pageEnds[item.reason]);
     if (item.name === 'simulator' && Object.hasOwn(simulatorEnds, item.reason || '')) return App.t(simulatorEnds[item.reason]);
     // A background process that still runs once its call is done, with the
@@ -2069,7 +2084,7 @@
     if (details._view !== view.id) {
       const figure = App.agentWorkspace?.pageView?.(view, title);
       if (!figure) return false;
-      const live = (name === 'simulator' ? App.simulatorPages : App.browserPages)?.opener();
+      const live = (name === 'simulator' ? App.simulatorPages : name === 'browser' ? App.browserPages : null)?.opener();
       if (live) figure.append(live);
       details.querySelectorAll(':scope > .agent-vm-picture, :scope > .agent-activity-sources').forEach(node => node.remove());
       const pills = sourcePills(sources);
@@ -2195,10 +2210,12 @@
     outside: ['The AI asks to run a command outside the folder', 'The AI asked to run a command outside the folder'],
     network: ['The AI asks to open {host}', 'The AI asked to open {host}'],
     loads: ['The project asks to load from {host}', 'The project asked to load from {host}'],
-    cloud: ['The AI asks to use your cloud computer', 'The AI asked to use your cloud computer'] };
+    cloud: ['The AI asks to use your cloud computer', 'The AI asked to use your cloud computer'],
+    computer: ['The AI asks to use this computer itself', 'The AI asked to use this computer itself'] };
   const accessStates = { command: { ...planWaits, continue: 'You allowed it once', always: 'You allowed it for this chat' },
     network: { ...planWaits, continue: 'You allowed it for this chat', always: 'You allowed it for this chat' },
-    cloud: { ...planWaits, continue: 'You allowed it for this chat' } };
+    cloud: { ...planWaits, continue: 'You allowed it for this chat' },
+    computer: { ...planWaits, continue: 'You allowed it for all chats' } };
   function updatePlanHold(node, item) {
     const signature = stamp(item);
     if (node._signature === signature) return;
@@ -2859,6 +2876,7 @@
     [['read_source'], '1 page read', '{count} pages read'],
     [['browser'], '1 step in the browser', '{count} steps in the browser'],
     [['simulator'], '1 step in the simulator', '{count} steps in the simulator'],
+    [['computer'], '1 step on the screen', '{count} steps on the screen'],
   ];
   function countSteps(steps) {
     const parts = [];

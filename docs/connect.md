@@ -140,8 +140,8 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    macOS führt ein Programm ohne App in „Datenschutz & Sicherheit“ unter seinem Dateinamen. Deshalb
    legt das Skript dort eine Kopie von Node als `node/bin/consens` an (auf APFS ohne eigenen Platz, mit
    der Unterschrift von Node), und der Dienst startet sie (`connect/listed.mjs`). Eine ältere Installation
-   läuft weiter als „node“, bis jemand das Skript neu ausführt: Mit dem Namen gelten die Freigaben nicht mehr,
-   und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
+   läuft weiter als „node“, bis jemand das Skript neu ausführt oder die KI den [Computer bedienen](#den-computer-bedienen)
+   soll: Mit dem Namen gelten die Freigaben nicht mehr, und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
    „Ganzer Computer“ und Full Auto, damit es den richtigen Schalter nennt. Windows kennt solche Schalter für
    Programme nicht.
 3. `POST /connect/pair/inspect {code, verifier?}` → `{account, key?}` mit der **vollen** Adresse
@@ -4587,6 +4587,46 @@ reason?}`; was getippt wurde, steht nicht darin. Die Bilder sind Dateien des Cha
 Tests: `tests/connect/simulator.test.mjs`, `tests/js/simulator-view.test.mjs`; mit echtem Xcode, nur auf Wunsch und nie in der CI:
 `node tests/connect/simulator.real.mjs [Gerät]` und `tests/e2e/test_connect_simulator_real.py` (`CONSENS_TEST_SIMULATOR=<UDID>`
 nimmt ein vorhandenes Gerät, sonst legt der Test eines an und löscht es wieder). Beide nach einem neuen Xcode laufen lassen.
+
+### Den Computer bedienen
+
+Die KI eines Chats sieht und benutzt jedes Programm auf dem Computer wie der Mensch davor (`connect/computer.mjs`,
+`computer_tool.mjs`). Nur macOS und Windows. Zwei Werkzeuge:
+
+- `look_at_computer {window?, screen?}`: die offenen Fenster mit Marken (`[w2]`), dazu von einem Fenster ein Bild und seine
+  Elemente als Text (`[e5]`) aus den Bedienungshilfen des Systems. `screen` gibt nur das Bild eines ganzen Bildschirms.
+- `use_computer {steps}`: bis zu 20 Schritte (`open`, `window`, `click`, `hover`, `drag`, `type`, `key`, `scroll`, `menu`, `place`,
+  `wait`; `menu` nur auf dem Mac) bis zum ersten, der nicht geht, dann derselbe Blick.
+
+- **Der Teil des Systems** ist Quelltext im Programm, ohne Download und ohne Xcode: auf dem Mac `computer_mac.js` in `osascript`
+  (JXA), auf Windows `computer_windows.cs`, das Windows PowerShell beim ersten Mal übersetzt und als
+  `hands-<Hash>.dll` unter `~/.consens/computer` behält. Beide sprechen eine
+  JSON-Zeile je Anfrage und Antwort, enden nach 3 Minuten ohne Anfrage und lassen vorher los, was sie halten.
+- **Der Schalter** (`computer_leave.mjs`, `computer.json` je Verbindung) steht am Anfang auf „nicht entschieden“. Dann fragt der erste Chat,
+  der den Computer sehen oder bedienen will, mit einer eigenen Art von Frage (`access.kind: "computer"`). Full Auto beantwortet sie nie,
+  und am Computer selbst steht sie nicht: Ein Fenster dort könnte die KI anklicken. Ja und Nein gelten für alle Chats; ohne Antwort
+  bleibt es offen. `POST /computer {on}` legt um (Einschalten unterschrieben, sobald Browser freigegeben sind), `GET /access` nennt
+  `computer: {on}` auf Mac und Windows. Ausschalten beendet den Teil des Systems sofort. Der Umzug von „node“ beginnt erst danach.
+- **Wer sonst gefragt wird.** Frei ist es dann nur, wo Befehle frei laufen (`all`, Full Auto). Sonst wird der Nutzer einmal je Antwort gefragt.
+  Chats ohne Befehle und eingesperrte, in denen niemand gefragt wird, haben die Werkzeuge nicht. Helfer, Prüfer und
+  Nebenfragen auch nicht.
+- **Eine Maus.** Ein Chat hat sie bis zum Ende seiner Antwort oder bis er sie 2 Minuten nicht benutzt (`holder`). Vor jedem Schritt muss
+  der Nutzer 1 s nichts berührt haben; nach 15 s gibt der Schritt auf (`busy`). Eigene Eingaben zählen nicht als seine.
+- **Was die KI nicht darf.** Kennwortfelder, Seiten von consens, Fragen des Systems und Fenster des Programms selbst weist der Teil des
+  Systems ab, nicht der Prompt.
+- **Freigaben auf dem Mac.** Fehlt „Gerätesteuerung“ (`control`), zeigt macOS seine Frage, und der Aufruf wartet bis zu 2 Minuten darauf.
+  Fehlt nur die Bildschirmaufnahme, geht es mit Text ohne Bild weiter.
+- **Von „node“ zu „consens“** (`own_name.mjs`). Benutzt die KI den Computer unter dem alten Namen, zieht der Dienst um: nur mit dem Node aus
+  `~/.consens/node`, wenn keine Antwort und kein Projekt läuft und in der letzten Minute jemand Maus oder Tastatur berührt hat.
+  Die Kopie `node/bin/consens` startet dafür `own-name` in einer eigenen Prozessgruppe; meldet sich danach kein Programm unter dem
+  neuen Namen, kommt der alte Dienst zurück. Danach fragt macOS nach beiden Freigaben (`askAnew`).
+
+Im Verlauf steht je Aufruf `{kind: "tool", name: "computer", status, action, target?, title?, page, view?, reason?}`; was getippt
+wurde, steht nicht darin. Die Bilder sind Dateien des Chats (`origin.source: "computer"`).
+
+Tests: `tests/connect/computer.test.mjs` und `own_name.test.mjs` mit Ersatz für das System. Auf einem echten Bildschirm prüfen
+`tests/connect/computer.real.mjs` und `own_name.real.mjs` im Job `computer` von `.github/workflows/desktop.yml` (allein mit
+`gh workflow run desktop.yml -f computer=true`).
 
 ### Dateien unter der Antwort
 

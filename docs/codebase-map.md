@@ -16551,6 +16551,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Gleichzeitige Starts kompilieren den Helfer nur einmal. Jeder Chat startet ihn mit seiner Geräte-ID.
   `tests/connect/simulator.test.mjs` nutzt auf allen Systemen Node als Xcode-Ersatz.
   `tests/connect/simulator.real.mjs` und `tests/e2e/test_connect_simulator_real.py` nutzen echtes Xcode.
+- `computer.mjs` (`Computer`: startet und fragt den Teil des Systems, `computer_mac.js` oder `computer_windows.cs`, als Text eingebettet
+  über `computer_source.mjs`) und `computer_tool.mjs` (`look_at_computer`, `use_computer`: Rückfrage, Vorrang des Nutzers, eine Maus), `computer_leave.mjs` (`ComputerLeave`: der Schalter, `POST /connect/d/{device}/computer`)
+  ([Vertrag](connect.md#den-computer-bedienen)). `own_name.mjs` (`OwnName`, `moveService`, `askAnew`) bringt einen alten Dienst von
+  „node“ zu „consens“. Tests: `tests/connect/{computer,own_name}.test.mjs`, echt `{computer,own_name}.real.mjs`.
 - `doctor.mjs` (`examine`) prüft die Einstellungen und die Verbindung getrennt. Es misst mit
   `gauges.mjs` (`diskSpace`) den freien Platz für Connect-Daten, Chatverläufe des verbundenen Kontos
   und Arbeitsdateien [am jeweiligen Speicherort](connect.md#das-programm-im-einzelnen).

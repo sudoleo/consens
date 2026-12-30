@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 
 import { App } from "./app.mjs";
 import { appSetUp, listen } from "./control.mjs";
+import { listedAs } from "./listed.mjs";
+import { askAnew } from "./own_name.mjs";
 import { hasScreen } from "./window.mjs";
 import { logger, survive } from "./log.mjs";
 import { system } from "./process.mjs";
@@ -47,7 +49,7 @@ export const realDrivers = ({ paths, log, entry }) => ({
   gemini: new RealGemini({ paths, log, openPage }),
 });
 
-export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again, onConnected }) {
+export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again, onConnected, ownName }) {
   widenPath();
   const log = logger(paths);
   const device = readDevice(paths);
@@ -60,7 +62,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   const ended = new Promise((resolve) => { finish = resolve; });
   // Asked for the lock first: a second program must not touch the first one's running chats.
   const door = await listen(paths, {
-    status: () => ({ pid: process.pid, version: VERSION, update: { ...updater.check, pending }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
+    status: () => ({ pid: process.pid, version: VERSION, listed: listedAs(), update: { ...updater.check, pending }, online: Boolean(app?.link.up), stopping: Boolean(app?.runs.consens.stopping), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
     login: () => { app.providers.login(); return { started: true }; },
     logout: async () => ({ revoked: await app.logout() }),
     refresh: async () => { await app.providers.refresh(); return {}; },
@@ -119,8 +121,15 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     else if (refused || newer(announced, VERSION)) update();
   };
 
+  const moves = ownName && setInterval(async () => {
+    if (!ownName.wanted || stopped || !app.idle || app.running.active.length) return;
+    const { still } = await app.computer.ask("pointer", {}).catch(() => ({}));
+    // Between two answers, and one can have begun meanwhile.
+    if (!stopped && app.idle) await ownName.move(still);
+  }, Math.min(pause, 5000));
+
   app = new App({
-    paths, device, log, openPage, windows: hasScreen() && !appSetUp(paths),
+    paths, device, log, openPage, ownName, windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       onConnected?.();
@@ -151,10 +160,12 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   survive(log);
   log("started", { version: VERSION });
   await app.start();
+  askAnew({ paths, computer: app.computer });
   const code = await ended;
   stopped = true;
   clearTimeout(retry);
   clearTimeout(timer);
+  clearInterval(moves);
   await app.stop();
   door.close();
   log("ended", { code });
