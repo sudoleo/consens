@@ -97,8 +97,8 @@ export function clockOf(at, zone = "") {
 function paceOf({ left, refill }, length, now) {
   const elapsed = refill ? 1 - (refill - now) / length : 0, used = 1 - left;
   if (elapsed < EARLY || used < EARLY || elapsed > 1) return "";
-  const end = used / elapsed;
-  return `, ${percent(used)} used in ${percent(elapsed)} of its time${end > 1.02 && left > 0 ? `: at this pace empty in ${span((left / used) * elapsed * length)}` : end < 0.98 ? `: at this pace ${percent(1 - end)} would expire unused` : ""}`;
+  const end = used / elapsed, empty = (left / used) * elapsed * length;
+  return `, ${percent(used)} used in ${percent(elapsed)} of its time${end > 1.02 && left > 0 ? `: at this pace empty in ${span(empty)}, ${span(refill - now - empty)} before its refill` : end < 0.98 ? `: at this pace ${percent(1 - end)} would expire unused` : ""}`;
 }
 
 /** One plan in words. `folder` as in `bounds`. */
@@ -124,12 +124,18 @@ export function planFacts(plan, { now, zone = "", folder = false }) {
 /** What a good choice is, for whichever AI makes it. */
 export const GOALS = [
   "What matters most is that the work is done well: a hard task deserves a strong model and enough thinking, a small one needs neither.",
+  "Work that a strong model has begun goes on with one just as strong and with as much thinking. Do not move it to a smaller one to save allowance as long as any plan with a strong model still has room. A week that would run out a little before its refill is not short.",
   "Allowance that is not used before its refill is lost, so use what would expire. But do not run a plan empty while another one has room: the person still wants to work later today and for the rest of the week, and a plan that is empty in 5 hours is not there for them.",
   "The values lag behind the work that is under way. Several tasks at once are better spread than given to one plan.",
   "Do not change the plan or the model without a reason: another provider has to read into the conversation first.",
 ].join(" ");
 
 export const DECIDING = "You decide which of a person's own AI plans takes a piece of work in their app. You return only the JSON object you are asked for.";
+
+/** The reason stands before the person, whoever wrote it. */
+export const REASON = "one short, plain sentence for the person, at most 100 characters: the one thing that decided it, in everyday words. No percentages, abbreviations, ids or levels of thinking, no terms from these instructions, and nothing the person should do";
+/** For tone and length only. It is about something else, so that a small model has nothing to copy. */
+const TONE = { de: "Im Café ist heute kein Platz mehr, deshalb treffen wir uns im Park.", en: "The café is full today, so we are meeting in the park." };
 
 /** `why`: what happened, as a sentence. `had`: the model the work had. `wants`: how much it is to think. */
 export function choiceRequest({ able, task, why, had = "", wants = "default", folder = false, now, zone = "", lang = "en" }) {
@@ -147,7 +153,7 @@ ${asData(task, TASK_CHARS)}
 </TASK>
 
 Return JSON: {"model": "plan:…", "effort": "one of that model's levels or default", "reason": "…"}
-\`model\` is one of the ids above, exactly as written. \`reason\` is one short sentence for the person in ${lang === "de" ? "German (informal, du)" : "English"}, at most 100 characters: why this plan now. Name only facts from above.`;
+\`model\` is one of the ids above, exactly as written. \`reason\` says in ${lang === "de" ? "German (informal, du)" : "English"} why this plan now: ${REASON}. It has to be true by the facts above. This sentence about something else shows only the tone and the length: "${TONE[lang] || TONE.en}"`;
 }
 
 /** One calm line for the page, "" for what is none. The task may have tried to have a say in it. */

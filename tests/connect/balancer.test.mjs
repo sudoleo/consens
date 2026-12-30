@@ -208,28 +208,44 @@ test("all used up: it waits for the first that is free, and goes on there", asyn
   assert.deepEqual([planOf(last), last.status, last.agent_settings.balance.kind], ["chatgpt", "completed", "refilled"]);
 });
 
-test("free again together: a small model says where it goes on, and hears what happened", async (t) => {
+/** Claude is used up in the middle of the work and ChatGPT refuses at once. Then both are free again, `ahead` ms later. */
+async function bothFree(t, before = () => {}) {
   const { now } = Date;
   let ahead = 0;
   t.mock.method(Date, "now", () => now() + ahead);
-  const { server, app, drivers, turns, idle } = await balanced(t);
+  const made = await balanced(t), { server, app, drivers, turns, idle } = made;
   refuses(drivers.claude, 9000, { begun: true });
   refuses(drivers.chatgpt, 9000);
-  const asked = says(drivers, { model: OPUS, effort: "low", reason: "Claude kennt die Arbeit schon." });
   const chat = await newChat(server);
-  await server.ask("POST", "/agent", question(chat, "Tidy the garden plan"));
+  await server.ask("POST", "/agent", question(chat, "Tidy the garden plan", { reasoning_effort: "high" }));
   await until(async () => (await turns(chat)).length === 2 && app.later.of(chat)?.balance?.now === false);
   await idle();
-  assert.equal(asked.length, 0, "with one plan left there was nothing to choose");
+  await before(made);
   ahead += 11_000;
+  const asked = says(drivers, { model: GPT, effort: "low", reason: "Bei ChatGPT ist gerade am meisten übrig." });
   app.clock.check();
   await until(async () => (await turns(chat)).length === 3);
   await idle();
-  const last = (await turns(chat)).at(-1), { balance } = last.agent_settings;
-  assert.deepEqual([planOf(last), balance.kind, balance.by, balance.reason, last.agent_settings.reasoning_effort], ["claude", "moved", "ai", "Claude kennt die Arbeit schon.", "low"]);
+  assert.equal(app.later.of(chat), null);
+  return { asked, last: (await turns(chat)).at(-1) };
+}
+
+test("free again together: it goes on where the work was, with the same model and level, and nobody is asked", async (t) => {
+  const { asked, last } = await bothFree(t), { balance, selection } = last.agent_settings;
+  assert.deepEqual([asked.length, selection, last.status], [0, { model_id: OPUS, reasoning_effort: "high" }, "completed"]);
+  assert.deepEqual([balance.kind, balance.by, balance.reason, balance.from], ["refilled", "kept", "", undefined]);
+});
+
+test("where the model that had the work is gone, a small model says where it goes on, and hears what happened", async (t) => {
+  const { asked, last } = await bothFree(t, async ({ app, drivers }) => {
+    const { look } = drivers.claude;
+    drivers.claude.look = async () => { const found = await look.call(drivers.claude); return { ...found, models: found.models.filter(({ id }) => id !== "opus") }; };
+    await app.providers.refresh("claude");
+  });
+  const { balance, selection } = last.agent_settings;
+  assert.deepEqual([selection, balance.kind, balance.by, balance.reason], [{ model_id: GPT, reasoning_effort: "low" }, "refilled", "ai", "Bei ChatGPT ist gerade am meisten übrig."]);
   assert.equal(asked.length, 1);
   assert.match(asked[0].text, /The plan of a chat was used up in the middle of its work, and it goes on now\.[^]*Tidy the garden plan/);
-  assert.equal(app.later.of(chat), null);
 });
 
 test("plans that refuse again and again end it: no circle", async (t) => {

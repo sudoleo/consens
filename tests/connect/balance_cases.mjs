@@ -2,7 +2,9 @@
  * Ten situations in which an AI chooses the plan (connect/balance.mjs). Each has
  * what the person asked, what the plans have, and in words what a good choice
  * looks like. There is often more than one: `never` holds only what would be
- * plainly wrong. The tests see that each one can be asked. How well a model
+ * plainly wrong. A chat whose own plan is free again goes on there without this
+ * question (balancer.mjs `wanted`): the sixth is here for the agents, which
+ * weigh the same goals. The tests see that each one can be asked. How well a model
  * answers shows `tests/connect/balance_real.mjs`, by hand and with real plans.
  */
 const HOUR = 3600_000, DAY = 24 * HOUR;

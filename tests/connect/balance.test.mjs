@@ -29,7 +29,7 @@ test("the facts of a plan, in words", () => {
   assert.equal(facts("claude", { hours: [0.38, 130 * 60_000], week: [0.6, 3.5 * DAY], work: 3, fresh: 2 }), [
     "Claude",
     "- 5 hours: 62% left, refilled Wed 3 Jun, 16:10 (in 2 h), 38% used in 57% of its time: at this pace 33% would expire unused",
-    "- week: 40% left, refilled Sun 7 Jun, 02:00 (in 4 days), 60% used in 50% of its time: at this pace empty in 2 days",
+    "- week: 40% left, refilled Sun 7 Jun, 02:00 (in 4 days), 60% used in 50% of its time: at this pace empty in 2 days, 28 h before its refill",
     "- these values are 5 min old", "- answers at work or in line: 3, 2 of them began after these values",
     "- models: plan:claude:opus (Claude Opus; effort low, medium, high, max); plan:claude:sonnet (Claude Sonnet, small; effort low, medium, high); plan:claude:haiku (Claude Haiku, small)",
   ].join("\n"));
@@ -64,6 +64,8 @@ test("the ten situations can be asked, and a good answer to them counts", () => 
     for (const one of able) for (const { id } of one.models) assert.ok(text.includes(`plan:${one.id}:${id} (`), `${name}: ${id}`);
     assert.ok(text.length < 5000, `${name}: ${text.length} characters`);
     for (const id of never) assert.ok(readChoice(JSON.stringify({ model: id }), able) || !able.some((one) => id.startsWith(`plan:${one.id}:`)), `${name}: ${id} is there to be chosen`);
+    // The example is about no plan, so that nobody can take it for a reason.
+    assert.match(text, /only the tone and the length: "Im Café/);
     // The order of the plans says nothing about them, and no words do either.
     assert.ok(!/recommend|best plan|score|should use plan/i.test(text), name);
   }

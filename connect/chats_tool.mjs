@@ -10,6 +10,7 @@
  * nobody who merely has the account reaches an agent in the person's files.
  */
 import { publicProject } from "./access.mjs";
+import { REASON } from "./balance.mjs";
 import { Coordination, MOST_STARTED, PAUSED, UPDATE_CHARS } from "./coordinate.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
@@ -141,7 +142,7 @@ export class ChatTools {
         `${this.runs.balancer?.on ? "" : "Without `model` it has the model of this chat. "}Models right now: ${this.runs.helpers.models()}. Up to ${MOST_STARTED} chats can be started from one message of the person to the next.`,
       ].join("\n"), {
         title: { type: "string", description: "What the person knows it by in their list, a few words" }, task: { type: "string", description: "All that the agent there has to know, in the language of the person" },
-        model: { type: "string", description: "One of the models above, by its id" }, effort: { type: "string", description: "How much it thinks, one of the levels `plan_limits` names for that model. Only where the task or the person needs another than usual." }, ...(this.runs.balancer?.on ? { reason: { type: "string", description: "Why this plan and model, one short sentence in the person's language, which they see. At most 100 characters." } } : {}), own_copy: { type: "boolean" },
+        model: { type: "string", description: "One of the models above, by its id" }, effort: { type: "string", description: "How much it thinks, one of the levels `plan_limits` names for that model. Only where the task or the person needs another than usual." }, ...(this.runs.balancer?.on ? { reason: { type: "string", description: `Why this plan and model, in the person's language: ${REASON}.` } } : {}), own_copy: { type: "boolean" },
       }, ["title", "task"], false),
       tool("post_update", "Post an update", "Puts an update on the page of this project, where the person follows all its tasks: one or two plain sentences on what is there now, with pictures if they show it. For what the person or the task asked to be kept posted on, or for what they would want to know before the end. The result of your answer stands there by itself.", {
         text: { type: "string", description: `In the person's language, at most ${UPDATE_CHARS} characters` },

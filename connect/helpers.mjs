@@ -15,6 +15,7 @@
  */
 import { randomBytes } from "node:crypto";
 
+import { REASON } from "./balance.mjs";
 import { reasonOf } from "./consens_helpers.mjs";
 import { FAILURES, turnId } from "./frames.mjs";
 import { HelperReviews } from "./helper_review.mjs";
@@ -164,7 +165,7 @@ export class Helpers {
             ...this.reviews.options(object),
             model: { type: "string", description: `One of the models in the description, as written there: plan:…${this.runs.consens?.able ? ", or in the message: consens:…" : ""}` },
             effort: { type: "string", description: "How much it thinks, one of the levels `plan_limits` names for that model. Only where the task or the person needs another than usual." },
-            ...(this.runs.balancer?.on ? { reason: { type: "string", description: "Why this plan and model, one short sentence in the person's language, which they see. At most 100 characters." } } : {}),
+            ...(this.runs.balancer?.on ? { reason: { type: "string", description: `Why this plan and model, in the person's language: ${REASON}.` } } : {}),
           }, ["title", "task"]),
         },
         up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },

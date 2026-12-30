@@ -2972,13 +2972,14 @@ reine Funktionen; `connect/balancer.mjs`, was das laufende Programm dazu weiß).
 |---|---|
 | Aufgabe (`start_chat`), Helfer (`delegate`) | der Agent, der sie abgibt. Er nennt `model`, `effort` und `reason`. Lässt er das Modell offen und hat die Tatsachen noch nicht, bekommt er sie statt eines Starts und ruft noch einmal auf (`{ask}`); lässt er es dann wieder offen, gilt der Ausweg |
 | neuer Chat mit `plan:auto` | eine kleine Frage an ein kleines Modell eines dieser Abos |
-| Weitermachen nach einem Limit, Bericht an einen Projektchat ohne Kontingent | dieselbe kleine Frage |
+| Weitermachen auf einem anderen Abo nach einem Limit, Bericht an einen Projektchat ohne Kontingent | dieselbe kleine Frage |
+| Weitermachen, wenn das Abo wieder kann, das die Arbeit hatte | niemand: Es geht dort mit demselben Modell und Denkaufwand weiter (`kind: "refilled"`, `by: "kept"`) |
 
 **Tatsachen** (`planFacts`): je Abo der Rest von 5 Stunden und Woche mit Auffüllzeit, das bisherige Tempo, das Alter der
 Werte, laufende und seither begonnene Antworten, was es in diesem Ordner nicht kann, seine Modelle mit Denkstufen und „small“;
 dazu Uhrzeit des Nutzers, Aufgabe (höchstens 1500 Zeichen), bisheriges Modell und gewünschter Denkaufwand. Was der Anbieter nicht
 gesagt hat, heißt „unknown“, auch nach einem Auffüllen, das noch niemand nachgesehen hat. Die Ziele stehen daneben als
-Prosa (`GOALS`): gute Arbeit zuerst, nichts verfallen lassen, nichts unnötig leerfahren, nicht grundlos wechseln.
+Prosa (`GOALS`): gute Arbeit zuerst, was ein starkes Modell begonnen hat nicht zum Sparen herabstufen, nichts verfallen lassen, nichts unnötig leerfahren, nicht grundlos wechseln.
 
 **Grenzen** (`bounds`): angemeldet, vom Ja gedeckt, hat Modelle, kann im Ordner arbeiten, nicht aufgebraucht, hat nicht
 eben erst abgelehnt. Ein Modell, das der Nutzer oder der Agent nennt, gilt immer. Ein Chat mit `plan:auto` behält Abo und Modell,
@@ -3018,7 +3019,7 @@ Jede Wahl steht als `balance` in `turn.agent_settings`, in `bookmark_meta` (die 
 {kind: "started" | "stays" | "moved" | "refilled" | "waits",
  by: "ai" | "agent" | "kept" | "only" | "fallback",
  provider: "chatgpt", model_id: "plan:chatgpt:gpt-9", label: "GPT-9",
- reason: "Claude ist bis 14 Uhr leer, ChatGPT hat diese Woche noch 70 %.",   // "" ohne einen Satz
+ reason: "Claude ist bis zum Nachmittag aufgebraucht, bei ChatGPT ist noch viel übrig.",   // "" ohne einen Satz
  passed: {claude: "used_up"},          // warum andere nicht gingen
  asked: "plan:auto",                   // optional, wenn Auto gewählt war
  until: "2026-12-30T13:00:00Z",        // nur bei "waits"
@@ -3027,12 +3028,12 @@ Jede Wahl steht als `balance` in `turn.agent_settings`, in `bookmark_meta` (die 
 
 `passed` kennt `used_up`, `refused`, `not_agreed`, `no_model`, `no_files` und die Zustände des Anbieters (`signed_out`, `not_eligible`,
 `update_required` …). `reason` ist höchstens 160 Zeichen lang, ohne Links und Markup, denn die Aufgabe könnte mitreden wollen
-(`reasonLine`). `selection` nennt immer das wirkliche Modell, eine ältere Seite zeigt also Richtiges. Am Limit trägt
+(`reasonLine`). Wer ihn schreibt, soll Alltagssprache benutzen, ohne Prozente, Kürzel und Aufforderung (`REASON`). `selection` nennt immer das wirkliche Modell, eine ältere Seite zeigt also Richtiges. Am Limit trägt
 `agent_failure` neben `later` das Feld `balance: "moves" | "waits"`, der Eintrag in `GET /tasks` ebenso; zurückgenommen wird über die Wege
 von `later`.
 
 **Was die Frage kostet:** rund 2.000 bis 4.000 Zeichen hinein und ein Satz heraus, also grob 500 bis 1.100 Token auf dem kleinsten Modell, dazu, was
-das Programm des Anbieters selbst mitschickt. Einmal je neuem Auto-Chat und je Weitermachen, nie für Aufgaben und Helfer.
+das Programm des Anbieters selbst mitschickt. Einmal je neuem Auto-Chat und je Wechsel nach einem Limit, wenn es dabei mehr als ein Abo zur Wahl gibt, nie für Aufgaben und Helfer.
 Die Dauer mit einem echten Abo ist nicht gemessen; `node tests/connect/balance_real.mjs` stellt zehn ausformulierte Lagen
 (`balance_cases.mjs`) dem angemeldeten Claude und zeigt Wahl, Grund und Zeit.
 

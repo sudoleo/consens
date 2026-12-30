@@ -3,8 +3,9 @@
  * "Abos von selbst ausgleichen"): off until they turn it on, and the same on
  * every device because it is kept here. What an agent hands over, it chooses
  * the plan for itself, with the facts of balance.mjs before it. Where nobody is
- * there to choose, for a new chat on "plan:auto" and after a limit, a small
- * model of one of these plans is asked, shortly and once. Its answer is checked
+ * there to choose, for a new chat on "plan:auto" and where a chat has to leave
+ * its plan after a limit, a small model of one of these plans is asked, shortly
+ * and once. A chat whose own plan can go on stays there without a question. Its answer is checked
  * against what is possible, and without a usable one the plain way out counts.
  *
  * Turned on, a conversation can go to another provider without another word. So
@@ -19,7 +20,7 @@
 import { OWN, publicProject } from "./access.mjs";
 import { agree } from "./agreed.mjs";
 import { askAside } from "./aside.mjs";
-import { DECIDING, GOALS, bounds, choiceRequest, fallback, levelOf, likeIt, originOf, planFacts, readChoice, reasonLine } from "./balance.mjs";
+import { DECIDING, GOALS, REASON, bounds, choiceRequest, fallback, levelOf, likeIt, originOf, planFacts, readChoice, reasonLine } from "./balance.mjs";
 import { iso } from "./frames.mjs";
 import { groundNow } from "./gate.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
@@ -213,11 +214,8 @@ export class Balancer {
     const origin = last && originOf(last.model_id, last.label), wants = body.reasoning_effort;
     const given = (made, kind, more) => ({ model_id: made.model_id, reasoning_effort: made.reasoning_effort, balance: this.told(made, kind, { asked: true, from: origin, ...more }) });
     let now = this.bounds(access);
-    const stays = origin && now.able.find((plan) => plan.id === origin.provider && plan.models.some((one) => one.id === origin.model));
-    if (stays) {
-      const model = likeIt(stays, origin);
-      return given(this.made({ plan: stays, model, effort: levelOf(model.efforts, wants) }, "kept", now.passed), "stays");
-    }
+    const stays = Balancer.stays(now.able, origin);
+    if (stays) return given(this.kept(stays, origin, wants, now.passed), "stays");
     let found = null;
     if (now.able.length > 1) {
       await this.look();
@@ -255,7 +253,7 @@ export class Balancer {
     if (now.able.length > 1 && since < TOGETHER && run.toldBy === "call") return { ask: "The plans were just listed." };
     if (now.able.length > 1 && since > FRESH) {
       this.informed(run, "call");
-      return { ask: `The person lets you choose the plan for each task. Call again with \`model\`, where it matters \`effort\`, and \`reason\` for each.\n\n${GOALS}\n\n${this.facts(access, run.timezone)}\n\n` };
+      return { ask: `The person lets you choose the plan for each task. Call again with \`model\`, where it matters \`effort\`, and \`reason\` for each: ${REASON}.\n\n${GOALS}\n\n${this.facts(access, run.timezone)}\n\n` };
     }
     return this.handedTo(this.settled(null, now, { origin, wants }), "started");
   }
@@ -296,27 +294,43 @@ export class Balancer {
     return next && next.until - Date.now() <= AHEAD ? { at: next.until, balance: { now: false, tried: [] } } : null;
   }
 
-  /** What a chat was asked and whether anything came of it: an answer that goes on is only told to. */
+  /**
+   * What a chat was asked, whether anything came of it, and `home`, the model
+   * that has the work: the last one that did any of it, else the one that was
+   * asked first. An answer that goes on is only told to, and a plan that
+   * refused at once knows nothing of the work.
+   */
   workOf(chat, turn) {
     const worked = (one) => Boolean(one.agent_activity.some(calledTool) || one.assistant_response.trim());
-    let first = turn, begun = worked(turn);
+    let first = turn, last = worked(turn) ? turn : null;
     while ((first.resumed || first.repeats) && first.position > 1) {
       const before = this.runs.store.turn(chat.id, first.position - 1);
       if (!before) break;
       first = before;
-      begun ||= worked(first);
+      last ||= worked(first) ? first : null;
     }
-    return { task: first.question, begun };
+    const { selection, label } = (last || first).agent_settings;
+    return { task: first.question, begun: Boolean(last), home: originOf(selection.model_id, label), wants: selection.reasoning_effort };
   }
 
-  /** It is time, and there is a choice: what a model says to that, or null. `taken` looks whether it still stands. */
+  /** The plan of `origin` where it can go on with the same model: then there is nothing to choose. */
+  static stays(able, origin) { return origin && able.find((plan) => plan.id === origin.provider && plan.models.some((one) => one.id === origin.model)); }
+
+  kept(plan, origin, wants, passed) {
+    const model = likeIt(plan, origin);
+    return this.made({ plan, model, effort: levelOf(model.efforts, wants) }, "kept", passed);
+  }
+
+  /** It is time, and there is a choice: what a model says to that, or null. `taken` looks whether it still stands. Where the plan that has the work is free again, it goes on there and nobody is asked. */
   wanted(chat, turn, { who, timezone, balance: { tried } }) {
-    const { selection, label } = turn.agent_settings, { access } = publicProject(chat), { task, begun } = this.workOf(chat, turn);
+    const { access } = publicProject(chat), { task, begun, home, wants } = this.workOf(chat, turn);
+    const able = () => this.bounds(access, { who, without: tried }).able;
+    const open = () => able().length > 1 && !Balancer.stays(able(), home);
     return this.next(async () => {
+      if (!open()) return null;
       await this.look();
-      const { able } = this.bounds(access, { who, without: tried });
-      return able.length < 2 ? null : this.decide({
-        chat: chat.id, able, task, access, zone: timezone, origin: originOf(selection.model_id, label), wants: selection.reasoning_effort,
+      return !open() ? null : this.decide({
+        chat: chat.id, able: able(), task, access, zone: timezone, origin: home, wants,
         why: `The plan of a chat was used up ${begun ? "in the middle of its work" : "before the work began"}, and it goes on now.`,
       });
     });
@@ -340,10 +354,11 @@ export class Balancer {
       return Object.keys(who).some((id) => this.providers.account(id) === UNKNOWN || ["provider_error", "provider_busy"].includes(now.passed[id])) ? "wait" : "account";
     }
     const { provider, agent_settings: { selection, label, balance } } = turn;
-    const made = this.settled(found, now, { origin: originOf(selection.model_id, label), wants: selection.reasoning_effort });
+    const { home, wants } = this.workOf(chat, turn), stays = Balancer.stays(now.able, home);
+    const made = stays ? this.kept(stays, home, wants, now.passed) : this.settled(found, now, { origin: home, wants });
     return {
       provider: made.provider, selection: { model_id: made.model_id, reasoning_effort: made.reasoning_effort },
-      told: this.told(made, made.provider === provider ? "refilled" : "moved", { asked: balance?.asked === AUTO, from: { provider, label } }),
+      told: this.told(made, [provider, home.provider].includes(made.provider) ? "refilled" : "moved", { asked: balance?.asked === AUTO, from: originOf(selection.model_id, label) }),
     };
   }
 
