@@ -101,14 +101,12 @@ def write(page, words="Bau die Kontaktseite um."):
     page.locator("#sendButton").click()
 
 
-def choose_direct(page):
+def check_automatic(page):
     page.locator("#composerAccess").click()
     menu = page.locator("#connectPlaceMenu")
     settled(menu)
     switch = menu.get_by_role("switch", name="In eigener Kopie")
-    expect(switch).to_have_attribute("aria-checked", "true")
-    switch.click()
-    expect(switch).to_have_attribute("aria-checked", "false")
+    expect(switch).to_have_count(0)
     menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
 
 
@@ -132,10 +130,10 @@ def test_another_writer_leaves_the_choice_to_the_computer(browser, phase4_server
         context.close()
 
 
-def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase4_server):  # noqa: F811
+def test_the_computer_decides_again_for_every_message_in_the_project(browser, phase4_server):  # noqa: F811
     context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
     try:
-        choose_direct(page)
+        check_automatic(page)
         write(page)
         page.wait_for_function("() => Boolean(window.__frame)")
         body = page.evaluate("() => window.__asked[0].body")
@@ -147,6 +145,7 @@ def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase
         write(page, "Und die Farben?")
         page.wait_for_function("() => window.__asked.length === 2")
         assert "own_copy" not in page.evaluate("() => window.__asked[1].body")
+        assert page.evaluate("() => window.__asked[1].body.auto_workspace") is True
         assert len([line for line in station.signed if line == "POST /agent"]) == 0, "the stand-in for the stream answers these"
     finally:
         context.close()
@@ -156,14 +155,13 @@ def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase
 def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, copy):  # noqa: F811
     context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
     try:
-        if not copy:
-            choose_direct(page)
+        check_automatic(page)
         # The clock stands: another message is no double click, however soon it comes.
         page.evaluate("() => { const now = Date.now(); Date.now = () => now; }")
         write(page)
         page.wait_for_function("() => Boolean(window.__frame)")
         body = page.evaluate("() => window.__asked[0].body")
-        assert body.get("auto_workspace", False) is copy
+        assert body["auto_workspace"] is True
         assert "own_copy" not in body
         saved = turn(1, "Bau die Kontaktseite um.", "Fertig.", "claude")
         project = {**PROJECT, **({"copy": True} if copy else {})}
@@ -180,21 +178,20 @@ def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, copy):  # 
 
 
 @VIEWS
-def test_a_new_chat_can_begin_with_a_copy(browser, phase4_server, view):  # noqa: F811
+def test_a_new_chat_with_no_competition_skips_the_copy_switch(browser, phase4_server, view):  # noqa: F811
     context, page, _ = begun(browser, phase4_server, view)
     try:
         page.locator("#composerAccess").click()
         menu = page.locator("#connectPlaceMenu")
         settled(menu)
         switch = menu.get_by_role("switch", name="In eigener Kopie")
-        expect(switch).to_have_attribute("aria-checked", "false")
-        menu.get_by_text("In eigener Kopie").click()
-        expect(switch).to_have_attribute("aria-checked", "true")
+        expect(switch).to_have_count(0)
         picture(page, "3-menue", view)
         menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
         write(page)
         page.wait_for_function("() => Boolean(window.__frame)")
-        assert page.evaluate("() => window.__asked[0].body.own_copy") is True
+        assert page.evaluate("() => window.__asked[0].body.auto_workspace") is True
+        assert "own_copy" not in page.evaluate("() => window.__asked[0].body")
     finally:
         context.close()
 

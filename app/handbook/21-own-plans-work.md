@@ -31,11 +31,11 @@ If a file was changed again since, only this answer's part is taken out where th
 ## Two chats in one project: copies {#plan-copies}
 words: worktree, working copy, Arbeitskopie, parallel chats, gleicher Ordner, same folder, bring into the project, in Projekt übernehmen, discard copy, Kopie verwerfen, separate copy, eigene Kopie, direkt im Projekt, zwei Chats gleiches Repo, überschreiben sich, overwrite each other, two chats same repo, gleichzeitig am selben Projekt, kommen sich in die Quere, conflict between chats, Kopie vom Projekt, isolated, stale copy, old tests, Kopie veraltet, Projektstand, Tests in der Kopie
 needs: own_plans
-When you send a message, Connect may make a copy if another chat is using the project folder. After a successful answer, Connect applies changes without conflicts when the folder is free. Changes pushed to Git arrive through Git. The folder button shows [[{folder} · copy]].
+Connect chooses where to work when you send a message. If another chat is using the project folder, Connect can give this chat its own copy. After a successful answer, Connect applies changes without conflicts when the folder is free. Changes pushed to Git arrive through Git. The folder menu shows [[{folder} · copy]].
 
 When you reuse a copy, consens warns if a changed project file differs from the copy or if it cannot finish comparing the files. The check leaves both folders alone. Tests cover only the copy. Compare both versions before applying changes. To test the current project separately, start a new chat in the project and keep the old copy until your work is safe.
 
-With [[In a copy of its own]], changes stay separate. In the summary below the answer, [[Bring into the project]] applies available changes. For conflicts, choose [[Have the AI combine them]]. [[Take the files out of the project again]] undoes the transfer. With several answers, [[Bring into the copy]] applies the chosen answer to this chat’s copy. [[Discard the copy]] deletes everything unique to it. Commits stay in the copy until pushed or merged.
+On older versions, [[In a copy of its own]] keeps changes separate. In the summary below the answer, [[Bring into the project]] applies available changes. For conflicts, choose [[Have the AI combine them]]. [[Take the files out of the project again]] undoes the transfer. [[Bring into the copy]] applies the chosen answer to this chat’s copy. [[Discard the copy]] deletes everything unique to it. Commits stay in the copy until pushed or merged.
 
 The list skips build and test output in folders the project already ignored, as well as ignored Firebase debug logs. These stay in the copy when changes go into the project.
 

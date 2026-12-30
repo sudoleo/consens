@@ -615,4 +615,27 @@ describe("the iPhone chat editor", () => {
     p.document.getElementById("composerModelLabel").hidden = true;
     expect(await said("anthropic,deepseek", "Reviewers off")).toEqual({ reviewers: "", marks: "", named: "" });
   });
+
+  it("says beside the reviewers of an own plan where it works, but not what is only a row of the options", async () => {
+    const p = await phone();
+    const at = { words: "website", tucked: false };
+    const checker = { on: true, short: "Claude checks", family: "anthropic" };
+    p.window.dispatchEvent(new p.window.Event("load"));
+    Object.assign(p.window.App, {
+      nativeModelMenu: () => ({ reviewers: { children: [{ title: "Off", run() {} }] } }), t: text => text,
+      planChecker: { view: () => checker },
+      connectAccess: { shown: () => at, nativeRow: () => ({ title: "Folder", detail: at.words, children: [{ title: "No folder", run() {} }] }) },
+    });
+    p.document.body.insertAdjacentHTML("beforeend", `<button id="composerModelPicker" class="own-plan"><span id="composerModelLabel">Claude checks</span></button>`);
+    const said = async () => { p.chat.sync(); await p.frame(); const { reviewers, named } = p.last(); return { reviewers, named }; };
+    const folder = async kind => JSON.stringify(await p.chat.menu({ channel: p.last().channel, revision: p.last().revision, kind })).includes("Folder");
+    expect(await said()).toEqual({ reviewers: "Claude checks", named: "Claude checks · website" });
+    expect([await folder("reviewers"), await folder("options")]).toEqual([true, true]);
+    Object.assign(at, { words: "Whole computer", tucked: true });
+    expect(await said()).toEqual({ reviewers: "Claude checks", named: "" });
+    expect([await folder("reviewers"), await folder("options")]).toEqual([false, true]);
+    // Nobody checks either: there is no line at all.
+    checker.on = false;
+    expect(await said()).toEqual({ reviewers: "", named: "" });
+  });
 });

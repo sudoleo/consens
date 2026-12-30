@@ -108,7 +108,7 @@ const REFUSED = ["route_not_supported", "unsupported_capability", "not_eligible"
 /** Names of OpenAI's go into the log only in the shape of one: there is never content in it. */
 const nameOnly = (value) => (/^[\w.[\]-]{1,80}$/.test(value || "") ? value : "");
 
-function describe(item, workspace, servers) {
+function describe(item, workspace, servers, working) {
   const state = { inProgress: "running", completed: "succeeded", failed: "failed", declined: "failed" }[item.status] || "running";
   if (item.type === "commandExecution") {
     // A command that ran and failed is a finished step with an exit code, not a broken tool.
@@ -120,7 +120,7 @@ function describe(item, workspace, servers) {
   }
   if (item.type === "dynamicToolCall" && item.tool === READ_FILE.name) return { name: "read", state, path: String(item.arguments?.path || "") };
   if (item.type === "fileChange") {
-    const paths = (item.changes || []).map((change) => shownPath(workspace, change.path));
+    const paths = (item.changes || []).map((change) => shownPath(workspace, change.path, undefined, working));
     return { name: "edit", state, paths, path: paths.join(", ") };
   }
   if (item.type === "webSearch") {
@@ -136,7 +136,7 @@ function describe(item, workspace, servers) {
     const output = item.error?.message ?? (item.result?.content || []).map((part) => part?.text || "").join("\n");
     return { name: "own", state, server: servers.titles.get(item.server), tool: String(item.tool || ""), input: JSON.stringify(item.arguments ?? {}), ...(state === "running" ? {} : { output }) };
   }
-  if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path) };
+  if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path, undefined, working) };
   return null;
 }
 
@@ -156,8 +156,8 @@ const QUIET_ITEMS = ["userMessage", "agentMessage", "reasoning", "contextCompact
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
   /** `goOn` begins again with the notes nobody has read, after the current step was broken off for one. */
-  constructor({ workspace, emit, finish, goOn = () => {}, breakOff = () => {}, thread, model, limits = {}, servers = new OwnServers(), unknown = new Unknown("chatgpt"), giveUp, patience }) {
-    Object.assign(this, { workspace, emit, goOn, breakOff, thread, model, limits, servers, unknown });
+  constructor({ workspace, working, emit, finish, goOn = () => {}, breakOff = () => {}, thread, model, limits = {}, servers = new OwnServers(), unknown = new Unknown("chatgpt"), giveUp, patience }) {
+    Object.assign(this, { workspace, working, emit, goOn, breakOff, thread, model, limits, servers, unknown });
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
       this.retries.over();
@@ -168,7 +168,7 @@ export class ChatGPTTurn {
     // The log and the message stream arrive independently. A step can
     // be named before the last words that introduce it. Only the newest
     // status belongs under those words once the message is complete.
-    this.drafts = new Drafts({ shown: (file) => shownPath(workspace, file), emit: (draft) => {
+    this.drafts = new Drafts({ shown: (file) => shownPath(workspace, file, undefined, working), emit: (draft) => {
       if (this.writing) this.pendingDraft = draft;
       else emit(draft);
     } });
@@ -292,7 +292,7 @@ export class ChatGPTTurn {
     if (item.type === "reasoning" && !completed) this.emit({ k: "thinking" });
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
     if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
-    const tool = describe(item, this.workspace, this.servers);
+    const tool = describe(item, this.workspace, this.servers, this.working);
     if (!tool) {
       if (!QUIET_ITEMS.includes(item.type)) this.unknown.heard("item", item.type);
       return;
@@ -680,7 +680,7 @@ export class ChatGPTSession {
   }
 
   /** `begin` and `there` as in ClaudeSession.ask. */
-  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints, inspected, shows = false, start = (turn, what) => this.start(turn, what) } = {}) {
+  ask(question, emit, { attachments = [], hold, working, begin = () => null, there = () => true, hints, inspected, shows = false, start = (turn, what) => this.start(turn, what) } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -689,7 +689,7 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, breakOff: () => { this.interrupt(turn); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers, unknown: this.unknown, patience: this.patience, giveUp: () => {
+      const turn = new ChatGPTTurn({ workspace: this.workspace, working, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, breakOff: () => { this.interrupt(turn); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers, unknown: this.unknown, patience: this.patience, giveUp: () => {
         if (this.turn !== turn) return;
         turn.unanswered = true;
         this.lines.kill();

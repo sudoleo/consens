@@ -1326,9 +1326,10 @@
     },
     {
       "name": "connect-place",
-      "note": "App.connectPlace: the menu in which the user picks the folder a chat of an own plan works in. connect-access.js has its button.",
+      "note": "App.connectPlace: the menu in which the user picks the folder a chat of an own plan works in. connect-access.js has its button and its row in the (+) menu.",
       "opens": [
-        ".composer-access"
+        ".composer-access",
+        "#attachPlaceOption"
       ],
       "provides": {
         "connectPlace": {

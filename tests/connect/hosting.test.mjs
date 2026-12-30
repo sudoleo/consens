@@ -173,18 +173,28 @@ test("the simulator of a chat is opened the same way, only where there is one, a
 });
 
 test("a project busy compiling can accept the connection after the first lookup", posix, async (t) => {
-  const { server, chat, ask, browser, project } = await hosted(t);
+  const { server, app, chat, ask, browser, project } = await hosted(t);
   fs.writeFileSync(path.join(project, "server.cjs"), `
     require("node:http").createServer((q, r) => {
       r.end("original");
-      if (q.url === "/busy") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6500);
+      if (q.url === "/busy") {
+        const wake = new Int32Array(new SharedArrayBuffer(4));
+        while (!require("node:fs").existsSync("ready")) Atomics.wait(wake, 0, 0, 10);
+      }
     }).listen(0, "127.0.0.1");
   `);
   await ask(use(start()));
   const [{ id, port }] = await list(server, chat);
   const { json: { view } } = await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {});
   await (await fetch(`http://127.0.0.1:${port}/busy`, { headers: { connection: "close" } })).text();
-  assert.match((await server.viewer.get(view)).text, /original/);
+  // Hold the server for exactly the first lookup, independent of host load.
+  const response = server.viewer.get(view);
+  try {
+    await until(() => app.running.get(id)?.checking);
+  } finally {
+    fs.writeFileSync(path.join(project, "ready"), "");
+  }
+  assert.match((await response).text, /original/);
 });
 
 test("a slow ownership check cannot open a pipe after the overall deadline", posix, async (t) => {

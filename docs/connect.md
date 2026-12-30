@@ -938,11 +938,17 @@ ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
 
 ### Einen Helfer prüfen lassen
 
-Der Agent kann das Ergebnis eines fertigen Helfers von einem zweiten Modell lesen lassen (`review_helper {helper, model?}`,
-`connect/helper_review.mjs`), bevor er sich darauf stützt.
+Bei `delegate` ist je Aufgabe und bei `message_helper` für die neue Runde ein optionales
+`review: {model?, depth}` möglich. Diese Wahl gilt für alle freigegebenen Prüfer auf eigenen Abos.
+Die Stufe `answer` (Schnell) prüft den Chat und die Antwort. `work` (Normal) bezieht am Ende auch
+das verfügbare Arbeitsprotokoll ein. `along` (Gründlich) liest in Etappen mit, übermittelt belegte
+Hinweise vor dem nächsten Schritt und kann die Arbeit für eine Entscheidung anhalten.
+Die Rückmeldung benennt auch ausgefallene oder zu spät beendete Live-Runden. Die übergeordnete
+Antwort bekommt den Bericht nach der Schlussprüfung. Bei einem fertigen Helfer kann der Agent mit
+`review_helper {helper, model?, depth?}` Schnell oder Normal nachholen. Eine ausdrücklich gewählte,
+gesperrte Stufe wird abgelehnt. Die Wahl der Stufe des Hauptchats bleibt unverändert.
 
-- Es ist eine Prüfung wie jede andere (`Reviews.start`): Der Prüfer liest die Antwort des Helfers und seine Schritte samt
-  geänderten Zeilen (`Checks.heard` schreibt sie je Helfer mit, solange die Antwort läuft). Sie steht als `agent_review` im
+- `Checks.heard` führt das Arbeitsprotokoll je Helfer. Die Prüfung steht als `agent_review` im
   Chat des Helfers, wo sein Fenster sie zeigt. Im Verlauf der Antwort steht der Schritt `review_helper` mit `title` und `label`.
 - **Nie von selbst**, weil sie das Abo zusätzlich verbraucht. Jedes Ergebnis wird höchstens einmal geprüft; derselbe Aufruf
   noch einmal wartet auf die laufende Prüfung oder wiederholt ihr Ergebnis. Geht der Helfer mit `message_helper` weiter,
@@ -1516,7 +1522,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | session_uncertain | checkout_changed | update_required |
-too_large | disk_full | folder_gone | copy_incomplete | review_unreadable | hold_timeout |
+too_large | disk_full | folder_gone | copy_large | copy_incomplete | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
@@ -3349,8 +3355,10 @@ des Chats (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check
   acht Schritten, nach viel Text oder nach einer Pause, die mit jeder Runde länger wird.
   Früher kommt eine Runde nur, wenn etwas gelöscht wurde (auch per Befehl), und nach dem
   ersten Schritt auf Inhalte aus dem Netz, nach der ersten nie öfter als einmal in der
-  Minute. Nur ansehen und suchen löst nie eine aus. Jede Runde liest nur, was neu
-  ist.
+  Minute. Beim ausdrücklich gründlich geprüften Helfer zählen auch abgeschlossene
+  Lese- und Suchschritte für die normalen Runden. So kann der Prüfer bei einer reinen
+  Codeprüfung schon während der Arbeit Hinweise geben. Im Hauptchat löst reines Lesen
+  und Suchen keine Runde aus. Jede Runde liest nur, was neu ist.
 - Vor jeder Runde sieht das Programm nach, ob die Tiefe noch offen ist, ob dem Abo des
   Prüfers in jedem bekannten Zeitraum noch 15 % bleiben und ob 2 GB Arbeitsspeicher frei
   sind. Fehlt etwas, endet das Mitlesen und die fertige Antwort wird wie bei `work` geprüft.
@@ -3448,8 +3456,10 @@ Hinweise ankamen; an der Antwort stehen sie als `findings` mit `on: "work"`.
 Was das Mitlesen erreicht hat, steht bei „Gründlich“ als `agent_settings.live_review` am Turn,
 festgehalten **vor** der Prüfung am Ende (`Checks.concluding`): `sent` (ein Hinweis kam an),
 `missed` (es gab einen, er kam nicht mehr an), `unavailable` (das Mitlesen brach ab), `read`
-(gelesen, kein Hinweis) oder `final` (die Antwort war vor der ersten Runde fertig). Die
-Prüfnachricht nennt es in einem Satz (`review-message.js`), und bei einer Folgefrage erfährt
+(gelesen, kein Hinweis) oder `final` (die Antwort war vor der ersten Runde fertig).
+Eine fertige Runde bleibt bei einem späteren Abbruch als gelesen vermerkt. Bei Helfern
+nennt der Bericht zusätzlich einen späteren Abbruch (`live_interrupted`) oder nur
+teilweise zugestellte Hinweise (`live_missed`). Die Prüfnachricht nennt es in einem Satz (`review-message.js`), und bei einer Folgefrage erfährt
 die KI, ob sie während der Arbeit einen Hinweis bekam (`followUp`). Ohne das Feld entscheidet
 die Oberfläche nach `delivered` an den Befunden.
 
@@ -3660,8 +3670,10 @@ zurück, was eine Antwort an Dateien im Ordner des Chats geändert hat
 [eigener Kopie](#ein-chat-in-eigener-kopie) geändert hat. Was ein Befehl sonst getan hat, können nur Git oder ein Backup
 zurückholen.
 
-Ein Chat arbeitet auf einer von drei Stufen. Neue Chats beginnen mit der zuletzt
-gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt ist.
+Ein Chat arbeitet auf einer von drei Stufen. Bei einem bestätigten Gerät mit automatischer Ordnersuche
+und freigegebenem „Ganzer Computer“ gilt die Ordnerwahl für diesen Chat. Neue, unabhängige Chats
+übernehmen keinen zuletzt benutzten Projektordner. „Ohne Ordner“, die Zuordnung eines Projekts und
+die Stufe laufender Chats bleiben wirksam. Ältere Programme verwenden die zuletzt gewählte Stufe.
 
 | `access` | Name | Darf |
 |---|---|---|
@@ -3671,18 +3683,12 @@ gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt is
 
 #### Wo ein Chat arbeitet
 
-Ein Knopf mit Ordnerzeichen sagt es und öffnet die Auswahl (`#composerAccess`, `connect-access.js`;
-das Menü zeichnet `connect-place.js`). Er steht nie im Modellmenü, denn wo gearbeitet wird und wer
-antwortet, sind zwei Fragen.
-
-- **Neuer Chat:** links am Feld neben dem „+“, am Handy unter der Begrüßung neben dem Abo. Ohne Ordner
-  steht dort „Ordner wählen“.
-- **Laufender Chat:** oben über dem Chat, am Handy unter dem Titel. Das Feld trägt nur, was für die
-  nächste Nachricht zählt: Prüfer, Modell, Senden.
-- **iPhone-App:** in der Zeile unter der Begrüßung und im „+“-Menü.
-
-Das Menü hat eine Ebene: die Ordner, „Anderen Ordner wählen“, „In eigener Kopie“, „Ohne Ordner“,
-„Ganzer Computer“. Fehlt dafür noch ein Ja am Computer, steht direkt unter der Zeile, was dort zu tun ist.
+Mit `auto_folder: true` in `GET /access` und erlaubtem Gerät auf Stufe `all` steht die Auswahl im
+„+“-Menü (`#attachPlaceOption`). Die Seitenleiste oder der Verlauf zeigt den Ordnernamen mit Symbol.
+Bei engeren Freigaben und älteren Programmen steht der Knopf `#composerAccess` in einem neuen Chat
+neben dem „+“, auf dem Handy und in laufenden Chats oben. Die iPhone-App behält ihr natives „+“-Menü.
+`connect-place.js` zeichnet die Ordner und die Auswahl der Stufen. Die Auswahl für eine eigene Kopie
+gibt es nur bei Programmen mit manueller Kopie (`copies: 1`). Bei `copies: 2` entscheidet der Rechner.
 
 **Wer entscheidet.** Die Stufe steht nur auf dem Computer
 (`accounts/<Konto>/access.json`, 0600). Erteilt wird sie dort, beim Verbinden oder
@@ -4002,11 +4008,27 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
 - Fehlt es, gilt `own`, solange der Chat auf `own` steht. Sonst 409
   `access_changed` mit dem Stand in `project`: Die Stufe steht in jeder unterschriebenen
   Nachricht, nie nur im Chat.
-- Der Ordner steht mit der ersten Nachricht fest. Ein anderer: 409 `project_fixed`,
-  die Seite beginnt dafür einen neuen Chat.
-- Ein Chat, der ohne Ordner begonnen hat, hat auch später keinen: `folder` ist dann 409
-  `folder_needed`, bei `POST /agent` und bei `PATCH …/access`. Die Seite bietet einen
-  neuen Chat mit Ordnerwahl an.
+- Einen bestehenden Ordner kann eine Anfrage nicht wechseln. Bei 409 `project_fixed` beginnt die Seite einen neuen Chat.
+- In einer signierten, persönlich gestarteten Antwort auf `all` ohne Ordner kann der Agent mit
+  `work_in_folder` einmalig den Arbeitsordner festlegen. Bei unklarer Zuordnung soll er nachfragen.
+  `folder_tool.mjs` prüft den realen lokalen Pfad, die Identität und die Freigabe und wartet vor dem
+  ersten Schreibzugriff auf die Bestandsaufnahme. Gleichzeitige Arbeit löst eine automatische Kopie aus.
+  Der laufende Prozess erhält den absoluten Arbeitsort samt Projektregeln. Pfadangaben für Änderungen
+  werden relativ zum Ziel ausgewertet, relative Zugriffe des Prozesses weiter vom Startort aus.
+  Die nächste Antwort startet direkt im Projekt oder seiner Kopie. Bestehende Anhänge bleiben im Chatordner.
+  Die Auswahl erscheint mit dem Listeneintrag. Der Browser erhält nur ID und Namen.
+- Das lokale Verzeichnis `located` in `access.json` merkt sich automatisch gefundene Ziele mit
+  Ordneridentität. Sie sind nur bei `all` erreichbar und geben auf Stufe `folder` keine zusätzlichen
+  Rechte. Eine manuelle Freigabe desselben Ordners am Rechner übernimmt seine ID. Entzogene Ordner
+  bleiben gesperrt. Eine vorhandene explizite Freigabe hat Vorrang. Nach einem Austausch des
+  Verzeichnisses ist eine erneute ausdrückliche Freigabe am Rechner nötig, um den bisherigen Chat
+  mit der neuen Ordneridentität zu verbinden.
+- Passt das Projekt nicht in eine automatische Kopie, entfällt die Kopiervormerkung mit
+  `copy_large`. Eine neue Nachricht für das Original wartet auf den freien Ordner.
+  Bei einer unterbrochenen Kopie gilt die Vormerkung weiter.
+- Die engere Stufe `folder` setzt einen am Computer freigegebenen Ordner voraus.
+  Fehlt er, melden `POST /agent` und `PATCH …/access` den Fehler 409 `folder_needed`.
+  Die Seite bietet einen neuen Chat mit Ordnerwahl an.
 - Hochstufen geht nur, wenn jede Nachricht und Notiz in diesem Chat unterschrieben war,
   auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
   Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.
@@ -5292,7 +5314,7 @@ wartet im Speicher und hält nur seinen eigenen Chat auf.
 MCP-Server im Programm (`connect/tools.mjs`), nur auf `127.0.0.1`, mit zufälligem Port
 und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es fünf: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
 wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach,
-`stop_helper {helper}` beendet ihn, `review_helper {helper, model?}` [lässt sein Ergebnis prüfen](#einen-helfer-prüfen-lassen). Jede geöffnete Sitzung hat ein eigenes Token, das
+`stop_helper {helper}` beendet ihn, `review_helper {helper, model?, depth?}` [lässt sein Ergebnis prüfen](#einen-helfer-prüfen-lassen). Jede geöffnete Sitzung hat ein eigenes Token, das
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
 werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine Ebene.
 - Eingabe `{tasks: [{title, task, model?}], up_to?, together?}`, `model` wie `model_id`, sonst das Modell des

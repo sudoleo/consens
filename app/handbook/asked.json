@@ -1245,6 +1245,15 @@
   "let a team of AIs look into this together",
   "how do I get it to work in parallel"
  ],
+ "plan-helper-review": [
+  "Kann ein Prüfer meinem Helfer live über die Schulter schauen?",
+  "Wie wähle ich die höchste Prüfstufe für einen Helfer?",
+  "Welche Prüfstufen gibt es bei Unteragenten?",
+  "Kann der Prüfer einen Helfer anhalten?",
+  "Hat der Prüfer nur den Abschlussbericht gelesen?",
+  "Can a reviewer comment while a helper is working?",
+  "How do I request a thorough helper review?"
+ ],
  "plan-helpers": [
   "Subagents mit meinem Claude-Abo starten",
   "Wie sehe ich, was die einzelnen Unteragenten auf meinem Rechner tun?",

@@ -45,6 +45,7 @@ export const FAILURES = {
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   folder_gone: "This folder cannot be used any more.",
+  copy_large: "The project is too large for a separate copy.",
   copy_incomplete: "The project copy was not completed. Create a new copy before sending this message.",
   disk_full: "There is no space left on this computer.",
   program_error: "The program on this computer had a problem.",

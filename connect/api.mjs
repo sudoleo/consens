@@ -1119,7 +1119,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on } });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on } });
   }
 
   /** What a person at the computer has to type where no window opens. */
@@ -1167,7 +1167,7 @@ export class Api {
     if (!LEVELS.includes(access)) return refuse(422, "invalid_request");
     const project = publicProject(this.store.get(id));
     if (above(access, project.access)) throw new Refusal(409, "access_denied");
-    if (access === "folder" && !project.id) throw new Refusal(409, "folder_needed", { project });
+    if (access === "folder" && !this.access.folder(project.id, access)) throw new Refusal(409, "folder_needed", { project });
     this.runs.lower(id, access);
     this.hosting.enforce();
     return json(200, { project: publicProject(this.store.get(id)) });

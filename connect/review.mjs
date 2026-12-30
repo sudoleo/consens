@@ -252,9 +252,10 @@ export class Reviews {
   }
 
   /** A review by one of the plans that is about to begin. */
-  running({ request, provider, model, label, mend, tell }, turn) {
+  running({ request, provider, model, label, mend, tell, depth }, turn) {
     return {
       version: 1, mode: "audit", status: "running", source: "plan", request_id: request, created_at: new Date().toISOString(),
+      ...(tell && depth ? { depth } : {}),
       answer_hash: hashOf(turn.assistant_response), answer_version: 1, comparisons: [],
       audit: { reviewers: [{ ...CATALOG[provider].maker, model: { model, label }, status: "running" }], ...(mend ? { feedback: wanted() } : {}) }, ...(tell ? { for_agent: true } : {}),
     };

@@ -24,6 +24,19 @@ test("looking around calls for no round, however long it takes", () => {
   assert.equal(rounds.due(log, 60 * MINUTE), false);
 });
 
+test("a helper's thorough reviewer also reads an inspection, without urgent rounds for browsing", () => {
+  const { log, ran, page } = work();
+  const rounds = new Rounds({ now: 0, reviewReads: true });
+  page();
+  ran("rg -n price src | head -20");
+  log.add({ k: "tool", id: "read", name: "read", state: "running", path: "/w/src/total.js" });
+  assert.equal(rounds.due(log, 1000), false);
+  log.add({ k: "tool", id: "read", name: "read", state: "succeeded", path: "/w/src/total.js" });
+  assert.equal(rounds.due(log, 1000), true);
+  rounds.took(log.take(), 1000);
+  assert.equal(rounds.due(log, 20 * MINUTE), false);
+});
+
 test("three steps, much to read, or some time bring the first round", () => {
   const many = work();
   for (let i = 0; i < 2; i += 1) many.ran(`make ${i}`);
