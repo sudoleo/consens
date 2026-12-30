@@ -434,6 +434,12 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   stand bis zum Ende neben dem Schirm.
 - **Eine Projektseite** kommt und geht genauso (`slide` in `projects-page.js`):
   Beide Seiten stehen am Start, bis die neue gezeichnet ist.
+- **Eine geplante Aufgabe** (`watch-dashboard.js`) öffnet im selben Tempo.
+  Aufgabe, Ziel und Zeitplan kommen als eigene Seite von rechts
+  (`turnDetail`). Ein Finger vom linken Rand nimmt die Aufgabe zurück
+  (`swipeBack`), aber nicht beim Bearbeiten: Dort ginge Getipptes verloren.
+  Hinter der Tastatur steht beim Bearbeiten eine deckende Fläche, sonst
+  scheint die Liste durch.
 - **Ein Chat aus dem Archiv:** Das Archiv gleitet hinunter, das Profil darunter
   verschwindet sofort (`openChat` in `chat-archive.js`). Mit seinem Ausblenden
   leuchtete die Kontoseite zwischen Archiv und Chat kurz auf.

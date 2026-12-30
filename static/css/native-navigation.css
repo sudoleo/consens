@@ -797,7 +797,17 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     border-radius: 50%;
     &:active { opacity: .68; }
   }
+  /* As every other page. Back, the list is painted first: without the wait 40% of the way is gone in the first picture. */
   html.native-tabs-ready dialog.wd-detail[data-presentation="page"] {
+    --wait: calc(var(--dur-press) / 2);
+    transition-duration: calc(var(--dur-page) + var(--wait));
+    &::before, & > .modal-content { transition-duration: var(--dur-page); transition-timing-function: var(--ease-slide); transition-delay: var(--wait); }
+    & > .wd-ghost { transition: none; }
+    & > .modal-content { touch-action: pan-y; }
+    /* The keyboard lets through what stands behind it: not the list. */
+    &:has(.wd-setting.is-editing)::backdrop { background: var(--ground); }
+    /* The list behind clears as the finger takes the page away. */
+    &[style*="--away"]::before { opacity: calc(1 - var(--away)); transition: none; }
     & .wd-sheet-title { outline: none; }
     & .wd-detail-actions .wd-button { border-radius: var(--radius-pill); }
     & .wd-sheet-content { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }

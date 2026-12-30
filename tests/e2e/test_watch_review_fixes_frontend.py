@@ -478,3 +478,45 @@ def test_webhook_setup_reveals_the_key_once_and_keeps_permissions_fixed(browser,
         expect(panel.get_by_role("button", name="Resume")).to_be_visible()
     finally:
         context.close()
+
+
+def test_a_watch_on_a_phone_turns_to_its_editors_and_follows_the_finger_back(browser, phase4_server):
+    """In the app an editor comes from the right and leaves nothing behind; a finger from the left edge closes the panel."""
+    state = {"calls": [], "watches": [_watch("one", "Tell me when the museum opens.")]}
+    context, page = _real_firebase_page(browser, phase4_server, path="/app/watches",
+                                        before_goto=lambda page: _watch_routes(page, state))
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.evaluate("document.documentElement.classList.add('native-tabs', 'native-tabs-ready')")
+        page.locator('.aw-row[data-watch-id="one"] .aw-open').click()
+        panel = page.locator("dialog.wd-detail[open]")
+        content = panel.locator(".modal-content:not(.wd-ghost)")
+        still = "node => node.getAnimations().length === 0 && !node.getAttribute('style')?.includes('translate') && node.getBoundingClientRect().x === 0"
+        page.wait_for_function(f"() => ({still})(document.querySelector('dialog.wd-detail[open] .modal-content'))")
+
+        # Watched from the page itself: the old level is there while the new one comes, and gone after it.
+        page.evaluate("""() => { window.ghosts = 0; new MutationObserver(all => all.forEach(one => one.addedNodes.forEach(node => {
+            if (node.classList?.contains('wd-ghost')) window.ghosts += 1; }))).observe(document.querySelector('dialog.wd-detail'), { childList: true }); }""")
+        for step, name in enumerate(("schedule", "Cancel"), 1):
+            if name == "Cancel":
+                panel.get_by_role("button", name="Cancel", exact=True).click()
+            else:
+                panel.locator('[data-focus-key="schedule"]').click()
+            page.wait_for_function(f"() => window.ghosts === {step} && !document.querySelector('.wd-ghost')")
+            assert content.evaluate(still), content.get_attribute("style")
+
+        # A short way comes back, a long one takes the panel away.
+        swipe = """async (end) => { const node = document.querySelector('dialog.wd-detail .modal-content');
+            const send = (type, x) => node.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: 400 }));
+            node.setPointerCapture = () => {};
+            send('pointerdown', 4);
+            for (let x = 4; x <= end; x += 20) { send('pointermove', x); await new Promise(requestAnimationFrame); }
+            await new Promise(done => setTimeout(done, 200));
+            const at = node.getBoundingClientRect().x;
+            send('pointerup', end); return at; }"""
+        assert 40 < page.evaluate(swipe, 90) < 90
+        page.wait_for_function(f"() => ({still})(document.querySelector('dialog.wd-detail[open] .modal-content'))")
+        assert page.evaluate(swipe, 300) > 200
+        expect(page.locator("dialog.wd-detail")).to_be_hidden()
+    finally:
+        context.close()
