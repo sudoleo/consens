@@ -331,7 +331,11 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     sides.push({ name, old, now, unknown, by, ...(small && looks ? { was, is } : {}) });
   }
   // Looking took its time, and what was found is another folder's then as well.
-  if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
+  if (!sameFolder(job.at, identityOf(folder))) return null;
+  if (!found.length) {
+    if (!partial) job.unchanged = true;
+    return null;
+  }
   const written = write(job, shown.slice(0, LISTED));
   const back = keep(job, sides.slice(0, LISTED), { limits, over });
   return { files: found.slice(0, LISTED).map((file, index) => ({ ...file, ...(written ? {} : { lines: false }), ...(back.has(index) ? { undo: true } : {}) })), more: found.slice(LISTED).filter(({ other }) => !other).length, ...(partial ? { partial } : {}), project: inProject(folder, sides.map(({ name }) => name)) };
@@ -435,7 +439,8 @@ function look({ flag, limits, home, empty, ...job }) {
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
   parentPort.once("message", ({ shown, undo, turn, used, edited, shared, commands, parallel, marks, placed }) => {
     const end = Date.now() + limits.after - MARGIN;
-    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, commands, parallel, marks, home, placed, log }), { limits, over: () => Date.now() > end })) });
+    const changes = attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, commands, parallel, marks, home, placed, log }), { limits, over: () => Date.now() > end }));
+    parentPort.postMessage({ changes: job.unchanged ? { unchanged: true } : changes });
     if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
     attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
@@ -527,7 +532,10 @@ export class Changes {
     // Nobody waited for this thread at the start. After a short answer it may not be up yet, and the list and the way back would be lost.
     const changes = reply(worker, "changes", this.limits.after + Math.max(0, job.owed - Date.now()));
     worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, commands, parallel, marks: job.marks, placed, used: this.used(), edited });
-    return changes;
+    const result = await changes;
+    if (!result?.unchanged) return result;
+    job.unchanged = true;
+    return null;
   }
 
   /** For an answer that ended without its list. */

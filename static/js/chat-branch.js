@@ -24,6 +24,7 @@
   const App = window.App = window.App || {};
   const icon = App.pillIcon;
   const BRANCH_ICON = icon('<circle cx="6.5" cy="18" r="2.5"></circle><circle cx="17.5" cy="6" r="2.5"></circle><path d="M6.5 3.5v12"></path><path d="M17.5 8.5a8 8 0 0 1-8 7.5"></path>');
+  const REWIND_ICON = icon('<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"></path>');
   const SIDE_ICON = icon('<path d="M14.5 9.5A1.5 1.5 0 0 1 13 11H7l-3.5 3V4.5A1.5 1.5 0 0 1 5 3h8a1.5 1.5 0 0 1 1.5 1.5Z"></path><path d="M18 9.5h1A1.5 1.5 0 0 1 20.5 11v10L17 18h-6a1.5 1.5 0 0 1-1.5-1.5V15"></path>');
 
   function visibleChat() {
@@ -48,13 +49,13 @@
   }
 
   const starting = new Map();
-  function start({ chatId, turnId = "", kept = false } = {}) {
+  function start({ chatId, turnId = "", kept = false, rewound = false } = {}) {
     const key = JSON.stringify([chatId, turnId, kept]);
     const prior = starting.get(key);
     if (prior?.current()) return prior.pending;
     const current = session();
     if (!current()) return Promise.resolve(false);
-    const pending = copy({ chatId, turnId, kept }, current).catch(error => {
+    const pending = copy({ chatId, turnId, kept, rewound }, current).catch(error => {
       if (current()) throw error;
       return false;
     }).finally(() => {
@@ -63,7 +64,7 @@
     starting.set(key, { current, pending });
     return pending;
   }
-  async function copy({ chatId, turnId, kept }, current) {
+  async function copy({ chatId, turnId, kept, rewound }, current) {
     const user = window.auth.currentUser;
     // Asked for here: a chat clicked before and still asked for no longer comes.
     App.runRegistry.stay();
@@ -97,7 +98,7 @@
     if (document.body.classList.contains("is-watch-view") || chosen !== App.runRegistry.intent() || visibleChat().chatId !== shown.chatId) return false;
     if (await window.openBookmark(data.bookmark_meta.id) !== true || App.runRegistry.awaited()
       || !current() || visibleChat().bookmarkId !== data.bookmark_meta.id) return false;
-    App.toast?.({ message: kept ? "Kept as its own chat" : own(chatId) ? FILES_STAY : "New chat from here. The other one stays as it was." });
+    if (!rewound) App.toast?.({ message: kept ? "Kept as its own chat" : own(chatId) ? FILES_STAY : "New chat from here. The other one stays as it was." });
     if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) App.quote?.focusComposer?.();
     return true;
   }
@@ -214,10 +215,20 @@
   }
   function sync(answerBody, { turnId = "", eligible = false } = {}) {
     if (!answerBody) return;
-    if (!eligible || !turnId || App.connect?.isDamaged?.(visibleChat().bookmarkId)) { ["_sidePill", "_listenPill", "_branchPill"].forEach(key => drop(answerBody, key)); return; }
+    if (!eligible || !turnId || App.connect?.isDamaged?.(visibleChat().bookmarkId)) { ["_sidePill", "_listenPill", "_branchPill", "_rewindPill"].forEach(key => drop(answerBody, key)); return; }
     const button = place(answerBody, "_branchPill", () => pill("agent-branch-pill", BRANCH_ICON, "Continue in a new chat",
       "Continue from here in a new chat", branch));
     if (button) button._turnId = turnId;
+    const { chatId } = visibleChat(), local = own(chatId);
+    if (local && App.connect.devices?.().some(device => device.id === local.device && device.rewind)) {
+      const back = place(answerBody, "_rewindPill", () => pill("agent-branch-pill agent-rewind-pill", REWIND_ICON,
+        "Rewind", "Rewind to before this message", trigger => {
+          const same = session(), id = trigger._chatId;
+          App.connectUndo.rewind(id, trigger._turnId, App.answerCopy?.opener?.(trigger) || trigger,
+            () => same() && visibleChat().chatId === id);
+        }));
+      if (back) { back._turnId = turnId; back._chatId = chatId; }
+    } else drop(answerBody, "_rewindPill");
     if (App.readAloud?.can()) place(answerBody, "_listenPill", () => App.readAloud.cell(answerBody));
     if (App.nativeChat) {
       place(answerBody, "_sidePill", () => pill("agent-side-pill", SIDE_ICON, "Ask on the side", "Ask on the side",

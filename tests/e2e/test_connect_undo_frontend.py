@@ -30,21 +30,55 @@ class Undoing(Station):
         if refused:
             return _json(route, {"error": "x", **refused}, refused["status"])
         self.undone.append({name: value for name, value in body.items() if name != "proof"})
+        if body["back"] == "preview":
+            return _json(route, {"last": body["last"], "previous": "", "copy": self.in_copy})
         chat = path.split("/")[3]
         files = [file for file in self.turns[chat][0]["changes"]["files"] if file["path"] in body.get("paths", [file["path"]])]
         return _json(route, {"files": [{"path": file["path"], **({"back": not body["back"], "why": self.stays[file["path"]]} if file["path"] in self.stays
                                                                   else {"back": body["back"]})} for file in files]})
 
 
-def opened(browser, server, view, files=CHANGED, activity=(), more=0):
+def opened(browser, server, view, files=CHANGED, activity=(), more=0, rewind=False):
     row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": WEBSITE, "name": "website", "access": "folder", "keyed": True})
     answer = turn(1, "Bau die Kontaktseite um.", "Die Kontaktseite hat jetzt ein Formular. Das alte Bild habe ich entfernt.", "claude", changes={"files": files, "more": more})
     answer["agent_settings"]["project"] = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
     answer["agent_activity"] = list(activity)
     station = Undoing(chats=[row], turns={row["id"]: [answer]})
+    station.in_copy = rewind == "copy"
+    if rewind:
+        station.devices[0].update(chats=1, undo=2)
     context, page, _ = start(browser, server, view, station)
     open_saved(page)
     return context, page, station, page.locator(".changed-files")
+
+
+def test_signed_rewind_from_an_answer(browser, phase4_server):
+    context, page, station, _ = opened(browser, phase4_server, (1440, 900, "light"), rewind=True)
+    try:
+        page.locator(".agent-rewind-pill").first.click(timeout=5000)
+        dialog = page.get_by_role("dialog", name="Auf den Stand vor dieser Nachricht zurücksetzen")
+        expect(dialog).to_contain_text("Commits")
+        expect(dialog.get_by_role("button", name="Nur Gespräch")).to_be_visible()
+        expect(dialog.get_by_role("button", name="Dateien und Gespräch")).to_be_visible()
+        dialog.get_by_role("button", name="Nur Dateien").click()
+        expect(dialog).to_have_count(0)
+        expect(page.get_by_text("Dateiänderungen zurückgenommen", exact=True).first).to_be_visible()
+        assert station.undone == [{"back": action, "last": f"{1:032x}"} for action in ("preview", "rewind")]
+    finally:
+        context.close()
+
+
+def test_rewind_a_copy_does_not_branch_into_unrelated_files(browser, phase4_server):
+    context, page, station, _ = opened(browser, phase4_server, (1440, 900, "light"), rewind="copy")
+    try:
+        page.locator(".agent-rewind-pill").first.click(timeout=5000)
+        dialog = page.get_by_role("dialog", name="Auf den Stand vor dieser Nachricht zurücksetzen")
+        expect(dialog).to_contain_text("dieser Kopie")
+        expect(dialog.get_by_role("button", name="Dateien und Gespräch")).to_have_count(0)
+        dialog.get_by_role("button", name="Abbrechen").click()
+        assert len(station.undone) == 1
+    finally:
+        context.close()
 
 
 def picture(page, name, view):

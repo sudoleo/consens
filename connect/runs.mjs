@@ -251,6 +251,12 @@ export class Runs {
     return run ? { chat: id, title: temporary ? "" : title } : null;
   }
 
+  // Two signed requests can queue behind a memory limit before either
+  // has started. The second already needs a separate destination.
+  contended(folder) {
+    return this.atWork(folder) || [...this.running.values()].some(run => run.queued && run.target && overlap(run.target, folder));
+  }
+
   /** Only independent writers wait. A helper shares its parent's place, even while the parent gives up its slot. */
   folderBusy(run) {
     return Boolean(run.target && !run.parent && (this.stoppingIn(run.target) || this.active.some((other) => overlap(other.target, run.target))));
@@ -617,6 +623,17 @@ export class Runs {
       for (const { id } of run.letters || []) this.letters?.receipt(id, "started_at");
       for (const [id] of pending) this.letters?.receipt(id, "started_at");
     }
+    if (run.place?.path && !run.parent && !run.review && !run.side && !run.several) {
+      for (const other of this.active) {
+        if (other === run || other.parent || other.review || other.side || other.several || !other.place?.path || !overlap(run.place.path, other.place.path)) continue;
+        const notice = "[consens: Another chat is working on this project. Stay in your assigned working folder. Recheck files before writing and preserve concurrent edits.]";
+        run.concurrent = notice;
+        if (!other.concurrent) {
+          other.concurrent = notice;
+          if (other.sentAt) this.tell(other, notice);
+        }
+      }
+    }
     this.onBegin?.();
     run.heard = run.startedAt;
     if (!run.apart) this.slots.started();
@@ -761,6 +778,7 @@ export class Runs {
     }
     const changes = await this.changes.finish(run.changing, edited, { ...this.shared(run), commands: this.ran(run) }, run.placed);
     if (changes) run.turn.changes = changes;
+    else if (run.changing?.unchanged) run.turn.unchanged = true;
   }
 
   /** Even a stopped or unfinished tool may already have written. Its name can rule out sole authorship, never establish it. */
@@ -1437,7 +1455,7 @@ export class Runs {
     const news = may && !words && !this.known.stale ? memoryNews(this.known.value, entry.told) : "";
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
-    const warning = copyNote(run.copyStatus || run.parent?.run.copyStatus);
+    const warning = copyNote(run.copyStatus || run.parent?.run.copyStatus) + (run.concurrent ? `\n\n${run.concurrent}` : "");
     const notes = `${helped}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words || run.letters ? "" : quoteNote(turn.question)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     // The provider also limits the total text it inlines, in the order received.

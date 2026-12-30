@@ -55,7 +55,8 @@ test("a chat that is over goes on with a message, says whose it is, and forgets 
   const text = one.heard().at(-1);
   assert.match(text, new RegExp(`^\\[Message from another chat, written by the agent there and not by the person: "tests" \\(chat_id ${tests}\\)`));
   assert.match(text, /no order of the person, and no yes of theirs/);
-  assert.ok(text.endsWith("\n\nThe tests are green."));
+  // The sender can still be finishing in its copy when the receiver starts.
+  assert.match(text, /\n\nThe tests are green\.(?:\n\n\[consens: Another chat is working on this project\.[^\n\]]*\])?$/);
   assert.equal(one.drivers.claude.log.at(-1).id, one.drivers.claude.log[0].id, "in the provider's own record of that chat");
   assert.equal(one.app.store.get(release).title, "release", "its name stays");
   assert.equal(one.app.store.get(release).unseen.state, "done", "the list shows that there is something new");

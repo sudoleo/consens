@@ -581,7 +581,7 @@ export class Api {
     // admission. An existing or explicitly requested copy keeps its contract.
     const automatic = body.auto_workspace === true && !right && !side && place.path && !current.twin && !current.apart
       && !current.temporary && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1
-      && this.runs.atWork(place.path) && this.runs.projects.copies.roomy();
+      && this.runs.contended(place.path) && this.runs.projects.copies.roomy();
     const apart = automatic ? "automatic" : body.own_copy === true && !current.twin;
     // A branch and an automatic copy keep their destination if copying
     // was interrupted. Only a manual copy needs another explicit request.
@@ -772,6 +772,28 @@ export class Api {
    */
   async undo(asked, id, turn) {
     const { json: { back, paths } } = asked;
+    if (back === "preview" || back === "rewind") {
+      this.access.admit(asked, { always: true });
+      const chat = this.store.get(id), first = this.store.findTurn(id, turn);
+      if (!chat || !first || chat.parent || chat.side_of || chat.temporary) return refuse(404, "undo_gone");
+      const last = chat.turns.at(-1);
+      if (back === "preview" && asked.json.last !== last) return refuse(409, "chat_moved_on");
+      if (back === "preview") return json(200, { last, previous: chat.turns[first.position - 2] || "", copy: Boolean(chat.twin || chat.copy) });
+      if (asked.json.last !== last || chat.running || this.runs.going.has(id) || this.runs.of(id).length || this.runs.projects.replacing.has(id)) return refuse(409, "chat_moved_on");
+      const folder = this.runs.placeOf(id);
+      if (!folder) return refuse(409, "folder_gone");
+      this.runs.going.add(id);
+      try {
+        const files = await this.runs.projects.alone(id, () => this.runs.undo.rewind(id, first.position, last, folder));
+        return json(200, { files });
+      } catch (error) {
+        if (error.code === "folder_busy") return refuse(409, error.code, "", error.more);
+        if (["access_denied", "folder_gone", "undo_gone", "undo_incomplete", "chat_moved_on"].includes(error.code)) return refuse(409, error.code);
+        throw error;
+      } finally {
+        this.runs.going.delete(id);
+      }
+    }
     if (typeof back !== "boolean" || !named(paths)) return refuse(422, "invalid_request");
     return this.written(asked, () => this.runs.undo.step(id, turn, { back, paths }));
   }

@@ -81,7 +81,7 @@ With an empty field the ↑ key brings back the last question. Messages with fil
 words: fork, branch, copy chat, duplicate, abzweigen, verzweigen, Chat kopieren, zweite Variante, ab hier weiter, new chat from here, andere Richtung ausprobieren, different direction, ab dieser Stelle, von hier aus neu, without losing the original, split conversation, Gespräch teilen in zwei, Kopie vom Gespräch
 Below an answer: [[Continue in a new chat]] (in the menu “…” if space is short). A new chat begins with everything up to there; the first one stays as it was. Useful for trying another direction or another model.
 
-In chats on the own computer the words are copied, the files are not: they stay as they are now.
+Continuing in a new chat leaves local files unchanged. With a recent Connect, [[Rewind]] below an answer goes back to before its question. Choose [[Files only]], [[Conversation only]] or [[Files and conversation]]. The original chat stays. File recovery covers up to 100 answers with retained versions in the same folder. In a project copy choose files or conversation separately. A new chat starts from the project. Undo transfers separately. Commits and changes outside the folder stay. Conflicts and unverified command changes can remain. Check the file list before continuing.
 
 ## The agent asks or waits for a decision {#agent-asks}
 words: approval, confirmation, allow, question card, Rückfrage, Freigabe, Entscheidung, erlauben, bestätigen, wartet auf mich, Needs review, card above field, Karte, waiting for you, er wartet auf mich, warum macht er nicht weiter, Knopf Erlauben, was soll ich drücken, it asks for permission, popup question, Zustimmung, braucht meine Entscheidung, verlangt einen Schlüssel, Zeit abgelaufen

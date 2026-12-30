@@ -140,7 +140,7 @@
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
-      copies: raw.copies >= 1, autoWorkspace: raw.copies >= 2,
+      rewind: raw.undo >= 2, copies: raw.copies >= 1, autoWorkspace: raw.copies >= 2,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).

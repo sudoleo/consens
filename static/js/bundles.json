@@ -1572,7 +1572,7 @@
       "provides": {
         "lineSelection": { "until": { "of": null, "clear": null, "about": null, "locate": null, "align": null, "bind": null } },
         "changedFileRows": { "until": { "draw": null } },
-        "connectUndo": { "waits": ["step", "lines"] },
+        "connectUndo": { "waits": ["step", "lines", "rewind"] },
         "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
         "connectCopy": { "waits": ["follow", "drop", "replace"] }
       },
