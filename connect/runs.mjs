@@ -721,6 +721,9 @@ export class Runs {
     // Until everything is copied nobody may put the project back to how it was.
     run.folder = run.place.path;
     await this.undo.quiet(run.folder);
+    // A scan of old copies can take longer than the answer. It must not
+    // hold the source folder or delay admission.
+    if (apart === "automatic" && this.projects.full === "copies_full") void this.coordination?.room();
     const made = this.projects.part(run.chat, () => Boolean(run.stopping || run.over));
     const code = await Promise.race([made, run.halted.then(() => "cancelled")]);
     run.folder = "";
@@ -1817,6 +1820,9 @@ export class Runs {
     if (run.planned) this.plans?.ended(run);
     if (run.fixing) this.fixer?.ended(run);
     this.news.ended(run);
+    // A reply after Settle reopens the chat. The page needs the actual
+    // entry with its project, even when it already knows the running task.
+    if (run.found?.archived_at && !this.store.known(run.chat)?.archived_at) this.tasks.listed(run.chat);
     this.told(run);
     if (run.apart) this.next();
     // One that never left the line says nothing about its provider.

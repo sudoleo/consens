@@ -65,6 +65,8 @@ In a project with chats on the own computer, consens asks before the instruction
 
 ## Rename, hide or delete a project {#manage-project}
 words: Projekt aus Verlauf nehmen, Projekt nicht im Verlauf, project not in history, umbenennen, löschen, ausblenden, delete project, hide project, verstecken, remove, Projekt weg, rename, Ordner umbenennen, Ordner löschen, was passiert mit den Chats im Ordner, delete a folder, rename the folder, Ordner weg, sind die Unterhaltungen dann auch weg, Ordner wegmachen, folder name
+On a project page, [[Settle]] on a finished chat keeps it in [[All chats]] until you need it again.
+
 Use [[Delete project]] in the menu “…” of its tile or at the top of the project page to remove the project and its instructions. Its chats stay. [[Undo]] is offered for a moment. For [[Rename]], open “…” at the top of the project page.
 
 A project chat in a folder that is in no project of its own makes the folder's project. It has [[Hide project]] instead: it disappears from [[Projects]] in this browser until a new task starts there; its chats stay in the list, and nothing happens to the folder.

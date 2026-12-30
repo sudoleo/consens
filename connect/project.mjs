@@ -1017,12 +1017,12 @@ export class Copies {
    * repositories have something new. Layers do not count, as in `needless`:
    * what was brought over can have been undone there since.
    */
-  async unsaved(id, may = always, final = false) {
+  async unsaved(id, may = always, final = false, automatic = false) {
     const { layers: _layers, ...copy } = this.get(id);
     const { found, past, both, left, closed, now } = await this.changed(copy, may);
     if (closed) throw problem("folder_gone");
     const names = [...found, ...past].map(({ name }) => name);
-    const safe = await this.checked(copy, now, names);
+    const safe = await this.checked(copy, now, automatic ? null : names);
     const hash = createHash("sha256");
     for (const one of [...found, ...past, ...both]) hash.update(JSON.stringify([one.name, this.stamp(copy, one)]));
     const comparison = hash.digest("hex");

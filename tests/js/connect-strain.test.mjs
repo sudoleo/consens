@@ -89,7 +89,9 @@ describe("App.connectStrain, above the field", () => {
     say({ [MAC]: tight({ freed: GB }) }, { [chat(1)]: { state: "running", short: "" } });
     expect(words()).toBe("");
     say({}, { [chat(1)]: { state: "queued", short: "folder" } });
-    expect(words()).toBe("");
+    expect(words()).toContain("Another chat");
+    expect(button("Start anyway")).toBeUndefined();
+    expect(button("View tasks")).toBeDefined();
     // In line for another reason: nothing to say of memory.
     say({}, { [chat(1)]: { state: "queued", short: "" } });
     expect(words()).toBe("");

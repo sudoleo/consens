@@ -173,7 +173,7 @@ export class Tasks {
     const later = this.later?.of(id);
     // Also once the person has seen how it ended: this is still to come.
     if (later) return { ...shared, ...later.shown, state: "failed", label: chat.model_label, turn: later.turn, gist: "", code: "limit_reached", resets_at: iso(later.at / 1000), later: iso(later.at / 1000), ended_at: chat.updated_at };
-    if (!chat.unseen) return null;
+    if (chat.archived_at || !chat.unseen) return null;
     const { helpers, plans } = chat.unseen;
     return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ...(chat.unseen.lapsed ? { lapsed: chat.unseen.lapsed } : {}), ...(chat.unseen.planned ? { planned: true } : {}), ...(chat.unseen.quiet ? { quiet: true } : {}), ended_at: chat.updated_at };
   }
@@ -182,7 +182,7 @@ export class Tasks {
     // What failed waits for the person and must not drop out behind what is merely done.
     const later = (chat) => Number(chat.unseen.state !== "failed");
     const coming = (this.later?.chats || []).filter((id) => !this.running.has(id));
-    const ended = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id) && !coming.includes(chat.id))
+    const ended = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.archived_at && !chat.temporary && !this.running.has(chat.id) && !coming.includes(chat.id))
       .sort((a, b) => later(a) - later(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
     return [...this.running.keys(), ...coming, ...ended.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
   }
@@ -226,7 +226,7 @@ export class Tasks {
       for (const task of tasks) {
         if (!task.later && !["queued", "running"].includes(task.state)) continue;
         const chat = this.store.known(task.id);
-        if (!chat?.started_by && !chat?.coordinates) continue;
+        if (!chat?.started_by && !chat?.coordinates && !chat?.archived_at) continue;
         members.set(chat.id, chat);
         // A folder project is recognized by its coordinator, which can be
         // older than every waiting task and have no unread answer of its own.

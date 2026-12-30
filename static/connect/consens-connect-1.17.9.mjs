@@ -2204,14 +2204,14 @@ var Tasks = class {
     }
     const later2 = this.later?.of(id);
     if (later2) return { ...shared, ...later2.shown, state: "failed", label: chat.model_label, turn: later2.turn, gist: "", code: "limit_reached", resets_at: iso2(later2.at / 1e3), later: iso2(later2.at / 1e3), ended_at: chat.updated_at };
-    if (!chat.unseen) return null;
+    if (chat.archived_at || !chat.unseen) return null;
     const { helpers, plans } = chat.unseen;
     return { ...shared, ...helpers ? { helpers, plans } : {}, state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...chat.unseen.resumable ? { resumable: true } : {}, ...chat.unseen.lapsed ? { lapsed: chat.unseen.lapsed } : {}, ...chat.unseen.planned ? { planned: true } : {}, ...chat.unseen.quiet ? { quiet: true } : {}, ended_at: chat.updated_at };
   }
   all() {
     const later2 = (chat) => Number(chat.unseen.state !== "failed");
     const coming = (this.later?.chats || []).filter((id) => !this.running.has(id));
-    const ended3 = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id) && !coming.includes(chat.id)).sort((a, b) => later2(a) - later2(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
+    const ended3 = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.archived_at && !chat.temporary && !this.running.has(chat.id) && !coming.includes(chat.id)).sort((a, b) => later2(a) - later2(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
     return [...this.running.keys(), ...coming, ...ended3.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
   }
   projectsOf(chats) {
@@ -2254,7 +2254,7 @@ data: ${JSON.stringify(data)}
       for (const task of tasks) {
         if (!task.later && !["queued", "running"].includes(task.state)) continue;
         const chat = this.store.known(task.id);
-        if (!chat?.started_by && !chat?.coordinates) continue;
+        if (!chat?.started_by && !chat?.coordinates && !chat?.archived_at) continue;
         members.set(chat.id, chat);
         const lead = chat.started_by && this.store.known(chat.started_by.chat);
         if (lead?.coordinates && !lead.archived_at && !lead.temporary && !lead.parent) members.set(lead.id, lead);
@@ -9708,7 +9708,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.8";
+var VERSION = "1.17.9";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -16596,8 +16596,13 @@ var Coordination = class _Coordination {
   }
   /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
   async room() {
-    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id);
-    if (projects.full === "copies_full") await projects.spare(idle, (id) => this.vacate(id)).catch((error) => this.log("copy_failed", { error: error.code || error.name }));
+    const { projects } = this.runs, idle = (id) => !this.runs.of(id).length && !this.runs.going.has(id) && !this.bringing.has(id) && !this.timers.has(id) && !this.lived(id) && !this.runs.undo.at(id) && !projects.replacing.has(id) && !this.store.get(id)?.running && !this.runs.stoppingIn(this.store.get(id)?.twin?.folder);
+    if (projects.full === "copies_full") {
+      this.cleaning ??= projects.spare(idle, (id) => this.vacate(id)).catch((error) => this.log("copy_failed", { error: error.code || error.name })).finally(() => {
+        this.cleaning = null;
+      });
+      await this.cleaning;
+    }
     return !projects.full;
   }
   /** What a task says to the person while it works, with the pictures it shows for that. */
@@ -16656,7 +16661,7 @@ var Coordination = class _Coordination {
     if (halted()) return refuse4(halted());
     if (!agreed.who[chosen2.provider] || agreed.who[chosen2.provider] === UNKNOWN) return refuse4("Nobody can say right now who is signed in with that plan.");
     if (chosen2.who && agreed.who[chosen2.provider] !== chosen2.who) return refuse4("Somebody else may be signed in with that plan now.");
-    const apart2 = read5.apart && await this.room();
+    const apart2 = read5.apart && (this.runs.atWork(place3.path) && this.runs.projects.copies.roomy() || await this.room());
     if (halted()) return refuse4(halted());
     const main2 = this.store.get(from);
     const auto = this.runs.freeIn(run2);
@@ -19522,12 +19527,12 @@ var Copies = class {
    * repositories have something new. Layers do not count, as in `needless`:
    * what was brought over can have been undone there since.
    */
-  async unsaved(id, may = always2, final = false) {
+  async unsaved(id, may = always2, final = false, automatic = false) {
     const { layers: _layers, ...copy2 } = this.get(id);
     const { found, past, both, left: left2, closed: closed2, now: now2 } = await this.changed(copy2, may);
     if (closed2) throw problem2("folder_gone");
     const names5 = [...found, ...past].map(({ name }) => name);
-    const safe = await this.checked(copy2, now2, names5);
+    const safe = await this.checked(copy2, now2, automatic ? null : names5);
     const hash3 = createHash13("sha256");
     for (const one of [...found, ...past, ...both]) hash3.update(JSON.stringify([one.name, this.stamp(copy2, one)]));
     const comparison2 = hash3.digest("hex");
@@ -24127,6 +24132,7 @@ var Projects = class {
       if (final) await before();
       const current = this.store.get(id);
       if (!current || !current.twin && !current.apart) return null;
+      if (consent?.spare && !consent.idle()) return { unavailable: true };
       if (!current.twin) {
         if (consent) return { unavailable: true };
         continue;
@@ -24134,13 +24140,14 @@ var Projects = class {
       const copy2 = current.twin.id;
       if (!this.reached(id)) return { unavailable: true };
       if (!final && consent?.copy === copy2 && digest3(consent.seen)) continue;
-      lost = await this.lost(id, final).catch(() => null);
+      lost = await this.lost(id, final, consent?.spare).catch(() => null);
       if (!lost || !digest3(lost.snapshot) || !digest3(lost.comparison)) return { unavailable: true };
       if (this.store.get(id)?.twin?.id !== copy2 || !this.reached(id)) return { unavailable: true };
       const state = [copy2, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort()];
       const seen = createHash15("sha256").update(JSON.stringify(state)).digest("hex");
       if (!final || consent?.copy !== copy2 || consent.seen !== seen) return { files: lost.files, git: lost.git, copy: copy2, seen };
     }
+    if (consent?.spare && (!consent.idle() || lost.files || lost.git || lost.pushed)) return { unavailable: true };
     const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, by_hand: _byHand, ...chat } = this.store.get(id);
     this.rememberDiscard(chat);
@@ -24155,8 +24162,8 @@ var Projects = class {
     if (previous && /^[0-9a-f]{16}$/.test(previous)) this.copies.leaving(previous);
   }
   /** What would go with the copy of a chat. What was committed there and pushed is not lost, whatever the project has. */
-  lost(id, final = false) {
-    return this.copies.unsaved(copyOf2(this.store.get(id)), this.permission(id), final);
+  lost(id, final = false, automatic = false) {
+    return this.copies.unsaved(copyOf2(this.store.get(id)), this.permission(id), final, automatic);
   }
   /** That the person put an end to the copy, for a model that has not worked in the project since. */
   news(id, known4) {
@@ -24413,13 +24420,25 @@ var Projects = class {
       return { state: done || clash.length || asks.length || pushed.size ? "done" : "none", files: done, ...clash.length ? { clash } : {}, ...asks.length ? { asks } : {}, ...pushed.size ? { pushed: pushed.size, branch } : {} };
     });
   }
-  /** Makes room for one more copy: the oldest one of a task goes whose every change the project has. `idle(id)`: nothing is at work with it. */
+  /** Makes room for one more copy: only idle task or automatic copies whose changes the project has. `idle(id)`: nothing is at work with it. */
   async spare(idle, before) {
-    const old = [...this.store.chats.values()].filter((chat) => chat.started_by && chat.twin && !chat.by_hand && idle(chat.id)).sort((a, b) => a.updated_at < b.updated_at ? -1 : 1).slice(0, LOOKED_AT);
+    const eligible = (chat) => chat?.twin && (chat.started_by || chat.apart === "automatic") && !chat.by_hand && !chat.taking && !chat.undoing && !chat.picking && idle(chat.id);
+    const candidates = [...this.store.chats.values()].filter(eligible).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+    const start2 = candidates.findIndex((chat) => chat.id === this.lastChecked) + 1;
+    const old = candidates.slice(start2).concat(candidates.slice(0, start2));
+    let checked = 0;
     for (const { id } of old) {
+      if (checked++ >= LOOKED_AT) break;
+      this.lastChecked = id;
       const lost = await this.rejoin(id, null).catch(() => null);
       if (!lost?.copy || lost.files || lost.git || !idle(id)) continue;
-      if (await this.rejoin(id, { copy: lost.copy, seen: lost.seen, spare: true }, () => before(id)).catch(() => ({})) === null) return;
+      if (await this.rejoin(id, { copy: lost.copy, seen: lost.seen, spare: true, idle: () => eligible(this.store.get(id)) }, () => {
+        if (!eligible(this.store.get(id))) no6("cancelled");
+        return before(id);
+      }).catch(() => ({})) === null) {
+        if (this.full !== "copies_full") return;
+        checked = 0;
+      }
     }
   }
   /** Takes back what was brought over last. Resolves as `Undo.step`. */
@@ -26121,6 +26140,7 @@ var Runs = class {
     if (run2.unprompted && !run2.later?.round && run2.letters?.[0].kind !== "task") return "copy_incomplete";
     run2.folder = run2.place.path;
     await this.undo.quiet(run2.folder);
+    if (apart2 === "automatic" && this.projects.full === "copies_full") void this.coordination?.room();
     const made2 = this.projects.part(run2.chat, () => Boolean(run2.stopping || run2.over));
     const code2 = await Promise.race([made2, run2.halted.then(() => "cancelled")]);
     run2.folder = "";
@@ -27148,6 +27168,7 @@ ${keptFiles(kept, path47.basename(folder), this.known.value.language)}`);
     if (run2.planned) this.plans?.ended(run2);
     if (run2.fixing) this.fixer?.ended(run2);
     this.news.ended(run2);
+    if (run2.found?.archived_at && !this.store.known(run2.chat)?.archived_at) this.tasks.listed(run2.chat);
     this.told(run2);
     if (run2.apart) this.next();
     else if (!run2.queued) {
@@ -29923,7 +29944,7 @@ var Api = class {
     if (!side && body.project?.auto === false && this.runs.auto(id)) {
       return refuse3(409, "access_changed", "", { project: publicProject(current), recoverable: false });
     }
-    const automatic = body.auto_workspace === true && !right && !side && place3.path && !current.twin && !current.apart && !current.temporary && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1 && this.runs.atWork(place3.path) && !this.runs.projects.full;
+    const automatic = body.auto_workspace === true && !right && !side && place3.path && !current.twin && !current.apart && !current.temporary && !current.started_by && !current.coordinates && !body.coordinates && !body.own_copy && !body.resume && models.length === 1 && this.runs.atWork(place3.path) && this.runs.projects.copies.roomy();
     const apart2 = automatic ? "automatic" : body.own_copy === true && !current.twin;
     const branch = current.moved?.branch && current.moved.after === current.turn_count;
     if (current.apart && current.apart !== "automatic" && !current.twin && !apart2 && !branch && place3.path) return refuse3(409, "copy_incomplete", "", { recoverable: false });
@@ -29931,7 +29952,8 @@ var Api = class {
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
     if (coordinates && (!place3.path || apart2 || models.length > 1 || current.temporary)) return refuse3(422, "invalid_request");
     if (current.coordinates && (apart2 || models.length > 1)) return refuse3(422, "invalid_request");
-    const crowded = apart2 && this.runs.projects.full;
+    const taskCopy = current.started_by && right?.letters?.[0]?.kind === "task" && this.runs.projects.copies.roomy();
+    const crowded = apart2 && !automatic && !taskCopy && this.runs.projects.full;
     if (crowded) return refuse3(409, crowded, "", { recoverable: false });
     const auto = !right && !side && this.wantsAuto(id, body);
     if (auto) this.allSigned(id);
@@ -38889,7 +38911,7 @@ var FolderTool = class {
       if (!at2 || !runs4.access.usable({ path: real3 }) || await remote(real3)) return refused14("Choose an existing, local project directory. Ask if the right one is unclear.");
       if (!current()) return refused14("The chat is no longer available.");
       const busy = Boolean(runs4.atWork(real3));
-      if (busy && (runs4.store.get(run2.chat).temporary || runs4.projects.full)) return refused14("Another chat is working there. Do not write to the original. Wait until it is free.");
+      if (busy && (runs4.store.get(run2.chat).temporary || !runs4.projects.copies.roomy())) return refused14("Another chat is working there. Do not write to the original. Wait until it is free.");
       if (!busy) run2.target = real3;
       await runs4.undo.quiet(real3);
       if (!current() || !sameFolder(at2, identityOf(real3))) return refused14("The folder or permission changed.");
@@ -38905,6 +38927,7 @@ var FolderTool = class {
       run2.turn.agent_settings.project = publicProject(next);
       runs4.tasks.listed(run2.chat);
       if (busy) {
+        if (runs4.projects.full === "copies_full") void runs4.coordination?.room();
         const failed3 = await runs4.projects.part(run2.chat, () => !current());
         if (failed3 || !current()) {
           if (!run2.stopping && !run2.over) runs4.stop(run2.chat, run2.request, failed3 || "cancelled");

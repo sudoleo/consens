@@ -48,7 +48,7 @@ Open the notice below the answer for decisions. The chat panel holds the files. 
 
 Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Compare them first, or test the project in a new chat. Ignored build and test output and ignored Firebase debug logs stay behind.
 
-Up to {{ copies }} copies per computer and {{ copy_files }} files per project. If a copy is missing, reconnect its drive or [[Create a new copy]].
+At {{ copies }} copies Connect can clear idle automatic copies after verifying the project has the work. Automatic copies can exceed that count if disk space allows. Manual copies still have that limit. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
 
 ## Git, commits and pull requests {#plan-git}
 words: commit, push, branch, PR, CI, checks failed, Pull-Request, GitHub Actions, merge, conflicts, Konflikte, rerun, automatisch reparieren, fix checks, review whole change, mach einen PR, Tests rot, build failed, push it, hochladen zu GitHub, create a PR, CI ist rot, red checks, main einmischen, merge conflicts, Pull Request erstellen, committen
@@ -162,7 +162,7 @@ Tapping the model at the message field shows [[This chat]] with how full it is f
 ## Several tasks at once, and going easy on the computer {#plan-load}
 words: slow computer, Computer langsam, memory, RAM, Arbeitsspeicher, lüfter, fan, battery, Akku, queue, in line, wartet, starts as soon as there is room, schonen, performance, Tasks page, Lüfter dreht hoch, laut, Laptop heiß, fan is loud, computer gets hot, Rechner lahm, drei Sachen parallel, wartet in der Schlange, slows my computer, Akku leer, everything is slow, ruckelt
 needs: own_plans
-Chats, helpers and scheduled tasks can run together as long as there is enough free memory, even on battery. You can have more than eight running at once. Open [[Tasks]] to see what is running and what is waiting. [[Start anyway]] lets a task begin if it is waiting for memory or because you chose to spare the computer.
+Chats, helpers and scheduled tasks can run together as long as there is enough free memory, even on battery. You can have more than eight running at once. Open [[Tasks]] to see what is running and what is waiting. When another chat holds the folder, [[View tasks]] lets you find and stop it. [[Start anyway]] lets a task begin if it is waiting for memory or because you chose to spare the computer.
 
 [[Go easy on this computer]] ([[Limits]] → the computer, or [[Settings]] → [[Connections]] → the computer) normally runs up to two answers together and spaces out heavy commands. A message you write to the project chat can use one extra place when there is enough memory. [[Start anyway]] lets the chosen answer and its heavy commands proceed while the setting stays on. Use [[Stop limiting parallel work]] on the project page, in a waiting chat in a wide window or under [[Limits]] to switch it off for the computer. Memory protection still applies. When memory gets tight, [[Tasks]] says so and shows what uses it under [[Details]]. A chat mentions it only when its own message waits for memory or something it ran was stopped. Quitting a large program helps most. If one command uses far too much, consens ends just that command and the answer goes on.
 

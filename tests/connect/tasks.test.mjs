@@ -405,6 +405,40 @@ test("what waited when the program ended is interrupted, not begun later", async
   assert.equal(next.drivers.claude.log.length, 0);
 });
 
+test("settling an unread result removes it from tasks across reconnect and Undo restores it", async t => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "answer"));
+  const page = watch(server);
+  await until(() => page.now().has(chat));
+  const settle = archived => server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived });
+  await settle(true);
+  await until(() => !page.now().has(chat));
+  const again = watch(server);
+  await until(() => again.seen().length);
+  assert.equal(again.now().has(chat), false);
+  assert.ok((await server.ask("GET", "/bookmarks/archived")).json.bookmarks.some(row => row.id === chat));
+  await settle(false);
+  await until(() => again.now().has(chat));
+});
+
+test("only a fresh reply reopens a running archived chat and sends its real row", async t => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const page = watch(server);
+  const answer = server.request("POST", "/agent", question(chat, "slow hush"));
+  await until(() => app.runs.running.get(chat)?.session && page.now().has(chat));
+  await server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+  const rows = stream => stream.seen().flatMap(change => change.rows || []).filter(row => row.id === chat);
+  await until(() => rows(page).at(-1)?.archived);
+  const again = watch(server);
+  await until(() => rows(again).at(-1)?.archived);
+  app.runs.running.get(chat).session.hurried = true;
+  await answer.finish();
+  await until(() => [page, again].every(stream => rows(stream).at(-1)?.archived === false));
+  assert.equal(page.now().get(chat).state, "done");
+});
+
 test("a chat named, pinned or put away on one page is so on the others", async (t) => {
   const { server } = await computer(t);
   const chat = await newChat(server);

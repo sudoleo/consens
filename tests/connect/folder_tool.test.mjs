@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { MOST_TWINS } from "../../connect/projects.mjs";
 import { shownPath } from "../../connect/text.mjs";
 import { callTool } from "./fake_driver.mjs";
 import { granted, newChat, question, until } from "./helpers.mjs";
@@ -81,11 +82,14 @@ test("the first answer can edit in the found project and the change is reversibl
   assert.equal(fs.readFileSync(file, "utf8"), "before");
 });
 
-test("a concurrent writer triggers an automatic copy, and a known folder keeps its id", async (t) => {
+for (const count of [0, MOST_TWINS]) test(`a concurrent writer triggers an automatic copy with ${count} copies and keeps the folder id`, async (t) => {
   const { chat, app, project, original, ask, server } = await start(t);
   const other = await newChat(server), working = ask("hush", { ...ALL, id: original }, other);
   const writer = await until(() => { const r = app.runs.running.get(other); return r?.begun && r; });
   try {
+    for (let i = 0; i < count; i++) app.store.save({ ...app.store.get(chat),
+      id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none" } });
+    if (count) assert.equal(app.runs.projects.full, "copies_full");
     await ask(select(project));
     const picked = app.store.get(chat);
     assert.equal(picked.project.id, original);

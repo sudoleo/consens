@@ -233,8 +233,8 @@ def test_a_folder_wait_cannot_be_skipped(browser, phase4_server):
         page.evaluate("data => window.__tasks(data)", {"tasks": [waiting]})
         words = "Wartet, bis dieser Ordner frei ist"
         expect(page.get_by_role("log", name="Zwischenstände")).to_contain_text(words)
-        expect(page.locator(LINE)).to_be_hidden()
-        page.locator("#sidebarTasks").click()
+        expect(page.locator(LINE)).to_contain_text("Ein anderer Chat")
+        page.locator(LINE).get_by_role("button", name="Aufgaben ansehen").click()
         row = page.locator('#tasksPage [data-state="queued"]')
         expect(row.locator(".tasks-words")).to_have_text(words)
         expect(row.locator(".tasks-go")).to_be_hidden()
