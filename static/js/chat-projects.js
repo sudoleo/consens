@@ -209,8 +209,11 @@
     return "alone" in own ? own.alone || { state: "" } : own;
   }
   function stateOf(id) {
+    const rows = members.get(id) || [], news = new Map(rows.map(row => [row.dataset.id, newsOf(row)]));
+    // A project chat that has given away tasks is at work until they are over. How the project stands is up to them.
+    const open = new Set([...news].filter(([, state]) => state === "running" || WAITS.includes(state)).map(([chat]) => giverOf(chat)));
     // The project is not done with what was done before the rest was stopped.
-    const states = (members.get(id) || []).map(row => { const state = newsOf(row); return state === "done" && halted(giverOf(row.dataset.id)) ? "" : state; });
+    const states = [...news].map(([chat, state]) => (state === "running" && open.has(chat)) || (state === "done" && halted(giverOf(chat))) ? "" : state);
     return states.some(state => NEEDS.includes(state)) ? "needs" : states.includes("running") ? "works" : states.some(state => WAITS.includes(state)) ? "waits" : states.includes("done") ? "done" : "";
   }
 

@@ -326,17 +326,18 @@ describe("the page of a project", () => {
     ["two ask", { chats: [lead(2), ...parts(2)], tasks: [task(2, "asking"), task(3, "asking")] }, "2 tasks need you", "2 Aufgaben brauchen dich"],
     ["the project chat asks", { chats: [lead(1), ...parts(1)], tasks: [task(1, "asking")] }, "The project chat needs you", "Der Projektchat braucht dich"],
     ["a task asks and the project chat works", { chats: [lead(1), ...parts(1)], tasks: [task(1, "running"), task(2, "asking")] }, "1 task needs you", "Eine Aufgabe braucht dich"],
+    ["the project chat asks while a task works", { chats: [lead(1), ...parts(1)], tasks: [task(1, "asking"), task(2, "running")] }, "The project chat needs you", "Der Projektchat braucht dich"],
     ["one waits for room", { chats: [lead(2), ...parts(1)], tasks: [task(2, "queued")] }, "1 task is waiting to start", "Eine Aufgabe wartet auf ihren Start"],
     ["two wait for room", { chats: [lead(2), ...parts(2)], tasks: [task(2, "queued"), task(3, "queued")] }, "2 tasks are waiting to start", "2 Aufgaben warten auf ihren Start"],
     ["the project chat waits for room", { chats: [lead(1)], tasks: [task(1, "queued")] }, "The project chat is waiting", "Der Projektchat wartet"],
     ["the limit, today", { chats: [lead(2), ...parts(2)], tasks: [later(2, TIME(0, 18)), later(3, TIME(0, 17))] }, "Limit reached, continues at 17:00", "Limit erreicht, weiter geht es um 17:00"],
     ["the limit, tomorrow", { chats: [lead(2), ...parts(1)], tasks: [later(2, TIME(1, 9))] }, "Limit reached, continues tomorrow at 09:00", "Limit erreicht, weiter geht es morgen um 09:00"],
     ["the limit, in some days", { chats: [lead(2), ...parts(1)], tasks: [later(2, TIME(3, 9))] }, "Limit reached, continues on Thursday at 09:00", "Limit erreicht, weiter geht es am Donnerstag um 09:00"],
-    ["the limit, nobody knows until when", { chats: [lead(2), ...parts(1, "later")] }, "Limit reached, continues by itself", "Limit erreicht, geht von selbst weiter"],
+    ["the limit, nobody knows until when", { chats: [lead(2), ...parts(1, "later")] }, "Limit reached, continues by itself", "Limit erreicht, es geht von selbst weiter"],
     ["the limit and the queue", { chats: [lead(2), ...parts(2)], tasks: [later(2, TIME(0, 18)), task(3, "queued")] }, "2 tasks are waiting", "2 Aufgaben warten"],
     ["another plan takes over at once", { chats: [lead(2), ...parts(1)], tasks: [later(2, TIME(0, 18), { balance: "moves" })] }, "1 task is working", "Eine Aufgabe arbeitet"],
     ["all done", { chats: [lead(2), ...parts(2)] }, "All done since 14:00", "Alles fertig seit 14:00"],
-    ["one was stopped", { chats: [lead(2), ...parts(1), given(3, 1, "stopped")] }, "Nothing is working right now", "Gerade arbeitet nichts"],
+    ["one was stopped", { chats: [lead(2), ...parts(1), given(3, 1, "stopped")] }, "Nothing is working right now", "Gerade läuft nichts"],
     ["the computer is off, all was done", { chats: [lead(2), ...parts(2)], device: AWAY }, "All done since 14:00", "Alles fertig seit 14:00"],
     ["the computer went off during the work", { chats: [lead(2), ...parts(2)], device: AWAY, tasks: [task(2, "running"), task(3, "queued")] }, "Mac isn’t reachable", "Mac ist nicht erreichbar"],
     ["the computer is off, one was at work", { chats: [lead(2), ...parts(1), given(3, 1, "running")], device: AWAY }, "Mac isn’t reachable", "Mac ist nicht erreichbar"],
@@ -348,6 +349,23 @@ describe("the page of a project", () => {
   ])("says how it stands: %s", (_, shop, english, german) => {
     const said = ["en", "de"].map((lang) => says(boot({ ...shop, lang }).document));
     expect(said).toEqual([english, german]);
+  });
+
+  it.each([["queued", "waits"], ["later", "waits"], ["running", "works"], ["asking", "needs"], ["done", "works"]])("stands on its tile as on its page while the project chat waits for a task: %s", (state, tile) => {
+    const { projects } = boot({ chats: [lead(1), given(2, 1, state)], tasks: [task(1, "running"), task(2, state, state === "later" ? { later: TIME(0, 18) } : {})] });
+    expect(projects.stateOf(FOLDER)).toBe(tile);
+  });
+
+  it("counts by the calendar when the clocks change", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "Europe/Berlin";
+    try {
+      const { window, document, draw } = boot({ chats: [lead(1), given(2, 1)] });
+      const said = (now, then) => { window.Date.now = () => new Date(now).getTime(); for (const meta of window.bookmarksData) meta.timestamp = new Date(then).toISOString(); draw(); return says(document); };
+      // The night to Sunday, March 29 2026, has an hour less, the one to October 25 an hour more.
+      expect([said("2026-03-30T09:00", "2026-03-28T23:30"), said("2026-03-30T09:00", "2026-03-29T00:30"), said("2026-10-26T09:00", "2026-10-25T00:30")])
+        .toEqual(["All done since Saturday", "All done since yesterday", "All done since yesterday"]);
+    } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
   });
 
   it("claims nothing before the computers have answered, and after a while that they are out of reach", async () => {
