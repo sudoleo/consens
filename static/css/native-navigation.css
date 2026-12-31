@@ -1270,4 +1270,27 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
   html.native-page-turns .agent-answer-error-actions { gap: 8px; padding-left: 0; }
   html.native-page-turns .agent-answer-error-actions:not([data-quiet]) button { padding: 0 16px; font-size: 15px; }
   html.native-page-turns #agentRecover:not([hidden]) { min-height: 44px; margin-top: 0; padding: 0; font-size: 15px; }
+
+  /* A picture to be sent is the picture, its cross in the corner. A file beside it is as tall. */
+  html.native-page-turns #attachmentBar { align-items: stretch; }
+  html.native-page-turns #attachmentBar .attachment-chip:not(.attachment-picture) .attachment-chip-remove { align-self: center; }
+  html.native-page-turns #attachmentBar .attachment-picture {
+    border: 0;
+    border-radius: 16px;
+    & .attachment-chip-preview { min-height: 0; padding: 0; }
+    & .attachment-chip-thumb, & .attachment-chip-icon { width: 64px; height: 64px; border-radius: 0; }
+    & .attachment-passage { bottom: 5px; left: 5px; }
+    & .attachment-chip-remove {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 40px;
+      height: 40px;
+      padding: 0 0 8px 8px;
+      background: none;
+      color: #fff;
+      &::before { content: ""; position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%; background: rgb(0 0 0 / .62); }
+      & .close-icon { position: relative; width: 12px; height: 12px; }
+    }
+  }
 }
