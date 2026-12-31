@@ -893,6 +893,7 @@ Bei leerer Eingabe ohne Anhänge, Zitat oder laufende Antwort erkennt
 ein lokales Modell Sprache und anschließend etwa 1,6 Sekunden Pause.
 Es gilt auch beim Diktieren direkt nach dem App-Start. Weiterreden
 unterbricht den Countdown. Eine Denkpause kann genügen.
+Die Zeit zählt hoch, in den letzten 15 Sekunden steht dort, wie viel bleibt.
 Nach 90 Sekunden wartet ein Startdiktat oder Diktat mit Pausenoption
 auf Bestätigung. Beim manuellen Diktat ohne Pausenoption wird der
 Text am Zeitlimit zum Entwurf. Abbruch und der Hintergrundwechsel

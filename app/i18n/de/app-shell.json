@@ -833,6 +833,7 @@
   "Too many recordings. Wait a moment and try again.": "Zu viele Aufnahmen. Warte kurz und versuch es noch einmal.",
   "Dictate your question": "Deine Frage diktieren",
   "Start dictation": "Diktat starten",
+  "{time} left": "noch {time}",
   "Allow microphone access in your browser or device settings to dictate.": "Erlaube den Mikrofonzugriff im Browser oder in den Geräteeinstellungen, um zu diktieren.",
   "Couldn’t start recording. Check your microphone and try again.": "Die Aufnahme konnte nicht starten. Prüfe dein Mikrofon und versuch es noch einmal.",
   "Dictation is unavailable.": "Diktieren ist derzeit nicht verfügbar.",

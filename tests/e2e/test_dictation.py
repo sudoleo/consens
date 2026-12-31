@@ -27,7 +27,7 @@ window.AudioWorkletNode = class extends AudioWorkletNode {
 
 def wait_for_sound(page):
     page.wait_for_function("""() => window.captureNode && captureNode.audibleSamples >= captureNode.context.sampleRate / 4
-        && dictationTime.textContent < '1:30'""", timeout=6000)
+        && dictationTime.textContent > '0:00'""", timeout=6000)
 
 
 TONE = CAPTURE + """window.microphoneStarts = 0;
@@ -449,7 +449,7 @@ def test_desktop_tone_does_not_send_and_muting_releases_capture(browser, phase4_
         # pure tone followed by real silence never arms the send action.
         expect(bar).to_have_attribute("data-auto", "waiting", timeout=10000)
         page.evaluate("toneSource.suspend()")
-        page.wait_for_function("() => dictationTime.textContent <= '1:26'")
+        page.wait_for_function("() => dictationTime.textContent >= '0:04'")
         expect(bar).to_have_attribute("data-auto", "waiting")
         page.evaluate("track.dispatchEvent(new Event('mute'))")
         expect(bar).to_be_hidden()
@@ -512,7 +512,7 @@ def test_failed_capture_never_sends_or_replaces_the_draft(browser, phase4_server
         page.wait_for_function("() => !!window.track")
         if reason != "muted":
             expect(page.locator("#dictationStop")).to_be_visible()
-            page.wait_for_function("() => dictationTime.textContent === '1:29'")
+            page.wait_for_function("() => dictationTime.textContent === '0:01'")
             if reason == "mute-in-speech":
                 expect(page.locator(".dictation-bar")).to_have_attribute("data-auto", "speaking")
                 page.evaluate("track.dispatchEvent(new Event('mute'))")
