@@ -61,6 +61,17 @@ details.is-disclosing {
   to { transform: rotate(360deg); }
 }
 
+/* What nobody sees stands still. WebKit hands a loop to the compositor only
+   where it is drawn: in a closed <details> the page worked it out itself in
+   every frame, a fifth of a core for a whole answer, and the light on the
+   running line and the scrolling beside it lost frames. */
+details:not([open]) > :not(summary) {
+  &, & *, & ::before, & ::after { animation-play-state: paused !important; }
+}
+@media (max-width: 1099px) {
+  .sidebar:not(.active) .spinner { animation-play-state: paused; }
+}
+
 /* --------------------------------------------------------------------------
    4. Reduce motion
 

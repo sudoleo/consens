@@ -1,5 +1,5 @@
 {
-  "sources": "51c62330263e",
+  "sources": "704443cae748",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -154,6 +154,7 @@
     "static/js/chat-download.js",
     "static/js/chat-handoff-gate.js",
     "static/js/chat-handoff.js",
+    "static/js/chat-hold.js",
     "static/js/chat-list.js",
     "static/js/chat-outline.js",
     "static/js/chat-pages.js",
@@ -848,7 +849,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.233d3344929e.js",
+      "src": "/static/dist/app.f17473fff856.js",
       "module": false,
       "defer": true
     }
@@ -1134,7 +1135,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.360130eb59b8.css",
+    "app": "/static/dist/app.0ec8db47090f.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.fa52ac3add59.css"
@@ -1142,7 +1143,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "e7a0cdd524f5",
+      "hash": "2b1a590e90a6",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1269,10 +1270,10 @@
     }
   },
   "previous_assets": [
-    "app.69acaf1aa212.css",
-    "app.eea674a31131.css",
-    "app.f4f1c9778ae7.js",
-    "app.9b2044b16e9c.js",
+    "app.6717b5ebaf4b.css",
+    "app.8d36b737a389.css",
+    "app.d7c65a9a84e3.js",
+    "app.191ab82c8e68.js",
     "auth.51d417ae1d6a.js",
     "auth.80f1e8cccf8b.js",
     "demo.61fd576c8eaf.js",

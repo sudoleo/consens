@@ -23,7 +23,7 @@ function chat({ able = true, turns = 3 } = {}) {
         unobserve() {}
       };
       Object.defineProperty(window.document, "fonts", { value: { addEventListener: (_, run) => seen.loaded.push(run) } });
-      window.scrollTo = ({ top }) => { window.scrollY = top; };
+      window.scrollBy = ({ top }) => { window.scrollY += top; };
     },
   });
   const { window, document } = app;
@@ -97,7 +97,7 @@ describe("App.farTurns", () => {
     const { window, nodes, near, report } = chat();
     let writes = 0, reads = 0;
     window.scrollY = 5000;
-    window.scrollTo = ({ top }) => { writes++; window.scrollY = top; };
+    window.scrollBy = ({ top }) => { writes++; window.scrollY += top; };
     nodes.forEach((node, i) => {
       report(node, false);
       node.getBoundingClientRect = () => {

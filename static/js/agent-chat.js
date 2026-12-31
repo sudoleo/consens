@@ -6242,6 +6242,9 @@
     const originals = selected?.originals ?? originalsInTray();
     const keepPosition = retry ? retry.follow === false : basis && !recovery;
     const restoreReader = keepPosition ? App.chatScroll?.preserveTurn?.() : null;
+    // A message that waited goes out by itself. Whoever scrolled up to read
+    // meanwhile stays there; "Latest message" leads to it.
+    const readsOn = Boolean(waited && !paused) && App.chatScroll?.atEnd?.() === false;
     if (registry.batch) registry.batch(begin); else begin();
     following = null;
     if (refused) {
@@ -6268,7 +6271,7 @@
     App.composer?.collapse?.({ force: true });
     restoreReader?.();
     // A grant at the end of the chat and bringing over files both start a new message.
-    if (!recovery && (!retry || retry.alone || retry.follow)) App.revealSentMessage?.();
+    if (!recovery && !readsOn && (!retry || retry.alone || retry.follow)) App.revealSentMessage?.();
     const files = context.attachments;
     // The other tab may have sent just one part of a combined follow-up.
     // Restore only the remaining words and the files selected for those words.

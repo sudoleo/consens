@@ -306,6 +306,10 @@
         },
         "static/js/chat-scroll.js",
         {
+          "file": "static/js/chat-hold.js",
+          "note": "App.chatHold: in the iPhone app the text in view stays where it is when something above it changes and nobody moved the page along. chat-scroll.js calls it before each layout reaches the screen; far-turns.js and thread-history.js say when they moved the page themselves."
+        },
+        {
           "file": "static/js/chat-outline.js",
           "note": "App.chatOutline: the questions of a long chat as lines beside its text, in a wide window with a pointer. After chat-scroll.js."
         },

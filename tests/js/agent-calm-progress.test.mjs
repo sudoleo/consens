@@ -197,6 +197,30 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("cuts a long search at a word, so nothing of it passes for a word of English", () => {
+    const { activity, host, events, status, render } = setup();
+    activity.receive(events, tool({ name: "web_search", status: "running",
+      queries: ["site:traderepublic.com Altersvorsorgedepot Sparrate anpassen jederzeit ändern Altersvorsorge App", "two"] }));
+    render();
+    expect(status()).toBe("Searching the web · site:traderepublic.com Altersvorsorgedepot Sparrate anpassen jederzeit ändern… (+1)");
+    activity.dispose(host);
+  });
+
+  it("keeps the line of a step for a moment until the next one, instead of going and coming back", () => {
+    const { activity, host, events, status, render, wait } = setup();
+    const step = { name: "web_search", queries: ["DB"] };
+    activity.receive(events, tool({ ...step, status: "running" }));
+    render();
+    expect(status()).toBe("Searching the web · DB");
+    activity.receive(events, tool({ ...step, status: "succeeded", sources: [{ url: "https://one.test" }] }));
+    render();
+    wait(700);
+    expect(status()).toContain("Searching the web");
+    wait(2000);
+    expect(status()).not.toContain("Searching the web");
+    activity.dispose(host);
+  });
+
   it("counts a silent model's steps after a while, and the step's own line says how long it takes", () => {
     const { activity, events, preview, status, host, render, wait } = setup();
     for (const [id, path] of [["a", "one.csv"], ["b", "two.csv"], ["c", "two.csv"]]) {

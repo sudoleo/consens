@@ -471,6 +471,13 @@
   // Meta-Tag (z. B. /app, wo KaTeX immer geladen wird) bleibt alles wie zuvor.
   const MATH_TEXT_RE = /\\\(|\\\[|\\begin\{/;
   let katexLoad = null;
+  const FONTS_MS = 600;
+  function loadFonts() {
+    if (!document.fonts || !document.fonts.load) return undefined;
+    return Promise.all(["1em KaTeX_Main", "italic 1em KaTeX_Math", "1em KaTeX_Size1", "1em KaTeX_Size2"].map(function (font) { // i18n-ignore
+      return document.fonts.load(font);
+    })).catch(function () {});
+  }
   const waitingRoots = new Set();
 
   function loadKatex() {
@@ -486,13 +493,17 @@
         document.head.appendChild(el);
       });
     }
-    add("link", { rel: "stylesheet", href: meta.dataset.css }).catch(function () {});
+    const styles = add("link", { rel: "stylesheet", href: meta.dataset.css }).catch(function () {});
     // async=false: dynamisch eingefuegte Skripte laufen sonst in
     // Ankunftsreihenfolge, auto-render braucht aber katex vorher.
     katexLoad = Promise.all([
       add("script", { src: meta.dataset.js, async: false }),
       add("script", { src: meta.dataset.autoRender, async: false })
     ]).then(function () {
+      // Set in a stand-in font first, every formula changes its height once
+      // more when its own arrives, and the text under it with it.
+      return Promise.race([styles.then(loadFonts), new Promise(function (resolve) { setTimeout(resolve, FONTS_MS); })]);
+    }).then(function () {
       waitingRoots.forEach(function (root) {
         if (root.isConnected) typeset(root);
       });
@@ -527,4 +538,11 @@
   document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-math-render]").forEach(render);
   });
+
+  // In the iPhone app the page stays for days: loaded once it is at rest, the
+  // first formula of a chat is there at its own height.
+  const WARM_MS = 3000;
+  if (document.documentElement.classList.contains("native-app")) {
+    window.addEventListener("load", function () { setTimeout(window.ConsensusMath.warm, WARM_MS); });
+  }
 })();

@@ -118,16 +118,20 @@
       const missing = lacks.length ? App.t("{model} didn’t get {files}.", { model: now.label, files: listed(lacks) }) : "";
       const shown = head.querySelector(":scope > .thread-switch"), key = moved ? JSON.stringify([before, now, said, missing]) : "";
       if ((shown?._key || "") !== key) {
-        const focused = Boolean(shown) && shown === document.activeElement;
-        head.querySelectorAll(":scope > :is(.thread-switch, .thread-switch-detail, .thread-switch-missing)").forEach(part => part.remove());
-        if (moved) {
-          const parts = lineOf(before, now, said, missing, head);
+        const from = before, draw = () => {
+          const focused = Boolean(shown) && shown === document.activeElement;
+          head.querySelectorAll(":scope > :is(.thread-switch, .thread-switch-detail, .thread-switch-missing)").forEach(part => part.remove());
+          if (!moved) return;
+          const parts = lineOf(from, now, said, missing, head);
           parts[0]._key = key;
           const day = head.querySelector(":scope > .thread-day");
           if (day) day.after(...parts);
           else head.prepend(...parts);
           if (focused) parts[0].focus({ preventScroll: true });
-        }
+        };
+        // Automatic names its model once the message stands there.
+        if (head === ask && App.chatHold) App.chatHold.keep(head.querySelector(".thread-ask-bubble"), draw);
+        else draw();
       }
       const { turn, answers } = about.get(head) || {};
       if (last) settle(last, moved && (answers || turn?.status === "completed"));

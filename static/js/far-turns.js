@@ -104,6 +104,7 @@
   function wake(turns) {
     // A flick can bring many turns back at once. The last edge above
     // the reader includes every height change above it, in one layout.
+    window.App.chatHold?.check();
     let anchor = null, before = -Infinity;
     for (const { target: turn, bottom: reported } of turns) {
       const bottom = reported ?? turn.getBoundingClientRect().bottom;
@@ -122,7 +123,11 @@
     }
     if (!anchor) return;
     const shift = anchor.getBoundingClientRect().bottom - before;
-    if (Math.abs(shift) > .5) window.scrollTo({ top: window.scrollY + shift, left: window.scrollX, behavior: "instant" });
+    // By the difference, not to a position: iOS scrolls on by itself, and
+    // while the page coasts scrollY is a frame old. Set to it, the text
+    // jerked back by that frame.
+    if (Math.abs(shift) > .5) window.scrollBy({ top: shift, behavior: "instant" });
+    window.App.chatHold?.accept();
   }
 
   // --- Answers that are not in the page -------------------------------------
