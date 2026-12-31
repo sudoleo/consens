@@ -15911,6 +15911,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Abo und den Rechner erneut. `handOver` übergibt die Gültigkeitsprüfung an
   `desktop-pairing.js`, das nach Abbruch einen verspäteten Code verwirft.
   Freiwillige Updates prüfen am selben Computer auch `availableVersion`.
+  Der Dialog leitet seine vier Schritte aus Abo-Auswahl (`flow.scope`),
+  Kopplung, Zugriff und verfügbaren Modellen ab. `flow.plan` bestimmt das
+  Startmodell. Beim Schließen merkt sich der Tab die Auswahl pro Konto in
+  `consensio.connectSetup.v1`, ohne Code und ohne Kontoadresse. Die Rückkehr
+  aus der App nutzt die Abo-Auswahl aus dem einmaligen Downloadvermerk.
+  `connectAccount.attach`, `connectFunnel.step/error/close` und der Aufruf
+  `connectDoctor.open({device, opener})` (Geräte-ID) sind optional.
   Beim Öffnen des Rechnermenüs lädt die Seite den Stand erneut und aktualisiert auch die
   eingeblendete Versionsnummer. `GET /agent/connect` übernimmt sie bei verbundenen Geräten
   direkt aus `Line.version` des aktuellen WebSockets, bei getrennten aus der Datenbank.

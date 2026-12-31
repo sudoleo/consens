@@ -1,5 +1,5 @@
 {
-  "sources": "a168f08820ba",
+  "sources": "ffff933fa46c",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -997,8 +997,8 @@
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.be7b0546a010.js",
-      "style": "/static/dist/later-connect-setup.745d195305b9.css"
+      "src": "/static/dist/later-connect-setup.b7e20ae30b2f.js",
+      "style": "/static/dist/later-connect-setup.523c914a7d8a.css"
     },
     {
       "name": "watches",
@@ -1136,7 +1136,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.21a2b6f4845e.css",
+    "app": "/static/dist/app.9ad98259abfd.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1144,7 +1144,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "77786a97ab2e",
+      "hash": "a02c7f9b175a",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1271,8 +1271,8 @@
     }
   },
   "previous_assets": [
+    "app.21a2b6f4845e.css",
     "app.290ed14f0dec.css",
-    "app.01f7bd5879e7.css",
     "app.2220af32cdb9.js",
     "app.7b7914912e3e.js",
     "auth.469bac3988ce.js",
@@ -1323,10 +1323,10 @@
     "later-connect-place.1afcaf7c26c1.css",
     "later-connect-place.bf83a8c95a6c.js",
     "later-connect-place.83fcadde2ba9.js",
+    "later-connect-setup.745d195305b9.css",
     "later-connect-setup.8cf2fac5d47f.css",
-    "later-connect-setup.4e6d57ea6ea6.css",
+    "later-connect-setup.be7b0546a010.js",
     "later-connect-setup.423f1afa6807.js",
-    "later-connect-setup.859ebd7e9164.js",
     "later-connect-strain.84ab788201ec.css",
     "later-connect-strain.028aaf6adb45.css",
     "later-connect-strain.30f0562461ee.js",

@@ -2579,6 +2579,16 @@
   "the login page opened on the other screen",
   "authenticate Claude after pairing"
  ],
+ "finish-plan-setup": [
+  "Welches Abo zählt für meine erste Frage?",
+  "Beide Abos sind bereit, womit starte ich?",
+  "Ich kann die Zeile nicht kopieren",
+  "Ich habe schon fünf Computer verbunden",
+  "Wo steht, ob mein Mac einen Intel-Prozessor hat?",
+  "What if the model list is empty during setup?",
+  "How do I choose which plan to start with?",
+  "I cannot paste the line into PowerShell"
+ ],
  "plan-access": [
   "Kann die KI alle meine Dateien auf dem PC lesen?",
   "Zugriff auf bestimmte Verzeichnisse beschränken",
