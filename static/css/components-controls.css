@@ -71,6 +71,9 @@ input:checked+.slider:before {
   transition: opacity var(--dur-press) var(--ease-in);
 }
 
+/* The keys that do the same as the button, a step back from its name. */
+.global-tooltip kbd { margin-left: 4px; font: inherit; opacity: .65; white-space: nowrap; }
+
 .global-tooltip.is-answer-time {
   padding: 2px 4px;
   background: var(--ground);

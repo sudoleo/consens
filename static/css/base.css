@@ -138,6 +138,16 @@ pre.has-copy { padding-right: 44px; }
   background: transparent; color: var(--ink-3); cursor: pointer;
   transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
 }
+/* Beside a block longer than the window it goes along, in the room the lines
+   leave it: a float of no height. That needs a block that is no scroller of
+   its own; its lines wrap. A phone's scroll (agent-chat.css). */
+@media (min-width: 641px) {
+  pre.has-copy { overflow: visible; }
+  .code-copy { position: sticky; float: right; top: var(--code-copy-top, 12px); right: auto; margin: -6px -38px -6px 0; }
+}
+@media (min-width: 641px) and (max-width: 1099px) {
+  #appMain { --code-copy-top: calc(var(--app-mobile-header-height, 56px) + 6px); }
+}
 .code-copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .code-copy.is-copied { color: var(--ink); }
 .code-copy:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }

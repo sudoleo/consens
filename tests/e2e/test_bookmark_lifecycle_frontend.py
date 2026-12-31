@@ -178,7 +178,13 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         page.keyboard.press('Escape')
         expect(first.locator('p')).to_have_text('Keep me even with a long title that runs to the edge')
         assert not renames
-        _open_row_menu(page, first).get_by_role('menuitem', name='Rename').click()
+        # With a mouse a double click on the open chat's row does it too.
+        if width >= 1100:
+            first.evaluate("row => row.classList.add('is-active')")
+            first.locator('p').dblclick()
+            expect(field).to_be_focused()
+        else:
+            _open_row_menu(page, first).get_by_role('menuitem', name='Rename').click()
         page.keyboard.press('ControlOrMeta+A')
         page.keyboard.type('Heat pump plan')
         page.keyboard.press('Enter')
@@ -186,7 +192,7 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         page.wait_for_timeout(200)
         assert renames == [{'title': 'Heat pump plan'}]
         assert page.evaluate("bookmarksData.find(item => item.id === 'first').title") == 'Heat pump plan'
-        assert page.evaluate('window.__opened') == ['first']
+        assert page.evaluate('window.__opened') == ['first'] * (2 if width >= 1100 else 1)
         # A long press on a phone selects no text.
         assert page.evaluate("getComputedStyle(document.querySelector('.bookmark')).userSelect") == 'none'
         assert not errors

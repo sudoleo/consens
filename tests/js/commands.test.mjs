@@ -10,7 +10,7 @@ const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
 const FILES = ["static/js/app-core.js", "static/js/composer-keys.js", "static/js/chat-search.js", "static/js/commands.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
-const BODY = `<button id="newRunButton"></button><button id="sideChatButton" hidden></button><button class="sidebar-toggle"></button>
+const BODY = `<button id="newRunButton"></button><button id="bookmarkSearchTrigger"></button><button id="sideChatButton" hidden></button><button class="sidebar-toggle"></button>
   <div id="threadHistory"><p data-question="First?"></p><p data-question="Second?"></p></div><p id="threadAskText" data-question="Third?"></p>
   <div class="chat-input-container"><textarea id="questionInput"></textarea><button id="attachPromptsOption" hidden></button></div>`;
 const PROMPT = { id: "sp_1", name: "Review a contract", text: "Read this contract and list the risks." };
@@ -154,6 +154,12 @@ it("runs a shortcut through its button, and only while the button is there", () 
   // What a command would change lies behind the dialog.
   ctx.document.getElementById("newRunButton").disabled = false;
   expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(false);
+});
+
+it.each([["MacIntel", "⇧⌘O", "⌘K"], ["Win32", "Ctrl+Shift+O", "Ctrl+K"]])("gives a button's hint the keys that do the same (%s)", (platform, start, search) => {
+  const { document } = boot({ platform });
+  expect(document.getElementById("newRunButton").dataset.shortcut).toBe(start);
+  expect(document.getElementById("bookmarkSearchTrigger").dataset.shortcut).toBe(search);
 });
 
 it("goes to the chat that waits for the person: a question, then a failure, then an unread answer", () => {

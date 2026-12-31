@@ -378,6 +378,20 @@ describe("one tooltip (E12)", () => {
     target.dispatchEvent(event);
   }
 
+  it("names the keys of a button after its words, also when these change under the pointer", async () => {
+    const ctx = loadScripts(["static/js/tooltip.js"], { body: '<button id="bar" title="Collapse sidebar" data-shortcut="⇧⌘S"></button>' });
+    contexts.push(ctx);
+    const { window, document } = ctx;
+    const button = document.getElementById("bar");
+    window.App.tooltip.init();
+    pointer(window, "pointerover", button);
+    window.App.tooltip.show(button);
+    const tip = document.querySelector(".global-tooltip.visible");
+    expect([tip.textContent, tip.querySelector("kbd").textContent]).toEqual(["Collapse sidebar ⇧⌘S", "⇧⌘S"]);
+    button.title = "Open sidebar";
+    await vi.waitFor(() => expect(tip.textContent).toBe("Open sidebar ⇧⌘S"));
+  });
+
   it("shows a message's own local time only on hover and forgets it on reuse", async () => {
     const ctx = loadScripts(["static/js/tooltip.js"], {
       body: '<div id="body"><p>Text</p></div>',

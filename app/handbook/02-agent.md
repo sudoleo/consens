@@ -73,7 +73,7 @@ The send button becomes [[Stop]] while an answer is written and the message fiel
 
 ## Edit a message or ask again {#edit-message}
 words: change my question, rephrase, ändern, Frage bearbeiten, umformulieren, korrigieren, regenerate, neu generieren, nochmal, pencil, Stift, Tippfehler, repeat, last question, vertippt, versprochen, falsch gefragt, Frage korrigieren, nachträglich ändern, typo in my question, Nachricht ändern, fix my message, resend, noch einmal fragen, nochmal senden, wrong question, missverstanden
-The last message has a pencil ([[Edit and send again]]); on a phone, press the message for a moment and choose [[Edit]]. The text goes back into the field and is sent as a new message; the old one and its answer stay above it. An earlier message can be changed as well: [[Edit in a new chat]] opens a copy of the chat up to that point, and the old one stays as it is.
+The last message has a pencil ([[Edit and send again]]); on a phone, press the message for a moment and choose [[Edit]]. The text goes back into the field and is sent as a new message; the old one and its answer stay above it. Beside the pencil stands [[Copy message]], in the phone’s menu [[Copy]]. An earlier message can be changed as well: [[Edit in a new chat]] opens a copy of the chat up to that point, and the old one stays as it is.
 
 With an empty field the ↑ key brings back the last question. Messages with files cannot be edited; send a new one.
 
@@ -128,7 +128,7 @@ No sources means the model answered from what it knows. Asking “look it up” 
 ## Tables, code, formulas and diagrams in answers {#answer-contents}
 words: table, Tabelle, CSV, copy code, Code kopieren, diagram, chart, Diagramm, Formel, LaTeX, Excel, export table, mermaid, graph, Tabelle in Excel übernehmen, Tabelle kopieren, Code Block, Schaubild, Grafik, chart larger, Formel wird komisch angezeigt, formula, Programmcode übernehmen
 - Tables: [[CSV]] and [[Markdown]] under a table copy it.
-- Code: [[Copy code]] at the block; HTML also has [[View as page]].
+- Code: [[Copy code]] at the block, in a wide window it stays in view beside a long one; HTML also has [[View as page]].
 - Diagrams are drawn in the answer and can be opened larger.
 - Formulas are shown as formulas.
 

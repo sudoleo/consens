@@ -540,7 +540,8 @@ function addCopyButtons(root, { pages = false } = {}) {
     button.title = copyLabel(COPY_LABEL);
     button.innerHTML = COPY_ICON;
     pre.classList.add("has-copy");
-    pre.append(button);
+    // Before the code: beside a long block it stays in view (base.css).
+    pre.prepend(button);
   });
 }
 
@@ -607,11 +608,27 @@ function outsideLoads(read) {
     .filter(address => !here.test(address))).size;
 }
 
-async function copyCode(button) {
-  const code = button.parentElement?.querySelector(":scope > code");
-  if (!code) return;
+// The same button beside a message that was sent (index.html, thread-history.js):
+// a phone has Copy in the message's own menu (agent-chat.js).
+const ASK_COPY_LABEL = "Copy message";
+function askCopyButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "thread-ask-copy";
+  button.setAttribute("aria-label", copyLabel(ASK_COPY_LABEL));
+  button.title = copyLabel(ASK_COPY_LABEL);
+  button.innerHTML = COPY_ICON;
+  return button;
+}
+
+async function copyBeside(button) {
+  const asks = button.classList.contains("thread-ask-copy");
+  const words = asks ? button.parentElement?.querySelector("[data-question]")?.dataset.question
+    : button.parentElement?.querySelector(":scope > code")?.textContent.replace(/\n$/, "");
+  if (!words) return;
+  const label = asks ? ASK_COPY_LABEL : COPY_LABEL;
   try {
-    await navigator.clipboard.writeText(code.textContent.replace(/\n$/, ""));
+    await navigator.clipboard.writeText(words);
   } catch (error) {
     window.App?.showPopup?.("Copy to clipboard failed.");
     return;
@@ -625,15 +642,15 @@ async function copyCode(button) {
   button._copiedTimer = setTimeout(() => {
     button.classList.remove("is-copied");
     button.innerHTML = COPY_ICON;
-    button.setAttribute("aria-label", copyLabel(COPY_LABEL));
-    button.title = copyLabel(COPY_LABEL);
+    button.setAttribute("aria-label", copyLabel(label));
+    button.title = copyLabel(label);
   }, 1600);
 }
 
 document.addEventListener("click", event => {
-  const button = event.target?.closest?.(".code-copy, .code-page, .table-copy");
+  const button = event.target?.closest?.(".code-copy, .thread-ask-copy, .code-page, .table-copy");
   if (!button) return;
-  if (button.classList.contains("code-copy")) copyCode(button);
+  if (button.matches(".code-copy, .thread-ask-copy")) copyBeside(button);
   else if (button.classList.contains("code-page")) openPage(button);
   else copyTable(button);
 });
@@ -1816,7 +1833,7 @@ function extendCode(pre, tail, extra) {
   if (pre.tagName !== "PRE" || pre.hasAttribute("data-code")) return false;
   const opening = /^(?:```|~~~)[a-z0-9+#._-]*\n/i.exec(tail);
   if (!opening) return false;
-  const code = pre.firstElementChild;
+  const code = pre.querySelector(":scope > code");
   const leaf = code?.firstChild;
   if (code?.tagName !== "CODE" || leaf?.nodeType !== Node.TEXT_NODE || leaf.nextSibling) return false;
   const before = tail.slice(opening[0].length);
@@ -2092,6 +2109,7 @@ async function readSSEStream(response, onEvent, onProgress) {
   }
 }
 window.App = window.App || {};
+window.App.askCopyButton = askCopyButton;
 window.App.readEventStream = readSSEStream;
 
 // Führt einen POST-Request aus, der wahlweise als SSE-Stream (stream:true)

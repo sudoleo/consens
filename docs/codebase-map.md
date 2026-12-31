@@ -2283,7 +2283,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei reduzierter Bewegung erfolgt der Wechsel sofort.
 - **`tooltip.js`** (`window.App.tooltip`, `init()` ruft `app-init.js` als
   Letztes) — der eine Tooltip (`.global-tooltip`, `role=tooltip`) für `title`
-  und `data-tooltip`: Zeiger nach 500 ms (beim Weiterziehen sofort), Fokus,
+  und `data-tooltip`, dahinter die Tasten aus `data-shortcut` (`commands.js` setzt sie an jeden Knopf mit einem Kürzel): Zeiger nach 500 ms (beim Weiterziehen sofort), Fokus,
   den eine Taste bewegt hat (ein Fokus, den die App nach Tipp oder Klick
   selbst setzt, etwa auf das Menüsymbol des geöffneten Menüs, zeigt keinen:
   unter dem Finger blieb „Collapse sidebar“ sonst stehen); unter dem Finger
@@ -2838,7 +2838,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **Name des Chats oben links (ab 641 px)** — `chat-title.js` (`App.chatTitle`: `rename()`,
   `chat()`, `shown()`), `#chatTitle` in `.app-nav-float`. Er liest die aktive Zeile der Chatliste,
   sonst `#appHeading`; auf dem Start und auf Seiten steht er nicht. Ein Klick öffnet das Menü der
-  Zeile an dieser Stelle (`App.chatRow.menu`), „Umbenennen“ schreibt hier statt in der Zeile
+  Zeile an dieser Stelle (`App.chatRow.menu`), „Umbenennen“ (in der Liste auch per Doppelklick auf den offenen Chat) schreibt hier statt in der Zeile
   (`.chat-title-field`), denn die Liste kann zu sein und ein Projektchat hat dort keine sichtbare
   Zeile. Derselbe Name führt den Browser-Tab (`App.nameTab`),
   auf einer Seite (Aufgaben, Projekte …) deren Überschrift. Bei eingeklappter Sidebar steht ab
@@ -4595,7 +4595,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `renderMarkdownStream`, `keepTextSelection`, ein Parse je Render über
   `renderMarkdownFragment`; jeder Codeblock bekommt seit 2026-10-26 einen
   Kopier-Knopf `.code-copy` ohne Text (immer sichtbar im leisen Ton, nicht erst
-  unter dem Zeiger), `addCopyButtons` in jedem Renderpfad,
+  unter dem Zeiger; ab 641 px bleibt er neben einem langen Block im Bild, als haftender Float
+  ohne Höhe, `base.css`), `addCopyButtons` in jedem Renderpfad; derselbe Knopf neben einer gesendeten Nachricht ist
+  `App.askCopyButton`, `.thread-ask-copy`,
   ein Klick-Listener am Dokument kopiert, weil Morphs Listener nicht tragen) + SSE-Helfer
   (`createStreamRenderer`, `streamSSERequest`; eine `id:`-Zeile wird als zweites
   Argument an `renderer.receive(data, id)` gereicht, nur wenn vorhanden); setzt LaTeX nach jedem
@@ -12528,7 +12530,8 @@ Turn 3 und spätere Turns benutzen eine serverseitig autoritative Context-Versio
   gäbe die Worte ohne die Dateien zurück, und eine Nachricht nur aus Dateien
   hieße ihre Namen; `editLastMessage` verweigert dort auch selbst).
   Er sitzt links neben der Blase auf ihrer letzten Zeile, absolut, ohne eigenen
-  Platz, immer sichtbar (kein Hover nötig, 44 px Fingerfläche). Am Handy
+  Platz, immer sichtbar (kein Hover nötig, 44 px Fingerfläche). Zwischen ihm und der Blase steht an jeder Nachricht
+  „Copy message“ (`.thread-ask-copy`), auch während eines Laufs und an Nachrichten mit Dateien. Am Handy
   (bis 640 px, seit 2026-12-11) gibt es den Stift nicht: ein langer Druck
   (450 ms, Finger ohne Bewegung) auf die Blase öffnet über `App.popover` ein
   Menü (`.bookmark-menu.thread-ask-menu`) mit „Copy“ und, wo der Stift stünde

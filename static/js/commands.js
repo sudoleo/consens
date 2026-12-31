@@ -166,11 +166,16 @@
     return keys.key === "/" || event.shiftKey === Boolean(keys.shift);
   }
 
+  // Controls that do what a shortcut does, beside the command's own target.
+  const ALSO = { palette: "#bookmarkSearchTrigger", "new-chat": "#topNewRunButton" };
   for (const command of list) {
-    if (!command.keys || !command.target) continue;
+    const targets = command.keys && [command.target, ALSO[command.id]].filter(Boolean).join(",");
+    if (!targets) continue;
     const { key, shift } = command.keys;
-    document.querySelectorAll(command.target).forEach(control => {
+    document.querySelectorAll(targets).forEach(control => {
       control.setAttribute("aria-keyshortcuts", [onApple ? "Meta" : "Control", shift && "Shift", key.toUpperCase()].filter(Boolean).join("+"));
+      // Its hint names them (tooltip.js).
+      control.dataset.shortcut = keysOf(command);
     });
   }
 

@@ -209,3 +209,32 @@ def test_a_public_page_draws_its_server_rendered_answer_with_the_same_file(brows
         assert not errors
     finally:
         context.close()
+
+
+@pytest.mark.parametrize('width', [1280, 390])
+def test_copy_stays_beside_a_long_code_block(browser, width):
+    """In a wide window the button goes along while the block is read, inside
+    it and beside its lines; it costs the block no line. A phone keeps it at the first line."""
+    context, page, errors = _page(browser, '<div id="answer" class="consensus-answer-body markdown-content"></div>', {'width': width, 'height': 700})
+    try:
+        page.evaluate("""() => window.injectMarkdown(document.getElementById("answer"),
+            "```\\n" + Array.from({ length: 90 }, (_, i) => `line ${i} ` + "word ".repeat(i % 40)).join("\\n") + "\\n```\\n\\n```\\nnpm ci\\n```\\n\\nEnd." + "\\n\\nMore.".repeat(40))""")
+        look = """() => { const [block, short] = document.querySelectorAll("pre"), at = block.getBoundingClientRect(),
+            button = block.querySelector(".code-copy").getBoundingClientRect(), code = block.querySelector("code").getBoundingClientRect(),
+            line = parseFloat(getComputedStyle(short).lineHeight);
+          return { top: button.top - at.top, seen: button.top, right: at.right - button.right, left: button.left - code.right,
+            foot: at.bottom - button.bottom, lines: Math.round((short.getBoundingClientRect().height - 26) / line) }; }"""
+        start = page.evaluate(look)
+        page.evaluate("scrollTo(0, 900)")
+        reading = page.evaluate(look)
+        page.evaluate("scrollTo(0, scrollY + document.querySelector('pre').getBoundingClientRect().bottom - 20)")
+        end = page.evaluate(look)
+        if width > 640:
+            assert start["lines"] == 1 and abs(start["top"] - 7) < 1 and abs(start["right"] - 7) < 1, start
+            assert abs(reading["seen"] - 12) < 1 and reading["left"] >= 0, reading
+            assert end["foot"] >= 0 and end["seen"] < 0, end
+        else:
+            assert abs(reading["top"] - start["top"]) < 1, (start, reading)
+        assert not errors
+    finally:
+        context.close()

@@ -1797,7 +1797,8 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
             bubble = page.locator("#threadAsk .thread-ask-bubble").bounding_box()
             pencil = edit.bounding_box()
             line = page.locator("#threadAskText").evaluate("el => parseFloat(getComputedStyle(el).lineHeight)")
-            assert pencil["x"] + pencil["width"] <= bubble["x"] - 2, (pencil, bubble)
+            copy = page.locator("#threadAsk .thread-ask-copy").bounding_box()
+            assert pencil["x"] + pencil["width"] <= copy["x"] and copy["x"] + copy["width"] <= bubble["x"] - 2, (pencil, copy, bubble)
             last_line_middle = bubble["y"] + bubble["height"] - 11 - line / 2
             assert abs(pencil["y"] + pencil["height"] / 2 - last_line_middle) <= 1, (pencil, bubble, line)
             expect(edit).to_have_attribute("aria-label", "Edit and send again")

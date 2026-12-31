@@ -120,6 +120,15 @@
     return false;
   }
 
+  // The line, and the keys that do the same (commands.js).
+  function write(node, element, text) {
+    node.textContent = text;
+    if (!element.dataset.shortcut) return;
+    const keys = document.createElement("kbd");
+    keys.textContent = element.dataset.shortcut;
+    node.append(" ", keys);
+  }
+
   function park(element) {
     if (!element.hasAttribute("title")) return;
     element.setAttribute("data-tooltip-title", element.getAttribute("title"));
@@ -197,8 +206,8 @@
     if (!tip?.classList.contains("visible")) return;
     const text = textOf(element);
     if (!text) return hide();
-    if (text === tip.textContent) return;
-    tip.textContent = text;
+    if (text === (tip.firstChild?.nodeValue || "")) return;
+    write(tip, element, text);
     place(element);
   }) : null;
 
@@ -221,7 +230,7 @@
     const parent = host(element);
     if (node.parentElement !== parent) parent.append(node);
     node.classList.toggle("is-answer-time", element.hasAttribute("data-answer-time"));
-    node.textContent = text;
+    write(node, element, text);
     if (!place(element)) return;
     node.removeAttribute("aria-hidden");
     node.classList.add("visible");
