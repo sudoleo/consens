@@ -1964,11 +1964,16 @@
     const children = [];
     if (!state.presets && window.App.switchReviewers) {
       children.push({
-        title: t(state.companionLabel), checked: on,
+        title: t("Check answers"), checked: on,
         run: () => window.App.switchReviewers(!on),
       });
     }
-    children.push(...nativePresets(target, id => selectConsensusPreset(target, id)));
+    // The menu closes on a tap: who picks reviewers while they are off wants them.
+    const asleep = children.length > 0 && !on;
+    children.push(...nativePresets(target, id => {
+      if (asleep && resolveConsensusPresetValue(target, id)) window.App.switchReviewers(true);
+      selectConsensusPreset(target, id);
+    }, asleep));
     const name = t(getConsensusPresets().find(p => p.id === active)?.label || "Custom");
     const count = window.App.getSelectedModelCount?.() || 0;
     result.reviewers = {
@@ -1999,14 +2004,14 @@
   }
 
   // The presets and, one level further, a lineup of one's own.
-  function nativePresets(target, pick) {
+  function nativePresets(target, pick, asleep = false) {
     const { t, modelPrefs } = window.App;
     const active = getActiveConsensusPresetId();
     const presets = getConsensusPresets().map(preset => {
       const locked = preset.pro_only && window.isUserPro !== true;
       return {
         title: t(preset.label), detail: preset.hint && t(preset.hint), identity: preset.id,
-        symbol: locked ? "lock" : undefined, checked: active === preset.id,
+        symbol: locked ? "lock" : undefined, checked: !asleep && active === preset.id,
         disabled: !locked && !resolveConsensusPresetValue(target, preset.id),
         run: () => (locked ? window.App.showProFeatureModal?.(`${preset.label || "High Quality"} mode`) : pick(preset.id)),
       };
@@ -2048,7 +2053,7 @@
       run: () => (planChecker.agreed(source.id) && !["away", "gone"].includes(source.state) ? planChecker.start(source.id) : sheet(source)),
     }));
     const children = [
-      ...(checker.known ? [{ title: t("Reviewer"), checked: checker.on, run: () => planChecker.turn(!checker.on) }] : []),
+      ...(checker.known ? [{ title: t("Check answers"), checked: checker.on, run: () => planChecker.turn(!checker.on) }] : []),
       { section: true, children: rows },
     ];
     const source = checker.all.find(item => item.id === checker.id);

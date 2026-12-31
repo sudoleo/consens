@@ -322,7 +322,7 @@ def test_native_plan_depth_and_reviewer(browser, phase4_server):
         expect(page.locator(MENU)).to_have_count(0)
         page.wait_for_function("() => App.nativeNavigation.chatInFront() && snapshots.at(-1).surface === 'start'")
         key, rows = native_menu(page, "reviewers")
-        assert rows[0]["title"] == "Prüfer" and rows[0]["checked"]
+        assert rows[0]["title"] == "Antworten prüfen" and rows[0]["checked"]
         assert command(page, "choice", key=key, index=rows[0]["run"])
         assert not any(row.get("title") == "Modell und Stufe" for row in menu_items(native_menu(page, "model")[1]))
     finally:

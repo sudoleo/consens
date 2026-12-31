@@ -829,7 +829,8 @@ von `App.popover` oder `App.modalDialog` ist.
 - **Das Modell-Menü** in der Kopfzeile nennt höchstens fünf Modelle mit dem
   Zeichen des Anbieters (`mark`), zuletzt gewählte zuerst; jedes verbundene
   Abo und consens sind dabei. Darunter „Alle Modelle“, „Nachdenken“ und
-  „Prüfer“ mit ihrem Wert. Die Prüfer eines eigenen Abos stehen dort und an der
+  „Prüfer“ mit ihrem Wert. Darin schaltet „Antworten prüfen“ das Prüfen; wer
+  Prüfer wählt, während es aus ist, schaltet es damit ein. Die Prüfer eines eigenen Abos stehen dort und an der
   Zeile über dem Feld als Liste, je Quelle eine Zeile mit ihrem Modell, das
   antwortende Abo zuletzt. Wem sie gehört, sagt das Zeichen; Worte stehen dort
   nur, wenn eine Quelle gerade nicht kann. „Modell und Stufe“ öffnet beides
