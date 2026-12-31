@@ -2415,8 +2415,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Berührung spät an, lässt iOS sonst ein Bild der gedrückten Zeile samt
   Schatten bis zum nächsten Tippen stehen. Ohne Hover gehört die ganze Breite dem Titel, erst bei
   Tastaturfokus erhält die Menütaste Platz. Die
-  Liste beobachtet `#bookmarksLoadMore` nur bei geöffnetem Verlauf bis
-  640 px. So lädt sie auch nach, wenn das Listenende bereits beim Öffnen
+  Liste beobachtet `#bookmarksLoadMore` bei geöffnetem Verlauf bis
+  640 px und ab 1100 px (dort auch `#planChatsLoadMore`, und erst, wenn jemand die Liste gescrollt hat). So lädt sie auch nach, wenn das Listenende bereits beim Öffnen
   sichtbar ist. Die Taste zeigt den laufenden Abruf. Bei einem Fehler
   bleibt der letzte Cursor erhalten und `data-retry` wartet auf einen Tipp.
   Am Fuß

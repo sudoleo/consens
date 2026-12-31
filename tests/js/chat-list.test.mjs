@@ -42,6 +42,25 @@ function layout(document) {
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
 describe("chat list groups", () => {
+  it.each([["on a wide screen once the list was scrolled", 1440, true, 40], ["not before", 1440, false, 0], ["not in a tablet's drawer", 900, false, 40]])(
+    "brings the next page as the list ends: %s", (_, width, expected, scrolled) => {
+      let seen;
+      const { window, document } = loadScripts(["static/js/chat-list.js"], {
+        body: '<div class="sidebar"><div class="sidebar-content"><div id="bookmarksContainer"><div class="bookmark" data-id="a"><p>a</p></div><button id="bookmarksLoadMore"></button></div></div></div>',
+        before(win) {
+          win.bookmarksData = [{ id: "a", timestamp: ago(0) }];
+          win.matchMedia = query => ({ matches: width <= Number(/max-width: (\d+)px/.exec(query)?.[1] || 0), addEventListener() {} });
+          win.IntersectionObserver = class { constructor(call) { seen = call; } observe() {} disconnect() {} };
+        },
+      });
+      document.dispatchEvent(new window.Event("DOMContentLoaded"));
+      let asked = 0;
+      document.getElementById("bookmarksLoadMore").addEventListener("click", () => { asked++; });
+      document.querySelector(".sidebar-content").scrollTop = scrolled;
+      seen?.([{ isIntersecting: true }]);
+      expect(asked > 0).toBe(expected);
+    });
+
   it("does not sort loose chats on selection but keeps grouping changes", async () => {
     const { window, document } = await boot([{ id: "a", timestamp: ago(0) }, { id: "b", timestamp: ago(1) }]);
     let orders = 0;

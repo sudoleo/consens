@@ -1431,6 +1431,12 @@ body.is-watch-view .temporary-chat-button,
   }
 }
 .bookmark-menu-button:focus-visible { outline: var(--focus-ring); }
+/* In a long list the word over the group on screen stays at its top. */
+@media (min-width: 1100px) {
+  /* A row reached with the keyboard comes to stand under it. */
+  .sidebar > .sidebar-content { scroll-padding-top: 30px; }
+  #bookmarksContainer > .chat-list-heading { position: sticky; top: 0; z-index: 2; background: var(--ground); }
+}
 /* Settle, beside the "…" and drawn like it (chat-settle.js). Where nothing
    can point at a row it is not there at all. */
 .bookmark-settle-button, .chat-list-settle-all { display: none; }
