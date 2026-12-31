@@ -513,8 +513,14 @@ describe('a level that works on by itself', () => {
     const models = DEVICES[0].providers.claude.models;
     models.push(model);
     try {
-      const { w, d, send } = await boot();
+      const { w, d, send } = await boot({ turn: { agent_settings: { ...PICK, model_id: 'plan:claude:m3', reasoning_effort: 'persistent' } } });
       const { agentChat, connect, userSettings } = w.App;
+      const answer = w.streamSSERequest.getMockImplementation();
+      const during = [];
+      w.streamSSERequest.mockImplementation(async (...args) => {
+        during.push(agentChat.pick().reasoning_effort);
+        return answer(...args);
+      });
       agentChat.choosePlan({ ...PICK, model_id: 'plan:claude:m3' });
       const level = d.getElementById('agentReasoningEffort');
       level.value = 'persistent';
@@ -524,6 +530,7 @@ describe('a level that works on by itself', () => {
       expect(userSettings.get('agent_model').reasoning_effort).toBe('default');
       await send('Watch the tests');
       expect(w.streamSSERequest.mock.calls[0][1].reasoning_effort).toBe('persistent');
+      expect([...during, agentChat.pick().reasoning_effort, level.value]).toEqual(['persistent', 'persistent', 'persistent']);
       w.App.runRegistry.clearVisible();
       expect(agentChat.pick()).toMatchObject({ model_id: 'plan:claude:m3', reasoning_effort: 'default' });
     } finally { models.splice(models.indexOf(model), 1); }
