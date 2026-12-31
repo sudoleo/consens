@@ -1148,17 +1148,19 @@
     return value;
   }
   // A step that takes long says for how long, behind its own words: after half
-  // a minute, then every minute.
+  // a minute, from there every ten seconds, and from a minute on every minute.
   const LONG_STEP_MS = 30000;
+  const LONG_STEP_BEAT_MS = 10000;
   function stepTime(view, step) {
     if (view.timed !== step.id) {
       view.timed = step.id;
       view.timedAt = performance.now() - sinceStart(step, Date.now());
     }
     const age = performance.now() - view.timedAt;
-    wake(view, age < LONG_STEP_MS ? LONG_STEP_MS - age : 60000 - (age % 60000));
+    const beat = age < 60000 ? LONG_STEP_BEAT_MS : 60000;
+    wake(view, age < LONG_STEP_MS ? LONG_STEP_MS - age : beat - (age % beat));
     if (age < LONG_STEP_MS) return '';
-    return age < 60000 ? durationText(LONG_STEP_MS) : App.format.duration(Math.floor(age / 60000) * 60000, { minutes: true });
+    return age < 60000 ? durationText(Math.floor(age / beat) * beat) : App.format.duration(Math.floor(age / 60000) * 60000, { minutes: true });
   }
   const timed = (words, time) => time ? App.t(words).replace(/…$/, '') + COUNT_MARK + time : words;
   function wake(view, ms) { view.wakeAfter = Math.min(view.wakeAfter ?? Infinity, Math.ceil(ms)); }

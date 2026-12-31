@@ -36,6 +36,11 @@ const KEPT_BYTES = 50 * 1024 * 1024;
 const HEAVY = new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
 /** Say what a program or an agent may do from now on, so no agent takes them over. */
 const PROTECTED = /^(?:\.git|git~\d+|\.gitmodules|\.githooks|\.husky|\.envrc|\.vscode|\.cursor|\.claude|\.codex|\.gemini|\.agents?|claude(?:\.local)?\.md|agents(?:\.override)?\.md|gemini\.md|\.mcp\.json)$/i;
+/** What Git ignores in a folder with more than this stays out of a copy (`leftOut`). */
+const SMALL_FILES = 200;
+const SMALL_BYTES = 20 * 1024 * 1024;
+/** Ignored as well, but a program does not start without them. */
+const NEEDED = new Set(["vendor", "Carthage", ".yarn", ".pnpm-store", ".bundle", ".dart_tool", "deps", "env", ".direnv", ".terraform"]);
 /** So much of the disk stays free, whatever is copied. */
 const SPARE = 1024 ** 3;
 const LOOK_EVERY = 200;
@@ -162,7 +167,26 @@ function output(name, ignored, marks) {
 }
 
 /** Whole copies of the project that others work in. */
-const worktrees = (name) => name === path.join(".claude", "worktrees");
+const WORKTREES = path.join(".claude", "worktrees");
+const worktrees = (name) => name === WORKTREES;
+
+/** Whether an ignored folder is worth leaving out: too much for a copy, and no repository somebody works in. */
+async function bulky(folder) {
+  const repository = (dir) => fs.lstatSync(path.join(dir, ".git"), { throwIfNoEntry: false })?.isDirectory();
+  const first = await fs.promises.readdir(folder, { withFileTypes: true });
+  if (repository(folder) || first.some((entry) => entry.isDirectory() && repository(path.join(folder, entry.name)))) return false;
+  let count = 0, bytes = 0;
+  for (const dirs = [folder]; dirs.length;) {
+    const dir = dirs.pop();
+    for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) dirs.push(file);
+      else bytes += (await fs.promises.lstat(file)).size;
+      if ((count += 1) > SMALL_FILES || bytes > SMALL_BYTES) return true;
+    }
+  }
+  return false;
+}
 
 /** Copies of its own for each of the entries, file by file. */
 async function copyEach(source, target, names, wanted, { check, base } = {}) {
@@ -444,8 +468,8 @@ const stateOf = (file) => (file && typeof file === "object" ? `${runs(file)} ${f
 
 export class Copies {
   /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
-  constructor({ dir, files, log = () => {}, free = freeAt, repository }) {
-    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, repository, prints: new Map() });
+  constructor({ dir, files, log = () => {}, free = freeAt, clone = cloned, repository }) {
+    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, clone, repository, prints: new Map() });
   }
 
   /** Whether the disk has room for one more copy. */
@@ -474,7 +498,8 @@ export class Copies {
     };
     const root = path.resolve(this.files);
     if (`${root}${path.sep}`.startsWith(source + path.sep)) throw problem("project_large");
-    const files = await look(source);
+    const left = await this.leftOut(source);
+    const files = await look(source, { aside: new Set(left) });
     on();
     // The full check can read a large copy.json. Keep it outside the per-file loop.
     if (!authorized()) throw problem("cancelled");
@@ -482,7 +507,7 @@ export class Copies {
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
     // Written down first: should this program die in between, `tidy` finds what is half there.
-    const copy = { id, project: source, at, folder, made: identityOf(folder), root: identityOf(path.dirname(folder)), large: {}, marks: {}, handled: {} };
+    const copy = { id, project: source, at, folder, made: identityOf(folder), root: identityOf(path.dirname(folder)), left, large: {}, marks: {}, handled: {} };
     this.save(copy);
     const mine = () => { if (!sameFolder(copy.made, identityOf(folder))) throw problem("folder_gone"); };
     let entries = 0;
@@ -494,17 +519,40 @@ export class Copies {
     };
     try {
       if (!this.roomy()) throw full();
-      const names = [];
-      for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
-        if (entry.name === ".claude" && fs.existsSync(path.join(source, ".claude", "worktrees"))) continue;
-        names.push(entry.name);
+      // Each entry goes over in one piece, except a folder that holds something which stays out.
+      const out = new Set([WORKTREES, ...left.map(native)]);
+      const split = new Set([...out].flatMap((name) => name.split(path.sep).slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join(path.sep))));
+      const names = [], opened = [];
+      const steady = () => {
+        both();
+        // What lies in a folder is only the project's while no link has come to its place.
+        for (const [dir, was] of opened) if (!sameFolder(was, identityOf(dir)) || fs.realpathSync(dir) !== dir) throw problem("folder_gone");
+      };
+      for (const dirs = [""]; dirs.length;) {
+        const dir = dirs.pop();
+        for (const entry of fs.readdirSync(path.join(source, dir), { withFileTypes: true })) {
+          const name = path.join(dir, entry.name);
+          if (out.has(name)) continue;
+          if (entry.isDirectory() && split.has(name)) {
+            both();
+            const from = path.join(source, name);
+            opened.push([from, identityOf(from)]);
+            fs.mkdirSync(path.join(folder, name), { mode: (fs.lstatSync(from).mode & 0o777) | 0o700 });
+            dirs.push(name);
+          } else names.push(name);
+        }
       }
-      const whole = await cloned(names.map((name) => [path.join(source, name), path.join(folder, name)]), { whole: true });
-      both();
-      const rest = names.filter((_, index) => !whole[index]);
-      if (rest.length) await copyEach(source, folder, rest, both);
-      if (fs.existsSync(path.join(source, ".claude")) && !fs.existsSync(path.join(folder, ".claude"))) await copyEach(source, folder, [".claude"], (name) => both() && !worktrees(name));
-      both();
+      steady();
+      const whole = await this.clone(names.map((name) => [path.join(source, name), path.join(folder, name)]), { whole: true });
+      steady();
+      const rest = new Map();
+      for (const name of names.filter((_, index) => !whole[index])) {
+        const dir = path.dirname(name);
+        if (!rest.has(dir)) rest.set(dir, []);
+        rest.get(dir).push(path.basename(name));
+      }
+      for (const [dir, some] of rest) await copyEach(path.join(source, dir), path.join(folder, dir), some, both);
+      steady();
       // No callback may exchange the folder while unlink or recursive Git removal is still in flight.
       const [links, apart] = await Promise.allSettled([this.unlink(copy, files, mine), cutOff(folder, mine)]);
       for (const { reason } of [links, apart]) if (reason) throw reason;
@@ -525,6 +573,32 @@ export class Copies {
       await this.sweep(id, theirs ? null : copy);
       throw error;
     }
+  }
+
+  /**
+   * The folders of a project with Git that its copy does without: Git ignores
+   * all of it, and it is more than a few files. That is what a new worktree
+   * would not have either. What programs and agents need to run comes along,
+   * and so does a small folder, which can hold settings. Where Git cannot say
+   * it, nothing is left out.
+   */
+  async leftOut(source) {
+    const found = await this.repository?.ignored(source).catch(() => null) || [];
+    const left = [], slow = new Map();
+    let spelled;
+    for (const name of found) {
+      const own = path.posix.basename(name), folder = path.join(source, native(name)), dir = path.dirname(folder);
+      if (name.split("/").some((part) => heavy(part) || NEEDED.has(part)) || (guarded(name) && own !== "worktrees") || worktrees(native(name))) continue;
+      try {
+        // Under another spelling than that of the disk it would not be found again, and through a link it is none of the project's.
+        spelled ??= fs.realpathSync.native(source);
+        if (path.relative(spelled, fs.realpathSync.native(folder)) !== native(name)) continue;
+        if (!slow.has(dir)) slow.set(dir, made(fs.readdirSync(dir)).slow);
+        if (slow.get(dir).has(own) || fs.existsSync(path.join(folder, "pyvenv.cfg"))) continue;
+        if (await bulky(folder)) left.push(name);
+      } catch { /* It changes right now or nobody may read it: treated like any other folder. */ }
+    }
+    return left;
   }
 
   async unlink({ folder }, files, mine) {
@@ -660,7 +734,10 @@ export class Copies {
     };
     check();
     const marks = marksOf(copy);
-    const files = await look(copy.project, { aside: new Set(copy.aside), marks, check });
+    // A file from there that both have by now is compared like any other.
+    const shared = new Set(copy.left?.length ? Object.keys(marks).flatMap((name) => name.split("/").slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join("/"))) : []);
+    const left = (copy.left || []).filter((dir) => !shared.has(dir));
+    const files = await look(copy.project, { aside: new Set([...copy.aside || [], ...left]), marks, check });
     const ignored = ignoring((name) => {
       const file = this.base(copy, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
@@ -763,10 +840,13 @@ export class Copies {
     const marks = marksOf(copy);
     const open = () => may() && this.here(copy);
     const now = await this.look(copy);
-    const ignored = ignoring((name) => {
+    const rules = ignoring((name) => {
       const file = this.base(copy, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
     });
+    // Git can also ignore by rules outside of the project's files.
+    const left = copy.left || [];
+    const ignored = (name, folder) => left.some((dir) => name === dir || name.startsWith(`${dir}/`)) || rules(name, folder);
     const gone = new Set(Object.keys(marks).filter((name) => !now.has(name)));
     const names = [...now].filter(([name, { mark }]) => !Object.hasOwn(marks, name) || marks[name] !== mark).map(([name]) => name);
     // Where a disk takes `a` and `A` for one name, a file that got the other one is still that file.

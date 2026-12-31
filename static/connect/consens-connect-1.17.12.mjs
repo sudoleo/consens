@@ -3684,10 +3684,10 @@ function copier(check) {
 
 // connect/engines.mjs
 var PROJECTS = [
-  { beside: (names5) => names5.has("Assets") && names5.has("ProjectSettings"), again: ["Library", "Temp", "Obj", "obj", "Logs", "MemoryCaptures"], kept: ["UserSettings", "Build", "Builds"] },
-  { file: /\.uproject$/i, again: ["Intermediate", "DerivedDataCache"], kept: ["Binaries", "Saved"] },
-  { file: /\.uplugin$/i, again: ["Intermediate"], kept: ["Binaries"] },
-  { file: /^project\.godot$/, again: [".godot", ".import"] },
+  { slow: true, beside: (names5) => names5.has("Assets") && names5.has("ProjectSettings"), again: ["Library", "Temp", "Obj", "obj", "Logs", "MemoryCaptures"], kept: ["UserSettings", "Build", "Builds"] },
+  { slow: true, file: /\.uproject$/i, again: ["Intermediate", "DerivedDataCache"], kept: ["Binaries", "Saved"] },
+  { slow: true, file: /\.uplugin$/i, again: ["Intermediate"], kept: ["Binaries"] },
+  { slow: true, file: /^project\.godot$/, again: [".godot", ".import"] },
   { file: /\.(?:xcodeproj|xcworkspace)$|^Package\.swift$/, again: [".build", "DerivedData"], kept: ["build"] },
   { file: /^(?:build|settings)\.gradle(?:\.kts)?$/, again: [".gradle", ".kotlin", ".cxx", ".externalNativeBuild"], kept: ["build"] },
   { file: /^pubspec\.yaml$/, again: [".dart_tool"], kept: ["build"] },
@@ -3699,12 +3699,14 @@ function made(names5) {
   const all = new Set(names5);
   const again = /* @__PURE__ */ new Set();
   const kept = /* @__PURE__ */ new Set();
+  const slow = /* @__PURE__ */ new Set();
   for (const project of PROJECTS) {
     if (!(project.beside ? project.beside(all) : [...all].some((name) => project.file.test(name)))) continue;
     for (const name of project.again) again.add(name);
     for (const name of project.kept || []) kept.add(name);
+    if (project.slow) for (const name of [...project.again, ...project.kept || []]) slow.add(name);
   }
-  return { again, any: (name) => again.has(name) || kept.has(name) };
+  return { again, slow, any: (name) => again.has(name) || kept.has(name) };
 }
 
 // connect/workspace.mjs
@@ -4145,6 +4147,13 @@ function copyNote(status) {
   return `
 
 [consens: ${check} Before testing, check which version the task calls for. Report test results as applying only to the copy. If the current project is required, check the relevant differences and integrate them safely in this copy. Preserve work on both sides. Ask only if a real conflict needs the person's decision. Do not refresh, reset or overwrite either folder automatically.]`;
+}
+function leftNote(found) {
+  if (!found) return "";
+  const { project, left: left2 } = found, some = left2.slice(0, 20).map(nameOf2).join(", ");
+  return `
+
+[consens: You work in a copy of the project ${nameOf2(project)}. Like a new Git worktree it does not have these ignored folders: ${some}${left2.length > 20 ? ` and ${left2.length - 20} more` : ""}. If the task needs something from them, make it anew here, or read it in the project where you are allowed to. Whatever you write in such a folder stays in the copy.]`;
 }
 function autoNote(provider2, known4, auto) {
   if (!CATALOG[provider2].keepsStart || !known4 || Boolean(known4.auto) === auto) return "";
@@ -7742,6 +7751,7 @@ var MOST_TIPS = 500;
 var MOST_REPOSITORIES = 12;
 var MOST_CHOICES = 100;
 var MOST_COUNTED = 200;
+var MOST_ASKED = 200;
 var FILE_BYTES = 1024 * 1024;
 var COMMIT_CHARS = 160;
 var NOTHING = { sha1: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha256: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" };
@@ -8080,6 +8090,22 @@ ${plain8.join("")}`);
     } finally {
       fs17.rmSync(own2, { recursive: true, force: true, maxRetries: 3 });
     }
+  }
+  /** The folders of which Git tracks nothing and which a rule ignores as a whole, or null where it does not say. */
+  async ignored(folder) {
+    if (!this.program || gitOf(folder, this.home)?.root !== folder) return null;
+    return this.inside(folder, async (ask) => {
+      const listed = parts(await ask("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")).filter((name) => name.endsWith("/")).map((name) => name.slice(0, -1));
+      const ruled = /* @__PURE__ */ new Set();
+      for (let at2 = 0; at2 < listed.length; at2 += MOST_ASKED) {
+        const said5 = await ask("check-ignore", "--", ...listed.slice(at2, at2 + MOST_ASKED)).catch((error) => {
+          if (error.exit === 1) return "";
+          throw error;
+        });
+        for (const name of said5.split("\n")) ruled.add(name);
+      }
+      return listed.filter((name) => ruled.has(name));
+    });
   }
   /** What the repository says of itself, as words: read as a file, nothing in it is put into force. */
   async settings(common, cwd) {
@@ -9765,7 +9791,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.11";
+var VERSION = "1.17.12";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -18735,6 +18761,9 @@ var MOST_KEPT2 = 300;
 var KEPT_BYTES = 50 * 1024 * 1024;
 var HEAVY = /* @__PURE__ */ new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
 var PROTECTED = /^(?:\.git|git~\d+|\.gitmodules|\.githooks|\.husky|\.envrc|\.vscode|\.cursor|\.claude|\.codex|\.gemini|\.agents?|claude(?:\.local)?\.md|agents(?:\.override)?\.md|gemini\.md|\.mcp\.json)$/i;
+var SMALL_FILES = 200;
+var SMALL_BYTES = 20 * 1024 * 1024;
+var NEEDED = /* @__PURE__ */ new Set(["vendor", "Carthage", ".yarn", ".pnpm-store", ".bundle", ".dart_tool", "deps", "env", ".direnv", ".terraform"]);
 var SPARE = 1024 ** 3;
 var LOOK_EVERY = 200;
 var UNSEEN2 = /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
@@ -18834,7 +18863,24 @@ function output2(name, ignored, marks) {
   }
   return false;
 }
-var worktrees = (name) => name === path36.join(".claude", "worktrees");
+var WORKTREES = path36.join(".claude", "worktrees");
+var worktrees = (name) => name === WORKTREES;
+async function bulky(folder) {
+  const repository2 = (dir) => fs36.lstatSync(path36.join(dir, ".git"), { throwIfNoEntry: false })?.isDirectory();
+  const first = await fs36.promises.readdir(folder, { withFileTypes: true });
+  if (repository2(folder) || first.some((entry3) => entry3.isDirectory() && repository2(path36.join(folder, entry3.name)))) return false;
+  let count7 = 0, bytes2 = 0;
+  for (const dirs = [folder]; dirs.length; ) {
+    const dir = dirs.pop();
+    for (const entry3 of await fs36.promises.readdir(dir, { withFileTypes: true })) {
+      const file = path36.join(dir, entry3.name);
+      if (entry3.isDirectory()) dirs.push(file);
+      else bytes2 += (await fs36.promises.lstat(file)).size;
+      if ((count7 += 1) > SMALL_FILES || bytes2 > SMALL_BYTES) return true;
+    }
+  }
+  return false;
+}
 async function copyEach(source, target, names5, wanted3, { check, base } = {}) {
   let dirs = [];
   const files = [];
@@ -19063,8 +19109,8 @@ var stateOf2 = (file) => file && typeof file === "object" ? `${runs2(file)} ${fi
 var Copies = class {
   /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
   constructor({ dir, files, log: log2 = () => {
-  }, free = freeAt, repository: repository2 }) {
-    Object.assign(this, { dir: fs36.realpathSync(privateDir(dir)), files, log: log2, free, repository: repository2, prints: /* @__PURE__ */ new Map() });
+  }, free = freeAt, clone = cloned, repository: repository2 }) {
+    Object.assign(this, { dir: fs36.realpathSync(privateDir(dir)), files, log: log2, free, clone, repository: repository2, prints: /* @__PURE__ */ new Map() });
   }
   /** Whether the disk has room for one more copy. */
   roomy() {
@@ -19094,13 +19140,14 @@ var Copies = class {
     };
     const root = path36.resolve(this.files);
     if (`${root}${path36.sep}`.startsWith(source + path36.sep)) throw problem2("project_large");
-    const files = await look2(source);
+    const left2 = await this.leftOut(source);
+    const files = await look2(source, { aside: new Set(left2) });
     on2();
     if (!authorized()) throw problem2("cancelled");
     const id = randomBytes12(8).toString("hex");
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
-    const copy2 = { id, project: source, at: at2, folder, made: identityOf(folder), root: identityOf(path36.dirname(folder)), large: {}, marks: {}, handled: {} };
+    const copy2 = { id, project: source, at: at2, folder, made: identityOf(folder), root: identityOf(path36.dirname(folder)), left: left2, large: {}, marks: {}, handled: {} };
     this.save(copy2);
     const mine = () => {
       if (!sameFolder(copy2.made, identityOf(folder))) throw problem2("folder_gone");
@@ -19114,17 +19161,38 @@ var Copies = class {
     };
     try {
       if (!this.roomy()) throw full();
-      const names5 = [];
-      for (const entry3 of fs36.readdirSync(source, { withFileTypes: true })) {
-        if (entry3.name === ".claude" && fs36.existsSync(path36.join(source, ".claude", "worktrees"))) continue;
-        names5.push(entry3.name);
+      const out = /* @__PURE__ */ new Set([WORKTREES, ...left2.map(native2)]);
+      const split2 = new Set([...out].flatMap((name) => name.split(path36.sep).slice(0, -1).map((_, at3, parts2) => parts2.slice(0, at3 + 1).join(path36.sep))));
+      const names5 = [], opened = [];
+      const steady = () => {
+        both();
+        for (const [dir, was] of opened) if (!sameFolder(was, identityOf(dir)) || fs36.realpathSync(dir) !== dir) throw problem2("folder_gone");
+      };
+      for (const dirs = [""]; dirs.length; ) {
+        const dir = dirs.pop();
+        for (const entry3 of fs36.readdirSync(path36.join(source, dir), { withFileTypes: true })) {
+          const name = path36.join(dir, entry3.name);
+          if (out.has(name)) continue;
+          if (entry3.isDirectory() && split2.has(name)) {
+            both();
+            const from = path36.join(source, name);
+            opened.push([from, identityOf(from)]);
+            fs36.mkdirSync(path36.join(folder, name), { mode: fs36.lstatSync(from).mode & 511 | 448 });
+            dirs.push(name);
+          } else names5.push(name);
+        }
       }
-      const whole3 = await cloned(names5.map((name) => [path36.join(source, name), path36.join(folder, name)]), { whole: true });
-      both();
-      const rest = names5.filter((_, index) => !whole3[index]);
-      if (rest.length) await copyEach(source, folder, rest, both);
-      if (fs36.existsSync(path36.join(source, ".claude")) && !fs36.existsSync(path36.join(folder, ".claude"))) await copyEach(source, folder, [".claude"], (name) => both() && !worktrees(name));
-      both();
+      steady();
+      const whole3 = await this.clone(names5.map((name) => [path36.join(source, name), path36.join(folder, name)]), { whole: true });
+      steady();
+      const rest = /* @__PURE__ */ new Map();
+      for (const name of names5.filter((_, index) => !whole3[index])) {
+        const dir = path36.dirname(name);
+        if (!rest.has(dir)) rest.set(dir, []);
+        rest.get(dir).push(path36.basename(name));
+      }
+      for (const [dir, some] of rest) await copyEach(path36.join(source, dir), path36.join(folder, dir), some, both);
+      steady();
       const [links, apart2] = await Promise.allSettled([this.unlink(copy2, files, mine), cutOff2(folder, mine)]);
       for (const { reason } of [links, apart2]) if (reason) throw reason;
       both();
@@ -19146,6 +19214,31 @@ var Copies = class {
       await this.sweep(id, theirs ? null : copy2);
       throw error;
     }
+  }
+  /**
+   * The folders of a project with Git that its copy does without: Git ignores
+   * all of it, and it is more than a few files. That is what a new worktree
+   * would not have either. What programs and agents need to run comes along,
+   * and so does a small folder, which can hold settings. Where Git cannot say
+   * it, nothing is left out.
+   */
+  async leftOut(source) {
+    const found = await this.repository?.ignored(source).catch(() => null) || [];
+    const left2 = [], slow = /* @__PURE__ */ new Map();
+    let spelled2;
+    for (const name of found) {
+      const own2 = path36.posix.basename(name), folder = path36.join(source, native2(name)), dir = path36.dirname(folder);
+      if (name.split("/").some((part2) => heavy(part2) || NEEDED.has(part2)) || guarded(name) && own2 !== "worktrees" || worktrees(native2(name))) continue;
+      try {
+        spelled2 ??= fs36.realpathSync.native(source);
+        if (path36.relative(spelled2, fs36.realpathSync.native(folder)) !== native2(name)) continue;
+        if (!slow.has(dir)) slow.set(dir, made(fs36.readdirSync(dir)).slow);
+        if (slow.get(dir).has(own2) || fs36.existsSync(path36.join(folder, "pyvenv.cfg"))) continue;
+        if (await bulky(folder)) left2.push(name);
+      } catch {
+      }
+    }
+    return left2;
   }
   async unlink({ folder }, files, mine) {
     await each([...files].filter(([, { plain: plain8 }]) => !plain8), async ([name]) => {
@@ -19260,7 +19353,9 @@ var Copies = class {
     };
     check();
     const marks = marksOf(copy2);
-    const files = await look2(copy2.project, { aside: new Set(copy2.aside), marks, check });
+    const shared = new Set(copy2.left?.length ? Object.keys(marks).flatMap((name) => name.split("/").slice(0, -1).map((_, at2, parts2) => parts2.slice(0, at2 + 1).join("/"))) : []);
+    const left2 = (copy2.left || []).filter((dir) => !shared.has(dir));
+    const files = await look2(copy2.project, { aside: /* @__PURE__ */ new Set([...copy2.aside || [], ...left2]), marks, check });
     const ignored = ignoring((name) => {
       const file = this.base(copy2, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
@@ -19364,10 +19459,12 @@ var Copies = class {
     const marks = marksOf(copy2);
     const open4 = () => may() && this.here(copy2);
     const now2 = await this.look(copy2);
-    const ignored = ignoring((name) => {
+    const rules = ignoring((name) => {
       const file = this.base(copy2, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
     });
+    const left2 = copy2.left || [];
+    const ignored = (name, folder) => left2.some((dir) => name === dir || name.startsWith(`${dir}/`)) || rules(name, folder);
     const gone2 = new Set(Object.keys(marks).filter((name) => !now2.has(name)));
     const names5 = [...now2].filter(([name, { mark: mark2 }]) => !Object.hasOwn(marks, name) || marks[name] !== mark2).map(([name]) => name);
     const before = new Map([...gone2].map((name) => [folded(name), name]));
@@ -24302,6 +24399,15 @@ var Projects = class {
       `</${frame2}>`
     ].join("\n");
   }
+  /** What a model that begins in a copy is told of the folders it lacks: `{ project, left }`, or null. */
+  leftOut(id) {
+    try {
+      const { project, left: left2 } = this.copies.get(copyOf2(this.store.get(id)));
+      return left2?.length ? { project, left: left2 } : null;
+    } catch {
+      return null;
+    }
+  }
   /** Gives a chat a copy of its own. Resolves to why it has none, or to "". `over`: whether nobody waits for it any more. */
   async copy(id, root, title, over = void 0) {
     let made2;
@@ -26971,7 +27077,8 @@ var Runs = class {
     run2.tells = news ? versionOf2(this.known.value) : null;
     if (news) this.carries(run2);
     const warning = copyNote(run2.copyStatus || run2.parent?.run.copyStatus);
-    const notes = `${helped}${warning}${namedNote(run2.named)}${picturesNote(run2.images)}${cloudNote(run2.cloud)}${moved2 && `
+    const lacks = words7 || known4 ? "" : leftNote(this.projects.leftOut(run2.parent && !run2.parent.one.own ? run2.parent.run.chat : chatId));
+    const notes = `${helped}${lacks}${warning}${namedNote(run2.named)}${picturesNote(run2.images)}${cloudNote(run2.cloud)}${moved2 && `
 
 ${moved2}`}${renamed && `
 
@@ -34915,7 +35022,7 @@ var MOST_STEPS = 20;
 var PAGE_CHARS = 14e3;
 var NOTES_CHARS = 5e3;
 var KEPT_CHARS = 2e3;
-var MOST_ASKED = 5;
+var MOST_ASKED2 = 5;
 var MOST_PICTURES = 60;
 var refused10 = (reason) => ({ parts: [reason], failed: true });
 var REASONS5 = {
@@ -35317,7 +35424,7 @@ ${shown.join("\n")}` : lines2.length ? `The page's text has ${lines2.length} lin
     if (quiet && !known4) return "the person was not asked about it";
     const { seat } = run2;
     if (!known4 && !chosen2) {
-      if (seat.asked >= MOST_ASKED) return "the person was asked about enough other addresses in this answer";
+      if (seat.asked >= MOST_ASKED2) return "the person was asked about enough other addresses in this answer";
       seat.asked += 1;
     }
     const { action } = await questioned(run2, request, seat.left);

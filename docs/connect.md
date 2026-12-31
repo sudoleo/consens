@@ -2540,8 +2540,16 @@ schreiben auf demselben Weg.
 - **Mehrere Modelle mit derselben Frage bekommen je eine Kopie** (`connect/projects.mjs`,
   `connect/project.mjs`), denn sie täten dieselbe Arbeit an denselben Stellen. Die Einträge
   tragen `copy: true`.
-- **Die Kopie** hat alles, was der Ordner gerade hat, auch noch nicht Gespeichertes in git und
-  `node_modules`. Auf dem Mac klont sie der Dateisystemtreiber (`clonefile`), sonst wird
+- **Die Kopie** hat, was der Ordner gerade hat, auch noch nicht Gespeichertes in git und
+  `node_modules`. **In einem Projekt mit Git bleiben große ignorierte Ordner draußen**
+  (`Copies.leftOut`), wie bei einem neuen Worktree: Git verfolgt darin nichts, eine Regel ignoriert den
+  Ordner selbst (`Repository.ignored`), und es sind mehr als 200 Einträge oder 20 MB. Mit kommen trotzdem kleine ignorierte
+  Ordner und Dateien (`.env`), was Programme zum Start brauchen (`node_modules`, `venv`, `vendor`), Ordner
+  von Spiel-Engines, Einstellungen für Agenten und ein Ordner, der selbst ein Repository ist oder direkt
+  eines enthält. Was draußen blieb, steht als `left` in `copy.json`, und das Modell hört es zu Beginn (`leftNote`). Was es
+  dort neu anlegt, bleibt in der Kopie. Ohne Git oder ohne Antwort von Git wird alles kopiert. Ein echter
+  Worktree ist die Kopie nicht: Er bräuchte Schreibrecht im `.git` des Projekts, samt Hooks und
+  Einstellungen, und noch nicht Committetes fehlte in ihm. Auf dem Mac klont sie der Dateisystemtreiber (`clonefile`), sonst wird
   kopiert. Über 100.000 eigenen Dateien gibt es keine (`MAX_FILES`; gemessen auf APFS: 40.000 in 6,5 s), und das Programm lehnt mehrere Modelle ab
   (`too_large`). Was eine Spiel-Engine oder Bauwerkzeuge neben dem Projekt selbst erzeugen (`engines.mjs`), etwa
   `Library` in Unity, ist in der Kopie, wird aber weder gezählt noch verglichen. Sie liegt wie der Ordner jedes Chats unter `~/consens`; was zum Vergleichen

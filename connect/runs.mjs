@@ -29,7 +29,7 @@ import { guideText, keeps, markOf, pageNote } from "./guide.mjs";
 import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { autoNote, copyNote, handedOver, history, instructions, projectRules, withHistory } from "./instructions.mjs";
+import { autoNote, copyNote, handedOver, history, instructions, leftNote, projectRules, withHistory } from "./instructions.mjs";
 import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
@@ -1454,7 +1454,8 @@ export class Runs {
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
     const warning = copyNote(run.copyStatus || run.parent?.run.copyStatus);
-    const notes = `${helped}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words || run.letters ? "" : quoteNote(turn.question)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
+    const lacks = words || known ? "" : leftNote(this.projects.leftOut(run.parent && !run.parent.one.own ? run.parent.run.chat : chatId));
+    const notes = `${helped}${lacks}${warning}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words || run.letters ? "" : quoteNote(turn.question)}${words ? "" : fixingNote(run.fixing)}${words ? "" : pageNote(run.page, (id) => Boolean(this.store.get(id)))}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     // The provider also limits the total text it inlines, in the order received.
     const carried = new Map(missed.files.filter((file) => file.placed).map((file) => [file.id, file]));

@@ -16480,7 +16480,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ignorierten Ausgabeordnern sowie ignorierte Firebase-Debugprotokolle als `left` zurück.
   Sie fehlen bei Anzeige und Übernahme, bleiben aber beim Löschen der Kopie geschützt.
   Eine Umbenennung aus dem Projekt in einen ignorierten Ordner bleibt sichtbar.
-  `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge,
+  `Copies.leftOut` lässt in Projekten mit Git große ignorierte Ordner weg (`copy.left`).
+  `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge und
+  steigt nur dort ab, wo darin etwas draußen bleibt,
   `Copies.begin` nur die bereits ausgewählten Vergleichsdateien in Gruppen bis 1.024.
   Beim Abzweigen und bei einzelnen Dateien bleiben die geprüften Quelldateien offen
   (`/.vol`). Auch temporäre Git-Dateien können Blöcke teilen. Bei weniger als 64 KiB pro

@@ -36,6 +36,7 @@ const MOST_REPOSITORIES = 12;
 const MOST_CHOICES = 100;
 /** New files are counted by reading them, which nobody waits minutes for. */
 const MOST_COUNTED = 200;
+const MOST_ASKED = 200;
 const FILE_BYTES = 1024 * 1024;
 export const COMMIT_CHARS = 160;
 /** What `diff` compares with where nothing was ever committed. */
@@ -413,6 +414,25 @@ export class Repository {
     } finally {
       fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 });
     }
+  }
+
+  /** The folders of which Git tracks nothing and which a rule ignores as a whole, or null where it does not say. */
+  async ignored(folder) {
+    if (!this.program || gitOf(folder, this.home)?.root !== folder) return null;
+    return this.inside(folder, async (ask) => {
+      const listed = parts(await ask("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")).filter((name) => name.endsWith("/")).map((name) => name.slice(0, -1));
+      // The list also has a folder no rule names, where all that lies in it now is ignored. A new file there need not be.
+      const ruled = new Set();
+      for (let at = 0; at < listed.length; at += MOST_ASKED) {
+        const said = await ask("check-ignore", "--", ...listed.slice(at, at + MOST_ASKED)).catch((error) => {
+          if (error.exit === 1) return "";
+          throw error;
+        });
+        // Git writes an unusual name in quotes. Such a folder is not found again here, and so not left out.
+        for (const name of said.split("\n")) ruled.add(name);
+      }
+      return listed.filter((name) => ruled.has(name));
+    });
   }
 
   /** What the repository says of itself, as words: read as a file, nothing in it is put into force. */

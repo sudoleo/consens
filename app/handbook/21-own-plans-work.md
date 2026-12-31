@@ -46,7 +46,7 @@ Open the notice below the answer for decisions. The chat panel holds the files. 
 
 [[Bring into the project]] applies available files. For conflicts, choose [[Have the AI combine them]]. [[Take the files out of the project again]] undoes a transfer. [[Bring into the copy]] applies a chosen answer to this copy. [[Discard the copy]] deletes unique work after confirmation. Push or merge commits first.
 
-Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Compare them first, or test the project in a new chat. Ignored build and test output and ignored Firebase debug logs stay behind.
+Tests cover the copy. A warning about a stale or incomplete comparison leaves both folders unchanged. Compare them first, or test the project in a new chat. With Git, a copy lacks large ignored folders, like a worktree. Dependencies come along. Ignored build and test output and Firebase debug logs stay behind.
 
 At {{ copies }} copies Connect can clear idle automatic copies after verifying the project has the work. Automatic copies can exceed that count if disk space allows. Manual copies still have that limit. Each project can have up to {{ copy_files }} files. If a copy is missing, reconnect its drive or [[Create a new copy]].
 

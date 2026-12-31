@@ -276,6 +276,16 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("lets the time of a long step go on: every ten seconds after half a minute, then every minute", () => {
+    const { activity, events, render, status, wait } = setup();
+    activity.receive(events, tool({ name: "vm_exec", status: "running", command: "pip install pandas", started_at: new Date().toISOString() }));
+    render();
+    wait(29_000);
+    expect(status()).not.toMatch(/\d/);
+    const seen = [2_000, 10_000, 10_000, 10_000, 30_000, 31_000].map(ms => { wait(ms); return status().split("· ")[1]; });
+    expect(seen).toEqual(["30s", "40s", "50s", "1m", "1m", "2m"]);
+  });
+
   it("says what the agent does in words: no command, no output, the finished steps as a count", () => {
     const { activity, events, render, preview, status, host, wait } = setup();
     activity.receive(events, note("completion:1", "I'll install the charting library first. Then I build the chart."));

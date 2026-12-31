@@ -156,6 +156,13 @@ export function copyNote(status) {
   return `\n\n[consens: ${check} Before testing, check which version the task calls for. Report test results as applying only to the copy. If the current project is required, check the relevant differences and integrate them safely in this copy. Preserve work on both sides. Ask only if a real conflict needs the person's decision. Do not refresh, reset or overwrite either folder automatically.]`;
 }
 
+/** Which folders a copy does without (project.mjs `leftOut`), for a thread that begins in it. */
+export function leftNote(found) {
+  if (!found) return "";
+  const { project, left } = found, some = left.slice(0, 20).map(nameOf).join(", ");
+  return `\n\n[consens: You work in a copy of the project ${nameOf(project)}. Like a new Git worktree it does not have these ignored folders: ${some}${left.length > 20 ? ` and ${left.length - 20} more` : ""}. If the task needs something from them, make it anew here, or read it in the project where you are allowed to. Whatever you write in such a folder stays in the copy.]`;
+}
+
 /** Where a thread keeps what it was told as it began, a change is said with the next question. `known`: what this program wrote down of the thread. */
 export function autoNote(provider, known, auto) {
   if (!CATALOG[provider].keepsStart || !known || Boolean(known.auto) === auto) return "";

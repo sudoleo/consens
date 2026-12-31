@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 
 import { Writer } from "../../connect/frames.mjs";
 import { ignoring } from "../../connect/ignored.mjs";
+import { leftNote } from "../../connect/instructions.mjs";
+import { Projects } from "../../connect/projects.mjs";
 import { withoutWork } from "../../connect/resume.mjs";
 import { Runs } from "../../connect/runs.mjs";
 import { Copies, guarded } from "../../connect/project.mjs";
@@ -49,13 +51,15 @@ test("a reused copy tells the model before tests about changes in the original, 
   const { folder, id, made } = await copies.make(project, "work");
   const twin = { folder, id, at: made };
   const runs = Object.assign(Object.create(Runs.prototype), {
-    projects: { copies, news: () => "" }, store: { get: () => ({ twin }) }, known: { value: { language: "de" } },
+    projects: { copies, news: () => "", leftOut: () => null }, store: { get: () => ({ twin }) }, known: { value: { language: "de" } },
     early: new Map(), undo: { news: () => "" }, helpers: { standingWish: () => "" }, may: () => true, log() {}, hindered() {},
   });
-  const check = async () => {
+  const asked = [];
+  runs.projects.leftOut = (chat) => { asked.push(chat); return null; };
+  const check = async (more = {}) => {
     const turn = { question: "Test", position: 1, agent_settings: {}, agent_activity: [] };
     const writer = new Writer({ turn, record() {} });
-    const run = { chat: "one", provider: "chatgpt", place: { path: project }, writer, turn, named: [], halted: new Promise(() => {}) };
+    const run = { chat: "one", provider: "chatgpt", place: { path: project }, writer, turn, named: [], halted: new Promise(() => {}), ...more };
     assert.equal(await runs.parted(run), "");
     assert.ok(withoutWork(turn));
     const notes = () => turn.agent_activity.filter(item => item.kind === "progress");
@@ -77,6 +81,8 @@ test("a reused copy tells the model before tests about changes in the original, 
   put(folder, { "a.txt": "my pending work" });
   put(project, { "dist/cache.txt": "generated", "other.log": "ignored", ".claude/worktrees/dev/x": "private" });
   assert.deepEqual(await check(), ["", []]);
+  await check({ parent: { one: { own: false }, run: { chat: "mother" } } });
+  assert.deepEqual(asked, ["one", "mother"], "a helper works in the copy of the chat it helps");
   const old = read("src/b.js");
   put(project, { "src/b.js": old.replace("b 1", "x 1") });
   const before = [whole(project), whole(folder)];
@@ -404,6 +410,8 @@ test("cancelling while the base is copied stops further files and waits for thos
 test("what somebody else puts into a copy while it is made stays", async (t) => {
   const files = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`.claude/f${index}.txt`, "x"]));
   const { project, copies } = place(t, { ...files, ".claude/worktrees/w/a.txt": "x" });
+  // Where the disk cannot take a folder over in one piece, each file is copied.
+  copies.clone = async () => [];
   const { copyFile } = fs.promises;
   t.after(() => { fs.promises.copyFile = copyFile; });
   let folder = "", under = 0;
@@ -1537,4 +1545,102 @@ test("a missing workspace drive cannot be mistaken for a completed removal", asy
   fs.rmSync(folder, { recursive: true });
   await new Copies(copies).tidy(new Set());
   assert.equal(fs.existsSync(copies.path(id)), false);
+});
+
+function repo(project) {
+  git(project, "init", "-q");
+  git(project, "add", ".");
+  git(project, "commit", "-qm", "one");
+}
+const many = (dir, count = 250) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`${dir}/${i}.txt`, "x"]));
+
+test("a copy of a project with Git does without large ignored folders and has everything else", withGit, async t => {
+  const { project, copies, put, read } = place(t, {
+    ".gitignore": "/out/\nbuild/\nnode_modules/\nvendor/\n.env\n*.log\n/small/\n/clones/\n/own-env/\n.claude/\n.worktrees/\n",
+    "a.txt": "a", "src/deep/b.txt": "b", "src/build/kept.txt": "tracked",
+  });
+  git(project, "init", "-q");
+  git(project, "add", ".");
+  git(project, "add", "-f", "src/build/kept.txt");
+  git(project, "commit", "-qm", "one");
+  put(project, {
+    ...many("out"), ...many("src/deep/build"), ...many("src/build"), ...many("node_modules/x"), ...many("vendor/y"), ...many(".worktrees/z"), ...many("fresh"),
+    ...many("own-env"), "own-env/pyvenv.cfg": "", ...many("clones/one"), ".env": "KEY=1", "small/notes.txt": "n", "run.log": "l", ".claude/settings.json": "{}", ".claude/worktrees/w/a.txt": "other", "src/deep/new.txt": "not committed",
+  });
+  git(path.join(project, "clones", "one"), "init", "-q");
+  put(project, { ".worktrees/z/.git": "gitdir: /elsewhere\n" });
+  const { id, folder } = await copies.make(project, "x");
+  const has = (name) => fs.existsSync(path.join(folder, name));
+  assert.deepEqual([...copies.get(id).left].sort(), [".worktrees", "out", "src/deep/build"]);
+  for (const name of ["out", "src/deep/build", ".worktrees", ".claude/worktrees"]) assert.ok(!has(name), name);
+  for (const name of [".git/HEAD", "a.txt", "src/deep/b.txt", "src/deep/new.txt", "src/build/kept.txt", "src/build/7.txt", "node_modules/x/7.txt", "vendor/y/7.txt", "own-env/7.txt", "clones/one/7.txt", "fresh/7.txt", ".env", "small/notes.txt", "run.log", ".claude/settings.json"]) assert.ok(has(name), name);
+  assert.equal(git(folder, "status", "--porcelain"), git(project, "status", "--porcelain"));
+  assert.deepEqual(await copies.changes(id), { files: [], left: 0 });
+  assert.equal(await copies.projectChange(copies.get(id), all), "", "what stayed out is no difference");
+  assert.equal((await copies.missing(id)).state, "gone");
+  // What is made there anew stays behind, whatever the project has under that name.
+  put(folder, { "out/7.txt": "mine", "out/new.txt": "mine", "a.txt": "changed" });
+  const { files, left } = await copies.changes(id);
+  assert.deepEqual([names(files), left], [["a.txt"], 2]);
+  assert.equal(read("out/7.txt"), "x");
+});
+
+test("a folder no rule names is copied, also when all that lies in it now is ignored", withGit, async t => {
+  const { project, copies, put } = place(t, { "a.txt": "a", ".gitignore": "*.png\n.claude/skills/\n.claude/worktrees/\n", ".claude/settings.json": "{}" });
+  repo(project);
+  put(project, { ...Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`art/${i}.png`, "x"])), ...many(".claude/skills"), ...many(".claude/worktrees/w") });
+  const { id, folder } = await copies.make(project, "x");
+  const has = (name) => fs.existsSync(path.join(folder, name));
+  assert.deepEqual([copies.get(id).left, has("art/7.png"), has(".claude/skills/7.txt"), has(".claude/worktrees")], [[], true, true, false]);
+  put(folder, { "art/README.md": "new" });
+  assert.deepEqual(names((await copies.changes(id)).files), ["art/README.md"]);
+});
+
+test("nothing from outside comes along when a folder of the project becomes a link meanwhile", withGit, async t => {
+  const { dir, project, copies, put } = place(t, { "a.txt": "a", "src/b.txt": "b", ".gitignore": "build/\n" });
+  repo(project);
+  put(project, many("src/build"));
+  put(path.join(dir, "outside"), { "b.txt": "private" });
+  const { clone } = copies;
+  copies.clone = (...given) => {
+    swapped(path.join(project, "src"), (folder) => fs.symlinkSync(path.join(dir, "outside"), folder));
+    return clone(...given);
+  };
+  await assert.rejects(copies.make(project, "x"), { code: "folder_gone" });
+  assert.deepEqual([fs.readdirSync(copies.files), fs.readdirSync(copies.dir)], [[], []]);
+  assert.ok(fs.existsSync(path.join(dir, "outside", "b.txt")));
+});
+
+test("what a game engine made comes along although Git ignores it, what a build made does not", withGit, async t => {
+  const { project, copies, put } = place(t, { ...UNITY, "tool/Cargo.toml": "", ".gitignore": "Library/\ntarget/\n" });
+  fs.rmSync(path.join(project, "Library"), { recursive: true });
+  repo(project);
+  put(project, { ...many("Library"), ...many("tool/target") });
+  const { id, folder } = await copies.make(project, "x");
+  assert.deepEqual([copies.get(id).left, fs.existsSync(path.join(folder, "Library/7.txt"))], [["tool/target"], true]);
+});
+
+test("rules outside of the project's files count too, and a project without Git is copied whole", withGit, async t => {
+  const { project, copies, put } = place(t, { "a.txt": "a", ".gitignore": "/out/\n" });
+  put(project, { ...many("out"), ...many("mine") });
+  const plain = await copies.make(project, "x");
+  assert.deepEqual([copies.get(plain.id).left, fs.existsSync(path.join(plain.folder, "out/7.txt"))], [[], true]);
+  git(project, "init", "-q");
+  fs.mkdirSync(path.join(project, ".git", "info"), { recursive: true });
+  fs.writeFileSync(path.join(project, ".git", "info", "exclude"), "/mine/\n");
+  const { id, folder } = await copies.make(project, "y");
+  assert.deepEqual([...copies.get(id).left].sort(), ["mine", "out"]);
+  put(folder, { "mine/7.txt": "other" });
+  assert.deepEqual(await copies.changes(id), { files: [], left: 1 });
+});
+
+test("a model that begins in a copy hears which folders it lacks", withGit, async t => {
+  const { project, copies, put } = place(t, { "a.txt": "a", ".gitignore": "/out/\n" });
+  repo(project);
+  put(project, many("out"));
+  const { id } = await copies.make(project, "x");
+  const projects = new Projects({ copies, store: { get: (chat) => (chat === "c" ? { twin: { id } } : null) } });
+  const note = leftNote(projects.leftOut("c"));
+  assert.ok(note.includes(fs.realpathSync(project)) && note.includes("ignored folders: out."), note);
+  assert.equal(leftNote(projects.leftOut("unknown")), "");
 });
