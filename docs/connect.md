@@ -2099,7 +2099,8 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   Ist der Computer aus, steht dort „Gelaufen“ statt der Antwort.
 - **Rückfragen.** Was in einem Chat eine Frage wäre, ist hier auch eine: Der Lauf wartet
   sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein. Ist in ihrem Chat [Full Auto](#full-auto) an und
-  läuft sie auf dessen Stufe, fragt auch sie nicht.
+  läuft sie auf dessen Stufe, fragt auch sie nicht. Ist er aus, sagen das vor dem Planen die Karte unter der Antwort und
+  der Ordnerdialog (`plan-tasks.js`): Ein Befehl kann aufgeben, lange bevor die Frage verfällt.
   Nach dem Versand gilt ein Wechsel von Modell, Anbieter oder Ordner für den nächsten Lauf.
   Die Rückfragen und Helferergebnisse gehören weiter zum laufenden Auftrag. Solange er der
   letzte Lauf ist und noch wartet, öffnet „Chat öffnen“ seinen Chat. Die einmalige Freigabe
@@ -4288,6 +4289,13 @@ eine offene Rückfrage 45 Minuten, und das Ja danach führte den Befehl bei beid
 `timeout`: ein Nein bzw. „keine Antwort“, die KI macht mit dem fertig, was ohne geht. Wartet eine Antwort, belegt sie keinen Platz, die Regel
 „Stille“ und „eine Stunde ohne Leitung“ ruhen, und der Computer darf schlafen. Stopp geht immer. Startet das Programm
 neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein Nein.
+
+**Eine Adresse mitten im Befehl** (`connect/awaited.mjs`): Nur Claude Code fragt danach, während der Befehl schon läuft.
+Das Programm darin weiß davon nichts und gibt oft auf, lange bevor die Frist um ist; ohne Hinweis hält die KI das für eine
+Störung im Netz. Mit dem nächsten Schritt erfährt sie deshalb über `additionalContext`, welche Adresse wie lange wartete
+und ob die Frage offen, erlaubt, abgelehnt oder verfallen ist. War sie noch offen, folgt der Ausgang mit einem späteren
+Schritt. Die Frage bleibt stehen, auch wenn der Befehl aufgibt (`claude_real.test.mjs`). ChatGPT und Gemini fragen, bevor
+ein Befehl beginnt.
 
 Im Terminal: `consens-connect asks` zeigt offene Rückfragen und Geräte und nimmt die
 Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.

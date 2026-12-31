@@ -374,6 +374,20 @@
       box.append(line);
     }
 
+    // Under a Git condition a run takes nothing over from its chat, so Full auto would not help there.
+    function asksText() {
+      const { project, conditional } = state;
+      if (project.access === "all") return "";
+      const waits = t("If a step needs your yes, the task waits for you for 40 minutes.");
+      if (project.access !== "folder") return waits;
+      const early = t("What it runs can give up sooner and fail.");
+      const { device } = target() || {};
+      if (conditional || !App.connectAccess.wouldAsk(device, project.access)) return `${waits} ${early}`;
+      const now = item?.chat && App.connect.project(App.connect.chatId(device, item.chat));
+      if (now?.auto && now.id === project.id && now.access === project.access) return t("Full auto is on in its chat, so nobody is asked.");
+      return `${waits} ${early} ${t("If it should run without you, switch on “Full auto” at the folder button in its chat.")}`;
+    }
+
     function folderLevel(box) {
       const own = lane();
       const { device, name } = target() || {};
@@ -395,7 +409,7 @@
       more.dataset.key = "more";
       more.append(icon(PLUS, "wc-choice-mark"), el("span", "wc-choice-words", t(reaches && own.folders.length ? "Choose another folder" : "Choose a folder")));
       const waiting = App.connectAccess.waiting(device, what) || (own.status === "failed" ? t("{computer} didn’t answer. Try again.", { computer: name }) : "");
-      const hint = given(el("p", "wc-level-hint", waiting || t("If a step needs your yes, the task waits for you for 40 minutes.")));
+      const hint = given(el("p", "wc-level-hint", waiting || asksText()));
       hint.setAttribute("role", "status");
       box.append(list, ...(App.connect.handheld() ? [] : [more]), hint);
       if (!state.once && state.project.access === "folder" && (state.conditional || App.connect.devices().find(one => one.id === device)?.gitSchedule)) {
@@ -532,6 +546,8 @@
   // --- The card under an answer whose AI prepared a task ---------------------------------
 
   const shown = new Set();
+  const draw = () => shown.forEach(view => (view.card.isConnected ? syncCard(view) : shown.delete(view)));
+  let following = false;
 
   function cardView(body) {
     const card = el("section", "agent-watch-card is-once is-plan");
@@ -543,18 +559,19 @@
     head.append(icon(CLOCK, "agent-watch-glyph"), title);
     const text = given(el("p", "agent-watch-question"));
     const where = given(el("p", "agent-watch-goal"));
+    const asks = given(el("p", "agent-watch-goal is-asks"));
     const status = given(el("p", "agent-watch-status"));
     status.setAttribute("role", "status");
     const actions = el("div", "agent-watch-actions");
     const settings = given(el("span", "agent-watch-settings"));
-    const view = { body, card, title, text, where, status, settings, busy: false, message: "" };
+    const view = { body, card, title, text, where, asks, status, settings, busy: false, message: "" };
     view.next = given(el("span", "agent-watch-next"));
     view.change = button("agent-watch-change", "", () => edit(view));
     view.change.append(settings, el("span", "chevron"));
     view.start = button("agent-watch-start", "Plan it", () => start(view));
     view.open = button("agent-watch-end", "Open in Scheduled", () => window.openWatchDashboard?.({ focus: view.item.key }));
     actions.append(view.change, view.next, view.start, view.open);
-    card.append(head, text, where, status, actions);
+    card.append(head, text, where, asks, status, actions);
     shown.add(view);
     return view;
   }
@@ -577,6 +594,11 @@
       checks ? checks.plan ? t("{model} checks each answer with your {plan} plan.", { model: checks.model.label, plan: checks.name })
         : t("consens checks an answer once you open the chat, with your daily allowance.") : ""].filter(Boolean).join(" ");
     view.where.hidden = Boolean(item?.over);
+    // Said before somebody relies on it, and gone as soon as the switch is on.
+    const { access } = proposal.project;
+    const asks = !item?.over && !item?.if_changed && !App.connect.project(view.chatId)?.auto && App.connectAccess.wouldAsk(proposal.device, access, plan);
+    view.asks.textContent = asks ? t("Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button.") : "";
+    view.asks.hidden = !asks;
     const schedule = item ? App.planSchedules.rhythmText(item) : scheduleText(scheduleOf(proposal.when), proposal.zone);
     view.settings.textContent = schedule;
     view.change.setAttribute("aria-label", t("Change schedule, {schedule}", { schedule }));
@@ -624,15 +646,18 @@
     if (!view) {
       view = body._planCard = cardView(body);
       App.planSchedules.load();
+      // Full auto is switched in the chat, of which the list of tasks says nothing.
+      if (!following) following = Boolean(App.connect.subscribe(draw));
     }
     const { id = "", access = "own" } = App.connect.project(chatId) || {};
+    view.chatId = chatId;
     view.proposal = { ...proposal, id: turnId, chat: own.chat, project: { id, access } };
     let anchor = body._agentReview?.parentNode === body.parentNode && body._agentReview || body;
     while (anchor.nextElementSibling?.matches(".agent-memory-note, .review-message")) anchor = anchor.nextElementSibling;
     if (anchor.nextElementSibling !== view.card) anchor.after(view.card);
     syncCard(view);
   }
-  App.planSchedules.subscribe(() => shown.forEach(view => (view.card.isConnected ? syncCard(view) : shown.delete(view))));
+  App.planSchedules.subscribe(draw);
 
   App.planTasks = Object.freeze({ card, control, targets, offText, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
 })();

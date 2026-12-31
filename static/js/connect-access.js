@@ -232,7 +232,7 @@
 
   const planNow = () => connect.entry(App.agentChat?.pick?.())?.plan;
   // Only where a question could come at all. Not known yet: in a folder there is always one, for pages of the web.
-  const wouldAsk = (id, access) => Boolean(deviceOf(id)?.auto) && (access === "folder" || (access === "own" && lane(id).commands?.[planNow()]?.own === "asks"));
+  const wouldAsk = (id, access, plan = planNow()) => Boolean(deviceOf(id)?.auto) && (access === "folder" || (access === "own" && lane(id).commands?.[plan]?.own === "asks"));
   // As it was last switched for a new chat. Until then it is on in a folder, but only where the person gave the AI the
   // whole computer: a command it runs unasked reaches as far.
   const startsAuto = (id, { access, auto }) => wouldAsk(id, access) && (auto ?? (access === "folder" && lane(id).most === "all"));
@@ -984,7 +984,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
-    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, blank, inside, without, keyed, holdsBack,
+    here, shown, setAuto: switchAuto, autoAt, wouldAsk, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, blank, inside, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next() {
       const here = place();

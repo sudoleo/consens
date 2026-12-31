@@ -391,6 +391,39 @@ def test_the_empty_page_leads_to_it(browser, phase4_server, view):
 
 
 @VIEWS
+def test_who_plans_without_full_auto_is_told_that_runs_wait(browser, phase4_server, view):
+    answer = turn(1, "Mach das jeden Montag.", "Gern. Ich habe es für montags um 9 Uhr vorbereitet.", plan="claude",
+                  agent_schedule={"text": "Hol die neuesten Zahlen.", "when": {"every": "weekly", "time": "09:00", "day": 1}, "zone": midday(), "model_id": OPUS, "reasoning_effort": "default"})
+    row = {**CHAT, "project": {**FOLDERS[0], "access": "folder", "keyed": True}}
+    doer = Doer({**device(), "schedules": 2, "access": 1, "auto": 1}, turns={CHAT["id"]: [answer]}, chats=[row])
+    context, page = open_page(browser, phase4_server, doer, view)
+    try:
+        name = f"{suffix(view)}-{view[0]}"
+        page.locator("#watchDashNew").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        level(sheet, ".wc-row-who")
+        sheet.locator(".wc-choice", has_text="Claude").click()
+        level(sheet, ".wc-done")
+        level(sheet, ".wc-row-folder")
+        sheet.locator('.wc-choice[data-key^="folder:"]').first.click()
+        expect(sheet.locator(".wc-level-hint")).to_contain_text("kann schon vorher aufgeben")
+        shot(page, f"hinweis-ordner-{name}")
+        assert sheet.evaluate(FITS)
+        level(sheet, ".wc-done")
+        page.keyboard.press("Escape")
+        expect(sheet).to_have_count(0)
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{CHAT['id']}")
+        asks = page.locator(".agent-watch-card.is-plan .is-asks")
+        expect(asks).to_contain_text("In diesem Chat ist Full Auto aus.")
+        shot(page, f"hinweis-karte-{name}")
+        page.evaluate("() => window.App.connectAccess.setAuto(true)")
+        expect(asks).to_be_hidden()
+        assert doer.switched == [(True, True)]
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_what_the_ai_of_a_chat_prepared_begins_with_a_click(browser, phase4_server, view):
     answer = turn(1, "Mach das jeden Montag.", "Gern. Ich habe es für montags um 9 Uhr vorbereitet.", plan="claude",
                   agent_schedule={"text": "Schau die offenen Issues durch und fass zusammen, was neu ist.", "when": {"every": "weekly", "time": "09:00", "day": 1}, "zone": midday(), "model_id": OPUS, "reasoning_effort": "default"})

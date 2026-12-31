@@ -16942,7 +16942,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
   ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
   Namen), `toolchains.mjs` (Programme im Benutzerordner, die ein gesperrter Befehl lesen darf), `identity.mjs` (ob ein Ordner noch derselbe ist), `folder_name.mjs` (der Ordner eines Chats bekommt dessen Titel als Namen), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
-  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `asking.mjs`
+  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `awaited.mjs`
+  sagt Claude, dass ein Befehl auf das Ja zu einer Adresse wartete, `asking.mjs`
   übersetzt die Anfragen der Anbieterprogramme dorthin (Unbekanntes ist ein Nein).
   Bei einer lokalen Sperre etwa für `.claude/worktrees` oder eine unvollständige
   Befehlsanfrage meldet `asking.mjs` über `blocked` nur den Grund an `Runs.ask`.

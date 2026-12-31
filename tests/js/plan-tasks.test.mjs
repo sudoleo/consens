@@ -20,7 +20,7 @@ const task = (extra = {}) => ({
 });
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
-function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null } = {}) {
+function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null, asks = false } = {}) {
   const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
@@ -69,7 +69,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
           chat: id => (id ? { device: "d1", chat: CHAT } : null), project: () => ({ id: "f1", access: "folder" }),
           groups: () => [{ key: "plan:claude#d1", plan: "claude", family: "anthropic", label: "Claude", kind: "", reason: "", models: [model("sonnet", "Sonnet"), model("opus", "Opus")] }],
         },
-        connectAccess: { of: () => lane, refresh: async () => {}, ready: vi.fn(async () => ready), askThere: vi.fn(), waiting: () => "", unproven: (_id, code) => (code === "device_unknown" ? "Allow this device first." : "") },
+        connectAccess: { of: () => lane, refresh: async () => {}, ready: vi.fn(async () => ready), askThere: vi.fn(), waiting: () => "", wouldAsk: (_id, access) => asks && access === "folder", unproven: (_id, code) => (code === "device_unknown" ? "Allow this device first." : "") },
       };
     },
   });
@@ -425,6 +425,38 @@ describe("tasks of the user's own plan", () => {
     it.$(".agent-watch-start").click();
     await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
     expect(it.sent("POST")[0][2].check).toEqual({ source: "other", model_id: "for:claude:d1" });
+  });
+
+  it("says on the card that runs wait for a yes, until Full auto is on in the chat", async () => {
+    const it = boot({ asks: true });
+    const here = { id: "f1", access: "folder" };
+    it.App.connect.project = () => here;
+    const proposal = { device: "d1", text: "Read the news", when: { every: "daily", time: "09:00" }, zone: ZONE, model_id: MODEL, reasoning_effort: "default" };
+    it.App.agentWatch.render(it.$(".bubble"), { key: "k", proposal, chatId: "d1.x", turnId: ID });
+    await new Promise(resolve => { setTimeout(resolve, 5); });
+    const asks = it.$(".agent-watch-card .is-asks");
+    expect([asks.hidden, text(asks)]).toEqual([false, "Full auto is off in this chat. If a step needs your yes, the run waits for you and can fail meanwhile. If it should run without you, switch on “Full auto” at the folder button."]);
+    here.auto = true;
+    it.state.tell();
+    expect([asks.hidden, text(asks)]).toEqual([true, ""]);
+    it.$(".agent-watch-start").click();
+    await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
+    expect(it.sent("POST")[0][2].project).toEqual({ id: "f1", access: "folder" });
+  });
+
+  it("says beside the folder what a question means for a run", async () => {
+    const it = boot({ asks: true, most: "all" });
+    await it.page();
+    it.App.watchSheet.open({ plan: true, task: "Run the tests" });
+    const sheet = it.$("dialog.watch-sheet");
+    sheet.querySelector(".wc-row-folder").click();
+    const said = () => text(sheet.querySelector(".wc-level-hint"));
+    const waits = "If a step needs your yes, the task waits for you for 40 minutes.";
+    expect(said()).toBe(waits);
+    sheet.querySelector('[data-key="folder:f1"]').click();
+    expect(said()).toBe(`${waits} What it runs can give up sooner and fail. If it should run without you, switch on “Full auto” at the folder button in its chat.`);
+    sheet.querySelector('[data-key="all"]').click();
+    expect(said()).toBe("");
   });
 
   it("warns before continuing a planned answer that broke off", async () => {

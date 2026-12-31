@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 
 import { claudePermission } from "../asking.mjs";
 import { Answer, TEXT_LIMIT, clip, liveInput, webSources } from "../answer.mjs";
+import { Awaited } from "../awaited.mjs";
 import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
@@ -220,6 +221,7 @@ export class ClaudeTurn {
     // without saying anything. Let one such command run alongside the reply.
     this.replyDue = false;
     this.imageReads = new Map();
+    this.awaited = new Awaited();
     this.answer = new Answer(emit);
     // Reviews run without partial messages. The last text block alone can be just the sources.
     this.report = review ? { text: "" } : null;
@@ -677,14 +679,16 @@ export class ClaudeSession {
       const photo = own && turn?.inspected && request.callback_id === "PostToolUse" && request.input?.tool_name === "Read"
         && (request.input.tool_response?.type === "image" || /\.(?:png|jpe?g|gif|webp|svg)$/i.test(request.input.tool_input?.file_path));
       const preview = photo && `If the person asked to see this item or each picture as you go, show it now ${turn.shows ? "with `show_pictures`" : "with ![description](path) in your visible update"} before the next step. Use the actual path you just read. Skip unrelated or already shown images.`;
-      const told = [preview, hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
+      const awaited = own ? turn?.awaited?.news() : null;
+      const told = [awaited?.words, preview, hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
       const sent = this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
       confirm?.(sent);
+      awaited?.confirm(sent);
       return;
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const response = turn?.hold && request.subtype === "can_use_tool"
-      ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, there: turn.there, hold: turn.hold, withdrawn, emit: turn.emit }).catch(() => null) : null;
+      ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, there: turn.there, hold: turn.awaited.through(turn.hold), withdrawn, emit: turn.emit }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: response || { behavior: "deny", message: "Not available here." } } });
   }
