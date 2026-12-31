@@ -249,6 +249,7 @@
   "chat menu move": "move-to-project",
   "chat menu unproject": "move-to-project",
   "chat menu instructions": "project-instructions",
+  "chat menu tab": "rename-pin",
   "chat menu share": "share-answer",
   "chat menu download": "copy-answer",
   "chat menu select": "select-chats",
@@ -1563,6 +1564,7 @@
    "Search chats",
    "Search chats…",
    "Some earlier messages of this chat could not be displayed.",
+   "This chat couldn’t be opened. Try again.",
    "Where do I find my chats again?",
    "Your chats will appear here.",
    "{n} chats now in All chats"
@@ -1575,6 +1577,7 @@
   "rename-pin": [
    "A chat needs a name.",
    "Chat name",
+   "Open in a new tab",
    "This chat couldn’t be renamed. Try again.",
    "This chat couldn’t be unpinned. Try again."
   ],
@@ -1829,6 +1832,7 @@
    "“{title}” reached its limit"
   ],
   "project-tasks": [
+   "Copy message",
    "Queued for delivery",
    "Waiting for confirmation"
   ],

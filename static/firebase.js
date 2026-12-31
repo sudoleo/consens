@@ -4890,6 +4890,8 @@ const BOOKMARK_MENU_ITEMS = [
   ["unproject", "Remove from project", "remove"],
   // On a phone only: elsewhere a glyph in the chat says so (project-instructions.js).
   ["instructions", "Project instructions", "instructions"],
+  // Where a pointer has the browser's own menu replaced (chat-address.js; Cmd or Ctrl and a middle click do it too).
+  ["tab", "Open in a new tab", "M14 4h6v6M20 4l-8 8M10 5H5v14h14v-5"],
   ["share", "Share", "M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"],
   // The whole chat as a file (chat-download.js).
   ["download", "Download as Markdown", "M12 4v11m-4-4 4 4 4-4M5 13v6h14v-6"],
@@ -5013,8 +5015,9 @@ function bookmarkMenuRows(bookmarkId, task) {
   const inProject = projects?.known?.(meta?.project_id) === true;
   const own = window.App?.connect?.chat?.(bookmarkId);
   const rows = BOOKMARK_MENU_ITEMS.filter(([action]) => {
-    if (own && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) return false;
+    if (own && !["pin", "rename", "tab", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) return false;
     switch (action) {
+      case "tab": return Boolean(window.App.chatAddress) && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
       case "share": return bookmarkShareable(meta);
       case "snooze": return window.App.chatSnooze?.canSet(meta, task) === true;
       case "settle": return canSettle(bookmarkId);
@@ -5114,6 +5117,7 @@ function runBookmarkAction(action, bookmarkId, { trigger = null, keyboard = fals
     case "pin": pinBookmark(bookmarkId, meta?.pinned !== true); break;
     case "unproject": window.App.chatProjects?.move?.(bookmarkId, null, { keyboard }); break;
     case "instructions": window.App.projectInstructions?.open(meta?.project_id, { opener: trigger }); break;
+    case "tab": window.App.chatAddress.openTab(bookmarkId); break;
     case "share": shareBookmark(bookmarkId); break;
     case "download": window.App.chatDownload?.save(bookmarkId); break;
     case "select": window.App.chatSelect?.start(bookmarkId); break;
