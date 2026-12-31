@@ -150,6 +150,8 @@ export class FakeSession {
     await this.options.before?.();
     const [question, missing = ""] = currentQuestion(text).split("\n\n<not_in_the_project_yet_");
     const [, saves] = /^(save|write|run) \{/.exec(question) || [];
+    // What the app adds to a question stands below it.
+    const written = saves && JSON.parse(question.slice(saves.length + 1).split("\n\n")[0]);
     const hands = saves || /^(?:delegate|use) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.
     const given = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text) : null;
@@ -280,8 +282,8 @@ export class FakeSession {
       }
     };
     if (saves) {
-      if (saves === "run") tool({ name: "command", state: "succeeded", command: `save ${Object.keys(JSON.parse(question.slice(saves.length + 1))).join(" ")}`, output: "", exit_code: 0 });
-      for (const [name, content] of Object.entries(JSON.parse(question.slice(saves.length + 1)))) {
+      if (saves === "run") tool({ name: "command", state: "succeeded", command: `save ${Object.keys(written).join(" ")}`, output: "", exit_code: 0 });
+      for (const [name, content] of Object.entries(written)) {
         const file = path.join(this.options.workspace, name);
         fs.mkdirSync(path.dirname(file), { recursive: true });
         if (content === null) fs.rmSync(file);

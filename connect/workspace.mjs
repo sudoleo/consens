@@ -38,6 +38,27 @@ export function createWorkspace(root, title) {
   return folder;
 }
 
+/** Worktrees of the person's projects lie together beside the folders of the chats: `worktrees/<project>/<branch>`. */
+const TREES = "worktrees";
+
+/** An empty folder for a worktree of `project`. `wish` is the name of one that went, taken again where nothing is in its place. */
+export function createTree(root, project, name, wish = "") {
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const house = path.join(fs.realpathSync(root), TREES, safeName(path.basename(project), "Project", 40));
+  fs.mkdirSync(house, { recursive: true, mode: 0o700 });
+  if (fs.realpathSync(house) !== house) throw Object.assign(new Error("folder"), { code: "worktree" });
+  const again = path.basename(wish) === wish && /-[0-9a-f]{8}$/.test(wish) && missing(path.join(house, wish)) && missing(path.join(house, `.${wish}.leaving`));
+  const folder = path.join(house, again ? wish : `${name}-${randomBytes(4).toString("hex")}`);
+  fs.mkdirSync(folder, { mode: 0o700 });
+  return folder;
+}
+
+/** Whether this program makes folders for work right where this one lies. */
+export function lodges(root, folder) {
+  const home = fs.realpathSync(root), dir = path.dirname(folder);
+  return dir === home || path.dirname(dir) === path.join(home, TREES);
+}
+
 /** Where the file behind an open handle can be read by a path that nothing can be exchanged for. */
 function pathOf(handle, stat, full) {
   if (process.platform === "darwin") return `/.vol/${stat.dev}/${stat.ino}`;
@@ -145,7 +166,7 @@ export async function removeWorkspace(root, folder, made) {
 /** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */
 export function openWorkspace(root, folder, at = "") {
   try {
-    return path.dirname(folder) === fs.realpathSync(root) && fs.lstatSync(folder).isDirectory() && fs.realpathSync(folder) === folder
+    return lodges(root, folder) && fs.lstatSync(folder).isDirectory() && fs.realpathSync(folder) === folder
       && (!at || sameFolder(at, identityOf(folder)));
   } catch {
     return false;

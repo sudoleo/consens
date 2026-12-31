@@ -1121,6 +1121,8 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
   Nach drei Tagen weicht auch eine, die noch bis zu 300 Dateien und 50 MB für sich allein hat: Diese Dateien, auch von Git ignorierte, kommen vorher geprüft in einen Ordner `~/consens/<Titel> Rest-…` (`Copies.setAside`).
   `moved.kept` nennt ihn, die Leiste am Chat und das Modell sagen es weiter. Mehr als das, eine Verknüpfung oder Unlesbares lässt die Kopie stehen; einen Tag später wird sie wieder geprüft.
   Was in Git liegt, zählt nur dann als vorhanden, wenn das Git des Projekts selbst jeden Commit erreicht: jeder Name unter `refs/` außer `remotes`, Stashes und alles, worauf die Kopie seit ihrem Beginn stand (`Repository.held`). Es halten sie auch: ein Worktree, der dort erst entstand oder benutzt wurde (auch jeder Inhalt von `.claude/worktrees`), eine vorgemerkte Fassung, die in keiner Datei steht, und eine offene Änderung in einem Ordner, der nicht verglichen wird (etwa `Pods`). Übernommene Einträge unter `.git/worktrees` halten sie nicht, solange in der Kopie niemand sie angefasst hat, auch wenn das Projekt den Worktree inzwischen entfernt hat.
+  **Einen Worktree** hält nur, was in keinem Commit steht (`Trees.state`): eine offene Änderung oder Löschung, die das Projekt nicht hat, eine vorgemerkte Fassung, die in keiner Datei steht, ein offener Merge, ein Commit auf keinem Branch, ein Repository oder Worktree darin, oder `git worktree lock` von Hand. Nach drei Tagen bekommen Commits ohne Branch (etwa nach einem Squash-Merge mit gelöschtem Branch) einen eigenen, `consens/<Thema>-kept` (`Copies.pin`), und der Worktree kann gehen; `moved.stands` nennt ihn. Eine Kopie bleibt auch, solange aus ihr begonnene Antworten mehrerer Modelle offen sind oder deren Worktrees noch stehen. Wenige kleine ignorierte Dateien (`.env`) kommen mit in den Rest-Ordner. Danach vergisst ihn das Repository (`git worktree remove`, nie `prune`), der Branch bleibt. Nur einer, den Connect selbst angelegt hat (`made`), geht mit, wenn ein anderer Branch oder Tag auf diesem Rechner alles von ihm hat und der Chat nicht darauf weitermacht (`Trees.forget`); dass er gepusht ist, genügt nicht. Ist etwas committet, das weder gepusht noch im Projekt ist, geht der Worktree erst nach drei Tagen.
+  Fehlt dem Projekt etwas, was dort committet ist, merkt sich der Chat `resume: {branch, commit, name, made}`: Seine nächste Nachricht bekommt am selben Ort wieder einen Worktree auf diesem Branch. Hat das Projekt den Branch inzwischen ganz, beginnt er beim Stand des Projekts. Diese Commits bringt Connect danach nicht mehr als Dateien ins Projekt; dafür braucht es einen Push oder Merge. Ist kein Worktree mehr möglich, bekommt der Chat eine Kopie und hört, auf welchem Branch seine Commits liegen.
   Vom Nutzer verlangte Kopien und solche mit zurückgenommener Übernahme (`by_hand`) bleiben, bis er sie verwirft.
 
 **Updates.** Die Seite des Projekts zeigt, was geschieht. Von selbst steht dort das Ergebnis jeder Aufgabe. Will der Nutzer mehr, sagt er es dem Projektchat in seinen Worten („ich will Bild-Updates aus jeder Session“):
@@ -2541,16 +2543,32 @@ schreiben auf demselben Weg.
 - **Mehrere Modelle mit derselben Frage bekommen je eine Kopie** (`connect/projects.mjs`,
   `connect/project.mjs`), denn sie täten dieselbe Arbeit an denselben Stellen. Die Einträge
   tragen `copy: true`.
-- **Die Kopie** hat, was der Ordner gerade hat, auch noch nicht Gespeichertes in git und
+- **In einem Projekt mit Git ist die Kopie ein echter Worktree** (`connect/tree.mjs`), mit denselben Regeln wie
+  bei T3 Code: ein eigener Ordner außerhalb des Projekts (`~/consens/worktrees/<Projekt>/<Thema>-<8 Zeichen>`), ein
+  eigener Branch (`consens/<Thema>`, bei gleichem Namen `-2`), begonnen beim letzten Commit des Projekts auf diesem Rechner.
+  Noch nicht Committetes und alles, was Git ignoriert (`.env`, `node_modules`), ist nicht darin; das Modell hört es zu
+  Beginn, mit bis zu 50 Namen (`leftNote`). Nur mehrere Modelle mit derselben Frage bekommen auch das nicht Committete (`carry`), denn sie antworten in einem Chat, der weitergeht. Ein Commit dort steht sofort im Git des Projekts und bleibt, wenn der Ordner geht.
+  - Angelegt wird er vom Programm selbst, nacheinander je Repository, ohne Hooks, ohne `fsmonitor` und ohne Abruf aus dem
+    Netz. Große Dateien von Git LFS, die auf dem Rechner fehlen, bleiben deshalb Verweise. Nennt das Repository eigene Filter (außer Git LFS), ist es ein Teilklon, nur teilweise ausgecheckt oder enthält es
+    Submodule, gibt es keinen Worktree (`Trees.fit`), sondern die Kopie von unten; ebenso ohne Git, ohne Commit, für einen
+    Unterordner eines Repositorys und wenn `git worktree add` scheitert (`tree_failed` im Protokoll).
+  - Wer nicht den ganzen Rechner darf, darf dafür das `.git` und den Ordner des Projekts lesen, nicht beschreiben
+    (`Projects.besides`): für Fragen an Git und für das, was noch niemand committet hat. Ein Commit braucht dort wie im Projekt selbst eine Freigabe.
+  - Verglichen wird wie bei jeder Kopie mit dem Beginn (`base`), und Dateien kommen auf denselben Wegen ins Projekt. Große
+    Dateien gelten nur dann als unberührt im Projekt, wenn ihr Inhalt gleich ist. Ignorierte Ordner, die ein Build
+    oder eine Installation wieder füllt (`dist`, `target`, `vendor` …), werden nicht verglichen und halten nichts auf
+    (`Copies.generated`), ebenso `test-results` nur mit `.last-run.json` oder in voller Größe; jeder andere ignorierte zählt. Liegt in einem
+    davon ein Repository, egal wie tief, geht der Worktree nicht von selbst.
+  - `copy.json` trägt `tree: {branch, commit, common, git, base, made}` und `behind`, was im Projekt schon zu Beginn anders war.
+- **Eine Kopie** bekommen alle anderen Projekte. Bestehende Kopien bleiben, wie sie sind. Sie hat, was der Ordner gerade
+  hat, auch noch nicht Gespeichertes in git und
   `node_modules`. **In einem Projekt mit Git bleiben große ignorierte Ordner draußen**
   (`Copies.leftOut`), wie bei einem neuen Worktree: Git verfolgt darin nichts, eine Regel ignoriert den
   Ordner selbst (`Repository.ignored`), und es sind mehr als 200 Einträge oder 20 MB. Mit kommen trotzdem kleine ignorierte
   Ordner und Dateien (`.env`), was Programme zum Start brauchen (`node_modules`, `venv`, `vendor`), Ordner
   von Spiel-Engines, Einstellungen für Agenten und ein Ordner, der selbst ein Repository ist oder direkt
   eines enthält. Was draußen blieb, steht als `left` in `copy.json`, und das Modell hört es zu Beginn (`leftNote`). Was es
-  dort neu anlegt, bleibt in der Kopie. Ohne Git oder ohne Antwort von Git wird alles kopiert. Ein echter
-  Worktree ist die Kopie nicht: Er bräuchte Schreibrecht im `.git` des Projekts, samt Hooks und
-  Einstellungen, und noch nicht Committetes fehlte in ihm. Auf dem Mac klont sie der Dateisystemtreiber (`clonefile`), sonst wird
+  dort neu anlegt, bleibt in der Kopie. Ohne Git oder ohne Antwort von Git wird alles kopiert. Auf dem Mac klont sie der Dateisystemtreiber (`clonefile`), sonst wird
   kopiert. Über 100.000 eigenen Dateien gibt es keine (`MAX_FILES`; gemessen auf APFS: 40.000 in 6,5 s), und das Programm lehnt mehrere Modelle ab
   (`too_large`). Was eine Spiel-Engine oder Bauwerkzeuge neben dem Projekt selbst erzeugen (`engines.mjs`), etwa
   `Library` in Unity, ist in der Kopie, wird aber weder gezählt noch verglichen. Sie liegt wie der Ordner jedes Chats unter `~/consens`; was zum Vergleichen
@@ -2604,7 +2622,9 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   zuerst; für eine größere Datei steht nur `replaced` da. Ablage und Hinweis gehen mit dem Chat
   und kommen beim Abzweigen mit. Ist das Projekt danach nicht erreichbar, bleibt die Ablage
   liegen, und die Liste sagt nichts.
-- **Die Kopie einer gewählten Antwort löscht das Programm nie von selbst.** Fehlt nichts mehr,
+- **Die Kopie einer gewählten Antwort bleibt, ein Worktree geht nach drei Tagen Ruhe** (`Projects.retire`), sobald dem
+  Projekt nichts mehr daraus fehlt; was nur dort steht, kommt in den Rest-Ordner (`rest` am Hauptchat). Die Ruhe zählt auch ab der letzten Übernahme, und ein
+  Klick auf Zurücknehmen läuft nie gleichzeitig. Fehlt nichts mehr,
   wird sie nur nicht mehr verglichen (`settled`). Im Projekt kann das Ergebnis aus mehreren
   Fassungen zusammengesetzt sein, und nur in der Kopie steht diese eine noch ganz. Sie geht mit
   ihrem Chat (siehe unten).
@@ -2747,9 +2767,9 @@ zusammenführen lassen.
   Fehlt darin etwas, was das Projekt hat, trägt sie `replaces: true`, und die Seite sagt es vorher.
   Ändert sich das Projekt dort noch einmal, ist es wieder ein `clash`.
 
-**Git.** Ein Commit in der Kopie bleibt in der Kopie; `…/changes` zählt sie (`commits`), und das Modell weiß es.
-Übernommen werden Dateien, nie Commits. Ein `git worktree` legt das Programm nie an: Es schriebe in das
-Repository des Nutzers.
+**Git.** Ein Commit in einem Worktree liegt auf dessen Branch im Repository des Projekts; `…/changes` nennt ihn
+(`tree: {branch, commits}`). Ein Commit in einer Kopie bleibt in der Kopie, dort zählt sie `commits`.
+Übernommen werden Dateien, nie Commits: Zusammenführen oder pushen kann der Nutzer oder die KI mit Git.
 
 **Fehlende Arbeitskopie.** Ist nur der Kopienordner weg, bieten die letzte Antwort und die
 Projektleiste „Neue Kopie erstellen“ an. Ein getrenntes Laufwerk zuerst wieder anschließen.
@@ -2764,7 +2784,7 @@ Zustimmung gilt für diesen Chat, seine letzte Nachricht, diese Kopie, das Origi
 Freigaben dieses Browsers. Ein Neustart oder ein zwischenzeitlicher Rechteentzug macht sie
 ungültig. Kehrt die Kopie währenddessen zurück, bleibt sie beim Chat. Bei Erfolg erhält der
 Chat eine eigene Kopie des aktuellen Originals. Änderungen nur aus der fehlenden Kopie sind
-darin nicht enthalten. Die alte Kopie wird auch dann nicht gelöscht, wenn sie erst später
+darin nicht enthalten; nach einem Worktree beginnt sie auf dessen Branch, mit allem, was dort committet ist (`Copies.went`). Die alte Kopie wird auch dann nicht gelöscht, wenn sie erst später
 wieder auftaucht. Bei einem Modellvergleich bleibt die frühere Antwort lesbar. Wenn
 ihr Ziel nicht mehr zum Chat gehört, liefert `changes` für sie `detached: true`.
 Übernahme, Zusammenführen und Rücknahme sind dann gesperrt. Geplante Aufgaben dieses Chats pausieren. Die frühere Antwort wird weder

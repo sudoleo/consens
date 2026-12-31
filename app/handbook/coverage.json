@@ -4004,12 +4004,14 @@
    "“{title}” is still working in this folder. Try again after that."
   ],
   "plan-copies": [
+   "1 commit is on the branch {branch}.",
    "1 commit stays in the copy.",
    "A folder of its own for this chat",
    "Also changed in the project",
    "Bring into the copy",
    "Bring into the project",
    "Changes will be applied automatically",
+   "Commits of the worktree are on the branch {branch}.",
    "Commits or unfinished Git operations may exist only in this copy.",
    "Commits remain in the copy. Check whether to keep them.",
    "Connect can’t compare the folders. Check that the project and its copy are available, then try again.",
@@ -4035,6 +4037,7 @@
    "The folders or access have changed. Check the project and its copy again.",
    "The working copy is missing",
    "The working copy is missing. If its drive is disconnected, reconnect it first.",
+   "The worktree was cleared away. Your next message goes on with the branch {branch}.",
    "There was too much for one click. The next one goes on.",
    "They would be gone for good.",
    "This answer’s target is no longer available. You can still view its changes.",
@@ -4043,9 +4046,12 @@
    "Two changes conflict. Choose which version to keep.",
    "Update Connect on your computer before discarding this copy.",
    "Working copy",
+   "Works in a Git worktree of its own",
+   "Works in a Git worktree that goes by itself. Commits stay in your project.",
    "Works in a copy of its own",
    "Works in a copy that goes by itself once your project has everything",
    "Your project has other changes at the same place. The AI has to combine them.",
+   "{count} commits are on the branch {branch}.",
    "{count} commits stay in the copy."
   ],
   "plan-git": [

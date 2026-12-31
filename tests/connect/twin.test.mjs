@@ -20,9 +20,11 @@ const how = (files) => Object.fromEntries(files.map(({ path: name, done, back, w
 const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: folder, stdio: "pipe" }).toString();
 
 /** A chat that asked for its copy with its first question, `first`. */
-async function twin(t, files = {}, first = "hello", { prepare = () => {}, ...options } = {}) {
+async function twin(t, files = {}, first = "hello", { prepare = () => {}, copied = false, ...options } = {}) {
   const setup = await granted(t, options);
   const { app, project, browser, folder, drivers } = setup;
+  // Copies from before there were worktrees go on as they are, and some projects with Git still get one.
+  if (copied) app.runs.projects.copies.worktrees = false;
   const at = (name) => path.join(project, name);
   const put = (root, name, text) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text); };
   const read = (name, root = project) => { try { return fs.readFileSync(path.join(root, name), "utf8"); } catch { return null; } };
@@ -164,9 +166,31 @@ test("a helper puts a clash together, also one that is told something afterwards
   assert.deepEqual([how(await take()), read("c.txt")], [{ "c.txt": "there" }, "mine\ntheirs\n"]);
 });
 
+test("a chat in a worktree may read the project's repository and not write in it, and hears where its commits are when it is given up", async (t) => {
+  const { app, chat, post, copy, copies, project, ask, last, plain: setup_ } = await twin(t, {}, "hello", { prepare: (at) => committed(at(".")) });
+  const common = path.join(project, ".git");
+  assert.ok([common, project].every((dir) => last().reads.includes(dir)));
+  assert.doesNotMatch(last().instructions || "", /for reading only: [^.]*shop/);
+  await ask("once more");
+  assert.equal(app.runs.projects.besides(chat).length, 2);
+  fs.writeFileSync(path.join(copy(), "a.txt"), "two\n");
+  git(copy(), "commit", "-qam", "two");
+  fs.writeFileSync(path.join(copy(), "b.txt"), "b");
+  const shown = await warning(post);
+  assert.deepEqual([shown.files, shown.git], [1, false], "only what no commit has is lost");
+  assert.equal((await post("drop", consent(shown))).status, 200);
+  assert.deepEqual([app.store.get(chat).twin, app.store.get(chat).resume, git(project, "show", "consens/hello:a.txt")], [undefined, undefined, "two\n"]);
+  await ask("and now?");
+  assert.equal(last().workspace, project);
+  assert.match(last().text, /committed there is on the branch `?consens\/hello`? of the project's own repository/);
+  assert.ok(!last().reads.includes(common));
+  assert.equal((await setup_.ask("GET", `/agent/chats/${chat}/folder`)).json.stands, "consens/hello");
+  assert.ok(copies().every((name) => name !== "worktrees" || !fs.readdirSync(path.join(app.runs.files, name)).length));
+});
+
 test("a commit stays in the copy and is counted, and giving the copy up asks first", async (t) => {
   const { app, chat, post, changes, take, read, copy, copies, project, ask, last } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }), {
-    prepare: (at) => { git(at("."), "init", "-q"); git(at("."), "add", "."); git(at("."), "commit", "-qm", "one"); },
+    copied: true, prepare: (at) => { git(at("."), "init", "-q"); git(at("."), "add", "."); git(at("."), "commit", "-qm", "one"); },
   });
   const was = git(project, "rev-parse", "HEAD");
   git(copy(), "commit", "-qam", "two");
@@ -195,7 +219,7 @@ test("the warning discounts work pushed from the copy but counts what Git leaves
   const far = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "far-")), "far.git");
   t.after(() => fs.rmSync(path.dirname(far), { recursive: true, force: true }));
   const { post, copy, copies, ask, last, project } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }), "dist/out.js": "built\n" }), {
-    prepare: (at) => { git(at("."), "init", "-q", "-b", "main"); git(at("."), "add", "."); git(at("."), "commit", "-qm", "one"); git(at("."), "commit", "-q", "--allow-empty", "-m", "never pushed, but still in the project"); git(path.dirname(far), "init", "-q", "--bare", far); git(at("."), "remote", "add", "origin", far); },
+    copied: true, prepare: (at) => { git(at("."), "init", "-q", "-b", "main"); git(at("."), "add", "."); git(at("."), "commit", "-qm", "one"); git(at("."), "commit", "-q", "--allow-empty", "-m", "never pushed, but still in the project"); git(path.dirname(far), "init", "-q", "--bare", far); git(at("."), "remote", "add", "origin", far); },
   });
   git(copy(), "switch", "-qc", "feat/two");
   git(copy(), "commit", "-qam", "two");
@@ -277,7 +301,7 @@ test("even with zero changed files a disappearing project stops discard and chat
 
 test("a conflicted cherry-pick restored to exactly HEAD is still open when discarding or deleting", async (t) => {
   // Git restore must reproduce the original bytes even with core.autocrlf enabled.
-  const { server, chat, copy, post, changes, read, mine } = await twin(t, { ".gitattributes": "a.txt text eol=lf\n" }, "hello", { prepare(at) {
+  const { server, chat, copy, post, changes, read, mine } = await twin(t, { ".gitattributes": "a.txt text eol=lf\n" }, "hello", { copied: true, prepare(at) {
     const root = at(".");
     committed(root);
     git(root, "switch", "-qc", "feature");
@@ -321,7 +345,7 @@ test("a gitlink alone protects files in an uninitialized submodule, even outside
 });
 
 test("a reset commit and an unreadable branch are never proof that every commit was pushed", async (t) => {
-  const { post, copy } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const { post, copy } = await twin(t, {}, "hello", { copied: true, prepare: at => committed(at(".")) });
   const branch = path.join(copy(), ".git", "refs", "heads", "unfinished");
   fs.writeFileSync(branch, "not a commit\n");
   assert.equal((await post("drop", {})).json.git, true);
@@ -379,7 +403,7 @@ test("changes on either side invalidate consent even at the same path, size and 
 });
 
 test("a different index or a new commit needs another yes even while the Git warning stays", async t => {
-  const { post, copy } = await twin(t, { "b.txt": "other\n", "c.txt": "third\n" }, "hello", { prepare: at => committed(at(".")) });
+  const { post, copy } = await twin(t, { "b.txt": "other\n", "c.txt": "third\n" }, "hello", { copied: true, prepare: at => committed(at(".")) });
   const stage = name => git(copy(), "update-index", "--cacheinfo", "100644", git(copy(), "rev-parse", `HEAD:${name}`).trim(), "a.txt");
   stage("b.txt");
   const shown = await warning(post);
@@ -418,7 +442,7 @@ test("a preview writing between warning and confirmation stops before the final 
 });
 
 test("shutdown itself can invalidate consent through Git or the last file written", async t => {
-  const { app, chat, copy, post } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const { app, chat, copy, post } = await twin(t, {}, "hello", { copied: true, prepare: at => committed(at(".")) });
   const { projects } = app.runs;
   let closed = 0;
   const before = async () => {
@@ -526,7 +550,7 @@ test("the same for a submodule whose state is another one in the copy", posix, a
 });
 
 test("what was committed in a repository that the project's own leaves out is not lost without a question", async (t) => {
-  const { post, copy, copies } = await twin(t, { ".gitignore": "inner/\n", "inner/part.txt": "part\n" }, "hello", { prepare: (at) => { committed(at("inner")); committed(at(".")); } });
+  const { post, copy, copies } = await twin(t, { ".gitignore": "inner/\n", "inner/part.txt": "part\n" }, "hello", { copied: true, prepare: (at) => { committed(at("inner")); committed(at(".")); } });
   git(path.join(copy(), "inner"), "commit", "-q", "--allow-empty", "-m", "only here");
   const { status, json } = await post("drop", {});
   assert.deepEqual([status, json.git, copies().length], [409, true, 1]);

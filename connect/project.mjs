@@ -9,6 +9,10 @@
  * What the project got since is noted beside it (`handled`). A chat can go on in
  * its copy after the project got something of it: then a layer over `base` says
  * what both have in common by now (`layer`), and goes again when that is undone.
+ *
+ * Of a project with Git the copy is a worktree (`tree`, tree.mjs): what was
+ * last committed, on a branch of its own. What stands in a commit there is in
+ * the project's own Git, so only what is not committed holds such a one back.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -23,8 +27,9 @@ import { look as fileOf } from "./exchange.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { keptBack } from "./places.mjs";
-import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
-import { copyPlain, createWorkspace, folded, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+import { noSpace, privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
+import { slug, Trees } from "./tree.mjs";
+import { copyPlain, createTree, createWorkspace, folded, lodges, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 100_000;
@@ -41,9 +46,13 @@ const SMALL_FILES = 200;
 const SMALL_BYTES = 20 * 1024 * 1024;
 /** Ignored as well, but a program does not start without them. */
 const NEEDED = new Set(["vendor", "Carthage", ".yarn", ".pnpm-store", ".bundle", ".dart_tool", "deps", "env", ".direnv", ".terraform"]);
+/** What builds and installs make, by the name of its folder. Only counts where Git ignores it. */
+const REBUILT = /^(?:build|_build|\.build|dist|out|target|bin|obj|coverage|\.nyc_output|htmlcov|playwright-report|storybook-static|_site|vendor|carthage|deps|\.output|\.svelte-kit|\.vercel|\.netlify|\.expo|\.angular|\.vite|\.docusaurus|\.dart_tool|\.terraform|\.yarn|\.pnpm-store|\.bundle|\.eggs|.+\.egg-info)$/i;
 /** So much of the disk stays free, whatever is copied. */
 const SPARE = 1024 ** 3;
 const LOOK_EVERY = 200;
+/** With more files that no commit has nobody is told which the worktree lacks. */
+const MOST_BEHIND = 5000;
 /** macOS overlooks these letters in a name. */
 const UNSEEN = /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
 
@@ -183,6 +192,18 @@ async function bulky(folder) {
       if (entry.isDirectory()) dirs.push(file);
       else bytes += (await fs.promises.lstat(file)).size;
       if ((count += 1) > SMALL_FILES || bytes > SMALL_BYTES) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a repository lies in this folder, however deep. What a Swift build has checked out for itself is none. */
+async function nests(folder) {
+  for (const dirs = [folder]; dirs.length;) {
+    const dir = dirs.pop();
+    for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
+      if (GIT.test(entry.name)) return true;
+      if (entry.isDirectory() && !(entry.name === "checkouts" && /^(?:\.build|SourcePackages)$/.test(path.basename(dir)))) dirs.push(path.join(dir, entry.name));
     }
   }
   return false;
@@ -466,10 +487,16 @@ const textIn = (file) => (file === null ? "" : file.bytes ? textOf(file.bytes) :
 /** A version in a word: what is in it and whether it may run, not when it was written. */
 const stateOf = (file) => (file && typeof file === "object" ? `${runs(file)} ${file.print || createHash("sha256").update(file.bytes).digest("hex")}` : String(file));
 
+const restOf = ({ folder }, files) => files.map(({ name, mine }) => ({ name, gone: mine === null, bytes: mine === null ? 0 : statOf(folder, name)?.size ?? 0 }));
+const markAt = (folder, name) => {
+  const stat = statOf(folder, name);
+  return stat ? markOf(stat) : "";
+};
+
 export class Copies {
   /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
-  constructor({ dir, files, log = () => {}, free = freeAt, clone = cloned, repository }) {
-    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, clone, repository, prints: new Map() });
+  constructor({ dir, files, log = () => {}, free = freeAt, clone = cloned, repository, worktrees = true }) {
+    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, clone, repository, worktrees, trees: repository ? new Trees(repository) : null, prints: new Map() });
   }
 
   /** Whether the disk has room for one more copy. */
@@ -485,9 +512,11 @@ export class Copies {
    * for one that is too much to copy, `cancelled` as soon as `over` says that
    * nobody waits for it any more, and `folder_gone` when another folder has
    * come to its place or to that of the copy: nothing of that one may reach a
-   * model, or be changed.
+   * model, or be changed. Of a project with Git it is a worktree, wherever it
+   * can have one. `resume` is one that went, to go on with (`unsaved`). With
+   * `carry` it also gets what nobody has committed in the project.
    */
-  async make(project, title, over = () => false, authorized = () => true) {
+  async make(project, title, over = () => false, authorized = () => true, { resume = null, carry = false } = {}) {
     const check = () => { if (over()) throw problem("cancelled"); };
     check();
     const source = fs.realpathSync(project);
@@ -498,6 +527,8 @@ export class Copies {
     };
     const root = path.resolve(this.files);
     if (`${root}${path.sep}`.startsWith(source + path.sep)) throw problem("project_large");
+    const planted = this.worktrees ? await this.plant({ source, at, title, resume, carry }, { over, on, authorized }) : null;
+    if (planted) return planted;
     const left = await this.leftOut(source);
     const files = await look(source, { aside: new Set(left) });
     on();
@@ -572,6 +603,79 @@ export class Copies {
       } catch { /* on a full disk what is written down about it can still go */ }
       await this.sweep(id, theirs ? null : copy);
       throw error;
+    }
+  }
+
+  /** A worktree of the project, or null where it can have none and gets a copy instead. */
+  async plant({ source, at, title, resume, carry }, { over, on, authorized }) {
+    const given = ({ code }) => ["cancelled", "folder_gone", "EEXIST"].includes(code) || noSpace({ code });
+    const fit = await this.trees?.fit(source).catch((error) => { this.log("tree_failed", { error: error.exit ?? error.code ?? error.name }); return null; });
+    on();
+    if (!fit) return null;
+    if (!authorized()) throw problem("cancelled");
+    if (!this.roomy()) throw full();
+    const id = randomBytes(8).toString("hex");
+    privateDir(this.path(id));
+    let copy = null;
+    try {
+      const folder = createTree(this.files, source, slug(title), resume?.name);
+      copy = { id, project: source, at, folder, made: identityOf(folder), root: identityOf(this.files), tree: { common: fit.common, at: identityOf(fit.common) }, left: [], large: {}, marks: {}, handled: {} };
+      this.save(copy);
+      const both = () => {
+        on();
+        if (!sameFolder(copy.made, identityOf(folder))) throw problem("folder_gone");
+      };
+      copy.tree = await this.trees.add(fit, folder, { title, resume, over, on: (tree) => {
+        both();
+        if (fs.readdirSync(folder).length) throw problem("EEXIST");
+        copy.tree = { ...copy.tree, ...tree };
+        this.save(copy);
+      } });
+      copy.tree.at = identityOf(fit.common);
+      both();
+      const { open: behind = null, nested } = await this.trees.apart(source, copy.tree.commit) || {};
+      copy.behind = behind && behind.length <= MOST_BEHIND ? Object.fromEntries(behind.map((name) => [name, markAt(source, name)])) : null;
+      if (carry) {
+        if (!copy.behind || nested) throw problem("worktree");
+        for (const name of behind) {
+          both();
+          await this.carry(source, folder, name);
+        }
+        copy.behind = {};
+      }
+      const compared = await this.begin(copy, new Map(), both);
+      for (const [name, large] of Object.entries(copy.large)) {
+        both();
+        const [own, there] = [folder, source].map((root) => statOf(root, name));
+        large.print = await this.print(folder, name, markOf(own));
+        // Only one that is just the same can be told by its mark. Any other has changes no commit has.
+        if (there?.isFile() && there.nlink === 1 && there.size === own.size && await this.print(source, name, markOf(there)) === large.print) large.mark = markOf(there);
+      }
+      both();
+      // From here on somebody can work in it, so it only goes when this program is told to (`leaving`).
+      const { keep: _keep, ...tree } = copy.tree;
+      this.save({ ...copy, tree, ready: true, initial: { known: compared }, git: standing(folder, compared), logs: {} });
+      return { id, folder, made: copy.made, tree };
+    } catch (error) {
+      // Somebody else put a file there already, so it is not this program's alone.
+      if (copy && error.code === "EEXIST") this.save({ ...copy, ready: true });
+      await this.sweep(id, error.code === "EEXIST" ? null : copy);
+      if (given(error)) throw error;
+      this.log("tree_failed", { error: error.exit ?? error.code ?? error.name });
+      return null;
+    }
+  }
+
+  /** Brings one file of the project into a new worktree as it is now. Whatever is odd about it throws, and then there is a copy instead. */
+  async carry(source, folder, name) {
+    const [from, to] = [source, folder].map((root) => path.join(root, native(name))), stat = statOf(source, name);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    if (!straight(folder, native(name)) || !straight(source, native(name))) throw problem("worktree");
+    if (statOf(folder, name)) fs.unlinkSync(to);
+    if (stat?.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
+    else if (stat) {
+      await copyPlain(source, native(name), to, Infinity);
+      fs.chmodSync(to, stat.mode & 0o777);
     }
   }
 
@@ -665,6 +769,8 @@ export class Copies {
   async inherited(copy) {
     const { initial, folder } = copy;
     if (!initial || !copy.answer) return false;
+    // What was committed stays on its branch.
+    if (copy.tree) return Boolean(await this.trees.state(folder, copy.tree, { edits: false }).catch(() => null)) && copy.answer === currentTree(folder, initial.known);
     const { known } = initial;
     const extra = await this.moduleState(copy, known, initial.modules, !initial.entries);
     if (extra !== initial.extra) return false;
@@ -684,6 +790,11 @@ export class Copies {
     return sameFolder(at, identityOf(project));
   }
 
+  /** Whether what a copy that goes belongs to is still there. Of a worktree that is the repository: its project can have been one itself and be gone. */
+  stands(copy) {
+    return copy.tree?.at ? sameFolder(copy.tree.at, identityOf(copy.tree.common)) : this.here(copy);
+  }
+
   /** The folder is still the one made for this copy, whatever its name says. */
   ours({ folder, made }) {
     return openWorkspace(this.files, folder) && sameFolder(made, identityOf(folder));
@@ -697,7 +808,7 @@ export class Copies {
       if (!copy?.ready || copy.going || copy.id !== twin.id || copy.folder !== twin.folder || copy.made !== twin.at) return null;
       if (copy.project !== project || !this.here(copy)) return null;
       const root = fs.realpathSync(this.files);
-      if (path.dirname(copy.folder) !== root) return null;
+      if (!lodges(root, copy.folder)) return null;
       // Older records have only the chat's own attachment folder as a witness.
       if (copy.root ? !sameFolder(copy.root, identityOf(root)) : !at || !openWorkspace(root, folder, at)) return null;
       const aside = path.join(root, `.${path.basename(copy.folder)}.leaving`);
@@ -719,8 +830,23 @@ export class Copies {
   }
 
   /** The files of the copy as they are now, without the folders that were left out when it was made. */
-  look(copy, repositories = []) {
-    return look(copy.folder, { repositories, aside: new Set(copy.aside), marks: marksOf(copy) });
+  async look(copy, repositories = []) {
+    const marks = marksOf(copy);
+    return look(copy.folder, { repositories, aside: new Set([...copy.aside || [], ...await this.generated(copy, marks)]), marks });
+  }
+
+  /** Folders in a worktree that Git ignores and that a build or an install fills again: no worktree begins with one, and nobody misses it. Any other ignored one counts, for it can hold what took somebody hours. */
+  async generated(copy, marks) {
+    const found = copy.tree ? await this.repository.ignored(copy.folder).catch(() => null) || [] : [];
+    const made = [];
+    for (const name of found) {
+      if (Object.keys(marks).some((file) => file.startsWith(`${name}/`))) continue;
+      const folder = path.join(copy.folder, native(name));
+      // A few pictures there can be drafts somebody still wants to see, a whole run of tests is none.
+      const run = path.posix.basename(name) === "test-results" && (fs.readdirSync(folder).every((one) => one === ".last-run.json") || await bulky(folder).catch(() => false));
+      if (run || REBUILT.test(path.posix.basename(name))) made.push(name);
+    }
+    return made;
   }
 
   /**
@@ -737,7 +863,9 @@ export class Copies {
     // A file from there that both have by now is compared like any other.
     const shared = new Set(copy.left?.length ? Object.keys(marks).flatMap((name) => name.split("/").slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join("/"))) : []);
     const left = (copy.left || []).filter((dir) => !shared.has(dir));
-    const files = await look(copy.project, { aside: new Set([...copy.aside || [], ...left]), marks, check });
+    const apart = copy.tree ? await this.apart(copy) : null;
+    if (copy.tree && !apart) return "unchecked";
+    const files = apart || await look(copy.project, { aside: new Set([...copy.aside || [], ...left]), marks, check });
     const ignored = ignoring((name) => {
       const file = this.base(copy, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
@@ -747,7 +875,7 @@ export class Copies {
     const known = this.matches?.id === copy.id ? this.matches.files : new Map();
     this.matches = { id: copy.id, files: known };
     let count = 0, uncertain = false;
-    for (const name of new Set([...Object.keys(marks), ...files.keys()])) {
+    for (const name of apart ? apart.keys() : new Set([...Object.keys(marks), ...files.keys()])) {
       if (count++ % LOOK_EVERY === 0) {
         await setImmediate();
         check();
@@ -777,6 +905,15 @@ export class Copies {
     }
     check();
     return uncertain ? "unchecked" : "";
+  }
+
+  /** The files of the project that are not as the worktree began, and were not like this even then: name to what `look` says of one, or undefined where it is gone. */
+  async apart({ project, tree, behind }) {
+    const found = behind && await this.trees.apart(project, tree.commit);
+    return found && new Map([...new Set([...found.open, ...found.since])].filter((name) => behind[name] !== markAt(project, name)).map((name) => {
+      const stat = statOf(project, name);
+      return [name, stat ? { plain: stat.isFile() && stat.nlink === 1, mark: markOf(stat) } : undefined];
+    }));
   }
 
   /** What both had in common last: like `version`, or "other" for what was no file to read even then. */
@@ -1085,9 +1222,16 @@ export class Copies {
     if (none) fs.rmSync(this.path(id, `layer-${key}`), { recursive: true, force: true });
   }
 
-  /** How many commits were made in the copy. They stay there: the project's repository is another one. */
+  /** The branch of a worktree and how many commits were made in it, or null for a copy. */
+  async tree(id) {
+    const { tree, project } = this.get(id);
+    return tree ? this.trees.own(tree, project) : null;
+  }
+
+  /** How many commits were made in the copy. They stay there: the project's repository is another one, unless it is a worktree. */
   commits(id) {
-    const { folder, logs = {} } = this.get(id);
+    const { folder, logs = {}, tree } = this.get(id);
+    if (tree) return 0;
     return Object.entries(logs).reduce((sum, [name, since]) => {
       const said = readPlain(folder, native(`${name}/logs/HEAD`), MAX_TEXT)?.bytes;
       return sum + (said ? said.subarray(since).toString("utf8").split("\n").filter((line) => /\tcommit\b/.test(line)).length : 0);
@@ -1100,7 +1244,10 @@ export class Copies {
    * repositories have something new. Layers do not count, as in `needless`:
    * what was brought over can have been undone there since. `automatic`:
    * nobody was asked, so what Git has only counts as kept where the project's
-   * own Git has it, and `rest` names every file, also those Git ignores.
+   * own Git has it, and `rest` names every file, also those Git ignores. A
+   * file of a worktree that is committed is not lost: `grown` says where it
+   * stands if the project lacks it, `{branch, commit, name, made}`, and with
+   * `open` that some of it was not pushed either.
    */
   async unsaved(id, may = always, final = false, automatic = false) {
     const { layers: _layers, ...copy } = this.get(id);
@@ -1113,8 +1260,18 @@ export class Copies {
     const comparison = hash.digest("hex");
     const snapshot = final ? currentTree(copy.folder) : (await treeState(copy.folder)).tree;
     if (!this.ours(copy) || !may() || !this.here(copy)) throw problem("folder_gone");
+    if (copy.tree) {
+      const loose = (one) => !safe?.committed(one.name, one.mine === null);
+      const missing = [...found, ...past].filter(loose), more = aside.filter(loose);
+      const grown = safe ? names.filter((name) => !missing.some((one) => one.name === name)) : [];
+      const sent = grown.length ? (await this.pushed(id, grown)).names : new Set(), open = grown.some((name) => !sent.has(name));
+      // One that went on with a branch began with its commits, so no file shows what of them the project lacks.
+      const goes = grown.length > 0 || Boolean(safe && !copy.tree.base && (await this.trees.own(copy.tree, copy.project)).commits);
+      return { files: missing.length + more.length, names: missing.map(({ name }) => name), git: !safe, snapshot, comparison, ...(automatic ? { rest: restOf(copy, [...missing, ...more]) } : {}),
+        ...(goes ? { grown: { branch: safe.branch, commit: safe.commit, name: path.basename(copy.folder), made: copy.tree.made && safe.branch === copy.tree.branch, open } } : {}) };
+    }
     if (safe?.left) return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison };
-    return { files: names.length + left, names, git: !safe, snapshot, comparison, ...(automatic ? { rest: [...found, ...past, ...aside].map(({ name, mine }) => ({ name, gone: mine === null, bytes: mine === null ? 0 : statOf(copy.folder, name)?.size ?? 0 })) } : {}) };
+    return { files: names.length + left, names, git: !safe, snapshot, comparison, ...(automatic ? { rest: restOf(copy, [...found, ...past, ...aside]) } : {}) };
   }
 
   /** Those of these files that the copy has committed and pushed (repository.mjs `pushed`). */
@@ -1169,10 +1326,34 @@ export class Copies {
     }
   }
 
-  /** Inert until the chat durably gives up this exact copy. */
-  prepareDiscard(id, snapshot) {
+  /** Gives commits of a worktree that no branch has one, so that it can go. Resolves to its name, which stays with the copy (`pinned`), or to "". */
+  async pin(id) {
+    const { folder, tree } = this.get(id);
+    const { loose = [] } = (tree && await this.trees.state(folder, tree, { pins: true })) || {};
+    if (loose.length) {
+      const pinned = await this.trees.pin(tree.common, loose, tree.branch), copy = this.get(id);
+      this.save({ ...copy, tree: { ...copy.tree, pinned } });
+    }
+    return this.pinned(id);
+  }
+
+  pinned(id) { return this.get(id).tree?.pinned || ""; }
+
+  /** Where a worktree stood whose folder is missing, for the next one to go on there, or null. */
+  went(id) {
+    try {
+      const { tree } = readJson(this.path(id, "copy.json")), { branch, commit } = this.trees.last(tree);
+      return commit ? { branch, commit, made: tree.made === true && branch === tree.branch } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Inert until the chat durably gives up this exact copy. `keep`: this branch stays, because the chat goes on there or the person was told of it. */
+  prepareDiscard(id, snapshot, keep = "") {
     if (!/^[0-9a-f]{64}$/.test(snapshot)) throw problem("folder_gone");
-    this.save({ ...this.get(id), snapshot });
+    const copy = this.get(id);
+    this.save({ ...copy, snapshot, ...(copy.tree ? { tree: { ...copy.tree, keep: Boolean(keep) && keep === copy.tree.branch } } : {}) });
   }
 
   /** For automatic removal even a pushed commit is a reason to keep the copy. */
@@ -1190,11 +1371,12 @@ export class Copies {
     const unchanged = copy.git === before;
     // It stays out of every copy, so what is there came later, and `look` does not see it.
     if (!names && statOf(folder, posix(WORKTREES)) && fs.readdirSync(path.join(folder, WORKTREES)).some((name) => name !== ".DS_Store")) return null;
+    if (copy.tree && (!unchanged || repositories.length !== 1)) return null;
     if (!repositories.length) return unchanged ? {} : null;
     if ((!unchanged && !names && !held) || !this.repository) return null;
     const aside = new Set(copy.aside);
     const compared = (name) => name.split("/").every((part, at, parts) => !heavy(part) && !aside.has(parts.slice(0, at + 1).join("/")));
-    const safe = await (held
+    const safe = await (copy.tree ? this.trees.state(folder, copy.tree, { compared }) : held
       ? this.repository.held(folder, project, repositories, { logs, compared }).then((all) => (all ? {} : null))
       : this.repository.alone(folder, names || [], project, repositories, { unchanged, logs })).catch(() => null);
     if (!safe) return null;
@@ -1203,7 +1385,9 @@ export class Copies {
     const latest = [];
     const files = await this.look(copy, latest);
     if (!this.ours(copy) || !this.here(copy) || !sameFiles(files, again) || standing(folder, latest) !== before) return null;
-    return unchanged ? {} : safe;
+    // Last, because nothing before it looks in there: somebody can have cloned something into such a folder and gone on with it.
+    if (copy.tree) for (const name of await this.generated(copy, marksOf(copy))) if (await nests(path.join(folder, native(name)))) return null;
+    return unchanged && !copy.tree ? {} : safe;
   }
 
   /**
@@ -1286,7 +1470,7 @@ export class Copies {
       return exists(copy.folder) || exists(aside) ? "other" : null;
     }
     if (!copy.going) return "unclaimed";
-    if (!this.here(copy) || (copy.root && !sameFolder(copy.root, identityOf(this.files)))) return "folder_gone";
+    if (!this.stands(copy) || (copy.root && !sameFolder(copy.root, identityOf(this.files)))) return "folder_gone";
 
     const entries = [];
     let tree;
@@ -1300,7 +1484,7 @@ export class Copies {
       const before = currentTree(current.folder);
       const safe = copy.snapshot ? before === copy.snapshot : checked || await this.inherited(current);
       if (!safe) return "changed";
-      if (!this.ours(current) || !this.here(copy)) return "folder_gone";
+      if (!this.ours(current) || !this.stands(copy)) return "folder_gone";
       if (current === copy) {
         if (exists(aside)) return "other";
         fs.renameSync(copy.folder, aside);
@@ -1315,7 +1499,7 @@ export class Copies {
 
     // Reading a large link gives other writers time to change even an earlier
     // entry. Recheck the complete tree before committing or resuming removal.
-    const valid = () => this.ours(moved) && this.here(copy) && (!copy.root || sameFolder(copy.root, identityOf(this.files)));
+    const valid = () => this.ours(moved) && this.stands(copy) && (!copy.root || sameFolder(copy.root, identityOf(this.files)));
     let read = false;
     for (const [i, entry] of entries.entries()) {
       if (entry.stat) {
@@ -1367,6 +1551,12 @@ export class Copies {
         if (reason) return this.defer(copy, reason);
       } else if (copy && !await removeWorkspace(this.files, copy.folder, copy.made)) {
         return this.defer(copy, "other");
+      }
+      // One nobody let go of is only missing, and can come back: Git still has to know it then.
+      if (copy?.tree && (!copy.ready || copy.going)) {
+        await this.trees.forget(copy.tree, copy.folder);
+        // The last one of the project takes the folder they lay in along.
+        try { fs.rmdirSync(path.dirname(copy.folder)); } catch { /* others lie there */ }
       }
       await fs.promises.rm(this.path(id), { recursive: true, force: true, maxRetries: 3 });
     } catch (error) {

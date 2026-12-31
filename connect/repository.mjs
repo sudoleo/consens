@@ -41,11 +41,11 @@ const FILE_BYTES = 1024 * 1024;
 export const COMMIT_CHARS = 160;
 /** What `diff` compares with where nothing was ever committed. */
 const NOTHING = { sha1: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha256: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" };
-const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+export const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** Values that say how files are written, never what to run. */
 const PLAIN = new Set(["core.autocrlf", "core.eol", "core.safecrlf", "core.filemode", "core.ignorecase", "core.precomposeunicode", "core.symlinks", "core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse", "extensions.objectformat"]);
 /** Asked for by none of our questions, but each could start a program or take ages. */
-const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=", "-c", "core.checkStat=minimal", "-c", "core.trustctime=false", "-c", "core.quotePath=false", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
+export const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=", "-c", "core.checkStat=minimal", "-c", "core.trustctime=false", "-c", "core.quotePath=false", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
 const DIFF = ["--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=dirty"];
 
 /** Whether calling Git opens a window: on a Mac without Apple's tools `/usr/bin/git` offers to install them. */
@@ -69,7 +69,7 @@ export function installed(name, env = process.env) {
 }
 
 /** Resolves to the program's output, and rejects where it fails, takes too long or says too much. */
-export function output(program, args, { cwd, env, patience = PATIENCE } = {}) {
+export function output(program, args, { cwd, env, patience = PATIENCE, begun = () => {} } = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(program, args, { cwd, env, encoding: "buffer", timeout: patience, killSignal: "SIGKILL", maxBuffer: MOST_BYTES, windowsHide: true }, (error, stdout, stderr) => {
       if (error) reject(Object.assign(new Error("git"), { code: "git", exit: error.code, said: String(stderr || "").slice(0, 400) }));
@@ -77,6 +77,7 @@ export function output(program, args, { cwd, env, patience = PATIENCE } = {}) {
     });
     child.stdin?.end();
     stepBack(child);
+    begun(child);
   });
 }
 
@@ -90,7 +91,7 @@ const small = (file, most = 64 * 1024) => {
 };
 /** On a Mac Git says every name composed, and the disk as it was once written. Both name the same file there. */
 const spelled = (name) => (process.platform === "darwin" ? name.normalize("NFC") : name);
-const parts = (text) => text.split("\0").slice(0, -1);
+export const parts = (text) => text.split("\0").slice(0, -1);
 
 /** A tracked directory can become a separate repository. Cache only for one listing. */
 function boundary(folder, behindLink) {
@@ -123,7 +124,7 @@ function boundary(folder, behindLink) {
 }
 
 /** Whether a repository keeps its objects itself. Git would also follow a link, or a list of other places, to what was never given to this chat. */
-function selfContained(common) {
+export function selfContained(common) {
   const objects = path.join(common, "objects");
   return !fs.lstatSync(objects).isSymbolicLink() && !fs.existsSync(path.join(objects, "info", "alternates"))
     && ["", "info", "pack"].every((dir) => fs.lstatSync(path.join(objects, dir), { throwIfNoEntry: false }) === undefined || fs.readdirSync(path.join(objects, dir), { withFileTypes: true }).every((entry) => !entry.isSymbolicLink()));
@@ -133,7 +134,7 @@ function selfContained(common) {
 // person's operation state. A clean status there cannot rule out a conflict
 // they have resolved but have yet to continue or abort.
 const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|REBASE_HEAD|AUTO_MERGE|BISECT_LOG|BISECT_START|rebase-apply|rebase-merge|sequencer|.*\.lock)$/i;
-const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
+export const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
 const indexOf = (git) => {
   const stat = fs.lstatSync(path.join(git, "index"), { throwIfNoEntry: false });
   return stat ? markOf(stat) : "";
@@ -177,7 +178,7 @@ function sameWorktrees(folder, git, original) {
 }
 
 /** The names a repository has for its commits, read where Git keeps them. */
-class Names {
+export class Names {
   /** Of what `gitOf` found: a worktree shares all but its own HEAD with the repository it belongs to. */
   constructor({ git, common }) {
     Object.assign(this, { git, common });
@@ -708,6 +709,14 @@ export class Repository {
     return true;
   }
 
+  /** Where a copy keeps its state in Git: it has a repository of its own, a worktree that of the project (`other`). "" for anything else. */
+  ownGit(place, other) {
+    const git = path.join(place, ".git");
+    if (fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return git;
+    const found = gitOf(place, this.home);
+    return found?.root === place && other && found.common === other.common ? found.git : "";
+  }
+
   /**
    * Which of `names` a copy has committed and pushed, and from which branch:
    * they reach the folder it was made of through Git, so they must not be
@@ -722,10 +731,10 @@ export class Repository {
     const inner = known.map((name) => path.dirname(name)).map((name) => (name === "." ? "" : name.split(path.sep).join("/"))).sort((a, b) => b.length - a.length);
     const left = new Set(names);
     for (const repository of inner) {
-      const place = path.join(folder, repository), other = gitOf(path.join(original, repository), this.home), git = path.join(place, ".git");
+      const place = path.join(folder, repository), other = gitOf(path.join(original, repository), this.home), git = this.ownGit(place, other);
       const inside = repository ? `${repository}/` : "", mine = [...left].filter((name) => name.startsWith(inside));
       for (const name of mine) left.delete(name);
-      if (!mine.length || !other || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory() || pending(git)) continue;
+      if (!mine.length || !other || !git || pending(git)) continue;
       const before = new Names(other).head.commit;
       const kept = await this.inside(place, async (ask, { names: refs }) => {
         const far = [...refs.tips("remotes")], { commit } = refs.head;

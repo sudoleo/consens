@@ -1,5 +1,6 @@
 /** Chats in a project of the person's own: helpers work right there, several models in copies, and only the chat's agent brings over what the chosen one changed. */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -344,6 +345,35 @@ async function chosen(t, { files = { "a.txt": lines({ 2: "the AI" }) }, options 
     own: async (file) => (await made.server.ask("GET", `/files/${made.chat}/${file.own}`)).text,
     kept: () => made.app.store.files(made.chat).filter(({ kind }) => kind === "kept") };
 }
+
+test("the worktree of a chosen answer goes once the project has it and the chat rested, one that is open stays", async (t) => {
+  const git = (...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: made.project, stdio: "pipe" }).toString().trim();
+  const made = await place(t, { "b.txt": lines() });
+  for (const args of [["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "start"]]) git(...args);
+  const { app, server, read } = made, { ids: [id, other], pick } = await answered(made, { "a.txt": lines({ 2: "the AI" }) });
+  assert.equal((await pick(id)).status, 200);
+  await until(() => !app.store.get(other)?.copy);
+  const { folder } = app.store.get(id), after = (days) => app.runs.projects.outdated(() => true, async () => {}, Date.now() + days * 86_400_000);
+  assert.ok(app.runs.projects.planted(app.store.get(id).copy));
+  await after(9);
+  assert.equal(app.store.get(id).folder, folder, "nobody has brought it over yet");
+  const list = (await server.ask("GET", `/agent/chats/${id}/changes`)).json;
+  assert.equal((await server.ask("POST", `/agent/chats/${id}/copy/take`, { names: list.files.map((file) => file.path) })).status, 200);
+  assert.equal(read("a.txt"), lines({ 2: "the AI" }));
+  await after(2);
+  assert.equal(fs.existsSync(folder), true);
+  // A click that would take it out of the project again just now, when it stands nowhere else, comes too late.
+  const { copies } = app.runs.projects, { unsaved } = copies, { id: key } = app.store.get(id).takes.at(-1);
+  let back;
+  copies.unsaved = function (...args) { back ??= app.runs.projects.untake(id, key, { undo: app.runs.undo }).catch(({ code }) => code); return unsaved.apply(this, args); };
+  assert.equal(await app.runs.projects.missing(made.chat), null);
+  fs.writeFileSync(path.join(folder, "local.txt"), "only here");
+  await after(12);
+  assert.equal(await back, "undo_gone");
+  const { kept } = (await server.ask("GET", `/agent/chats/${made.chat}/folder`)).json;
+  assert.equal(fs.readFileSync(path.join(path.dirname(app.store.get(made.chat).rest), kept, "local.txt"), "utf8"), "only here");
+  assert.deepEqual([fs.existsSync(folder), app.store.get(id).copy, git("for-each-ref", "--format=%(refname:short)", "refs/heads"), read("a.txt")], [false, undefined, "main", lines({ 2: "the AI" })]);
+});
 
 test("whose lines in the project are gone after the AI brought a change over is told, and the whole file as it was can be had", async (t) => {
   const made = await chosen(t, { files: { "a.txt": lines({ 2: "the AI" }), "b.txt": lines({ 2: "the AI" }) } });

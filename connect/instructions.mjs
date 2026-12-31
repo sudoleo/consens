@@ -114,8 +114,8 @@ function whereOf({ access, helper, project, copy, chats, coordinates }) {
   const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (["chat", "task"].includes(copy)) {
     return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. "
-      + (copy === "task" ? "Once your answer is over, the app brings the files you changed into the project folder by itself. A commit you make stays in the copy; what you have pushed is not brought over but comes to the project with its next pull."
-        : "Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make stays in the copy.")
+      + (copy === "task" ? "Once your answer is over, the app brings the files you changed into the project folder by itself. A commit you make does not reach the branch the person works on; what you have pushed is not brought over but comes to the project with its next pull."
+        : "Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make does not reach the branch the person works on.")
       + " The project may be running from its own folder at the same time, so a port can be taken."
       + others + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
   }
@@ -156,11 +156,15 @@ export function copyNote(status) {
   return `\n\n[consens: ${check} Before testing, check which version the task calls for. Report test results as applying only to the copy. If the current project is required, check the relevant differences and integrate them safely in this copy. Preserve work on both sides. Ask only if a real conflict needs the person's decision. Do not refresh, reset or overwrite either folder automatically.]`;
 }
 
-/** Which folders a copy does without (project.mjs `leftOut`), for a thread that begins in it. */
+/** What a copy does without (projects.mjs `leftOut`), for a thread that begins in it. */
 export function leftNote(found) {
   if (!found) return "";
-  const { project, left } = found, some = left.slice(0, 20).map(nameOf).join(", ");
-  return `\n\n[consens: You work in a copy of the project ${nameOf(project)}. Like a new Git worktree it does not have these ignored folders: ${some}${left.length > 20 ? ` and ${left.length - 20} more` : ""}. If the task needs something from them, make it anew here, or read it in the project where you are allowed to. Whatever you write in such a folder stays in the copy.]`;
+  const { project, left, branch, commit } = found, most = commit ? 50 : 20;
+  const some = `${left.slice(0, most).map(nameOf).join(", ")}${left.length > most ? ` and ${left.length - most} more` : ""}`;
+  if (commit) {
+    return `\n\n[consens: You work in a Git worktree of the project ${nameOf(project)}${branch ? `, on the branch ${nameOf(branch)}` : ""}, begun at commit ${commit.slice(0, 12)}. It shares the project's repository: a commit you make is on this branch there and stays when the worktree goes. Its stashes, branches and settings are the person's own as well: touch none but yours, and do not use git stash here, whose entries everybody shares. The branch the person works on is checked out in the project itself, so do not switch to it here. What Git ignores is not here (installed packages, .env, build output): make what you need anew.${left.length ? ` The project has changes nobody has committed, and they are not here either: ${some}. Where the task builds on them, read them there and take over here what it needs. Never write in the project's own folder.` : ""}]`;
+  }
+  return `\n\n[consens: You work in a copy of the project ${nameOf(project)}. Like a new Git worktree it does not have these ignored folders: ${some}. If the task needs something from them, make it anew here, or read it in the project where you are allowed to. Whatever you write in such a folder stays in the copy.]`;
 }
 
 /** Where a thread keeps what it was told as it began, a change is said with the next question. `known`: what this program wrote down of the thread. */

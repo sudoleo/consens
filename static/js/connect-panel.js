@@ -225,7 +225,8 @@
     if (view.uid !== uid() || asking.get(view.chat) !== question) return;
     asking.delete(view.chat);
     // A program from before this route: neither the branch nor a way to open the folder.
-    places.set(view.chat, { of, here: found?.here === true, missing: found?.missing === true, clears: found?.clears === true,
+    places.set(view.chat, { of, here: found?.here === true, missing: found?.missing === true, clears: found?.clears === true, tree: found?.tree === true, resumes: found?.resumes === true,
+      stands: typeof found?.stands === "string" ? found.stands.slice(0, 200) : "",
       kept: typeof found?.kept === "string" ? found.kept.slice(0, 200) : "", branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
     if (now?.chat === view.chat) draw();
   }
@@ -660,9 +661,12 @@
     else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
     const missing = project.copy && placeOf(view.chat)?.missing;
     if (missing) list.push({ key: "copy", glyph: "copy", words: App.t("The working copy is missing") });
-    else if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t(placeOf(view.chat)?.clears
-      ? "Works in a copy that goes by itself once your project has everything" : "Works in a copy of its own") });
-    const kept = !project.copy && placeOf(view.chat)?.kept;
+    else if (placeOf(view.chat)?.resumes) list.push({ key: "copy", glyph: "copy", words: App.t("The worktree was cleared away. Your next message goes on with the branch {branch}.", { branch: placeOf(view.chat).stands }) });
+    else if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t(placeOf(view.chat)?.tree
+      ? placeOf(view.chat).clears ? "Works in a Git worktree that goes by itself. Commits stay in your project." : "Works in a Git worktree of its own"
+      : placeOf(view.chat)?.clears ? "Works in a copy that goes by itself once your project has everything" : "Works in a copy of its own") });
+    if (!project.copy && placeOf(view.chat)?.stands) list.push({ key: "stands", glyph: "copy", words: App.t("Commits of the worktree are on the branch {branch}.", { branch: placeOf(view.chat).stands }) });
+    const kept = placeOf(view.chat)?.kept;
     if (kept) list.push({ key: "kept", glyph: "folder", words: App.t("The copy was cleared away. What only it had is in {folder}.", { folder: `consens/${kept}` }) });
     const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
     // The window opens on that computer: of use only to whoever sits at it.

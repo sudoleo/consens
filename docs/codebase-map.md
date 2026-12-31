@@ -16488,7 +16488,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ignorierten Ausgabeordnern sowie ignorierte Firebase-Debugprotokolle als `left` zurück.
   Sie fehlen bei Anzeige und Übernahme, bleiben aber beim Löschen der Kopie geschützt.
   Eine Umbenennung aus dem Projekt in einen ignorierten Ordner bleibt sichtbar.
-  `Copies.leftOut` lässt in Projekten mit Git große ignorierte Ordner weg (`copy.left`).
+  In Projekten mit Git ist die Kopie ein Worktree auf einem eigenen Branch (`tree.mjs`: `fit`, `add`, `state`, `forget`;
+  `Copies.plant`, `copy.tree`). Er wird unter `~/consens/worktrees/<Projekt>/` angelegt, seine Commits stehen im Git des
+  Projekts. `Copies.unsaved` nennt als `grown`, was nur dort committet ist: Nach dem Aufräumen steht es als `resume` am
+  Chat, und `Projects.part` legt den Worktree mit der nächsten Nachricht wieder an. `Projects.besides` gibt einem Chat ohne
+  Zugriff auf den ganzen Rechner das `.git` und den Ordner des Projekts zu lesen. Antworten mehrerer Modelle beginnen auch
+  mit nicht Committetem (`carry`).
+  `Copies.leftOut` lässt in allen anderen Kopien große ignorierte Ordner weg (`copy.left`).
   `clone.mjs` ruft auf dem Mac `clonefile` auf. Die Arbeitskopie übernimmt ganze Einträge und
   steigt nur dort ab, wo darin etwas draußen bleibt,
   `Copies.begin` nur die bereits ausgewählten Vergleichsdateien in Gruppen bis 1.024.

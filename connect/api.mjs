@@ -585,8 +585,9 @@ export class Api {
       && this.runs.atWork(place.path) && this.runs.projects.copies.roomy();
     const apart = automatic ? "automatic" : body.own_copy === true && !current.twin;
     // A branch and an automatic copy keep their destination if copying
-    // was interrupted. Only a manual copy needs another explicit request.
-    const branch = current.moved?.branch && current.moved.after === current.turn_count;
+    // was interrupted, and so does one that was cleared away and goes on.
+    // Only a manual copy needs another explicit request.
+    const branch = current.resume || (current.moved?.branch && current.moved.after === current.turn_count);
     if (current.apart && current.apart !== "automatic" && !current.twin && !apart && !branch && place.path) return refuse(409, "copy_incomplete", "", { recoverable: false });
     if (apart && !place.path) return refuse(422, "invalid_request");
     // The one that coordinates a project is that from its first message on, and works beside the folder (coordinate.mjs).
@@ -1288,8 +1289,8 @@ export class Api {
   folder(_request, id) {
     const place = this.runs.placeOf(id);
     const chat = this.store.get(id), { folder, moved } = chat, project = place && place !== folder;
-    const kept = moved?.kept && fs.existsSync(moved.kept) ? { kept: path.basename(moved.kept) } : {};
-    return json(200, { ...kept, ...(this.runs.projects.may(chat, () => true) ? { clears: true } : {}), here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
+    const rest = [moved?.kept, chat.rest].find((one) => one && fs.existsSync(one)), kept = rest ? { kept: path.basename(rest) } : {};
+    return json(200, { ...kept, ...(this.runs.projects.may(chat, () => true) ? { clears: true } : {}), ...(this.runs.projects.planted(chat.twin?.id) ? { tree: true } : {}), ...(!chat.twin && moved?.stands ? { stands: plainText(moved.stands, 200), ...(chat.resume ? { resumes: true } : {}) } : {}), here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
   }
 
   /** A window opens on somebody's screen, so an approved browser has to ask for it, on every level. */

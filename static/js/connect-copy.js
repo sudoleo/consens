@@ -24,7 +24,7 @@
     node.dataset.i18nSkip = "";
     return node;
   }
-  const counted = (count, one, many) => (count === 1 ? t(one) : t(many, { count }));
+  const counted = (count, one, many, more = {}) => (count === 1 ? t(one, more) : t(many, { ...more, count }));
   const reason = why => (Object.hasOwn(WHY, why) ? t(WHY[why]) : App.connectUndo.stays(why));
   const partsOf = chat => App.connect.chat(chat);
   const listOf = found => (Array.isArray(found?.files) ? found.files.filter(file => typeof file?.path === "string") : []);
@@ -141,7 +141,7 @@
     list.taken = taken;
     if (pending) list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("Once the project folder is free, Connect applies changes that don’t conflict.")])));
     else if (detached) list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("This answer’s target is no longer available. You can still view its changes.")])));
-    else footOf(list, { taken, commits: found.commits });
+    else footOf(list, { taken, commits: found.commits, tree: found.tree });
     App.projectChanges.draw(host, {
       files: all.map(file => ({ ...file, ...(stays[file.path] ? { stays: stays[file.path] } : {}) })),
       fold: spec.apart ? "" : JSON.stringify([spec.answer, spec.turn]),
@@ -154,7 +154,7 @@
     });
   }
 
-  function footOf(list, { taken, commits }) {
+  function footOf(list, { taken, commits, tree }) {
     const held = list.foot.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
     const link = (key, label, run) => {
       const node = given(element("button", "text-link", [t(label)]));
@@ -165,8 +165,11 @@
     };
     const said = list.said.map(line => given(element("p", "agent-changes-why", [line])));
     if (said.length) said[0].setAttribute("role", "status");
-    // A commit never comes along, only the files do.
-    const git = Number.isSafeInteger(commits) && commits > 0 ? [given(element("p", "agent-changes-why", [counted(commits, "1 commit stays in the copy.", "{count} commits stay in the copy.")]))] : [];
+    // A commit never comes along, only the files do. That of a worktree is in the project's Git already.
+    const branch = typeof tree?.branch === "string" ? tree.branch.slice(0, 200) : "";
+    const git = branch && Number.isSafeInteger(tree.commits) && tree.commits > 0
+      ? [given(element("p", "agent-changes-why", [counted(tree.commits, "1 commit is on the branch {branch}.", "{count} commits are on the branch {branch}.", { branch })]))]
+      : Number.isSafeInteger(commits) && commits > 0 ? [given(element("p", "agent-changes-why", [counted(commits, "1 commit stays in the copy.", "{count} commits stay in the copy.")]))] : [];
     const links = [
       ...(taken ? [link("back", "Take the files out of the project again", node => busy(list, node, () => back(list)))] : []),
       ...(list.spec.own ? [link("drop", "Discard the copy", node => busy(list, node, () => drop(list.spec.chat, list)))] : []),

@@ -11,6 +11,7 @@ import { TOOL_FIELD_LIMIT } from "./answer.mjs";
 import { noSpace, privateDir, sessionDir, sweep } from "./paths.mjs";
 import { realFolder } from "./places.mjs";
 import { mayStayWarm } from "./resources.mjs";
+import { gitOf } from "./folder.mjs";
 import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
 import { departs, sameTarget } from "./agreed.mjs";
@@ -733,7 +734,7 @@ export class Runs {
       return "";
     }
     if (!apart) return run.turn.agent_settings.project.copy ? "copy_incomplete" : "";
-    if (run.unprompted && !run.later?.round && run.letters?.[0].kind !== "task") return "copy_incomplete";
+    if (run.unprompted && !run.later?.round && run.letters?.[0].kind !== "task" && !this.store.get(run.chat).resume) return "copy_incomplete";
     // Until everything is copied nobody may put the project back to how it was.
     run.folder = run.place.path;
     await this.undo.quiet(run.folder);
@@ -1037,11 +1038,13 @@ export class Runs {
     const { chat, place, reads } = run;
     if (!reads.every((dir) => this.reads(run, dir))) throw Object.assign(new Error("reads"), { code: "folder_gone" });
     const { folder } = this.owner(chat);
-    return [...new Set([...(place.path && this.made(folder) ? [folder] : []), ...reads])];
+    // Where everything may be read nobody has to say so.
+    run.shared = place.path && place.access !== "all" ? this.projects.besides(chat, this.owner(chat).id) : [];
+    return [...new Set([...(place.path && this.made(folder) ? [folder] : []), ...reads, ...run.shared])];
   }
 
   /** One this program made, or the project itself for a chat that works in a copy of it or beside it: the person let the chat into that. */
-  reads({ chat, place }, dir) { return dir === place.path && (this.owner(chat).twin || this.owner(chat).coordinates) ? this.access.intact(place) : this.made(dir); }
+  reads({ chat, place, shared = [], folder }, dir) { return dir === place.path && (this.owner(chat).twin || this.owner(chat).coordinates) ? this.access.intact(place) : this.made(dir) || (shared.includes(dir) && [dir, gitOf(dir)?.common].includes(gitOf(folder)?.common)); }
 
   /**
    * Whether this is still the very folder this program made for one of its
@@ -1351,7 +1354,7 @@ export class Runs {
       entry.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry = { key, who, generation, locates, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: Boolean(desk), auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
+      entry = { key, who, generation, locates, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, shared: run.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: Boolean(desk), auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || readOnly || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1382,7 +1385,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk,
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : brings(chat) ? "task" : "chat",
-          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !desk && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
+          reads: reads.filter((one) => !run.reads.includes(one) && !run.shared?.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !desk && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.

@@ -28,7 +28,7 @@ function place(t, files = { "a.txt": text(20), "src/b.js": text(5, "b"), ".gitig
     }
   };
   put(project, files);
-  const copies = new Copies({ dir: path.join(dir, "own", "copies"), files: path.join(dir, "consens"), repository: new Repository({ tmp: () => dir }) });
+  const copies = new Copies({ dir: path.join(dir, "own", "copies"), files: path.join(dir, "consens"), repository: new Repository({ tmp: () => dir }), worktrees: false });
   const read = (name, root = project) => (fs.existsSync(path.join(root, name)) ? fs.readFileSync(path.join(root, name), "utf8") : null);
   return { dir, project, copies, put, read };
 }
