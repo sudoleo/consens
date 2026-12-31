@@ -270,14 +270,18 @@ lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access, awaiting?: "access",
 providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
-`Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at, path?, resets_at?, download_mb?}`
+`Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at, path?, resets_at?, download_mb?, busy?, attempt?, models_stale?, host?}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail` enthält nur bekannte Kennungen. Für die Einrichtung gibt es zusätzlich
   `browser_failed`, `login_expired`, `network_unreachable`, `models_empty` (keine verwendbaren Modelle)
-  und `models_unavailable` (keine lesbare Liste). Bei Claude kommen `claude_missing`, `claude_free`,
+  und `models_unavailable` (keine lesbare Liste). Bei Claude kommen `claude_missing`, `claude_broken`, `claude_free`,
   `claude_api`, `update_manual` und `update_failed` dazu, bei ChatGPT `plan_permission`, bei Gemini
   im Zustand `signed_out` auch `account_unnamed` und die Bestätigungscodes unter [Gemini einrichten](#gemini-einrichten).
+- `host` unterscheidet den Dienst im Terminal von der Desktop-App (`terminal` oder `desktop`).
+  ChatGPT meldet mit `busy: true`, dass der Kontowechsel warten muss. Der letzte erfolglose Versuch
+  steht bis zum nächsten Versuch in `attempt: {result, detail, at}`. `result` ist `canceled`, `failed`
+  oder `rejected`, `at` die Unix-Zeit in Millisekunden. `state` gilt weiter für das aktive Konto.
 - Nur bei Claude und Gemini nennt `path` das tatsächlich gefundene Programm. Der Server verwirft relative
   Pfade, Steuerzeichen und Werte über 1024 Zeichen. Der Pfad bleibt auf der offenen Leitung des eigenen
   Kontos und fehlt in Firestore und im Protokoll. Die Oberfläche muss ihn für die jeweilige Shell als
@@ -288,17 +292,21 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 - Bei ChatGPT heißt `installing`, dass das Zusatzprogramm noch fehlt. `download_mb` ist dessen ungefähre
   Downloadgröße. Vor dem Auspacken prüft das Programm die fest hinterlegte Prüfsumme. Ein abgerissener
   Download räumt seinen Arbeitsordner weg und die nächste Anmeldung kann ihn erneut starten.
-- `account`: gekürzt (`max…k@g…l.com`, bei höchstens sieben Zeichen `m…k@…`), schon auf dem Rechner gekürzt; ohne `…`
-  verwirft der Server es
+- `account` kürzt der Rechner auf ein oder drei Zeichen vor dem Auslassungszeichen und höchstens
+  einen letzten Buchstaben. Der Server prüft auch den gekürzten Host, etwa bei `max…k@g…l.com`.
 - `subscription` ist bei bekannter Identität eine Kennung mit 24 kleinen Hex-Zeichen.
   Connect kürzt dafür den HMAC-SHA-256 über Anbieter und lokalen Kontoschlüssel mit
   `account_key` als Schlüssel. Sie gilt nur innerhalb eines consens-Kontos. Ohne
-  E-Mail kann ChatGPT die lokale Kennung aus bestätigtem Aussteller und Subject bilden.
+  E-Mail kann ChatGPT ebenfalls eine Kennung bilden. Die lokale Identität gehört zum bestätigten
+  Benutzer und Workspace. Fehlt die eindeutige Zuordnung, gilt sie für genau eine Registrierung.
+  Die Kennung einer bereits gespeicherten Anmeldung bleibt beim Update erhalten.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
   `signing_in` sichtbar. Eine verspätete Antwort von davor zählt nicht. Auch bei `ready` kann die Liste leer
-  sein. Dann sieht das Programm bei einer Nachfrage bereits nach zehn Sekunden wieder nach.
+  sein. Bei einem vorübergehenden Abruffehler bleibt die letzte bestätigte Liste desselben Kontos
+  mit `models_stale: true` erhalten. Bei einer leeren oder veralteten Liste prüft das Programm auf
+  Nachfrage schon nach zehn Sekunden erneut.
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
 - `usage_at`: ISO-Zeit, zu der das Programm diesen Stand gehört hat, oder leer. Beides
   übersteht einen Neustart des Programms und geht mit dem Abmelden oder einem anderen
@@ -487,7 +495,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 2, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_chats?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 2, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, coordinates?: 1, installs?: 3, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -496,7 +504,8 @@ Rechner → Server
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
   `coordinates`: [Koordinierender Chat](#koordinierender-chat),
-  `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2), `auto`: [Full Auto](#full-auto),
+  `installs`: [Claude Code einrichten](#claude-code-einrichten) (1), dazu [Gemini einrichten](#gemini-einrichten) (2),
+  signierte Aktionswahl, Anbieterupdate und sicherer Kontowechsel (3), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
   [Rechner schonen](#rechner-schonen) (2), `balance`: [Abos von selbst ausgleichen](#abos-von-selbst-ausgleichen),
@@ -3961,8 +3970,13 @@ Registrierung, `agent_name_hint` = `consens`; eine Registrierung gehört für im
 vergisst „Abmelden“ sie, sonst böte OpenAI nur dasselbe Konto wieder an; „Erneut öffnen“ zeigt die Seite der laufenden
 Anmeldung noch einmal), eigenes Berechtigungsprofil (der
 eingebaute Modus `workspace-write` liest den ganzen Computer). Den Token holt Codex
-über einen Befehl (`auth.command` → `consens-connect token`), nicht aus seiner
-Umgebung: Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
+über einen Befehl (`auth.command` → `consens-connect token <Registrierungskennung>`).
+Der Hilfsprozess und die Websuche prüfen bei jedem Abruf die Registrierung der Sitzung.
+Ein Wechsel wartet auf laufende Arbeit, auch auf Prüfer, Helfer und Hintergrundaufgaben.
+Die neue Anmeldung bleibt bis zur Prüfung der Freigabe und der Modellliste getrennt.
+Connect schreibt eine eigene Datei, ersetzt dann `active.json` atomar und räumt danach auf.
+Die vorige Fassung kann beide Dateiformate lesen. Wiederverwendbare Sitzungen werden geschlossen.
+Der Token bleibt außerhalb der Umgebung. Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
 anderen lesen.
 
 **Tempo.** Der Prozess für den letzten Chat bleibt nach einer Antwort 10 Minuten
@@ -5758,16 +5772,21 @@ Browsers. `repair.mjs` prüft die Kennung und den aktuellen Stand. `service` fra
 `<anbieter>.install` den eigenen Installer, `.update` den Aktualisierer des Anbieters, `.models` und
 `.refresh` die Statusabfrage dieses Anbieters, `.login` und `chatgpt.switch` die Anmeldung.
 Der Browser liefert weder einen Befehl noch einen Pfad. Ein Klick ändert nie die Zugriffsstufe.
-Keine Reparatur beendet eine Antwort. Bei Arbeit kommt `409 busy`, bei unbekannter Kennung
+Keine Reparatur beendet eine Antwort. Ein blockierter ChatGPT-Wechsel meldet `provider_busy`
+am Anmeldeversuch, andere Reparaturen bei Arbeit `409 busy`, bei unbekannter Kennung
 `422 invalid_request`. Eine erledigte Reparatur gibt die geprüfte Zeile zurück. Bleibt ein Download
-oder eine Anmeldung offen, kommt der Zwischenstand, die Seite liest diesen Anbieter weiter.
+oder eine Anmeldung offen, kommt der Zwischenstand. Die Seite liest jeweils alle Zeilen dieses
+Anbieters nach. Bei einem Verbindungsabbruch wechselt sie zur Offlinehilfe. Diese zeigt für ältere
+Programme `run` und `doctor`. Hinweise zur Desktop-App erscheinen nur bei bekannter Desktop-Installation
+und passendem Download. Die Kontoprüfung nennt mit `checked_at` den Stand des letzten Abrufs.
 Bei Claude Code nutzt die Reparatur den Installer, wenn er den ursprünglichen Installationsweg
 eindeutig erkennt. Andernfalls bleibt es bei der Anleitung. Die Seite wählt keinen Paketmanager aus.
 
 Einige Kennungen führen stattdessen zur vorhandenen Oberfläche. `approve` öffnet den Zahlenvergleich
 mit Bestätigung auf dem Rechner. `settings` nennt die Systemeinstellung für den App-Start.
 `pair` und `update` führen zur Einrichtung. Für Claude Code bleibt die Anmeldung auf dem Rechner.
-`.another` wählt ein verfügbares anderes Abo oder öffnet die Auswahl. Es geht keine Nachricht hinaus.
+`.another` gibt ein verfügbares Abo zuerst an den offenen Dialog (`connectSetup.usePlan`).
+Andernfalls wählt die Seite das Abo oder öffnet die Auswahl. Es geht keine Nachricht hinaus.
 
 ## Das Programm im Einzelnen
 
@@ -5909,10 +5928,10 @@ selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SD
 als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
 dieses, sonst eines, das danach endet. Bei ChatGPT gibt die Anmeldung für fremde Programme
 den Stand nicht her (Codex verweigert damit `account/rateLimits/read`). Hat der Nutzer aber
-Codex selbst installiert und ist dort mit **demselben Konto** angemeldet, fragt das Programm
+Codex selbst installiert und lassen sich Benutzer und Workspace **beide** eindeutig zuordnen, fragt das Programm
 dieses Codex, im gleichen Takt wie Claude: unverändert gestartet als `codex app-server`, in
 seinem eigenen Ordner, nur mit `account/read` und `account/rateLimits/read`, ohne Modell und ohne
-Kosten. Antworten laufen darüber nie. Ein anderes Konto oder ein API-Schlüssel zählt nicht. Ohne
+Kosten. Antworten laufen darüber nie. Eine übereinstimmende Mailadresse allein reicht dafür nicht. Ohne
 eigenes Codex bleibt der Verweis auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
 Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
 Hat sich inzwischen jemand anderes angemeldet, zählt nichts mehr, was eine Antwort des vorigen
@@ -6003,12 +6022,13 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
   Die erste geeignete Fassung liefert `path` für die Zeile mit
   [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
-- **Aktualisieren** nutzt nach einem Klick denselben signierten Auftrag wie Installieren.
-  Nur eine bereits als veraltet erkannte Installation wird auf diesem Weg aktualisiert. Der Rechner
-  prüft sie vor dem Start erneut. Er folgt dem Link zum Paket und verwendet den
-  [Weg des Anbieters](https://code.claude.com/docs/en/setup) mit demselben Homebrew-Kanal,
-  npm-Präfix oder WinGet-Bereich. Nativ ruft er das gefundene Programm mit `update` auf.
-  Bei unklarer Herkunft bleibt es bei `update_manual`. Ist es danach noch zu alt, folgt `update_failed`.
+- **Aktualisieren** unterschreibt `{action: "update"}`, Installieren `{action: "install"}`.
+  Der leere Auftrag älterer Seiten gilt nur für die Erstinstallation. Bei einer Änderung von
+  Ziel, Version oder Installationsweg kommt vor dem Start `409 program_changed`.
+  Automatisch aktualisieren lässt sich nur eine bekannte Benutzerinstallation. Native Installationen
+  nutzen `update`, Pakete ihren eigenen Homebrew-Kanal, das zugehörige Node und npm unter demselben
+  Präfix oder WinGet im Benutzerbereich. Bei unklarer Zuordnung oder systemweiter Installation
+  bleibt es bei `update_manual`. Ist das Programm danach noch zu alt, folgt `update_failed`.
 - **Fähigkeit.** `hello` trägt `installs` (ab 1), `GET /agent/connect` reicht die Zahl weiter, solange
   der Rechner verbunden ist. Ohne sie zeigt die Seite wie bisher den Weg zur Anleitung.
 

@@ -76,8 +76,17 @@ async function locked(file, work, { regardless = false } = {}) {
   try {
     return await work();
   } finally {
-    fs.rmSync(file, { force: true });
+    // A cleanup error cannot undo a committed registration or a token rotation.
+    try { fs.rmSync(file, { force: true }); } catch { /* lock expires */ }
   }
+}
+
+const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+
+function identity(record) {
+  const { issuer, subject, user, workspace, client_id: client } = record;
+  // A subject alone can span several workspaces. Keep an ambiguous grant local to its registration.
+  return digest(issuer && subject && workspace ? [issuer, subject, user, workspace] : [issuer, subject, client, record.registration]);
 }
 
 export class ChatGPTAccount {
@@ -96,38 +105,53 @@ export class ChatGPTAccount {
     return /^[a-f0-9]{16}$/.test(active?.account || "") ? path.join(this.dir, `${active.account}.json`) : null;
   }
 
+  get registration() {
+    const file = this.file;
+    return file && path.basename(file, ".json");
+  }
+
+  // A renewal interrupted before its rename belongs only to the same registration.
+  pending(record) {
+    if (!record?.client_id) return null;
+    const renewed = readJson(this.renewed, null, { damaged: null });
+    return renewed?.client_id === record.client_id && renewed.registration === record.registration ? renewed : null;
+  }
+
   /** Each token works once, so the newest place counts: memory, then what a full disk kept from moving, then the file. */
-  record() {
-    if (this.unsaved) return this.unsaved;
-    const record = this.file ? readJson(this.file, null, { damaged: null }) : null;
-    const renewed = record && readJson(this.renewed, null, { damaged: null });
-    return renewed?.client_id === record?.client_id ? renewed : record;
+  record(file = this.file) {
+    if (this.unsaved && this.unsavedFile === file) return this.unsaved;
+    const record = file ? readJson(file, null, { damaged: null }) : null;
+    return this.pending(record) || record;
   }
 
   /** Brings the newest tokens into their file. What a crash left half done is no JSON and goes. */
   settle() {
+    if (this.unsaved && this.unsavedFile !== this.file) this.unsaved = null;
     if (this.unsaved) {
       writeJson(this.file, this.unsaved);
       fs.rmSync(this.renewed, { force: true });
       this.unsaved = null;
-    } else if (this.file && readJson(this.renewed, null, { damaged: null })?.client_id) replace(this.renewed, this.file);
+    } else if (this.file && this.pending(readJson(this.file, null, { damaged: null }))) replace(this.renewed, this.file);
     else fs.rmSync(this.renewed, { force: true });
   }
 
   save(record) {
     this.settle();
     const previous = this.file;
-    const account = createHash("sha256").update(record.client_id).digest("hex").slice(0, 16);
+    // The pointer and the file format are also read by older versions during rollback.
+    const account = randomBytes(8).toString("hex");
     const next = path.join(this.dir, `${account}.json`);
-    writeJson(next, record);
-    if (previous === next) return;
+    writeJson(next, { ...record, registration: account });
     try {
       writeJson(path.join(this.dir, "active.json"), { account });
     } catch (error) {
-      fs.rmSync(next, { force: true });
+      try { fs.rmSync(next, { force: true }); } catch { /* never activated */ }
       throw error;
     }
-    if (previous) fs.rmSync(previous, { force: true });
+    if (previous) {
+      try { fs.rmSync(previous, { force: true }); } catch { /* inactive, never consulted */ }
+    }
+    return account;
   }
 
   hostId() {
@@ -139,12 +163,11 @@ export class ChatGPTAccount {
     return id;
   }
 
-  status() {
-    const record = this.record();
+  status(record = this.record()) {
     if (!record?.refresh_token) return { state: "signed_out", detail: record?.expired ? "login_expired" : "signed_out", email: "" };
     if (!record.scopes?.includes(PLAN_SCOPE)) return { state: "error", detail: "not_eligible", email: record.email };
-    // A verified subject can identify an account even without an email. Subjects are case sensitive.
-    const owner = !record.email && record.subject && createHash("sha256").update(JSON.stringify([record.issuer, record.subject])).digest("hex").slice(0, 16);
+    // Existing approvals stay valid for the untouched legacy registration only.
+    const owner = record.registration ? identity(record) : !record.email && record.subject && digest([record.issuer, record.subject]);
     return { state: "ready", detail: "", email: record.email, ...(owner ? { owner } : {}) };
   }
 
@@ -152,7 +175,7 @@ export class ChatGPTAccount {
    * Opens OpenAI's own page in the browser and waits for its answer on
    * 127.0.0.1. `open` gets the address; nothing else ever sees it.
    */
-  async signIn(open, { another = false } = {}) {
+  async signIn(open, { another = false, validate, beforeCommit } = {}) {
     if (this.attempt) throw new SignInError("busy");
     // An account that may not be used here is not offered once more.
     const known = another || this.status().detail === "not_eligible" ? null : this.record();
@@ -184,12 +207,18 @@ export class ChatGPTAccount {
       const record = await this.exchange(attempt, query);
       // Signing out may overtake the exchange after the browser has already answered.
       if (!record.refresh_token) throw new SignInError("provider_error");
+      // The candidate stays in memory until its grant and model access have been confirmed.
+      if (validate) {
+        if (!record.scopes?.includes(PLAN_SCOPE)) throw new SignInError("plan_permission");
+        await validate(record.access_token);
+      }
       // The token helper may still be renewing the previous registration.
-      await locked(this.lockFile, () => {
+      const registration = await locked(this.lockFile, () => {
         if (attempt !== this.attempt) throw new SignInError("cancelled");
-        this.save(record);
+        beforeCommit?.();
+        return this.save(record);
       });
-      return this.status();
+      return { ...this.status({ ...record, registration }), registration };
     } finally {
       clearTimeout(timer);
       server?.close();
@@ -260,7 +289,11 @@ export class ChatGPTAccount {
       this.forgetAccount();
       throw new SignInError("provider_error");
     }
+    const auth = claims["https://api.openai.com/auth"];
+    const workspace = auth?.chatgpt_account_id ?? claims.chatgpt_account_id;
+    const user = auth?.chatgpt_user_id ?? claims.chatgpt_user_id;
     return this.withTokens({
+      workspace: typeof workspace === "string" ? workspace : "", user: typeof user === "string" ? user : "",
       email: typeof claims.email === "string" ? claims.email : "", issuer: claims.iss, subject: claims.sub,
       client_id: clientId, ext_agent_host_id: this.hostId(),
     }, tokens);
@@ -338,9 +371,14 @@ export class ChatGPTAccount {
   }
 
   /** A usable access token, renewed shortly before it expires. */
-  async accessToken({ margin = REFRESH_BEFORE } = {}) {
+  async accessToken({ margin = REFRESH_BEFORE, registration = this.registration } = {}) {
+    const bound = () => {
+      const file = this.file;
+      if (!file || registration !== path.basename(file, ".json")) throw new SignInError("signed_out");
+      return this.record(file);
+    };
     const usable = () => {
-      const record = this.record();
+      const record = bound();
       if (!record?.refresh_token) throw new SignInError("signed_out");
       if (!record.scopes?.includes(PLAN_SCOPE)) throw new SignInError("not_eligible");
       const left = record.expires_at - now();
@@ -351,11 +389,12 @@ export class ChatGPTAccount {
     if (current && !this.unsaved) return current;
     try {
       return await locked(this.lockFile, async () => {
+        bound();
         this.settle();
         return usable() || await this.renew();
       });
     } catch (error) {
-      const record = this.record();
+      const record = bound();
       if (record?.refresh_token && record.expires_at - now() > 30) return record.access_token;
       throw noSpace(error) ? new SignInError("disk_full") : error;
     }
@@ -376,6 +415,7 @@ export class ChatGPTAccount {
       if (["signed_out", "login_expired"].includes(error.code)) this.forgetTokens(error.code === "login_expired");
       throw error;
     }
+    this.unsavedFile = this.file;
     this.unsaved = next;
     try {
       room.write(next);

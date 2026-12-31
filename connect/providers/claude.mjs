@@ -36,7 +36,7 @@ const CONTEXT_LIMIT = 1000;
 
 const freePlan = (plan) => /^(?:claude )?free$/i.test(plan);
 /** Whether Claude Code itself says that the plan pays. With any kind of key each word would cost money nobody agreed to. */
-const paidByPlan = (account) => Boolean(account?.subscriptionType) && !freePlan(account.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
+const paidByPlan = (account) => Boolean(account?.subscriptionType) && !freePlan(account.subscriptionType) && (!account.apiKeySource || account.apiKeySource === "none") && (account.apiProvider || "firstParty") === "firstParty";
 const billedToKey = (event) => event.type === "system" && event.subtype === "init" && event.apiKeySource && event.apiKeySource !== "none";
 
 export function newEnough(version, minimum = MINIMUM_CLAUDE) {
@@ -78,20 +78,28 @@ export function* claudePrograms({ env = process.env, home = os.homedir(), hint =
     ...folders.map(folder => path.join(folder, name)),
   ];
   // npm puts a script beside its packages there, which only a shell can start; the program itself lies in the package.
-  if (windows) files.push(...folders.map(folder => path.join(folder, "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
+  if (windows) for (const folder of folders) {
+    const dir = path.join(folder, "node_modules", "@anthropic-ai", "claude-code");
+    files.push(path.join(dir, "bin", name), path.join(dir, "cli.js"));
+  }
   for (const file of new Set(files)) {
     if (path.isAbsolute(file) && fs.existsSync(file)) yield file;
   }
 }
 
+// npm's .cmd wrapper needs a shell. Start the package entry with Connect's own Node instead.
+const launch = (command, args) => /[\\/]@anthropic-ai[\\/]claude-code[\\/]cli\.js$/i.test(command)
+  ? [process.execPath, [command, ...args]] : [command, args];
+
 /** `outdated` marks one that is too old to be locked in. */
 export async function findClaude({ env = process.env, ...options } = {}) {
   let old = null;
   for (const file of claudePrograms({ env, ...options })) {
-    const { code, stdout } = await run(file, ["--version"], { env: childEnv(env) });
-    if (code !== 0 || !/^\d+\.\d+\.\d+\b/.test(stdout.trim())) continue;
-    const found = { command: file, version: stdout.trim().split(" ")[0] };
-    if (newEnough(stdout)) return found;
+    const { code, stdout } = await run(...launch(file, ["--version"]), { env: childEnv(env) });
+    const version = /^(?:Claude Code )?(\d+\.\d+\.\d+)\b/.exec(stdout.trim())?.[1];
+    if (code !== 0 || !version) continue;
+    const found = { command: file, version };
+    if (newEnough(version)) return found;
     old ||= { ...found, outdated: true };
   }
   return old;
@@ -102,7 +110,7 @@ export async function findClaude({ env = process.env, ...options } = {}) {
  * too, but would bill the user per request without them having chosen that.
  */
 export async function claudeStatus(command, env = childEnv()) {
-  const { stdout } = await run(command, ["auth", "status", "--json"], { env, cwd: os.tmpdir() });
+  const { stdout } = await run(...launch(command, ["auth", "status", "--json"]), { env, cwd: os.tmpdir() });
   let status;
   try {
     status = JSON.parse(stdout);
@@ -593,7 +601,7 @@ export class ClaudeSession {
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side, search })
       : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, pictures, shorten, pages: Boolean(proxy) || access === "all" });
-    this.lines = new JsonLines(command, args, {
+    this.lines = new JsonLines(...launch(command, args), {
       cwd: workspace,
       env: childEnv(env, {
         CLAUDE_CODE_TMPDIR: tmp, DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? {} : tools ? besideProxy(env) : {}), ...commandsEnv({ access, commands, tmp, proxy, env, folder: workspace, dir: review || mend ? "" : home }), ...overrides,
@@ -928,10 +936,10 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, 
     timer = setTimeout(resolve, timeout);
     signal?.addEventListener("abort", resolve, { once: true });
     const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
-    lines = new JsonLines(command, [
+    lines = new JsonLines(...launch(command, [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
       "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--tools", "",
-    ], {
+    ]), {
       env, cwd,
       onMessage: (event) => {
         if (event.type !== "control_response") return;

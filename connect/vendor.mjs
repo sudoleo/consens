@@ -37,11 +37,11 @@ export const geminiTarget = (home, env = process.env, platform = process.platfor
   ? path.join(env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "agy", "bin", "agy.exe") : path.join(home, ".local", "bin", "agy"));
 
 /** Stop the sign-in alone: the browser it started may be the person's own. */
-function work(command, args, { env, cwd, signal, apart = false }) {
+function work(command, args, { env, cwd, signal, apart = false, start = spawn }) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(command, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+      child = start(command, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
     } catch {
       // A damaged program throws here instead of reporting an error.
       resolve({ code: -1, said: "" });
@@ -71,7 +71,7 @@ function work(command, args, { env, cwd, signal, apart = false }) {
 /** Gets the installer whole before any of it runs: a line that broke off must not leave half a script to a shell. */
 async function fetched(url, options) {
   const file = path.join(options.cwd, "install.sh");
-  const loaders = [["curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-o", file, url]], ["wget", ["-q", "-O", file, url]]];
+  const loaders = [["/usr/bin/curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-o", file, url]], ["/usr/bin/wget", ["-q", "-O", file, url]]];
   for (const [command, args] of loaders) {
     const { code, said } = await work(command, args, options);
     if (code === 0) {
@@ -81,7 +81,7 @@ async function fetched(url, options) {
     }
     if (FULL.test(said)) throw failed("disk_full");
     // curl distinguishes name resolution and connection failures from an HTTP refusal.
-    if (command === "curl" && [5, 6, 7].includes(code)) throw failed("network_unreachable");
+    if (command === "/usr/bin/curl" && [5, 6, 7].includes(code)) throw failed("network_unreachable");
     if (code !== -1) break;
   }
   throw failed("provider_busy");
@@ -91,7 +91,7 @@ const powershell = (args, options) => work(POWERSHELL, ["-NoProfile", "-NonInter
 
 async function claudeOfficial(options) {
   if (process.platform === "win32") return powershell(["-Command", `$ErrorActionPreference = 'Stop'; irm ${INSTALLER.win32} | iex`], options);
-  return work("bash", [await fetched(INSTALLER.posix, options)], options);
+  return work("/bin/bash", [await fetched(INSTALLER.posix, options)], options);
 }
 
 /**
@@ -102,7 +102,7 @@ async function claudeOfficial(options) {
  * work in and is told with its `--dir` where the program belongs.
  */
 async function geminiOfficial({ target, ...options }) {
-  if (process.platform !== "win32") return work("bash", [await fetched(GEMINI_INSTALLER.posix, options), "--dir", path.dirname(target)], { ...options, env: { ...options.env, HOME: options.cwd } });
+  if (process.platform !== "win32") return work("/bin/bash", [await fetched(GEMINI_INSTALLER.posix, options), "--dir", path.dirname(target)], { ...options, env: { ...options.env, HOME: options.cwd } });
   const file = path.join(options.cwd, "install.ps1");
   const { code, said } = await powershell(["-Command", `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; iwr -UseBasicParsing ${GEMINI_INSTALLER.win32} -OutFile $env:CONSENS_INSTALLER`], { ...options, env: { ...options.env, CONSENS_INSTALLER: file } });
   if (code !== 0) throw failed(FULL.test(said) ? "disk_full" : "provider_busy");
@@ -189,14 +189,14 @@ export class GeminiKeeper extends Keeper {
 
 class Installer {
   /** `run` does the work and `find` looks for what is there: tests bring their own, so that none of them ever installs anything. */
-  constructor({ home = os.homedir(), env = process.env, run: official, find, limit = LIMIT, log = () => {} }) {
-    Object.assign(this, { home, env, run: official, find, limit, log });
+  constructor({ home = os.homedir(), env = process.env, run: official, find, start, limit = LIMIT, log = () => {} }) {
+    Object.assign(this, { home, env, run: official, find, start, limit, log });
     this.running = null;
   }
 
   /** Resolves once the program is there and starts. Throws an error whose `code` says why not. Pressed twice, it is one installation. */
-  install(update) {
-    this.running ||= this.begin(update).finally(() => { this.running = null; this.ending = null; });
+  install(update, approved) {
+    this.running ||= this.begin(update, approved).finally(() => { this.running = null; this.ending = null; });
     return this.running;
   }
 
@@ -218,16 +218,21 @@ class Installer {
     await this.running?.catch(() => {});
   }
 
-  async begin(update) {
+  async begin(update, approved) {
     this.ending = new AbortController();
     const { signal } = this.ending;
     const { home, env, target } = this;
     await this.tidy();
     // A previous Install click cannot turn into permission to update a program found meanwhile.
+    if (update && (!update.installation || this.identify(update) !== update.installation)) throw failed("program_changed");
     const found = await this.find({ home, env, hint: update?.command });
-    if (update && (!found?.outdated || found.command !== update.command)) return;
-    if (!update && found) return;
-    if (!update && fs.lstatSync(target, { throwIfNoEntry: false })) throw failed("provider_error");
+    if (update) {
+      if (!found?.outdated || this.identify(found) !== update.installation) throw failed("program_changed");
+    } else {
+      if (found && !approved) return;
+      if (found) throw failed("program_changed");
+      if (fs.lstatSync(target, { throwIfNoEntry: false })) throw failed(this.brokenLink?.() ? "claude_broken" : "provider_error");
+    }
     // Under root it would belong to root, and the person could not use it.
     if (process.getuid?.() === 0) throw failed("provider_error");
     const timer = setTimeout(() => this.ending?.abort(), this.limit);
@@ -236,13 +241,17 @@ class Installer {
       folder = this.folder();
       if (update) {
         const action = this.updateFor(found.command);
-        if (!action) throw failed("update_manual");
+        if (!action || this.identify(found, action) !== update.installation) throw failed("program_changed");
+        approved?.();
         const [manager, args] = action;
         const result = await this.upgrade(manager, args, { env: childEnv(env), cwd: folder, signal });
-        if (result.code !== 0 || (await this.find({ home, env, hint: found.command }))?.outdated) throw failed("update_failed");
+        const checked = await this.find({ home, env, hint: found.command });
+        if (result.code !== 0 || !checked || checked.outdated) throw failed("update_failed");
         return;
       }
-      const { code, said } = await this.run({ env: childEnv(env), cwd: folder, signal, target });
+      approved?.();
+      const system = process.platform === "win32" ? {} : { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
+      const { code, said } = await this.run({ env: childEnv(env, system), cwd: folder, signal, target, start: this.start });
       if (await this.find({ home, env })) return;
       this.broken();
       if (signal.aborted) throw failed("cancelled");
@@ -259,20 +268,27 @@ class Installer {
   }
 
   /** The same as the page sees it: at work, then there, or not there with the reason. */
-  async serve(providers) {
-    const { id } = this, driver = providers.drivers[id];
-    if (!providers.allowed.includes(id) || ["installing", "signing_in"].includes(providers.states[id].state)) return;
-    // The reason stays with whoever looks next, or it would be gone before the person has read it.
-    const update = id === "claude" && driver.program?.outdated && ["update_required", "update_failed"].includes(providers.states[id].detail)
-      ? driver.program : null;
-    if (driver.program && !update) return;
+  async serve(providers, action = "install", accepted = () => {}) {
+    const { id } = this, driver = providers.drivers[id], status = providers.states[id];
+    const update = action === "update" && id === "claude" && driver.program?.outdated
+      && ["update_required", "update_failed"].includes(status.detail) ? driver.program : null;
+    if (!providers.allowed.includes(id) || this.running || (action === "update" ? !update : driver.program || status.state !== "absent")) {
+      throw failed("program_changed");
+    }
     driver.missed = "";
     providers.settingUp(id, "installing");
-    await this.install(update).catch((error) => {
-      const known = ["provider_busy", "network_unreachable", "disk_full", "cancelled"];
+    try {
+      await this.install(update, () => {
+        if (!providers.allowed.includes(id) || this.ending.signal.aborted || (update && driver.program !== update)) throw failed("program_changed");
+        accepted();
+      });
+    } catch (error) {
+      if (error.code === "program_changed") throw error;
+      const known = ["claude_broken", "provider_busy", "network_unreachable", "disk_full", "cancelled"];
       driver.missed = update ? "update_failed" : known.includes(error.code) ? error.code : "provider_error";
-    });
-    if (providers.allowed.includes(id)) await providers.refresh(id, { afterSetup: true });
+    } finally {
+      if (providers.allowed.includes(id)) await providers.refresh(id, { afterSetup: true });
+    }
   }
 
   stop() {
@@ -290,19 +306,42 @@ export class ClaudeInstaller extends Installer {
 
   get target() { return targetOf(this.home); }
 
+  brokenLink() {
+    try { return Boolean(fs.lstatSync(this.target, { throwIfNoEntry: false })?.isSymbolicLink() && !fs.existsSync(this.target)); }
+    catch { return false; }
+  }
+
+  /** A path alone says nothing about a link's destination, the package manager or the installed version. */
+  identify({ command, version }, action = this.updateFor(command)) {
+    if (!action || !version) return null;
+    try {
+      const mark = file => {
+        const { dev, ino, mtimeMs, size } = fs.statSync(file);
+        return [fs.realpathSync(file), dev, ino, mtimeMs, size];
+      };
+      return JSON.stringify([command, version, mark(command), action, mark(action[0]),
+        ...(action[1][0]?.endsWith("npm-cli.js") ? [mark(action[1][0])] : [])]);
+    } catch { return null; }
+  }
+
   /** /usr/local/bin/claude can belong to Homebrew, npm or neither. Follow the link and keep the package's own prefix and channel. */
   updateFor(command, platform = process.platform) {
     const { env, home } = this;
     try {
-      if (new ClaudeKeeper({ home, env }).own(command)) return [command, ["update"]];
       const target = fs.realpathSync(command);
+      const within = (file, root) => {
+        const relative = path.relative(fs.realpathSync(root), fs.realpathSync(file));
+        return relative && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
+      };
+      if (!within(target, home)) return null;
+      if (new ClaudeKeeper({ home, env }).own(command)) return [command, ["update"]];
       if (platform === "win32") {
         const local = env.LOCALAPPDATA || path.join(home, "AppData", "Local");
         const winget = path.join(local, "Microsoft", "WindowsApps", "winget.exe");
         for (const [index, root] of wingetRoots(home, env).entries()) {
           const file = path.relative(path.join(root, "Packages"), target).replaceAll("\\", "/");
-          if (/^Anthropic\.ClaudeCode_[^/]+\/claude\.exe$/i.test(file) && fs.existsSync(winget)) {
-            return [winget, ["upgrade", "--id", "Anthropic.ClaudeCode", "--exact", "--scope", index ? "machine" : "user", "--disable-interactivity"]];
+          if (!index && /^Anthropic\.ClaudeCode_[^/]+\/claude\.exe$/i.test(file) && fs.existsSync(winget) && within(winget, home)) {
+            return [winget, ["upgrade", "--id", "Anthropic.ClaudeCode", "--exact", "--scope", "user", "--disable-interactivity"]];
           }
         }
       }
@@ -310,7 +349,7 @@ export class ClaudeInstaller extends Installer {
       const cask = /^(.+)\/Caskroom\/(claude-code(?:@latest)?)\/[^/]+\/claude$/.exec(normalized);
       if (cask) {
         const brew = path.join(cask[1], "bin", "brew");
-        if (fs.existsSync(brew)) return [brew, ["upgrade", cask[2]]];
+        if (fs.existsSync(brew) && within(brew, cask[1])) return [brew, ["upgrade", cask[2]]];
       }
       const npm = /^(.+)\/node_modules\/@anthropic-ai\/claude-code\/(?:bin\/claude(?:\.exe)?|cli\.js)$/.exec(normalized);
       if (!npm) return null;
@@ -318,17 +357,9 @@ export class ClaudeInstaller extends Installer {
       if (!windows && !npm[1].endsWith("/lib")) return null;
       const prefix = path.normalize(windows ? npm[1] : path.dirname(npm[1]));
       const args = ["install", "-g", "--prefix", prefix, "@anthropic-ai/claude-code@latest"];
-      if (windows) {
-        // Node does not start npm.cmd directly. Use the JS entry point of the same Node installation.
-        for (const folder of [prefix, ...(env.PATH || env.Path || "").split(";")]) {
-          if (!path.isAbsolute(folder)) continue;
-          const node = path.join(folder, "node.exe"), cli = path.join(folder, "node_modules", "npm", "bin", "npm-cli.js");
-          if (fs.existsSync(node) && fs.existsSync(cli)) return [node, [cli, ...args]];
-        }
-      } else {
-        const manager = path.join(prefix, "bin", "npm");
-        if (fs.existsSync(manager)) return [manager, args];
-      }
+      const node = windows ? path.join(prefix, "node.exe") : path.join(prefix, "bin", "node");
+      const cli = path.join(npm[1], "node_modules", "npm", "bin", "npm-cli.js");
+      if (within(node, prefix) && within(cli, prefix)) return [node, [cli, ...args]];
     } catch { /* Installation changed or ownership unknown. Never guess. */ }
     return null;
   }
@@ -455,6 +486,20 @@ export class GeminiSignIn {
     gemini.unsigned = "";
     providers.settingUp("gemini", "signing_in");
     const timer = setTimeout(() => ending.abort(), this.limit);
+    // A login in another terminal can have resolved the problem while the dialog was open.
+    if (this.anew) {
+      const current = await gemini.look().catch(() => null);
+      if (this.ending !== ending || ending.signal.aborted || !providers.allowed.includes("gemini")
+          || !["account_unnamed", "not_eligible"].includes(current?.detail)) {
+        clearTimeout(timer);
+        if (this.ending === ending) {
+          this.ending = null;
+          this.anew = false;
+          if (providers.allowed.includes("gemini")) await providers.refresh("gemini", { afterSetup: true });
+        }
+        return;
+      }
+    }
     const unsigned = await this.login(gemini.program.command, { signal: ending.signal, repeated }).catch(() => "provider_error");
     clearTimeout(timer);
     if (this.ending !== ending) return;

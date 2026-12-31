@@ -15571,9 +15571,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
   ihn vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
-  `siwc.mjs` wechselt die Registrierung erst nach erfolgreicher Prüfung. `vendor.mjs` aktualisiert eine
-  erkannte veraltete Claude-Installation auf Klick mit ihrem Paketmanager über den signierten Installationsweg.
-  [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/onboarding.test.mjs`, `test_connect_line.py`.
+  `App.chatGPTBusy` sperrt den Kontowechsel bei laufender Arbeit. `siwc.mjs` prüft Berechtigung und
+  Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
+  Registrierung der Sitzung gebunden. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
+  für `agreed.mjs`, `balancer.mjs` und den Verbrauch. Ohne eindeutige Zuordnung zählt die einzelne
+  Registrierung. `attempt` meldet einen gescheiterten Wechsel unabhängig vom aktiven Konto,
+  `models_stale` kennzeichnet die letzte bestätigte Liste desselben Kontos.
+  Mit `installs: 3` prüft `vendor.mjs` die signierte Aktion, das aufgelöste Ziel, die Version und den
+  Installationsweg. Die Diagnose liest nach einer Reparatur alle Zeilen des Anbieters neu und nutzt
+  bei Bedarf die Offlinehilfe passend zu `host`. `App.connectDetail(plan, detail)` übersetzt die Kennungen.
+  [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/registration.test.mjs`,
+  `onboarding.test.mjs`, `vendor.test.mjs`, `test_connect_state.py` und `tests/js/connect-doctor.test.mjs`.
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
   vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
   `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim
@@ -16058,7 +16066,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   einen neuen Chat mit (`connectAccess.without`, `holdsBack`). Abmelden löscht den Schlüssel
   und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
   vor `signOut`, höchstens 3 s).
-- `connect-more.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`): die Karte, mit der
+- `connect-more-gate.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`)
+  lädt nur bei einer Zugriffsfrage `connect-more.js` (`later`: `connect-more`, `App.connectMoreCard`).
+  Gehören Konto und Antwort beim Eintreffen noch zusammen, erscheint die Karte, mit der
   die KI nach dem ganzen Computer fragt ([Vertrag](connect.md), „Mehr Zugriff“). Nur unter der neuesten fertigen Antwort
   und nur, solange der Chat weniger darf. `liveTurn.take` entfernt die Karte beim Wechsel in den Verlauf.
   Eine ausstehende Bestätigung gilt nur für die anfragende Antwort. Vor dem Ausblenden der Karte prüft `goOn` die

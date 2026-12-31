@@ -17,7 +17,7 @@ import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
 import { codexParts } from "../spent.mjs";
-import { accountKey, shownPath } from "../text.mjs";
+import { shownPath } from "../text.mjs";
 import { behindLinks, toolchains } from "../toolchains.mjs";
 import { Unknown } from "../unknown.mjs";
 import { VERSION } from "../version.mjs";
@@ -881,9 +881,9 @@ export async function findCodex({ env = process.env, home = os.homedir() } = {})
  * How much of the plan is used, or null. The sign-in for other apps gives no
  * access to that, but the person's own Codex says it to every program that
  * asks it (`codex app-server`): it stays signed in as it is, no model is asked
- * and nothing is paid. Only its answer about the same account counts (`owner`).
+ * and nothing is paid. Only an answer for the same user and workspace counts.
  */
-export async function readCodexUsage({ command, owner, env = childEnv(), cwd = os.tmpdir(), timeout = USAGE_LIMIT, signal }) {
+export async function readCodexUsage({ command, user, workspace, env = childEnv(), cwd = os.tmpdir(), timeout = USAGE_LIMIT, signal }) {
   if (signal?.aborted) return null;
   const requests = [
     ["initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION } }],
@@ -901,8 +901,8 @@ export async function readCodexUsage({ command, owner, env = childEnv(), cwd = o
       env, cwd,
       onMessage: ({ id, method, result }) => {
         if (method || id !== step) return;
-        const { type, email } = result?.account || {};
-        if (!result || (step === 1 && (type !== "chatgpt" || !owner || accountKey(email) !== owner))) resolve(null);
+        const { type, chatgptUserId, chatgptAccountId } = result?.account || {};
+        if (!result || (step === 1 && (type !== "chatgpt" || !user || !workspace || chatgptUserId !== user || chatgptAccountId !== workspace))) resolve(null);
         else if (step === 2) resolve(result.rateLimitsByLimitId?.codex || result.rateLimits);
         else {
           if (step === 0) lines.send({ method: "initialized" });

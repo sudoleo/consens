@@ -1,5 +1,5 @@
 {
-  "sources": "0ee06dadc4ac",
+  "sources": "e366e5e9bb80",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -209,6 +209,7 @@
     "static/js/connect-login.js",
     "static/js/connect-memory.js",
     "static/js/connect-mention.js",
+    "static/js/connect-more-gate.js",
     "static/js/connect-more.js",
     "static/js/connect-outbox.js",
     "static/js/connect-panel.js",
@@ -854,7 +855,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.ba2de3f20647.js",
+      "src": "/static/dist/app.125d04fb73fd.js",
       "module": false,
       "defer": true
     }
@@ -1001,14 +1002,19 @@
       "style": "/static/dist/later-settings.6bd18f315c9d.css"
     },
     {
+      "name": "connect-more",
+      "src": "/static/dist/later-connect-more.8fdf6adc8459.js",
+      "style": "/static/dist/later-connect-more.a4e8d5c83d91.css"
+    },
+    {
       "name": "connect-doctor",
-      "src": "/static/dist/later-connect-doctor.9a3259b35f23.js",
+      "src": "/static/dist/later-connect-doctor.5378fb14f871.js",
       "style": "/static/dist/later-connect-doctor.52687d6065f1.css"
     },
     {
       "name": "connect-setup",
       "src": "/static/dist/later-connect-setup.c266e7e56459.js",
-      "style": "/static/dist/later-connect-setup.d257df8acc05.css"
+      "style": "/static/dist/later-connect-setup.c3694d956443.css"
     },
     {
       "name": "watches",
@@ -1146,7 +1152,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.d9067bb33902.css",
+    "app": "/static/dist/app.473e5a357cf8.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"

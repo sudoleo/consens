@@ -24,7 +24,7 @@ afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.rest
 const settle = w => new Promise(done => { w.setTimeout(done, 20); });
 async function boot(devices = [computer()], { plans = { claude: true, chatgpt: true }, answer, list = {}, pick = null, chats = false } = {}) {
   const calls = [];
-  const ctx = loadScripts(['static/js/connect.js', ...(chats ? ['static/js/connect-chats.js'] : [])], {
+  const ctx = loadScripts(['static/js/connect-details.js', 'static/js/connect.js', ...(chats ? ['static/js/connect-chats.js'] : [])], {
     body: '<div id="bookmarksContainer"></div>',
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
@@ -762,7 +762,7 @@ describe('the chats this browser remembers', () => {
   });
 
   it('of another account are never shown', async () => {
-    const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(w) {
+    const ctx = loadScripts(['static/js/connect-details.js', 'static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(w) {
       w.localStorage.setItem(KEY, JSON.stringify({ uid: 'someone', chats: [{ id: id(1), title: 'Theirs', time: iso(0), plan: 'claude' }] }));
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       w.App = { bookmarkUi: { addListRows: vi.fn() } };
@@ -1054,4 +1054,25 @@ describe("Automatic on the user's own plans", () => {
     expect(connect.automatic.pending(error, OWN)).toContain("another plan");
     expect(frame("error", { code: "limit_reached", balance: "other" }).balance).toBeUndefined();
   });
+});
+
+it("takes the latest confirmed limit, including when a full window is already over", async () => {
+  const at = Date.now() + HOUR;
+  for (const earlier of [at - 2 * HOUR, at - HOUR / 2]) {
+    const claude = { ...ready(), state: "limited", resets_at: at, usage: [{ window: "five_hour", used: 1, resets_at: iso(earlier) }] };
+    const { connect, w } = await boot([computer({ providers: { claude } })]);
+    const when = new Date(at).toDateString() === new Date().toDateString() ? w.App.format.time(at) : w.App.format.upcoming(at);
+    expect(connect.sendBlocker("plan:claude:m1")?.message).toContain(when);
+  }
+});
+
+it("reports sign-in outcomes separately and explains plan errors without claiming sign-out", async () => {
+  const attempt = { result: "rejected", detail: "provider_busy", at: Date.now() };
+  const chatgpt = { ...ready(), busy: true, attempt, models_stale: true };
+  for (const [detail, expected] of [["update_manual", "Update Claude Code"], ["claude_api", "a paid plan"], ["update_failed", "The update failed"], ["plan_permission", "Allow consens"]]) {
+    const plan = detail === "plan_permission" ? "chatgpt" : "claude";
+    const { connect } = await boot([computer({ installs: 3, providers: { chatgpt, [plan]: { ...chatgpt, state: "error", detail } } })]);
+    expect(connect.devices()[0]).toMatchObject({ installs: 3, providers: { chatgpt: { busy: true, attempt, modelsStale: true } } });
+    expect(connect.blocked(connect.devices()[0], plan).words).toContain(expected);
+  }
 });

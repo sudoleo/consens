@@ -14,7 +14,7 @@ async function page({ rows = [ok], raw = {}, ask, unavailable, id = "mac", devic
   const request = vi.fn(async () => ({ devices: device ? [computer] : [] }));
   const connect = {
     devices: () => [computer], user: () => "owner", subscribe: vi.fn(), allowed: () => ["claude", "chatgpt", "gemini"],
-    systemOf: name => name, request, firstReady: vi.fn(),
+    systemOf: name => name, app: () => raw.download || "", request, firstReady: vi.fn(),
     PROVIDERS: { claude: { name: "Claude", program: "Claude Code" }, chatgpt: { name: "ChatGPT" }, gemini: { name: "Gemini" } },
     ask: vi.fn(ask || (async () => { if (unavailable) throw unavailable; return { checks: rows }; })),
   };
@@ -68,7 +68,7 @@ it("shows only a preview of fixed fields and copies exactly that text only on a 
 });
 
 it.each(["mac", "windows"])("explains how to start on %s and keeps doctor as the last resort", async platform => {
-  const { connect, find, document } = await page({ raw: { online: false, platform, last_seen_at: "2026-02-01T10:00:00Z" } });
+  const { connect, find, document } = await page({ raw: { online: false, platform, providers: { claude: { host: "desktop" } }, download: "/app", last_seen_at: "2026-02-01T10:00:00Z" } });
   expect(connect.ask).not.toHaveBeenCalled();
   expect(find("ol").children.length).toBe(3);
   expect(find("ol").textContent).toContain(platform === "mac" ? "Command" : "Windows key");
@@ -89,7 +89,7 @@ it("separates the access question from sleep and an offline browser from an offl
 });
 
 it("offers an update for an older computer and a new pairing for a missing one", async () => {
-  const old = await page({ unavailable: { status: 404 }, raw: { providers: { claude: { state: "ready", models: [{ id: "one" }] } } } });
+  const old = await page({ unavailable: { status: 404 }, raw: { available_version: "1.2.4", providers: { claude: { state: "ready", models: [{ id: "one" }] } } } });
   expect(old.find(".doctor-content").textContent).toContain("One model available");
   old.press("version");
   expect(old.App.connectSetup.update).toHaveBeenCalledWith("mac");
@@ -107,17 +107,17 @@ it("uses the approval dialog and rechecks just that key", async () => {
   expect(find(".doctor-good")).toBeTruthy();
 });
 
-it("signs a repair once and replaces just the one result with the reply", async () => {
+it("signs a repair once and checks the whole provider afterwards", async () => {
   const result = Promise.withResolvers();
-  const { connect, press, find } = await page({ ask: async (_, method) => method === "GET" ? { checks: [reload, ok] } : result.promise });
+  const { connect, press, find } = await page({ ask: async (_, method, path) => method === "GET" ? { checks: path.includes("id=claude") ? [listed] : [reload, ok] } : result.promise });
   press("claude.models");
   press("claude.models");
   await pause();
   expect(connect.ask).toHaveBeenLastCalledWith("mac", "POST", "/doctor/repair", { id: "claude.models" }, { sign: true });
   result.resolve(listed);
   await pause();
-  expect(connect.ask).toHaveBeenCalledTimes(2);
-  expect(find(".doctor-more").textContent).toMatch(/2 models available.*Approved/);
+  expect(connect.ask).toHaveBeenCalledTimes(3);
+  expect(find(".doctor-more").textContent).toMatch(/Approved.*2 models available/);
   expect(find(".doctor-good")).toBeTruthy();
 });
 
@@ -206,4 +206,51 @@ it("uses the setup messages for all provider details without exposing the execut
   const { find } = await page({ rows, raw: { providers: { claude: { path: "/Users/Private/claude" } } } });
   for (const text of Object.values(App.connectDetails)) expect(find(".doctor-content").textContent).toContain(text);
   expect(find("pre").textContent).not.toContain("/Users/Private");
+});
+
+it("replaces every provider row after a reload and never loses a new login error", async () => {
+  const stale = check("chatgpt.models", "fail", "models_unavailable", "chatgpt.models");
+  const signed = check("chatgpt.login", "ok", "signed_in");
+  const expired = check("chatgpt.login", "fail", "login_expired", "chatgpt.login");
+  const unknown = check("chatgpt.models", "info", "unknown");
+  const { press, find } = await page({ ask: async (_, method, path) => method === "POST" ? unknown :
+    { checks: path.includes("id=chatgpt") ? [expired, unknown] : [signed, stale] } });
+  press("chatgpt.models");
+  await pause();
+  expect(find(".doctor-good")).toBeNull();
+  expect(find('[data-check="chatgpt.login"]').dataset.tone).toBe("fail");
+});
+
+it("goes offline during repair, keeps the report current and shows commands for the installed version", async () => {
+  const { press, find } = await page({ ask: async (_, method) => {
+    if (method === "POST") throw { code: "device_offline" };
+    return { checks: [reload] };
+  } });
+  press("claude.models");
+  await pause();
+  expect(find("pre").textContent).toContain("offline");
+  expect(find(".doctor-content").textContent).not.toContain("connect repair");
+  expect(find("code").textContent).toBe("connect run");
+});
+
+it("uses the available terminal commands and only offers real updates", async () => {
+  const { find } = await page({ raw: { online: false, version: "1.17.17" } });
+  expect(find(".doctor-content").textContent).not.toMatch(/consens icon|connect repair/);
+  expect(find("code").closest("details")?.open).not.toBe(false);
+  for (const available_version of ["", "1.17.17", "1.17.9"]) {
+    const old = await page({ unavailable: { status: 404 }, raw: { version: "1.17.17", available_version } });
+    expect(old.find('[data-check="version"] button')).toBeNull();
+  }
+});
+
+it("lets setup take over an alternative and explains Gemini's own updates", async () => {
+  const { App, connect, press, find } = await page({ rows: [listed,
+    check("gemini.version", "fail", "update_manual", "gemini.manual"),
+    check("chatgpt.limit", "warn", "limit", "chatgpt.another")] });
+  expect(find('[data-check="gemini.version"]').textContent).not.toContain("Claude");
+  App.connectSetup.usePlan = vi.fn(() => true);
+  connect.firstReady.mockReturnValue({ plan: "claude" });
+  press("chatgpt.limit");
+  expect(App.connectSetup.usePlan).toHaveBeenCalledWith("claude");
+  expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
 });

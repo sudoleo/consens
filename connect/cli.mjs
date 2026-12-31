@@ -319,7 +319,10 @@ class Cli {
       this.say("login.not_offered");
       return 1;
     }
-    await tell(this.paths, "login");
+    if (!await tell(this.paths, "login")) {
+      this.say("login.failed");
+      return 1;
+    }
     let shown = "";
     for (;;) {
       live = await tell(this.paths, "status");
@@ -330,6 +333,10 @@ class Cli {
         shown = state;
       }
       if (!["installing", "signing_in"].includes(state)) {
+        if (live?.providers.chatgpt?.attempt) {
+          this.say(...describe("chatgpt", live.providers.chatgpt));
+          return 1;
+        }
         if (state === "ready") this.say(...describe("chatgpt", live.providers.chatgpt));
         // Between the browser's answer and the first look at the plan it is neither.
         else if (state === "signed_out" && !detail) {
@@ -445,9 +452,10 @@ class Cli {
   }
 
   /** For Codex, which asks here whenever it needs a fresh token. */
-  async token() {
+  async token([registration] = []) {
     try {
-      process.stdout.write(await new ChatGPTAccount(this.paths.chatgpt).accessToken());
+      if (!/^[0-9a-f]{16}$/.test(registration || "")) return 1;
+      process.stdout.write(await new ChatGPTAccount(this.paths.chatgpt).accessToken({ registration }));
       return 0;
     } catch (error) {
       process.stderr.write(`${error.code || "provider_error"}\n`);

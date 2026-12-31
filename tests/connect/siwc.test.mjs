@@ -186,9 +186,9 @@ test("a closed page opens again, and its answer counts", async (t) => {
 });
 
 test("without an email, the verified subject distinguishes accounts without revealing it", async (t) => {
-  async function owner(sub) {
+  async function owner(sub, workspace = "workspace") {
     const { openai, account } = setup(t);
-    openai.claims = { email: "", sub };
+    openai.claims = { email: "", sub, chatgpt_account_id: workspace };
     await account.signIn(openai.browser());
     const status = account.status();
     assert.equal(status.email, "");
@@ -198,6 +198,8 @@ test("without an email, the verified subject distinguishes accounts without reve
   const first = await owner("User");
   assert.equal(await owner("User"), first);
   assert.notEqual(await owner("user"), first);
+  assert.notEqual(await owner("User", "second"), first);
+  assert.notEqual(await owner("User", ""), await owner("User", ""));
 });
 
 test("signing out during an exchange keeps its late reply from replacing the next account", async (t) => {

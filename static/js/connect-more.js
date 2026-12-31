@@ -1,4 +1,4 @@
-// App.connectMore: the card under an answer whose AI needs more than the folder
+// App.connectMoreCard: the card under an answer whose AI needs more than the folder
 // its chat works in (connect/access_tool.mjs). The yes raises the level of this
 // same chat and lets it go on with a signed message; the computer decides
 // whether that level was granted there, and is asked first where it was not.
@@ -96,5 +96,5 @@
   }
 
   connect.subscribe(() => setTimeout(draw));
-  App.connectMore = Object.freeze({ under });
+  App.connectMoreCard = Object.freeze({ under });
 })();

@@ -1634,9 +1634,15 @@ export class Api {
   }
 
   /** Puts a program on this computer, so only an approved browser asks for it. How it goes, the state of the provider says. */
-  installProgram(asked) {
+  async installProgram(asked) {
     this.access.admit(asked, { always: true });
-    this.install(asked.plan);
+    const { proof, ...body } = asked.json;
+    const action = Object.keys(body).length ? body.action : "install";
+    if (!["install", "update"].includes(action) || Object.keys(body).length > 1) return refuse(422, "invalid_request");
+    // Acknowledge only after the program was rechecked. The download can outlive the request.
+    await new Promise((resolve, reject) => {
+      this.install(asked.plan, action, resolve).then(resolve, reject);
+    });
     return json(202, {});
   }
 

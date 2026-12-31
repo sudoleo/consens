@@ -15,7 +15,7 @@ afterEach(() => { env?.window.close(); env = null; });
 
 function boot({ most = "all", ready = true } = {}) {
   const state = { access: "folder", most, ready, busy: false, open: CHAT, done: [], asking: false, listener: null };
-  env = loadScripts(["static/js/connect-more.js"], {
+  env = loadScripts(["static/js/connect-more-gate.js", "static/js/connect-more.js"], {
     body: '<div><div id="agentAnswerBody">Done.</div></div><div class="old"><div id="old">Old.</div></div>',
     before(w) {
       w.App = {
@@ -37,6 +37,28 @@ function boot({ most = "all", ready = true } = {}) {
 }
 
 describe("App.connectMore", () => {
+  it("only loads for a request and discards a late card after a new answer or account change", async () => {
+    const { show, card } = boot();
+    const app = env.window.App, real = app.connectMoreCard;
+    delete app.connectMoreCard;
+    const loads = [];
+    let finish;
+    app.authState = { generation: 1 };
+    app.later = { load: name => new Promise(resolve => { loads.push(name); finish = resolve; }) };
+    await show(turn({ access_wanted: null }));
+    expect(loads).toEqual([]);
+    for (const change of [() => show(null), () => app.authState.generation++, () => {}]) {
+      const shown = show();
+      change();
+      app.connectMoreCard = real;
+      finish(true);
+      await shown;
+      expect(Boolean(card())).toBe(loads.length === 3);
+      delete app.connectMoreCard;
+    }
+    expect(loads).toEqual(["connect-more", "connect-more", "connect-more"]);
+  });
+
   it("says who needs it, why and what it means, and one click lets the same chat go on", async () => {
     const { state, show, words, click } = boot();
     show();

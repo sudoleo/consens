@@ -233,3 +233,43 @@ test("signing out says which sign-ins stay, of Google's only where that plan is 
     assert.deepEqual(output, said.map(key => say(key, "de")));
   }
 });
+
+test("the offline service can have no provider list yet", async t => {
+  const paths = place();
+  connected(paths);
+  const claude = path.join(paths.home, "test-claude");
+  fs.writeFileSync(claude, "");
+  writeJson(paths.settings, { claude });
+  new ChatGPTAccount(paths.chatgpt).save({ client_id: "one", refresh_token: "r", scopes: [PLAN_SCOPE] });
+  const result = await check(paths, { drivers: undefined, live: { online: false, allowed: [], providers: {} } });
+  assert.ok(result.some(([, key]) => key === "doctor.claude_found"));
+  assert.ok(result.some(([, key]) => key === "doctor.chatgpt_login"));
+  assert.doesNotMatch(JSON.stringify(result), /gemini/i);
+});
+
+test("login reports the failed attempt even if the account is still ready", async t => {
+  const paths = place();
+  let attempt;
+  const door = await listen(paths, {
+    status: () => ({ allowed: ["chatgpt"], providers: { chatgpt: { state: "ready", attempt } } }),
+    login: () => { attempt = { at: Date.now(), result: "failed", detail: "browser_failed" }; return { started: true }; },
+  });
+  t.after(() => door.close());
+  const output = [];
+  assert.equal(await main(["login"], { env: { CONSENS_HOME: paths.home, LANG: "de" }, print: line => output.push(line) }), 1);
+  assert.match(output.join(" "), /Browser/);
+});
+
+test("browser launch failure is reported even when the process started", async () => {
+  const { openPage } = await import("../../connect/work.mjs");
+  const { spawn } = await import("node:child_process");
+  await assert.rejects(openPage("unused", () => spawn(process.execPath, ["-e", "process.exit(1)"])), { code: "browser_failed" });
+});
+
+test("the system sleep query uses the system program", async () => {
+  const { sleepMinutes } = await import("../../connect/doctor.mjs");
+  await sleepMinutes({ platform: "linux", execute: async command => {
+    assert.equal(command, "/usr/bin/gsettings");
+    return { code: 0, stdout: "nothing" };
+  } });
+});

@@ -95,7 +95,11 @@ for (const refused of [true, false]) test("Other account starts clean and cancel
   await plans.login();
   assert.deepEqual([query.client_id, query.login_hint, query.id_token_hint], ["dynamic_agent_client", undefined, undefined]);
   assert.deepEqual([states[0].state, states[0].detail, states[0].account, states[0].models], ["signing_in", "", "", []]);
-  if (!refused) assert.deepEqual(plans.states.chatgpt, before);
+  if (!refused) {
+    const { attempt, ...kept } = plans.states.chatgpt;
+    assert.equal(attempt.result, "canceled");
+    assert.deepEqual(kept, before);
+  }
   assert.equal(await driver.account.accessToken(), "before");
 });
 
@@ -210,7 +214,7 @@ test("only an explicit install request updates the identified Claude installatio
     [".local/share/claude/versions/2.0.0", ".local/bin/claude", ".local/bin/claude", ["update"]],
     ["Caskroom/claude-code@latest/2.0.0/claude", "bin/claude", "bin/brew", ["upgrade", "claude-code@latest"]],
     ["Caskroom/claude-code/2.0.0/claude", "bin/claude", "bin/brew", ["upgrade", "claude-code"]],
-    ["lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe", "bin/claude", "bin/npm", ["install", "-g", "--prefix", ".", "@anthropic-ai/claude-code@latest"]],
+    ["lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe", "bin/claude", "bin/node", ["lib/node_modules/npm/bin/npm-cli.js", "install", "-g", "--prefix", ".", "@anthropic-ai/claude-code@latest"]],
     ["bin/unknown", "bin/claude", "", []],
   ]) {
     const home = path.join(tempDir(t), "Büro Setup");
@@ -220,9 +224,15 @@ test("only an explicit install request updates the identified Claude installatio
     fs.writeFileSync(target, "");
     fs.symlinkSync(target, command);
     if (manager && manager !== link) fs.writeFileSync(path.join(home, manager), "", { mode: 0o755 });
+    if (manager === "bin/node") {
+      const cli = path.join(home, args[0]);
+      fs.mkdirSync(path.dirname(cli), { recursive: true });
+      fs.writeFileSync(cli, "");
+      args[0] = cli;
+    }
     const calls = [];
     let old = true;
-    const find = async () => ({ command, outdated: old });
+    const find = async () => ({ command, version: "2.0.0", outdated: old });
     const installer = new ClaudeInstaller({ home, env: { HOME: home, PATH: path.join(home, "bin") }, find,
       upgrade: async (...call) => { calls.push(call); old = false; return { code: 0 }; },
       run: async () => assert.fail("must not reinstall") });
@@ -233,11 +243,13 @@ test("only an explicit install request updates the identified Claude installatio
     await plans.refresh();
     await installer.install();
     assert.equal(calls.length, 0);
-    await installer.serve(plans);
+    driver.program.installation = installer.identify(driver.program);
     if (!manager) {
+      await assert.rejects(installer.serve(plans, "update"), { code: "program_changed" });
       assert.equal(calls.length, 0);
       continue;
     }
+    await installer.serve(plans, "update");
     assert.deepEqual(calls.map(c => c.slice(0, 2)), [[path.join(home, manager), args.map(a => a === "." ? home : a)]]);
     assert.deepEqual(states.map(s => s.state), ["error", "installing", "signed_out"]);
   }
@@ -262,7 +274,7 @@ test("a failed browser launch leaves an existing plan usable and explains the fa
   await plans.refresh();
   await plans.login();
   const status = plans.shown().chatgpt;
-  assert.deepEqual([status.state, status.detail, status.models[0].id], ["ready", "browser_failed", "gpt-test"]);
+  assert.deepEqual([status.state, status.attempt.detail, status.models[0].id], ["ready", "browser_failed", "gpt-test"]);
 });
 
 test("a sign-in failure remains visible over status polls until a retry", async t => {
@@ -294,10 +306,13 @@ test("WinGet and global Windows npm update the matching installation without sta
   const winget = file("Microsoft/WindowsApps/winget.exe");
   for (const [prefix, scope] of [["Microsoft", "user"], ["Programme", "machine"]]) {
     const command = file(prefix + "/WinGet/Packages/Anthropic.ClaudeCode_source/claude.exe");
-    assert.deepEqual(installer.updateFor(command, "win32"), [winget, ["upgrade", "--id", "Anthropic.ClaudeCode", "--exact", "--scope", scope, "--disable-interactivity"]]);
+    assert.deepEqual(installer.updateFor(command, "win32"), scope === "machine" ? null : [winget, ["upgrade", "--id", "Anthropic.ClaudeCode", "--exact", "--scope", scope, "--disable-interactivity"]]);
   }
-  const node = file("node/node.exe"), npm = file("node/node_modules/npm/bin/npm-cli.js");
+  file("node/node.exe");
+  file("node/node_modules/npm/bin/npm-cli.js");
   const command = file("Büro/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe");
+  assert.equal(installer.updateFor(command, "win32"), null);
+  const node = file("Büro/npm/node.exe"), npm = file("Büro/npm/node_modules/npm/bin/npm-cli.js");
   assert.deepEqual(installer.updateFor(command, "win32"), [node, [npm, "install", "-g", "--prefix", path.join(home, "Büro/npm"), "@anthropic-ai/claude-code@latest"]]);
   assert.equal(installer.updateFor(file("Microsoft/WinGet/Links/claude.exe"), "win32"), null);
 });
@@ -326,7 +341,7 @@ test("clearing a Claude installation drops its login path, update attempts do no
   assert.equal(plans.shown().claude.detail, "update_manual");
   assert.equal(plans.shown().claude.path, command);
   driver.installer.install = t.mock.fn();
-  await driver.installer.serve(plans);
+  await assert.rejects(driver.installer.serve(plans), { code: "program_changed" });
   assert.equal(driver.installer.install.mock.callCount(), 0);
   driver.find = async () => null;
   await plans.refresh();
@@ -341,4 +356,32 @@ test("Gemini distinguishes an explicit launch or network failure from a generic 
     const signIn = new GeminiSignIn({ env: { DISPLAY: ":0" }, run: async () => ({ code: 1, said }) });
     assert.equal(await signIn.login("agy", { signal: new AbortController().signal }), expected);
   }
+});
+
+test("Claude accepts the product name before the version and no API key in both replies", posix, async t => {
+  const fake = program(t, "claude", { version: "Claude Code 2.1.355",
+    auth: { loggedIn: true, authMethod: "claude.ai", subscriptionType: "max", apiKeySource: "none" },
+    account: { subscriptionType: "max", apiKeySource: "none" } });
+  const { findClaude, readClaudeModels } = await import("../../connect/providers/claude.mjs");
+  const found = await findClaude({ hint: fake.command, home: fake.dir, env: { PATH: "" }, platform: "win32" });
+  assert.equal(found?.version, "2.1.355");
+  assert.equal((await claudeStatus(fake.command)).state, "ready");
+  assert.ok((await readClaudeModels({ command: fake.command })).length);
+});
+
+test("Windows npm can provide a JavaScript entry point, without a native executable", t => {
+  const home = tempDir(t), dir = path.join(home, "node_modules", "@anthropic-ai", "claude-code");
+  fs.mkdirSync(dir, { recursive: true });
+  const cli = path.join(dir, "cli.js");
+  fs.writeFileSync(cli, "console.log('Claude Code 2.1.355')");
+  fs.writeFileSync(path.join(home, "claude.cmd"), "");
+  assert.ok([...claudePrograms({ home, env: { PATH: home }, platform: "win32" })].includes(cli));
+});
+
+test("a broken Claude link stays untouched with an actionable explanation", posix, async t => {
+  const home = tempDir(t), installer = new ClaudeInstaller({ home, find: async () => null });
+  fs.mkdirSync(path.dirname(installer.target), { recursive: true });
+  fs.symlinkSync(path.join(home, "missing"), installer.target);
+  await assert.rejects(installer.install(), { code: "claude_broken" });
+  assert.ok(fs.lstatSync(installer.target).isSymbolicLink());
 });

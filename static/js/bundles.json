@@ -454,8 +454,8 @@
           "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the button that says where a chat works (its menu is connect-place.js), what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; composer-collapse.js, native-chat.js, agent-chat.js and thread-history.js ask it at runtime."
         },
         {
-          "file": "static/js/connect-more.js",
-          "note": "App.connectMore: the card under an answer whose AI asks for the whole computer (connect/access_tool.mjs). Called by connect-access.js; needs App.connect and App.connectAccess at load, App.agentChat on a click."
+          "file": "static/js/connect-more-gate.js",
+          "note": "App.connectMore: loads the card only when the latest answer requests access to the whole computer."
         },
         {
           "file": "static/js/plan-offer.js",
@@ -1131,6 +1131,11 @@
           "note": "App.memoryConnections: Connected apps and the connect sheet with the token shown once. user-memory.js calls panelLoaded and reset at runtime."
         }
       ]
+    },
+    {
+      "name": "connect-more",
+      "note": "App.connectMoreCard: the request for access to the whole computer. Needs App.connect and App.connectAccess at load, App.agentChat on a click.",
+      "files": ["static/js/connect-more.js"]
     },
     {
       "name": "connect-doctor",
