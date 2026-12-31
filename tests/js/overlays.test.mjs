@@ -67,6 +67,8 @@ describe("no browser windows and no full-screen glass (E1, G1)", () => {
               || selector === ".confirm-dialog > .confirm-modal-content");
             const navigation = file === "static/css/native-navigation.css" && [
               'html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden])',
+              "html.native-tabs-ready .page-back",
+              "html.native-tabs-ready .project-top > .project-back",
               'html.native-tabs-ready dialog.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close',
             ].includes(selector);
             if ((!menu && !navigation) || value.trim() !== "var(--menu-filter, none)") {

@@ -1615,6 +1615,7 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
   html.native-chat .agent-react-pill[data-mark] { display: inline-flex !important; }
 }
 .agent-reactions-row { display: flex; justify-content: space-evenly; padding: 4px 8px 8px; border-bottom: 1px solid var(--line-soft); }
+.agent-reactions-row button:not([hidden]) { background-image: none !important; }
 .agent-reactions-row button { width: 64px; height: 52px; border: 0; border-radius: var(--radius-pill); background: transparent; font-size: 28px; line-height: 1; }
 .agent-reactions-row button[aria-pressed="true"] { background: var(--hover); }
 .agent-reactions-copy { position: relative; margin-left: 5px; color: var(--ink-2); }
@@ -2064,6 +2065,9 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* Under steps they stand on the edge of the steps' words, not under the dots. */
 .agent-activity-note[hidden] ~ :is(.agent-activity-run-details, .agent-usage) { padding-left: 20px; }
 .agent-usage { font-variant-numeric: tabular-nums; }
+/* A history without steps begins with these lines: the gap that sets them
+   off from steps would only push them away from the head. */
+.agent-activity-note.is-alone { margin-top: 0; }
 /* A comparison is the timeline's next entry: what was asked, who answered,
    what came out. The kind of a finding is the colour of its dot. */
 .agent-activity-insights { color: var(--agent-ink); overflow-wrap: anywhere; }
@@ -2778,6 +2782,9 @@ button.thread-switch:focus-visible { outline: var(--focus-ring); outline-offset:
     --font-size-xs: var(--font-size-sm);
   }
   .agent-activity-link:not([hidden]) { font-size: var(--font-size-ui); }
+  /* Its last line is small print: without room it reads as the first line
+     of the answer under it. */
+  .agent-activity[open] > .agent-activity-history { padding-bottom: 14px; }
   .agent-activity-insight-actions .consensus-tab { min-height: 44px; font-size: var(--font-size-ui); }
   .agent-activity-insight-actions .consensus-tab::after { content: none; }
   .agent-activity > summary > :not(.agent-activity-title) { flex-shrink: 0; }
@@ -2865,9 +2872,9 @@ button.thread-switch:focus-visible { outline: var(--focus-ring); outline-offset:
   .consensus-answer-body pre > code::-webkit-scrollbar { display: none; }
   /* Its first line runs under Copy and fades out before it. */
   .consensus-answer-body pre.has-copy > code {
-    padding-right: 52px;
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 64px), transparent calc(100% - 24px));
-    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 64px), transparent calc(100% - 24px));
+    padding-right: 76px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 76px), transparent calc(100% - 44px));
+    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 76px), transparent calc(100% - 44px));
   }
   .consensus-answer-body .code-copy { top: 0; right: 8px; width: 44px; height: 44px; }
   .consensus-answer-body .code-copy svg { width: 17px; height: 17px; }

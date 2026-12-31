@@ -332,6 +332,35 @@ describe("a chat that is not in memory", () => {
   });
 });
 
+describe("a chat that does not open in the iPhone app", () => {
+  async function fail({ from, tab = "chat" }) {
+    const { open, win, page, document, loadBookmarkView } = harness({ a: [] });
+    document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
+    if (from === "history") page.menu = true;
+    if (from === "watches") document.body = { classList: { contains: cls => cls === "is-watch-view" } };
+    const reach = vi.fn();
+    Object.assign(win.App, { showPopup: vi.fn(), nativeNavigation: { current: () => tab, reach } });
+    loadBookmarkView.mockRejectedValue(new Error("nope"));
+    const opening = open("a");
+    for (let i = 0; i < 20; i++) { await new Promise(resolve => setTimeout(resolve)); page.frames.splice(0).forEach(run => run()); }
+    expect(await opening).toBe(false);
+    return { reach, loadBookmarkView, popup: win.App.showPopup };
+  }
+
+  it.each(["history", "watches"])("leads back to the list it was chosen in (%s), and can be tried again there", async from => {
+    const { reach, popup, loadBookmarkView } = await fail({ from });
+    expect(reach.mock.calls).toEqual([[from]]);
+    const tried = loadBookmarkView.mock.calls.length;
+    popup.mock.calls[0][1].action.onAction();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(loadBookmarkView.mock.calls.length).toBeGreaterThan(tried);
+  });
+
+  it("does not take a person away who went on to another tab", async () => {
+    expect((await fail({ from: "history", tab: "profile" })).reach).not.toHaveBeenCalled();
+  });
+});
+
 describe("a chat asked for before it is opened", () => {
   it("is on its way from the press on, and asked for once", async () => {
     const { press, open, loadBookmarkView, drawn } = harness({ a: [full] });

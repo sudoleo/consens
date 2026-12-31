@@ -36,7 +36,7 @@ In the iPhone app the default is [[iPhone language]]; German or English can be c
 
 ## Text size and accessibility {#text-size}
 words: font size, bigger text, Schriftgröße, größer, kleiner, accessibility, Barrierefreiheit, screen reader, VoiceOver, zoom, raw HTML, reduce motion, lesbar, contrast, zu klein geschrieben, winzig, kann das nicht lesen, schlecht sehen, tiny text, can't read, bigger letters, Buchstaben größer, Brille, font too small, blind, Schrift
-There is no setting of its own for the text size: use the zoom of the browser (⌘+ or Ctrl+), on the iPhone the text size of iOS. The app can be used with the keyboard and with screen readers. It follows the system's settings for reduced motion and more contrast.
+There is no setting of its own for the text size: use the zoom of the browser (⌘+ or Ctrl+), in the iPhone app the text size of iOS, which all of its pages follow. The app can be used with the keyboard and with screen readers. It follows the system's settings for reduced motion and more contrast.
 
 [[Underline highlights]] makes marks visible without colour. [[Raw HTML]] shows the app as plain HTML in the browser's own fonts and buttons.
 

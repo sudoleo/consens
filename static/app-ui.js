@@ -171,9 +171,12 @@ function syncSettingsGuestNote() {
 }
 
 function logInFromSettings() {
-  closeSettingsModal();
+  // On a phone Settings is a place of its own (Profile): the dialog opens over
+  // it, and closing it leaves you there instead of on the view behind.
+  const stays = window.App.settingsPhone?.active();
+  if (!stays) closeSettingsModal();
   window.App.askToLogIn?.("Log in to keep your memory and settings on your account.",
-    { trigger: document.getElementById("editSystemPromptBtn"), source: "settings" });
+    { trigger: document.getElementById(stays ? "settingsGuestRow" : "editSystemPromptBtn"), source: "settings" });
 }
 
 function saveSystemPrompt() {

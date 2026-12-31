@@ -26,7 +26,8 @@
   const voice = App.native.can("chat-voice");
   const helpers = App.native.can("chat-helpers") && byId("helperBar");
   const plan = App.native.can("chat-plan") && byId("planBar");
-  const kinds = ["model", "options", "reviewers"];
+  const chatActions = menus && App.native.can("chat-actions");
+  const kinds = ["model", "options", "reviewers", ...(chatActions ? ["chat"] : [])];
   const openMenus = new Map();
   const maxNativeText = 262144;
   let channel = crypto.randomUUID();
@@ -188,10 +189,47 @@
       if (model.limits) tools.push(model.limits);
     }
     if (tools.length) items.push({ section: true, children: tools });
-    if (!App.composer.isStartScreen() && App.native.can("find")) {
+    if (!chatActions && !App.composer.isStartScreen() && App.native.can("find")) {
       items.push({ title: App.t("Find in chat"), symbol: "magnifyingglass", run: find });
     }
     return items;
+  }
+
+  // What a chat's "…" offers in History, for the one on screen, and the ways
+  // through its text. A chat that is not saved has only those.
+  const CHAT_ACTIONS = {
+    pin: ["Pin", "pin"], unproject: ["Remove from project", "folder.badge.minus"],
+    instructions: ["Project instructions", "text.document"], share: ["Share", "square.and.arrow.up"],
+    download: ["Download as Markdown", "arrow.down.document"], snooze: ["Snooze chat", "clock"],
+    settle: ["Settle", "checkmark.circle"], delete: ["Delete", "trash"],
+  };
+  function chatMenu() {
+    const id = openChat(), chat = id && App.chatRow?.offers?.(id);
+    const offered = name => chat && chat.actions.includes(name);
+    const row = name => offered(name) && {
+      identity: [id, name], title: App.t(name === "pin" && chat.pinned ? "Unpin" : CHAT_ACTIONS[name][0]),
+      symbol: name === "pin" && chat.pinned ? "pin.slash" : CHAT_ACTIONS[name][1],
+      ...(name === "delete" ? { destructive: true } : {}), run: () => chat.run(name),
+    };
+    // The page stands still while iOS asks. The tap has to end first.
+    const rename = offered("rename") && { identity: [id, "rename"], title: App.t("Rename"), symbol: "pencil", run: () => setTimeout(() => {
+      const name = window.prompt(App.t("Chat name"), chat.name)?.replace(/\s+/g, " ").trim().slice(0, 120);
+      if (name && name !== chat.name) App.chatRow.rename(id, name);
+    }) };
+    const move = offered("move") && { identity: [id, "move"], title: App.t("Move to project"), symbol: "folder",
+      children: [...App.chatProjects.choices().slice(0, 200).map(project => ({
+        identity: project.id, title: project.name, checked: project.id === chat.project,
+        run: () => { if (project.id !== chat.project) App.chatProjects.move(id, project.id); },
+      })), ...(offered("unproject") ? [{ section: true, children: [row("unproject")] }] : [])] };
+    return [
+      [rename, row("pin"), row("share")],
+      [move || row("unproject"), row("instructions")],
+      [App.native.can("find") && { identity: "find", title: App.t("Find in chat"), symbol: "magnifyingglass", run: find },
+        byId("mobileChatTitle")?.classList.contains("is-shown")
+          && { identity: "top", title: App.t("Top of chat"), symbol: "arrow.up.to.line", run: () => byId("mobileChatTitle").click() },
+        row("download")],
+      [row("snooze"), row("settle"), row("delete")],
+    ];
   }
 
   // Match a single, still available path. The row above a user's choice
@@ -203,7 +241,7 @@
   const folder = () => App.connectAccess?.nativeRow() || null;
 
   function menuContents(kind, model = App.nativeModelMenu(modelSelect())) {
-    const actions = [];
+    const runs = [];
     const section = (...children) => ({ section: true, children: children.filter(Boolean) });
     let rows = [];
     if (kind === "model" && !App.isGuest?.()) {
@@ -214,14 +252,19 @@
       rows = [...(model.reviewers?.children || []), ...(ownPlan() && !App.connectAccess?.shown()?.tucked ? [section(folder())] : [])];
     } else if (kind === "options" && !plus.disabled && !plus.hidden) {
       rows = optionsMenu(model);
+    } else if (kind === "chat" && surface() === "thread") {
+      rows = chatMenu().map(group => section(...group));
+      // The header has no room for the chat's name. It stands here.
+      const name = App.chatRow?.offers?.(openChat())?.name;
+      if (name) rows[0].title = name.slice(0, 80);
     }
     function encode({ children, run, identity, ...row }, path = []) {
       const next = [...path, identity ?? row.title, row.checked];
       if (!row.disabled && children?.length) row.children = children.map(child => encode(child, next));
-      if (!row.disabled && run) row.run = actions.push({ path: JSON.stringify(next), run }) - 1;
+      if (!row.disabled && run) row.run = runs.push({ path: JSON.stringify(next), run }) - 1;
       return row;
     }
-    return { items: rows.filter(row => !row.section || row.children.length).map(row => encode(row)), actions };
+    return { items: rows.filter(row => !row.section || row.children.length).map(row => encode(row)), actions: runs };
   }
 
   function menuView(request) {
@@ -434,6 +477,7 @@
     return {
       channel, revision, focus, surface: view, language: root.lang === "de" ? "de" : "en",
       menus: menus && wired && !!App.nativeModelMenu, demoPreview: preview,
+      actions: chatActions && view === "thread" && !preview,
       voice: voice && view === "web" ? App.dictation?.voice?.() ?? null : null,
       mark, ...line,
       text: text.length > maxNativeText ? "" : text, caret: text.length > maxNativeText ? null : input.selectionEnd,

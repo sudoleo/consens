@@ -408,7 +408,7 @@
     return list;
   }
 
-  const GROUPS = [['new', 'New'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['paused', 'Paused']];
+  const GROUPS = [['new', 'What’s new'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['paused', 'Paused']];
   const timeOf = entry => Date.parse(entry.at) || 0;
 
   // What needs the reader leads the new ones, then the latest; what runs now
@@ -512,7 +512,8 @@
         button('text-link aw-hero-login', App.t('Log in'), event => ui()?.requireAccount?.({}, event.currentTarget)));
       box.append(note);
     } else {
-      box.append(el('p', 'aw-hero-note', App.t('You can also start one from the eye under any answer in a chat.')));
+      box.append(el('p', 'aw-hero-note', App.t(App.native ? 'You can also start one from “…” under any answer in a chat.'
+        : 'You can also start one from the eye under any answer in a chat.')));
       if (App.planTasks?.targets().length) {
         const own = el('p', 'aw-hero-note');
         own.append(button('text-link', App.t('Schedule a task with your own plan'),

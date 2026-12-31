@@ -13,6 +13,7 @@ struct ChatMenuEntry: Decodable {
     let mark: String?
     let checked: Bool?
     let disabled: Bool?
+    let destructive: Bool?
     let section: Bool?
     let run: Int?
     let children: [ChatMenuEntry]?
@@ -59,8 +60,10 @@ struct ChatMenuEntry: Decodable {
                 title: title ?? "", image: image, options: section == true ? .displayInline : [],
                 children: children.map { $0.element(choose) })
         } else {
+            var attributes: UIMenuElement.Attributes = disabled == true || run == nil ? .disabled : []
+            if destructive == true { attributes.insert(.destructive) }
             item = UIAction(
-                title: title ?? "", image: image, attributes: disabled == true || run == nil ? .disabled : [],
+                title: title ?? "", image: image, attributes: attributes,
                 state: checked == true ? .on : .off
             ) { [run] _ in
                 if let run { choose(run) }
@@ -90,6 +93,30 @@ extension ChatSession {
                 }
             }
         ])
+    }
+}
+
+/// The open chat's own menu. SwiftUI draws the glyph in its glass, UIKit
+/// opens the menu with the rows the page has handed over.
+struct ChatMenuButton: UIViewRepresentable {
+    let chat: ChatSession
+    let controls: ChatControls
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.menu = chat.systemMenu(.chat, on: button)
+        button.showsMenuAsPrimaryAction = true
+        button.preferredMenuElementOrder = .fixed
+        button.accessibilityIdentifier = "chat.actions"
+        button.showsLargeContentViewer = true
+        button.largeContentImage = UIImage(systemName: "ellipsis")
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        let label = String(localized: "This chat", locale: Locale(identifier: controls.language.rawValue))
+        button.accessibilityLabel = label
+        button.largeContentTitle = label
     }
 }
 

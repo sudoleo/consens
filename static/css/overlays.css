@@ -848,8 +848,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 }
 
 /* A group's first row after its gap has none. */
-[data-popover][data-sheet] :is(.attach-menu-divider, .bookmark-menu-divider, .model-picker-section-label, .memory-menu-label) ~ :is(.attach-menu-divider, .bookmark-menu-divider, .model-picker-section-label, .memory-menu-label) + *,
-[data-popover][data-sheet] :is(.attach-menu-divider, .bookmark-menu-divider, .model-picker-section-label, .memory-menu-label) + * {
+[data-popover][data-sheet] :is(.attach-menu-divider, .bookmark-menu-divider, .bookmark-menu-name, .model-picker-section-label, .memory-menu-label) ~ :is(.attach-menu-divider, .bookmark-menu-divider, .bookmark-menu-name, .model-picker-section-label, .memory-menu-label) + *,
+[data-popover][data-sheet] :is(.attach-menu-divider, .bookmark-menu-divider, .bookmark-menu-name, .model-picker-section-label, .memory-menu-label) + * {
   background-image: none;
 }
 
@@ -890,6 +890,21 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   font-weight: var(--font-weight-regular, 400) !important;
   letter-spacing: normal !important;
   text-transform: none !important;
+}
+
+/* What a chat's sheet is about: the sheet covers the row it came from. A
+   menu beside its row does not need it. */
+.bookmark-menu-name { display: none; }
+[data-popover][data-sheet] > .bookmark-menu-name {
+  display: block;
+  margin: 0;
+  padding: 6px 20px 8px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A panel, not a list of rows (the allowance, a watch's schedule): its

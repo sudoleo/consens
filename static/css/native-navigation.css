@@ -4,7 +4,9 @@
 #demoAnswerButton,
 .native-history-header,
 .native-history-empty,
-.native-history-login { display: none; }
+.native-history-login,
+.native-history-archive,
+.page-back { display: none; }
 
 html.native-app {
   --font-sans: -apple-system, system-ui, sans-serif;
@@ -19,6 +21,7 @@ html.native-app {
       .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body,
       .cx-sheet-quote, .cx-sheet-note, .agent-audit-text, .agent-audit-quote) {
     font: -apple-system-body;
+    -webkit-text-size-adjust: 100%;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
@@ -27,6 +30,11 @@ html.native-app {
     line-height: 1.48;
   }
 }
+
+/* The page follows the iPhone's text size (native-bridge.js followTextSize).
+   Not what the rule above already sizes, nor a title and a control whose
+   place in the bar is fixed. */
+html.native-app :is(h1, .passage-row, .settings-page-title, .native-history-header, .settings-avatar, .chat-input-container) { -webkit-text-size-adjust: 100%; }
 
 @keyframes swipe-aside { to { opacity: 0; scale: .5; } }
 @keyframes swipe-aside-delete { to { opacity: 0; scale: .5; translate: calc(-1 * var(--swipe-slot)) 0; } }
@@ -119,8 +127,8 @@ html.native-app {
      then reach far outside the field. Position the dock on both axes. */
   html.native-tabs .input-section { --keyboard-travel: bottom; }
   html.native-tabs body:not(.is-hero) .input-section {
-    left: 0;
-    right: 0;
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
     margin-inline: auto;
     transform: none;
   }
@@ -184,7 +192,7 @@ html.native-app {
       place-items: center;
       position: absolute;
       top: calc(5px + env(safe-area-inset-top, 0px));
-      right: 16px;
+      right: calc(16px + env(safe-area-inset-right, 0px));
       border: 0;
       & svg { width: 21px; height: 21px; }
     }
@@ -238,6 +246,8 @@ html.native-app {
   html.native-tabs-ready body.is-sidebar-over { touch-action: pan-y pinch-zoom; }
   html.native-tabs-ready #appSidebar {
     width: 100%;
+    /* The folding iPhone has its camera and clock beside the page. */
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
     padding-bottom: var(--native-foot);
     border: 0;
   }
@@ -460,6 +470,28 @@ html.native-app {
     text-wrap: balance;
   }
   html.native-tabs-ready #bookmarksContainer:empty + .native-history-empty { margin-top: 24svh; }
+  /* Where a chat goes that is settled: at the end of the list it leaves. */
+  html.native-tabs-ready body:not(.is-guest) .sidebar-head:not(.is-searching) ~ .sidebar-content .native-history-archive {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    margin-top: 20px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--font-size-base);
+    text-align: left;
+    & svg { flex: none; width: 20px; height: 20px; }
+    &:active { background: var(--hover); }
+  }
+  /* Under an empty list it means something only once a chat went there. */
+  html.native-tabs-ready #bookmarksContainer:empty ~ .native-history-archive { justify-content: center; }
+  html.native-tabs-ready #bookmarksContainer:empty ~ .native-history-archive:not(.has-count) { display: none !important; }
 
   html.native-tabs-ready body.is-watch-view .app-mobile-header {
     height: env(safe-area-inset-top, 0px);
@@ -469,14 +501,20 @@ html.native-app {
   html.native-tabs-ready .watch-page-inner {
     --watch-head: calc(17.4px + env(safe-area-inset-top, 0px));
     padding-top: var(--watch-head);
-    & .wd-head { padding-inline: 4px; }
   }
-  /* Its title on the line of those of the other tabs. */
-  html.native-tabs-ready :is(.tasks-page, .chats-page) .watch-page-inner { padding-inline: 4px; }
+  /* Its title on the line of those of the other tabs, and everything below
+     on the same edge. The button beside it is higher than the title and would
+     push it down. */
+  html.native-tabs-ready .watch-page:not(.is-empty, .projects-page, .project-page) .watch-page-inner {
+    padding-inline: 4px;
+    & .wd-head { min-height: 0; height: 33.6px; margin: 0 -4px 5px 0; }
+  }
+  html.native-tabs-ready .watch-page.is-empty .wd-head { padding-inline: 4px; }
   html.native-tabs-ready .watch-page.is-empty {
     & .wd-head {
       position: static;
       width: auto;
+      min-height: 0;
       height: auto;
       margin: 0;
       overflow: visible;
@@ -487,7 +525,7 @@ html.native-app {
     & .aw-hero {
       /* Always reserve one line for the tab title, even during keyboard
          animation. Only the field follows the keyboard. */
-      min-height: calc(100dvh - var(--watch-head) - 40px);
+      min-height: calc(100dvh - var(--watch-head) - 33.6px);
       justify-content: flex-start;
     }
     & .aw-hero-text {
@@ -776,6 +814,8 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
 
 @media (max-width: 640px) {
   html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden]),
+  html.native-tabs-ready .page-back,
+  html.native-tabs-ready .project-top > .project-back,
   html.native-tabs-ready dialog.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close {
     border-radius: 50%;
     border: 1px solid var(--menu-edge);
@@ -790,9 +830,33 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & :is(.settings-back-label, .wd-back-label) { display: none; }
     &:active { opacity: .68; }
   }
+  html.native-tabs-ready .page-back {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    margin: 0 0 14px -4px; /* 16px to the screen's edge, as everywhere */
+    color: var(--ink);
+    & svg { width: 11px; height: 19px; }
+    &:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  }
+  html.native-tabs-ready :is(.tasks-page, .projects-page, .chats-page) .watch-page-inner { --watch-head: calc(6px + env(safe-area-inset-top, 0px)); --top: 6px; }
+  html.native-tabs-ready .project-top > .project-back {
+    min-width: 44px;
+    margin-inline: 7px;
+    & > * { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  html.native-tabs-ready .project-top > .project-back::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    rotate: 90deg;
+    background: currentColor;
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+  }
   /* The way out of a page stands as round on the right as Back on the left. */
   html.native-tabs-ready dialog.modal[data-presentation="page"] > .modal-content > .close-button {
-    right: 16px;
+    right: calc(16px + env(safe-area-inset-right, 0px));
     border-radius: 50%;
     &:active { opacity: .68; }
   }
@@ -917,10 +981,12 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
   /* The native model menu owns reviewers. Examples stay in the document
      for the + menu and for hosts that fall back to the web editor. */
   html.native-chat-menus body.is-hero {
-    & .hero-greeting-main,
     & #composerModelPicker,
     & #composerStarters { display: none !important; }
   }
+  /* The start is quiet for whoever knows it. A guest has nothing else on the
+     screen that says what the app does. */
+  html.native-chat-menus body.is-hero:not(.is-guest) .hero-greeting-main { display: none !important; }
   /* iOS' search over the page is open (native-chat.js, find). */
   html.is-finding :is(.sidebar:not(.active), #appHeading) { visibility: hidden; }
   /* The native row moves with the keyboard guide. Its web counterpart

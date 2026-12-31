@@ -90,7 +90,7 @@ def test_the_page_lists_watches_by_what_they_need_and_opens_a_chat(browser, phas
         expect(page.locator(".aw-row.is-new")).to_have_count(2)
         expect(page.locator(".aw-row")).to_have_count(3)
         titles = page.locator(".aw-section-title").all_text_contents()
-        assert titles[0] == "New" and titles[1:] in (["Today"], ["Upcoming"]), titles
+        assert titles[0] == "What’s new" and titles[1:] in (["Today"], ["Upcoming"]), titles
         expect(page.locator(".aw-row:has(.aw-sign.is-needs) .aw-line")).to_have_text("The portal asks for a new login.")
         page.locator('.aw-foot-link[data-key="archive"]').click()
         expect(page.locator(".aw-archive-link")).to_have_text("When does GPT-6 ship?")

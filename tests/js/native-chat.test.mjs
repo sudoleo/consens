@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
-async function phone({ mounted = true, capable = true, header = true, state = "complete" } = {}) {
+async function phone({ mounted = true, capable = true, header = true, actions = true, state = "complete" } = {}) {
   const frames = [];
   let uid = "account", owner = 0, visible = true;
   const publish = vi.fn(async () => mounted);
@@ -19,7 +19,7 @@ async function phone({ mounted = true, capable = true, header = true, state = "c
       window.crypto.randomUUID = () => String(++owner);
       window.App = {
         authState: { get uid() { return uid; } },
-        native: { can: feature => capable && (feature !== "chat-header" || header), setChatControls: publish },
+        native: { can: feature => capable && (feature !== "chat-header" || header) && (feature !== "chat-actions" || actions), setChatControls: publish },
         nativeNavigation: { phone: { matches: true }, chatInFront: () => visible },
         composer: { isStartScreen: () => true },
       };
@@ -528,7 +528,7 @@ describe("the iPhone chat editor", () => {
     const { channel, revision } = p.last();
     const ahead = () => p.chat.menusAhead({ channel, revision });
     const first = ahead();
-    expect(Object.keys(first)).toEqual(["model", "options", "reviewers"]);
+    expect(Object.keys(first)).toEqual(["model", "options", "reviewers", "chat"]);
     expect(catalogue).toHaveBeenCalledOnce();
     expect(refresh).not.toHaveBeenCalled();
     expect(p.chat.menusAhead({ channel: "other", revision })).toBeNull();
@@ -580,8 +580,8 @@ describe("the iPhone chat editor", () => {
     const select = async () => {
       p.chat.sync();
       await p.frame();
-      const { key, json } = await p.chat.menu({ kind: "options", channel: p.last().channel, revision: p.last().revision });
-      const row = JSON.parse(json).find(({ title }) => title === "Find in chat");
+      const { key, json } = await p.chat.menu({ kind: "chat", channel: p.last().channel, revision: p.last().revision });
+      const row = JSON.parse(json).flatMap(({ children }) => children).find(({ title }) => title === "Find in chat");
       expect(p.command("choice", { key, index: row.run })).toBe(true);
     };
     let complete;
@@ -609,8 +609,8 @@ describe("the iPhone chat editor", () => {
     const options = async () => {
       p.chat.sync();
       await p.frame();
-      const { key, json } = await p.chat.menu({ kind: "options", channel: p.last().channel, revision: p.last().revision });
-      return { key, rows: JSON.parse(json) };
+      const { key, json } = await p.chat.menu({ kind: "chat", channel: p.last().channel, revision: p.last().revision });
+      return { key, rows: JSON.parse(json).flatMap(({ children }) => children) };
     };
     expect((await options()).rows.map(row => row.title)).not.toContain("Find in chat");
     start = false;
@@ -624,6 +624,66 @@ describe("the iPhone chat editor", () => {
     expect(classList.contains("is-finding")).toBe(true);
     p.document.body.dispatchEvent(new p.window.Event("pointerdown", { bubbles: true }));
     expect(classList.contains("is-finding")).toBe(false);
+  });
+
+  it("offers what History offers for the chat on screen, and nothing of it for one that is not saved", async () => {
+    const p = await phone();
+    const app = p.window.App, run = vi.fn(), rename = vi.fn(), move = vi.fn();
+    let bookmarkId = "a", open = { name: "Trip", project: "p1", pinned: true, run,
+      actions: ["pin", "rename", "move", "unproject", "share", "settle", "delete"] };
+    app.composer.isStartScreen = () => false;
+    app.nativeModelMenu = () => ({});
+    app.t = text => text;
+    app.runRegistry = { getSelectedConversationIdentity: () => ({ bookmarkId }) };
+    app.chatRow = { offers: id => (id === "a" ? open : null), rename };
+    app.chatProjects = { choices: () => [{ id: "p1", name: "Italy" }, { id: "p2", name: "House" }], move };
+    p.window.prompt = vi.fn(() => "  Trip to   Rome ");
+    const read = async () => {
+      p.chat.sync();
+      await p.frame();
+      const { key, json } = await p.chat.menu({ kind: "chat", channel: p.last().channel, revision: p.last().revision });
+      return { key, groups: JSON.parse(json) };
+    };
+    const { groups } = await read();
+    expect(p.last().actions).toBe(true);
+    expect(groups[0].title).toBe("Trip");
+    expect(groups.map(group => group.children.map(({ title }) => title))).toEqual([
+      ["Rename", "Unpin", "Share"], ["Move to project"], ["Find in chat"], ["Settle", "Delete"]]);
+    expect(groups[3].children.map(({ destructive }) => destructive === true)).toEqual([false, true]);
+    const tap = async find => {
+      const { key, groups } = await read();
+      return p.command("choice", { key, index: find(groups).run });
+    };
+    expect(await tap(groups => groups[0].children[0])).toBe(true);
+    expect(p.window.prompt).not.toHaveBeenCalled();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(rename).toHaveBeenCalledWith("a", "Trip to Rome");
+    const places = groups => groups[1].children[0].children;
+    expect((await read()).groups[1].children[0].children[0].checked).toBe(true);
+    await tap(groups => places(groups)[0]);
+    expect(move).not.toHaveBeenCalled();
+    await tap(groups => places(groups)[1]);
+    expect(move).toHaveBeenCalledWith("a", "p2");
+    await tap(groups => places(groups)[2].children[0]);
+    await tap(groups => groups[3].children[1]);
+    expect(run.mock.calls).toEqual([["unproject"], ["delete"]]);
+    bookmarkId = "other";
+    const unsaved = (await read()).groups;
+    expect(unsaved.map(group => group.children.map(({ title }) => title))).toEqual([["Find in chat"]]);
+    expect(unsaved[0].title).toBeUndefined();
+  });
+
+  it("keeps Find in the + for an app without a menu of the chat", async () => {
+    const p = await phone({ actions: false });
+    p.window.App.composer.isStartScreen = () => false;
+    p.window.App.nativeModelMenu = () => ({});
+    p.window.App.t = text => text;
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().actions).toBe(false);
+    const menus = p.chat.menusAhead({ channel: p.last().channel, revision: p.last().revision });
+    expect(Object.keys(menus)).toEqual(["model", "options", "reviewers"]);
+    expect(menus.options.json).toContain("Find in chat");
   });
 
   it("keeps another account, a selected conversation and a restored draft isolated", async () => {

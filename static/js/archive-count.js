@@ -60,6 +60,7 @@
       if (!node) return;
       node.textContent = text;
       node.classList.toggle("is-shown", Boolean(text));
+      row.classList.toggle("has-count", Boolean(text));
       if (text) row.setAttribute("aria-label", App.t("Archived chats, {n}", { n: text }));
       else row.removeAttribute("aria-label");
     });

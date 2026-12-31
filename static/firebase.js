@@ -4649,6 +4649,13 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
       return false;
     }
     console.error("Error opening bookmark:", error);
+    // The tabs are places of their own: whoever tapped a row there gets its
+    // list back, not a start screen nobody asked for.
+    const tabs = nativeOpening && !unasked ? window.App.nativeNavigation : null;
+    if (tabs?.current() === "chat") {
+      if (fromHistory) tabs.reach("history");
+      else if (fromWatches) tabs.reach("watches");
+    }
     const fallback = "This chat couldn’t be opened. Try again.";
     if (error.gone && !window.App?.connect?.chat?.(bookmarkId)) window.App?.showPopup?.("This chat no longer exists.");
     // The chat is one click away again, while the start screen stands where it was to be.
@@ -4986,6 +4993,28 @@ document.addEventListener("keydown", event => {
 // it; it sits at the "…" it came from and closes like any menu: Escape, a
 // press elsewhere, Tab, or the list scrolling away under it.
 let openBookmarkMenu = null;
+// What a chat's menu offers now, beside its row and in the iPhone app's open chat.
+function bookmarkMenuRows(bookmarkId, task) {
+  const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
+  const projects = window.App.chatProjects;
+  const inProject = projects?.known?.(meta?.project_id) === true;
+  const own = window.App?.connect?.chat?.(bookmarkId);
+  const rows = BOOKMARK_MENU_ITEMS.filter(([action]) => {
+    if (own && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) return false;
+    switch (action) {
+      case "share": return bookmarkShareable(meta);
+      case "snooze": return window.App.chatSnooze?.canSet(meta, task) === true;
+      case "settle": return canSettle(bookmarkId);
+      case "select": return Boolean(projects && meta);
+      case "move": return Boolean(projects && meta) && projects.choices().some(project => project.id !== meta.project_id);
+      case "download": return Boolean(meta);
+      case "unproject": return Boolean(projects && meta) && inProject;
+      case "instructions": return inProject && projects.hasInstructions(meta.project_id) && window.App.popover?.phone?.() === true;
+      default: return true;
+    }
+  });
+  return { meta, rows };
+}
 // `row`: whose menu it is where the control stands elsewhere, at the chat's name over the chat (chat-title.js).
 // `rename` then takes the place of the field in the list, which may be closed.
 function showBookmarkMenu(button, { keyboard = false, row = button.closest(".bookmark"), rename = null } = {}) {
@@ -4998,22 +5027,20 @@ function showBookmarkMenu(button, { keyboard = false, row = button.closest(".boo
   menu.className = "bookmark-menu";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", button.getAttribute("aria-label") || "Chat options");
-  const meta = (window.bookmarksData || []).find(item => item.id === row.dataset.id);
+  const { meta, rows } = bookmarkMenuRows(row.dataset.id, row.dataset.task);
   const projects = window.App.chatProjects;
-  const inProject = projects?.known?.(meta?.project_id) === true;
-  for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) continue;
-    if (action === "share" && !bookmarkShareable(meta)) continue;
+  // On a phone the menu lies over the row it belongs to: there it says which
+  // (overlays.css shows it in the sheet only). Its own name says it aloud.
+  const name = document.createElement("p");
+  name.className = "bookmark-menu-name";
+  name.setAttribute("aria-hidden", "true");
+  name.setAttribute("translate", "no");
+  name.dataset.i18nSkip = "";
+  name.textContent = row.querySelector(":scope > p")?.textContent || "";
+  if (name.textContent) menu.append(name);
+  for (const [action, label, glyph] of rows) {
     // It marks rows of the list.
     if (action === "select" && away) continue;
-    if (action === "snooze" && !window.App.chatSnooze?.canSet(meta, row.dataset.task)) continue;
-    if (action === "settle" && !canSettle(row.dataset.id)) continue;
-    if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
-    if (action === "move" && !projects.choices().some(project => project.id !== meta.project_id)) continue;
-    if (action === "download" && !meta) continue;
-    if (action === "unproject" && !inProject) continue;
-    if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)
-        && window.App.popover?.phone?.())) continue;
     const path = projects?.icons?.[glyph] || (glyph === "instructions" ? window.App.projectInstructions?.icon : glyph);
     const item = document.createElement("button");
     item.type = "button";
@@ -5059,22 +5086,28 @@ function showBookmarkMenu(button, { keyboard = false, row = button.closest(".boo
     // away and hand it to their Undo.
     closeBookmarkMenu({ focus: !["rename", "settle", "delete"].includes(item.dataset.action) });
     if (item.dataset.action === "rename") (rename || startBookmarkRename)(row);
-    else if (item.dataset.action === "pin") pinBookmark(bookmarkId, meta?.pinned !== true);
-    else if (item.dataset.action === "unproject") projects?.move?.(bookmarkId, null, { keyboard: event.detail === 0 });
-    else if (item.dataset.action === "instructions") window.App.projectInstructions?.open(meta.project_id, { opener: button });
-    else if (item.dataset.action === "share") shareBookmark(bookmarkId);
-    else if (item.dataset.action === "download") window.App.chatDownload?.save(bookmarkId);
-    else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
-    else if (item.dataset.action === "snooze") window.App.chatSnooze.open(bookmarkId, button, event.detail === 0);
-    else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
-    else if (item.dataset.action === "delete") deleteBookmarkRow(bookmarkId, { trigger: button, keyboard: event.detail === 0 });
+    else runBookmarkAction(item.dataset.action, bookmarkId, { trigger: button, keyboard: event.detail === 0 });
   });
   // Keyboard users land on the first item; after a pointer press the menu
   // itself holds focus, so the arrow keys still reach the items.
   menu.tabIndex = -1;
   if (keyboard) menuItems()[0]?.focus({ preventScroll: true });
   else menu.focus({ preventScroll: true });
+}
+function runBookmarkAction(action, bookmarkId, { trigger = null, keyboard = false } = {}) {
+  const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
+  switch (action) {
+    case "pin": pinBookmark(bookmarkId, meta?.pinned !== true); break;
+    case "unproject": window.App.chatProjects?.move?.(bookmarkId, null, { keyboard }); break;
+    case "instructions": window.App.projectInstructions?.open(meta?.project_id, { opener: trigger }); break;
+    case "share": shareBookmark(bookmarkId); break;
+    case "download": window.App.chatDownload?.save(bookmarkId); break;
+    case "select": window.App.chatSelect?.start(bookmarkId); break;
+    case "snooze": window.App.chatSnooze.open(bookmarkId, trigger, keyboard); break;
+    case "settle": settleBookmarks([bookmarkId], { keyboard }); break;
+    case "delete": deleteBookmarkRow(bookmarkId, { trigger, keyboard }); break;
+  }
 }
 function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}) {
   if (window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, trigger);
@@ -5090,9 +5123,16 @@ window.App.chatRow = Object.freeze({
     if (row) showBookmarkMenu(button, { ...options, row });
   },
   rename(bookmarkId, value) {
-    const row = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(bookmarkId)}"]`);
-    const label = row?.querySelector(":scope > p");
-    if (label) saveBookmarkName(label, bookmarkId, value);
+    const label = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(bookmarkId)}"] > p`);
+    saveBookmarkName(label, bookmarkId, value);
+  },
+  // The open chat's menu in the iPhone app (native-chat.js).
+  offers(bookmarkId) {
+    const { meta, rows } = bookmarkMenuRows(bookmarkId);
+    if (!meta) return null;
+    return { name: bookmarkLabelText(bookmarkDisplayTitle(meta)), project: meta.project_id || "", pinned: meta.pinned === true,
+      actions: rows.map(([action]) => action).filter(action => action !== "select"),
+      run: (action, options) => runBookmarkAction(action, bookmarkId, options) };
   },
   actions(bookmarkId, trigger = null) {
     const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
@@ -5177,14 +5217,15 @@ function startBookmarkRename(row) {
 }
 
 // The new name stands there at once; a refusal puts the old one back.
+// A chat of a project has no `label` in the list.
 function saveBookmarkName(label, bookmarkId, value) {
-  const previous = label.textContent;
-  label.textContent = bookmarkLabelText(value);
+  const previous = label?.textContent;
+  if (label) label.textContent = bookmarkLabelText(value);
   renameBookmark(bookmarkId, value).then(named => {
     if (named) applyBookmarkTitle(named, "user");
   }).catch(error => {
     console.warn("Bookmark rename failed:", error);
-    if (label.isConnected && label.textContent === bookmarkLabelText(value)) label.textContent = previous;
+    if (label?.isConnected && label.textContent === bookmarkLabelText(value)) label.textContent = previous;
     window.App?.showPopup?.("This chat couldn’t be renamed. Try again.");
   });
 }

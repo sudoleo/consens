@@ -351,6 +351,11 @@
         </div>
         <div id="bookmarksContainer"></div>
         <p class="native-history-empty">Your open chats appear here.</p>
+        <button type="button" id="nativeHistoryArchive" class="native-history-archive" data-archive-count>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v11h14V8M10 12h4"/></svg>
+          <span>Archived chats</span>
+          <span class="archive-count" data-i18n-skip></span>
+        </button>
       </div>
     </div>
     <!-- In the phone drawer the account lives in Settings. -->
@@ -1140,6 +1145,8 @@
        takes the chat's place like Watches (watch.js). -->
   <main id="tasksPage" class="watch-page tasks-page" hidden>
     <div class="watch-page-inner">
+      <!-- In the iPhone app the page lies one step behind History (native-navigation.js). -->
+      <button type="button" class="page-back" data-to-history aria-label="Back to history"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 2 2 10l8 8"/></svg></button>
       <header class="tasks-head">
         <h1 id="tasksPageTitle" tabindex="-1">Tasks</h1>
         <p id="tasksPageLeft" class="tasks-left" data-i18n-skip></p>
@@ -1152,6 +1159,7 @@
   <!-- Projects (/app/projects): a tile for each, and the way to begin another (projects-page.js). -->
   <main id="projectsPage" class="watch-page projects-page" hidden>
     <div class="watch-page-inner">
+      <button type="button" class="page-back" data-to-history aria-label="Back to history"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 2 2 10l8 8"/></svg></button>
       <header class="projects-head">
         <h1 id="projectsPageTitle" tabindex="-1">Projects</h1>
         <button type="button" id="projectsPageNew" class="project-pill">
@@ -1159,6 +1167,7 @@
           <span>New project</span>
         </button>
       </header>
+      <p id="projectsPageEmpty" class="tasks-empty" hidden>A project keeps the chats on one topic together, with instructions that apply to all of them.</p>
       <ul id="projectsPageBody" class="project-tiles"></ul>
     </div>
   </main>
@@ -1220,6 +1229,7 @@
   <!-- All chats (/app/chats), where the sidebar is an inbox (chats-page.js). -->
   <main id="chatsPage" class="watch-page chats-page" hidden>
     <div class="watch-page-inner">
+      <button type="button" class="page-back" data-to-history aria-label="Back to history"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 2 2 10l8 8"/></svg></button>
       <header class="chats-head">
         <h1 id="chatsPageTitle" tabindex="-1">All chats</h1>
         <button type="button" id="chatsPageTidy" class="chats-tidy" hidden>

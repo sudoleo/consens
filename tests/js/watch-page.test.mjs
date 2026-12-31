@@ -186,7 +186,7 @@ describe("The page: what is new first, then what runs", () => {
       watch({ id: "old", task: "An ended task.", status: "done", ended: "user", next_run_at: null }),
     ] });
     await window.App.watchDashboard.render();
-    expect(titles(document)[0]).toBe("New");
+    expect(titles(document)[0]).toBe("What’s new");
     expect(titles(document).at(-1)).toBe("Paused");
     expect(fresh(document)).toEqual(["ask", "found", "goal"]);
     const words = id => rowOf(document, id).textContent;

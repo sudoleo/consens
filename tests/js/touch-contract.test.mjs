@@ -100,8 +100,17 @@ describe("no browser tap flash, no text inflation (F3, F15)", () => {
     expect(read("static/css/public-tokens.css")).toMatch(/@import url\('\.\/foundation\.css'\)/);
   });
 
-  it("is not set again (or undone) anywhere else", () => {
+  // The app follows the iPhone's text size with it (native-bridge.js
+  // followTextSize) and leaves out what has a size of its own.
+  it("is not set again (or undone) anywhere else but in the app", () => {
+    const native = [...walkRules(parseCss(read("static/css/native-navigation.css")))].filter(rule => /text-size-adjust/.test(rule.body));
+    expect(native).toHaveLength(2);
+    for (const rule of native) {
+      expect(rule.selector.trim()).toMatch(/^html\.native-app :is\(/);
+      expect(rule.body).toMatch(/-webkit-text-size-adjust: 100%;/);
+    }
     const offenders = SHEETS
+      .filter(file => !file.endsWith("native-navigation.css"))
       .filter(file => !file.endsWith("foundation.css"))
       .filter(file => /tap-highlight-color|text-size-adjust/.test(read(file)));
     expect(offenders).toEqual([]);

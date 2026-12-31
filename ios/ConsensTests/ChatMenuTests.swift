@@ -18,6 +18,15 @@ import UIKit
         #expect((menu.children.last as? UIAction)?.attributes.contains(.disabled) == true)
     }
 
+    @Test func whatCannotBeUndoneIsRed() throws {
+        let entries = try #require(
+            ChatMenuEntry.decode(
+                #"[{"title":"Löschen","destructive":true,"run":0},{"title":"Teilen","run":1}]"#))
+        let rows = entries.map { $0.element { _ in } as? UIAction }
+        #expect(rows[0]?.attributes == .destructive)
+        #expect(rows[1]?.attributes == [])
+    }
+
     @Test func aModelCarriesItsMakersMarkAtTheSizeOfARow() throws {
         let entries = try #require(
             ChatMenuEntry.decode(

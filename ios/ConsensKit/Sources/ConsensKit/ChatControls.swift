@@ -37,6 +37,8 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let model: String
     public let demoPreview: Bool?
     public let menus: Bool?
+    /// The page has a menu for the chat on screen.
+    public let actions: Bool?
     public let voice: Voice?
     public let mark: Bool?
     /// "3 AIs cross-check", and the same with their names while those are few.

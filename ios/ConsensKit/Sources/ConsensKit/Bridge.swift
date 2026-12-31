@@ -35,6 +35,8 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case appearance
     /// `appearance` also takes `system`: the page follows the phone.
     case appearanceSystem = "appearance-system"
+    /// The "…" of the open chat, a fourth menu beside those of `chat-menus`.
+    case chatActions = "chat-actions"
     case chatControls = "chat-controls"
     /// A page action can take over the editor without replacing the header.
     case chatHeader = "chat-header"

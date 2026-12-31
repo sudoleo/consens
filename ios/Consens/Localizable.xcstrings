@@ -469,6 +469,16 @@
         }
       }
     },
+    "This chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Chat"
+          }
+        }
+      }
+    },
     "Top of chat" : {
       "localizations" : {
         "de" : {

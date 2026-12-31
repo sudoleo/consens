@@ -15,7 +15,9 @@ function bar({ state = "complete", start = true } = {}) {
         <button id="viewSwitchConsensus"></button><button id="viewSwitchWatches"></button></div>
       <button id="toggleSidebarButton"></button>
       <button id="editSystemPromptBtn"></button>
-      <aside id="appSidebar" class="sidebar"><button id="sidebarToggleInner"></button></aside>
+      <aside id="appSidebar" class="sidebar"><button id="sidebarToggleInner"></button>
+        <div id="bookmarksContainer"></div><button id="nativeHistoryArchive"></button></aside>
+      <main class="tasks-page"><button data-to-history></button></main>
       <dialog id="systemPromptModal"></dialog>
       <div class="hero-greeting"><button id="composerModelPicker"></button></div>
       <div class="chat-input-container"><textarea id="questionInput"></textarea></div>
@@ -64,6 +66,39 @@ function bar({ state = "complete", start = true } = {}) {
     keepSettings() { keepsSettings = true; },
   };
 }
+
+describe("the ways History has besides its tab", () => {
+  it("is where Back leads from Tasks and Projects, and the same tap does not close it again", async () => {
+    const p = bar();
+    await p.settle();
+    // As app-init.js: a click beside the open list closes it.
+    p.document.addEventListener("click", event => event.target.id !== "toggleSidebarButton" && p.document.getElementById("appSidebar").classList.remove("active"));
+    p.document.querySelector("[data-to-history]").click();
+    await p.settle();
+    expect(p.tab()).toBe("history");
+  });
+
+  it("opens the archive from its last row, and asks for its number only where the list is empty", async () => {
+    const p = bar();
+    const open = vi.fn(), show = vi.fn();
+    p.window.App.chatArchive = { open };
+    p.window.App.archiveCount = { show };
+    const row = p.document.getElementById("nativeHistoryArchive");
+    row.click();
+    expect(open).toHaveBeenCalledWith({ opener: row });
+    const list = p.document.getElementById("bookmarksContainer");
+    list.append(p.document.createElement("div"));
+    p.tap("history");
+    await p.settle();
+    expect(show).not.toHaveBeenCalled();
+    p.tap("chat");
+    await p.settle();
+    list.replaceChildren();
+    p.tap("history");
+    await p.settle();
+    expect(show).toHaveBeenCalled();
+  });
+});
 
 describe("a tap on the iPhone tab bar", () => {
   it("is taken when the page follows, and reported in the same turn", async () => {

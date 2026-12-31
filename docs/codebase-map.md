@@ -20917,7 +20917,8 @@ zählen nicht):
   `{tab, visible, language}`, die App sendet `consens-native:navigate`
   mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),
   `chat-header` (native Kopfzeile ohne Eingabefeld),
-  `chat-menus` (Systemmenüs), `chat-suggestion` (nächste Nachricht im leeren
+  `chat-menus` (Systemmenüs), `chat-actions` (das „…“ des offenen Chats),
+  `chat-suggestion` (nächste Nachricht im leeren
   Feld), `chat-voice` (Aufnahmetasten),
   `launch-dictation` (`status`, `enable`, `disable`, `begin`),
   `widget-access` (`status`, `connect` mit einem Token `cns_ops_…`,

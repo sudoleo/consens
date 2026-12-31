@@ -43,6 +43,7 @@ describe("the number at Archived chats", () => {
     await flush();
     expect(page.shown()).toEqual(["1,204", "1,204"]);
     expect(page.name()).toBe("Archived chats, 1,204");
+    expect(page.document.getElementById("menu").classList.contains("has-count")).toBe(true);
     page.count.show();
     expect(page.shown()[0]).toBe("1,204");
     await flush();

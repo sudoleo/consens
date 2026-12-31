@@ -23,6 +23,32 @@
   const SPOKEN = 1;
   // Taps closer than this blur into one buzz on the Taptic Engine.
 
+  // The text size chosen in iOS, for every list, page and sheet. Their sizes
+  // are pixels, which WebKit multiplies by this percentage, line heights
+  // included. Up to the largest standard size: the accessibility sizes above
+  // it leave a row two words wide. What reads -apple-system-body has grown by
+  // itself and opts out (native-navigation.css).
+  const LARGEST_TEXT = 1.35, SMALLEST_TEXT = 0.88, SYSTEM_BODY = 17;
+  function followTextSize() {
+    const root = document.documentElement;
+    if (!window.CSS?.supports?.("font", "-apple-system-body") || !window.ResizeObserver) return;
+    const probe = document.createElement("span");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;font:-apple-system-body;"
+      + "-webkit-text-size-adjust:100%;width:1em;height:1em;contain:strict";
+    const read = () => {
+      const size = parseFloat(getComputedStyle(probe).fontSize);
+      if (!size) return;
+      const scale = Math.min(LARGEST_TEXT, Math.max(SMALLEST_TEXT, size / SYSTEM_BODY));
+      if (Math.abs(scale - 1) < 0.01) root.style.removeProperty("-webkit-text-size-adjust");
+      else root.style.setProperty("-webkit-text-size-adjust", Math.round(scale * 100) + "%");
+    };
+    // In the head there is no body yet, and the first picture must have its size.
+    root.append(probe);
+    read();
+    new ResizeObserver(read).observe(probe);
+  }
+
   function connect() {
     const manifest = window.consensNative;
     const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.consens;
@@ -176,6 +202,7 @@
   // already gives (the legal line in the drawer, shell.css). A bridge this
   // file does not speak counts as a browser, the careful side.
   if (App.native) document.documentElement.classList.add("native-app");
+  if (App.native) followTextSize();
 
   // "Reduce Transparency" and "Increase Contrast" of the phone, said by the
   // app with every page and every change: inside an app WebKit does not answer

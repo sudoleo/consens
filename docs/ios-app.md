@@ -461,7 +461,19 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   consens. Ein Tipp öffnet die Seite, Zurück führt wieder ins Profil. Im
   Modellmenü steht unter jedem Modell, wie viel übrig ist.
 - **Projekte und Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
-  Tipp auf Verlauf öffnet die Liste wieder.
+  Tipp auf Verlauf öffnet die Liste wieder. Oben links führt ein runder
+  Pfeil dorthin zurück (`.page-back[data-to-history]`, nur in der App). Ohne
+  Projekt steht dort, wofür eines gut ist.
+- **Archivierte Chats** öffnet die Zeile am Ende des Verlaufs
+  (`#nativeHistoryArchive`). Bei leerem Verlauf steht sie nur da, wenn im
+  Archiv etwas liegt.
+- **Lange auf einen Chat im Verlauf drücken** öffnet sein Blatt. Es nennt oben
+  den Chat, weil es ihn verdeckt (`.bookmark-menu-name`).
+- **Lässt sich ein Chat nicht öffnen,** kommt die Liste zurück, in der
+  getippt wurde (Verlauf oder Geplant). Der Hinweis bietet „Noch einmal
+  versuchen“ (`openChosenBookmark` in `firebase.js`).
+- **Der Start** ist für angemeldete Personen leer. Gäste lesen dort die
+  Begrüßung: Sonst sagt ihnen nichts, was die App macht.
 - **Geplant** bietet, solange nichts läuft, vier Beispiele als Textzeilen
   mit Pfeil. Darunter steht dasselbe schmale Feld wie
   im Chat (`.wc.is-resting`). Zeitplan und „Fertig, wenn“ erscheinen, sobald
@@ -494,6 +506,18 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - Die Schriftgröße der Fragen (auch der nachgeschobenen), Antworten, Einwände und Korrekturen folgt
   über `-apple-system-body` der iOS-Einstellung. Die Tab-Leiste
   unterstützt Dynamic Type und die Vergrößerung bei langem Drücken.
+- **Alles andere auf der Seite** (Verlauf, Geplant, Profil, Blätter) folgt ihr
+  über `-webkit-text-size-adjust`: `followTextSize` in `native-bridge.js`
+  misst ein unsichtbares Wort in `-apple-system-body`, auch wenn sich die
+  Einstellung bei offener App ändert. Grenzen: 0,88 bis 1,35. Was schon an
+  `-apple-system-body` hängt, Überschriften und Teile mit festem Platz
+  setzen den Wert auf 100 % zurück (`native-navigation.css`).
+- **Das faltbare iPhone** hat zugeklappt Kamera und Uhr rechts neben der
+  Seite (`safe-area-inset-right` 84 px). Jede Ansicht hält rechts denselben
+  Abstand wie die Tab-Leiste: Verlauf (`#appSidebar`), Seiten aus Dialogen
+  (`[data-presentation="page"]`, auch deren Kreuz) und die Abblendung unter
+  dem Feld. Ein neues Element am rechten Rand rechnet den Wert mit, sonst
+  liegt es unter der Kamera. Blätter von unten reichen über die volle Breite.
 - Den Hinweis auf sensible Daten und mögliche KI-Fehler zeigt die App
   beim ersten Senden im Schritt „Wer liest mit?“ zusammen mit den
   KI-Anbietern und dem Datenschutzlink. Die Frage bleibt beim Schließen
@@ -719,7 +743,14 @@ von `App.popover` oder `App.modalDialog` ist.
   Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich. Ein Symbol,
   das eine ältere App nicht mitbringt, zeigt das Zeichen des Webs: Die Maske
   gilt nur, wo ihre Variable steht (`@container style(--symbol)`).
-- **+ › Im Chat suchen** (nur in einem Chat, Fähigkeit `find`) öffnet die
+- **Das „…“ oben rechts** (Fähigkeit `chat-actions`, `ChatMenuButton`) ist das
+  Menü des offenen Chats: umbenennen, anheften, teilen, in ein Projekt
+  verschieben, suchen, zum Anfang, laden, erledigen, löschen. Es zeigt, was
+  auch das Menü der Zeile im Verlauf anbietet (`App.chatRow.offers`). Mit
+  „Neuer Chat“ teilt es sich eine Glasfläche. In einem temporären oder noch
+  nicht gespeicherten Chat bleibt „Neuer Chat“ allein.
+- **… › Im Chat suchen** (nur in einem Chat, Fähigkeit `find`; ohne
+  `chat-actions` unter **+**) öffnet die
   iOS-Suche mit Trefferzahl und Pfeilen über der Tastatur. Mit angeschlossener
   Tastatur geht das auch über ⌘F. Vor dem Suchen stellt `followup.findInPage()`
   alle bereits geladenen Antworten wieder her. Der Menüpunkt wartet mit
@@ -749,9 +780,9 @@ von `App.popover` oder `App.modalDialog` ist.
   übrig ist („62 % übrig“), die Kurzwahl nennt dazu den Anbieter
   („Claude · 62 % übrig“).
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
-  die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
+  die Menüs für Modell, Nachdenken, Prüfer, Plus und den offenen Chat als `UIMenu` auf. Sie
   liegen bereit, bevor jemand tippt. 150 ms nach Änderungen an
-  `ChatSession.presentation` und nach jeder Auswahl holt die App alle drei mit
+  `ChatSession.presentation` und nach jeder Auswahl holt die App alle mit
   `menusAhead`. Beim Wechsel aus der Projektseite reserviert `prepareThread` den Platz des nativen Felds schon vor der ersten Antwort der Brücke.
   Sobald die Nachrichten eintreffen, berücksichtigt die erste Positionierung auch wartende Nachrichten über dem Feld.
   Das Ladebild behält in WebKit einen Pixel Scrollbereich, damit die alte Position der Updates nicht kurz wieder erscheint.
@@ -977,8 +1008,9 @@ App-Version**.
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
 | `appearance-system` | keine eigene Anfrage | keine | `appearance` nimmt auch `scheme: "system"` an; ohne sie meldet die Seite das aufgelöste Theme |
-| `find` | `{}` | `{}` | `App.native.find()` öffnet iOS' Suche über der Seite: **+ › Im Chat suchen** (`native-chat.js`) |
+| `find` | `{}` | `{}` | `App.native.find()` öffnet iOS' Suche über der Seite: **… › Im Chat suchen** (`native-chat.js`) |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
+| `chat-actions` | keine eigene Anfrage | keine | `chat-controls.actions` sagt, dass der offene Chat ein eigenes Menü hat. `menusAhead` und `menu` liefern es als Art `chat`; `destructive` färbt eine Zeile rot. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
 | `chat-header` | keine eigene Anfrage | keine | Bei `project: true` zeigt die Kopfzeile links den Pfeil mit Schaft (VoiceOver „Zurück zum Projekt“), auch in angehefteten Chats. Vor der Aktion `project` prüft die Seite den aktuellen Chat und dessen Projekt erneut. `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
 | `chat-helpers` | keine eigene Anfrage | keine | `chat-controls.helpers` liefert die sichtbaren Zeilen mit Status, Höhe und Abstand zum Feld. `HelperTray` ist direkt am Feld verankert. Erst nach Bestätigung wird die Web-Leiste unsichtbar und behält ihren Platz. `helper` schickt die aktuelle ID und den Zeilenindex zurück, −1 mit der ersten ID für die Zusammenfassung, −2 mit der letzten zum Ausblenden. Das optionale Feld `dismiss` beschriftet das ×, sobald alle Helfer fertig sind. |

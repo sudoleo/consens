@@ -9,7 +9,7 @@ struct ChatHeader: View {
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 0) {
                 HStack(spacing: 10) {
                     if controls.surface == .thread && controls.project == true {
                         circle("arrow.backward", Text("Back to project"), id: "project") { chat.perform(.project) }
@@ -69,7 +69,7 @@ struct ChatHeader: View {
                 // page's word, and an animated goodbye would show buttons of
                 // the start that were not back on screen yet.
                 .animation(move, value: controls.surface == .start)
-                Spacer(minLength: 0)
+                Spacer(minLength: 10)
                 HStack(spacing: 10) {
                     if chat.editing {
                         circle(
@@ -80,12 +80,15 @@ struct ChatHeader: View {
                         } else if let temporary = controls.temporary {
                             temporaryButton(active: temporary)
                         }
-                        if controls.newChat {
+                        if controls.menus == true && controls.actions == true {
+                            chatActions
+                        } else if controls.newChat {
                             circle("square.and.pencil", Text("New chat"), id: "new") { chat.perform(.new) }
                         }
                     }
                 }
                 .animation(move, value: controls.newChat)
+                .animation(move, value: controls.actions)
             }
         }
         .padding(.horizontal, 16)
@@ -115,6 +118,23 @@ struct ChatHeader: View {
             .accessibilityIdentifier("chat.login")
             .accessibilityAction(named: Text("Sign up")) { chat.perform(.signup) }
         }
+    }
+
+    /// One piece of glass for both, or beside the way back to a project
+    /// hardly anything would be left of the model's name.
+    private var chatActions: some View {
+        HStack(spacing: 0) {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+                .overlay { ChatMenuButton(chat: chat, controls: controls) }
+            if controls.newChat {
+                plain("square.and.pencil", Text("New chat"), id: "new") { chat.perform(.new) }
+            }
+        }
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffectTransition(.materialize)
     }
 
     private var modelLabel: some View {
@@ -172,6 +192,11 @@ struct ChatHeader: View {
     }
 
     private func circle(_ symbol: String, _ label: Text, id: String, action: @escaping () -> Void) -> some View {
+        plain(symbol, label, id: id, action: action)
+            .glassEffect(.regular.interactive(), in: .circle)
+    }
+
+    private func plain(_ symbol: String, _ label: Text, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 19, weight: .medium))
@@ -179,7 +204,6 @@ struct ChatHeader: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel(label)
         .accessibilityIdentifier("chat.\(id)")
         .accessibilityShowsLargeContentViewer {

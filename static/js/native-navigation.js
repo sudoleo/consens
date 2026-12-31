@@ -61,6 +61,7 @@
     if (!root.classList.contains("native-tabs")) return;
     App.nativeChat?.sync();
     const tab = coming?.target || current();
+    if (tab === "history" && document.getElementById("bookmarksContainer")?.childElementCount === 0) App.archiveCount?.show();
     const state = { tab, visible: visible(tab), language };
     if (sent?.tab === tab && sent.visible === state.visible) return;
     sent = state;
@@ -229,6 +230,13 @@
     const done = document.getElementById("nativeKeyboardDone");
     done.addEventListener("pointerdown", event => event.preventDefault());
     done.addEventListener("click", () => document.activeElement?.blur());
+    document.getElementById("nativeHistoryArchive")?.addEventListener("click", event =>
+      App.chatArchive.open({ opener: event.currentTarget }));
+    for (const back of document.querySelectorAll("[data-to-history]")) back.addEventListener("click", event => {
+      // A click beside the list closes it, and this one goes on after it has opened.
+      event.stopPropagation();
+      reach("history");
+    });
     window.addEventListener("consens-native:navigate", event => {
       if (select(event.detail?.tab)) event.preventDefault();
     });

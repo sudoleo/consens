@@ -771,7 +771,11 @@
       });
       list.append(item);
     }
-    const parts = [list];
+    const name = document.createElement("p");
+    name.className = "bookmark-menu-name";
+    name.setAttribute("aria-hidden", "true");
+    name.textContent = "Move to project";
+    const parts = [name, list];
     // One chat has this in its own menu.
     if (metas.length > 1 && [...places].some(Boolean)) {
       const out = menuItem(ICONS.remove, "Remove from project");

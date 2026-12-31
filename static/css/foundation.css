@@ -423,6 +423,7 @@ html.is-held {
    tests/test_forced_colors.py keeps every masked icon on the list below. */
 @media (forced-colors: active) {
   .chevron,
+  html.native-tabs-ready .project-top > .project-back::before,
   .agent-session > summary::after,
   .agent-activity-chevron,
   .agent-vm.has-output > summary::after,

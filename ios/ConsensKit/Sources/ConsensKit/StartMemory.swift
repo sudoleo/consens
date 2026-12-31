@@ -40,7 +40,7 @@ public struct StartLook: Codable, Equatable, Sendable {
         ChatControls(
             channel: "start", revision: 0, focus: 0, surface: .start, language: language, text: "", placeholder: "",
             suggestion: nil, title: "", chat: nil,
-            model: model, demoPreview: nil, menus: true, voice: nil, mark: true, reviewers: reviewers,
+            model: model, demoPreview: nil, menus: true, actions: nil, voice: nil, mark: true, reviewers: reviewers,
             named: named, providers: providers, caret: nil, latestInset: nil, trayHeight: nil, pasteLimit: nil,
             newChat: false, project: nil,
             editable: false, attach: false, dictate: false, temporary: temporary ? false : nil, guest: guest,

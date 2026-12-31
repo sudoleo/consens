@@ -182,6 +182,7 @@
   "dictationAutoSwitch": "dictation-auto-send",
   "revokeDictation": "dictation",
   "settingsArchiveRow": "settle",
+  "nativeHistoryArchive": "settle",
   "settingsLogoutRow": "log-out",
   "deleteAccountBtn": "delete-account",
   "memoryImportClose": "closes or goes back",
@@ -937,7 +938,6 @@
    "This action could not be started.",
    "This action is already running.",
    "This chat couldn’t be loaded.",
-   "This chat couldn’t be opened. Try again.",
    "This chat is being deleted.",
    "This chat is being deleted. Wait for that to finish before you continue it.",
    "This chat no longer exists. Your waiting message is in a new chat.",
@@ -1770,6 +1770,7 @@
    "consens.io was updated. Reloading would end this temporary chat. Finish it first."
   ],
   "projects": [
+   "A project keeps the chats on one topic together, with instructions that apply to all of them.",
    "A project needs a name.",
    "Invalid project id.",
    "New project",
@@ -1972,6 +1973,7 @@
    "What should I watch for?",
    "What should the Agent keep an eye on?",
    "You can also start one from the eye under any answer in a chat.",
+   "You can also start one from “…” under any answer in a chat.",
    "You’ll only be notified when something changes."
   ],
   "watch-limits": [
@@ -2770,6 +2772,7 @@
   ],
   "memory-undo": [
    "<0>Recently changed</0> <1>You can undo any change from the last 30 days.</1>",
+   "Back to history",
    "Before: {before} After: {after}",
    "Change undone",
    "Changes couldn’t be loaded.",

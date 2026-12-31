@@ -368,7 +368,7 @@
       if (ready && !now && ms < 1000) return { verb: HEAD_VERBS.readyUntimed, gap: '', time: '' };
       if (!ready) {
         const verb = now ? liveVerb || PHASE_WORDS[now] : statuses[status] || 'Activity';
-        const time = Number.isFinite(ms) && ms >= 1000 ? durationText(ms) : '';
+        const time = Number.isFinite(ms) && ms >= 1000 ? durationText(ms, !now) : '';
         return { verb, gap: time ? ' · ' : '', time };
       }
     }
@@ -1741,7 +1741,7 @@
     const named = item.view && item.sources?.length;
     if (!item.target && item.title && hostOf(item.url) && !named && (item.action === 'open' || item.sources?.length)) parts.push(hostOf(item.url));
     // A quick command needs no clock ("0s" says nothing).
-    if (Number.isFinite(item.duration_ms) && item.duration_ms >= 1000) parts.push(App.format.duration(item.duration_ms));
+    if (Number.isFinite(item.duration_ms) && item.duration_ms >= 1000) parts.push(App.format.duration(item.duration_ms, { ended: true }));
     return parts.join(' · ');
   }
   // A command that ended with an error (or ran out of time), or a step that
@@ -3748,6 +3748,7 @@
         view.note.append(view.note.textContent ? " " : "", limit);
       }
       view.note.hidden = !view.note.textContent;
+      view.note.classList.toggle("is-alone", !progress.length && !reasoning.length && !tools.length && view.insights.hidden);
     }
     const measured = usage && Number.isFinite(usage.input_tokens) && Number.isFinite(usage.output_tokens);
     const number = App.format.number;
@@ -3764,7 +3765,7 @@
       : ` · ${amount} ${kind}`;
     // The commands' summed run time in the agent's VM (agent_vm_tools.py).
     const vmTime = Number.isFinite(vm?.seconds) && vm.commands > 0
-      ? ` · ${App.t("VM {time}", { time: App.format.duration(vm.seconds * 1000) })}` : "";
+      ? ` · ${App.t("VM {time}", { time: App.format.duration(vm.seconds * 1000, { ended: true }) })}` : "";
     const usageText = (tokens + cost + vmTime).replace(/^ · /, "");
     const usageTitle = measured ? `${number(usage.input_tokens)} input · ${number(usage.output_tokens)} output tokens` : "The provider did not report token usage.";
     if (view.usageKey !== `${usageText}|${usageTitle}`) {

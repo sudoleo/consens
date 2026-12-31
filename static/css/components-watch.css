@@ -1111,10 +1111,14 @@ dialog.wd-detail .wd-finds.is-runs .wd-finds-list.has-openers .wd-find:not(.is-o
   .aw-open:active { background: var(--hover); transition-duration: 0s; }
   .aw-text { display: contents; }
   .aw-open:has(.aw-line) .aw-picture { grid-row: 1 / span 2; }
-  .aw-title { grid-column: 2; grid-row: 1; font-size: var(--font-size-read); }
+  .aw-title { grid-column: 2; grid-row: 1; font-size: var(--font-size-read); line-height: 1.35; }
   .aw-line { grid-column: 2 / -1; grid-row: 2; }
   .aw-line, .aw-when { font-size: 0.9375rem; }
-  .aw-when { grid-column: 3; grid-row: 1; }
+  .aw-when { grid-column: 3; grid-row: 1; align-self: start; line-height: calc(1.35 * var(--font-size-read)); }
+  .aw-picture { align-self: start; margin-top: 4px; }
+  /* A task is a whole sentence. One line of a phone is over before it says
+     what it is about, and what was found is what the reader came for. */
+  .aw-title, .aw-row.is-new .aw-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .aw-when-hour { display: none; }
   /* The button leaves too little for a name in one line. */
   .aw-row.is-theirs { gap: 6px; }

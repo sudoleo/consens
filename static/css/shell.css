@@ -748,7 +748,7 @@ html[data-tint-chat-search] ::highlight(chat-search) { background-color: var(--s
 .limits { display: grid; grid-template-columns: minmax(0, 1fr); color: var(--ink); letter-spacing: -0.006em; }
 .limits-source + .limits-source { margin-top: 28px; }
 .limits-head { display: flex; align-items: center; gap: 9px; min-height: 22px; margin-bottom: 12px; font-size: 14px; }
-.limits-head b { font-weight: 600; letter-spacing: -0.011em; }
+.limits-head b { flex: none; font-weight: 600; letter-spacing: -0.011em; }
 .limits-mark { flex: none; display: grid; place-items: center; width: 16px; height: 16px; }
 .limits-mark :is(img, svg, .model-mark) { width: 16px; height: 16px; }
 .limits-mark.is-consens { background: currentColor; -webkit-mask: url("/static/brand/mark.svg") center / contain no-repeat; mask: url("/static/brand/mark.svg") center / contain no-repeat; }

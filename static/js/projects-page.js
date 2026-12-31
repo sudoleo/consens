@@ -177,6 +177,7 @@
       dress(item, here.get(id), sizes.get(here.get(id).name));
       if (body.children[index] !== item) body.insertBefore(item, body.children[index] || null);
     });
+    node("projectsPageEmpty")?.toggleAttribute("hidden", Boolean(order.length) || !projects.heard());
     if (typeof ResizeObserver !== "function") part();
     else if (renamed.length) {
       // A renamed tile may need hyphenation even if the grid did not resize.

@@ -13,7 +13,7 @@ const HOUR = 3600000, DAY = 24 * HOUR;
 const index = readFileSync("templates/index.html", "utf8");
 const cut = (id) => index.slice(index.indexOf(`<main id="${id}"`), index.indexOf("</main>", index.indexOf(`<main id="${id}"`)) + 7);
 
-function boot(list, { phone = false, reduced = false, measureText } = {}) {
+function boot(list, { phone = false, reduced = false, heard = true, measureText } = {}) {
   const calls = { open: vi.fn(), back: vi.fn(), gone: vi.fn() };
   const state = { list, phone };
   const { window, document } = loadScripts(["static/js/app-core.js", "static/js/projects-page.js"], {
@@ -28,7 +28,7 @@ function boot(list, { phone = false, reduced = false, measureText } = {}) {
       win.requestAnimationFrame = (run) => win.setTimeout(run, 0);
       win.matchMedia = () => ({ matches: state.phone, addEventListener() {} });
       win.App = {
-        chatProjects: { all: () => state.list, stateOf: (id) => state.list.find((one) => one.id === id).state || "", usedAt: (id) => state.list.find((one) => one.id === id).used || 0 },
+        chatProjects: { all: () => state.list, stateOf: (id) => state.list.find((one) => one.id === id).state || "", usedAt: (id) => state.list.find((one) => one.id === id).used || 0, heard: () => heard },
         motion: { reduced: () => reduced, ms: () => 10, ease: () => "linear", finger: () => ({ add() {}, speed: () => 0 }) },
         watch: { openProject: calls.open, openProjects: calls.back, stoodAt: () => 0 }, projectPage: { gone: calls.gone },
       };
@@ -50,6 +50,13 @@ describe("the page Projects", () => {
     expect(tiles(document)).toEqual([]);
     document.getElementById("projectsPageNew").click();
     expect(calls.open).toHaveBeenCalledWith("", expect.anything());
+  });
+
+  it("says what a project is for where there is none, once the list is known", () => {
+    const empty = document => document.getElementById("projectsPageEmpty").hidden;
+    expect(empty(boot([]).document)).toBe(false);
+    expect(empty(boot([], { heard: false }).document)).toBe(true);
+    expect(empty(boot([project("Shop")]).document)).toBe(true);
   });
 
   it("updates status without forcing tile layout and rechecks word breaks after a rename", () => {

@@ -12,7 +12,7 @@ final class ChatSession {
     enum Action: String {
         case edit, height, paste, send, stop, demo, options, dictate, model, history, project, new, top, latest,
             temporary, login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry,
-            helper, plan
+            helper, plan, chat
     }
 
     private(set) var controls: ChatControls?
@@ -337,7 +337,7 @@ final class ChatSession {
                 "if (location.origin === new URL(origin).origin) return window.App?.nativeChat?.menusAhead?.({channel, revision})",
                 arguments: ["origin": origin, "channel": state.channel, "revision": state.revision])
             guard !Task.isCancelled, let self, belongs(to: state), let reply = reply as? [String: Any] else { return }
-            for kind in [Action.model, .options, .reviewers] {
+            for kind in [Action.model, .options, .reviewers, .chat] {
                 menus[kind] = read(reply[kind.rawValue], for: kind, state: state)
             }
         }
@@ -363,7 +363,8 @@ final class ChatSession {
                 prepareMenus()
             }
         }
-        if kind == .model && !state.title.isEmpty {
+        // Newer pages have it in the chat's own menu.
+        if kind == .model && state.actions != true && !state.title.isEmpty {
             let label = String(localized: "Top of chat", locale: Locale(identifier: state.language.rawValue))
             let top = UIAction(title: label, image: UIImage(systemName: "arrow.up.to.line")) { [weak self] _ in
                 if self?.belongs(to: state) == true { self?.perform(.top) }
@@ -388,7 +389,8 @@ final class ChatSession {
         guard belongs(to: state) else { return nil }
         menus[kind] = read(reply, for: kind, state: state)
         // A partial web deployment must still leave the original controls reachable.
-        if menus[kind] == nil { perform(kind) }
+        // Only the chat's own menu has none there.
+        if menus[kind] == nil && kind != .chat { perform(kind) }
         return menus[kind]
     }
 

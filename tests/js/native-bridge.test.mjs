@@ -38,6 +38,26 @@ describe("native bridge", () => {
     expect(marks()).toEqual([]);
   });
 
+  it("follows the iPhone's text size up to the largest standard one", () => {
+    const followed = [];
+    let size = 17;
+    const { document } = loadScripts(["static/js/native-bridge.js"], {
+      before: window => {
+        window.consensNative = fixture("manifest");
+        window.webkit = { messageHandlers: { consens: { postMessage: vi.fn(async () => replies.done) } } };
+        window.CSS = { supports: (name, value) => name === "font" && value === "-apple-system-body" };
+        window.ResizeObserver = class { constructor(fn) { followed.push(fn); } observe() {} };
+        const read = window.getComputedStyle.bind(window);
+        window.getComputedStyle = node => node.style.font === "-apple-system-body" || node.getAttribute("aria-hidden") === "true"
+          ? { fontSize: size + "px" } : read(node);
+      },
+    });
+    const scale = () => document.documentElement.style.getPropertyValue("-webkit-text-size-adjust");
+    expect(scale()).toBe("");
+    const seen = [21, 53, 14, 17].map(next => { size = next; followed.forEach(fn => fn()); return scale(); });
+    expect(seen).toEqual(["124%", "135%", "88%", ""]);
+  });
+
   it("is absent in a browser", () => {
     const { window } = loadScripts(["static/js/native-bridge.js"]);
     expect(window.App.native).toBeNull();
