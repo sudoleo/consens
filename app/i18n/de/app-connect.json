@@ -1735,5 +1735,10 @@
   "The connection couldn’t be checked. Try again.": "Die Verbindung ließ sich nicht prüfen. Versuch es noch einmal.",
   "Update Connect before switching accounts.": "Aktualisiere Connect, bevor du das Konto wechselst.",
   "Continue setup": "Einrichtung fortsetzen",
-  "How to uninstall it": "So deinstallierst du das Programm"
+  "How to uninstall it": "So deinstallierst du das Programm",
+  "The access request couldn’t be loaded.": "Die Zugriffsfrage konnte nicht geladen werden.",
+  "The connection request expired": "Die Verbindungsanfrage ist abgelaufen",
+  "Set up the connection again": "Verbindung erneut einrichten",
+  "Check the connection": "Verbindung prüfen",
+  "Your plan has changed. Check it before you start.": "Dein Abo hat sich geändert. Prüfe es vor dem Start."
 }

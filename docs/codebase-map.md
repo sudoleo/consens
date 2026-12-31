@@ -1317,7 +1317,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `connect-funnel.js` führt alle neun Schritte über `App.connectFunnel.step(name)`
   zusammen und gibt jedes Ereignis höchstens einmal an `App.trackAppEvent` weiter.
   Der einmalige Downloadvermerk übergibt die Zählung an den zweiten Tab
-  (`handOff/resume`). `trackAnswer` zählt nach Abschluss separat nur die
+  (`handOff/resume`). Solange der Downloadvermerk gültig ist, bleibt der
+  Vorgang beim Schließen des Ausgangsdialogs offen (`defer`). Ein weiter
+  geöffneter Tab meldet den Abbruch nach Ablauf, sofern er die Übergabe
+  bis dahin nicht abgegeben hat. Ablehnungen im Programm ohne Rückkehr
+  fehlen in der Zählung. `trackAnswer` zählt nach Abschluss separat nur die
   erste erfolgreiche eigene Abo-Antwort. Beim Schließen vor Abschluss zählt
   der am weitesten erreichte Schritt. Die Route lehnt Abbrüche nach Abschluss
   ab und begrenzt auf 30 je IP und 120 insgesamt pro Minute je Limiter.
@@ -15957,10 +15961,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   kopierbaren lokalen Zeile. Nur der Nutzer startet die Anmeldung. Ein einzelner bekannter
   Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
-  Bei `#connect` mit bekannten Computern und bei mehreren möglichen Zielen fragt
-  der Dialog nach. `connect.js` übernimmt `awaiting`, den Programmpfad `path`
+  Bei `#connect` mit bekannten Computern, mehreren möglichen Zielen und neu
+  erschienenen Geräten ohne eigene Kopplung fragt der Dialog nach. Die
+  gewollte Handyübergabe erkennt er am Einrichtungswunsch. Der fokussierte
+  Knopf scrollt im Dialog über den Kontofuß. Bei Ablauf der Zeile wechseln
+  Überschrift, Statusansage und Fokus zur Ersatzaktion. `connect.js` übernimmt `awaiting`, den Programmpfad `path`
   und `resets_at` als `resetsAt`. Zum Start prüft `firstReady` genau das gewählte
-  Abo und den Rechner erneut. `handOver` übergibt die Gültigkeitsprüfung an
+  Abo und den Rechner erneut. Ein Wechsel von Modell, Adresse oder
+  `subscription` bei dieser Prüfung verlangt eine neue Bestätigung. Nach
+  einem Ladefehler bietet Schritt 4 `Check again` an. `handOver` übergibt die Gültigkeitsprüfung an
   `desktop-pairing.js`, das nach Abbruch einen verspäteten Code verwirft.
   Freiwillige Updates prüfen am selben Computer auch `availableVersion`.
   Der Worker übermittelt den Rückfall im optionalen `hello.update`. Nur die laufende
@@ -15976,6 +15985,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   die Auswahl bei jedem Übergang und beim Schließen pro Konto in
   `consensio.connectSetup.v1`, ohne Code und ohne Kontoadresse. Die Rückkehr
   aus der App nutzt die Abo-Auswahl aus dem einmaligen Downloadvermerk.
+  Der Ausgangstab entfernt die Warteansicht beim Verbrauch über Konto und
+  Downloadzeit auch ohne geladenen Dialog (`plan-offer.js`). Offene ChatGPT-
+  Wechsel hält `consensio.connectSwitch.v1` im Tab pro Konto und Gerät mit
+  Zeitpunkt und bisheriger Abo-Kennung, ohne Mailadresse oder Code. Bei
+  geklärtem Erfolg oder ausdrücklichem Behalten entfällt der Vermerk.
   `planOffer.row` bleibt auch im Modellwähler mit Abo-Spalten erreichbar.
   Eine gespeicherte Terminalansicht ohne aktive Kopplung fordert keinen Code an.
   Abmelden und Kontowechsel löschen Dialoginhalt und lokale Vermerke.
@@ -16026,7 +16040,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den Desktop-Rückweg (`?connect=done` in `desktop-pairing.js`). Beide Abläufe
   bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
   `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
-  die Versuche sofort. Eine andere Einrichtung bricht den Desktop-Rückweg
+  die Versuche sofort. Bei `expired` bietet `expiredReturn` eine erneute
+  Einrichtung an, ohne einen anderen Rechner auszuwählen. Eine andere Einrichtung bricht den Desktop-Rückweg
   über `App.connectDesktop.cancelReturn` ab.
   `App.connect.disconnected` meldet bestätigte
   Trennungen über den BroadcastChannel `consens-connect` an die Tabs desselben
@@ -16071,6 +16086,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   vor `signOut`, höchstens 3 s).
 - `connect-more-gate.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`)
   lädt nur bei einer Zugriffsfrage `connect-more.js` (`later`: `connect-more`, `App.connectMoreCard`).
+  Bei Ladefehler bleibt unter derselben Antwort ein Knopf für den erneuten
+  Ladeversuch. Er vergibt keine Rechte. Während Gerätefreigabe und Auswahl
+  sperrt `connect-more.js` den Erlauben-Knopf für diese Antwort.
   Gehören Konto und Antwort beim Eintreffen noch zusammen, erscheint die Karte, mit der
   die KI nach dem ganzen Computer fragt ([Vertrag](connect.md), „Mehr Zugriff“). Nur unter der neuesten fertigen Antwort
   und nur, solange der Chat weniger darf. `liveTurn.take` entfernt die Karte beim Wechsel in den Verlauf.

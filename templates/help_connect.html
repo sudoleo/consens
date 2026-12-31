@@ -109,7 +109,7 @@
           <h3>Check your plan</h3>
           <p>Open setup and check your consens email. If only one plan is available, setup selects it for you.</p>
           {% endif %}
-          <p>Already connected? Choose the computer where you want to sign in.</p>
+          <p>If another computer appears, choose where to sign in. To stay here, choose “Connect this PC” or “Connect this Mac”.</p>
         </li>
         <li id="download">
           <div class="guide-stage">
@@ -388,6 +388,7 @@
         </details>
         <details>
           <summary>Numbers differ, approval skipped or private window</summary>
+          {% if apps %}<p>If the connection request expires, choose “Set up the connection again” in consens.</p>{% endif %}
           <p id="browser">If the numbers differ, cancel and start again. To allow this browser later, go to Settings › Connections and find the computer. Under “This device”, choose “Allow”. Compare both numbers and confirm on the computer. Use a regular window to keep approval.</p>
         </details>
         <details>
@@ -396,6 +397,7 @@
             <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
             <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
           </div>
+          <p>If the access request below an answer doesn’t load, choose “Retry”. This only loads the question.</p>
           <p id="access">Choose “New folder” for a separate space. Choose “Your folders” for specific projects. “Whole computer” gives the AI all your rights. Check the selection before confirming. If setup is waiting, look for an unanswered question on your computer.</p>
         </details>
         <details>
@@ -428,6 +430,7 @@
         <details>
           <summary>ChatGPT does not open or uses the wrong account</summary>
           <p>Wait for ChatGPT to finish before switching accounts. If the switch fails, check which account is still signed in before continuing.</p>
+          <p>After a failed switch, choose “Retry” or “Keep using this account”. Reloading the page doesn’t confirm your choice.</p>
           <p id="openai">Sign in separately with OpenAI on the selected computer. Allow time for the first download of about 150 MB. Check the default browser and local connections if no window opens. Check the account and workspace. Even with a paid plan, OpenAI decides access. Choose “Other account” to try another eligible login.</p>
         </details>
         {% endif %}

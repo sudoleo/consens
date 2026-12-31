@@ -151,6 +151,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet {
   padding: 8px 8px 24px;
   overflow: hidden auto;
   overscroll-behavior: contain;
+  scroll-padding-block: 60px 12px;
   scrollbar-width: none;
   background: var(--connect-surface);
 }
@@ -270,6 +271,17 @@ dialog.modal.connect-dialog .connect-fact p { margin: 0; color: var(--ink-3); fo
   font-size: 13px;
   font-weight: var(--font-weight-medium);
 }
+/* Keep scrolling text below the fixed Back and Close controls. */
+@media (max-height: 640px) {
+  .connect-view > .connect-progress {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--connect-surface);
+    box-shadow: 0 -8px var(--connect-surface);
+  }
+  .connect-view { scrollbar-width: thin; }
+}
 .connect-track { display: flex; gap: 4px; }
 .connect-track > span { width: 21px; height: 3px; border-radius: 2px; background: var(--line); }
 .connect-track > .is-done { background: var(--ink); }
@@ -373,6 +385,18 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 10px aut
   .connect-view { padding-bottom: max(env(safe-area-inset-bottom, 0px), 34px); }
   .connect-stage { height: 214px; border-radius: 20px; }
   .connect-body { padding-inline: 16px; }
+}
+
+@media (max-height: 600px) {
+  dialog.modal.connect-dialog[data-view="line"] > .modal-content.connect-sheet h2.connect-title {
+    max-width: none;
+    font-size: 18px;
+  }
+  .connect-dialog[data-view="line"] .connect-command code { max-height: calc(2lh + 18px); }
+  .connect-dialog[data-view="line"] .connect-signin-help { margin-top: 6px; }
+  .connect-dialog[data-view="line"] .connect-end { padding-top: 10px; }
+  .connect-dialog[data-view="line"] .connect-foot { margin-top: 8px; }
+  .connect-dialog[data-view="line"] .connect-view { padding-bottom: max(env(safe-area-inset-bottom, 0px), 10px); }
 }
 
 /* ---- The card in the thread ---- */

@@ -3710,12 +3710,16 @@
   ],
   "finish-plan-setup": [
    "Apple chip or Intel?",
+   "Check the connection",
    "Choose your first model in the last step.",
+   "Set up the connection again",
+   "The connection request expired",
    "The line is selected. Press Command+C to copy it.",
    "The line is selected. Press Ctrl+C to copy it.",
    "Which plan do you want to start with?",
    "Windows x64 or ARM64?",
-   "Your first question uses your {provider} plan."
+   "Your first question uses your {provider} plan.",
+   "Your plan has changed. Check it before you start."
   ],
   "plan-access": [
    "1.5 to 2 times as fast. Most models use up your limits sooner for it.",
@@ -3755,6 +3759,7 @@
    "Open the Terminal app on {computer}, paste this and press Return:",
    "Share a folder: {command} folder <path>",
    "Take one away: {command} folder remove <number>",
+   "The access request couldn’t be loaded.",
    "The chats stay in {folder}.",
    "The window is open on {computer}.",
    "This folder does not exist.",
@@ -5912,6 +5917,9 @@
   ],
   "static/js/connect-mention.js": [
    "plan-mention"
+  ],
+  "static/js/connect-more-gate.js": [
+   "plan-access"
   ],
   "static/js/connect-more.js": [
    "plan-access"

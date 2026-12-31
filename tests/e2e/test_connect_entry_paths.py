@@ -2,13 +2,15 @@
 import re
 from collections import Counter
 
+import pytest
 from playwright.sync_api import expect
 
 from test_connect_frontend import APPS, CALL, Computer, device, open_app, open_setup, provider, serve_download, shot
 from test_phase4_frontend import _route_account_settings, phase4_server  # noqa: F401
 
 
-def test_download_return_in_another_tab_counts_one_setup(browser, phase4_server):
+@pytest.mark.parametrize("leave", ["wait", "close_dialog", "close_tab", "reload"])
+def test_download_return_in_another_tab_counts_one_setup(browser, phase4_server, leave):
     computer = Computer(apps=APPS)
     events = []
     before = """
@@ -24,6 +26,15 @@ def test_download_return_in_another_tab_counts_one_setup(browser, phase4_server)
         with source.expect_download():
             first.locator("a[data-main]").click()
         expect(first).to_have_attribute("data-view", "wait")
+
+        if leave == "close_dialog":
+            first.locator(".connect-close").click()
+        elif leave == "close_tab":
+            source.close()
+        elif leave == "reload":
+            source.reload()
+            source.wait_for_function("() => App.connect?.fresh()")
+            assert source.evaluate("App.planOffer.row()?.label") == "Continue setup"
 
         def program(route):
             computer.devices.append(device())
@@ -42,10 +53,10 @@ def test_download_return_in_another_tab_counts_one_setup(browser, phase4_server)
         shot(second, "uebergabe")
         second.get_by_role("button", name="Loslegen").click()
         expect(dialog).to_be_hidden()
-        source.evaluate("App.connect.load({force:true})")
-        if first.is_visible():
-            first.locator(".connect-close").click()
-        expect(first).to_be_hidden()
+        if not source.is_closed():
+            source.evaluate("App.connect.load({force:true})")
+            expect(first).to_be_hidden()
+            assert source.evaluate("App.planOffer.row()") is None
         assert Counter(events) == Counter(["opened", "plan_chosen", "download", "computer_connected",
                                            "access_decided", "provider_ready", "setup_done"])
         assert computer.calls.count(("POST", "/agent/connect/pairings")) == 1

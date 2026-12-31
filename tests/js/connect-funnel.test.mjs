@@ -158,3 +158,24 @@ it("reports the furthest step only once on pagehide, except for the back-forward
   expect(sent().filter(e => e.error)).toEqual([{ system: "windows", step: "line", error: "unknown" }]);
   expect(f.count("app_connect_exit", { system: "mac", step: "setup_done", error: "pairing" })).toBe(false);
 });
+
+it.each(["expired", "consumed", "reopened"])("settles a deferred download once when %s", action => {
+  const { w, f, sent } = boot();
+  const clock = vi.spyOn(w.Date, "now").mockReturnValue(100);
+  const timers = [];
+  vi.spyOn(w, "setTimeout").mockImplementation(fn => timers.push(fn));
+  f.step("opened");
+  f.step("plan_chosen");
+  f.step("download");
+  f.defer(200);
+  f.close();
+  f.close();
+  expect(sent().filter(event => event.error)).toEqual([]);
+  if (action === "consumed") f.handOff();
+  if (action === "reopened") f.step("opened");
+  clock.mockReturnValue(201);
+  for (const timer of timers) timer();
+  expect(sent().filter(event => event.error)).toEqual(action === "expired" ?
+    [{ system: "windows", step: "download", error: "unknown" }] : []);
+  clock.mockRestore();
+});

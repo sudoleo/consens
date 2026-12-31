@@ -18,10 +18,14 @@ Erwartung nicht. Nach einem weiteren Abschluss zählt die nächste passende
 Antwort einmal. Updates zählen außerhalb der Einrichtung nicht mit.
 
 Bei der regulären Desktop-Übergabe verbraucht der zweite Tab den einmaligen
-Downloadvermerk des gleichen Kontos. Der Ausgangstab beendet seine Messung
-ohne Abbruch. Der Rückweg über das lokale Programm setzt die Zählung beim
-nächsten Schritt fort. Es gibt keine eigene Messkennung. Ohne Vermerk,
-bei Neuladen, Kontowechsel oder Gerätewechsel gibt es keine solche Zuordnung.
+Downloadvermerk des gleichen Kontos. Schließen und Neuladen des Ausgangstabs
+beenden die Übergabe nicht. Schließt jemand nur den Dialog, meldet der
+offene Tab nach Ablauf der 15 Minuten einen Abbruch, sofern das Programm die
+Übergabe nicht übernommen hat. Der Rückweg über das lokale Programm setzt
+die Zählung beim nächsten Schritt fort. Die lokale Seite bleibt bei einer
+Ablehnung im Programm außerhalb von consens.io. Ohne Rückkehr kann deshalb
+ein Abbruch fehlen. Es gibt keine eigene Messkennung. Ohne Downloadvermerk,
+bei Kontowechsel oder Gerätewechsel gibt es keine solche Zuordnung.
 Die Zahlen beschreiben Vorgänge und erreichte Schritte. Daraus lässt sich
 keine Abschlussquote pro Person ableiten. Die letzte Meldung beim Schließen
 eines Tabs ist nicht garantiert.

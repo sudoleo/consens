@@ -153,11 +153,9 @@
           settings/help/feedback actions, login/register/password-reset/account-deletion attempts and outcomes, bookmark save/open/delete
           actions, and API-key test outcomes.
         </p>
-        {%- if own_plans() %}
         <p>
           When you set up your own plan, we count the steps you reach, including clicking the download button or copying the terminal line. After setup, we count only the first successful answer from one of your plans in the same tab, before you reload the page or switch accounts. If you close setup early, we record the furthest step you reached and, if known, a general error category. The report may not reach us if you close the tab. In addition to Umami, our server keeps daily totals by the operating system reported by the browser. These counters contain no account, computer or plan identifiers, addresses, file paths or content. The tracking choices below apply to both counts.
         </p>
-        {%- endif %}
         <p>
           Event properties are limited to non-content metadata, for example selected mode, number of selected models,
           provider or model label, status, trigger type, the chosen mode (Agent or Compare), and boolean

@@ -177,3 +177,17 @@ it('drops all local setup markers on logout even before the dialog has loaded', 
   expect(keys.map(key => w.sessionStorage.getItem(key))).toEqual([null, null]);
   expect(w.localStorage.getItem('consensio.connectStart.v1')).toBeNull();
 });
+
+it('retires only the matching waiting tab even before setup loads', async () => {
+  const { App, w } = await boot({ devices: [computer({ chatgpt: plan() })] });
+  const key = 'consensio.connectSetup.v1';
+  const consumed = (uid, at) => w.dispatchEvent(new w.StorageEvent('storage',
+    { key: 'consensio.connectStart.v1', oldValue: JSON.stringify({uid, at}) }));
+  w.sessionStorage.setItem(key, JSON.stringify({ uid:'u1', scope:'chatgpt', view:'wait', loadedAt:42 }));
+  consumed('u2', 42);
+  consumed('u1', 41);
+  expect(App.planOffer.row()?.label).toBe('Continue setup');
+  consumed('u1', 42);
+  expect(App.planOffer.row()).toBeNull();
+  expect(w.sessionStorage.getItem(key)).toBeNull();
+});

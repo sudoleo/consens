@@ -45,6 +45,11 @@
     run = { uid, system: system(), seen, last: download ? "download" : "opened", error: "unknown" };
   }
 
+  // Closing the window that offered the download does not cancel the
+  // invitation. A live tab can report an exit when that invitation lapses.
+  function defer(until) {
+    if (current()) run.until = until;
+  }
   function handOff() { run = null; }
 
   function step(name) {
@@ -59,7 +64,9 @@
         return;
       }
       if (name === "opened" && !run) run = { uid: window.auth.currentUser.uid, system: system(), seen: new Set() };
-      if (!run || run.seen.has(name)) return;
+      if (!run) return;
+      if (name === "opened") run.closed = false;
+      if (run.seen.has(name)) return;
       const active = run;
       active.seen.add(name);
       if (name === "setup_done") {
@@ -79,6 +86,16 @@
   function close() {
     if (!current()) return;
     const ended = run;
+    if (ended.last === "download" && ended.until > Date.now()) {
+      if (!ended.closed) setTimeout(() => {
+        if (current() === ended && ended.closed) {
+          ended.closed = false;
+          close();
+        }
+      }, ended.until - Date.now());
+      ended.closed = true;
+      return;
+    }
     run = null;
     try {
       emit("app_connect_exit", { system: ended.system, step: ended.last, error: ended.error });
@@ -102,5 +119,5 @@
 
   window.addEventListener("consensio:auth-state", current);
   window.addEventListener("pagehide", event => { if (!event.persisted) close(); });
-  App.connectFunnel = Object.freeze({ step, error, close, count, resume, handOff });
+  App.connectFunnel = Object.freeze({ step, error, close, count, resume, handOff, defer });
 })();

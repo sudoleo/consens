@@ -13,6 +13,15 @@
   const away = new Set();
   // Only the turn that requested permission may continue when the computer replies.
   let waiting = "";
+  const pending = new Set();
+
+  async function once(at, run) {
+    if (!current(at) || pending.has(at.turn)) return;
+    pending.add(at.turn);
+    draw();
+    try { await run(at); }
+    finally { pending.delete(at.turn); draw(); }
+  }
 
   function element(tag, className, words = "") {
     const node = document.createElement(tag);
@@ -56,8 +65,8 @@
     if (card.hidden) return;
     const said = waiting === at.turn ? access.waiting(at.device, "access") : "";
     card._note.textContent = said || t("It can then read and change files everywhere on {computer} and doesn’t ask first.", { computer: connect.deviceName(at.device) });
-    card._yes.disabled = busy();
-    if (waiting === at.turn && grants(at.device)) goOn(at);
+    card._yes.disabled = busy() || pending.has(at.turn) || (waiting === at.turn && access.of(at.device)?.asking === "access");
+    if (waiting === at.turn && grants(at.device)) once(at, goOn);
   }
 
   function make() {
@@ -71,7 +80,7 @@
     for (const node of [card._title, card._reason, card._note]) { node.translate = false; node.dataset.i18nSkip = ""; }
     const yes = card._yes = element("button", "connect-btn is-small", "Allow and continue"), no = element("button", "connect-btn is-small is-light", "Not now");
     yes.type = no.type = "button";
-    yes.addEventListener("click", () => allow(card._at));
+    yes.addEventListener("click", () => once(card._at, allow));
     no.addEventListener("click", () => { away.add(card._at.turn); if (waiting === card._at.turn) waiting = ""; draw(); });
     actions.append(yes, no);
     card.append(title, card._reason, card._note, actions);

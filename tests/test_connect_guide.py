@@ -372,12 +372,14 @@ def test_the_intel_link_is_explained_only_when_it_exists(client, switches, downl
     assert "use the link below the button" in client.get("/help/connect").text
 
 
-def test_setup_privacy_and_admin_counts_in_both_languages(client, switches):
-    switches("all", "all", "all")
+@pytest.mark.parametrize("access", ["all", "testers"])
+def test_setup_privacy_and_admin_counts_in_both_languages(client, switches, access):
+    switches(access, "all", "all")
     for lang, words, privacy in (("en", "First successful plan answer", "furthest step"), ("de", "Erste erfolgreiche Abo-Antwort", "den am weitesten erreichten Schritt")):
         headers = {"Accept-Language": lang}
         admin = client.get("/admin", headers=headers).text
         assert words in admin
+        assert ("Ablehnung in der App" if lang == "de" else "decline in the app") in admin
         assert ("keine Personen" if lang == "de" else "not people") in admin
         assert ("Kopplung fehlgeschlagen" if lang == "de" else "Pairing failed") in admin
         assert privacy in client.get("/privacy", headers=headers).text

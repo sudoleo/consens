@@ -61,6 +61,7 @@
           if (found?.status === "expired") {
             App.connectFunnel?.error?.("pairing");
             App.connectFunnel?.close?.();
+            App.connectSetup.expiredReturn();
             return;
           }
           if (found?.status !== "connected" || !found.device_id) continue;

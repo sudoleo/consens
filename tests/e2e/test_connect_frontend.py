@@ -738,6 +738,8 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         assert not [path for _, path in computer.calls if path.endswith("/pairings")], "the program fetches the code, not this page"
 
         computer.devices.append(device(name=name, platform=system, claude=provider("claude", "signed_out", "signed_out"), chatgpt=provider("chatgpt", "absent")))
+        # No desktop callback identified this computer in this tab.
+        dialog.get_by_role("button", name=name, exact=True).click(timeout=9000)
         expect(dialog.get_by_role("heading")).to_have_text(f"Dein {own} ist verbunden", timeout=9000)
         expect(dialog).to_have_attribute("data-step", "3")
         expect(dialog.get_by_role("button", name="Claude: Anmelden")).to_be_visible()
@@ -799,6 +801,7 @@ def test_who_may_use_one_plan_sees_one(browser, phase4_server):
         expect(dialog.locator(".connect-notch")).to_have_count(0)
         computer.devices.append(device(chatgpt=provider("chatgpt", "signed_out", "signed_out")))
         computer.devices[0]["providers"].pop("claude")
+        dialog.get_by_role("button", name="MacBook Pro").click(timeout=9000)
         expect(dialog.get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible(timeout=9000)
         expect(dialog.locator(".connect-plan")).to_have_count(0)
         shot(page, "einrichtung-3-nur-chatgpt-desktop-hell")

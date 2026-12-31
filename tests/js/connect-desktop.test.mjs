@@ -27,7 +27,7 @@ function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: C
           await run().catch(error => seen.push(error.message));
           return true;
         }),
-        open: vi.fn(), update: vi.fn() } };
+        open: vi.fn(), update: vi.fn(), expiredReturn: vi.fn() } };
   } });
   return { w: ctx.window, App: ctx.window.App, desktop: ctx.window.App.connectDesktop, seen };
 }
@@ -247,12 +247,13 @@ describe('the hand-over', () => {
     expect(App.toast).not.toHaveBeenCalled();
   });
 
-  it('stops silently on a confirmed expiry even after a transient failure', async () => {
+  it('offers a restart on a confirmed expiry even after a transient failure', async () => {
     const { App } = returning();
     App.connect.request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ status: 'expired' });
     await vi.advanceTimersByTimeAsync(10000);
     expect(App.connect.request).toHaveBeenCalledTimes(2);
     expect(App.connect.load).not.toHaveBeenCalled();
+    expect(App.connectSetup.expiredReturn).toHaveBeenCalledTimes(1);
     expect(App.connectSetup.open).not.toHaveBeenCalled();
     expect(App.toast).not.toHaveBeenCalled();
   });

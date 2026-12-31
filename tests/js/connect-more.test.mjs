@@ -137,3 +137,50 @@ describe("App.connectMore", () => {
     expect(card()).toBeNull();
   });
 });
+
+it("only asks for access after retrying the failed load and approving the card", async () => {
+  const { show, card, state, click } = boot();
+  const app = env.window.App;
+  let loaded = false;
+  app.later = { ready: () => loaded, load: async () => loaded };
+  await show();
+  expect(card()?.textContent).toContain("Retry");
+  expect(state.done).toEqual([]);
+  loaded = true;
+  await click("Retry");
+  expect(card().textContent).toContain("Allow and continue");
+  expect(state.done).toEqual([]);
+});
+
+it("locks Allow before waiting for device approval and until the choice completes", async () => {
+  const { show, card, state } = boot();
+  const pending = Promise.withResolvers();
+  env.window.App.connectAccess.ready = () => pending.promise;
+  await show();
+  const allow = card().querySelector("button");
+  allow.click();
+  allow.click();
+  expect(allow.disabled).toBe(true);
+  pending.resolve(true);
+  await settle();
+  expect(state.done).toEqual([["choose", "all", true], ["act", "continue"]]);
+});
+
+it("retries only the same unanswered request from the same account", async () => {
+  const { show, card, state } = boot();
+  const app = env.window.App;
+  app.authState = { generation: 1 };
+  let loads = 0;
+  app.later = { ready: () => false, load: async () => { loads++; return false; } };
+  const request = turn();
+  await Promise.all([show(request), show(request)]);
+  expect(env.document.querySelectorAll(".access-wanted")).toHaveLength(1);
+  const retry = card().querySelector("button");
+  app.authState.generation++;
+  retry.click();
+  await show(null);
+  expect(card()).toBeNull();
+  retry.click();
+  expect(loads).toBe(2);
+  expect(state.done).toEqual([]);
+});

@@ -27,6 +27,17 @@
 
   const resumeKey = "consensio.connectSetup.v1";
   const downloadKey = "consensio.connectStart.v1";
+  // A reloaded download tab may never load the dialog again.
+  window.addEventListener("storage", event => {
+    if (event.key !== downloadKey || event.newValue !== null) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(resumeKey)), used = JSON.parse(event.oldValue);
+      if (saved?.view === "wait" && saved.loadedAt && saved.loadedAt === used?.at && saved.uid === used.uid && saved.uid === connect.user()) {
+        sessionStorage.removeItem(resumeKey);
+        connect.changed();
+      }
+    } catch (_) { /* no storage */ }
+  });
   function unfinished() {
     try {
       const saved = JSON.parse(sessionStorage.getItem(resumeKey));
@@ -198,7 +209,7 @@
   window.addEventListener("consensio:auth-state", later(atTheDoor));
   // This module is present even when setup has never been loaded in this tab.
   function forgetSetup() {
-    try { sessionStorage.removeItem(resumeKey); sessionStorage.removeItem("consensio.desktopCall.v1"); } catch (_) { /* no storage */ }
+    try { sessionStorage.removeItem(resumeKey); sessionStorage.removeItem("consensio.desktopCall.v1"); sessionStorage.removeItem("consensio.connectSwitch.v1"); } catch (_) { /* no storage */ }
     try { localStorage.removeItem(downloadKey); } catch (_) { /* no storage */ }
   }
   let owner = connect.user();

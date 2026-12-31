@@ -35,7 +35,7 @@
   "If you used the terminal, change access there.": "Wenn du das Terminal benutzt hast, ändere den Zugriff dort.",
   "<0>Connect your computer</0> <1>Help with setup</1> <2>Something doesn’t work</2>": "<0>Computer verbinden</0> <1>Hilfe beim Einrichten</1> <2>Etwas funktioniert nicht</2>",
   "Own plan setup": "Eigenes Abo einrichten",
-  "Last 14 days (UTC). We count setup attempts, not people. Reloading or changing devices separates attempts. The desktop handover can continue in a second tab. A dash means no measurement. Exits show the furthest step reached.": "Letzte 14 Tage (UTC). Wir zählen Einrichtungsvorgänge, keine Personen. Neuladen oder ein Gerätewechsel trennt die Vorgänge. Bei der Übergabe an das Desktop-Programm kann derselbe Vorgang in einem zweiten Tab weiterlaufen. Ein Strich steht für einen fehlenden Messwert. Bei Abbrüchen siehst du den am weitesten erreichten Schritt.",
+  "Last 14 days (UTC). We count setup attempts, not people. The desktop app can continue setup in a second tab. If you decline in the app or close the tab during the handover, the exit may be missing. A dash means no measurement. Exits show the furthest step reached.": "Letzte 14 Tage (UTC). Wir zählen Einrichtungsvorgänge, keine Personen. Die Desktop-App kann die Einrichtung in einem zweiten Tab fortsetzen. Bei Ablehnung in der App oder Schließen des Tabs während der Übergabe kann der Abbruch fehlen. Ein Strich steht für einen fehlenden Messwert. Bei Abbrüchen siehst du den am weitesten erreichten Schritt.",
   "Mobile": "Mobil",
   "Setup opened": "Einrichtung geöffnet",
   "Plan chosen": "Abo gewählt",
@@ -62,7 +62,6 @@
   "Check your consens email. Select ChatGPT, Claude or “Both plans” and click “Continue”.": "Prüfe deine E-Mail-Adresse bei consens. Wähle ChatGPT, Claude oder „Beide Abos“ und klicke auf „Weitermachen“.",
   "Check your plan": "Abo prüfen",
   "Open setup and check your consens email. If only one plan is available, setup selects it for you.": "Öffne die Einrichtung und prüfe deine E-Mail-Adresse bei consens. Ist nur ein Abo verfügbar, ist es schon ausgewählt.",
-  "Already connected? Choose the computer where you want to sign in.": "Schon verbunden? Wähle den Computer, auf dem du dich anmelden möchtest.",
   "Ready on the Mac with the selected model and Get started": "Alles bereit auf dem Mac mit dem gewählten Modell und „Loslegen“",
   "Ready on the PC with the selected model and Get started": "Alles bereit auf dem PC mit dem gewählten Modell und „Loslegen“",
   "Start your first chat": "Ersten Chat starten",
@@ -96,5 +95,9 @@
   "Install consens in the Store, open it and confirm your account.": "Installiere consens im Store, öffne es und bestätige dein Konto.",
   "On Mac, choose “Quit” from the consens icon in the menu bar.": "Klicke am Mac auf das consens-Symbol in der Menüleiste und wähle „Beenden“.",
   "On Windows, choose “Quit” from the consens icon in the taskbar.": "Klicke unter Windows auf das consens-Symbol in der Taskleiste und wähle „Beenden“.",
-  "You pick it with the folder button: beside the + of a new chat, at the top of a running one. If you installed the app, choose “Access” from its menu.": "Den Ordner wählst du beim neuen Chat neben dem + und im laufenden Chat oben. Wenn du die App installiert hast, wähle in ihrem Menü „Zugriff“."
+  "You pick it with the folder button: beside the + of a new chat, at the top of a running one. If you installed the app, choose “Access” from its menu.": "Den Ordner wählst du beim neuen Chat neben dem + und im laufenden Chat oben. Wenn du die App installiert hast, wähle in ihrem Menü „Zugriff“.",
+  "If another computer appears, choose where to sign in. To stay here, choose “Connect this PC” or “Connect this Mac”.": "Wenn ein weiterer Computer erscheint, wähle, wo du dich anmelden möchtest. Für diesen Computer wähle „Diesen PC verbinden“ oder „Diesen Mac verbinden“.",
+  "If the connection request expires, choose “Set up the connection again” in consens.": "Läuft die Verbindungsanfrage ab, wähle in consens „Verbindung erneut einrichten“.",
+  "If the access request below an answer doesn’t load, choose “Retry”. This only loads the question.": "Fehlt die Zugriffsfrage unter einer Antwort, wähle „Erneut versuchen“. Das lädt nur die Frage.",
+  "After a failed switch, choose “Retry” or “Keep using this account”. Reloading the page doesn’t confirm your choice.": "Ist der Wechsel fehlgeschlagen, wähle „Erneut versuchen“ oder „Dieses Konto weiter nutzen“. Durch Neuladen bestätigst du keine Auswahl."
 }

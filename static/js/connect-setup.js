@@ -143,7 +143,7 @@
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
   const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
-    switchError: null, retained: "", started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
+    recheck: false, retained: "", started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
@@ -151,7 +151,6 @@
   let setupRun = 0;
   let downloadedPlan = "";
   let account = connect.user?.();
-  let downloadAt = 0;
   let checking = false;
   const sameUser = uid => uid && uid === connect.user() && uid === window.auth?.currentUser?.uid;
   const step = name => App.connectFunnel?.step(name);
@@ -185,7 +184,7 @@
 
   function issue(name) {
     if (rollback() || slowUpdate()) return "download";
-    if (name === "away") return "offline";
+    if (name === "away" || flow.recheck) return "offline";
     if ((name === "line" && expired()) || name === "interrupted" || name === "full" || flow.error && (name === "line" || flow.handing)) return "pairing";
     if (!computer()?.online) return "";
     if (App.connectAccess?.of(flow.device)?.status === "failed") return "access";
@@ -218,6 +217,7 @@
   // Which picture is due follows from what is known, never from a counter.
   function viewNow() {
     if (!connect.allowed().length) return "unavailable";
+    if (flow.view === "expired") return "expired";
     if (flow.handing) return flow.full ? "full" : flow.decide ? "ask" : "joining";
     if (!flow.update && flow.view === "plans" && !flow.device) return "plans";
     if (flow.chooseDevice && !flow.device && candidates().length) return "computers";
@@ -283,9 +283,10 @@
     }
     // A terminal line belongs to just one pairing. Another tab can be
     // connecting a different computer to this account at the same time.
-    if (flow.device || flow.view === "plans" || flow.view === "line" || flow.handing || flow.chooseDevice) return;
+    if (flow.device || ["plans", "line", "expired"].includes(flow.view) || flow.handing || flow.chooseDevice) return;
     const possible = flow.known ? devices.filter(item => !flow.known.includes(item.id)) : devices;
-    if (possible.length > 1) flow.chooseDevice = true;
+    // Only the deliberate handoff from a phone waits for an unnamed computer.
+    if (possible.length > 1 || (possible.length && flow.known && !waitsHere())) flow.chooseDevice = true;
     else if (possible.length && (flow.known || possible[0].online || flow.plan || possible[0].awaiting)) flow.device = possible[0].id;
   }
 
@@ -323,6 +324,14 @@
     dialog.append(sheet);
     document.body.append(dialog);
     ui = { dialog, sheet, frame, back, close, live, view: null, key: "", name: "" };
+    // Zoom and a wrapping account footer can shrink the visible frame
+    // without another focus event.
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => {
+      const active = document.activeElement;
+      if (dialog.open && ui.view?.contains(active) && active.hasAttribute("data-main")) {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }).observe(frame);
     App.modalDialog.bind(dialog, { onClose: closed });
   }
 
@@ -371,7 +380,7 @@
   }
 
   function stepNumber(name) {
-    if (flow.update || flow.handing || name === "unavailable") return 0;
+    if (flow.update || flow.handing || name === "unavailable" || name === "expired") return 0;
     if (name === "plans") return 1;
     if (!computer()) return 2;
     return name === "connected" && requested().every(usable) ? 4 : 3;
@@ -417,7 +426,7 @@
       if (ui.dialog.open) {
         if (held || document.activeElement === document.body) {
           const matching = focus && Array.from(element.querySelectorAll("[data-focus]")).find(el => el.dataset.focus === focus && !el.disabled && !el.hidden);
-          (matching || focusTarget())?.focus({ preventScroll: true });
+          (matching || focusTarget())?.focus();
         }
       }
     } else view.refresh?.(ui.view);
@@ -594,12 +603,14 @@
     return other;
   }
   function begin() {
-    downloadAt = Date.now();
-    try { localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", scope: flow.update ? "" : flow.scope, at: downloadAt })); } catch (_) { /* no storage: the page asks */ }
+    flow.loadedAt = Date.now();
+    try {
+      localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", scope: flow.update ? "" : flow.scope, at: flow.loadedAt }));
+      if (!flow.update) App.connectFunnel?.defer?.(flow.loadedAt + DOWNLOAD_MS);
+    } catch (_) { /* no storage: the page asks */ }
   }
   function downloading(build) {
     flow.build = build;
-    flow.loadedAt = Date.now();
     begin();
     if (!flow.update) step("download");
     // The click itself starts the download first.
@@ -668,6 +679,11 @@
     plans: { key: () => connect.allowed(), draw: drawPlans },
     full: { key: () => [flow.error, settings.busy, connect.devices().map(({ id, name, online }) => [id, name, online])], draw: drawFull },
     computers: { key: () => [flow.update, candidates().map(({ id, name }) => [id, name])], draw: drawComputers },
+    expired: {
+      draw: () => [body(headline("The connection request expired"),
+        lead("We couldn’t confirm the connection. Check your computer in Settings under Connections."),
+        end(big("Set up the connection again", () => open({ another: true, scope: flow.scope }))))],
+    },
     interrupted: {
       draw: () => [body(headline("The connection was interrupted"),
         lead("Get a new line to reconnect. Your chats are still there."),
@@ -732,7 +748,7 @@
         const words = say();
         const again = toProgram(node("a", "connect-link", words.again), connect.app(flow.build) || connect.app(flow.platform));
         again.dataset.focus = "again";
-        again.addEventListener("click", begin);
+        again.addEventListener("click", () => { begin(); rememberProgress(false); });
         return [scene.stage({ platform: flow.platform, cursor: true }), body(headline(words.get),
           lead(flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
           slowUpdate() && lead("Open the app again on your computer. If it still doesn’t connect, try the terminal."),
@@ -825,7 +841,7 @@
       draw: drawSwitchFailure,
     },
     connected: {
-      key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, connect.allowed().map(plan => {
+      key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, flow.recheck, planState(flow.plan).subscription, connect.allowed().map(plan => {
         const { state, detail, plan: tariff, account, unheard, modelsStale, busy } = programState(plan);
         return [plan, state, detail, tariff, account, unheard, modelsStale, busy, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
       })],
@@ -1066,12 +1082,38 @@
 
   const busyReason = "ChatGPT is still working. Wait for it to finish before switching accounts.";
   const legacyNotice = "To switch accounts with this version of Connect, sign out of ChatGPT first and then sign in again.";
+  // A lost login request leaves no trace at the provider. Keep the unresolved
+  // choice separate from the current view, even when visiting another computer.
+  const SWITCH_KEY = "consensio.connectSwitch.v1";
+  let switches;
+  function pendingSwitches() {
+    if (!switches) {
+      switches = new Map();
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(SWITCH_KEY));
+        if (saved?.uid && sameUser(saved.uid)) switches = new Map(saved.entries);
+      } catch (_) { /* The tab still keeps the choice in memory. */ }
+    }
+    return switches;
+  }
+  function markSwitch(device, value) {
+    const entries = pendingSwitches();
+    if (value) entries.set(device, value);
+    else if (!entries.delete(device)) return;
+    if (!sameUser(account)) return;
+    try {
+      if (entries.size) sessionStorage.setItem(SWITCH_KEY, JSON.stringify({ uid: account, entries: [...entries] }));
+      else sessionStorage.removeItem(SWITCH_KEY);
+    } catch (_) { /* Storage is optional. */ }
+  }
+
   function switchResult(device) {
     const provider = device.providers.chatgpt;
     if (!provider || changingAccount(device.id) || !["ready", "limited"].includes(provider.state)) return null;
-    if (flow.switchError?.device === device.id) return flow.switchError;
+    const pending = pendingSwitches().get(device.id);
+    if (pending?.subscription && provider.subscription && pending.subscription !== provider.subscription) markSwitch(device.id, null);
     return provider.attempt || (["browser_failed", "login_expired", "provider_busy", "not_eligible", "cancelled"].includes(provider.detail)
-      ? { detail: provider.detail, at: 0 } : null);
+      ? { detail: provider.detail, at: 0 } : pendingSwitches().get(device.id));
   }
   function failedSwitch(device) {
     const result = switchResult(device);
@@ -1092,7 +1134,8 @@
     retry.disabled = Boolean(provider.busy);
     const keep = quiet("Keep using this account", () => {
       flow.retained = result.at;
-      flow.switchError = null;
+      markSwitch(flow.device, null);
+      renderSettings();
       draw();
     }, "keep");
     return [scene.stage({ platform: system(), plans: ["chatgpt"], low: true }),
@@ -1101,6 +1144,8 @@
   }
 
   function drawReady(plans) {
+    if (flow.recheck) return [body(headline("Check the connection"), targetName(),
+      lead("The connection couldn’t be checked. Try again."), end(big("Check again", goOn)))];
     const chosen = selected(plans);
     const other = chosen && flow.scope === "both" && plans.find(plan => plan !== chosen);
     const rows = node("ul", "connect-plans");
@@ -1196,19 +1241,20 @@
   async function goOn() {
     if (checking) return;
     const choice = selected(requested().filter(usable));
-    if (connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
+    if (flow.recheck || connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
       const run = setupRun, id = flow.device;
-      const model = pick(choice)?.id, address = planState(choice).account;
+      const model = pick(choice)?.id, { account: address, subscription } = planState(choice);
       checking = true;
       const loaded = await connect.load({ force: true });
       checking = false;
-      if (run !== setupRun || id !== flow.device || choice !== selected(requested().filter(usable))) return;
-      if (model !== pick(choice)?.id || address !== planState(choice).account) return;
-      if (!loaded) {
-        flow.error = "The connection couldn’t be checked. Try again.";
-        draw();
-        return;
-      }
+      if (run !== setupRun || id !== flow.device) return;
+      const retry = flow.recheck;
+      flow.recheck = !loaded;
+      if (choice !== selected(requested().filter(usable))) { draw(); return; }
+      const now = planState(choice);
+      const changed = model !== pick(choice)?.id || address !== now.account || subscription !== now.subscription;
+      if (changed) flow.error = "Your plan has changed. Check it before you start.";
+      if (changed || retry || !loaded) { draw(); return; }
     }
     if (viewNow() !== "connected") { draw(); return; }
     if (!choice || needsApproval() || !requested().every(usable)) { draw(); return; }
@@ -1234,7 +1280,9 @@
       attempt.seen = true;
       attempt.at = Date.now();
     } else if (["ready", "limited"].includes(state)) {
-      if (!attempt.switching || attempt.seen || planState("chatgpt").account !== attempt.account || Date.now() - attempt.at >= PLACING_MS) delete flow.asked.chatgpt;
+      const changed = planState("chatgpt").account !== attempt.account;
+      if (attempt.switching && (changed || attempt.seen && !detail && !result)) markSwitch(attempt.device, null);
+      if (!attempt.switching || attempt.seen || changed || Date.now() - attempt.at >= PLACING_MS) delete flow.asked.chatgpt;
     } else {
       // After a successful login the computer briefly reports signed_out
       // without a reason while it reads the new account.
@@ -1251,8 +1299,8 @@
     const { state, detail, account, busy, attempt: previous } = planState(plan);
     if (busy && (changingAccount(device) || ["ready", "limited"].includes(state))) return;
     flow.retained = "";
-    flow.switchError = null;
     const attempt = { device, detail, account, previous: previous?.at, switching: ["ready", "limited"].includes(state) || changingAccount(device), at: Date.now() };
+    if (attempt.switching) markSwitch(device, { at: attempt.at, subscription: planState(plan).subscription });
     flow.asked[plan] = attempt;
     renderSettings();
     draw();
@@ -1262,7 +1310,10 @@
       if (error?.name === "AbortError") return;
       if (flow.asked[plan] !== attempt) return;
       delete flow.asked[plan];
-      if (attempt.switching) flow.switchError = { device, result: "failed", detail: error?.code, at: Date.now() };
+      if (attempt.switching) {
+        const pending = pendingSwitches().get(device);
+        if (pending && detailText(error?.code)) pending.detail = error.code;
+      }
       else flow.error = refusal(error);
       renderSettings();
     }
@@ -1313,7 +1364,7 @@
     if (pairing && !expired(pairing)) cancelCode(pairing);
     pair();
     draw();
-    focusTarget()?.focus({ preventScroll: true });
+    focusTarget()?.focus();
   }
 
   let line = null;
@@ -1365,7 +1416,7 @@
     const index = PLATFORMS.findIndex(([id]) => id === flow.platform);
     tabs.style.setProperty("--segment", String(index));
     radios.forEach((radio, at) => { radio.setAttribute("aria-checked", String(at === index)); radio.tabIndex = at === index ? 0 : -1; });
-    write(title, flow.update ? WORDS[flow.platform].update : WORDS[flow.platform].line);
+    write(title, expired() ? "This line is no longer valid." : flow.update ? WORDS[flow.platform].update : WORDS[flow.platform].line);
     write(where, WORDS[flow.platform].where);
     const command = flow.pairing?.commands?.[flow.platform] || "";
     const over = expired();
@@ -1380,6 +1431,7 @@
       line.help.dataset.system = system();
       line.help.replaceChildren(terminalHelp(true));
     }
+    const replacing = document.activeElement === copy || document.activeElement === line.used;
     line.used.hidden = !command || over || Boolean(flow.error);
     snippet.classList.toggle("is-over", over);
     // Its place too is kept until the code is here.
@@ -1392,7 +1444,8 @@
     again.toggleAttribute("data-main", copy.hidden);
     copy.disabled = !command;
     again.hidden = !over && !flow.error;
-    if (arriving && command && !copy.hidden) copy.focus({ preventScroll: true });
+    if (arriving && command && !copy.hidden) copy.focus();
+    if (replacing && !again.hidden) again.focus();
     state.dataset.tone = flow.error || over ? "off" : "waiting";
     const minutes = flow.pairing ? Math.max(1, Math.ceil((flow.pairing.ends - Date.now()) / 60000)) : 0;
     const text = flow.error ? t(flow.error) : over ? t("This line is no longer valid.")
@@ -1601,7 +1654,7 @@
 
   // The tab remembers the choice, never commands, codes or sign-in data.
   function rememberProgress(done) {
-    if (!account || !sameUser(account)) return;
+    if (!account || !sameUser(account) || flow.view === "expired") return;
     try {
       if (done) sessionStorage.removeItem(RESUME_KEY);
       else {
@@ -1626,7 +1679,6 @@
     App.connectDesktop?.cancelReturn();
     build();
     decided(false);
-    step("opened");
     if (!handheld()) App.planOffer?.opened();
     const continuing = !(device || plan || scope || another || terminal || fresh || freshLink || chooseDevice);
     if (!continuing) {
@@ -1637,6 +1689,16 @@
       ui.key = "";
     }
     const saved = continuing ? resume() : null;
+    if (saved?.view === "wait" && saved.loadedAt) {
+      try {
+        const marker = JSON.parse(localStorage.getItem(START_KEY));
+        if (marker?.at === saved.loadedAt && sameUser(marker.uid) && Date.now() - marker.at < DOWNLOAD_MS) {
+          App.connectFunnel?.resume?.(true);
+          App.connectFunnel?.defer?.(marker.at + DOWNLOAD_MS);
+        }
+      } catch (_) { /* no storage */ }
+    }
+    step("opened");
     const allowed = connect.allowed();
     if (fresh && device) {
       const download = resume();
@@ -1670,7 +1732,8 @@
     if (scope !== "both" && !allowed.includes(scope)) scope = "";
     if (!allowed.includes(plan)) plan = allowed.includes(scope) ? scope : "";
     if (!scope && allowed.length === 1) scope = allowed[0];
-    const known = another ? connect.devices().map(item => item.id) : Array.isArray(saved?.known) ? saved.known : null;
+    const known = another || !connect.devices().length ? connect.devices().map(item => item.id)
+      : Array.isArray(saved?.known) ? saved.known : null;
     Object.assign(flow, { plan, scope, chooseDevice, device: device || "", known, started: false, full: false,
       update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
     if (!device && !scope && !terminal && !fresh && (another || !connect.devices().length || chooseDevice)) flow.view = "plans";
@@ -1725,17 +1788,23 @@
   // The first tab sees the one-off download marker being consumed. It no
   // longer owns either the dialog or the count while the program returns.
   window.addEventListener("storage", event => {
-    if (event.key !== START_KEY || event.newValue !== null || !downloadAt || flow.view !== "wait") return;
+    if (event.key !== START_KEY || event.newValue !== null || !flow.loadedAt || flow.view !== "wait") return;
     let marker;
     try { marker = JSON.parse(event.oldValue); } catch (_) { return; }
-    if (!marker || marker.at !== downloadAt || !sameUser(marker.uid)) return;
+    if (!marker || marker.at !== flow.loadedAt || !sameUser(marker.uid)) return;
     App.connectFunnel?.handOff?.();
     App.modalDialog.close(ui.dialog);
     rememberProgress(true);
     clearTimeout(timer);
     Object.assign(flow, FRESH, { asked: {}, pairing: null });
-    downloadAt = 0;
   });
+
+  function expiredReturn() {
+    build();
+    const scope = resume().scope;
+    Object.assign(flow, FRESH, { view: "expired", asked: {}, pairing: null, scope });
+    appear();
+  }
 
   function resumeHandover() {
     const saved = resume();
@@ -2204,13 +2273,14 @@
       const previous = account;
       account = connect.user?.();
       if (previous && previous !== account) {
+        switches = null;
+        try { sessionStorage.removeItem(SWITCH_KEY); } catch (_) { /* no storage */ }
         if (App.planOffer?.forgetSetup) App.planOffer.forgetSetup();
         else {
           try { sessionStorage.removeItem(RESUME_KEY); } catch (_) { /* no storage */ }
           try { localStorage.removeItem(START_KEY); } catch (_) { /* no storage */ }
         }
       }
-      downloadAt = 0;
       decided(false);
       clearTimeout(timer);
       downloadedPlan = "";
@@ -2278,7 +2348,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, begun, resumeHandover, newPairing, cancelCode });
+  App.connectSetup = Object.freeze({ open, openFromAddress, update, switchAccount, usePlan: choosePlan, handOver, begun, resumeHandover, expiredReturn, newPairing, cancelCode });
   // What the computers said before this file was here.
   if (connect.status() === "ready") {
     renderSettings();

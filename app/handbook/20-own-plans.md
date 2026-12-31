@@ -13,7 +13,7 @@ One can try ChatGPT Free. OpenAI decides at sign-in whether the account and work
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
-Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check the email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer.
+Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a phone send or copy the link. Check the email and [[Switch account]] if needed. Choose a plan or [[Both plans]], then a computer. If another computer appears, select it or choose [[Connect this PC]] or [[Connect this Mac]] to stay here.
 {% set apps = downloads() %}
 {% if apps.mac is defined %}- Open the Mac download (macOS 13.5+). For Intel use {% if apps.mac_intel is defined %}the link below the button{% else %}the Terminal line{% endif %}.
 {% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
@@ -22,7 +22,7 @@ Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a ph
 
 Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps %} When the app asks to stop running answers or projects, cancel to keep the terminal installation.{% endif %}
 
-Enter at the access question selects [[New folder]]. [[Whole computer]] needs separate confirmation. Keep PowerShell open if the background task failed. Then sign in to your plan. See /help/connect#setup for help.
+At the access question, type 3 for [[New folder]] and confirm your choice. [[Whole computer]] needs separate confirmation. Keep PowerShell open if the background task failed. Then sign in to your plan. See /help/connect#setup for help.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
@@ -39,26 +39,28 @@ words: anderes ChatGPT-Konto, Kontowechsel, Konto wechseln, falsches Abo, bisher
 needs: own_plans
 Wait for running work to finish. Choose [[Settings]] → [[Connections]] → the computer → ChatGPT → [[Use another account]]. Choose the other account on OpenAI’s page.
 
-If the switch is canceled, rejected or fails, the working account stays connected. Check which account is shown. Choose [[Retry]] or [[Keep using this account]]. Approvals apply only to the same clearly identified workspace.
+If the switch is canceled, rejected or fails, the working account stays connected. If the request never reached the computer, the same tab still asks after a reload. Check which account is shown. Choose [[Retry]] or [[Keep using this account]]. Approvals apply only to the same clearly identified workspace.
 
 On an older version, choose [[Update Connect]] if offered. Otherwise, sign out of ChatGPT first and sign in again. This ends the previous sign-in even if the new one fails.
 
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
 needs: own_plans
-Setup links start fresh. In the same tab choose [[Continue setup]] in the model menu after reloading. The choice is kept without codes.
+Setup links start fresh. After reload, use [[Continue setup]] in the same tab’s model menu. The desktop app opens its own tab. If the request expires, choose [[Set up the connection again]].
 
 At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. {% set apps = downloads() %}{% if apps.mac is defined %}For the right Mac download, look under Apple menu → About This Mac for Chip (Apple) or Processor (Intel).{% endif %}{% if apps.windows is defined %} Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.{% endif %}
 
-If the line won’t copy, it is selected for manual copying with Command+C or Ctrl+C. Find Terminal on Mac with Command and Space. On Windows, use PowerShell. Command Prompt cannot run the line. [[What does this line do?]] explains installation and removal.
+If copying fails, press Command+C or Ctrl+C on the selected line. Find Terminal with Command+Space. Use PowerShell on Windows. See [[What does this line do?]] for removal.
 
-[[Everything is ready]] names the computer, account when known, model and the plan your first question counts toward. [[Get started]] selects it and puts the cursor in the chat. Nothing is sent until you ask. If offered, [[Check and repair connection]] is available on errors and beside each computer in [[Connections]].
+At [[Everything is ready]] check the computer, account, model and plan. [[Get started]] selects it and focuses the chat without sending. If the plan changes, check and confirm again. If offline, reconnect and choose [[Check again]]. See [[Check and repair connection]] in [[Connections]].
 
-With [[Both plans]] choose the first model even after signing in to ChatGPT. In the Claude instructions go back to the list or use ChatGPT if ready. If your limit is reached, wait until the time shown or select another ready plan. If the computer lists no models, use [[Reload models]].
+With [[Both plans]] choose the first model. From Claude instructions go back or use ChatGPT if ready. At a limit, wait until the time shown or choose another ready plan. For an empty list use [[Reload models]].
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
 needs: own_plans
+If the access request below an answer fails to load, choose [[Retry]]. This only loads the question. To grant access choose [[Allow and continue]] and confirm on the computer if asked.
+
 There are three levels, chosen on the computer itself:
 - [[No folder]] (at the computer: “[[New folder]]”): every chat has a new folder of its own and works only there.
 - [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
