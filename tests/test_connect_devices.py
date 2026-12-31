@@ -228,7 +228,7 @@ def test_a_code_made_for_one_program_works_for_no_other(db, repo):
 
 def test_open_codes_and_computers_are_capped(db, repo):
     codes = [repo.create_pairing(UID, now=NOW + timedelta(seconds=index))[1] for index in range(5)]
-    assert len([path for path in db.documents if path[0] == connect_devices.PAIRINGS_COLLECTION]) == 3
+    assert len([path for path, data in db.documents.items() if path[0] == connect_devices.PAIRINGS_COLLECTION and "pairing_id" in data]) == 3
     assert code_of(repo.inspect, codes[0], now=NOW) == "invalid_code" and repo.inspect(codes[-1], now=NOW) == UID
     for index in range(connect_devices.MAX_DEVICES - 1):
         connect(repo, now=NOW, name=f"Computer {index}")
@@ -487,3 +487,57 @@ def test_provider_setup_paths_and_reset_times_are_bounded_and_scoped():
     assert state(state="signed_out", detail="claude_free")["detail"] == "claude_free"
     assert not state("chatgpt", state="signed_out", detail="claude_free")["detail"]
     assert state("gemini", state="ready", detail="models_empty")["detail"] == "models_empty"
+
+
+@pytest.mark.parametrize("old_first", [False, True])
+def test_an_old_code_or_a_late_cancellation_never_changes_the_new_computer(repo, old_first):
+    before, old = repo.create_pairing(UID, now=NOW)
+    after, new = repo.create_pairing(UID, now=NOW)
+    if old_first:
+        _, _, prior = repo.pair(old, now=NOW, **MACHINE)
+    _, current, token = repo.pair(new, now=NOW, **MACHINE)
+    if old_first:
+        repo.leave(connect_devices.hash_token(prior), now=NOW)
+    else:
+        assert code_of(repo.pair, old, now=NOW, guided=True, **MACHINE) == "replaced_code"
+    repo.cancel_pairing(UID, before["pairing_id"], now=NOW)
+    assert repo.list(UID) == [current]
+    assert repo.authenticate(token).device_id == current["id"]
+    assert repo.pairing_status(UID, after["pairing_id"], now=NOW)["device_id"] == current["id"]
+
+
+def test_a_pending_computer_lives_through_reading_but_not_a_crash(repo):
+    pair, code = repo.create_pairing(UID, now=NOW)
+    _, device, token = repo.pair(code, now=NOW, guided=True, awaiting="access", **MACHINE)
+    key = connect_devices.hash_token(token)
+    with pytest.raises(InvalidToken):
+        repo.authenticate(token)
+    assert repo.list(UID, now=NOW + timedelta(seconds=40))[0]["awaiting"] == "access"
+    assert repo.progress(key, "access", now=NOW + timedelta(seconds=40))
+    assert repo.list(UID, now=NOW + timedelta(seconds=90))[0]["id"] == device["id"]
+    late = NOW + timedelta(minutes=3)
+    assert repo.list(UID, now=late) == []
+    assert not repo.progress(key, None, now=late)
+    assert repo.pairing_status(UID, pair["pairing_id"], now=late) == {"status": "expired"}
+    assert len([connect(repo, now=late) for _ in range(5)]) == 5
+
+
+def test_a_guided_pairing_distinguishes_expired_used_and_displaced_codes(repo):
+    codes = [repo.create_pairing(UID, now=NOW)[1] for _ in range(4)]
+    assert code_of(repo.pair, codes[0], now=NOW, guided=True, **MACHINE) == "replaced_code"
+    assert code_of(repo.pair, codes[1], now=NOW + timedelta(minutes=10), guided=True, **MACHINE) == "expired_code"
+    repo.pair(codes[-1], now=NOW, **MACHINE)
+    assert code_of(repo.pair, codes[-1], now=NOW, guided=True, **MACHINE) == "used_code"
+    assert code_of(repo.inspect, codes[-1], now=NOW) == "invalid_code"
+
+
+def test_maintenance_reclaims_only_abandoned_registrations(db, repo):
+    _, old_code = repo.create_pairing(UID, now=NOW)
+    _, old, _ = repo.pair(old_code, now=NOW, guided=True, awaiting="access", **MACHINE)
+    _, code = repo.create_pairing(UID, now=NOW)
+    _, current, token = repo.pair(code, now=NOW, guided=True, awaiting="access", **MACHINE)
+    assert repo.progress(connect_devices.hash_token(token), None, now=NOW)
+    connect_devices.cleanup_expired_pairings(db, now=NOW + timedelta(minutes=3))
+    assert not repo.owns(UID, old["id"])
+    assert repo.owns(UID, current["id"])
+    assert repo.authenticate(token).device_id == current["id"]

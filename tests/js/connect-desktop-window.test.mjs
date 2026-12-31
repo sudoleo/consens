@@ -95,7 +95,48 @@ test("the button means the chosen level, also after the state is told again", ()
   press("ArrowUp", document.querySelector(".choice"));
   expect([chosen(), document.querySelector(".go").dataset.command]).toEqual([2, "confirm own"]);
   expect(document.activeElement).toBe(document.querySelectorAll(".choice")[2]);
-  window.show({ ...VIEW, ...view, name: "max@beispiel.de" });
+  window.show({ ...VIEW, ...view, text: "One more detail" });
   expect(document.activeElement).toBe(document.querySelectorAll(".choice")[2]);
   expect([chosen(), document.querySelector(".go").dataset.command]).toEqual([2, "confirm own"]);
+});
+
+test("a different pairing starts at its own default even when the previous window chose full access", () => {
+  const levels = id => ({
+    ...VIEW, name: "person@example.com", more: null, careful: false,
+    choices: ["all", "folder", "own"].map(level => ({ title: level, text: "", command: `confirm ${level} ${id}`, confirm: level === "all" ? "Allow full access" : null })),
+    button: { text: "Connect", command: `confirm own ${id}` },
+  });
+  const { window, document, press, commands } = open(levels("old"));
+  const one = () => document.querySelector('.choice[aria-checked="true"]');
+  expect(one().textContent).toBe("own");
+  press("ArrowDown", one());
+  expect(one().textContent).toBe("all");
+  expect(commands()).not.toContain("confirm all old");
+  window.show(levels("next"));
+  expect(one().textContent).toBe("own");
+  expect(commands()).toContain("confirm own next");
+});
+
+
+test("full access opens its own question with the account, focus on Cancel and no Enter", () => {
+  const view = {
+    name: "person@example.com", more: null, careful: false,
+    choices: [
+      { title: "Whole computer", text: "Everywhere", command: "whole", confirm: "Allow full access" },
+      { title: "New folder", text: "Your chat", command: "own" },
+    ],
+    button: { text: "Connect", command: "own" },
+  };
+  const { document, press, commands, said } = open(view);
+  press("ArrowUp", document.querySelector('[aria-checked="true"]'));
+  expect(commands()).toEqual(["deny"]);
+  document.querySelector(".go").click();
+  expect(document.querySelector(".go").textContent).toBe("Allow full access");
+  expect(document.querySelector(".name").textContent).toBe(view.name);
+  expect(document.activeElement).toBe(document.querySelector(".cancel"));
+  expect(press("Enter", document.querySelector(".go"))).toBe(true);
+  document.querySelector(".go").click();
+  expect(said.some(line => line.startsWith("do "))).toBe(false);
+  press("Escape", document.activeElement);
+  expect(said.at(-1)).toBe("close");
 });

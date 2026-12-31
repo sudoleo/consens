@@ -14,10 +14,12 @@ One can try ChatGPT Free. OpenAI decides at sign-in whether the account and work
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
 On the computer itself, open consens in the browser: [[Settings]] → [[Connections]] → {% if has.gemini_plan %}[[Connect a plan]]{% else %}[[Connect Claude or ChatGPT]]{% endif %} (with only one of the plans its name stands there).
-- Mac and Windows: the window offers the small app (on Windows from the Microsoft Store): open it, confirm the account and choose which files the AI may work with. [[Rather in the terminal]] beside the button gives a line instead.
-- Linux, or where there is no app: a line for the terminal, on Windows for PowerShell. Copy, paste, press Enter, answer three questions (account, this browser, files). It is valid for {{ pairing_minutes }} minutes and works once; [[Get a new line]] makes another. It is not meant for root or sudo.
+- On Mac and Windows, open the app (Microsoft Store on Windows), check the account and choose file access. For a command, choose [[Rather in the terminal]].
+- On Linux or without the app, paste the line into the terminal (PowerShell on Windows), press Enter and follow the prompts. The line works once within {{ pairing_minutes }} minutes. Run it as yourself, without sudo.
 
-If a number is shown, it must be the same on both sides. To allow your browser, type y (German: j) and press Enter. Enter alone skips approval. If Connect starts in PowerShell because the background task did not start, leave that window open. Then sign in to the plan. On a phone, the window sends or copies the link for the computer.
+Check the full consens email address before you connect. If it is wrong, cancel, sign in to the right account on consens.io and start again. If a number appears, compare it with the one in the browser. Type y (j in German) only if they match. No or Enter cancels the connection and leaves the browser unapproved. After a cancellation or interruption, open the app again or choose [[Get a new line]] in the browser. Your chats stay on the computer.
+
+The initial choice is [[New folder]] (Enter in the terminal). To allow [[Whole computer]], choose it and then confirm full access separately. If Connect starts in PowerShell because the background task did not start, leave that window open. Then sign in to the plan. On a phone, the window sends or copies the link for the computer.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
@@ -37,7 +39,7 @@ There are three levels, chosen on the computer itself:
 - [[Your folders]]: it works in a folder one has allowed and asks before anything outside it, unless [[Full auto]] is on.
 - [[Whole computer]]: it may do everything the person may do there, without asking first.
 
-To change what is allowed: on the computer, click the consens icon in the menu bar or taskbar → Access. Connected in the terminal: run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
+The current level stays in place until you change it. To change it on the computer, click the consens icon in the menu bar or taskbar → Access. Connected in the terminal: run `~/.consens/bin/consens-connect access`, on Windows `& "$HOME\.consens\bin\consens-connect.cmd" access`. The website cannot widen it, on purpose; it can only open the question on the computer.
 
 ## Choose the folder of a chat {#plan-folder}
 words: working directory, Projektordner, Ordner wählen, choose folder, change folder, where does it work, Arbeitsordner, repo, repository, anderer Ordner, in welchem Ordner arbeitet er, falscher Ordner, which directory, anderes Projekt öffnen, mein Repo auswählen, work in my repo, Verzeichnis, Ordner wechseln

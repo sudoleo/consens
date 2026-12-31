@@ -41,6 +41,7 @@ pub struct Fact {
 /// One of several ways to say yes. The button means the chosen one.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Choice {
+    pub confirm: Option<String>,
     pub title: String,
     pub text: String,
     pub command: String,
@@ -196,7 +197,7 @@ pub fn menu(state: &State, now: f64) -> Menu {
 /// Three ways, from the widest to the narrowest. `command` makes what each one says to the program.
 fn levels(words: &Words, command: impl Fn(&str) -> String) -> Vec<Choice> {
     [("all", words.level_all(), words.level_all_text()), ("folder", words.level_folder(), words.level_folder_text()), ("own", words.level_own(), words.level_own_text())]
-        .map(|(level, title, text)| Choice { title, text, command: command(level) })
+        .map(|(level, title, text)| Choice { title, text, command: command(level), confirm: (level == "all").then(|| words.confirm_all()) })
         .into()
 }
 
@@ -214,12 +215,12 @@ fn failure(words: &Words, problem: &str) -> String {
 pub fn pair(state: &State) -> Question {
     let words = Words::new(&state.language);
     let pairing = state.pairing.clone().unwrap_or_default();
-    let cancel = Action { text: words.cancel(), command: "decline".into() };
+    let cancel = Action { text: words.cancel(), command: format!("decline {}", pairing.id) };
     let here = !state.account.is_empty();
     if pairing.step == "failed" {
         let text = match pairing.error.as_str() {
-            "invalid_code" if here => words.failed_typed(),
-            "invalid_code" => words.failed_code(),
+            "invalid_code" | "used_code" | "expired_code" | "replaced_code" if here => words.failed_typed(),
+            "invalid_code" | "used_code" | "expired_code" | "replaced_code" => words.failed_code(),
             "too_many_computers" => words.failed_many(),
             "rate_limited" => words.failed_often(),
             "disk_full" => words.failed_space(),
@@ -228,18 +229,18 @@ pub fn pair(state: &State) -> Question {
         };
         // It began in a terminal and goes on there. The connection that stands is not touched.
         if here {
-            return Question { title: words.failed_title(), text, button: Action { text: words.close(), command: "decline".into() }, ..Question::default() };
+            return Question { title: words.failed_title(), text, button: Action { text: words.close(), command: cancel.command }, ..Question::default() };
         }
         return Question { title: words.failed_title(), text, button: Action { text: words.again(), command: "connect".into() }, cancel, ..Question::default() };
     }
     Question {
         title: words.connect_title(),
         name: pairing.account,
-        text: if here { words.replaces(&state.account) } else { String::new() },
+        text: if here { format!("{} {}", words.replaces(&state.account), words.right_account()) } else { words.right_account() },
         careful: !state.begun_here(),
-        choices: levels(&words, |level| format!("confirm {level}")),
+        choices: levels(&words, |level| format!("confirm {level} {}{}", pairing.id, if level == "all" { " confirmed" } else { "" })),
         facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{} {}", words.also_allowed(), pairing.browser) }] },
-        button: Action { text: words.connect(), command: "confirm all".into() },
+        button: Action { text: words.connect(), command: format!("confirm own {}", pairing.id) },
         busy: pairing.step == "connecting",
         cancel,
         ..Question::default()
@@ -261,12 +262,13 @@ pub fn leave(state: &State) -> Question {
 fn access(state: &State) -> Question {
     let words = Words::new(&state.language);
     let most = state.person.as_ref().map_or("", |person| &person.most);
-    let command = |level: &str| person(json!({ "do": "grant", "level": level }));
+    let device = state.person.as_ref().map_or("", |person| &person.device);
+    let command = |level: &str| person(json!({ "do": "grant", "device": device, "level": level, "confirmed": level == "all" }));
     Question {
         title: words.access_title(),
         text: if state.problem.is_empty() { words.access_text() } else { failure(&words, &state.problem) },
         choices: levels(&words, command),
-        button: Action { text: words.save(), command: command(if most.is_empty() { "all" } else { most }) },
+        button: Action { text: words.save(), command: command(if matches!(most, "all" | "folder") { most } else { "own" }) },
         cancel: Action { text: words.cancel(), command: CLOSE.into() },
         ..Question::default()
     }
@@ -462,10 +464,12 @@ mod tests {
 
     #[test]
     fn a_window_can_only_ask_for_what_it_shows() {
-        let asked = state(r#"{"language":"de","pairing":{"step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari"}}"#);
+        let asked = state(r#"{"language":"de","pairing":{"id":"attempt","step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari"}}"#);
         let view = question("pair", &asked);
-        assert!(["confirm all", "confirm folder", "confirm own", "decline"].iter().all(|command| view.allows(command)));
-        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("confirm all", "Erlaubt auch diesen Browser: Mac, Safari"));
+        assert!(["confirm all attempt confirmed", "confirm folder attempt", "confirm own attempt", "decline attempt"].iter().all(|command| view.allows(command)));
+        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("confirm own attempt", "Erlaubt auch diesen Browser: Mac, Safari"));
+        assert_eq!(view.choices[0].confirm.as_deref(), Some("Vollzugriff erlauben"));
+        assert!(!view.allows("confirm all attempt") && !view.allows("confirm own old"));
         assert!(!view.allows("disconnect") && !view.allows("quit") && !view.allows(""));
         let busy = state(r#"{"pairing":{"step":"connecting","account":"a@b.de"}}"#);
         assert!(!question("pair", &busy).allows("confirm all"));
@@ -541,9 +545,9 @@ mod tests {
     #[test]
     fn the_access_window_begins_with_what_stands_now() {
         let chosen = |most: &str| question(ACCESS, &state(&format!(r#"{{"person":{{"most":"{most}"}}}}"#))).button.command;
-        assert_eq!(chosen("folder"), r#"person {"do":"grant","level":"folder"}"#);
-        // Nobody has been asked yet.
-        assert_eq!(chosen(""), r#"person {"do":"grant","level":"all"}"#);
+        for (now, expected) in [("", "own"), ("other", "own"), ("own", "own"), ("folder", "folder"), ("all", "all")] {
+            assert_eq!(chosen(now), person(json!({ "do": "grant", "device": "", "level": expected, "confirmed": expected == "all" })));
+        }
     }
 
     #[test]
@@ -583,12 +587,12 @@ mod tests {
 
     #[test]
     fn a_second_connection_says_that_the_first_one_ends() {
-        let asked = |step: &str| pair(&state(&format!(r#"{{"language":"de","account":"alt@b.de","pairing":{{"step":"{step}","account":"neu@b.de","error":"invalid_code"}}}}"#)));
+        let asked = |step: &str| pair(&state(&format!(r#"{{"language":"de","account":"alt@b.de","pairing":{{"id":"current","step":"{step}","account":"neu@b.de","error":"invalid_code"}}}}"#)));
         let view = asked("confirm");
         assert!(view.careful && view.name == "neu@b.de" && view.text.contains("alt@b.de"));
         // Trying again would begin in the browser, which is not where this came from.
         let failed = asked("failed");
-        assert!(failed.button.command == "decline" && !failed.allows("connect") && failed.cancel.text.is_empty());
+        assert!(failed.button.command == "decline current" && !failed.allows("connect") && failed.cancel.text.is_empty());
     }
 
     #[test]

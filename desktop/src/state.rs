@@ -33,6 +33,7 @@ pub struct State {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Person {
+    pub device: String,
     /// How far the chats may go: "all", "folder", "own", or empty when nobody has been asked yet.
     pub most: String,
     pub question: String,
@@ -135,6 +136,7 @@ pub struct Limited {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Pairing {
+    pub id: String,
     pub step: String,
     pub account: String,
     /// The browser that is approved together with this connection.

@@ -126,13 +126,22 @@ export class Windows {
     const allow = this.text("allow");
     const folder = { text: [this.trouble, this.text("folder")].filter(Boolean).join(" "), button: allow };
     if (what === "folder") return { folder };
+    if (what === "whole") return { title: this.text("all"), text: this.text("whole"), buttons: [this.text("keep"), this.text("confirm_all")] };
     if (what === "device") return { title: this.text("device"), text: this.text("device_text", browser), buttons: [allow, this.text("deny")] };
     return { title: this.text("access"), text: this.text("access_text"), folder, buttons: [this.text("folders"), this.text("all"), this.text("keep")] };
   }
 
   async answer(what, browser, { button, path }) {
     if (what === "device") return this.decide({ do: button === 0 ? "approve" : "decline", id: browser.id });
-    if (what === "access" && button === 1) return this.decide({ do: "grant", level: "all" });
+    if (what === "access" && button === 1) {
+      const question = this.access.question;
+      if (!question || !this.isOpen("access")) return;
+      const { said, close } = this.open(this.words("whole"));
+      this.now = { key: "access", close };
+      const answer = await said;
+      if (this.access.question !== question || !this.isOpen("access")) return;
+      return this.decide(answer?.button === 1 ? { do: "grant", level: "all", confirmed: true } : { do: "decline" });
+    }
     this.trouble = "";
     if (!path) return this.decide({ do: "decline" });
     const { error, most } = await this.decide({ do: "folder", path });
@@ -141,7 +150,8 @@ export class Windows {
       return undefined;
     }
     // Who picks a folder here for the chats wants them to work there. What they may already do stays.
-    return what === "access" || !most || most === "own" ? this.decide({ do: "grant", level: most === "all" ? "all" : "folder" }) : undefined;
+    if (most === "all") return what === "access" ? this.decide({ do: "decline" }) : undefined;
+    return what === "access" || !most || most === "own" ? this.decide({ do: "grant", level: "folder" }) : undefined;
   }
 
   close() {

@@ -1733,7 +1733,52 @@ def test_nothing_that_passes_is_stored_or_logged(server, caplog):
     for secret in (MARKER, CHAT, FILE, computer.token, "example.com", "MacBook"):
         assert secret not in caplog.text, secret
     assert MARKER not in repr(server.db.documents) and CHAT not in repr(server.db.documents)
-    assert {path[0] for path in server.db.documents if path not in before} <= {"connect_devices", "connect_device_slots"}
+    for path, data in server.db.documents.items():
+        if path not in before and path[0] == "connect_pairings":
+            assert set(data) == {"uid", "reason", "expires_at"}
+            assert data["uid"] == UID and data["reason"] == "used_code"
+        else:
+            assert path in before or path[0] in {"connect_devices", "connect_device_slots"}
+
+
+@pytest.mark.parametrize("guided", [True, False])
+def test_access_is_visible_while_the_terminal_is_open_and_a_late_ping_cannot_restore_it(server, guided):
+    client = server.client
+    made = client.post("/agent/connect/pairings", headers=headers()).json()
+    body = {"code": made["code"], "guided": True}
+    inspected = client.post("/connect/pair/inspect", json=body).json()
+    assert inspected["account"] == f"{UID}@example.com"
+    assert inspected["pairing_id"] == made["pairing_id"]
+    paired = client.post("/connect/pair", json={**body, "guided": guided, "platform": "mac", "version": "1.0.0", "awaiting": "access"}).json()
+    auth = {"Authorization": f"Bearer {paired['token']}"}
+
+    def row():
+        return client.get("/agent/connect", headers=headers()).json()["devices"][0]
+
+    assert row()["awaiting"] == "access" and not server.mails
+    assert client.post("/connect/device/pairing", headers=headers(), json={}).status_code == 401
+    assert client.post("/connect/device/pairing", headers=auth, json={"awaiting": "access"}).status_code == 204
+    assert client.post("/connect/device/pairing", headers=auth, json={}).status_code == 204
+    assert "awaiting" not in row()
+    assert client.post("/connect/device/pairing", headers=auth, json={"awaiting": "access"}).status_code == 401
+    assert "awaiting" not in row()
+    until(lambda: len(server.mails) == 1)
+    assert client.post("/connect/pair/inspect", json=body).json()["code"] == "used_code"
+
+
+def test_decline_checks_the_desktop_proof_and_ends_only_the_named_code(server):
+    client = server.client
+    verifier = "v" * 43
+    made = client.post("/agent/connect/pairings", headers=headers(), json={"challenge": hashlib.sha256(verifier.encode()).hexdigest()}).json()
+    another = client.post("/agent/connect/pairings", headers=headers()).json()
+    address = "/connect/pair/decline"
+    body = {"code": made["code"], "pairing_id": made["pairing_id"]}
+    assert client.post(address, json=body).status_code == 404
+    assert client.post(address, json={**body, "verifier": verifier, "pairing_id": another["pairing_id"]}).status_code == 404
+    assert client.post(address, json={**body, "verifier": verifier}).status_code == 204
+    assert client.post("/connect/pair/inspect", json={**body, "verifier": verifier}).status_code == 404
+    assert client.post("/connect/pair/inspect", json={"code": another["code"]}).status_code == 200
+    assert client.get("/agent/connect", headers=headers()).json()["devices"] == []
 
 
 def test_provider_path_only_reaches_the_owner_while_online(server, caplog):

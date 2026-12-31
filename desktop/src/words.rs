@@ -21,6 +21,8 @@ macro_rules! words {
 
 words! {
     connect_title: "Diesen {} mit\nconsens verbinden?", "Connect this {}\nto consens?";
+    right_account: "Falsches Konto? Brich ab, melde dich auf consens.io mit deinem Konto an und starte die Verbindung erneut.", "Wrong account? Cancel, sign in to your account on consens.io and start again.";
+    confirm_all: "Vollzugriff erlauben", "Allow full access";
     also_allowed: "Erlaubt auch diesen Browser:", "Also allows this browser:";
     connect: "Verbinden", "Connect";
     cancel: "Abbrechen", "Cancel";

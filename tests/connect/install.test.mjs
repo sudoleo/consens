@@ -100,7 +100,7 @@ test("a code can be typed, and another account's connection is announced first",
   await assert.rejects(pair({ paths, code: "AAAAA-AAAAA", base: server.base, ask: async () => "j" }), { code: "invalid_code" });
 });
 
-test("a browser is approved in the terminal only with a yes beside its number, and connecting works without", async (t) => {
+test("a browser and the computer are approved in the terminal only with a yes beside the number", async (t) => {
   assert.equal(pairingNumber("K7QXM-3PRTA", "00112233445566778899aabbccddeeff"), "9470 9092", "the example in docs/connect.md");
   const browser = await Browser.make("Safari\u202e, Mac");
   const number = pairingNumber("K7QXM-3PRTA", browser.id);
@@ -112,8 +112,8 @@ test("a browser is approved in the terminal only with a yes beside its number, a
     const paths = place(t);
     const asked = [];
     const device = await pair({ paths, code: "k7qxm3prta", base: server.base, lang: "de", print: () => {}, ask: async (text) => { asked.push(text); return answers.shift() ?? null; }, ...more });
-    assert.equal(readDevice(paths)?.id, "d1", "connected all the same");
-    return [device.browser, asked];
+    assert.equal(readDevice(paths)?.id, device?.id);
+    return [device?.browser || null, asked];
   };
   const [approved, asked] = await connect(["j", "j"]);
   assert.equal(approved.id, browser.id);
@@ -137,7 +137,7 @@ test("connected anew: the program before ends first, and under the app nothing i
   const server = await FakeServer.open(t, { pages: { ...account(), "/connect/pair": () => { id += 1; return [201, { device_id: `d${id}`, token: TOKEN, account_key: KEY }]; } } });
   const paths = place(t);
   const type = typed(paths, server.base);
-  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "1"]);
+  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "1", "j"]);
   const now = () => accessOf(paths, readDevice(paths));
   assert.equal(now().most, "all");
 
@@ -277,6 +277,7 @@ test("from the code to the running program and away again, in the program as it 
   const running = tied(t, process.execPath, [CLI, "run"], { env });
   await until(async () => (await tell(paths, "status"))?.online, 15_000);
   assert.equal(server.headers.at(-1).authorization, `Bearer ${TOKEN}`);
+  assert.deepEqual(await tell(paths, 'stop {"device":"previous"}'), { error: "over" });
   const status = spawnSync(process.execPath, [CLI, "status"], { env, encoding: "utf8" });
   assert.match(status.stdout, /Verbunden mit someone@example\.com/);
   const second = spawnSync(process.execPath, [CLI, "run"], { env, encoding: "utf8" });

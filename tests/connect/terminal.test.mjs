@@ -49,7 +49,9 @@ test("level, folders and devices from a terminal, with and without a running pro
   const run = async (command, args = [], answers = [], more = {}) => { const at = typing(paths, answers, more); return [await at.terminal[command](args), at.text()]; };
   assert.deepEqual((await run("access", [], [""]))[0], 0);
   assert.equal(app.access.most, "", "Enter changes nothing");
-  assert.match((await run("access", [], ["1"]))[1], /Ganzer Computer\.$/);
+  assert.match((await run("access", [], ["1", "j"]))[1], /Ganzer Computer\.$/);
+  assert.equal(app.access.most, "all");
+  assert.equal(await decideHere({ access: app.access }, { do: "grant", level: "own", first: true }), "over");
   assert.equal(app.access.most, "all");
   assert.equal((await run("access", ["everything"]))[0], 2);
   assert.equal((await run("access", [], ["7"]))[0], 2);
@@ -271,8 +273,12 @@ test("nothing but the known decisions, and a full disk grants nothing", async ()
   for (const request of [null, 5, {}, { do: "constructor" }, { do: "begin", level: "all" }, { do: "grant", level: "root" }, { do: "grant" }]) assert.equal(await decideHere({ access }, request), "invalid");
   for (const request of [{ do: "approve" }, { do: "decline", id: "x" }, { do: "remove", id: {} }, { do: "decide", id: "x" }]) assert.equal(await decideHere({ access }, request), "over");
   assert.equal(await decideHere({ access }, { do: "folder" }), "missing");
+  for (const confirmed of [undefined, null, 1, "true", false]) {
+    assert.equal(await decideHere({ access }, { do: "grant", level: "all", confirmed }), "invalid");
+  }
+  assert.equal(await decideHere({ access }, { do: "grant", level: "all", confirmed: true, device: "previous" }), "over");
   access.save = () => { throw Object.assign(new Error("x"), { code: "ENOSPC" }); };
-  assert.equal(await decideHere({ access }, { do: "grant", level: "all" }), "disk_full");
+  assert.equal(await decideHere({ access }, { do: "grant", level: "all", confirmed: true }), "disk_full");
   assert.equal(access.most, "");
 });
 

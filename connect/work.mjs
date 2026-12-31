@@ -67,7 +67,11 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     logout: async () => ({ revoked: await app.logout() }),
     refresh: async () => { await app.providers.refresh(); return {}; },
     person: async (request) => (appSetUp(paths) && !onlyLess(request, app.access.most) ? { ...await app.person({ do: "show" }), error: "window" } : app.person(request)),
-    stop: () => { setTimeout(() => finish(0), 50); return {}; },
+    stop: (request) => {
+      if (request?.device && request.device !== device.id) return { error: "over" };
+      setTimeout(() => finish(0), 50);
+      return {};
+    },
   }, { again });
   if (!door) return ALREADY;
 
