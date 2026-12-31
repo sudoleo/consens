@@ -2844,6 +2844,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   auf einer Seite (Aufgaben, Projekte …) deren Überschrift. Bei eingeklappter Sidebar steht ab
   1100 px „Neuer Chat“ daneben (`#topNewRunButton`, klickt `#newRunButton`).
   Tests: `tests/js/chat-title.test.mjs`.
+- **Fragen eines langen Chats (ab 1200 px, mit Zeiger)** — `chat-outline.js` (`App.chatOutline.draw`): ab vier
+  Fragen eine Spalte feiner Striche rechts neben dem Text, `nav.chat-outline` als erstes Kind von `#appMain`, `position: sticky`,
+  damit sie mit der Textspalte wandert, wenn eine Leiste aufgeht. Unter Zeiger oder Fokus wird sie zur Liste der Fragen, ein Klick
+  geht hin wie ein Suchtreffer (`chatScroll.returnTo` und `opened`, die Stelle hält, während darüber gebaut wird). Gelesen wird
+  aus dem DOM (`.thread-history-question`, `#threadAsk`) und aus `followup.waitingTurns()` (noch nicht gebaut); wer in der Liste
+  oben ankommt, holt mit `followup.further` die Seite davor.
+  Neben einem angedockten Leser oder der Dateiansicht ist sie weg. Tests: `tests/js/chat-outline.test.mjs`.
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
   bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem

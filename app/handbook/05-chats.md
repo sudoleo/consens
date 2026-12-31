@@ -90,6 +90,10 @@ words: hotkeys, Tastenkürzel, Tastenkombination, Tastatur, keys, Kurzbefehle, c
 
 They cannot be changed.
 
+## Jump to a message in a long chat {#chat-outline}
+words: outline, table of contents, lines beside the text, Striche am Rand, Striche neben dem Text, zu einer Frage springen, Gliederung, jump to an earlier question, scroll back, weit nach oben scrollen, Übersicht im Chat, langer Chat
+From four messages on, fine lines stand beside the text at the right, one for each of your messages (only in a wide window on a computer). Point at them for the list; a click goes to that message.
+
 ## Work with the sidebar and the window {#layout}
 words: sidebar, collapse, width, wide, breite, Seitenleiste, einklappen, ausblenden, Breite, wider answers, Vollbild, schmal, Fenster, Layout, linke Leiste weg, Leiste verschwunden, sidebar gone, Seitenleiste wieder einblenden, mehr Platz, breiter machen, hide the left bar, Menü links, linke Spalte
 [[Collapse sidebar]] or ⇧⌘S hides it; its edge can be dragged. [[New chat]] then stands at the top left. In [[Compare]], [[Wider answers]] at the message field uses the whole width of the window. The panel beside a chat (files, browser, workspace) is as wide as one drags it.

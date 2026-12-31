@@ -306,6 +306,10 @@
         },
         "static/js/chat-scroll.js",
         {
+          "file": "static/js/chat-outline.js",
+          "note": "App.chatOutline: the questions of a long chat as lines beside its text, in a wide window with a pointer. After chat-scroll.js."
+        },
+        {
           "file": "static/js/thread-glide.js",
           "note": "App.threadGlide: what is in view glides to its new place when a live line joins or leaves. agent-activity.js settle() runs its changes through it, chat-scroll.js toEndNow() scrolls in the same step."
         },

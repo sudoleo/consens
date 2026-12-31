@@ -1747,6 +1747,9 @@
    "Switch between light and dark",
    "Your last question again"
   ],
+  "chat-outline": [
+   "Your messages in this chat"
+  ],
   "layout": [
    "Back to the top",
    "Collapse sidebar",
@@ -5446,6 +5449,9 @@
   ],
   "static/js/chat-title.js": [
    "rename-pin"
+  ],
+  "static/js/chat-outline.js": [
+   "chat-outline"
   ],
   "static/js/chats-page.js": [
    "all-chats",

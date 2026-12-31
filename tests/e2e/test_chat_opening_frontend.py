@@ -39,3 +39,25 @@ def test_the_answer_on_screen_stands_still_while_the_turns_above_are_built(app, 
     assert seen["over"], seen
     assert len(seen["tops"]) == 1, seen
     assert not errors
+
+
+def test_a_line_beside_a_long_chat_leads_to_its_question(app):  # noqa: F811
+    """Also to one whose turn is not built yet: it stands at the top and stays
+    there while the turns above it are built (chat-outline.js)."""
+    page, errors, _ = app()
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(600)
+    page.evaluate(WATCH, 60)
+    lines = page.locator(".chat-outline-list button")
+    assert page.evaluate("document.querySelector('[data-turn-id=t30]')") is None
+    lines.last.hover()
+    at = page.evaluate("[...document.querySelectorAll('.chat-outline-list button')].findIndex(line => line.textContent === 'Question 30')")
+    assert at >= 0, lines.count()
+    lines.nth(at).click()
+    top = "document.querySelector('[data-turn-id=t30] > .thread-history-question')?.getBoundingClientRect().top"
+    page.wait_for_function(f"Math.abs({top} - 72) < 3")
+    page.mouse.move(400, 300)
+    page.wait_for_timeout(800)
+    assert abs(page.evaluate(top) - 72) < 3
+    assert page.locator(".chat-outline [aria-current]").get_attribute("aria-label") == "Question 30"
+    assert not errors

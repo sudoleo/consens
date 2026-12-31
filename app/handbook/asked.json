@@ -1087,6 +1087,14 @@
   "jump to the next chat from the keyboard",
   "what does typing a slash do"
  ],
+ "chat-outline": [
+  "Was sind die Striche rechts neben dem Text?",
+  "Wie komme ich in einem langen Chat schnell zu einer früheren Frage?",
+  "Gibt es ein Inhaltsverzeichnis für den Chat?",
+  "Ich will nicht ewig hochscrollen",
+  "jump to an earlier message in this chat",
+  "what are the small lines next to the answer"
+ ],
  "layout": [
   "Die linke Spalte wegklappen, damit mehr Platz ist",
   "Seitenleiste ist verschwunden, wie kriege ich sie zurück?",

@@ -685,6 +685,8 @@
     },
     // The questions of the turns that are not built, oldest first.
     waitingQuestions: () => (rest && stands() ? rest.turns : []).map(turn => window.App.normalizeQuestionText?.(turn.question) ?? turn.question),
+    // The same with their ids, for whoever lists them (chat-outline.js).
+    waitingTurns: () => (rest && stands() ? rest.turns : []).map(turn => ({ id: String(turn.turn_id || ""), question: turn.question })),
     lastExchange: null, // {question, consensus, turn} der Antwort auf dem Schirm
 
     buildStoredAgreement(differencesData) {

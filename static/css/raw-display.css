@@ -439,6 +439,12 @@ html.raw-display .dark-mode {
     box-shadow: 0 0 0 1px CanvasText !important;
   }
 
+  @media (hover: hover) and (pointer: fine) {
+    html.raw-display .chat-outline-list:is(:hover, :focus-within) {
+      box-shadow: 0 0 0 1px CanvasText !important;
+    }
+  }
+
   @media (max-width: 1199px) {
     html.raw-display .agent-sidebar {
       box-shadow: 0 0 0 1px CanvasText !important;

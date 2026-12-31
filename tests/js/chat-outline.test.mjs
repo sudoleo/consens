@@ -1,0 +1,77 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const windows = [];
+afterEach(() => windows.splice(0).forEach(window => window.close()));
+
+const TURN = (text, top) => `<article class="thread-history-turn"><div class="thread-history-question" data-top="${top}"><div data-question="${text}">${text}</div></div></article>`;
+
+async function boot({ wide = true, turns = [["One", -900], ["Two", -300], ["Three", 200]], body = "" } = {}) {
+  const env = loadScripts(["static/js/chat-outline.js"], {
+    body: `<main id="appMain"><div id="threadHistory">${turns.map(turn => TURN(...turn)).join("")}</div>
+      <div id="threadAsk" data-top="1500"><div id="threadAskText" data-question="Four">Four</div></div></main>`,
+    before(window) {
+      window.document.body.className = body;
+      window.matchMedia = () => ({ matches: wide, addEventListener() {} });
+      window.innerHeight = 800;
+      window.scrollTo = vi.fn();
+      window.App = { t: text => text };
+      window.Element.prototype.getBoundingClientRect = function () { return { top: Number(this.dataset.top || 0) }; };
+    },
+  });
+  windows.push(env.window);
+  const { document } = env.window;
+  const settled = () => new Promise(resolve => setTimeout(resolve, 40));
+  await settled();
+  return { ...env, document, settled, nav: () => document.querySelector(".chat-outline"), lines: () => [...document.querySelectorAll(".chat-outline button")] };
+}
+
+it("names every question of a long chat and marks the one being read", async () => {
+  const { lines, document, settled, nav } = await boot();
+  expect(lines().map(line => line.textContent)).toEqual(["One", "Two", "Three", "Four"]);
+  expect(lines().map(line => line.getAttribute("aria-current"))).toEqual([null, null, "true", null]);
+  // Earlier messages join at the top, a shorter chat has no lines.
+  const history = document.getElementById("threadHistory");
+  history.insertAdjacentHTML("afterbegin", TURN("Zero", -2000));
+  await settled();
+  expect(lines()[0].textContent).toBe("Zero");
+  history.replaceChildren();
+  await settled();
+  expect(nav().hidden).toBe(true);
+});
+
+it("goes to a question and closes after a click", async () => {
+  const { window, lines, document } = await boot();
+  lines()[1].focus();
+  lines()[1].dispatchEvent(new window.MouseEvent("click", { bubbles: true, detail: 1 }));
+  expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+  expect(document.activeElement).toBe(document.body);
+  lines()[3].dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 1428, behavior: "auto" });
+});
+
+it("lists the messages that are not built yet and builds the one a click asks for", async () => {
+  const { window, lines, document, settled } = await boot({ turns: [["Three", 200]], body: "" });
+  const reach = vi.fn(async id => {
+    document.getElementById("threadHistory").insertAdjacentHTML("afterbegin", TURN("Two", -700).replace("<article", `<article data-turn-id="${id}"`));
+    return true;
+  });
+  window.CSS = { escape: value => value };
+  window.App.followup = { waitingTurns: () => (reach.mock.calls.length ? [{ id: "a", question: "One" }] : [{ id: "a", question: "One" }, { id: "b", question: " Two\n" }]), reach };
+  window.App.chatScroll = { returnTo: vi.fn(), opened: vi.fn() };
+  window.App.runRegistry = { getSelectedConversationIdentity: () => ({ bookmarkId: "chat" }) };
+  window.App.chatOutline.draw();
+  expect(lines().map(line => line.textContent)).toEqual(["One", "Two", "Three", "Four"]);
+  window.scrollY = 1000;
+  lines()[1].dispatchEvent(new window.MouseEvent("click", { bubbles: true, detail: 1 }));
+  await settled();
+  expect(reach).toHaveBeenCalledWith("b");
+  const [place, chat] = window.App.chatScroll.returnTo.mock.calls[0];
+  expect([place(), chat]).toEqual([228, "chat"]);
+  expect(window.App.chatScroll.opened).toHaveBeenCalledTimes(1);
+  expect(lines().map(line => line.textContent)).toEqual(["One", "Two", "Three", "Four"]);
+});
+
+it.each([["a narrow window or a finger", { wide: false }], ["a short chat", { turns: [["One", 0]] }], ["the start screen", { body: "is-hero" }]])("is not there with %s", async (_, options) => {
+  expect((await boot(options)).nav()).toBeNull();
+});

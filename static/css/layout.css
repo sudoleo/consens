@@ -173,6 +173,50 @@ body.is-hero:not(.direct-comparison-active) {
   body.is-sidebar-collapsed :is(.chat-title:not([hidden]), .chat-title-field, .app-back) { margin-left: 34px; }
 }
 
+/* The questions of a long chat beside its text (chat-outline.js): lines, and under a pointer the list of them. */
+.chat-outline { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  @media (min-width: 1200px) {
+    body:not(.is-watch-view, .file-viewer-docked, .answer-reader-docked) .chat-outline:not([hidden]) {
+      display: block; position: sticky; z-index: 5; top: 46vh; height: 0;
+    }
+    body.agent-sidebar-open .chat-outline { --outline-lane: var(--agent-panel-width, 346px); }
+    .chat-outline-list {
+      /* The room between the text and what stands beside it, of which the lines keep to the inner side. */
+      --outline-room: calc((100vw - var(--app-sidebar-offset, 0px) - var(--outline-lane, 0px) - 100%) / 2);
+      position: absolute; right: calc(-20px - clamp(0px, var(--outline-room) - 28px, 32px)); top: 0;
+      display: flex; flex-direction: column; box-sizing: border-box;
+      max-height: 56vh; padding: 6px 0; border: 1px solid transparent; border-radius: var(--radius-md);
+      transform: translateY(-50%);
+      overflow: hidden;
+    }
+    .chat-outline button {
+      position: relative; flex: 0 1 14px; min-height: 5px; width: 20px; padding: 0; border: 0;
+      background: none; color: var(--ink-3); cursor: pointer;
+      font: inherit; font-size: var(--font-size-sm); line-height: 20px; text-align: left;
+    }
+    .chat-outline button::before {
+      content: ""; position: absolute; right: 4px; top: calc(50% - 1px); width: 10px; height: 2px; border-radius: 1px;
+      background: var(--ink-3); opacity: .45;
+      transition: width var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard);
+    }
+    .chat-outline button[aria-current]::before { width: 16px; background: var(--ink); opacity: 1; }
+    .chat-outline button > span { display: none; }
+    .chat-outline-list:is(:hover, :focus-within) {
+      width: 300px; padding: 6px; overflow-y: auto; overscroll-behavior: contain;
+      border-color: var(--line); background: var(--well); box-shadow: var(--lift);
+    }
+    .chat-outline-list:is(:hover, :focus-within) button {
+      flex: none; width: 100%; padding: 6px 10px; border-radius: var(--radius-xs);
+    }
+    .chat-outline-list:is(:hover, :focus-within) button::before { content: none; }
+    .chat-outline-list:is(:hover, :focus-within) button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-outline button[aria-current] { color: var(--ink); font-weight: var(--font-weight-medium); }
+    .chat-outline button:is(:hover, :focus-visible) { background: var(--hover); color: var(--ink); }
+    .chat-outline button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+  }
+}
+
 /* Watches has a full header. Over a chat only the floating controls
    need a solid ground. Their backing follows them when a panel opens, so
    the reading column can scroll right up to the window edge. */
