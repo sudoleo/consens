@@ -520,3 +520,75 @@ test("after a switch a failed background start uses this terminal on every syste
     }
   }
 });
+
+async function switchInstaller(t, program, install) {
+  const { main } = await import("../../connect/cli.mjs");
+  const paths = place(t);
+  const pages = account("next@example.com", "d1".repeat(12));
+  const server = await FakeServer.open(t, { pages });
+  writeJson(paths.device, { id: "original", token: "cns_dev_" + "b".repeat(43), account: "first@example.com", key: KEY, base: server.base });
+  fs.mkdirSync(paths.app, { recursive: true });
+  fs.writeFileSync(path.join(paths.app, "consens-connect.mjs"), program);
+  t.mock.method(Service.prototype, "install", install);
+  const lines = [], answers = ["yes", "3"];
+  const run = () => main(["repair", "K7QXM-3PRTA", "--home", paths.home, "--base", server.base], {
+    env: { LANG: "en", CONSENS_FILES: paths.files }, print: line => lines.push(line), ask: async () => answers.shift(),
+  });
+  return { paths, pages, lines, run };
+}
+
+test("a delayed sign-out after the stop timeout cannot confirm the new account", async t => {
+  const { paths, pages, lines, run } = await switchInstaller(t, `
+    import fs from "node:fs";
+    const home = process.argv.at(-1);
+    fs.writeFileSync(home + "/started", JSON.parse(fs.readFileSync(home + "/device.json")).id);
+    process.send("welcome");
+  `, async () => false);
+  const old = await listen(paths, {
+    status: () => ({ pid: 123, online: true }),
+    stop: async () => { await sleep(5350); return {}; },
+  });
+  t.after(() => old.close());
+  pages["/connect/device"] = () => { setTimeout(() => old.close(), 500); return [204, ""]; };
+  assert.equal(await run(), 0);
+  assert.ok(!lines.includes(say("pair.done", "en")), lines.join("\n"));
+  assert.equal(lines.at(-1), say("pair.running", "en"));
+  assert.equal(fs.readFileSync(path.join(paths.home, "started"), "utf8"), "d1");
+});
+
+test("a queued Windows task and a crashing replacement leave repair instructions", async t => {
+  const { lines, run } = await switchInstaller(t, "process.exit(1)", async function () {
+    this.platform = "win32";
+    this.wait = async () => {};
+    return true;
+  });
+  assert.equal(await run(), 1);
+  assert.match(lines.at(-1), / repair\b/);
+  assert.doesNotMatch(lines.join("\n"), /continue on consens.io/i);
+});
+
+test("only a fresh online worker of the paired device confirms the switch", async () => {
+  const reports = [{ pid: 11, device: "next", online: true }, { pid: 12, device: "other", online: true },
+    { pid: 13, device: "next", online: false }, { pid: 13, device: "next", online: true }];
+  assert.equal(await startPaired({ service: { install: async () => true }, switching: true, previousPid: 11, device: "next",
+    status: () => reports.shift(), wait: async () => {} }), "done");
+  assert.equal(reports.length, 0);
+});
+
+test("a repaired installation can start its verified previous version for the new account", {
+  skip: !fs.existsSync("static/connect/consens-connect-1.17.17.mjs"),
+}, async t => {
+  const { paths, lines, run } = await switchInstaller(t, "process.exit(1)", async function () {
+    const home = path.dirname(paths.home);
+    const child = spawn(process.execPath, ["static/connect/consens-connect-1.17.17.mjs", "work"], {
+      env: { HOME: home, USERPROFILE: home, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, PATH: "" },
+      stdio: "ignore",
+    });
+    t.after(() => child.kill());
+    await until(async () => (await tell(paths, "status"))?.online);
+    this.wait = async () => {};
+    return true;
+  });
+  assert.equal(await run(), 0, lines.join("\n"));
+  assert.equal(lines.at(-1), say("pair.done", "en"));
+});

@@ -22,7 +22,7 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; vi.useRealTimers(); });
 async function boot(devices = [], { plans = { claude: true, chatgpt: true }, answer = () => 200 } = {}) {
   const calls = [];
   ctx = loadScripts(['static/js/connect.js', 'static/js/limits.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/quota-panel.js'], {
-    body: `<div id="settingsQuotaSources"></div><div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>
+    body: `<button id="settingsLimitsCard"><span id="settingsLimitsRings"></span></button><div id="settingsQuotaSources"></div><div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>
       <section id="sidebarQuota" tabindex="-1"><div id="quotaSources"></div></section>`,
     before(w) {
       w.Date = Date;
@@ -194,6 +194,37 @@ describe('the sources', () => {
 
 describe('the window', () => {
   const budget = { limit: 1000, used: 220, remaining: 780, revision: 1, day: '2026-12-22' };
+
+  it('shows unknown ChatGPT usage after the last window ends, including the phone and its spoken label', async () => {
+    const { w, d, limits } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.54, null) }) })]);
+    w.App.tokenBudget.apply(budget);
+    const ring = () => d.querySelector('#settingsLimitsRings [data-source="chatgpt:a"] b').textContent;
+    expect(ring()).toBe('46%');
+    vi.setSystemTime(NOW + 3 * HOUR);
+    w.App.quotaPanel.draw(null);
+    expect(w.App.connect.leftOf(w.App.connect.devices()[0], 'chatgpt')).toBeNull();
+    expect(limits.ring('chatgpt', 'a').share).toBeNull();
+    expect(ring()).toBe('–');
+    expect(d.querySelector('#settingsLimitsCard').getAttribute('aria-label')).toContain('ChatGPT: Usage unknown');
+    for (const host of ['quotaSources', 'settingsQuotaSources']) {
+      const group = d.querySelector(`#${host} [data-source="chatgpt:a"]`);
+      expect(group.textContent).toContain('Usage unknown');
+      expect(group.textContent).not.toContain('Full again');
+    }
+  });
+
+  it('shows a dated ChatGPT refusal only until its reset, then lets the chat continue without a new reading', async () => {
+    const chatgpt = plan({ state: 'limited', detail: 'limit_reached', resets_at: NOW + HOUR, usage: windows(1, null) });
+    chatgpt.usage[0].resets_at = iso(NOW + HOUR);
+    const { w, d } = await boot([computer('a', 'MacBook', { chatgpt })]);
+    w.App.tokenBudget.apply(budget);
+    const card = d.querySelector('#settingsLimitsCard');
+    expect(card.getAttribute('aria-label')).toContain('ChatGPT: 0% left');
+    vi.setSystemTime(NOW + HOUR);
+    w.App.quotaPanel.draw(null);
+    expect(w.App.connect.freeAgain(iso(NOW + HOUR), 'chatgpt', 'a')).toBe(true);
+    expect(card.getAttribute('aria-label')).toContain('ChatGPT: Usage unknown');
+  });
 
   it('keeps a refusal without a reset visible after an old window expired', async () => {
     const chatgpt = plan({ state: 'limited', detail: 'limit_reached',

@@ -213,10 +213,12 @@ function dead(pid) {
   }
 }
 
+export const beforeBoot = since => since < Date.now() - os.uptime() * 1000 - CLOCKS;
+
 function abandoned(owner, since) {
   const pid = Number(owner.split(" ")[0]);
   if (!pid) return Math.abs(Date.now() - since) > LOCK_STALE;
-  return dead(pid) || since < Date.now() - os.uptime() * 1000 - CLOCKS;
+  return dead(pid) || beforeBoot(since);
 }
 
 /**

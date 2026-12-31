@@ -9,7 +9,8 @@ import path from "node:path";
 import { createHash, createPublicKey, randomBytes, randomUUID, timingSafeEqual, verify } from "node:crypto";
 
 import { readAddress } from "../control.mjs";
-import { forgetIn, locked as exclusive, noSpace, readJson, replace, reserve, sweepUnfinished, writeJson } from "../paths.mjs";
+import { birthOf } from "../listening.mjs";
+import { beforeBoot, forgetIn, locked as exclusive, noSpace, readJson, replace, reserve, sweepUnfinished, writeJson } from "../paths.mjs";
 
 export const OPENAI = {
   issuer: "https://auth.openai.com",
@@ -57,25 +58,40 @@ const same = (a, b) => {
  */
 const activeLocks = new Set();
 
-function abandoned(file, owner) {
-  const pid = Number(owner.split(" ")[0]);
+let ownStart;
+async function started(pid) {
+  const birth = await birthOf(pid, { stable: true });
+  return birth ? digest(birth) : "";
+}
+
+async function abandoned(file, owner, checked) {
+  const [number, , start] = owner.split(" ");
+  const pid = Number(number);
   if (!Number.isSafeInteger(pid) || pid <= 0) return Math.abs(Date.now() - fs.statSync(file).mtimeMs) > LOCK_STALE;
   if (pid === process.pid) return !activeLocks.has(owner);
+  // Only legacy locks lack a start identifier. A clock change says
+  // nothing about the life of a known owner.
+  if (!start && beforeBoot(fs.statSync(file).mtimeMs)) return true;
   try {
     process.kill(pid, 0);
-    return false;
   } catch (error) {
     return error.code === "ESRCH";
   }
+  // One lookup per owner while waiting, not a PowerShell start on every poll.
+  if (!start || checked === owner) return false;
+  const current = await started(pid);
+  return Boolean(current && current !== start);
 }
 
 async function locked(file, work, { regardless = false, wait = true } = {}) {
   const deadline = performance.now() + 45_000;
-  const mine = process.pid + " " + randomUUID();
+  ownStart ??= started(process.pid);
+  const mine = [process.pid, randomUUID(), await ownStart].join(" ");
   const owner = () => {
     try { return fs.readFileSync(file, "utf8"); } catch { return null; }
   };
   const held = () => owner() === mine;
+  let checked;
   for (;;) {
     try {
       fs.writeFileSync(file, mine, { flag: "wx", mode: 0o600 });
@@ -90,13 +106,14 @@ async function locked(file, work, { regardless = false, wait = true } = {}) {
       if (error.code !== "EEXIST") throw error;
       const other = owner();
       try {
-        if (other !== null && abandoned(file, other)) {
+        if (other !== null && await abandoned(file, other, checked)) {
           // A second helper cleaning up the same crash must not remove the next owner's lock.
           exclusive(file, guarding => {
-            if (guarding() && owner() === other && abandoned(file, other)) fs.unlinkSync(file);
+            if (guarding() && owner() === other) fs.unlinkSync(file);
           });
           continue;
         }
+        checked = other;
       } catch { /* released or still in use */ }
       if (!wait) return false;
       if (performance.now() > deadline) throw new SignInError("provider_busy");

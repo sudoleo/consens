@@ -172,8 +172,13 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
    unterbricht. Enter oder ein fehlendes Terminal lassen alles beim alten
    Konto. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
-   ersetzt das Programm die Verbindung. Startet der Dienst nach dem Wechsel
-   nicht, läuft Connect im offenen Terminal weiter. Ohne Code repariert `repair` nur
+   ersetzt das Programm die Verbindung. Der Installer merkt sich vor dem Wechsel
+   die Prozessnummer. „Verbunden“ setzt die neue Kopplung und die Bestätigung
+   des Servers voraus. Meldet sich noch das alte Programm, wartet der Installer
+   auf die Freigabe des Kontrollsockets. Startet der Dienst nach dem Wechsel
+   nicht, übernimmt das Terminal. Erst nach der Bestätigung geht es im Browser
+   weiter. Scheitert auch dieser Start, nennt das Terminal den Befehl für die
+   Reparatur und endet mit einem Fehler. Ohne Code repariert `repair` nur
    den Dienst. Kennt eine ältere signierte Fassung diesen Befehl noch nicht,
    zeigt der Installer `status`. Ohne Verbindung startet `pair <code>`.
 
@@ -4017,8 +4022,12 @@ bleiben Zuordnung und Freigaben auch auf dem Rückweg erhalten. Bei neuen Anmeld
 stehen Mailadresse und Benutzerkennung im Feld `profile`. In 1.17.17 kann dann
 eine erneute Anmeldung und Zustimmung nötig sein. Wiederverwendbare Sitzungen werden geschlossen.
 
-Die Registrierungssperre nennt den Prozess und eine zufällige Kennung pro Zugriff.
-Ein Zeitsprung beendet keine lebende Sperre. Vor dem Übernehmen einer Erneuerung
+Die Registrierungssperre nennt Prozessnummer, zufällige Kennung pro Zugriff und
+ein Merkmal des Prozessstarts. Hat das System dieselbe Nummer neu vergeben,
+darf das nächste Programm die verwaiste Sperre entfernen. Solange der Besitzer
+derselbe ist, geben weder Ruhezustand noch ein Zeitsprung die Sperre frei.
+Bei alten Sperren ohne Startmerkmal zählt zusätzlich, ob die Datei schon vor
+dem Systemstart bestand. Vor dem Übernehmen einer Erneuerung
 und vor dem Entfernen von Anmeldedaten prüft Connect Sperre und Registrierung.
 Zwischendateien der Erneuerung gehören zur einzelnen Registrierung. Beim Start
 und Abmelden räumt Connect unter der Sperre eindeutig eigene, inaktive Dateien
@@ -6389,6 +6398,10 @@ jeden Abruf Pflicht.
    `scripts/connect-release.json` fest. Die Datei gehört zum selben Commit.
    Bau und Freigabeprüfung verlangen für andere Bytes eine höhere Version.
    Für unveränderte Bytes bleibt die gültige Signatur erhalten. Ohne gültige Signatur bricht der Bau vor dem Schreiben ab.
+   Das Manifest verweist nur auf die neue Datei. Auch die unmittelbar zuvor
+   ausgelieferte Paketdatei einchecken und unter ihrer URL erreichbar halten.
+   Ein Rechner mit dem vorigen Manifest kann so den Download beenden. Ein
+   erneuter Bau derselben Version behält diesen Vorgänger.
    Bis dahin liegt in `static/connect` die letzte veröffentlichte Fassung, auch wenn `connect/` schon weiter ist. Die Version
    steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
    `node scripts/build_connect.mjs --check` läuft mit den Tests und prüft mit dem öffentlichen Schlüssel, dass die Fassung dort
@@ -6407,6 +6420,23 @@ jeden Abruf Pflicht.
    Erst dann nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
    Die ausgelieferten URLs und die Einrichtung anschließend mit einem neuen
    Profil kontrollieren.
+5. Zusätzlich vor dem Wechsel auf einem bereits gekoppelten Testrechner einen
+   Tab öffnen, das bisherige Manifest sichern und eine Antwort starten. Nach
+   dem Wechsel die darin genannte Datei abrufen und die Prüfsumme vergleichen.
+   Im alten Tab muss die Antwort zu Ende laufen. Das Programm wartet auch auf
+   laufende Projekte. Sobald der Rechner frei ist, die neue Version und die
+   Verbindung zum selben Konto prüfen. Im offenen Tab eine weitere Nachricht
+   senden. Alte Installationsaufträge dürfen kein Update eines Anbieterprogramms
+   erlauben. Dann neu laden und die Bestätigung für den Kontowechsel prüfen.
+
+**Rückweg.** Scheitert der Probelauf, den automatischen Rückfall auf die
+geprüfte vorige Fassung kontrollieren. Nach einer abgeschlossenen Installation
+bleibt das Programm auch bei einem Server-Rollback auf dem Rechner. Der Updater
+lehnt ältere Manifeste ab. Den letzten funktionierenden, für die Freigabe
+geeigneten Quellstand mit einer nochmals höheren Versionsnummer bauen und
+signieren. Freigabeprüfung und Installationsprobe wiederholen und Paket,
+Manifest und Versionsmeldung gemeinsam ausliefern. Auf dem bereits umgestellten
+Rechner die neue Nummer und eine Antwort im bestehenden Chat prüfen.
 
 **Installationsprobe** in `.github/workflows/desktop.yml`: nachts oder mit
 dem Eingabefeld `installation` auf Windows x64 und ARM64 sowie Intel-Mac
@@ -6806,7 +6836,11 @@ Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder O
   Fehlt die Kennung, bleibt jeder Rechner einzeln sichtbar, selbst bei gleicher gekürzter Adresse.
   Ist die Messung älter als 15 Minuten oder der Rechner aus, erscheint der Wert grau mit
   Uhrzeit. Bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
-  Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
+  Antwort ihn erneuert. Sind alle ChatGPT-Zeitfenster abgelaufen, zeigen
+  Einrichtung, Modellwahl und Limits „Verbrauch unbekannt“. Der Handy-Ring
+  zeigt einen Strich und liest denselben Hinweis vor. Eine aktive Sperre
+  hat Vorrang. Ein noch gültiges Fenster bleibt sichtbar.
+  Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
   mindestens ein Zehntel der Dauer vor dem Auffüllen endet. „Nutzung ansehen“ führt zur Seite [Nutzung](#nutzung).

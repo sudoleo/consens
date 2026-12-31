@@ -52,23 +52,25 @@ export function options(argv) {
 
 // A successful schtasks /Run only means Windows queued the task. An offline
 // reply still proves that the local process started and owns the connection.
-export async function startPaired({ service, status, switching = false, wait = sleep }) {
-  const windows = service.platform === "win32";
+export async function startPaired({ service, status, switching = false, previousPid, device, wait }) {
   const installed = await service.install().catch(error => {
-    if (!windows && !switching) throw error;
+    if (service.platform !== "win32" && !switching) throw error;
     return false;
   });
-  if (!installed) {
-    if (!switching) return windows ? "foreground" : "no_service";
-    const live = await status();
-    return live ? live.online ? "done" : "waiting" : "foreground";
-  }
+  const windows = service.platform === "win32";
+  const pause = wait || service.wait || sleep;
+  if (!installed && !switching) return windows ? "foreground" : "no_service";
+  // A stop can time out before the old program receives its revocation.
+  // Give it time to leave the socket before starting a replacement here.
   let live;
-  for (let i = 0; i < 60; i++) {
-    await wait(500);
-    live = await status();
+  for (let i = 0; i < (installed ? 60 : 10); i++) {
+    if (installed || i) await pause(500);
+    const reply = await status();
+    live = reply && !reply.stopping && (!previousPid || reply.pid !== previousPid)
+      && (!device || reply.device === device) ? reply : null;
     if (live?.online) return "done";
-    if (windows && !live && i >= 19) return "foreground";
+    if (!installed && (!reply || live)) break;
+    if (windows && !reply && i >= 19) return "foreground";
   }
   return live ? "waiting" : switching ? "foreground" : "no_service";
 }
@@ -98,13 +100,17 @@ class Cli {
     };
     let device;
     let previous;
+    let previousPid;
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
     for (const signal of signals) process.once(signal, stop);
     try {
-      if (appSetUp(this.paths) || await this.hosted()) {
+      const desktop = appSetUp(this.paths);
+      const running = !desktop && await tell(this.paths, "status", { timeout: 3000 });
+      if (desktop || running?.host === "desktop") {
         if (installing) return this.repair();
         return await this.pairInWindow(code, ask, interrupted.signal);
       }
+      previousPid = running?.pid;
       previous = readDevice(this.paths);
       const log = previous && logger(this.paths);
       device = await pair({ paths: this.paths, code, installing, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
@@ -160,11 +166,43 @@ class Cli {
     if (!connectedAs(this.paths, device)) return 1;
     if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
     if (!automatic) return 0;
-    const result = await startPaired({ service: this.service, switching: Boolean(installing && previous), status: () => tell(this.paths, "status", { timeout: 2000 }) });
+    const switching = Boolean(previous);
+    const status = () => this.pairedStatus(device, previousPid);
+    const result = await startPaired({ service: this.service, switching, previousPid, device: device.id, status });
     if (readDevice(this.paths)?.token !== device.token) return 1;
     if (["foreground", "no_service"].includes(result) && this.service.reason) this.serviceProblem(this.service.reason);
     this.say(`pair.${result}`);
-    return result === "foreground" ? this.run() : 0;
+    if (result !== "foreground") return switching && result === "waiting" ? 1 : 0;
+    let online = false;
+    const exit = await this.supervise(() => {
+      if (!online && connectedAs(this.paths, device)) {
+        online = true;
+        this.say("pair.running");
+      }
+    }).catch(() => 1);
+    if (!exit && online) return 0;
+    // The queued task can win the race with the terminal.
+    if (exit === ALREADY) {
+      const live = await status();
+      if (live?.online && !live.stopping && live.pid !== previousPid && live.device === device.id && connectedAs(this.paths, device)) {
+        this.say("pair.done");
+        return 0;
+      }
+    }
+    this.say("pair.failed");
+    return exit || 1;
+  }
+
+  async pairedStatus(device, previousPid) {
+    const ask = command => tell(this.paths, command, { timeout: 2000 });
+    const live = await ask("status");
+    if (!live?.pid || live.pid === previousPid || live.device || live.host || !live.version) return live;
+    // A repair may retain a signed version whose status lacks a device ID.
+    // Access.most is empty if that worker no longer owns the stored token.
+    const access = await ask('person {"do":"show"}');
+    if (!access?.most || !connectedAs(this.paths, device)) return live;
+    const again = await ask("status");
+    return again?.pid === live.pid ? { ...again, device: device.id } : again;
   }
 
   /** The app connects, and its window asks whose account it is and what the chats may do. */
@@ -235,13 +273,16 @@ class Cli {
 
   devices(rest) { return this.terminal.devices(rest); }
 
-  async run() {
+  run() { return this.supervise(); }
+
+  async supervise(onConnected) {
     if (!readDevice(this.paths)) {
       this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 0;
     }
     const other = await tell(this.paths, "status", { timeout: 3000 });
     if (other) {
+      if (onConnected) return ALREADY;
       this.say("already");
       // The desktop app stays, so there is nothing to wait for.
       if (other.host === "desktop") return 0;
@@ -262,7 +303,10 @@ class Cli {
         child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own = child;
         own.on("message", message => {
-          if (message === "welcome") connected();
+          if (message === "welcome") {
+            connected();
+            onConnected?.();
+          }
         });
         const ended = new Promise((resolve) => {
           own.once("error", () => resolve(1));

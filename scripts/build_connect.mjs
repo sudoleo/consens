@@ -153,10 +153,16 @@ async function main(argv) {
   }
   checkVersion(manifest, recorded());
   fs.mkdirSync(OUT, { recursive: true });
-  for (const name of fs.readdirSync(OUT)) if (/^consens-connect-.*\.mjs$/.test(name) && name !== manifest.file) fs.rmSync(path.join(OUT, name));
   fs.writeFileSync(bundleFile, bytes);
   fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(RECORD, JSON.stringify({ version: VERSION, sha256: manifest.sha256 }, null, 2) + "\n");
+  // An updater can still be fetching the file named in the previous manifest.
+  // Rebuilding the same version must not rotate that file away.
+  if (old.file !== manifest.file) {
+    for (const name of fs.readdirSync(OUT)) {
+      if (/^consens-connect-\d+\.\d+\.\d+\.mjs$/.test(name) && name !== manifest.file && name !== old.file) fs.rmSync(path.join(OUT, name));
+    }
+  }
   console.log(`${manifest.file}, ${Math.round(bytes.length / 1024)} KB, signed`);
   return undefined;
 }

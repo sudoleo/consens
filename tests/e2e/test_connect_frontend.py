@@ -2027,6 +2027,37 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
         context.close()
 
 
+def test_expired_chatgpt_reading_in_setup_picker_and_limits(browser, phase4_server):
+    plan = {**provider("chatgpt"), "usage": [{"window": "five_hour", "used": 0.54, "resets_at": _iso(minutes=-1)}]}
+    context, page = open_app(browser, phase4_server, Computer(device(chatgpt=plan)), PHONE)
+    try:
+        dialog = open_setup(page, "{device: App.connect.devices()[0].id, plan: 'chatgpt'}")
+        expect(dialog).to_have_attribute("data-step", "4")
+        expect(dialog).to_contain_text("Verbrauch unbekannt")
+        shot(page, "verbrauch-einrichtung")
+        dialog.get_by_role("button", name="Loslegen").click()
+        expect(dialog).to_be_hidden()
+        open_models(page)
+        side(page, "ChatGPT, über dein Abo").click()
+        expect(page.locator(MENU)).to_contain_text("Verbrauch unbekannt")
+        shot(page, "verbrauch-modellwahl")
+        page.keyboard.press("Escape")
+        page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        card = page.locator("#settingsLimitsCard")
+        expect(card.locator('[data-source^="chatgpt:"] b')).to_have_text("–")
+        expect(card).to_have_attribute("aria-label", re.compile("ChatGPT: Verbrauch unbekannt"))
+        shot(page, "verbrauch-ring")
+        card.click()
+        group = page.locator('#settingsQuotaSources [data-source^="chatgpt:"]')
+        expect(group).to_be_visible()
+        expect(group).to_contain_text("Verbrauch unbekannt")
+        expect(group).not_to_contain_text("Wieder voll")
+        shot(page, "verbrauch-limits")
+    finally:
+        context.close()
+
+
 def test_new_limit_without_a_time_survives_an_older_reset_in_picker_and_limits(browser, phase4_server):
     plan = {**provider("chatgpt", state="limited"), "detail": "limit_reached",
             "usage": [{"window": "five_hour", "used": 1, "resets_at": _iso(minutes=-5)}]}

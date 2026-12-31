@@ -1781,7 +1781,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral, requirements,
+    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, resetOf, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel, ofSeveral, requirements,
     firstReady,
   };
 })();

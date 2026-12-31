@@ -735,3 +735,39 @@ for (const v of ["1.17.13", "1.17.17"]) {
     assert.equal(next.state.refused, next.version);
   });
 }
+
+test("the builder keeps the previous manifest's download through repeated builds", t => {
+  const dir = tempDir(t), own = key(dir);
+  const out = path.join(dir, "static", "connect");
+  fs.mkdirSync(path.join(dir, "scripts"));
+  fs.mkdirSync(path.join(dir, "connect"));
+  fs.symlinkSync(path.resolve("node_modules"), path.join(dir, "scripts", "node_modules"), "junction");
+  for (const file of ["scripts/build_connect.mjs", "connect/update.mjs", "connect/log.mjs", "connect/paths.mjs"]) {
+    fs.copyFileSync(file, path.join(dir, file));
+  }
+  fs.writeFileSync(path.join(dir, "scripts", "connect-release.json"), '{"version":"0.0.0"}');
+  fs.writeFileSync(path.join(dir, "connect", "release-key.mjs"), `export const RELEASE_KEY = "${own.key}";`);
+  fs.writeFileSync(path.join(dir, "connect", "cli.mjs"), 'import { VERSION } from "./version.mjs"; console.log(VERSION);');
+  const build = version => {
+    fs.writeFileSync(path.join(dir, "connect", "version.mjs"), `export const VERSION = "${version}";`);
+    const result = spawnSync(process.execPath, ["scripts/build_connect.mjs"], {
+      cwd: dir, env: { ...process.env, CONSENS_CONNECT_SIGNING_KEY: own.file }, encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json")));
+    assert.equal(manifest.version, version);
+    assert.ok(trusted(manifest, own.key));
+    return manifest;
+  };
+  const first = build("0.0.1"), second = build("0.0.2");
+  const check = manifest => {
+    assert.deepEqual(describe(fs.readFileSync(path.join(out, manifest.file)), manifest.version, own.file), manifest);
+  };
+  check(first);
+  assert.deepEqual(build("0.0.2"), second);
+  check(first);
+  const third = build("0.0.3");
+  check(second);
+  check(third);
+  assert.ok(!fs.existsSync(path.join(out, first.file)));
+});

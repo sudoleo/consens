@@ -22,7 +22,7 @@ Open /app#connect, the model menu or [[Settings]] → [[Connections]]. From a ph
 
 Check the full email and any number against the browser. Confirm only a match (y or German j). Enter cancels or keeps the connection if two addresses appear. After an interruption choose [[Get a new line]].{% if apps %} When the app asks to stop running answers or projects, cancel to keep the terminal installation.{% endif %}
 
-At the access question, type 3 for [[New folder]] and confirm your choice. [[Whole computer]] needs separate confirmation. Keep PowerShell open if the background task failed. Then sign in to your plan. See /help/connect#setup for help.
+Type 3 for [[New folder]] and confirm. [[Whole computer]] needs separate confirmation. If Connect starts in Terminal or PowerShell, keep it open. Wait for the connection before signing in to your plan. See /help/connect#setup.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}

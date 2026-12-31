@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -106,7 +107,7 @@ test("the 1.17.17 registration keeps approval and usage on upgrade", async t => 
   assert.equal(read("connect/cli.mjs", old).stdout, "");
 });
 
-// The release build keeps only the currently distributed program.
+// A rollback fixture is available as long as it is one of the two published versions.
 test("the distributed 1.17.17 program can read the registration on rollback", { skip: !fs.existsSync(legacy) }, async t => {
   const { paths, plans } = await setup(t);
   const read = () => spawnSync(process.execPath, [legacy, "token", "--home", paths.home], { encoding: "utf8" }).stdout;
@@ -390,4 +391,42 @@ for (const phase of ["startup", "logout"]) test("only inactive registrations of 
   assert.ok(fs.existsSync(foreign));
   assert.ok(!fs.existsSync(left));
   assert.ok(!fs.existsSync(temporary));
+});
+
+for (const restart of [true, false]) test("a reused registration lock PID after " + (restart ? "reboot" : "a crash"), async t => {
+  const { driver: { account } } = await setup(t);
+  const old = restart ? "legacy" : "owner different-start";
+  fs.writeFileSync(account.lockFile, process.ppid + " " + old);
+  if (restart) fs.utimesSync(account.lockFile, 1, 1);
+  assert.equal(await account.cleanup(), true);
+  account.post = async () => ({ access_token: "renewed" });
+  assert.equal(await account.accessToken({ margin: 5000 }), "renewed");
+  await account.signOut({ attempts: 0 });
+  assert.equal(account.record(), null);
+});
+
+test("a live registration lock survives sleep and a clock change across processes", async t => {
+  const { driver: { account } } = await setup(t);
+  const child = spawn(process.execPath, ["--input-type=module", "-e", `
+    import { ChatGPTAccount } from "./connect/providers/siwc.mjs";
+    const account = new ChatGPTAccount(process.argv[1]);
+    account.post = () => new Promise(resolve => {
+      process.once("message", () => resolve({ access_token: "renewed" }));
+      process.send("locked");
+    });
+    await account.accessToken({ margin: 5000 });
+  `, account.dir], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+  t.after(() => child.kill());
+  await once(child, "message");
+  const owner = fs.readFileSync(account.lockFile, "utf8");
+  fs.utimesSync(account.lockFile, 1, 1);
+  const clock = Date.now();
+  t.mock.method(Date, "now", () => clock + 365 * 86400_000);
+  assert.equal(await account.cleanup(), false);
+  Date.now.mock.restore();
+  assert.equal(fs.readFileSync(account.lockFile, "utf8"), owner);
+  const exit = once(child, "exit");
+  child.send("resume");
+  assert.equal((await exit)[0], 0);
+  assert.equal(await account.accessToken(), "renewed");
 });

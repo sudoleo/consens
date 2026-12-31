@@ -134,8 +134,16 @@ const MESSAGES = {
   "pair.still": ["Dieser Computer bleibt mit {account} verbunden.", "This computer stays connected to {account}."],
   "pair.starting": ["Connect startet. Lass dieses Fenster noch offen.", "Starting Connect. Keep this window open for now."],
   "pair.foreground": [
-    "Der Hintergrundstart wurde nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es offen und mach auf consens.io weiter.",
-    "Background startup wasn’t confirmed. Connect will run in this window. Leave it open and continue on consens.io.",
+    "Der Hintergrundstart wurde nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es vorerst offen.",
+    "Background startup wasn’t confirmed. Connect will run in this window. Keep it open for now.",
+  ],
+  "pair.running": [
+    "Verbunden. Lass dieses Fenster offen und mach auf consens.io weiter.",
+    "Connected. Leave this window open and continue on consens.io.",
+  ],
+  "pair.failed": [
+    "Connect läuft in diesem Fenster nicht mehr. Repariere den Hintergrundstart im Terminal mit {command} repair",
+    "Connect is no longer running in this window. To repair background startup, run {command} repair",
   ],
   "pair.done": ["Verbunden. Du kannst dieses Fenster schließen und auf consens.io weitermachen.", "Connected. You can close this window and continue on consens.io."],
   "pair.waiting": [

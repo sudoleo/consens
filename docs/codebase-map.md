@@ -15577,8 +15577,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
   `App.chatGPTBusy` sperrt den Kontowechsel bei laufender Arbeit. `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
-  Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozess und Besitzer.
-  Erneuerungen prüfen beide zusammen mit der Registrierung, auch nach einer Pause.
+  Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozessnummer,
+  Zugriffskennung und ein Merkmal des Prozessstarts aus `listening.mjs::birthOf`.
+  Bei wiedervergebener Nummer erkennt `siwc.mjs` den fremden Prozess. Bei Sperren
+  ohne Startmerkmal prüft `paths.mjs::beforeBoot` die Zeit vor dem Systemstart.
+  Erneuerungen prüfen Sperre und Registrierung auch nach einer Pause.
   Die erste Statusabfrage und die Abmeldung entfernen unter der Sperre inaktive
   eigene Registrierungsdateien. `profile` hält die Identität neuer Anmeldungen
   getrennt von Altfreigaben. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
@@ -15587,6 +15590,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   die Rechner. Codex 0.179.0 meldet bei `account/read` keine Workspace-ID.
   Der zusätzliche Abruf liefert dann keinen Messwert. Schritt 4, Modellwähler
   und Limitkarte zeigen bei fehlenden ChatGPT-Werten „Verbrauch unbekannt“.
+  Nach Ablauf des letzten Fensters liefert `limits.js` für ChatGPT leere Zeilen.
+  `quota-panel.js` zeigt damit auch am Handy einen Strich und spricht den Hinweis.
+  `connect.resetOf` bestimmt, ob eine befristete Sperre noch gilt.
   Bei einer Ablehnung ohne Rücksetzzeit blendet `connect.usage` ältere Schätzungen aus.
   Vor dem Speichern einer Anmeldung vergleicht `ChatGPTAccount.signIn` unter der
   Registrierungssperre die aktive Registrierung mit der beim Start des Versuchs.
@@ -16370,6 +16376,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `connect/instructions.mjs` unterscheidet den lokalen Git-Zugang von der GitHub-Verbindung
   des Cloud-Arbeitsplatzes (`AGENT_GITHUB_PROMPT`).
 - Beim Verbinden im Terminal prüft `startPaired` in `cli.mjs` den lokalen Start von Connect.
+  Beim Kontowechsel zählen nur ein anderer Prozess und die neue Gerätekennung
+  aus `work.mjs`. Fehlt sie in einer älteren Fassung, prüft `pairedStatus`
+  die an den gespeicherten Token gebundene Freigabe zwischen zwei Statusabfragen
+  desselben Prozesses. Der Ersatzstart im Terminal bestätigt die Verbindung
+  erst bei `welcome` und nennt bei einem Fehler den Reparaturbefehl.
   Unter Windows übernimmt bei fehlendem Start der Aufseher im PowerShell-Fenster.
   Antwortet der lokale Prozess ohne Verbindung zum Server, versucht er es selbst weiter.
 - `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
@@ -17234,7 +17245,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   einer laufenden Prüfung führt bei Misserfolg zu genau einer Folgeprüfung,
   sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
-  und `manifest.json`. Beide sind eingecheckt. Einmal vor dem
+  und `manifest.json`. Das Manifest nennt nur die aktuelle Fassung. Die vorige
+  Paketdatei bleibt für laufende Downloads unter derselben URL eingecheckt.
+  Einmal vor dem
   Veröffentlichen erzeugt `npm run build:connect` beide Dateien neu und signiert das Manifest ([Ablauf](connect.md)); dazwischen sind sie älter
   als `connect/`. Bau und `--check` prüfen die Signatur mit dem eingebauten öffentlichen Schlüssel, `--check --release` auch den Stand. Auch unter Windows muss das
   Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
