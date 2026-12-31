@@ -14,6 +14,9 @@ struct ShellView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.scenePhase) private var scenePhase
+    /// An iPhone with a home button has no safe area at the bottom, and
+    /// field and bar would lie on the edge of the glass.
+    @State private var lift: CGFloat = 0
 
     var body: some View {
         let phase = shell?.phase ?? .covered
@@ -69,6 +72,16 @@ struct ShellView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .ignoresSafeArea(.keyboard)
             .animation(fade, value: voice?.phase)
+        }
+        .safeAreaPadding(.bottom, lift)
+        .background {
+            Color.clear
+                .ignoresSafeArea(.keyboard)
+                .onGeometryChange(for: Bool.self) {
+                    $0.safeAreaInsets.bottom > 0
+                } action: { inset in
+                    lift = inset ? 0 : 8
+                }
         }
         .preferredColorScheme(scheme)
         .onChange(of: phase == .ready && voiceOver, initial: true) { wasReading, reading in

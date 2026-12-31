@@ -505,7 +505,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   dem Tastatur-Symbol im nativen Chat und im Web-Feld die Tastatur und lässt
   den Text stehen.
   Das Chat-Feld hat auf beiden
-  Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich.
+  Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich. Ein iPhone mit
+  Home-Taste hat unten keinen sicheren Bereich; `ShellView` gibt dort 8 Punkte dazu,
+  die auch die Seite als `env(safe-area-inset-bottom)` sieht.
   Beim Schließen der Tastatur gleitet die Leiste hinter ihr zurück.
 - Die Prüfer stehen auf dem regulären Startbildschirm über dem
   Eingabefeld, auch beim Schreiben und nach einem Tabwechsel.
