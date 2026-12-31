@@ -476,7 +476,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-usage-link { text-decoration: none; }
 /* Fast and Persistent (model-picker.js modesRow): quiet signs, a light tone behind the one that is on. */
 .model-picker-modes { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 1px 6px; }
-.model-picker-modes .model-picker-plan-note { flex: 1 0 100%; margin: 3px 9px 0; }
+.model-picker-modes .model-picker-plan-note { box-sizing: border-box; flex: 1 0 100%; margin: 3px 0 0; padding: 0 9px; }
 .model-picker-mode {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px 0 9px;
   border: 0; border-radius: var(--radius-pill); background: transparent;
