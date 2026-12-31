@@ -1518,7 +1518,8 @@ var TOOLS = {
   own: "own_tool",
   browse: "browser",
   simulate: "simulator",
-  operate: "computer"
+  operate: "computer",
+  wait: "wait"
 };
 function toolFields(tool) {
   if (tool.name === "command") {
@@ -1537,6 +1538,7 @@ function toolFields(tool) {
   if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources", "pages"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   if (tool.name === "simulate") return Object.fromEntries(["action", "target", "title", "device", "command", "page", "view", "reason", "app"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   if (tool.name === "operate") return Object.fromEntries(["action", "target", "title", "page", "view", "reason"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
+  if (tool.name === "wait") return { ends_at: tool.ends_at };
   if (tool.name === "write" || tool.name === "edit") {
     if (!tool.path) return tool.state === "succeeded" ? { paths: null } : {};
     if (tool.path.length <= TOOL_FIELD_LIMIT) return { path: tool.path, paths: tool.paths ?? [tool.path] };
@@ -2118,6 +2120,7 @@ function stepOf(item) {
   if (item?.kind !== "tool" || item.behind !== void 0 || item.messages || item.items) return null;
   const step2 = { kind: "tool", name: item.name, status: item.status };
   for (const key of ["path", "command", "host", "server", "tool", "action"]) if (item[key]) step2[key] = short(item[key]);
+  if (item.name === "wait" && item.ends_at) step2.ends_at = item.ends_at;
   if (item.queries?.[0]) step2.queries = [short(item.queries[0])];
   return step2;
 }
@@ -5586,9 +5589,11 @@ function behindLinks(search, { home = os5.homedir() } = {}) {
 
 // connect/policy.mjs
 var MODEL = /^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$/i;
-var EFFORTS = /* @__PURE__ */ new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+var LASTING = "persistent";
+var EFFORTS = /* @__PURE__ */ new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", LASTING]);
 var validModel = (value) => typeof value === "string" && MODEL.test(value);
 var validEffort = (value) => EFFORTS.has(value);
+var passedOn = (effort, none = "default") => effort === LASTING ? none : effort;
 var COMMAND_HOSTS = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org"];
 var range = (from, to, make) => Array.from({ length: to - from + 1 }, (_, i) => make(from + i));
 var PRIVATE_HOSTS = [
@@ -5989,9 +5994,7 @@ var CODEX_OFF = [
   "daemon_auto_start",
   "daemon_updates",
   "external_agent_memory_import",
-  "workspace_dependencies",
-  // It would wait up to twelve hours without a word. A command that waits is seen as one.
-  "sleep_tool"
+  "workspace_dependencies"
 ];
 var open = (commands) => commands === "asks" || commands === "free";
 var codexThread = (commands) => ({ approvalPolicy: commands === "asks" ? "untrusted" : "never", ...open(commands) ? { sandbox: "danger-full-access" } : {} });
@@ -5999,7 +6002,7 @@ function codexAgreed(commands, { approvalPolicy, sandbox } = {}, access = "own")
   if (access === "read") return !commands && approvalPolicy === "never" && sandbox?.type === "readOnly" && sandbox.networkAccess === false;
   return approvalPolicy === codexThread(commands).approvalPolicy && sandbox?.type === "dangerFullAccess" === open(commands);
 }
-function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads: reads2 = [], programs = [], tools: tools2 = null, review: checks = false, mend: mend2 = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "", logins = {} }) {
+function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads: reads2 = [], programs = [], tools: tools2 = null, review: checks = false, mend: mend2 = false, lasting = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "", logins = {} }) {
   const locked3 = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   const review = checks || mend2 || access === "read";
   if (access === "read" && (commands || tools2)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
@@ -6033,6 +6036,7 @@ refresh_interval_ms = 300000
 network_proxy = ${!open(commands)}
 shell_tool = ${Boolean(commands)}
 unified_exec = ${Boolean(commands)}
+sleep_tool = ${lasting}
 ${[...CODEX_OFF, ...commands === "asks" ? ["unified_exec_tty"] : [], ...review || commands === "asks" ? ["view_image"] : []].map((name) => `${name} = false`).join("\n")}
 
 ${tools2 ? `[mcp_servers.consens]
@@ -9929,7 +9933,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.16";
+var VERSION = "1.17.17";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -11525,10 +11529,12 @@ function describe(item, workspace, servers2, working) {
     const output3 = item.error?.message ?? (item.result?.content || []).map((part2) => part2?.text || "").join("\n");
     return { name: "own", state, server: servers2.titles.get(item.server), tool: String(item.tool || ""), input: JSON.stringify(item.arguments ?? {}), ...state === "running" ? {} : { output: output3 } };
   }
+  if (item.type === "sleep") return { name: "wait", ends_at: new Date((item.startedAtMs || Date.now()) + (item.durationMs || 0)).toISOString() };
   if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path, void 0, working) };
   return null;
 }
-var STEPS = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall"];
+var STEPS = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "sleep"];
+var OVERSLEPT = 5 * 6e4;
 var QUIET4 = /* @__PURE__ */ new Set([
   "account/updated",
   "configWarning",
@@ -11641,7 +11647,7 @@ var ChatGPTTurn = class {
   /** What still runs. A command can go on in the background: with the model's next sign of work nobody waits for it any more. */
   follow(method, { item = {} }) {
     if (method === "item/started" && STEPS.includes(item.type)) {
-      this.steps.set(item.id, Date.now());
+      this.steps.set(item.id, Date.now() + (item.type === "sleep" ? (item.durationMs || 0) + OVERSLEPT : LONGEST_COMMAND));
       return;
     }
     if (method === "item/completed" && STEPS.includes(item.type)) {
@@ -11651,7 +11657,7 @@ var ChatGPTTurn = class {
   }
   /** Whether a step runs that may still be quiet. Codex tells no limit of it, so one that hangs gets the longest a command may have. */
   get atWork() {
-    return [...this.steps.values()].some((since) => Date.now() - since < LONGEST_COMMAND);
+    return [...this.steps.values()].some((until) => Date.now() < until);
   }
   item(item, completed) {
     if (item.type === "userMessage" && item.clientId) {
@@ -11662,7 +11668,13 @@ var ChatGPTTurn = class {
       }
     }
     if (item.type === "agentMessage" && item.delivery === "async") {
-      if (completed && item.text) this.asides.push(item.text);
+      if (!completed || !item.text) return;
+      if (!this.lasting) this.asides.push(item.text);
+      else {
+        this.another();
+        this.answer.add(item.text);
+        this.answer.setAside();
+      }
       return;
     }
     if (item.type === "agentMessage") {
@@ -11691,7 +11703,7 @@ var ChatGPTTurn = class {
       if (!QUIET_ITEMS.includes(item.type)) this.unknown.heard("item", item.type);
       return;
     }
-    this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+    this.answer.tool(item.id, ["webSearch", "sleep"].includes(item.type) ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
     if (completed && item.type === "imageView" && !item.error) this.inspected?.(item.path);
   }
   /** One more message of the model. What stood before a call that only saves a memory is the answer already, so the next one goes on with it. */
@@ -11851,6 +11863,7 @@ var ChatGPTSession = class {
       tools: tools2,
       review,
       mend: mend2,
+      lasting: effort === LASTING,
       baseUrl,
       gitConfig: login || gitFile,
       sshAgent: env.SSH_AUTH_SOCK,
@@ -12090,7 +12103,7 @@ var ChatGPTSession = class {
         turn.unanswered = true;
         this.lines.kill();
       } });
-      Object.assign(turn, { hold, there: there2, hints, inspected, shows });
+      Object.assign(turn, { hold, there: there2, hints, inspected, shows, lasting: this.effort === LASTING });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
@@ -13596,7 +13609,7 @@ var RealChatGPT = class {
       workspace: mend2 ? privateDir(path28.join(copy2, "empty")) : workspace,
       tmp,
       model,
-      effort,
+      effort: mend2 || review ? passedOn(effort, "") : effort,
       session,
       instructions: instructions2,
       onIdleLimits,
@@ -14066,7 +14079,7 @@ var Providers = class {
   }
   /** Keep the model visible to the agent even when it cannot start another helper. */
   offers() {
-    return this.ids.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state)).flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id), efforts: model.efforts || [] })));
+    return this.ids.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state)).flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.helperLimited(id), efforts: (model.efforts || []).filter((effort) => passedOn(effort) === effort) })));
   }
   /**
    * The model of this plan that `name` is, "" where it has none. A provider's
@@ -14673,7 +14686,7 @@ function planFacts(plan, { now: now2, zone = "", folder = false }) {
     told7 ? `- these values are ${span(now2 - told7)} old` : "- the provider has not told what is left, which says neither that it is empty nor that it is full",
     `- answers at work or in line: ${work3}${fresh ? `, ${fresh} of them began after these values` : ""}`,
     ...!commands ? [`- ${where} it cannot run commands${opensByCommand ? " or open files" : ""}`] : commands === "asks" ? [`- ${where} it asks the person before each command and waits until they answer`] : [],
-    `- models: ${models.map((model) => `plan:${id}:${model.id} (${model.label || model.id}${isSmall(id, model) ? ", small" : ""}${model.efforts?.length ? `; effort ${model.efforts.join(", ")}` : ""})`).join("; ") || "unknown"}`
+    `- models: ${models.map((model) => `plan:${id}:${model.id} (${model.label || model.id}${isSmall(id, model) ? ", small" : ""}${model.efforts?.length ? `; effort ${model.efforts.filter((effort) => LEVELS2.includes(effort)).join(", ")}` : ""})`).join("; ") || "unknown"}`
   ].join("\n");
 }
 var GOALS = [
@@ -23580,7 +23593,7 @@ ${this.cut(had, RESULT_CHARS2)}` : ""}`], sent };
    * open and could not know its levels, so the next one that fits will do.
    */
   thinks(modelId, wanted3, { selection }, open4 = false) {
-    if (wanted3 === void 0 || wanted3 === "") wanted3 = modelId === selection.model_id ? selection.reasoning_effort : "default";
+    if (wanted3 === void 0 || wanted3 === "") wanted3 = modelId === selection.model_id ? passedOn(selection.reasoning_effort) : "default";
     else if (wanted3 !== "default") {
       const { efforts = [] } = this.offers().find(({ id }) => id === modelId) || {};
       if (open4) wanted3 = levelOf(efforts, wanted3);
@@ -41886,7 +41899,7 @@ var PlannedTool = class {
     if (next === null) return refused16(`This time is over. It is ${told5(now2)} here now.`);
     if (this.planned.tasks.size >= MOST_PLANNED) return refused16(`There are ${MOST_PLANNED} tasks already, which is the most. One has to be deleted first.`);
     const { model_id, reasoning_effort } = run2.turn.agent_settings;
-    run2.turn.agent_schedule = { text: text6, when, model_id, reasoning_effort, zone: zoneNow() };
+    run2.turn.agent_schedule = { text: text6, when, model_id, reasoning_effort: passedOn(reasoning_effort), zone: zoneNow() };
     run2.writer.prepared();
     return { parts: [`The card is prepared and stands under your answer when it ends. Nothing runs yet: the person decides. ${when.every === "once" ? "It would run" : "The first run would be"} on ${told5(next)}; it is ${told5(now2)} now.`] };
   }
