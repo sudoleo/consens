@@ -129,7 +129,7 @@ kbd.palette-note, .shortcuts-body kbd { background: none; border: 0; box-shadow:
 .prompts-form > .memory-field-error { margin-top: 8px; }
 
 /* --- The shortcuts ------------------------------------------------------------ */
-#shortcutsDialog .shortcuts-content { width: min(calc(100% - 32px), 460px); max-width: 460px; margin: clamp(24px, 14dvh, 140px) auto 24px; }
+#shortcutsDialog .shortcuts-content { width: min(calc(100% - 32px), 460px); max-width: 460px; max-height: calc(100dvh - clamp(24px, 14dvh, 140px) - 24px); margin: clamp(24px, 14dvh, 140px) auto 24px; }
 .shortcuts-body { padding: 6px 20px 20px; overflow-y: auto; }
 .shortcuts-body h3 { margin: 14px 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); }
 .shortcuts-body dl { margin: 0; }
