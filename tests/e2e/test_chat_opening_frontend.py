@@ -61,3 +61,26 @@ def test_a_line_beside_a_long_chat_leads_to_its_question(app):  # noqa: F811
     assert abs(page.evaluate(top) - 72) < 3
     assert page.locator(".chat-outline [aria-current]").get_attribute("aria-label") == "Question 30"
     assert not errors
+
+
+def test_going_to_the_field_leaves_the_reader_in_place(app):  # noqa: F811
+    """The page keeps a strip clear for the field (scroll-padding). The field
+    itself stands in it and can never come out: the browser scrolled for it."""
+    page, errors, _ = app()
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(600)
+    page.evaluate(WATCH, 6)
+    page.evaluate("document.activeElement.blur()")
+    page.evaluate("scrollTo(0, document.documentElement.scrollHeight / 3)")
+    page.wait_for_timeout(300)
+    at = page.evaluate("scrollY")
+    assert at > 200 and page.evaluate("document.documentElement.style.scrollPaddingBottom")
+    for keys in ["Shift+Escape", "Tab", "Shift+Tab", "ControlOrMeta+k", "Escape"]:
+        page.keyboard.press(keys)
+        page.wait_for_timeout(350)
+        assert page.evaluate("scrollY") == at, keys
+    assert page.evaluate("document.activeElement.id") == "questionInput"
+    # Somewhere else the strip is back.
+    page.evaluate("document.activeElement.blur()")
+    assert page.evaluate("document.documentElement.style.scrollPaddingBottom")
+    assert not errors

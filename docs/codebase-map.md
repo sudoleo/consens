@@ -2424,8 +2424,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Berührung spät an, lässt iOS sonst ein Bild der gedrückten Zeile samt
   Schatten bis zum nächsten Tippen stehen. Ohne Hover gehört die ganze Breite dem Titel, erst bei
   Tastaturfokus erhält die Menütaste Platz. Die
-  Liste beobachtet `#bookmarksLoadMore` nur bei geöffnetem Verlauf bis
-  640 px. So lädt sie auch nach, wenn das Listenende bereits beim Öffnen
+  Liste beobachtet `#bookmarksLoadMore` bei geöffnetem Verlauf bis
+  640 px und ab 1100 px (dort auch `#planChatsLoadMore`, und erst, wenn jemand die Liste gescrollt hat). So lädt sie auch nach, wenn das Listenende bereits beim Öffnen
   sichtbar ist. Die Taste zeigt den laufenden Abruf. Bei einem Fehler
   bleibt der letzte Cursor erhalten und `data-retry` wartet auf einen Tipp.
   Am Fuß
@@ -5910,7 +5910,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Höhe wird als Bottom-Padding der Thread-`.container` reserviert. Seit
   2026-10-25 (a11y-Audit K3) schreibt `syncFocusReserve` sie auf allen Breiten
   auch als `scroll-padding-bottom` an `<html>` (eine normale, nicht erbende
-  Eigenschaft, also kein Restyle der Seite; auf der Startseite `is-hero` leer):
+  Eigenschaft, also kein Restyle der Seite; auf der Startseite `is-hero` leer, ebenso solange das Feld selbst den Fokus
+  hat: es käme nie aus dem eigenen Rand heraus, und die Seite sprang beim Lesen weg):
   per Tab erreichte Links und Marken scrollen über den Composer statt dahinter. Dafür wird
   dort `container-type` aufgehoben, da es ein `position:fixed`-Containing-Block
   erzeugen würde. So endet der Ergebnis-Footer am vollständigen Scrollende

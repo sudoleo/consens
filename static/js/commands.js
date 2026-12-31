@@ -94,7 +94,7 @@
     { id: "files", title: "Add files", group: "Chat", words: "attach upload pdf anhang", slash: "files", target: "#attachUploadOption" },
     { id: "workspace", title: "Open the workspace", group: "Chat", words: "computer browser terminal vm", slash: "workspace", target: "#composerWorkspaceButton", needs: signedIn },
     { id: "details", title: "Chat details", group: "Chat", words: "panel side right leiste rechts seite", target: "#connectPanelButton" },
-    { id: "focus", title: "Go to the message field", group: "Chat", words: "write composer", keys: { key: "Escape", shift: true, plain: true }, when: () => usable(byId("questionInput")), run: () => byId("questionInput").focus() },
+    { id: "focus", title: "Go to the message field", group: "Chat", words: "write composer", keys: { key: "Escape", shift: true, plain: true }, when: () => usable(byId("questionInput")), run: () => byId("questionInput").focus({ preventScroll: true }) },
     // Not Shift+Cmd+[ and ]: in a browser those go from tab to tab.
     { id: "previous-chat", title: "Previous chat", group: "Chat", words: "up above switch voriger vorheriger", keys: { key: "ArrowUp", alt: true }, only: event => App.composerKeys.steps(event), when: () => neighbour(-1), run: () => App.chatList.openNeighbour(-1) },
     { id: "next-chat", title: "Next chat", group: "Chat", words: "down below switch nächster", keys: { key: "ArrowDown", alt: true }, only: event => App.composerKeys.steps(event), when: () => neighbour(1), run: () => App.chatList.openNeighbour(1) },

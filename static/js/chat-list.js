@@ -416,7 +416,7 @@
     sync();
   }
 
-  // ---- On a phone: more chats as the list ends, a long press for the menu --
+  // ---- More chats as the list ends; on a phone a long press for the menu --
   const phone = window.matchMedia?.("(max-width: 640px)");
   // Below this width the sidebar is a drawer (shell.css).
   const drawer = window.matchMedia?.("(max-width: 1099px)");
@@ -426,14 +426,16 @@
   let moreButton = null;
   function watchMore() {
     if (typeof IntersectionObserver !== "function" || !window.document) return;
-    const button = phone?.matches
-      ? document.querySelector(".sidebar.active #bookmarksLoadMore:not([data-retry], [hidden])") : null;
+    const button = phone?.matches ? document.querySelector(".sidebar.active #bookmarksLoadMore:not([data-retry], [hidden])")
+      : drawer?.matches ? null : document.querySelector(":is(#bookmarksLoadMore, #planChatsLoadMore):not([data-retry], [hidden])");
     if (button === moreButton) return;
     moreObserver?.disconnect();
     moreButton = button;
     if (!button) return;
     moreObserver = new IntersectionObserver(entries => {
       if (button !== moreButton || !button.isConnected || !entries.some(entry => entry.isIntersecting)) return;
+      // On a wide screen the list always stands there: only who scrolls it wants more.
+      if (!phone.matches && !button.closest(".sidebar-content")?.scrollTop) return;
       button.click();
     }, { root: button.closest(".sidebar-content"), rootMargin: "0px 0px 240px 0px" });
     moreObserver.observe(button);

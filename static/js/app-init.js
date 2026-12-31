@@ -554,9 +554,14 @@
         // (sticky on a desktop, fixed on a phone) instead of behind it (WCAG
         // 2.4.11). A plain property of <html>, not a custom
         // one, so its change restyles nothing below.
-        function syncFocusReserve(height) {
+        // Not while the composer itself has the focus: it can never come out of
+        // its own reserve, and the page jumped away under the reader (Shift+Esc,
+        // Tab, the palette closing).
+        let focusReserve = 0;
+        function syncFocusReserve(height, focused = document.activeElement) {
+          focusReserve = height;
           const root = document.documentElement;
-          const value = height > 0 && !document.body.classList.contains("is-hero") ? `${height}px` : "";
+          const value = height > 0 && !threadComposer?.contains(focused) && !document.body.classList.contains("is-hero") ? `${height}px` : "";
           if (root.style.scrollPaddingBottom !== value) root.style.scrollPaddingBottom = value;
         }
         function syncThreadComposerReserve() {
@@ -585,6 +590,8 @@
         }
 
         window.App.reserveForComposer = reserveForComposer;
+        threadComposer?.addEventListener("focusin", event => syncFocusReserve(focusReserve, event.target));
+        threadComposer?.addEventListener("focusout", event => syncFocusReserve(focusReserve, event.relatedTarget));
 
         if (threadComposer && typeof ResizeObserver === "function") {
           // The column and its scroll reserve are themselves observed.
@@ -1124,7 +1131,7 @@
             // while the field is moving. Fit a restored draft before focus.
             window.App.resizeQuestionInput?.();
           }
-          if (!unasked || !window.matchMedia("(pointer: coarse)").matches) input?.focus();
+          if (!unasked || !window.matchMedia("(pointer: coarse)").matches) input?.focus({ preventScroll: true });
           if (!unasked) trackAppEvent("app_new_comparison");
         });
 
