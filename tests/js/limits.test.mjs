@@ -195,6 +195,20 @@ describe('the sources', () => {
 describe('the window', () => {
   const budget = { limit: 1000, used: 220, remaining: 780, revision: 1, day: '2026-12-22' };
 
+  it('keeps a refusal without a reset visible after an old window expired', async () => {
+    const chatgpt = plan({ state: 'limited', detail: 'limit_reached',
+      usage: [{ window: 'five_hour', used: 1, resets_at: iso(NOW - HOUR) }] });
+    const { w, d, limits } = await boot([computer('a', 'MacBook', { chatgpt })]);
+    expect(limits.ring('chatgpt', 'a')).toMatchObject({ share: null, label: 'Usage limit reached' });
+    w.App.tokenBudget.apply(budget);
+    for (const host of ['quotaSources', 'settingsQuotaSources']) {
+      const group = d.querySelector(`#${host} [data-source="chatgpt:a"]`);
+      expect(group.textContent).toContain('Usage limit reached');
+      expect(group.textContent).not.toContain('Usage unknown');
+      expect(group.querySelector('.limit-bar')).toBeNull();
+    }
+  });
+
   it('links to ChatGPT usage when no percentage was reported', async () => {
     const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: [] }), claude: plan() })]);
     w.App.tokenBudget.apply(budget);
@@ -204,8 +218,9 @@ describe('the window', () => {
       expect(group(host).querySelector('.limits-manage').href).toBe('https://chatgpt.com/settings/usage');
       expect(group(host).querySelector('.limits-manage').getAttribute('aria-label')).toBe('ChatGPT: View usage');
       expect(group(host).querySelector('.limit-bar')).toBeNull();
+      expect(group(host).textContent).toContain('Usage unknown');
     }
-    expect(group('settingsQuotaSources').querySelector('.limits-notes').textContent).toBe('Check your remaining allowance in ChatGPT settings.');
+    expect(group('settingsQuotaSources').querySelector('.limits-notes').textContent).toContain('Check your remaining allowance in ChatGPT settings.');
   });
 
   it('says one short thing under a limit that gets tight, and nothing under the others', async () => {
@@ -269,4 +284,9 @@ it('removes a closed provider from the ring, the list and invitations while user
     expect(limits.plans().joins).toEqual([]);
     expect(limits.ring('claude', 'a').share).toBe(providers.includes('claude') ? 0.39 : null);
   }
+});
+
+it.each(['claude', 'chatgpt'])('can announce %s before the saved computer is known', async plan => {
+  const { limits } = await boot();
+  expect(limits.ring(plan, '')).toMatchObject({ share: null, state: 'old' });
 });

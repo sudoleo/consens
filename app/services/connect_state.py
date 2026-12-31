@@ -272,6 +272,10 @@ def providers_of(value: object) -> dict:
         }
         if name in ("claude", "gemini") and state != "absent" and _program(raw.get("path")):
             result[name]["path"] = raw["path"]
+        target = raw.get("target")
+        if (name == "claude" and detail in ("update_required", "update_failed")
+                and isinstance(target, str) and re.fullmatch(r"[a-f0-9]{32}", target)):
+            result[name]["target"] = target
         if raw.get("host") in ("desktop", "terminal"):
             result[name]["host"] = raw["host"]
         if raw.get("models_stale") is True and result[name]["models"]:
@@ -279,6 +283,9 @@ def providers_of(value: object) -> dict:
         if name == "chatgpt":
             if raw.get("busy") is True:
                 result[name]["busy"] = True
+            sign_in = raw.get("sign_in")
+            if state in ("ready", "limited") and isinstance(sign_in, str) and re.fullmatch(r"[a-f0-9]{24}", sign_in):
+                result[name]["sign_in"] = sign_in
             attempt = raw.get("attempt")
             if isinstance(attempt, dict):
                 outcome, reason, when = attempt.get("result"), attempt.get("detail"), attempt.get("at")
@@ -300,9 +307,9 @@ def providers_of(value: object) -> dict:
 def same_states(before: dict, after: dict) -> bool:
     """Setup can change while a plan's state stays the same."""
     def states(providers):
-        return {name: (said["state"], said["detail"], said.get("subscription"), said.get("path"),
+        return {name: (said["state"], said["detail"], said.get("subscription"), said.get("path"), said.get("target"),
                        said.get("resets_at"), said.get("models"), said.get("models_stale"),
-                       said.get("attempt"), said.get("busy")) for name, said in providers.items()}
+                       said.get("attempt"), said.get("sign_in"), said.get("busy")) for name, said in providers.items()}
     return states(before) == states(after)
 
 

@@ -39,7 +39,7 @@ export class Doctor {
     return { checks };
   }
 
-  async repair(id) {
+  async repair(id, target) {
     if (typeof id !== "string") invalid();
     const [plan, action] = id.split(".");
     const service = id === "service";
@@ -50,6 +50,7 @@ export class Doctor {
     if (!service && !providers.allowed.includes(plan)) throw new Refusal(403, "not_eligible");
     const row = (await this.read(part)).checks[0];
     if (!row || row.id !== part) throw new Refusal(409, "device_offline");
+    if (id === "claude.update" && (!target || target !== row.target)) throw new Refusal(409, "program_changed");
     // A repeat that has already succeeded does nothing. An install can never turn into an update.
     if (row.repair !== id && ["install", "update"].includes(action) && plan === "claude") throw new Refusal(409, "program_changed");
     if (row.repair !== id && !(action === "refresh" && ["claude", "gemini"].includes(plan))) return row;
@@ -69,6 +70,7 @@ export class Doctor {
         if (!result.ok) return serviceProblem(result.reason);
       } else {
         const driver = providers.drivers[plan];
+        const approval = id === "claude.update" && Promise.withResolvers();
         const run = async () => {
           if (action === "models" || action === "refresh") return providers.refresh(plan);
           if (action === "install" && driver.installer) return app.api.install(plan, action);
@@ -78,7 +80,7 @@ export class Doctor {
               if (driver.program.installation) throw new Refusal(409, "program_changed");
               return "doctor.update_manual";
             }
-            return app.api.install(plan, action);
+            return app.api.install(plan, action, approval.resolve, target);
           }
           if (action === "update" && driver.keeper && driver.program?.outdated) {
             // The keeper checks ownership, the provider's opt-out and administrator rights.
@@ -104,6 +106,8 @@ export class Doctor {
         }).then(reason => {
           if (typeof reason === "string") this.failures.set(part, { key: row.key, reason });
         }).finally(() => this.pending.delete(plan));
+        // Discovery itself can take longer than the first poll. Return any change of target to the original click.
+        if (approval) await Promise.race([done, approval.promise]);
         await Promise.race([done, new Promise(resolve => setTimeout(resolve, 500).unref())]);
       }
     } finally {

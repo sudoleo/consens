@@ -18,11 +18,18 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
-import { bundleName, signedText, trusted } from "../connect/update.mjs";
+import { bundleName, newer, signedText, trusted } from "../connect/update.mjs";
 import { VERSION } from "../connect/version.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "static", "connect");
+const RECORD = path.join(ROOT, "scripts", "connect-release.json");
+const recorded = () => JSON.parse(fs.readFileSync(RECORD, "utf8"));
+
+function checkVersion({ version, sha256 }, previous) {
+  if (newer(version, previous.version) || (version === previous.version && sha256 === previous.sha256)) return;
+  throw new Error("Changed Connect packages need a higher version than " + previous.version);
+}
 
 const publicPart = (key) => createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
 
@@ -75,10 +82,11 @@ export function broken(out = OUT, trusts = trusted) {
 }
 
 /** Check the installed bytes, including both installers' trust anchors, before publishing any new instructions. */
-export function checkInstallation(out = OUT, trusts = trusted) {
+export function checkInstallation(out = OUT, trusts = trusted, previous = recorded()) {
   const why = broken(out, trusts);
   if (why) throw new Error(why);
   const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json")));
+  checkVersion(manifest, previous);
   const guards = ["install.sh", "install.ps1"].map(file =>
     fs.readFileSync(path.join(out, file), "utf8").match(/\/\/ BEGIN signature[\s\S]+?\/\/ END signature/)?.[0].replaceAll("\r", ""));
   if (!guards[0] || guards[0] !== guards[1]) throw new Error("Installer signature checks differ");
@@ -143,10 +151,12 @@ async function main(argv) {
     }
     return undefined;
   }
+  checkVersion(manifest, recorded());
   fs.mkdirSync(OUT, { recursive: true });
   for (const name of fs.readdirSync(OUT)) if (/^consens-connect-.*\.mjs$/.test(name) && name !== manifest.file) fs.rmSync(path.join(OUT, name));
   fs.writeFileSync(bundleFile, bytes);
   fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+  fs.writeFileSync(RECORD, JSON.stringify({ version: VERSION, sha256: manifest.sha256 }, null, 2) + "\n");
   console.log(`${manifest.file}, ${Math.round(bytes.length / 1024)} KB, signed`);
   return undefined;
 }

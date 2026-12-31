@@ -271,3 +271,33 @@ it("lets setup take over an alternative and explains Gemini's own updates", asyn
   expect(App.connectSetup.usePlan).toHaveBeenCalledWith("claude");
   expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
 });
+
+it("signs the Claude update shown in the diagnostic row", async () => {
+  const target = "a".repeat(32);
+  const row = { ...check("claude.version", "fail", "update_required", "claude.update"), target };
+  const { connect, press, find } = await page({ rows: [row, ok] });
+  expect(find("pre").textContent).not.toContain(target);
+  press("claude.version");
+  await pause();
+  expect(connect.ask).toHaveBeenCalledWith("mac", "POST", "/doctor/repair", { id: "claude.update", target }, { sign: true });
+});
+
+it("asks again with the current Claude target after a signed repair conflicts", async () => {
+  let target = "a".repeat(32);
+  const posts = [];
+  const { press, document } = await page({ ask: async (_, method, path, body) => {
+    if (method === "POST") {
+      posts.push(body);
+      target = "b".repeat(32);
+      throw Object.assign(new Error(), { status: 409, code: "program_changed" });
+    }
+    return { checks: [{ ...check("claude.version", "fail", "update_required", "claude.update"), target }, ok] };
+  } });
+  press("claude.version");
+  await pause();
+  expect(document.body.textContent).toContain("The installation has changed. Check again before continuing.");
+  expect(posts).toEqual([{ id: "claude.update", target: "a".repeat(32) }]);
+  press("claude.version");
+  await pause();
+  expect(posts[1]).toEqual({ id: "claude.update", target: "b".repeat(32) });
+});

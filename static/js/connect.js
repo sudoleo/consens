@@ -81,6 +81,8 @@
     const attempt = raw?.attempt;
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
       ...(Number.isSafeInteger(attempt?.at) && { attempt }),
+      ...(/^[a-f0-9]{32}$/.test(raw?.target) && { target: raw.target }),
+      signIn: /^[a-f0-9]{24}$/.test(raw?.sign_in) ? raw.sign_in : "",
       busy: raw?.busy === true, modelsStale: raw?.models_stale === true,
       ...(typeof raw?.path === "string" && raw.path.length <= 4096 ? { path: raw.path } : {}),
       ...(Number.isSafeInteger(raw?.resets_at) && raw.resets_at > 0 && raw.resets_at < 4102444800000 ? { resetsAt: raw.resets_at } : {}),
@@ -554,7 +556,8 @@
   // The moment a used-up window is free again: the latest one that is empty.
   function resetOf(provider) {
     const times = (provider?.usage || []).filter(item => item.left <= 0.001).map(item => Date.parse(item.resetsAt)).filter(Number.isFinite);
-    return Math.max(provider?.resetsAt || 0, ...times.filter(at => at < 4102444800000));
+    const reset = Math.max(provider?.resetsAt || 0, ...times.filter(at => at < 4102444800000));
+    return provider?.detail === "limit_reached" && !provider.resetsAt && reset <= Date.now() ? 0 : reset;
   }
 
   // "Used up until …": on the same day the hour says it.
@@ -733,7 +736,10 @@
   const WINDOWS = { five_hour: "Five-hour limit", seven_day: "Weekly limit" };
 
   function usage(device, plan) {
-    return (device?.providers[plan]?.usage || []).map(item => ({ window: item.window, name: WINDOWS[item.window], left: percent(item.left), share: item.left, resetsAt: item.resetsAt,
+    const provider = device?.providers[plan];
+    // An undated refusal supersedes the last estimate, even if a different window still has room.
+    if (provider?.state === "limited" && !resetOf(provider)) return [];
+    return (provider?.usage || []).map(item => ({ window: item.window, name: WINDOWS[item.window], left: percent(item.left), share: item.left, resetsAt: item.resetsAt,
       // Refilled since: the number is of the window before.
       over: Date.parse(item.resetsAt) <= Date.now(), full: fullAgain(Date.parse(item.resetsAt)) }));
   }

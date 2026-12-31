@@ -486,3 +486,37 @@ test("an installer line keeps the same account and switches only after an explic
   assert.equal(readJson(access).most, "own");
   assert.equal(server.left.at(-1), "Bearer " + old.token);
 });
+
+test("the installer explains a running answer before an account change, Enter leaves it alone", async t => {
+  const { main } = await import("../../connect/cli.mjs");
+  const paths = place(t);
+  const server = await FakeServer.open(t, { pages: account("next@example.com", "d1".repeat(12)) });
+  const old = { id: "original", token: "cns_dev_" + "b".repeat(43), account: "first@example.com", key: KEY, base: server.base };
+  writeJson(paths.device, old);
+  let stops = 0;
+  const door = await listen(paths, {
+    status: () => ({ online: true, busy: true }),
+    stop: () => { stops++; setImmediate(() => door.close()); return {}; },
+  });
+  t.after(() => door.close());
+  for (const confirm of ["", "yes"]) {
+    const prompts = [], answers = [confirm, "3"];
+    const result = await main(["repair", "K7QXM-3PRTA", "--home", paths.home, "--base", server.base, "--no-service"], {
+      env: { LANG: "en", CONSENS_FILES: paths.files }, print() {}, ask: async prompt => { prompts.push(prompt); return answers.shift(); },
+    });
+    assert.equal(result, confirm ? 0 : 1);
+    assert.equal(stops, confirm ? 1 : 0);
+    assert.equal(readDevice(paths).id, confirm ? "d1" : old.id);
+    assert.match(prompts[0], /interrupt.*answer.*Enter = no/i);
+  }
+});
+
+test("after a switch a failed background start uses this terminal on every system", async () => {
+  for (const platform of ["darwin", "linux", "win32"]) {
+    for (const install of [async () => false, async () => true, async () => { throw new Error("unavailable"); }]) {
+      const start = status => startPaired({ service: { platform, install }, switching: true, wait: async () => {}, status });
+      assert.equal(await start(() => null), "foreground");
+      assert.equal(await start(() => ({ online: false })), "waiting");
+    }
+  }
+});

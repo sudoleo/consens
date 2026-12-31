@@ -143,7 +143,7 @@
   // `doing`: per plan {device, what, at, seen, done}, what a computer was asked to do
   // for it ("install", "login"), and whether it has been at it. It is only ever replaced, FRESH shares it.
   const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, doing: {}, error: "", update: "", updateAt: 0, chooseDevice: false, scope: "", full: false,
-    recheck: false, retained: "", started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
+    recheck: false, started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
@@ -232,7 +232,7 @@
     if (device) {
       if (device.awaiting === "access" || (device.online && undecided())) return "access";
       if (device.online && (!accessKnown() || needsApproval() && requested().every(usable))) return "access";
-      if (device.online && requested().includes("chatgpt") && failedSwitch(device)) return "switchFailed";
+      if (device.online && requested().includes("chatgpt") && switchResult(device)) return "switchFailed";
       if (device.online && flow.plan === "claude" && connect.allowed().includes("claude")
         && programWay(device, "claude", programState("claude"))?.[0] === "instructions") return "claude";
       if (device.online && flow.plan === "gemini") {
@@ -837,13 +837,13 @@
       draw: drawVerification,
     },
     switchFailed: {
-      key: () => [flow.device, planState("chatgpt").account, failedSwitch(computer()), planState("chatgpt").busy],
+      key: () => [flow.device, planState("chatgpt").account, switchResult(computer()), planState("chatgpt").busy],
       draw: drawSwitchFailure,
     },
     connected: {
       key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, flow.recheck, planState(flow.plan).subscription, connect.allowed().map(plan => {
-        const { state, detail, plan: tariff, account, unheard, modelsStale, busy } = programState(plan);
-        return [plan, state, detail, tariff, account, unheard, modelsStale, busy, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
+        const { state, detail, plan: tariff, account, unheard, modelsStale, busy, target } = programState(plan);
+        return [plan, state, detail, tariff, account, unheard, modelsStale, busy, target, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
       })],
       draw: drawConnected,
     },
@@ -961,7 +961,7 @@
 
   // What was asked for, done by `device` with the maker's own program. It takes
   // that only from a browser that was allowed there.
-  async function start(device, plan, what) {
+  async function start(device, plan, what, target) {
     flow.error = "";
     if (what === "upgrade") return update(device);
     if (what === "continue" || what === "instructions") {
@@ -975,7 +975,7 @@
     const before = flow.doing;
     const verify = what === "verify";
     const installing = what === "install" || what === "update";
-    const payload = installing ? { action: what } : verify ? { verify: true } : {};
+    const payload = installing ? { action: what, ...(what === "update" && { target }) } : verify ? { verify: true } : {};
     if (!verify) flow.doing = { ...before, [plan]: { device, what: installing ? "install" : what, at: Date.now() } };
     draw();
     try {
@@ -1070,7 +1070,7 @@
   function choosePlan(plan) {
     if (!ui?.dialog.open) return false;
     if (usable(plan)) {
-      if (flow.scope !== "both" || !requested().every(usable) || failedSwitch(computer())) flow.scope = plan;
+      if (flow.scope !== "both" || !requested().every(usable) || switchResult(computer())) flow.scope = plan;
       flow.plan = plan;
     }
     draw();
@@ -1111,13 +1111,21 @@
     const provider = device.providers.chatgpt;
     if (!provider || changingAccount(device.id) || !["ready", "limited"].includes(provider.state)) return null;
     const pending = pendingSwitches().get(device.id);
-    if (pending?.subscription && provider.subscription && pending.subscription !== provider.subscription) markSwitch(device.id, null);
-    return provider.attempt || (["browser_failed", "login_expired", "provider_busy", "not_eligible", "cancelled"].includes(provider.detail)
-      ? { detail: provider.detail, at: 0 } : pendingSwitches().get(device.id));
+    const result = provider.attempt || (["browser_failed", "login_expired", "provider_busy", "not_eligible", "cancelled"].includes(provider.detail)
+      ? { detail: provider.detail, at: 0 } : null);
+    if (pending?.kept != null) {
+      if (pending.kept === result?.at) return null;
+      markSwitch(device.id, null);
+      return result;
+    }
+    if (pending && switched(pending, provider)) {
+      markSwitch(device.id, null);
+      return result;
+    }
+    return result || pending;
   }
-  function failedSwitch(device) {
-    const result = switchResult(device);
-    return result && flow.retained !== result.at ? result : null;
+  function switched(before, now) {
+    return Boolean(now.signIn && before.signIn !== now.signIn || now.subscription && before.subscription !== now.subscription);
   }
   function retained(provider) {
     return provider.account ? t("You’re still logged in as {account}.", { account: provider.account }) : t("You’re still logged in to your previous account.");
@@ -1129,12 +1137,11 @@
     return App.connectDetail?.("chatgpt", result.detail) || detailText(result.detail) || "The account switch failed.";
   }
   function drawSwitchFailure() {
-    const result = failedSwitch(computer()), provider = planState("chatgpt");
+    const result = switchResult(computer()), provider = planState("chatgpt");
     const retry = big("Retry", () => login("chatgpt", flow.device), { focus: "login" });
     retry.disabled = Boolean(provider.busy);
     const keep = quiet("Keep using this account", () => {
-      flow.retained = result.at;
-      markSwitch(flow.device, null);
+      markSwitch(flow.device, provider.attempt || result.at === 0 ? { kept: result.at } : null);
       renderSettings();
       draw();
     }, "keep");
@@ -1161,6 +1168,7 @@
       words.append(data("small", "", current.account || t(tariffOf(current))));
       if (current.modelsStale) words.append(node("small", "", App.connectDetail(plan, "models_stale")));
       if (left?.words) words.append(data("small", "", left.words));
+      else if (plan === "chatgpt") words.append(node("small", "", "Usage unknown"));
       rows.append(item);
     }
     const chatgpt = chosen === "chatgpt";
@@ -1208,7 +1216,7 @@
       } else if (PROVIDERS[plan].program) {
         const now = programState(plan), { setup } = PROVIDERS[plan];
         const [what, label] = programWay(computer(), plan, now) || [];
-        const way = what && button("connect-btn is-quiet is-small", label, () => start(flow.device, plan, what));
+        const way = what && button("connect-btn is-quiet is-small", label, () => start(flow.device, plan, what, now.target));
         if (way) { way.dataset.focus = `${what}-${plan}`; way.setAttribute("aria-label", [PROVIDERS[plan].name, t(label)].join(": ")); }
         rows.append(programRowIn(plan, now, way));
         if (now.state === "signing_in") write(rows.lastChild.querySelector("small"), words.signing);
@@ -1244,6 +1252,7 @@
     if (flow.recheck || connect.fresh && (!connect.fresh() || navigator.onLine === false)) {
       const run = setupRun, id = flow.device;
       const model = pick(choice)?.id, { account: address, subscription } = planState(choice);
+      const legacy = choice === "chatgpt" && computer()?.installs < 3;
       checking = true;
       const loaded = await connect.load({ force: true });
       checking = false;
@@ -1252,7 +1261,9 @@
       flow.recheck = !loaded;
       if (choice !== selected(requested().filter(usable))) { draw(); return; }
       const now = planState(choice);
-      const changed = model !== pick(choice)?.id || address !== now.account || subscription !== now.subscription;
+      // With installs >= 3, Connect stops publishing an email-based subscription for an untouched old registration.
+      const upgraded = legacy && computer()?.installs >= 3 && !now.subscription && !now.signIn;
+      const changed = model !== pick(choice)?.id || address !== now.account || (!upgraded && subscription !== now.subscription);
       if (changed) flow.error = "Your plan has changed. Check it before you start.";
       if (changed || retry || !loaded) { draw(); return; }
     }
@@ -1271,7 +1282,8 @@
     const attempt = flow.asked.chatgpt;
     if (!attempt) return;
     if (attempt.device !== flow.device) { delete flow.asked.chatgpt; return; }
-    const { state, detail, attempt: result } = planState("chatgpt");
+    const provider = planState("chatgpt");
+    const { state, detail, attempt: result } = provider;
     if (attempt.switching && result && result.at !== attempt.previous) {
       delete flow.asked.chatgpt;
       return;
@@ -1280,8 +1292,8 @@
       attempt.seen = true;
       attempt.at = Date.now();
     } else if (["ready", "limited"].includes(state)) {
-      const changed = planState("chatgpt").account !== attempt.account;
-      if (attempt.switching && (changed || attempt.seen && !detail && !result)) markSwitch(attempt.device, null);
+      const changed = provider.account !== attempt.account || switched(attempt, provider);
+      if (attempt.switching && !result && (changed || attempt.seen && !detail)) markSwitch(attempt.device, null);
       if (!attempt.switching || attempt.seen || changed || Date.now() - attempt.at >= PLACING_MS) delete flow.asked.chatgpt;
     } else {
       // After a successful login the computer briefly reports signed_out
@@ -1296,11 +1308,11 @@
     if (device !== flow.device || !ui.dialog.open || !computer()?.online) return;
     flow.plan = plan;
     if (!flow.scope) flow.scope = plan;
-    const { state, detail, account, busy, attempt: previous } = planState(plan);
+    const { state, detail, account, subscription, signIn, busy, attempt: previous } = planState(plan);
     if (busy && (changingAccount(device) || ["ready", "limited"].includes(state))) return;
-    flow.retained = "";
-    const attempt = { device, detail, account, previous: previous?.at, switching: ["ready", "limited"].includes(state) || changingAccount(device), at: Date.now() };
-    if (attempt.switching) markSwitch(device, { at: attempt.at, subscription: planState(plan).subscription });
+    const attempt = { device, detail, account, subscription, signIn, previous: previous?.at, switching: ["ready", "limited"].includes(state) || changingAccount(device), at: Date.now() };
+    // Opening the browser again while signing in must keep the original account markers.
+    if (["ready", "limited"].includes(state)) markSwitch(device, { at: attempt.at, subscription, signIn });
     flow.asked[plan] = attempt;
     renderSettings();
     draw();
@@ -1737,7 +1749,10 @@
     Object.assign(flow, { plan, scope, chooseDevice, device: device || "", known, started: false, full: false,
       update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
     if (!device && !scope && !terminal && !fresh && (another || !connect.devices().length || chooseDevice)) flow.view = "plans";
-    if (switching) flow.asked.chatgpt = { device, switching: true, account: planState("chatgpt").account, at: Date.now() };
+    if (switching) {
+      const { account, subscription, signIn, attempt } = planState("chatgpt");
+      flow.asked.chatgpt = { device, switching: true, account, subscription, signIn, previous: attempt?.at, at: Date.now() };
+    }
 
     // A provider opened from Limits must not resume a stale PowerShell pairing.
     if (device || fresh || (plan && !continuing && !terminal && !another && connect.devices().length)) Object.assign(flow, { view: "invite", from: "" });

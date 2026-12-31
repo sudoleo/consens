@@ -1158,10 +1158,10 @@ async def _save(device, fields: dict) -> None:
 
 
 def _note_seen(device, fields: dict) -> None:
-    # A local executable's path is only for the owner's live setup screen.
+    # Local paths and setup identifiers belong only on the owner's live connection.
     if "providers" in fields:
         fields = {**fields, "providers": {
-            name: {key: value for key, value in status.items() if key != "path"}
+            name: {key: value for key, value in status.items() if key not in ("path", "target", "sign_in")}
             for name, status in fields["providers"].items()
         }}
     try:

@@ -2003,6 +2003,7 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
         if view == PHONE:
             open_models(page)
             side(page, "ChatGPT, über dein Abo").click()
+            expect(page.locator(MENU)).to_contain_text("Verbrauch unbekannt")
             expect(page.locator(MENU).locator(".model-picker-usage-link")).to_have_attribute("href", "https://chatgpt.com/settings/usage")
             page.keyboard.press("Escape")
             page.locator("#toggleSidebarButton").click(timeout=5000)
@@ -2014,6 +2015,7 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
             open_limits(page)
             host = LIMITS
         group = page.locator(host).locator('[data-source^="chatgpt:"]')
+        expect(group).to_contain_text("Verbrauch unbekannt")
         expect(group.locator(".limit-bar")).to_have_count(0)
         if view == PHONE:
             expect(group.locator(".limits-notes")).to_contain_text("ChatGPT-Einstellungen")
@@ -2021,6 +2023,24 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
         expect(link).to_have_text("Nutzung ansehen")
         expect(link).to_have_attribute("href", "https://chatgpt.com/settings/usage")
         expect(link).to_be_in_viewport(ratio=0.99)
+    finally:
+        context.close()
+
+
+def test_new_limit_without_a_time_survives_an_older_reset_in_picker_and_limits(browser, phase4_server):
+    plan = {**provider("chatgpt", state="limited"), "detail": "limit_reached",
+            "usage": [{"window": "five_hour", "used": 1, "resets_at": _iso(minutes=-5)}]}
+    context, page = open_app(browser, phase4_server, Computer(device(chatgpt=plan)), DESKTOP)
+    try:
+        open_models(page)
+        side(page, "ChatGPT, über dein Abo").click()
+        expect(page.locator(MENU)).to_contain_text("Vorerst aufgebraucht")
+        expect(page.locator(MENU)).not_to_contain_text("Verbrauch unbekannt")
+        page.keyboard.press("Escape")
+        open_limits(page)
+        group = page.locator(LIMITS).locator('[data-source^="chatgpt:"]')
+        expect(group).to_contain_text("Limit erreicht")
+        expect(group).not_to_contain_text("Wieder voll")
     finally:
         context.close()
 

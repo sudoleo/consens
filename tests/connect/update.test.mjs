@@ -692,12 +692,46 @@ test("release check uses both installer guards and the access saved by the bundl
   };
   const bytes = await bundle();
   publish(bytes);
-  checkInstallation(out, trusts);
+  assert.throws(() => checkInstallation(out, trusts, { version: VERSION, sha256: "0".repeat(64) }), /higher version/);
+  const previous = { version: "0.0.1" };
+  checkInstallation(out, trusts, previous);
   const unsafe = String(bytes).replace(/(answer\.trim\(\) === "2" \? "folder" : )"own"/, '$1"all"');
   assert.ok(unsafe !== String(bytes));
   publish(Buffer.from(unsafe));
-  assert.throws(() => checkInstallation(out, trusts), /Enter must grant only New folder/);
+  assert.throws(() => checkInstallation(out, trusts, previous), /Enter must grant only New folder/);
   publish(bytes);
   fs.writeFileSync(install("ps1"), fs.readFileSync(install("ps1"), "utf8").replace(own.key, RELEASE_KEY));
-  assert.throws(() => checkInstallation(out, trusts), /signature checks differ/);
+  assert.throws(() => checkInstallation(out, trusts, previous), /signature checks differ/);
 });
+
+for (const v of ["1.17.13", "1.17.17"]) {
+  const file = "static/connect/consens-connect-" + v + ".mjs";
+  test("the " + v + " supervisor can return to the verified launcher after an incomplete first update", { skip: !fs.existsSync(file) }, async t => {
+    const dir = tempDir(t), paths = locate({ CONSENS_HOME: dir });
+    const packaged = path.join(dir, "distribution.mjs");
+    fs.writeFileSync(packaged, fs.readFileSync(file, "utf8") + "\nexport { supervise, Updater };");
+    const legacy = await import((await import("node:url")).pathToFileURL(packaged).href);
+    const old = new legacy.Updater({ paths });
+    const next = new Updater({ paths, version: "2.0.0" });
+    const bytes = Buffer.from("candidate");
+    fs.mkdirSync(path.dirname(next.file(next.version)), { recursive: true });
+    fs.copyFileSync(file, next.launcher);
+    fs.writeFileSync(next.file(next.version), bytes);
+    writeJson(next.stateFile, { version: next.version, previous: v, trial: true,
+      sha256: describe(bytes).sha256, previousSha256: describe(fs.readFileSync(file)).sha256 });
+    const starts = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const code = await legacy.supervise({ updater: old, start(version, connected) {
+        starts.push(version);
+        if (version === v) return { ended: Promise.resolve(0) };
+        connected();
+        failOnce(t, file => file === next.launcher);
+        assert.equal(next.settle(), false);
+        return { ended: Promise.resolve(1) };
+      } });
+      if (!code) break;
+    }
+    assert.deepEqual(starts, [next.version, v]);
+    assert.equal(next.state.refused, next.version);
+  });
+}

@@ -1,5 +1,5 @@
 {
-  "sources": "17a7eda44695",
+  "sources": "9b933c207733",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -855,7 +855,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.18d0816d5187.js",
+      "src": "/static/dist/app.f7aefcde56d1.js",
       "module": false,
       "defer": true
     }
@@ -1008,12 +1008,12 @@
     },
     {
       "name": "connect-doctor",
-      "src": "/static/dist/later-connect-doctor.a88c7cd0a1d8.js",
+      "src": "/static/dist/later-connect-doctor.fb301289ab63.js",
       "style": "/static/dist/later-connect-doctor.52687d6065f1.css"
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.4dc3dbbb553f.js",
+      "src": "/static/dist/later-connect-setup.0b627e4894b6.js",
       "style": "/static/dist/later-connect-setup.5ca8c37165b9.css"
     },
     {
@@ -1074,7 +1074,7 @@
     },
     {
       "name": "quota-panel",
-      "src": "/static/dist/later-quota-panel.4cd2abffa8e3.js",
+      "src": "/static/dist/later-quota-panel.9b70c344031a.js",
       "style": "/static/dist/later-quota-panel.0c830e5a3310.css"
     },
     {
@@ -1406,6 +1406,7 @@
     "later-project-view.05ea0c2045f5.js",
     "later-project-view.91f542377146.js",
     "later-quota-panel.3c1f965c00eb.css",
+    "later-quota-panel.4cd2abffa8e3.js",
     "later-quota-panel.5a696b0ca9bd.js",
     "later-quote-back.a0fea24b4cad.css",
     "later-quote-back.eb8db3447186.css",

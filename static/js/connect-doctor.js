@@ -413,10 +413,10 @@
     if (plan === "claude" && ["login", "switch"].includes(action)) return guide(run, row, node, "Open Claude Code on this computer and sign in with a paid plan. To change accounts, use /login there.", plan);
     if (plan === "gemini" && action === "switch") return guide(run, row, node, "On this computer, sign out in Antigravity CLI, then sign in with the other account.", plan);
     if (plan === "chatgpt" && action === "switch" && !await App.confirmConnectSwitch(run.device.name)) return;
-    await post(run, row.repair, action ? plan : row.id);
+    await post(run, row.repair, action ? plan : row.id, row.target);
   }
 
-  async function post(run, id, only) {
+  async function post(run, id, only, target) {
     if (!here(run) || run.busy) return;
     run.busy = true;
     run.error = "";
@@ -430,7 +430,7 @@
         await recheck(run, "browser");
         if (!here(run)) return;
       }
-      const row = await connect.ask(run.id, "POST", "/doctor/repair", { id }, { sign: true });
+      const row = await connect.ask(run.id, "POST", "/doctor/repair", { id, ...(id === "claude.update" && { target }) }, { sign: true });
       if (!here(run)) return;
       if (!valid(row) || idOf(row) !== only) throw new Error();
       run.rows = run.rows.map(before => before.id === row.id ? row : before);

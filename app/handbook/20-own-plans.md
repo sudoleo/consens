@@ -39,7 +39,7 @@ words: anderes ChatGPT-Konto, Kontowechsel, Konto wechseln, falsches Abo, bisher
 needs: own_plans
 Wait for running work to finish. Choose [[Settings]] → [[Connections]] → the computer → ChatGPT → [[Use another account]]. Choose the other account on OpenAI’s page.
 
-If the switch is canceled, rejected or fails, the working account stays connected. If the request never reached the computer, the same tab still asks after a reload. Check which account is shown. Choose [[Retry]] or [[Keep using this account]]. Approvals apply only to the same clearly identified workspace.
+If the switch is canceled, rejected or fails, the working account stays connected. If the request never reached the computer, the same tab still asks after a reload. Check which account is shown. Choose [[Retry]] or [[Keep using this account]]. The tab remembers your choice for that attempt. A successful sign-in clears the notice even when you choose the same workspace. Approvals apply only to the same clearly identified workspace.
 
 On an older version, choose [[Update Connect]] if offered. Otherwise, sign out of ChatGPT first and sign in again. This ends the previous sign-in even if the new one fails.
 

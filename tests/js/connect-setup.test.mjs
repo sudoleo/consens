@@ -895,7 +895,8 @@ it("returns from the Claude instructions to both plans and lets diagnostics sele
 
 it.each(["install", "update"])("signs only the selected %s and asks again after the installation changes", async action => {
   const mac = machine({ installs: 3 });
-  mac.providers.claude = action === "install" ? { state: "absent" } : { state: "error", detail: "update_required" };
+  const target = "a".repeat(32);
+  mac.providers.claude = action === "install" ? { state: "absent" } : { state: "error", detail: "update_required", target };
   const { App, open, w, button } = await wizard([mac]);
   const sent = [];
   App.connectKey = { sent: async ({body, sign, line}) => {
@@ -906,7 +907,7 @@ it.each(["install", "update"])("signs only the selected %s and asks again after 
   const d = open({plan:"claude"});
   expect(d.textContent).not.toContain("for your user account only");
   button(action === "install" ? "Install" : "Update").click();
-  await vi.waitFor(() => expect(sent).toEqual([{ body: {action}, sign: true, line: "POST /providers/claude/install" }]));
+  await vi.waitFor(() => expect(sent).toEqual([{ body: action === "install" ? {action} : {action, target}, sign: true, line: "POST /providers/claude/install" }]));
   await vi.waitFor(() => expect(button(action === "install" ? "Update" : "Install")).toBeTruthy());
   expect(d.textContent).toContain("changed");
   expect(w.fetch.mock.calls.filter(([url]) => url.includes("/install"))).toHaveLength(0);
@@ -1196,4 +1197,65 @@ it("resuming the waiting view after a reload still leaves the handover to the ap
   b.App.modalDialog.close(b.open());
   b.w.dispatchEvent(new b.w.PageTransitionEvent("pagehide"));
   expect(events).toEqual([]);
+});
+
+it.each(["", "a".repeat(24)])("recognizes a completed sign-in across reload with an earlier subscription of %s", async subscription => {
+  const mac = machine({ installs: 3 });
+  const provider = mac.providers.chatgpt;
+  Object.assign(provider, { subscription, sign_in: subscription && "1".repeat(24) });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  const saved = { ...a.w.sessionStorage };
+  expect(saved["consensio.connectSwitch.v1"]).toBeTruthy();
+  Object.assign(provider, { subscription: "a".repeat(24), sign_in: "2".repeat(24) });
+  const b = await wizard([mac]);
+  Object.assign(b.w.sessionStorage, saved);
+  expect(b.open({ plan: "chatgpt" }).dataset.step).toBe("4");
+  expect(b.w.sessionStorage.getItem("consensio.connectSwitch.v1")).toBeNull();
+});
+
+it("remembers which failed attempt the user accepted across a reload, without hiding the next one", async () => {
+  const mac = machine({ installs: 3 });
+  const a = await wizard([mac]);
+  await a.App.connectSetup.switchAccount("mac");
+  mac.providers.chatgpt.attempt = { result: "rejected", detail: "not_eligible", at: Date.now() };
+  await a.refresh();
+  expect(a.dialog().dataset.view).toBe("switchFailed");
+  a.button("Keep using this account").click();
+  const b = await wizard([mac]);
+  Object.assign(b.w.sessionStorage, { ...a.w.sessionStorage });
+  expect(b.open({ plan: "chatgpt" }).dataset.step).toBe("4");
+  mac.providers.chatgpt.attempt.at++;
+  await b.refresh();
+  expect(b.dialog().dataset.view).toBe("switchFailed");
+});
+
+it("starts after an upgrade drops the old email-based tag of the unchanged ChatGPT registration", async () => {
+  const mac = machine({ installs: 2 });
+  mac.providers.chatgpt.subscription = "a".repeat(24);
+  const { open, App, w, button } = await wizard([mac]);
+  open({ plan: "chatgpt" });
+  await new Promise(resolve => setImmediate(resolve));
+  mac.installs = 3;
+  delete mac.providers.chatgpt.subscription;
+  const clock = vi.spyOn(w.Date, "now").mockReturnValue(w.Date.now() + 10000);
+  try {
+    button("Get started").click();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(App.agentChat.choosePlan).toHaveBeenCalledTimes(1);
+  } finally { clock.mockRestore(); }
+});
+
+it("distinguishes missing ChatGPT usage from a new refusal after an old window expired", async () => {
+  const mac = machine();
+  mac.providers.chatgpt.usage = [{ window: "five_hour", used: 1, resets_at: new Date(Date.now() - 60000).toISOString() }];
+  const { open, button, refresh } = await wizard([mac]);
+  const dialog = open({ plan: "chatgpt" });
+  expect(dialog.dataset.step).toBe("4");
+  expect(dialog.textContent).toContain("Usage unknown");
+  Object.assign(mac.providers.chatgpt, { state: "limited", detail: "limit_reached" });
+  await refresh();
+  expect(dialog.textContent).toContain("Used up for now.");
+  expect(dialog.textContent).not.toMatch(/Usage unknown|Everything is ready|Get started/);
+  expect(button("Get started")).toBeUndefined();
 });

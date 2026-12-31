@@ -93,13 +93,14 @@ export class RealClaude {
     // `pair` runs in the user's own terminal and knows a PATH the service does not get.
     const hint = readJson(this.paths.settings, {})?.claude;
     const program = this.program = await this.find({ hint });
+    if (!program?.outdated) this.installer.offerFor = null;
     // `missed`: why it could not be put here when somebody asked for it (vendor.mjs).
     if (!program) return { ...EMPTY, detail: this.installer.brokenLink() ? "claude_broken" : this.missed || "claude_missing" };
     const { command } = program;
     if (program.outdated) {
-      program.installation = this.installer.identify(program);
+      const target = this.installer.offer(program);
       const detail = program.installation ? (this.missed === "update_failed" ? this.missed : "update_required") : "update_manual";
-      return { ...EMPTY, path: command, state: "error", detail };
+      return { ...EMPTY, path: command, state: "error", detail, ...(target && { target }) };
     }
     this.missed = "";
     const status = { ...EMPTY, path: command, ...await this.accounts.status(command, { anew: true }) };
@@ -208,11 +209,13 @@ export class RealChatGPT {
   }
 
   async look() {
-    const { state, detail, email, owner = accountKey(email) } = this.account.status();
+    if (!this.cleaned) this.cleaned = await this.account.cleanup().catch(() => false);
+    const record = this.account.record();
+    const { state, detail, email, owner = accountKey(email) } = this.account.status(record);
     const account = maskAccount(email);
     if (state === "signed_out" && this.unsigned) return { ...EMPTY, state, detail: this.unsigned };
     if (state !== "ready") return { ...EMPTY, state, detail: detail === "not_eligible" ? "plan_permission" : detail, account, owner };
-    const status = { ...EMPTY, state, account, owner };
+    const status = { ...EMPTY, state, account, owner, registration: record.registration, local: !record.registration };
     try {
       const confirmed = this.confirmed;
       this.confirmed = null;
@@ -535,13 +538,16 @@ export class Providers {
     if (registered && !changed) this.turns[id] = this.generation(id) + 1;
     const reset = this.sameAccount(id, found, changed || (registered && !found.owner));
     this.told(id, found, from);
-    const { owner, ...status } = found;
+    const { owner, local, registration, ...status } = found;
     const stale = Boolean(!reset && (owner || found.account) && before.models?.length && found.state === "ready"
       && ["models_unavailable", "network_unreachable"].includes(found.detail));
     if (found.state === "ready" && !found.models?.length && !found.detail) status.detail = found.models ? "models_empty" : "models_unavailable";
     // The local owner stays here. Two consens accounts or two providers cannot compare their tags.
-    const subscription = this.scope && owner && found.state === "ready"
+    const subscription = !local && this.scope && owner && found.state === "ready"
       ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
+    // A successful sign-in can keep the same workspace. The tab may have missed signing_in.
+    if (id === "chatgpt") status.sign_in = subscription && registration
+      ? createHmac("sha256", this.scope).update(`chatgpt.login:${registration}`).digest("hex").slice(0, 24) : undefined;
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
     const limited = found.state === "ready" && (this.freeAt[id] || 0) > Date.now();
     this.set(id, {
@@ -767,7 +773,9 @@ export class Providers {
 
   set(id, change) {
     const next = { ...this.states[id], ...change };
+    if (!next.sign_in || next.state === "signed_out") delete next.sign_in;
     if (!next.path || next.state === "absent") delete next.path;
+    if (!["update_required", "update_failed"].includes(next.detail)) delete next.target;
     if (next.state === "limited" && this.resetAt[id] > Date.now()) next.resets_at = this.resetAt[id];
     else delete next.resets_at;
     if (JSON.stringify(next) === JSON.stringify(this.states[id])) return;
@@ -939,6 +947,12 @@ export class Providers {
     this.leaving = leaving;
     try {
       return await leaving;
+    } catch (error) {
+      if (this.leaving === leaving) {
+        this.set("chatgpt", { state: "error", detail: loginFailure(error) });
+        await this.refresh("chatgpt");
+      }
+      throw error;
     } finally {
       if (this.leaving === leaving) this.leaving = null;
     }

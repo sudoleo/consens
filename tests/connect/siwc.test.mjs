@@ -245,3 +245,21 @@ test("only an explicit expiration is reported as an expired login", async t => {
   await assert.rejects(account.accessToken());
   assert.equal(account.status().detail, "login_expired");
 });
+
+test("two sign-ins sharing a folder cannot replace a registration chosen while the browser was open", async t => {
+  const { openai, dir, account } = setup(t);
+  await account.signIn(openai.browser());
+  const second = new ChatGPTAccount(dir, { endpoints, fetch: openai.fetch });
+  const ready = Promise.withResolvers(), resume = Promise.withResolvers();
+  const first = account.signIn(openai.browser(), { another: true, validate: async () => {
+    ready.resolve();
+    await resume.promise;
+  } });
+  await ready.promise;
+  openai.claims = { sub: "second", email: "second@example.org" };
+  const chosen = await second.signIn(openai.browser(), { another: true });
+  resume.resolve();
+  await assert.rejects(first, { code: "cancelled" });
+  assert.equal(account.registration, chosen.registration);
+  assert.equal(account.status().email, "second@example.org");
+});

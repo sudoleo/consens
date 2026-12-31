@@ -744,7 +744,7 @@ export class Helpers {
       if (text) reports.push({ ...latest, id: last.id, text });
       run.helpers.push({
         reports, cut, text, early: returned(latest), call: null, helper: { ...saved }, number: run.helpers.length + 1,
-        label, provider: last.provider, told: true, sent: 0, mail: new Map(),
+        label, provider: last.provider, refusedOwner: last.refused_owner, told: true, sent: 0, mail: new Map(),
         reason: cut ? reasonOf(last.provider, FAILURES[saved.code] ? saved.code : "interrupted") : "",
         wanted: { modelId: selection.model_id, model, effort: effortId === "default" ? "" : effortId, effortId, task: last.question },
       });
@@ -808,7 +808,9 @@ export class Helpers {
     // Without a reset time or a later successful request, wait out the shortest window.
     const refused = Date.parse(helper.refused_at || helper.ended_at || "");
     const free = Date.parse(helper.resets_at || "") || refused + SHORTEST_WINDOW;
-    const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused : null;
+    const owner = previous?.refused_owner || one.refusedOwner;
+    const same = owner && owner === this.runs.gate.account(provider);
+    const refusedAt = same && helper.code === "limit_reached" && !(free <= Date.now()) ? refused : null;
     const refusal = this.runs.refused(provider, wanted.model) || (this.limited(provider, refusedAt, Boolean(noteId)) && "limit_reached") || (!store.get(helper.id) && "provider_error");
     if (refusal) return `Helper ${number} cannot go on: ${reasonOf(provider, refusal)}`;
     const barred = !noteId && this.runs.balancer?.barred(run, wanted.modelId);

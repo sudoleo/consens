@@ -5,7 +5,7 @@
  *
  *   app/consens-connect.mjs        what the service starts: it only keeps a version running
  *   app/versions/<version>.mjs     the versions
- *   app/current.json               version and digest, trial until welcome, pending until installed
+ *   app/current.json               version and digest, trial until installed, pending after welcome
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -154,7 +154,7 @@ export class Updater {
       const legacy = state.previous && !state.sha256;
       if (state.version !== this.version || !(state.trial || state.pending || legacy)) return true;
       return locked(this.stateFile, (held) => {
-        const { version, previous, sha256, pending, previousSha256, previousPending, refused, refused_at } = this.state;
+        const { version, previous, sha256, trial, pending, previousSha256, previousPending, refused, refused_at } = this.state;
         if (version !== this.version) return true;
         const launcher = contents(this.launcher);
         let bytes = contents(this.file(version));
@@ -170,7 +170,8 @@ export class Updater {
           // On the first update the launcher may be the only copy of the previous release.
           if (VERSION_FORM.test(previous) && previousSha256 && launcher && digest(launcher) === previousSha256
             && !complete(this.file(previous), previousSha256)) writePrivate(this.file(previous), launcher, held);
-          if (!pending) writeJson(this.stateFile, { ...installed, previousSha256, previousPending, pending: true }, held);
+          // A supervisor from 1.17.13 through 1.17.17 hears welcome over IPC, but only rolls a crash back while trial is set.
+          if (!pending || !trial) writeJson(this.stateFile, { ...installed, previousSha256, previousPending, trial: true, pending: true }, held);
           writePrivate(this.launcher, bytes, held);
         }
         writeJson(this.stateFile, installed, held);
@@ -194,7 +195,7 @@ export class Updater {
     return locked(this.stateFile, (held) => {
       const { state } = this;
       if (version && version !== state.version) return false;
-      if (!state.trial && !(incomplete && state.pending)) return false;
+      if (state.pending ? !incomplete : !state.trial) return false;
       if (state.pending && VERSION_FORM.test(state.previous) && state.previousSha256 && !complete(this.launcher, state.previousSha256)) {
         const previous = contents(this.file(state.previous));
         if (previous && digest(previous) === state.previousSha256) writePrivate(this.launcher, previous, held);
@@ -224,7 +225,7 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
     } catch (error) {
       updater.log("update_rollback_pending", { error: updateFailure(error) });
       const state = updater.state;
-      if (state.version !== version || !(state.trial || (!silent && state.pending))) return false;
+      if (state.version !== version || (state.pending ? silent : !state.trial)) return false;
       if (!VERSION_FORM.test(state.previous) || !state.previousSha256) return false;
       if (silent && !complete(updater.file(state.previous), state.previousSha256) && !complete(updater.launcher, state.previousSha256)) return false;
       fallback = { version: state.previous, sha256: state.previousSha256 };
@@ -263,7 +264,7 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
       if (connected) return;
       try {
         const state = updater.state;
-        if (!state.trial || state.version !== version) return;
+        if (!state.trial || state.pending || state.version !== version) return;
         reverted = retrying ? undo(version, { silent: true }) : updater.back({ version });
       } catch (error) {
         // Give an in-flight welcome a chance before stopping a silent worker.
@@ -273,7 +274,7 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
       if (reverted) child.stop();
       else if (retrying) timer = setTimeout(check, trialTime);
     };
-    if (trial && own && !connected) timer = setTimeout(check, trialTime);
+    if (trial && !pending && own && !connected) timer = setTimeout(check, trialTime);
     const code = await child.ended;
     clearTimeout(timer);
     if (code === ALREADY) return code;

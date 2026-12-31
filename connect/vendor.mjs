@@ -7,6 +7,7 @@
  * stays between the person and the program: into Claude Code they do it
  * themselves, and Google's program is only started for it.
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -268,18 +269,20 @@ class Installer {
   }
 
   /** The same as the page sees it: at work, then there, or not there with the reason. */
-  async serve(providers, action = "install", accepted = () => {}) {
+  async serve(providers, action = "install", accepted = () => {}, target) {
     const { id } = this, driver = providers.drivers[id], status = providers.states[id];
     const update = action === "update" && id === "claude" && driver.program?.outdated
       && ["update_required", "update_failed"].includes(status.detail) ? driver.program : null;
-    if (!providers.allowed.includes(id) || this.running || (action === "update" ? !update : driver.program || status.state !== "absent")) {
+    const changed = action === "update" ? !update || !this.matches(update, target) : driver.program || status.state !== "absent";
+    if (!providers.allowed.includes(id) || this.running || changed) {
+      if (update && !this.running && providers.allowed.includes(id)) await providers.refresh(id);
       throw failed("program_changed");
     }
     driver.missed = "";
     providers.settingUp(id, "installing");
     try {
       await this.install(update, () => {
-        if (!providers.allowed.includes(id) || this.ending.signal.aborted || (update && driver.program !== update)) throw failed("program_changed");
+        if (!providers.allowed.includes(id) || this.ending.signal.aborted || (update && (driver.program !== update || !this.matches(update, target)))) throw failed("program_changed");
         accepted();
       });
     } catch (error) {
@@ -309,6 +312,24 @@ export class ClaudeInstaller extends Installer {
   brokenLink() {
     try { return Boolean(fs.lstatSync(this.target, { throwIfNoEntry: false })?.isSymbolicLink() && !fs.existsSync(this.target)); }
     catch { return false; }
+  }
+
+  // The page can approve only the installation it saw. Paths stay here.
+  offer(program) {
+    const installation = program.installation = this.identify(program);
+    if (!installation) {
+      this.offerFor = null;
+      return undefined;
+    }
+    if (this.offerFor?.installation !== installation || this.offerFor.until <= Date.now()) {
+      this.offerFor = { installation, target: randomBytes(16).toString("hex"), until: Date.now() + 15 * 60_000 };
+    }
+    return this.offerFor.target;
+  }
+
+  matches(program, target) {
+    return Boolean(target && target === this.offerFor?.target && this.offerFor.until > Date.now()
+      && this.offerFor.installation === program.installation);
   }
 
   /** A path alone says nothing about a link's destination, the package manager or the installed version. */

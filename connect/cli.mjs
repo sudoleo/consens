@@ -52,13 +52,17 @@ export function options(argv) {
 
 // A successful schtasks /Run only means Windows queued the task. An offline
 // reply still proves that the local process started and owns the connection.
-export async function startPaired({ service, status, wait = sleep }) {
+export async function startPaired({ service, status, switching = false, wait = sleep }) {
   const windows = service.platform === "win32";
   const installed = await service.install().catch(error => {
-    if (!windows) throw error;
+    if (!windows && !switching) throw error;
     return false;
   });
-  if (!installed) return windows ? "foreground" : "no_service";
+  if (!installed) {
+    if (!switching) return windows ? "foreground" : "no_service";
+    const live = await status();
+    return live ? live.online ? "done" : "waiting" : "foreground";
+  }
   let live;
   for (let i = 0; i < 60; i++) {
     await wait(500);
@@ -66,7 +70,7 @@ export async function startPaired({ service, status, wait = sleep }) {
     if (live?.online) return "done";
     if (windows && !live && i >= 19) return "foreground";
   }
-  return live ? "waiting" : "no_service";
+  return live ? "waiting" : switching ? "foreground" : "no_service";
 }
 
 class Cli {
@@ -156,7 +160,7 @@ class Cli {
     if (!connectedAs(this.paths, device)) return 1;
     if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
     if (!automatic) return 0;
-    const result = await startPaired({ service: this.service, status: () => tell(this.paths, "status", { timeout: 2000 }) });
+    const result = await startPaired({ service: this.service, switching: Boolean(installing && previous), status: () => tell(this.paths, "status", { timeout: 2000 }) });
     if (readDevice(this.paths)?.token !== device.token) return 1;
     if (["foreground", "no_service"].includes(result) && this.service.reason) this.serviceProblem(this.service.reason);
     this.say(`pair.${result}`);

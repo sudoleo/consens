@@ -1244,3 +1244,20 @@ for (const model_id of [OPUS, GPT]) {
     });
   }
 }
+
+test("a resumed helper's refusal belongs to the account that received it", async t => {
+  const { app, begin, drivers } = await agent(t);
+  const first = await begin();
+  await first.call("delegate", tasksOf({ task: "limit", model: GPT }));
+  assert.equal(first.run.helpers[0].helper.code, "limit_reached");
+  const cut = await first.end();
+  const driver = drivers.chatgpt;
+  const found = await driver.look();
+  driver.look = async () => ({ ...found, owner: "second-workspace" });
+  await app.providers.refresh("chatgpt");
+  assert.equal(app.providers.usedUp("chatgpt"), false);
+  const next = await begin("hush", { resume: true, turn: cut.id });
+  assert.equal(await next.call("message_helper", { helper: 1, message: "continue" }), "Helper 1 goes on.");
+  await next.call("wait_for_helpers");
+  await next.end();
+});

@@ -51,8 +51,8 @@ if (JSON.parse(fs.readFileSync(path.join(home, "script.json"), "utf8")).changing
   driver.look = async () => {
     if (!checks) return { state: "absent", models: [] };
     if (checks === 1) {
-      driver.program = { ...old, installation: driver.installer.identify(old) };
-      return { state: "error", detail: "update_required", models: [] };
+      driver.program = { ...old };
+      return { state: "error", detail: "update_required", target: driver.installer.offer(driver.program), models: [] };
     }
     return working();
   };

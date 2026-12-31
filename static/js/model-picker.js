@@ -1350,6 +1350,7 @@
     if (room) foot.append(valueRow('This chat', window.App.t('{share} full', { share: room.words }), 'context', () => enterOwnLevel(select, state, 'context')));
     if (part) {
       const left = window.App.connect.leftOf(part.device, side.plan);
+      if (!left && side.plan === 'chatgpt' && !part.kind) foot.append(el('p', 'model-picker-plan-note', 'Usage unknown'));
       foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
     }
     if (foot.childElementCount) state.menu.append(foot);

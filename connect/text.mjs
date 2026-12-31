@@ -104,8 +104,8 @@ const MESSAGES = {
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
   "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],
   "pair.switch": [
-    "Dieser Computer ist mit {previous} verbunden. Mit {account} kannst du deine Abos hier nutzen. Zu diesem Konto wechseln? Deine Chats bleiben gespeichert. (j/n, Enter = nein) ",
-    "This computer is connected to {previous}. With {account} you can use your plans here. Switch to that account? Your chats stay saved. (y/n, Enter = no) ",
+    "Dieser Computer ist mit {previous} verbunden. Mit {account} kannst du deine Abos hier nutzen. Der Wechsel unterbricht laufende Antworten und Aufgaben. Deine Chats bleiben gespeichert. Jetzt wechseln? (j/n, Enter = nein) ",
+    "This computer is connected to {previous}. With {account} you can use your plans here. Switching interrupts running answers and tasks. Your chats stay saved. Switch now? (y/n, Enter = no) ",
   ],
   "pair.other": [
     "Dieser Computer ist im Moment mit {account} verbunden. Diese Verbindung wird ersetzt, die Chats bleiben gespeichert.",
@@ -134,8 +134,8 @@ const MESSAGES = {
   "pair.still": ["Dieser Computer bleibt mit {account} verbunden.", "This computer stays connected to {account}."],
   "pair.starting": ["Connect startet. Lass dieses Fenster noch offen.", "Starting Connect. Keep this window open for now."],
   "pair.foreground": [
-    "Windows hat den Hintergrundstart nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es offen und mach auf consens.io weiter.",
-    "Windows hasn’t confirmed the background start. Connect will run in this window. Leave it open and continue on consens.io.",
+    "Der Hintergrundstart wurde nicht bestätigt. Connect startet jetzt in diesem Fenster. Lass es offen und mach auf consens.io weiter.",
+    "Background startup wasn’t confirmed. Connect will run in this window. Leave it open and continue on consens.io.",
   ],
   "pair.done": ["Verbunden. Du kannst dieses Fenster schließen und auf consens.io weitermachen.", "Connected. You can close this window and continue on consens.io."],
   "pair.waiting": [

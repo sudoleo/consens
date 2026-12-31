@@ -24,8 +24,24 @@ def test_only_known_sign_in_outcomes_travel_with_the_active_registration():
 def test_setup_hears_about_attempts_work_and_model_freshness_while_ready():
     ready = {"state": "ready", "detail": "", "models": [{"id": "test"}]}
     attempt = {"at": 1800000000000, "result": "failed", "detail": "provider_busy"}
-    for change in ({"attempt": attempt}, {"busy": True}, {"models_stale": True}):
+    for change in ({"attempt": attempt}, {"sign_in": "a" * 24}, {"busy": True}, {"models_stale": True}):
         before = providers_of({"chatgpt": ready})
         after = providers_of({"chatgpt": {**ready, **change}})
         assert not same_states(before, after)
         assert not same_states(after, before)
+
+
+def test_only_a_live_chatgpt_sign_in_has_a_registration_tag():
+    for plan, state, tag in (("chatgpt", "ready", "private"), ("claude", "ready", "a" * 24),
+                             ("chatgpt", "signed_out", "a" * 24)):
+        assert "sign_in" not in providers_of({plan: {"state": state, "sign_in": tag}})[plan]
+
+
+def test_only_opaque_claude_update_targets_reach_the_setup_screen():
+    def state(target):
+        return providers_of({"claude": {"state": "error", "detail": "update_required", "target": target}})
+
+    assert state("1" * 32)["claude"]["target"] == "1" * 32
+    assert not same_states(state("1" * 32), state("2" * 32))
+    for other in ("/private/folder", "1" * 31, 123, None):
+        assert "target" not in state(other)["claude"]

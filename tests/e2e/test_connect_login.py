@@ -178,3 +178,20 @@ def test_help_and_admin_fit_desktop_and_phone(browser, tmp_path):
                 shot(page, f"admin-{width}-{theme}")
             finally:
                 context.close()
+
+
+def test_setup_measurement_is_explained_before_public_access(browser, tmp_path):
+    with serving(tmp_path, CONNECT_ACCESS="testers", CONNECT_CHATGPT="all") as (base, _):
+        context = browser.new_context(locale="en-US", viewport={"width": 320, "height": 568})
+        context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+        page = context.new_page()
+        try:
+            for path, phrase in (("/privacy", "the furthest step you reached"),
+                                 ("/de/privacy", "den am weitesten erreichten Schritt")):
+                page.goto(base + path)
+                paragraph = page.locator("p").filter(has_text=phrase)
+                expect(paragraph).to_be_visible()
+                expect(paragraph).to_contain_text("Umami")
+                assert paragraph.evaluate("p => p.scrollWidth <= p.clientWidth + 1")
+        finally:
+            context.close()

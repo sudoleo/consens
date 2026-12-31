@@ -482,6 +482,16 @@ describe('the pick', () => {
     expect(alone.connect.sendBlocker('plan:claude:m1').action).toBe('choose-model');
   });
 
+  it('keeps a new refusal without a reset time after an older full window', async () => {
+    const claude = { state: 'limited', detail: 'limit_reached', models: [model('m1')],
+      usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() - HOUR) }] };
+    const { connect } = await boot([computer({ providers: { claude } })]);
+    const device = connect.devices()[0];
+    expect(connect.blocked(device, 'claude')).toEqual({ kind: 'limited', words: 'Used up for now.' });
+    device.providers.claude.usage.push({ window: 'seven_day', left: 0.6, resetsAt: iso(Date.now() + HOUR) });
+    expect(connect.leftOf(device, 'claude')).toBeNull();
+  });
+
   it('is free again once the limit has been refilled', async () => {
     const { connect } = await boot([computer({ providers: { claude: { state: 'limited', models: [model('m1')],
       usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() - HOUR) }] } } })]);

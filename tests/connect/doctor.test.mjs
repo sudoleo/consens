@@ -281,3 +281,12 @@ test("the system sleep query uses the system program", async () => {
     return { code: 0, stdout: "nothing" };
   } });
 });
+
+for (const [status, reason] of [[{ attempt: { detail: "browser_failed" } }, "browser_failed"], [{ models_stale: true }, "models_stale"]]) {
+  test("one failed terminal check for " + reason, async () => {
+    const paths = place();
+    connected(paths);
+    const lines = await check(paths, { drivers: { chatgpt: { look: async () => ({ state: "ready", models: [{ id: "model" }], ...status }) } } });
+    assert.deepEqual(lines.filter(([, key]) => key === "doctor." + reason).map(([ok]) => ok), [false]);
+  });
+}
