@@ -16280,6 +16280,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   mit privaten Rechten wieder an. Das gilt für Chats, Zusammenfassungen, Prüfungen, Korrekturen und
   Anmeldungen. `process.mjs` erkennt zurückgebliebene Prozesse am zugehörigen Pfad.
   Auch der längste Unterpfad für Claude Code muss auf dem Mac in 33 Zeichen passen.
+- `static/connect/install.sh` und `install.ps1` prüfen Betriebssystem,
+  Architektur, Speicher und Schreibrechte vor dem Download. Sie installieren Node
+  neben der bisherigen Fassung, prüfen das signierte Paket und schalten den
+  Starter atomar um. `connect/service.mjs` liefert über `inspect()` und `repair()`
+  den Zustand des Hintergrundstarts. Eine Reparatur lässt laufende Sitzungen in Ruhe.
 - `update.mjs` prüft das signierte Connect-Paket und vor dem Start die gespeicherte
   Prüfsumme. In `app/current.json` bezeichnet `trial` den Probelauf und `pending` einen
   noch offenen Austausch der Startdatei nach `welcome`. Erst nach dem Austausch
@@ -16288,6 +16293,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `work.mjs` wiederholt einen offenen Abschluss und
   prüft `App.idle` vor Abruf und Neustart. Der lokale Befehl `status` unterscheidet den
   letzten Versuch von der letzten erfolgreichen Prüfung (`update` am Kontrollsocket).
+  Nach einem fehlgeschlagenen Probelauf stehen dort `result: "rolled_back"`,
+  `rolledBackFrom` und `rolledBackAt`. Bei vollem Datenträger kann die überprüfte
+  vorherige Fassung den Rückfall nach ihrem Start nachtragen.
   Siehe [Updates](connect.md#das-programm-im-einzelnen) und `tests/connect/update.test.mjs`.
 - Beim Abschluss zählt die gespeicherte Turn-Datei. `ChatStore.keep` schreibt sie
   vor `chat.json`. Scheitert nur Letzteres, holt `flush` es nach. Nach einem Neustart
@@ -17445,6 +17453,11 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`.
+  `mac_adoption.rs` verlangt vor einer Übernahme den aktiven Autostart und hält
+  die plist des zugehörigen LaunchAgent bereit, bis das Programm antwortet.
+  `stay.rs` meldet `autostart on|off|unknown` und quittiert `adopted` nur bei
+  aktivem Autostart. `desktop/tests/installation.mjs` prüft beide Terminalinstaller
+  auf frischen Rechnern (Job `installation` in `desktop.yml`).
   Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
   verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
   das Logo und die Abstände, dann die sichtbare Höhe des Befehls. Bei weniger als

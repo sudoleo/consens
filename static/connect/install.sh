@@ -34,7 +34,7 @@ main() {
   case $(uname -m) in
     arm64 | aarch64) processor=arm64 ;;
     x86_64 | amd64) processor=x64 ;;
-    *) stop "Dieser Prozessor wird nicht unterstützt." "This processor is not supported." ;;
+    *) stop "Du brauchst einen 64-Bit-Computer mit Intel, AMD oder ARM64." "Use a 64-bit computer with Intel, AMD or ARM64." ;;
   esac
   # A terminal running under Rosetta reports the wrong processor.
   if [ "$system" = darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then processor=arm64; fi
@@ -49,56 +49,132 @@ main() {
     linux-x64) node_sum=1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd ;;
   esac
 
-  mkdir -p "$home"
-  chmod 700 "$home"
-  work=$(mktemp -d "$home/install.XXXXXX")
+  if [ "$system" = darwin ]; then
+    release=$(sw_vers -productVersion 2>/dev/null || true)
+    printf '%s\n' "$release" | awk -F. '($1+0 > 13 || ($1 == 13 && $2+0 >= 5)) { ok=1 } END { exit !ok }' ||
+      stop "Du brauchst mindestens macOS 13.5. Öffne in den Systemeinstellungen das Softwareupdate." \
+           "You need macOS 13.5 or later. Open Software Update in System Settings."
+  fi
+  unset NODE_OPTIONS NODE_PATH
+  mkdir -p "$home" && chmod 700 "$home" || storage
+  for dir in "$home" "$home/node" "$home/bin" "$home/app"; do
+    mkdir -p "$dir" && probe=$(mktemp "$dir/.write.XXXXXX") && rm -f "$probe" || storage
+  done
+  space=$(df -Pk "$home" | awk 'END {print $4}')
+  case $space in ''|*[!0-9]*) storage ;; esac
+  [ "$space" -ge 524288 ] || full
+  work=$(mktemp -d "$home/node/install.XXXXXX") || storage
   trap 'rm -rf "$work"' EXIT
   trap 'exit 130' INT TERM HUP
 
-  if [ "$("$home/node/bin/node" --version 2>/dev/null || true)" != "v$node_version" ]; then
+  # A running service has an absolute path. Its runtime must stay there even after a power cut.
+  name=node-v$node_version-$system-$processor
+  runtime=
+  for candidate in "$home/node/$name" "$home/node/$name".* "$home/node"; do
+    if usable "$candidate/bin/node"; then runtime=$candidate; break; fi
+  done
+  if [ -z "$runtime" ]; then
     say "Node wird geladen, etwa 50 MB." "Downloading Node, about 50 MB."
-    name=node-v$node_version-$system-$processor
     fetch "$mirror/v$node_version/$name.tar.gz" "$work/node.tar.gz"
     check "$work/node.tar.gz" "$node_sum"
-    tar -xzf "$work/node.tar.gz" -C "$work"
-    "$work/$name/bin/node" --version >/dev/null 2>&1 || stop \
-      "Node startet auf diesem System nicht. Es ist vermutlich zu alt." \
-      "Node does not start on this system. It is probably too old."
-    [ ! -e "$home/node" ] || mv "$home/node" "$work/old"
-    mv "$work/$name" "$home/node"
+    tar -xzf "$work/node.tar.gz" -C "$work" || storage
+    usable "$work/$name/bin/node" || blocked
+    runtime=$home/node/$name
+    if [ -e "$runtime" ]; then runtime=$runtime.${work##*.}; fi
+    mv "$work/$name" "$runtime" || storage
   fi
-  # macOS lists a program by its file name where the user allows it to control the Mac, and "node" says nothing there.
-  if [ "$system" = darwin ] && [ ! -e "$home/node/bin/consens" ]; then
-    cp -c "$home/node/bin/node" "$work/named" 2>/dev/null || cp "$home/node/bin/node" "$work/named"
-    mv "$work/named" "$home/node/bin/consens"
+  node=$runtime/bin/node
+  # The Mac lists this name in Privacy & Security. Keep Node's code signature.
+  if [ "$system" = darwin ] && ! cmp -s "$node" "$runtime/bin/consens"; then
+    cp -c "$node" "$work/named" 2>/dev/null || cp "$node" "$work/named" || storage
+    usable "$work/named" || blocked
+    mv -f "$work/named" "$runtime/bin/consens" || storage
   fi
 
   say "consens connect wird installiert." "Installing consens connect."
   fetch "$base/static/connect/manifest.json" "$work/manifest.json"
   file=$(value file)
   sum=$(value sha256)
-  case $file in consens-connect-*[!0-9a-z.-]* | */*) file= ;; consens-connect-*.mjs) ;; *) file= ;; esac
-  [ -n "$file" ] && [ ${#sum} = 64 ] || broken
+  printf '%s\n' "$file" | grep -Eq '^consens-connect-[0-9]+\.[0-9]+\.[0-9]+\.mjs$' || broken
+  [ ${#sum} = 64 ] || broken
   fetch "$base/static/connect/$file" "$work/consens-connect.mjs"
   check "$work/consens-connect.mjs" "$sum"
+  action=$("$node" --input-type=commonjs - "$work" "$home" <<'VERIFY'
+// BEGIN signature
+const fs = require('node:fs'), crypto = require('node:crypto'), path = require('node:path');
+const [work, home] = process.argv.slice(2);
+const program = path.join(work, 'consens-connect.mjs');
+const key = 'gx6qUm1vMJdLW3GSgPNOSSbLGm+vz0Y5/VhXT6QGk3Q=';
+const digest = data => crypto.createHash('sha256').update(data).digest('hex');
+try {
+  const {version, size, file, sha256, signature} = JSON.parse(fs.readFileSync(path.join(work, 'manifest.json')));
+  const publicKey = crypto.createPublicKey({type:'spki', format:'der', key:Buffer.concat([
+    Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(key, 'base64')])});
+  const signed = Buffer.from(['consens-connect', version, sha256, size, ''].join('\n'));
+  if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) || file !== 'consens-connect-' + version + '.mjs'
+    || !size || size > 10485760 || fs.statSync(program).size !== size || digest(fs.readFileSync(program)) !== sha256
+    || !crypto.verify(null, signed, publicKey, Buffer.from(signature, 'base64'))) process.exit(2);
+  const started = require('node:child_process').spawnSync(process.execPath, [program, '--version'], {encoding:'utf8', timeout:20000, windowsHide:true});
+  if (started.status !== 0 || started.stdout.trim() !== version) process.exit(3);
+} catch { process.exit(2); }
+function read(name) {
+  try { return JSON.parse(fs.readFileSync(path.join(home, name))); }
+  catch (error) { if (error.code !== 'ENOENT') process.exit(4); }
+}
+const token = read('device.json')?.token;
+console.log(token && digest(token) !== read('left.json')?.token ? 'repair' : 'pair');
+// END signature
+VERIFY
+  ) || case $? in 2) broken ;; 4) storage ;; *) blocked ;; esac
+  case $action in pair|repair) ;; *) blocked ;; esac
 
-  mkdir -p "$home/app" "$home/bin"
-  mv "$work/consens-connect.mjs" "$home/app/consens-connect.mjs"
-  # What an earlier update chose no longer counts.
-  rm -f "$home/app/current.json"
-  cat >"$work/start" <<'END'
-#!/bin/sh
-home=$(cd "$(dirname "$0")/.." && pwd)
-export CONSENS_HOME="$home"
-exec "$home/node/bin/node" "$home/app/consens-connect.mjs" "$@"
-END
-  chmod 700 "$work/start"
-  mv "$work/start" "$home/bin/consens-connect"
-
+  # Only the small launcher changes the selected runtime, in one rename.
+  relative=${node#"$home/"}
+  {
+    printf '%s\n' '#!/bin/sh' 'home=$(cd "$(dirname "$0")/.." && pwd)' 'export CONSENS_HOME="$home"'
+    printf 'exec "$home/%s" "$home/app/consens-connect.mjs" "$@"\n' "$relative"
+  } >"$work/start" || storage
+  chmod 700 "$work/start" || storage
+  entry=$home/app/consens-connect.mjs
+  # A connected installation already has a supervisor. It tries a newer release
+  # when idle and retains its known good version until the server answers.
+  if [ ! -s "$entry" ] || [ "$action" = pair ]; then
+    mv -f "$work/consens-connect.mjs" "$entry" || storage
+  fi
+  mv -f "$work/start" "$home/bin/consens-connect" || storage
+  if [ "$action" = repair ]; then
+    say "Dieser Computer ist schon verbunden. Die Kopplung bleibt erhalten." \
+        "This computer is already connected. Keeping its pairing."
+    [ -s "$work/consens-connect.mjs" ] && entry=$work/consens-connect.mjs
+    CONSENS_HOME="$home" "$node" "$entry" repair
+    return
+  fi
   rm -rf "$work"
   trap - EXIT
   if [ $# -gt 0 ]; then exec "$home/bin/consens-connect" pair "$1"; fi
   exec "$home/bin/consens-connect" pair
+}
+
+usable() {
+  [ -x "$1" ] && [ "$("$1" --version 2>/dev/null || true)" = "v$node_version" ] &&
+    [ "$("$1" -p process.arch 2>/dev/null || true)" = "$processor" ]
+}
+
+full() {
+  stop "Zu wenig Platz. Gib mindestens 512 MiB auf dem Laufwerk von $home frei und starte die Installation erneut." \
+       "Not enough space. Free at least 512 MiB on the drive containing $home and run the installer again."
+}
+
+storage() {
+  free=$(df -Pk "$home" 2>/dev/null | awk 'END {print $4+0}')
+  if [ -n "$free" ] && [ "$free" -lt 524288 ]; then full; fi
+  stop "Schreiben in $home fehlgeschlagen. Prüfe deine Schreibrechte und versuche es erneut. Ist eine Datei gesperrt, warte auf den Virenscan oder frage die IT." \
+       "Cannot write to $home. Check write permissions and retry. If a file is locked, wait for the antivirus scan or ask IT."
+}
+
+blocked() {
+  stop "Das Programm startet nicht. Prüfe die Meldung des Virenschutzes und versuche es erneut. Frage bei einer Sperre die IT." \
+       "The program cannot start. Check antivirus notifications and retry. Ask IT if it is blocked."
 }
 
 say() {
@@ -111,17 +187,20 @@ stop() {
 }
 
 broken() {
-  stop "Der Download war fehlerhaft. Es wurde nichts verändert. Bitte versuche es noch einmal." \
-    "The download was damaged. Nothing was changed. Please try again."
+  stop "Prüfsumme oder Signatur ungültig. Es wurde nichts verändert. Lade das Programm erneut von consens.io." \
+    "Invalid checksum or signature. Nothing was changed. Download again from consens.io."
 }
 
 fetch() {
+  result=0
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 2 --connect-timeout 20 -o "$2" "$1" 2>/dev/null
+    curl -fsSL --retry 2 --connect-timeout 20 -o "$2" "$1" 2>/dev/null || result=$?
   else
-    wget -q -O "$2" "$1"
-  fi || stop "Der Download hat nicht geklappt. Prüfe die Internetverbindung und versuche es noch einmal." \
-    "The download did not work. Check the internet connection and try again."
+    wget -q -O "$2" "$1" || result=$?
+  fi
+  case $result in 0) return ;; 23|3) storage ;; esac
+  stop "Download von $1 fehlgeschlagen. Prüfe Netzwerk, Firewall, VPN und Proxy. Bitte im Firmennetz die IT, diese Adresse zu prüfen." \
+    "Download from $1 failed. Check your network, firewall, VPN and proxy. On a company network ask IT to check this address."
 }
 
 check() {

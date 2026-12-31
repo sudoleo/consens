@@ -1,0 +1,82 @@
+//! The terminal service remains the fallback until the app owns the control socket.
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::mac::{autostart, set_autostart};
+
+pub struct Adoption {
+    pub file: PathBuf,
+    contents: Vec<u8>,
+}
+
+impl Adoption {
+    pub fn prepare() -> Result<Option<Self>, ()> {
+        let home = std::env::var_os("HOME").map(PathBuf::from).ok_or(())?;
+        let root = std::env::var_os("CONSENS_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".consens"));
+        Self::at(&home.join("Library/LaunchAgents/io.consens.connect.plist"), &root, || {
+            if autostart() == Some(false) {
+                set_autostart(true);
+            }
+            autostart()
+        })
+    }
+
+    fn at(file: &Path, root: &Path, register: impl FnOnce() -> Option<bool>) -> Result<Option<Self>, ()> {
+        if !file.try_exists().map_err(|_| ())? {
+            return Ok(None);
+        }
+        let contents = std::fs::read(file).map_err(|_| ())?;
+        let home = Command::new("/usr/bin/plutil").args(["-extract", "EnvironmentVariables.CONSENS_HOME", "raw", "-o", "-"]).arg(file).output().map_err(|_| ())?;
+        if !home.status.success() || Path::new(String::from_utf8_lossy(&home.stdout).trim_end_matches('\n')) != root {
+            return Ok(None);
+        }
+        if register() != Some(true) {
+            return Err(());
+        }
+        Ok(Some(Self { file: file.into(), contents }))
+    }
+
+    /// A concurrent installer may already have registered a different service.
+    fn unchanged(&self) -> bool {
+        std::fs::read(&self.file).is_ok_and(|bytes| bytes == self.contents)
+    }
+
+    pub fn finish(&self) {
+        if self.unchanged() {
+            let _ = std::fs::remove_file(&self.file);
+        }
+    }
+
+    pub fn restore(&self) {
+        if self.unchanged() {
+            let domain = format!("gui/{}", unsafe { libc::getuid() });
+            let _ = Command::new("/bin/launchctl").args(["bootstrap", &domain]).arg(&self.file).status();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_confirmed_login_and_a_working_app_can_retire_the_same_service() {
+        let file = std::env::temp_dir().join(format!("consens-adopt-{}.plist", std::process::id()));
+        let root = Path::new("/home/a & b");
+        let plist = "<plist version=\"1.0\"><dict><key>EnvironmentVariables</key><dict><key>CONSENS_HOME</key><string>/home/a &amp; b</string></dict></dict></plist>";
+        std::fs::write(&file, plist).unwrap();
+        assert!(Adoption::at(&file, Path::new("/other"), || panic!()).unwrap().is_none());
+        for status in [None, Some(false)] {
+            assert!(Adoption::at(&file, root, || status).is_err());
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), plist);
+        }
+        let handover = Adoption::at(&file, root, || Some(true)).unwrap().unwrap();
+        assert!(file.exists());
+        std::fs::write(&file, "another installation").unwrap();
+        handover.finish();
+        assert!(file.exists());
+        std::fs::write(&file, plist).unwrap();
+        handover.finish();
+        assert!(!file.exists());
+    }
+}

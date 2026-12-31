@@ -28,9 +28,14 @@ function contents(file) {
 }
 
 function complete(file, sha256) {
-  if (!sha256) return fs.statSync(file, { throwIfNoEntry: false })?.size > 0;
-  const bytes = contents(file);
-  return bytes?.length && digest(bytes) === sha256;
+  try {
+    if (!sha256) return fs.statSync(file, { throwIfNoEntry: false })?.size > 0;
+    const bytes = contents(file);
+    return bytes?.length && digest(bytes) === sha256;
+  } catch {
+    // A virus scanner may hold the file. It is not safe to start until verified.
+    return false;
+  }
 }
 
 const MAX_BUNDLE = 10 * 1024 * 1024;
@@ -71,6 +76,16 @@ export class Updater {
     this.launcher = path.join(this.dir, "consens-connect.mjs");
     this.check = { result: "unknown", attemptedAt: null, confirmedAt: null, version: null };
     this.stateFile = path.join(this.dir, "current.json");
+    const state = this.state;
+    // Only the worker gets a base URL. A supervisor can itself be the previous
+    // version while starting a perfectly healthy trial.
+    if (base && (state.trial || state.pending) && state.previous === version && newer(state.version, version)) {
+      this.undoPending = state.version;
+      const now = Date.now();
+      this.check = { ...this.check, result: "rolled_back", attemptedAt: now, rolledBackAt: now, rolledBackFrom: state.version };
+    } else if (state.version === version && newer(state.refused, version) && Date.now() - state.refused_at < REFUSED_FOR) {
+      this.check = { ...this.check, result: "rolled_back", attemptedAt: state.refused_at, rolledBackAt: state.refused_at, rolledBackFrom: state.refused };
+    }
   }
 
   file(version) {
@@ -91,6 +106,7 @@ export class Updater {
 
   /** Resolves to true when a newer version is ready and this process should make room for it. */
   async fetch() {
+    if (this.undoPending && !this.settle()) return false;
     this.check = { ...this.check, result: "checking", attemptedAt: Date.now() };
     const confirmed = (result, version) => {
       this.check = { ...this.check, result, confirmedAt: Date.now(), version };
@@ -107,7 +123,7 @@ export class Updater {
       const state = this.state;
       const { refused, refused_at: refusedAt, sha256: saved } = state;
       if (!newer(version, this.version)) return confirmed(version === this.version ? "current" : "older", version);
-      if (refused === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("deferred", version);
+      if (refused === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("rolled_back", version);
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
       if (!bytes.length || bytes.length !== size || digest(bytes) !== sha256) throw new Error("checksum");
       const previous = !saved && contents(this.launcher);
@@ -129,6 +145,10 @@ export class Updater {
   /** The supervisor hears about the welcome separately, even if this write fails. */
   settle() {
     try {
+      if (this.undoPending) {
+        this.back({ version: this.undoPending, incomplete: true });
+        this.undoPending = null;
+      }
       const { state } = this;
       const legacy = state.previous && !state.sha256;
       if (state.version !== this.version || !(state.trial || state.pending || legacy)) return true;
@@ -187,12 +207,27 @@ export class Updater {
  * can acknowledge its connection over IPC before it has room to save it.
  */
 export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
+  let fallback;
+  // Once the child has ended even a disk that refuses the rollback record
+  // must not prevent a verified previous copy from starting.
+  const undo = (version) => {
+    try {
+      return updater.back({ version, incomplete: true });
+    } catch (error) {
+      updater.log("update_rollback_pending", { error: updateFailure(error) });
+      const state = updater.state;
+      if (state.version !== version || !(state.trial || state.pending) || !state.previousSha256) return false;
+      fallback = { version: state.previous, sha256: state.previousSha256 };
+      return true;
+    }
+  };
   for (;;) {
-    const { version, trial, pending, sha256 } = updater.state;
+    const { version, trial, pending, sha256 } = fallback || updater.state;
+    fallback = undefined;
     const own = VERSION_FORM.test(version || "") && complete(updater.file(version), sha256) ? version : null;
     if (!own && (!sha256 || !complete(updater.launcher, sha256))) {
       if (trial || pending) {
-        updater.back({ version, incomplete: true });
+        if (!undo(version)) return 1;
         continue;
       }
       if (sha256) {
@@ -203,10 +238,16 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
     let timer;
     let connected = false;
     let reverted = false;
-    const child = start(own, () => {
-      connected = true;
-      clearTimeout(timer);
-    });
+    let child;
+    try {
+      child = start(own, () => {
+        connected = true;
+        clearTimeout(timer);
+      });
+    } catch (error) {
+      if (trial && undo(version)) continue;
+      throw error;
+    }
     const check = () => {
       if (connected) return;
       try {
@@ -222,13 +263,10 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
     if (trial && own && !connected) timer = setTimeout(check, trialTime);
     const code = await child.ended;
     clearTimeout(timer);
-    if (reverted || code === RESTART) continue;
+    if (reverted || (code === RESTART && (!trial || updater.state.version !== version || !updater.state.trial))) continue;
     // Somebody ended it on purpose. That says nothing about the version, which goes on proving itself next time.
     if (code === 0) return code;
-    if (updater.state.trial && updater.state.version === own) {
-      updater.back({ version });
-      continue;
-    }
+    if (trial && !connected && updater.state.trial && updater.state.version === version && undo(version)) continue;
     return code;
   }
 }

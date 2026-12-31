@@ -22,78 +22,202 @@ function Install-ConsensConnect([string]$Code) {
     $root = if ($env:CONSENS_HOME) { $env:CONSENS_HOME } else { Join-Path $env:USERPROFILE '.consens' }
     $german = (Get-UICulture).Name -like 'de*'
     $ue = [string][char]0xFC
-    $ae = [string][char]0xE4
 
     function Say($de, $en) { if ($german) { Write-Host $de } else { Write-Host $en } }
     function Stop-Install($de, $en) { throw [System.OperationCanceledException]$(if ($german) { $de } else { $en }) }
+    function Stop-Damaged {
+        Stop-Install "Pr${ue}fsumme oder Signatur ung${ue}ltig. Lade das Programm erneut von consens.io." 'Invalid checksum or signature. Download the program again from consens.io.'
+    }
+    function Stop-Storage($problem) {
+        $errorNumber = 0
+        if ($problem) { $errorNumber = $problem.Exception.GetBaseException().HResult -band 0xffff }
+        if ($errorNumber -in 39,112,1816 -or ($drive -and $drive.AvailableFreeSpace -lt 512MB)) {
+            Stop-Install "Zu wenig Platz. Gib mindestens 512 MiB auf dem Laufwerk von $root frei und versuche es erneut." "Not enough space. Free at least 512 MiB on the drive containing $root and retry."
+        }
+        if ($errorNumber -in 32,33,225,226) {
+            Stop-Install "Eine Datei in $root ist gesperrt. Warte auf den Virenscan und versuche es erneut. Frage bei einer Sperre die IT." "A file in $root is locked. Wait for the antivirus scan and retry. If blocked, ask IT."
+        }
+        Stop-Install "Schreiben in $root fehlgeschlagen. Pr${ue}fe deine Schreibrechte. Warte auf den Virenscan oder frage die IT und versuche es erneut." "Cannot write to $root. Check your write permissions. Wait for the antivirus scan or ask IT, then retry."
+    }
+    function Stop-Blocked {
+        Stop-Install "Das Programm startet nicht. Pr${ue}fe die Meldungen des Virenschutzes. Frage bei einer Sperre die IT." 'The program cannot start. Check antivirus notifications. Ask IT if it is blocked.'
+    }
     function Get-File($url, $target) {
-        try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target }
-        catch { Stop-Install "Der Download hat nicht geklappt. Pr${ue}fe die Internetverbindung und versuche es noch einmal." 'The download did not work. Check the internet connection and try again.' }
+        try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target -TimeoutSec 180 }
+        catch {
+            if ($_.Exception.GetBaseException() -is [IO.IOException] -or $_.Exception -is [UnauthorizedAccessException]) { Stop-Storage $_ }
+            Stop-Install "Download von $url fehlgeschlagen. Pr${ue}fe Netzwerk, Firewall, VPN und Proxy. Bitte im Firmennetz die IT, diese Adresse zu pr${ue}fen." "Download from $url failed. Check your network, firewall, VPN and proxy. On a company network ask IT to check this address."
+        }
     }
     function Test-File($file, $sum) {
-        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $sum) {
-            Stop-Install "Der Download war fehlerhaft. Es wurde nichts ver${ae}ndert. Bitte versuche es noch einmal." 'The download was damaged. Nothing was changed. Please try again.'
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $sum) { Stop-Damaged }
+    }
+    function Test-Node($file) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
+        try {
+            $version = & $file --version
+            if ($LASTEXITCODE -ne 0 -or $version -ne "v$nodeVersion") { return $false }
+            $arch = & $file -p process.arch
+            return ($LASTEXITCODE -eq 0 -and $arch -eq $processor)
+        } catch { return $false }
+    }
+    # Move-Item -Force may delete the destination first. The two files are on the same volume.
+    function Set-InstalledFile($source, $target) {
+        for ($i = 0; ; $i++) {
+            try {
+                if ([IO.File]::Exists($target)) { [IO.File]::Replace($source, $target, "$source.backup") }
+                else { [IO.File]::Move($source, $target) }
+                return
+            } catch {
+                if ($i -ge 10) { throw }
+                Start-Sleep -Milliseconds 150
+            }
         }
     }
 
     if ([Environment]::OSVersion.Version.Build -lt 17763) {
-        Stop-Install "Daf${ue}r braucht es Windows 10 ab Version 1809 oder Windows 11." 'This needs Windows 10 version 1809 or later, or Windows 11.'
+        Stop-Install "Aktualisiere Windows auf Windows 10 ab Version 1809 oder Windows 11." 'Update to Windows 10 version 1809 or later, or Windows 11.'
     }
     $machine = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    # An emulated x64 PowerShell may report AMD64 on ARM64. The system environment is native.
+    $native = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')
+    if ($native) { $machine = $native }
     $processor = switch ($machine) { 'AMD64' { 'x64' } 'ARM64' { 'arm64' } default { '' } }
-    if (-not $processor) { Stop-Install "Dieser Prozessor wird nicht unterst${ue}tzt." 'This processor is not supported.' }
-
-    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    if (-not $processor -or -not [Environment]::Is64BitOperatingSystem) {
+        Stop-Install "Du brauchst die 64-Bit-Fassung von Windows auf einem x64- oder ARM64-PC." 'Use 64-bit Windows on an x64 or ARM64 PC.'
+    }
+    $root = [IO.Path]::GetFullPath($root)
+    $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
+    if ($drive.AvailableFreeSpace -lt 512MB) { Stop-Storage }
+    [IO.Directory]::CreateDirectory($root) | Out-Null
     # Only this user, the system and its administrators, whatever the folder above allows.
-    & icacls.exe $root /inheritance:r /grant:r "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
-    $work = Join-Path $root ('install.' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-    New-Item -ItemType Directory -Path $work | Out-Null
+    & "$env:SystemRoot\System32\icacls.exe" $root /inheritance:r /grant:r "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE) { Stop-Storage }
+    foreach ($folder in 'node', 'app', 'bin') {
+        $dir = Join-Path $root $folder
+        [IO.Directory]::CreateDirectory($dir) | Out-Null
+        $probe = Join-Path $dir ([Guid]::NewGuid().ToString('N'))
+        [IO.File]::Create($probe).Dispose()
+        [IO.File]::Delete($probe)
+    }
+    $id = [Guid]::NewGuid().ToString('N')
+    $store = Join-Path $root 'node'
+    $work = Join-Path $store "install.$id"
+    [IO.Directory]::CreateDirectory($work) | Out-Null
+    $oldOptions = $env:NODE_OPTIONS
+    $oldPath = $env:NODE_PATH
+    $oldHome = $env:CONSENS_HOME
     try {
-        $node = Join-Path $root 'node\node.exe'
-        $present = if (Test-Path -LiteralPath $node) { & $node --version } else { '' }
+        $env:NODE_OPTIONS = $null
+        $env:NODE_PATH = $null
+        $env:CONSENS_HOME = $root
         $name = "node-v$nodeVersion-win-$processor"
-        if ($present -ne "v$nodeVersion") {
+        $runtime = Join-Path $store $name
+        $node = Join-Path $runtime 'node.exe'
+        if (-not (Test-Node $node)) {
+            $existing = @(Get-ChildItem -LiteralPath $store -Directory -Filter "$name.*" | ForEach-Object { Join-Path $_.FullName 'node.exe' })
+            $existing += Join-Path $store 'node.exe'
+            foreach ($candidate in $existing) {
+                if (Test-Node $candidate) { $node = $candidate; break }
+            }
+        }
+        if (-not (Test-Node $node)) {
             Say 'Node wird geladen, etwa 35 MB.' 'Downloading Node, about 35 MB.'
-            Get-File "$mirror/v$nodeVersion/$name.zip" (Join-Path $work 'node.zip')
-            Test-File (Join-Path $work 'node.zip') $nodeSums[$processor]
-            Expand-Archive -LiteralPath (Join-Path $work 'node.zip') -DestinationPath $work
+            $zip = Join-Path $work 'node.zip'
+            Get-File "$mirror/v$nodeVersion/$name.zip" $zip
+            Test-File $zip $nodeSums[$processor]
+            # Windows 10 includes bsdtar. Avoid deep npm paths in long profile names.
+            & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $work "$name/node.exe" "$name/LICENSE"
+            if ($LASTEXITCODE) { Stop-Storage }
+            $unpacked = Join-Path $work $name
+            if (-not (Test-Node (Join-Path $unpacked 'node.exe'))) { Stop-Blocked }
+            # A running task may still hold the previous node.exe open.
+            if (Test-Path -LiteralPath $runtime) { $runtime = "$runtime.$id" }
+            [IO.Directory]::Move($unpacked, $runtime)
+            $node = Join-Path $runtime 'node.exe'
         }
 
         Say 'consens connect wird installiert.' 'Installing consens connect.'
-        Get-File "$base/static/connect/manifest.json" (Join-Path $work 'manifest.json')
-        $manifest = Get-Content -Raw -LiteralPath (Join-Path $work 'manifest.json') | ConvertFrom-Json
-        if ($manifest.file -notmatch '^consens-connect-[0-9.]+\.mjs$' -or $manifest.sha256 -notmatch '^[0-9a-f]{64}$') {
-            Stop-Install 'Der Download war fehlerhaft. Bitte versuche es noch einmal.' 'The download was damaged. Please try again.'
-        }
+        $metadata = Join-Path $work 'manifest.json'
+        Get-File "$base/static/connect/manifest.json" $metadata
+        try { $manifest = Get-Content -Raw -LiteralPath $metadata | ConvertFrom-Json } catch { Stop-Damaged }
+        if ($manifest.file -notmatch '^consens-connect-[0-9.]+\.mjs$' -or $manifest.sha256 -notmatch '^[0-9a-f]{64}$') { Stop-Damaged }
         $program = Join-Path $work 'consens-connect.mjs'
         Get-File "$base/static/connect/$($manifest.file)" $program
         Test-File $program $manifest.sha256
+        $verify = @'
+// BEGIN signature
+const fs = require('node:fs'), crypto = require('node:crypto'), path = require('node:path');
+const [work, home] = process.argv.slice(2);
+const program = path.join(work, 'consens-connect.mjs');
+const key = 'gx6qUm1vMJdLW3GSgPNOSSbLGm+vz0Y5/VhXT6QGk3Q=';
+const digest = data => crypto.createHash('sha256').update(data).digest('hex');
+try {
+  const {version, size, file, sha256, signature} = JSON.parse(fs.readFileSync(path.join(work, 'manifest.json')));
+  const publicKey = crypto.createPublicKey({type:'spki', format:'der', key:Buffer.concat([
+    Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(key, 'base64')])});
+  const signed = Buffer.from(['consens-connect', version, sha256, size, ''].join('\n'));
+  if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) || file !== 'consens-connect-' + version + '.mjs'
+    || !size || size > 10485760 || fs.statSync(program).size !== size || digest(fs.readFileSync(program)) !== sha256
+    || !crypto.verify(null, signed, publicKey, Buffer.from(signature, 'base64'))) process.exit(2);
+  const started = require('node:child_process').spawnSync(process.execPath, [program, '--version'], {encoding:'utf8', timeout:20000, windowsHide:true});
+  if (started.status !== 0 || started.stdout.trim() !== version) process.exit(3);
+} catch { process.exit(2); }
+function read(name) {
+  try { return JSON.parse(fs.readFileSync(path.join(home, name))); }
+  catch (error) { if (error.code !== 'ENOENT') process.exit(4); }
+}
+const token = read('device.json')?.token;
+console.log(token && digest(token) !== read('left.json')?.token ? 'repair' : 'pair');
+// END signature
+'@
+        $action = $verify | & $node --input-type=commonjs - $work $root
+        if ($LASTEXITCODE -eq 2) { Stop-Damaged }
+        if ($LASTEXITCODE -eq 4) { Stop-Storage }
+        if ($LASTEXITCODE -or $action -notin 'repair', 'pair') { Stop-Blocked }
 
-        if ($present -ne "v$nodeVersion") {
-            if ($present) {
-                # Windows does not replace a program that is running. cmd swallows the
-                # complaint about a missing task, which PowerShell 5 would stop at.
-                & cmd.exe /c 'schtasks /End /TN consens-connect >nul 2>nul'
-                Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $node } | Stop-Process -Force
-                Start-Sleep -Seconds 1
-                Move-Item -LiteralPath (Join-Path $root 'node') -Destination (Join-Path $work 'old')
-            }
-            Move-Item -LiteralPath (Join-Path $work $name) -Destination (Join-Path $root 'node')
+        $relative = $node.Substring($root.Length).TrimStart('\')
+        $start = "@echo off`r`nsetlocal DisableDelayedExpansion`r`nfor %%I in (`"%~dp0..`") do set `"CONSENS_HOME=%%~fI`"`r`n`"%CONSENS_HOME%\$relative`" `"%CONSENS_HOME%\app\consens-connect.mjs`" %*`r`n"
+        $wrapper = Join-Path $work 'start.cmd'
+        [IO.File]::WriteAllText($wrapper, $start, [Text.Encoding]::ASCII)
+        $entry = Join-Path $root 'app\consens-connect.mjs'
+        if ($action -eq 'pair' -or -not (Test-Path -LiteralPath $entry) -or (Get-Item -LiteralPath $entry).Length -eq 0) {
+            Set-InstalledFile $program $entry
         }
-        foreach ($folder in 'app', 'bin') { New-Item -ItemType Directory -Force -Path (Join-Path $root $folder) | Out-Null }
-        Move-Item -Force -LiteralPath $program -Destination (Join-Path $root 'app\consens-connect.mjs')
-        # What an earlier update chose no longer counts.
-        Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $root 'app\current.json')
-        $start = "@echo off`r`nsetlocal`r`nfor %%I in (`"%~dp0..`") do set `"CONSENS_HOME=%%~fI`"`r`n`"%CONSENS_HOME%\node\node.exe`" `"%CONSENS_HOME%\app\consens-connect.mjs`" %*`r`n"
-        [IO.File]::WriteAllText((Join-Path $root 'bin\consens-connect.cmd'), $start, [Text.Encoding]::ASCII)
-    } finally {
+        Set-InstalledFile $wrapper (Join-Path $root 'bin\consens-connect.cmd')
+        if ($action -eq 'repair') {
+            Say "Dieser Computer ist schon verbunden. Die Kopplung bleibt erhalten." 'This computer is already connected. Keeping its pairing.'
+            if (Test-Path -LiteralPath $program) { $entry = $program }
+            & $node $entry repair
+        } elseif ($Code) { & $node $entry pair $Code }
+        else { & $node $entry pair }
+        $global:LASTEXITCODE = $LASTEXITCODE
+    } catch [System.OperationCanceledException] { throw }
+    catch [System.Management.Automation.PSSecurityException] { throw }
+    catch { Stop-Storage $_ }
+    finally {
+        $env:NODE_OPTIONS = $oldOptions
+        $env:NODE_PATH = $oldPath
+        $env:CONSENS_HOME = $oldHome
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $work
     }
-    $env:CONSENS_HOME = $root
-    $words = @((Join-Path $root 'app\consens-connect.mjs'), 'pair')
-    if ($Code) { $words += $Code }
-    & $node @words
 }
 
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    Write-Host 'PowerShell ist durch eine Richtlinie eingeschraenkt. Nutze den Microsoft Store oder frage die IT.'
+    Write-Host 'PowerShell is restricted by policy. Use the Microsoft Store or ask IT.'
+    $global:LASTEXITCODE = 1
+    return
+}
 try { Install-ConsensConnect $Code }
-catch [System.OperationCanceledException] { Write-Host $_.Exception.Message }
+catch [System.OperationCanceledException] { Write-Host $_.Exception.Message; $global:LASTEXITCODE = 1 }
+catch [System.Management.Automation.PSSecurityException] {
+    Write-Host 'Eine Richtlinie blockiert PowerShell. Nutze den Microsoft Store oder frage die IT.'
+    Write-Host 'Policy blocks PowerShell. Use the Microsoft Store or ask IT.'
+    $global:LASTEXITCODE = 1
+}
+catch {
+    Write-Host 'Oeffne PowerShell statt cmd. Pruefe Schreibrechte und freien Platz. Warte bei einer Dateisperre auf den Virenscan oder frage die IT.'
+    Write-Host 'Open PowerShell instead of cmd. Check write access and free space. If a file is locked, wait for the antivirus scan or ask IT.'
+    $global:LASTEXITCODE = 1
+}
