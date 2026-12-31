@@ -6357,6 +6357,9 @@ Der ungültige Code muss mit genau seiner Fehlermeldung und Exitcode 1 enden.
 Die erfolgreiche Installation läuft im Pseudoterminal bis zum Dienststart.
 Die Probe bestätigt das Testkonto und drückt bei der Zugriffsfrage Enter.
 Sie liest die gespeicherte Zugriffsstufe und prüft die Online-Verbindung.
+Beim Wechsel zu einem anderen Konto muss Enter die bestehende Kopplung
+und den laufenden Prozess erhalten. Ein eigener Test prüft, dass das
+Pseudoterminal unerwartete Abbrüche meldet und sich danach beendet.
 `desktop/tests/installer-files.mjs` prüft zusätzlich je Shell je 27 Kombinationen
 der drei Dateien mit und ohne Kopplung gegen ein kleines Testprogramm.
 

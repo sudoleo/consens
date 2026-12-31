@@ -25,6 +25,9 @@ export function interactive(command, args, env, steps, expectedExit = 0) {
     });
     child.onExit(({ exitCode, signal }) => {
       clearTimeout(timer);
+      // node-pty 1.1.0 leaves its Windows output worker listening on normal exit.
+      // kill() would also target a PID that no longer belongs to the terminal.
+      child._agent?._conoutSocketWorker?.dispose();
       if (signal || exitCode !== expectedExit || index !== steps.length) reject(new Error(`exit ${exitCode}/${signal} after ${index} questions: ${text}`));
       else resolve(text);
     });

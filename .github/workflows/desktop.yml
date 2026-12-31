@@ -65,7 +65,10 @@ jobs:
       - run: npm ci
       - name: Pinned pseudo-terminal for the interactive installer
         run: npm ci --ignore-scripts --prefix desktop/tests/pty
+      - name: Installer failures must close the terminal and report the exit code
+        run: node --test desktop/tests/pty/terminal.test.mjs
       - name: A signed test release, the native installer and the real login service
+        timeout-minutes: 8
         run: node desktop/tests/installation.mjs ${{ matrix.arch }}
       - name: Installer errors and service repair
         if: ${{ !cancelled() }}
