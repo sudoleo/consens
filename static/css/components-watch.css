@@ -568,7 +568,6 @@ body.is-view-settle.is-watch-view .watch-page {
   background: var(--raise);
   color: var(--ink-3);
 }
-.aw-picture.is-large { width: 56px; height: 56px; border-radius: 16px; }
 .aw-picture img { width: 100%; height: 100%; object-fit: cover; }
 .aw-picture.is-item img { object-fit: contain; background: #fff; }
 .aw-picture.is-logo { background: transparent; }

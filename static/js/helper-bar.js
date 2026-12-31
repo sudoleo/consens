@@ -152,7 +152,8 @@
     stands = shown.length;
     movable = Boolean(room);
     parts.away.hidden = !movable || Boolean(App.planBar?.leads?.());
-    parts.host.classList.toggle("can-move", Boolean(room));
+    parts.host.classList.toggle("can-move", movable);
+    parts.host.classList.toggle("has-mover", !parts.away.hidden);
     if (stood && (!parts.bar.open || stood === stands)) draw(now);
     else parts.bar.show(() => draw(now), { still: !same });
     if (!still) App.nativeChat?.sync?.();

@@ -149,7 +149,7 @@
    chevron: the two lines over each other stand alike. */
 .helper-bar.can-dismiss .bar-move { right: 64px; }
 .helper-bar:is(.can-move, .can-dismiss) .helper-bar-line > :is(.plan-bar-count, .helper-time) { margin-right: 30px; }
-.helper-bar.can-dismiss:has(.bar-move:not([hidden])) .helper-bar-line > .helper-time { margin-right: 60px; }
+.helper-bar.can-dismiss.has-mover .helper-bar-line > .helper-time { margin-right: 60px; }
 .plan-slot[hidden] { display: none; }
 .plan-side { padding: 6px 2px 10px; border-bottom: 1px solid var(--line-soft); }
 .plan-side-head { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--ink-3); font-size: var(--font-size-xs); }
@@ -164,7 +164,7 @@
   .helper-bar .bar-move { right: 27px; bottom: 0; }
   .helper-bar.can-dismiss .bar-move { right: 71px; }
   .helper-bar:is(.can-move, .can-dismiss) .helper-bar-line > :is(.plan-bar-count, .helper-time) { margin-right: 42px; }
-  .helper-bar.can-dismiss:has(.bar-move:not([hidden])) .helper-bar-line > .helper-time { margin-right: 86px; }
+  .helper-bar.can-dismiss.has-mover .helper-bar-line > .helper-time { margin-right: 86px; }
 }
 
 /* --- The window --------------------------------------------------------------- */
