@@ -3784,8 +3784,8 @@ async function copyEntry(source, target, name, entry3, still, copy2) {
   const to = path6.join(target, name);
   if (entry3.isSymbolicLink()) {
     const link2 = await fs8.promises.readlink(path6.join(source, name));
-    const leads2 = path6.relative(source, path6.resolve(source, path6.dirname(name), link2));
-    if (!path6.isAbsolute(link2) && leads2.split(path6.sep)[0] !== "..") {
+    const leads3 = path6.relative(source, path6.resolve(source, path6.dirname(name), link2));
+    if (!path6.isAbsolute(link2) && leads3.split(path6.sep)[0] !== "..") {
       still();
       await fs8.promises.symlink(link2, to);
     }
@@ -4122,10 +4122,19 @@ var CHATS = {
   start_chat: " `start_chat` begins a new one with a task.",
   post_update: " `post_update` puts a word or a picture on the page where the person follows the tasks of this project."
 };
+var MANAGES = [
+  "This is the project chat. You lead the project here and the person talks to you about it. You are its manager, not its worker: the work is done by agents in chats of their own, which you begin with `start_chat`.",
+  "- Hand out the work. Whatever changes, builds, writes, researches or tests something, or takes more than a few short steps, goes to a chat of its own, also when it is a single task and you could do it yourself. What the person asks for here is their yes to that, so begin at once and do not ask whether to start a chat. Independent tasks begin at the same time, one that needs the result of another after it. Give each everything it needs: the goal, what the person said about it, what it has to leave alone, and how to check that it is done.",
+  "- Do only the smallest things yourself: answer what you know, look something up briefly, read what you need to word a task or to judge a result.",
+  "- Steer. Compare each result with what the person asked for. If something is missing or wrong, send that chat back to it with `message_chat`. If something follows from it, start that. A task that already has a chat goes on there. Bring the person only what is theirs to decide.",
+  "- Report. Say in a sentence or two what you handed out, and end your answer then: do not wait for the chats or look at them again and again, each result wakes you by itself. When all of an order is in, say what came of it, what is still open and what you suggest next. Speak of tasks by their names and say what was done, not who wrote to whom."
+].join("\n");
 function whereOf({ access, helper, project, copy: copy2, chats, coordinates }) {
   const others = Object.entries(CHATS).map(([name, words7]) => chats.includes(name) ? words7 : "").join("");
   if (coordinates) {
-    return `In this chat the person has the work on their project coordinated. The project lies in ${coordinates}. You can read it there, not change it, and other chats may be at work in it now. Work on it is done in chats of its own. Your working folder is another one that belongs to this chat; nothing in it is in the project.${others}`;
+    const where = coordinates === true ? "No folder is chosen for it yet. If the work belongs to a project folder on this computer, find that folder with a short look and set it with `work_in_folder` before you start the first chat: each chat then works in the project. If several fit, ask which one. Without a folder each chat works in one of its own. You work on the person's own computer with their rights." : `The project lies in ${coordinates}. You can read it there, not change it, and other chats may be at work in it now.`;
+    return `${chats.includes("start_chat") ? `${MANAGES}
+` : ""}${where} Your working folder is another one that belongs to this chat; nothing in it is in the project.${others}`;
   }
   const everywhere2 = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (["chat", "task"].includes(copy2)) {
@@ -5638,11 +5647,12 @@ var MEMORY_TOOLS = ["update_memory"];
 var HANDBOOK_TOOLS = ["read_handbook"];
 var SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
 var CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat", "start_chat", "post_update"];
-var ACCESS_TOOLS = ["ask_for_access", "work_in_folder"];
+var FOLDER_TOOL = "work_in_folder";
+var ACCESS_TOOLS = ["ask_for_access", FOLDER_TOOL];
 var SHOW_TOOLS = ["show_pictures"];
 var TELL_TOOL = "tell_person";
 var LIMIT_TOOLS = ["plan_limits"];
-var COORDINATING = [...CHAT_TOOLS, ...SHOW_TOOLS, TELL_TOOL, ...PICTURE_TOOLS, ...SCHEDULE_TOOLS, ...LIMIT_TOOLS];
+var COORDINATING = [...CHAT_TOOLS, FOLDER_TOOL, ...HANDBOOK_TOOLS, ...SHOW_TOOLS, TELL_TOOL, ...PICTURE_TOOLS, ...SCHEDULE_TOOLS, ...LIMIT_TOOLS];
 var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...COMPUTER_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...HANDBOOK_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS, TELL_TOOL, ...LIMIT_TOOLS];
 function commandMode({ provider: provider2, access = "own", sandbox, allowed, platform = process.platform }) {
   if (allowed === false || access === "read") return "";
@@ -9880,7 +9890,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.14";
+var VERSION = "1.17.15";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -11765,11 +11775,11 @@ function planWindows(limits) {
 }
 var ChatGPTSession = class {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
-  constructor({ command: command2, codexHome, workspace, reads: reads2 = [], tmp, model, effort, instructions: instructions2, session, commands, access = "own", tools: tools2 = null, servers: servers2 = [], memory = null, review = false, mend: mend2 = false, tokenCommand, token = null, baseUrl = RESPONSES, log: log2 = () => {
+  constructor({ command: command2, codexHome, workspace, reads: reads2 = [], tmp, model, effort, instructions: instructions2, session, commands, access = "own", tools: tools2 = null, servers: servers2 = [], memory = null, review = false, mend: mend2 = false, fast = () => false, tokenCommand, token = null, baseUrl = RESPONSES, log: log2 = () => {
   }, env = process.env, onExit = () => {
   }, onIdleLimits = () => {
   }, overrides = {}, patience, search = true, onSpent = null }) {
-    Object.assign(this, { workspace, reads: reads2, model, effort, instructions: instructions2, commands, access, review, mend: mend2, log: log2, onIdleLimits, onSpent, patience, thread: session || "" });
+    Object.assign(this, { workspace, reads: reads2, model, effort, instructions: instructions2, commands, access, review, mend: mend2, log: log2, onIdleLimits, onSpent, patience, fast, thread: session || "" });
     this.unknown = new Unknown("chatgpt", log2);
     this.look = token && !mend2 && search ? (asked2, more) => searchWeb(asked2, { ...more, model, cached: review || access === "folder" || access === "read", token, base: baseUrl }).then((found) => {
       this.spend(found.usage);
@@ -12065,11 +12075,24 @@ var ChatGPTSession = class {
     }, { begin: begin2, start: () => this.request("thread/compact/start", { threadId: this.thread }) });
     return end.k === "done" && !done ? { k: "failed", code: "not_shortened", session: end.session } : end;
   }
+  /** What Codex calls the fast way of this model, null where it has none or the person does not want it. */
+  async tier() {
+    if (!this.fast()) return null;
+    this.tiers ||= this.request("model/list", { includeHidden: true }).then(({ data }) => {
+      const { serviceTiers = [] } = (Array.isArray(data) ? data : []).find((one) => one?.model === this.model || one?.id === this.model) || {};
+      return serviceTiers.find((one) => /^fast$/i.test(one?.name))?.id || null;
+    }, () => null);
+    return this.tiers;
+  }
   async start(turn, what) {
+    const tier = await this.tier();
+    const pace2 = tier || this.paced ? { serviceTier: tier } : {};
+    this.paced = tier;
     const { turn: started3 } = await this.request("turn/start", {
       threadId: this.thread,
       model: this.model,
       ...this.effort ? { effort: this.effort } : {},
+      ...pace2,
       ...what
     }).catch((error) => {
       if (missingThread(error.detail, this.thread)) error.code = "session_lost";
@@ -13470,6 +13493,7 @@ var RealChatGPT = class {
   } }) {
     Object.assign(this, { paths, program, tokenCommand, openPage: openPage2, log: log2 });
     this.account = new ChatGPTAccount(paths.chatgpt);
+    this.fast = () => false;
   }
   async look() {
     const { state, detail, email, owner = accountKey(email) } = this.account.status();
@@ -13542,7 +13566,8 @@ var RealChatGPT = class {
       tokenCommand: this.tokenCommand,
       token: () => this.account.accessToken(),
       log: this.log,
-      ...mend2 ? { commands: "", mend: mend2 } : { commands, access, reads: reads2, tools: tools2, servers: servers2, memory, review }
+      ...mend2 ? { commands: "", mend: mend2 } : { commands, access, reads: reads2, tools: tools2, servers: servers2, memory, review },
+      ...mend2 || review ? {} : { fast: () => this.fast() }
     });
     opened.ready.then(() => {
       passOn(path28.join(codexHome, "models_cache.json"), shared);
@@ -16662,6 +16687,7 @@ var UPDATE_CHARS = 400;
 var DECIDED = 5;
 var DECIDED_CHARS = 600;
 var NAMED3 = 12;
+var leads2 = (place3) => Boolean(place3?.path) || place3?.access === "all";
 var REFUSED2 = {
   busy: "this computer has as many chats at work as it takes; one has to end first",
   limit_reached: "the limit of that plan is reached",
@@ -16845,7 +16871,7 @@ var Coordination = class _Coordination {
     if (halted()) return refuse4(halted());
     if (!agreed.who[chosen2.provider] || agreed.who[chosen2.provider] === UNKNOWN) return refuse4("Nobody can say right now who is signed in with that plan.");
     if (chosen2.who && agreed.who[chosen2.provider] !== chosen2.who) return refuse4("Somebody else may be signed in with that plan now.");
-    const apart2 = read5.apart && (this.runs.atWork(place3.path) && this.runs.projects.copies.roomy() || await this.room());
+    const apart2 = Boolean(place3.path) && read5.apart && (this.runs.atWork(place3.path) && this.runs.projects.copies.roomy() || await this.room());
     if (halted()) return refuse4(halted());
     const main2 = this.store.get(from);
     const auto = this.runs.freeIn(run2);
@@ -17263,7 +17289,7 @@ var APART = 6;
 function chatTools(chat, place3) {
   if (!chat || chat.side_of || chat.parent) return [];
   const writes = !chat.temporary && place3?.access && place3.access !== "own";
-  return [...place3?.id ? ["list_chats"] : [], "search_chats", "read_chat", ...writes ? ["message_chat"] : [], ...writes && chat.coordinates && place3.path ? ["start_chat"] : [], ...chat.started_by ? ["post_update"] : []];
+  return [...place3?.id ? ["list_chats"] : [], "search_chats", "read_chat", ...writes ? ["message_chat"] : [], ...writes && chat.coordinates && leads2(place3) ? ["start_chat"] : [], ...chat.started_by ? ["post_update"] : []];
 }
 var refused3 = (reason) => ({ parts: [reason], failed: true });
 var line5 = (text6, most) => {
@@ -17371,6 +17397,7 @@ var ChatTools = class {
     const run2 = [...this.runs.running.values()].find((one) => one.entry === entry3);
     if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused3("No answer is running in this chat.");
     if (!chatTools(this.store.get(run2.chat), run2.place).includes(name)) return refused3("There is no such tool.");
+    if (run2.locating && name === "start_chat") return refused3("Wait for work_in_folder before starting chats.");
     if (run2.paused && ["message_chat", "start_chat"].includes(name)) return refused3(`${PAUSED} Nothing was ${name === "start_chat" ? "started" : "sent"}.`);
     this.runs.underWay(run2);
     run2.came = true;
@@ -18792,9 +18819,9 @@ function rule(line8) {
 function ignoring(read5) {
   const known4 = /* @__PURE__ */ new Map();
   const parentOf = (name) => name.slice(0, Math.max(0, name.lastIndexOf("/")));
-  const rulesOf = (dir) => {
+  const rulesOf2 = (dir) => {
     if (known4.has(dir)) return known4.get(dir);
-    const parent = dir ? rulesOf(parentOf(dir)) : [];
+    const parent = dir ? rulesOf2(parentOf(dir)) : [];
     const rules = read5(path35.posix.join(dir, ".gitignore")).split("\n").map(rule).filter(Boolean);
     const all = rules.length ? [...parent, { start: dir ? dir.length + 1 : 0, rules }] : parent;
     known4.set(dir, all);
@@ -18806,7 +18833,7 @@ function ignoring(read5) {
     const parent = parentOf(name);
     let answer = Boolean(parent) && ignored(parent, true);
     if (!answer) {
-      for (const { start: start2, rules } of rulesOf(parent)) {
+      for (const { start: start2, rules } of rulesOf2(parent)) {
         const below = name.slice(start2);
         for (const one of rules) if ((folder || !one.folder) && one.test.test(below)) answer = !one.again;
       }
@@ -27552,9 +27579,10 @@ var Runs = class {
     const reads2 = readOnly ? [] : this.readable(run2);
     run2.reading = reads2;
     const hears = Boolean((run2.check?.mend || run2.check?.liveHints) && run2.check.depth === "along");
-    const auto = !run2.fixedPermissions && !run2.side && !readOnly && !desk && (run2.early?.auto || this.auto(chatId));
+    const manages = Boolean(chat.coordinates && leads2(place3));
+    const auto = !run2.fixedPermissions && !run2.side && !readOnly && !manages && (run2.early?.auto || this.auto(chatId));
     const suggests = provider2 === "claude" && Boolean(this.suggesting?.wants(run2));
-    const raise = Boolean(run2.raises && !run2.parent && !run2.planned && !desk && (run2.early ? run2.early.signed : this.store.get(chatId)?.signed));
+    const raise = Boolean(run2.raises && !run2.parent && !run2.planned && !manages && (run2.early ? run2.early.signed : this.store.get(chatId)?.signed));
     const locates = Boolean(access === "all" && !place3.id && !run2.parent && !run2.unprompted && !run2.side && !run2.several && !desk && !chat.copy && !chat.started_by && !chat.twin && !chat.apart && (run2.early ? run2.early.signed : chat.signed));
     const chats = run2.parent || run2.side ? [] : chatTools(chat, place3);
     const key = JSON.stringify([chatId, provider2, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads2, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, locates, chats]);
@@ -27572,7 +27600,7 @@ var Runs = class {
       entry3.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry3 = { key, who, generation, locates, chat: chatId, home, provider: provider2, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, shared: run2.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent), coordinates: Boolean(desk), auto, saves, signed: run2.early?.signed === true, remembers: offered && !CATALOG[provider2].takesMemory ? offered.tool : null };
+      entry3 = { key, who, generation, locates, chat: chatId, home, provider: provider2, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, shared: run2.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent), coordinates: manages, auto, saves, signed: run2.early?.signed === true, remembers: offered && !CATALOG[provider2].takesMemory ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run2.side || readOnly || run2.parent && !this.helpers.linked(run2) ? null : this.toolbox.door(entry3)]);
       entry3.door = door;
       if (run2.stopping || run2.over) {
@@ -27616,7 +27644,7 @@ var Runs = class {
           locates: locates && Boolean(door),
           collects: chatFolder(place3, chat),
           rules: place3.path ? projectRules(desk || folder) : [],
-          coordinates: desk,
+          coordinates: desk || manages,
           helper: Boolean(run2.parent && !run2.parent.one.own),
           side: run2.side,
           project: Boolean(this.projects.where(chat)),
@@ -27630,9 +27658,9 @@ var Runs = class {
           copies: run2.reads.length > 0,
           skills,
           provider: provider2,
-          browser: Boolean(door && !run2.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true),
-          simulator: Boolean(door && !run2.parent && !desk && this.simulator?.way(entry3)),
-          computer: Boolean(door && !run2.parent && !desk && this.computer?.way(entry3)),
+          browser: Boolean(door && !run2.parent && !manages && this.looks?.there) && (this.looks.beside ? "beside" : true),
+          simulator: Boolean(door && !run2.parent && !manages && this.simulator?.way(entry3)),
+          computer: Boolean(door && !run2.parent && !manages && this.computer?.way(entry3)),
           shows: Boolean(door && !run2.parent && !run2.side),
           tells: Boolean(door && provider2 === "claude" && !run2.parent && !run2.side),
           handbook: Boolean(door && !run2.parent && this.handbook?.able),
@@ -30368,12 +30396,12 @@ var page = (query, standard, most) => {
 };
 var Api = class {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install = () => {
+  constructor({ store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install = () => {
   }, signIn = () => {
   }, terminal = false, windows = null, show: show2 = showFolder, forgetSessions = () => {
   }, log: log2 = () => {
   } }) {
-    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install, signIn, terminal, windows, show: show2, forgetSessions, log: log2 });
+    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, schedules, planned, changes, lookup: lookup2, repository: repository2, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later: later2, fixer, letters: letters2, coordination, search, install, signIn, terminal, windows, show: show2, forgetSessions, log: log2 });
     this.copySession = randomBytes25(32).toString("hex");
     this.shortening = new Shortening(runs4);
     this.arriving = /* @__PURE__ */ new Map();
@@ -30415,6 +30443,7 @@ var Api = class {
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
       ["POST", "/computer", this.letUse],
+      ["POST", "/fast", this.hasten],
       ["POST", "/balance", this.balance],
       ["POST", "/schedules", this.scheduled],
       ["POST", "/schedules/open", this.openRun],
@@ -30846,7 +30875,7 @@ var Api = class {
     if (current.apart && current.apart !== "automatic" && !current.twin && !apart2 && !branch && place3.path) return refuse3(409, "copy_incomplete", "", { recoverable: false });
     if (apart2 && !place3.path) return refuse3(422, "invalid_request");
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
-    if (coordinates && (!place3.path || apart2 || models.length > 1 || current.temporary)) return refuse3(422, "invalid_request");
+    if (coordinates && (!leads2(place3) || apart2 || models.length > 1 || current.temporary)) return refuse3(422, "invalid_request");
     if (current.coordinates && (apart2 || models.length > 1)) return refuse3(422, "invalid_request");
     const taskCopy = current.started_by && right?.letters?.[0]?.kind === "task" && this.runs.projects.copies.roomy();
     const crowded = apart2 && !automatic && !taskCopy && this.runs.projects.full;
@@ -31349,6 +31378,14 @@ var Api = class {
     this.runs.computer.allow(on2);
     return json(200, { computer: this.runs.computer.shown() });
   }
+  /** Whether ChatGPT answers fast (fast.mjs). On, it can use up the plan sooner, so where browsers are approved one of them has to say so. */
+  hasten(asked2) {
+    const { on: on2 } = asked2.json;
+    if (typeof on2 !== "boolean") return refuse3(422, "invalid_request");
+    if (on2) this.access.admit(asked2, { always: this.access.state.devices.length > 0 });
+    this.fast.set(on2);
+    return json(200, { fast: { on: this.fast.on } });
+  }
   /** The person lets this computer balance their plans (balancer.mjs). On, a conversation can go to another provider by itself, so where browsers are approved one of them has to say so. */
   async balance(asked2) {
     const { on: on2, lang } = asked2.json;
@@ -31435,7 +31472,7 @@ var Api = class {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, balance: this.balancer.shown(), ...this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {} });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {} });
   }
   /** What a person at the computer has to type where no window opens. */
   typed(command2) {
@@ -32238,6 +32275,19 @@ var Easy = class {
   shown() {
     const { times, ms } = this.today;
     return { on: this.on, times, ms };
+  }
+};
+
+// connect/fast.mjs
+var Fast = class {
+  constructor({ file }) {
+    this.file = file;
+    this.on = readJson(file, null, { damaged: null })?.on === true;
+  }
+  /** Throws where it cannot be written down: a choice that is gone after the next start was none. */
+  set(on2) {
+    writeJson(this.file, { on: on2 });
+    this.on = on2;
   }
 };
 
@@ -33074,7 +33124,7 @@ var Link = class {
         later: 2,
         shorten: 1,
         guides: 1,
-        coordinates: 1,
+        coordinates: 2,
         installs: 2,
         git: 1,
         carried: 1,
@@ -39768,6 +39818,7 @@ var Next = class {
 };
 
 // connect/folder_tool.mjs
+var rulesOf = (folder) => projectRules(folder).map(({ name, text: text6 }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text6);
 var refused14 = (reason) => ({ parts: [reason], failed: true });
 var TOOL2 = {
   name: "work_in_folder",
@@ -39790,7 +39841,7 @@ var FolderTool = class {
   async call(entry3, _name, input, gone2) {
     const { runs: runs4 } = this, run2 = runs4.running.get(entry3.chat);
     const current = () => run2 && run2.entry === entry3 && !gone2.aborted && runs4.may(run2) && runs4.store.get(entry3.chat)?.signed;
-    if (!current() || !entry3.locates || run2.unprompted || run2.parent || run2.side || run2.several || run2.coordinator || !run2.device || run2.place.access !== "all" || run2.place.id || run2.locating) return refused14("This chat cannot choose another working folder.");
+    if (!current() || !entry3.locates || run2.unprompted || run2.parent || run2.side || run2.several || !run2.device || run2.place.access !== "all" || run2.place.id || run2.locating) return refused14("This chat cannot choose another working folder.");
     runs4.underWay(run2);
     run2.came = true;
     run2.locating = true;
@@ -39807,6 +39858,7 @@ var FolderTool = class {
       }
       if (!at2 || !runs4.access.usable({ path: real3 }) || await remote(real3)) return refused14("Choose an existing, local project directory. Ask if the right one is unclear.");
       if (!current()) return refused14("The chat is no longer available.");
+      if (runs4.store.get(run2.chat).coordinates) return this.lead(run2, real3, at2);
       const busy = Boolean(runs4.atWork(real3));
       if (busy && (runs4.store.get(run2.chat).temporary || !runs4.projects.copies.roomy())) return refused14("Another chat is working there. Do not write to the original. Wait until it is free.");
       if (!busy) run2.target = real3;
@@ -39840,11 +39892,10 @@ var FolderTool = class {
       run2.changing = runs4.changes?.begin({ chat: run2.chat, turn: run2.turn.id, folder });
       await Promise.race([run2.changing?.ready, run2.halted]);
       if (!current()) return refused14("Permission or the directory changed. Stop work.");
-      const rules = projectRules(folder).map(({ name, text: text6 }) => "Project instructions from " + name + " (the person's instructions come first):\n" + text6);
       return { parts: [
         "Working folder: " + JSON.stringify(folder) + ". Use absolute paths and explicitly set this directory for every command in this answer. The current program still starts commands in the original chat folder. Existing attachments remain there. Files created there are no longer attached automatically. Future answers start in the working folder.",
         ...busy ? ["This is an isolated copy. Work only here. The app applies non-conflicting edits to the project automatically."] : [],
-        ...rules
+        ...rulesOf(folder)
       ] };
     } catch (error) {
       if (run2.place.id && !run2.over && !run2.stopping) runs4.stop(run2.chat, run2.request, "folder_gone");
@@ -39853,6 +39904,20 @@ var FolderTool = class {
       if (!run2.place.id) run2.target = "";
       run2.locating = false;
     }
+  }
+  /** Its own folder stays the one it works in. What it begins from now on works in the project. */
+  lead(run2, real3, at2) {
+    const { runs: runs4 } = this, project = runs4.access.locate(real3, at2, run2.device), chat = runs4.store.get(run2.chat);
+    const next = { ...chat, project, allowed: chat.allowed?.auto ? { auto: chat.allowed.auto } : void 0 };
+    runs4.store.save(next);
+    run2.place = { ...project, path: real3 };
+    run2.at = at2;
+    run2.turn.agent_settings.project = publicProject(next);
+    runs4.tasks.listed(run2.chat);
+    return { parts: [
+      `The project folder is ${JSON.stringify(real3)}. Chats you start from now on work in this project, each in its own copy. Read there what you need, and change nothing in it yourself: your own working folder stays the one you have.`,
+      ...rulesOf(real3)
+    ] };
   }
 };
 
@@ -43057,6 +43122,8 @@ var App = class {
     const projects = new ProjectTools(this.runs, this.running);
     this.runs.toolbox.parts.push(projects);
     this.easy = this.runs.easy = new Easy({ file: path68.join(device.dir, "easy.json"), log: log2 });
+    this.fast = new Fast({ file: path68.join(device.dir, "fast.json") });
+    if (drivers.chatgpt) drivers.chatgpt.fast = () => this.fast.on;
     this.strain = new Strain({ busy: () => this.occupied, log: log2, onLook: () => this.relief.look(), always: () => this.easy.on, ...strain });
     this.runs.onBegin = () => this.strain.wake();
     this.running.on("change", () => this.strain.wake());
@@ -43200,6 +43267,7 @@ var App = class {
       hosting: this.hosting,
       load: this.load,
       gauges: new Gauges({ strain: this.strain }),
+      fast: this.fast,
       easy: this.easy,
       goEasy: (on2) => this.goEasy(on2),
       holding: () => this.holding,
