@@ -660,6 +660,13 @@ def open_setup(page, options="{}"):
     return dialog
 
 
+def choose_both(dialog):
+    expect(dialog).to_have_attribute("data-step", "1")
+    dialog.locator('input[value="both"]').check()
+    dialog.get_by_role("button", name="Weitermachen", exact=True).click()
+    expect(dialog).to_have_attribute("data-step", "2")
+
+
 def place(page):
     """Where the window and its last large button stand."""
     page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1")
@@ -668,7 +675,9 @@ def place(page):
       const round = el => { const box = el.getBoundingClientRect(); return [box.top, box.bottom].map(Math.round); };
       const main = Array.from(document.querySelectorAll('.connect-end > :is(.connect-btn, .connect-wait)')).filter(el => el.offsetHeight).pop();
       const view = document.querySelector('.connect-view');
-      return { window: round(document.querySelector('.connect-sheet')), main: round(main), over: view.scrollHeight - view.clientHeight };
+      const actions = view.querySelectorAll('[data-main]:not([hidden])');
+      return { window: round(document.querySelector('.connect-sheet')), main: main && round(main), actions: actions.length,
+        over: view.scrollHeight - view.clientHeight, wide: view.scrollWidth - view.clientWidth };
     }""")
 
 
@@ -681,7 +690,7 @@ def serve_download(page):
 @SYSTEMS
 @VIEWS
 def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, system):
-    """One picture after the other, by itself; the window and its button stand still."""
+    """The window stays in place and each step has at most one main action."""
     computer = Computer(apps=APPS)
     name, own, tag = ("MacBook Pro", "Mac", "") if system == "mac" else ("Studio-PC", "PC", "windows-")
     context, page = open_app(browser, phase4_server, computer, view, agent=WINDOWS if system == "windows" else "")
@@ -690,6 +699,9 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
     try:
         dialog = open_setup(page)
         expect(dialog.get_by_role("heading")).to_have_text("Verbinde Claude oder ChatGPT mit consens")
+        places["plans"] = place(page)
+        shot(page, f"einrichtung-abo-{tag}{suffix(view)}")
+        choose_both(dialog)
         expect(dialog.locator(".connect-notch")).to_have_count(1 if system == "mac" else 0)
         download = dialog.get_by_role("link", name="Programm für den Mac laden" if system == "mac" else "Im Microsoft Store laden")
         expect(dialog.get_by_role("link", name="Mac mit Intel-Prozessor")).to_have_count(1 if system == "mac" else 0)
@@ -713,6 +725,7 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
 
         computer.devices.append(device(name=name, platform=system, claude=provider("claude", "signed_out", "signed_out"), chatgpt=provider("chatgpt", "absent")))
         expect(dialog.get_by_role("heading")).to_have_text(f"Dein {own} ist verbunden", timeout=9000)
+        expect(dialog).to_have_attribute("data-step", "3")
         expect(dialog.get_by_role("button", name="Claude: Anmelden")).to_be_visible()
         login = dialog.get_by_role("button", name="Weiter mit ChatGPT")
         expect(login).not_to_have_class(re.compile("is-light"))
@@ -721,8 +734,9 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         shot(page, f"einrichtung-3-offen-{tag}{suffix(view)}")
 
         computer.devices[0]["providers"]["claude"] = provider("claude")
-        expect(dialog.get_by_role("button", name="Loslegen")).to_be_visible(timeout=9000)
-        expect(login).to_have_class(re.compile("is-light"))
+        expect(dialog.get_by_role("button", name="Claude nutzen")).to_be_visible(timeout=9000)
+        expect(dialog).to_contain_text(name)
+        expect(login).not_to_have_class(re.compile("is-light"))
         places["one ready"] = place(page)
         shot(page, f"einrichtung-3-{tag}{suffix(view)}")
         login.click()
@@ -735,20 +749,21 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         expect(dialog.get_by_role("heading")).to_have_text("Alles bereit", timeout=9000)
         places["all ready"] = place(page)
         shot(page, f"einrichtung-4-{tag}{suffix(view)}")
+        expect(dialog).to_have_attribute("data-step", "4")
+        expect(dialog).to_contain_text("Du nutzt dein ChatGPT-Abo")
+        expect(dialog).to_contain_text("GPT-5.6 Sol")
+        expect(dialog).to_contain_text(name)
         dialog.get_by_role("button", name="Loslegen").click()
-        expect(dialog.get_by_role("heading")).to_have_text("Du nutzt dein ChatGPT-Abo")
-        places["told"] = place(page)
-        shot(page, f"einrichtung-5-{tag}{suffix(view)}")
-        dialog.get_by_role("button", name="Verstanden").click()
         expect(dialog).to_be_hidden()
         expect(page.locator("#questionInput")).to_be_focused()
-        assert page.evaluate("App.agentChat.pick().model_id") == "plan:claude:opus"
+        assert page.evaluate("App.agentChat.pick().model_id") == "plan:chatgpt:gpt-5.6-sol"
         assert len({tuple(item["window"]) for item in places.values()}) == 1, places
-        assert len({tuple(item["main"]) for item in places.values()}) == 1, places
+        assert all(item["actions"] <= 1 and item["wide"] <= 0 for item in places.values()), places
         assert not [key for key, item in places.items() if item["over"] > 0], places
 
-        # Said once: the next time "Get started" ends it.
+        # No plan was requested this time. The choice is explicit.
         dialog = open_setup(page)
+        dialog.get_by_role("button", name="ChatGPT nutzen").click()
         dialog.get_by_role("button", name="Loslegen").click()
         expect(dialog).to_be_hidden()
     finally:
@@ -784,7 +799,8 @@ def test_without_a_program_the_same_button_leads_to_the_line(browser, phase4_ser
     context, page = open_app(browser, phase4_server, computer, agent=WINDOWS if system == "windows" else "")
     try:
         dialog = open_setup(page)
-        expect(dialog).not_to_contain_text("laden")
+        choose_both(dialog)
+        expect(dialog.locator("a[download]")).to_have_count(0)
         dialog.get_by_role("button", name="Diesen Mac verbinden" if system == "mac" else "Diesen PC verbinden").click()
         expect(dialog.locator("code")).to_contain_text("install.sh | sh -s -- K7RQM-4WXTH" if system == "mac" else "install.ps1")
         expect(dialog.locator(".connect-state")).to_contain_text("Die Zeile gilt noch")
@@ -810,7 +826,7 @@ def test_the_menu_leads_straight_to_the_set_up(browser, phase4_server, view):
         assert page.locator(MENU).evaluate("el => [...el.querySelectorAll('button')].filter(button => button.checkVisibility()).pop().matches('.model-picker-connect-row')")
         shot(page, f"menue-verbinden-{suffix(view)}")
         row.click()
-        expect(dialog).to_have_attribute("data-view", "invite")
+        expect(dialog).to_have_attribute("data-view", "plans")
         # Opened with the pointer: the focus is inside and draws no ring.
         assert dialog.evaluate("el => el.contains(document.activeElement) && getComputedStyle(document.activeElement).outlineStyle === 'none'")
         page.keyboard.press("Tab")
@@ -826,6 +842,7 @@ def test_a_phone_leads_to_the_computer_and_goes_on_by_itself(browser, phase4_ser
                              before="navigator.share = async content => { window.__shared = content; };")
     try:
         dialog = open_setup(page)
+        choose_both(dialog)
         shot(page, f"einrichtung-am-telefon-{suffix(view)}")
         first = place(page)
         dialog.get_by_role("button", name="Link an meinen Computer senden").click()
@@ -833,7 +850,8 @@ def test_a_phone_leads_to_the_computer_and_goes_on_by_itself(browser, phase4_ser
         expect(dialog.locator("code")).to_have_count(0)
         computer.devices.append(device())
         expect(dialog.get_by_role("heading")).to_have_text("Alles bereit", timeout=9000)
-        assert place(page)["main"] == first["main"]
+        expect(dialog.get_by_role("button", name="ChatGPT nutzen")).to_be_visible()
+        assert place(page)["window"] == first["window"]
         shot(page, f"einrichtung-am-telefon-verbunden-{suffix(view)}")
         assert not [path for method, path in computer.calls if path.endswith("/pairings")]
     finally:
@@ -920,9 +938,10 @@ def test_the_welcome_comes_right_after_the_sign_in(browser, phase4_server):
         expect(dialog.get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible()
         shot(page, "einstieg-anmelden-desktop-hell")
         computer.devices[0]["providers"]["chatgpt"] = provider("chatgpt")
-        expect(dialog.get_by_role("heading")).to_have_text("Du nutzt dein ChatGPT-Abo", timeout=9000)
+        expect(dialog.get_by_role("heading")).to_have_text("Alles bereit", timeout=9000)
+        expect(dialog).to_contain_text("Du nutzt dein ChatGPT-Abo")
         shot(page, "einstieg-willkommen-desktop-hell")
-        dialog.get_by_role("button", name="Verstanden").click()
+        dialog.get_by_role("button", name="Loslegen").click()
         expect(dialog).to_be_hidden()
         assert page.evaluate("App.agentChat.pick().model_id") == "plan:chatgpt:gpt-5.6-sol"
     finally:
@@ -1313,6 +1332,7 @@ def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_
     serve_download(page)
     try:
         dialog = open_setup(page)
+        choose_both(dialog)
         with page.expect_download():
             dialog.get_by_role("link", name="Programm für den Mac laden").click()
         expect(dialog.get_by_role("heading")).to_have_text("Öffne consens in deinen Downloads")
@@ -1443,6 +1463,7 @@ def test_help_is_linked_only_where_there_is_a_page(browser, phase4_server, open_
             expect(links).to_have_attribute("href", "/help/connect#device_offline")
             shot(page, "karte-mit-hilfe-desktop-hell")
         dialog = open_setup(page, "{ another: true }")
+        choose_both(dialog)
         dialog.get_by_role("button", name="Was passiert auf dem Mac?").click()
         expect(dialog.get_by_role("link", name="Mehr dazu")).to_have_count(1 if open_page else 0)
     finally:
@@ -1858,7 +1879,7 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
 
 @VIEWS
 def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
-    """Out of one account and to the page for the next, without a second search for the button."""
+    """Open the new sign-in without giving up the current account first."""
     computer = Computer(device())
     context, page = open_app(browser, phase4_server, computer, view)
     try:
@@ -1879,7 +1900,7 @@ def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
         dialog = page.locator("#connectDialog")
         expect(dialog).to_contain_text("Anmeldung am Mac offen")
         ways = [path.rsplit("/", 1)[1] for _, path in computer.calls if "/providers/chatgpt/" in path]
-        assert ways == ["logout", "login"]
+        assert ways == ["login"]
         page.wait_for_timeout(400)
         shot(page, f"anderes-konto-anmeldung-{suffix(view)}")
     finally:

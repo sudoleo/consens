@@ -13,7 +13,7 @@ One can try ChatGPT Free. OpenAI decides at sign-in whether the account and work
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
-Open /app#connect on the computer itself, the model menu or [[Settings]] → [[Connections]] → {% if has.gemini_plan %}[[Connect a plan]]{% else %}[[Connect Claude or ChatGPT]]{% endif %}. Check the consens email and use [[Switch account]] if needed.
+Open /app#connect on the computer itself, the model menu or [[Settings]] → [[Connections]] → {% if has.gemini_plan %}[[Connect a plan]]{% else %}[[Connect Claude or ChatGPT]]{% endif %}. Check the consens email and use [[Switch account]] if needed. Choose ChatGPT, Claude or [[Both plans]]. If only one is available, setup skips this choice. Reopen in the same tab to continue.
 {% set apps = downloads() %}
 {% if apps.mac is defined %}- Mac download (macOS 13.5 or later): open it and confirm the account. {% if apps.mac_intel is defined %}For Intel use the link under the button.{% else %}For Intel use the Terminal line.{% endif %}
 {% endif %}
@@ -21,21 +21,32 @@ Open /app#connect on the computer itself, the model menu or [[Settings]] → [[C
 {% endif %}
 {% if apps %}[[Rather in the terminal]] gives the other way.
 {% endif %}
-- Without a download, including Linux: copy the line into Terminal or Windows PowerShell. Press Enter. It works once for {{ pairing_minutes }} minutes. [[Get a new line]] replaces it. Do not use root or sudo.
+- Without a download, including Linux: copy the line into Terminal or Windows PowerShell. Press Enter. It works once for {{ pairing_minutes }} minutes. Use [[Get a new line]] on expiry or [[Code already used?]] to replace it immediately. Do not use root or sudo.
 
 Check the full consens email address before you connect. If it is wrong, cancel, sign in to the right account on consens.io and start again. If a number appears, compare it with the one in the browser. Type y (j in German) only if they match. No or Enter cancels the connection and leaves the browser unapproved. After a cancellation or interruption, open the app again or choose [[Get a new line]] in the browser. Your chats stay on the computer.
 
-The initial choice is [[New folder]] (Enter in the terminal). To allow [[Whole computer]], choose it and then confirm full access separately. If Connect starts in PowerShell because the background task did not start, leave that window open. Then sign in to the plan. On a phone, the window sends or copies the link for the computer. See /help/connect#setup for blocked downloads or a failed start.
+The initial choice is [[New folder]] (Enter in the terminal). To allow [[Whole computer]], choose it and then confirm full access separately. If Connect starts in PowerShell because the background task did not start, leave that window open. Then sign in to the plan. On a phone, the window sends or copies the link for the computer. See /help/connect#setup for blocked downloads or a failed start. If you have connected computers already, choose where to open the login page or connect this computer.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
 needs: own_plans
-- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. The first time about 150 MB more are downloaded there.
-- Claude: If Claude Code is missing, choose [[Set up]] → [[Install]]. If installed, choose [[Settings]] → [[Connections]] → [[Sign in]] beside Claude. Paste the line in a new PowerShell or Terminal window on that computer. Press Enter and sign in with the paid Claude plan in the browser. The window updates automatically. Usage history can appear even when signed out.
+- ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. If Codex is missing, the first sign-in downloads about 150 MB.
+- Claude: Choose [[Set up]] → [[Install]] if Claude Code is missing, then [[Sign in]] beside Claude. Paste the line in a new PowerShell or Terminal window on the named computer. It uses the reported Claude path when available. Press Enter and sign in with your paid Claude plan in the browser. Setup updates automatically. Usage history can appear even when signed out.
 {% if has.gemini_plan %}- Gemini: [[Set up]] → [[Install]] downloads Google’s Antigravity CLI (about 300 MB, 800 MB during setup). [[Sign in]] opens Google Antigravity on the connected computer. Choose your Gemini account. Google may still require verification after sign-in. Follow its instructions, then return to consens and [[Sign in again]] with the same account. [[Open verification]] reopens the check. For a failed sign-in see [[Sign in with a command]]. To switch accounts use [[Other account]] if offered, otherwise `agy logout` and `agy login` in Terminal. If you see [[Show how]], update Connect or run `agy update`.
 {% endif %}
 
 consens never sees the password. Another ChatGPT account: [[Settings]] → [[Connections]] → the computer → tap the row ChatGPT → [[Use another account]]. Another Claude account: sign in to it in Claude Code on that computer.
+
+## Finish setup and choose the first model {#finish-plan-setup}
+words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64
+needs: own_plans
+At {{ computers }} computers, choose one to [[Disconnect]] and confirm before adding another. For the right download, look under Apple menu → About This Mac for Chip (Apple) or Processor (Intel). Windows Settings → System → About shows the system type. The Microsoft Store chooses the build.
+
+If the line won’t copy, it is selected for manual copying with Command+C or Ctrl+C. Find Terminal on Mac with Command and Space. On Windows, use PowerShell. Command Prompt cannot run the line. [[What does this line do?]] explains installation and removal.
+
+[[Everything is ready]] names the computer, account when known, model and the plan your first question counts toward. [[Get started]] selects it and puts the cursor in the chat. Nothing is sent until you ask. If offered, [[Check and repair connection]] is available on errors and beside each computer in [[Connections]].
+
+If several plans are ready and you have not picked one yet, choose which to start with. If your limit is reached, wait until the time shown or select another ready plan. If the computer lists no models, use [[Reload models]].
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was

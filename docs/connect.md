@@ -307,41 +307,68 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 ## Einrichten ohne Terminal (Mac und Windows)
 
-Der Weg für alle, die kein Terminal kennen: je Fenster ein Satz und ein Knopf. Die
-Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
+Der Dialog zeigt vier Schritte. Wer schon einen Anbieter oder Computer gewählt
+hat, setzt dort fort. Die Schritte folgen dem tatsächlichen Stand des Computers.
 
-1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf zum Laden der App.
-2. consens wartet und geht von selbst weiter.
-3. Der Nutzer öffnet die App. Sie würfelt ein Geheimnis (`verifier`), dessen SHA-256
-   (hex) `state` ist, lauscht auf
-   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
-   im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-   (`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
-   `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
-   eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und die drei Stufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
-   verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
-   der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
-   schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
-   eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
-   Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-   `connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
-   Apps; deren Code ist nicht gebunden.
+1. ChatGPT, Claude oder beide auswählen. Bei nur einem freigeschalteten Anbieter
+   steht die Wahl schon fest. Gemini erscheint nur bei Freischaltung.
+2. Der Browser erkennt das System. Wenn `connect.app` einen Download nennt, führt
+   der Hauptknopf zur App, sonst zur Zeile. „Lieber im Terminal“ bleibt beim
+   Download und beim Warten erreichbar. Die Hilfe erklärt Chip, Systemtyp,
+   PowerShell, Spotlight, Inhalt und Entfernen der Installation. Bei gesperrter
+   Zwischenablage markiert die Seite die Zeile. Ein verbrauchter oder abgelaufener
+   Code lässt sich sofort durch eine neue Zeile ersetzen. Bei fünf Computern bietet
+   der Dialog das Trennen eines Computers mit Rückfrage an.
+3. Die App fragt am Computer nach Konto und Zugriff. Die Seite wartet auf die
+   Entscheidung, erkennt vorhandene Anmeldungen und bietet die fehlenden Schritte an.
+   Falls Codex fehlt, lädt der Computer bei der ChatGPT-Anmeldung rund 150 MB.
+   Eine ausgelassene Browserfreigabe lässt sich nachholen. Installieren und
+   Freigeben erfordern jeweils eine Entscheidung.
+4. „Alles bereit“ zeigt den Computer, das Konto soweit bekannt, das Modell und
+   die Verfügbarkeit. „Loslegen“ setzt das angekündigte Modell für die erste Frage
+   und fokussiert das Eingabefeld. Es sendet nichts.
 
-   So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
-   einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
-   geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
-   mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
-   Der Code steht nur in der Weiterleitung auf den eigenen Computer: Die App antwortet
-   dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
-   `Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
-4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+Beim Schließen merkt sich der Tab die Auswahl für das angemeldete Konto
+(`consensio.connectSetup.v1`). Er speichert dafür weder die Zeile noch den Code.
+Der einmalige Downloadvermerk trägt die Abo-Auswahl zum Rückweg von der App.
+
+**Übergabe an die App**
+
+Beim Öffnen würfelt die App ein Geheimnis (`verifier`), dessen SHA-256
+(hex) `state` ist, lauscht auf
+`127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
+im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
+(`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
+`http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
+eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
+Kontoadresse und die drei Zugriffsstufen. „Neuer Ordner“ ist gewählt. „Ganzer Computer“
+verlangt nach „Verbinden“ eine eigene Bestätigung. Das Fenster nennt auch den Browser,
+der bei erfolgreicher Kopplung freigegeben wird. Das Fenster zu
+schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
+eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`. Die
+Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
+`connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
+Apps. Deren Code ist nicht gebunden.
+
+So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
+einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
+geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
+mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
+Der Code steht nur in der Weiterleitung auf den eigenen Computer. Die App antwortet
+dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
+`Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
+Der Rückweg setzt die Einrichtung am gekoppelten Computer fort.
 
 Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
 darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
 Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
-weiter. Am Handy gibt es dort nur den Link zum Verschicken.
+weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
+und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
+Bei mehreren Computern desselben Systems fragt es nach. Nach zwei Minuten
+zeigt es einen nächsten Schritt. Am Handy gibt es dort nur den Link zum Verschicken.
+Ein Abbruch während der Codevergabe verhindert die Weiterleitung und verwirft
+den ungenutzten Code.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Rückfragen einer
@@ -6614,8 +6641,9 @@ Versionsnummer gebildet. Keine Protokolle, Namen, IDs des Rechners, Pfade oder O
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Für die Claude-Anmeldung nennt die Anleitung das Programm aus `path` und ergänzt `auth login`.
-  Nach der Anmeldung aktualisiert sich der Stand von selbst.
+- Bei der Claude-Anmeldung nutzt die Anleitung den vom Computer gemeldeten
+  absoluten Programmpfad aus `path` in einfachen Anführungszeichen. Ohne Pfad zeigt sie unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
+  sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
   früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
   ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an
@@ -7127,9 +7155,19 @@ Kopieren. Dabei merkt sich das Konto den Wunsch (`plan_wish`) 14 Tage: Die Einri
 Handy wartet weiter, auch nach dem Neuladen. Kommt der Computer, geht es am Handy weiter
 und der Wunsch ist erledigt.
 
-**Fertig.** Mit ChatGPT als einzigem Abo folgt auf die Anmeldung direkt das Willkommen,
-um das OpenAI bittet (wessen Abo zählt, wo der Verbrauch steht), einmal je Konto
-(`plan_welcomed`). Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
+**Rechner und Abo.** Der Einrichtungslink fragt bei vorhandenen Computern, wo die
+Anmeldung geöffnet werden soll. Ein eigener Kopplungscode legt den Computer fest.
+Bei `awaiting: "access"` wartet die Seite auf die Entscheidung am Rechner.
+Nur ein verfügbares Modell auf genau diesem Computer erlaubt den Start. Bei
+mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
+Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
+Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
+Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
+nur die Anmeldung und blendet die bisherigen Kontohinweise sofort aus.
+
+**Fertig.** Wählt der Nutzer ChatGPT, steht das Willkommen von OpenAI mit dem
+Hinweis auf den Verbrauch und seiner Verwaltung im letzten Schritt. „Loslegen“
+bestätigt den Hinweis einmal je Konto (`plan_welcomed`). Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
 der Dialog bei der ersten Abo-Nachricht nur diesen Schritt, mit einem eigenen Satz über
 den Weg über den Computer.
 
