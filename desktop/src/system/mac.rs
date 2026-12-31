@@ -217,6 +217,9 @@ pub fn set_autostart(on: bool) {
     let Some(item) = login_item() else { return };
     let none: *mut *mut AnyObject = std::ptr::null_mut();
     let _: bool = unsafe { if on { msg_send![&*item, registerAndReturnError: none] } else { msg_send![&*item, unregisterAndReturnError: none] } };
+    if on && autostart() == Some(false) {
+        let _ = Command::new("/usr/bin/open").arg("x-apple.systempreferences:com.apple.LoginItems-Settings.extension").spawn();
+    }
 }
 
 /// Right after the computer has started everything wants to begin at once; this can wait, unless another copy waits for it.

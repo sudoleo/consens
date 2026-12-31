@@ -213,7 +213,7 @@ test("after pairing, a Windows task that never starts falls back to this termina
 });
 
 test("installing again replaces the running service, and removing takes the file away", async (t) => {
-  for (const [platform, first] of [["darwin", "bootout"], ["linux", "--user daemon-reload"], ["win32", "/End"]]) {
+  for (const [platform, first] of [["darwin", "print-disabled"], ["linux", "--user daemon-reload"], ["win32", "/Create"]]) {
     const home = tempDir(t);
     const calls = [];
     const service = new Service({

@@ -43,7 +43,7 @@ The message says when it is free again, if the provider names a time. Until then
 ## Program or Claude Code out of date {#plan-update}
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, warum kommt das Update nicht, update waits, wartet, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
-- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display.
+- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display. If the new program fails to start, Connect returns to its last working version. It waits a day before retrying that same version.
 - For Claude Code, use the update offered for the detected installation. If consens cannot identify its source, use the original installer or package manager on that computer. For the native installer run `claude update`. For Homebrew run `brew upgrade claude-code` or `brew upgrade claude-code@latest` for the latest channel. For WinGet use `winget upgrade Anthropic.ClaudeCode`. For a global npm installation use `npm install -g @anthropic-ai/claude-code@latest` with the original npm prefix.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}
@@ -81,7 +81,11 @@ needs: own_plans
 - The line or code is no longer valid: it lasts {{ pairing_minutes }} minutes and works once. Get a new one.
 - Already {{ computers }} computers: disconnect one first.
 - The window or terminal shows the wrong account: cancel (terminal: n), sign in to the right account in the browser, start again.
-- No space left, or the folder “.consens” in the user folder cannot be written: free some up or correct the rights.
+- Use 64-bit Windows 10 version 1809 or later, or macOS 13.5 or later. The installer chooses x64 or ARM64. Keep 512 MiB free and check write access to .consens in your user folder.
+- If the Microsoft Store is unavailable, choose the terminal option. Use Windows PowerShell. Command Prompt (cmd) cannot run the line. If a policy blocks it, ask IT.
+- For a failed download, ask IT to check the address, firewall, VPN and proxy. For a locked file, wait for the antivirus scan. For an invalid checksum or signature, download again from consens.io.
+- Run an interrupted installer again. Pairing, settings and chats stay. If startup is blocked, check Startup Apps on Windows or General → Login Items on Mac. Retry the repair. For terminal installations use `consens-connect run` and leave the window open.
+- If the Mac app cannot take over, keep the old service. Move the app to Applications, allow it in Login Items, and retry from its menu.
 - If Claude Code is missing, choose [[Set up]] → [[Install]], even if you have the Claude app. Run the sign-in line in PowerShell or Terminal on the connected computer.
 - For ChatGPT the first download is about 150 MB. If it stops, check the network and free space, then try again.
 - If the sign-in window did not open, check the default browser on that computer. Start a fresh sign-in if the previous one expired.

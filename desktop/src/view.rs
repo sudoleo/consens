@@ -138,6 +138,10 @@ fn standing(state: &State, words: &Words, now: f64) -> Item {
 
 pub fn menu(state: &State, now: f64) -> Menu {
     let words = Words::new(&state.language);
+    if state.connection == "handover" {
+        let retry = if state.autostart.is_none() { words.move_first() } else { words.login_needed() };
+        return Menu { works: vec![], groups: vec![vec![item("power", words.handover(), ""), item("power", retry, AUTOSTART)], vec![item("close", words.quit(), "quit")]] };
+    }
     let connected = !matches!(state.connection.as_str(), "" | "disconnected");
     let works = state
         .running
@@ -187,7 +191,8 @@ pub fn menu(state: &State, now: f64) -> Menu {
         third.push(item("down", words.newer(), "download"));
     }
     if state.autostart.is_some() {
-        third.push(Item { checked: state.autostart, ..item("power", words.autostart(), AUTOSTART) });
+        let title = if state.adopt && state.autostart == Some(false) { words.login_blocked() } else { words.autostart() };
+        third.push(Item { checked: state.autostart, ..item("power", title, AUTOSTART) });
     }
     third.push(item("close", words.quit(), "quit"));
     let groups = [waiting, first, second, third].into_iter().filter(|group: &Vec<Item>| !group.is_empty()).collect();
@@ -414,6 +419,17 @@ mod tests {
 
     fn texts(menu: &Menu) -> Vec<Vec<String>> {
         menu.groups.iter().map(|group| group.iter().map(|item| item.text.clone()).collect()).collect()
+    }
+
+    #[test]
+    fn a_failed_handover_offers_a_retry_without_claiming_to_be_connected() {
+        for setting in [None, Some(false)] {
+            let state = State { language: "de".into(), connection: "handover".into(), autostart: setting, ..State::default() };
+            let shown = menu(&state, 0.0);
+            assert_eq!(shown.groups[0][1].command, AUTOSTART);
+            assert!(shown.groups[0][1].text.contains(if setting.is_some() { "Autostart" } else { "Programme" }));
+            assert!(shown.groups.iter().flatten().all(|item| matches!(item.command.as_str(), "" | AUTOSTART | "quit")));
+        }
     }
 
     #[test]

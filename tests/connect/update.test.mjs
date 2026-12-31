@@ -14,6 +14,7 @@ import { FakeDriver } from "./fake_driver.mjs";
 import { listen, tell } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RESTART, Updater, newer, supervise, trusted } from "../../connect/update.mjs";
+import { RELEASE_KEY } from "../../connect/release-key.mjs";
 import { VERSION } from "../../connect/version.mjs";
 import { broken, bundle, describe } from "../../scripts/build_connect.mjs";
 import { FakeServer, connected, newChat, question, sleep, tempDir, until, tied } from "./helpers.mjs";
@@ -431,7 +432,9 @@ test("an answer begun during a download finishes even when a queued request is s
   assert.equal(readJson(path.join(paths.app, "current.json")).trial, true);
 });
 
-function installed(t, base) {
+function installed(t, base, pinnedKey) {
+  const installer = path.join(tempDir(t), "install.sh");
+  fs.writeFileSync(installer, fs.readFileSync("static/connect/install.sh", "utf8").replace(RELEASE_KEY, pinnedKey));
   const dir = tempDir(t);
   const paths = locate({ CONSENS_HOME: path.join(dir, ".consens"), CONSENS_FILES: path.join(dir, "consens") });
   // Stands in for the pinned Node, which is too large to download in a test.
@@ -440,7 +443,7 @@ function installed(t, base) {
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
   const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
-    const child = spawn("/bin/sh", ["static/connect/install.sh", ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn("/bin/sh", [installer, ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let text = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { text += chunk; });
     child.on("close", (code) => resolve({ code, text }));
@@ -450,9 +453,10 @@ function installed(t, base) {
 
 test("the install script checks the program and changes nothing when it is damaged", posix, async (t) => {
   const bytes = await bundle();
-  const pages = shop(describe(bytes), bytes);
+  const own = key(tempDir(t));
+  const pages = shop(describe(bytes, VERSION, own.file), bytes);
   const server = await FakeServer.open(t, { pages });
-  const { paths, install } = installed(t, server.base);
+  const { paths, install } = installed(t, server.base, own.key);
   // Without a terminal nobody can say yes, so it ends at the question.
   const first = await install("K7QXM-3PRTA");
   assert.match(first.text, /consens connect wird installiert/);
@@ -468,6 +472,11 @@ test("the install script checks the program and changes nothing when it is damag
     assert.ok(fs.statSync(named).mode & 0o100);
     assert.equal(ownName(node), named);
   }
+  const unsigned = describe(Buffer.from("process.exit(0)"));
+  Object.assign(pages, shop(unsigned, Buffer.from("process.exit(0)")));
+  assert.match((await install()).text, /Signatur/);
+  assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
+  Object.assign(pages, shop(describe(bytes, VERSION, own.file), bytes));
   pages[`/static/connect/consens-connect-${VERSION}.mjs`] = () => [200, Buffer.concat([bytes, Buffer.from("//")])];
   const second = await install("K7QXM-3PRTA");
   assert.match(second.text, /Es wurde nichts verändert/);
@@ -483,7 +492,7 @@ test("the running program replaces itself, and comes back when the new one never
   const [now, next, broken] = [withKey(await bundle()), withKey(await bundle("99.0.1")), Buffer.from("process.exit(1);")];
   const pages = { ...shop(describe(now, VERSION, own.file), now), "/connect/profile": () => [200, {}] };
   const server = await FakeServer.open(t, { pages, providers: [] });
-  const { paths, env, install } = installed(t, server.base);
+  const { paths, env, install } = installed(t, server.base, own.key);
   await install("K7QXM-3PRTA");
   writeJson(paths.device, { id: "d", token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: server.base, name: "Test" });
   const running = tied(t, path.join(paths.home, "bin", "consens-connect"), ["run"], { env });
@@ -510,4 +519,110 @@ test("the running program replaces itself, and comes back when the new one never
   running.kill("SIGTERM");
   assert.equal(await ended, 0);
   assert.equal(await tell(paths, "status"), null);
+});
+
+test("the replacement worker reports the failed trial even before checking for another update", async t => {
+  const { paths, old, next } = await staged(t);
+  old.back();
+  const fallback = new Updater({ paths, base: old.base, version: old.version, key: old.key });
+  assert.equal(fallback.check.result, "rolled_back");
+  assert.equal(fallback.check.rolledBackFrom, next.version);
+  assert.equal(fallback.check.rolledBackAt, old.state.refused_at);
+  assert.equal(await fallback.fetch(), false);
+  assert.equal(fallback.check.result, "rolled_back");
+  assert.equal(fallback.check.version, next.version);
+});
+
+test("a full disk recording the crash cannot keep the last verified program from starting", async t => {
+  const { old, next } = await staged(t);
+  failOnce(t, file => file === old.stateFile);
+  const started = [];
+  assert.equal(await supervise({ updater: old, start(version) {
+    started.push(version);
+    return { ended: Promise.resolve(version ? 1 : 0) };
+  } }), 0);
+  assert.deepEqual(started, [next.version, null]);
+});
+
+test("a locked trial and a synchronous spawn error both leave the verified launcher running", async t => {
+  for (const kind of ["locked", "spawn"]) {
+    const { old, next } = await staged(t);
+    const read = fs.readFileSync;
+    const mock = t.mock.method(fs, "readFileSync", (file, ...args) => {
+      if (kind === "locked" && file === next.file(next.version)) throw Object.assign(new Error(), { code: "EBUSY" });
+      return read(file, ...args);
+    });
+    let fallback = false;
+    assert.equal(await supervise({ updater: old, start(version) {
+      if (version) throw Object.assign(new Error(), { code: "EACCES" });
+      fallback = true;
+      return { ended: Promise.resolve(0) };
+    } }), 0);
+    mock.mock.restore();
+    assert.ok(fallback);
+    assert.equal(old.state.refused, next.version);
+  }
+});
+
+test("a broken candidate requesting its own restart cannot loop forever", async t => {
+  const { old, next } = await staged(t);
+  const started = [];
+  await supervise({ updater: old, start(version) {
+    started.push(version);
+    return { ended: Promise.resolve(version && started.length < 3 ? RESTART : 0) };
+  } });
+  assert.deepEqual(started, [next.version, null]);
+});
+
+test("even when the disk stays full, a previous worker sees the refused trial and will not fetch it again", async t => {
+  const { paths, old, next } = await staged(t);
+  const lock = t.mock.method(fs, "writeFileSync", () => { throw Object.assign(new Error(), { code: "ENOSPC" }); });
+  const result = await supervise({ updater: old, start(version) {
+    if (version) return { ended: Promise.resolve(1) };
+    const restored = new Updater({ paths, base: old.base, version: old.version, key: old.key });
+    assert.equal(restored.check.rolledBackFrom, next.version);
+    assert.equal(restored.check.result, "rolled_back");
+    return { ended: Promise.resolve(0) };
+  } });
+  lock.mock.restore();
+  assert.equal(result, 0);
+});
+
+test("an existing connection survives the installer, even with a release without a repair command", posix, async t => {
+  const own = key(tempDir(t));
+  const bytes = Buffer.from(`
+    if (process.argv[2] === "--version") console.log("${VERSION}");
+    else if (process.argv[2] === "repair") { console.log("help text"); process.exit(2); }
+    else if (process.argv[2] === "status") console.log("still running");
+    else process.exit(3);
+  `);
+  const server = await FakeServer.open(t, { pages: shop(describe(bytes, VERSION, own.file), bytes) });
+  const { paths, install } = installed(t, server.base, own.key);
+  connected(paths);
+  const device = fs.readFileSync(paths.device);
+  const result = await install("K7QXM-3PRTA");
+  assert.equal(result.code, 0, result.text);
+  assert.match(result.text, /still running/);
+  assert.doesNotMatch(result.text, /help text/);
+  assert.deepEqual(fs.readFileSync(paths.device), device);
+});
+
+test("a silent trial with no space left gets a last chance for a welcome, then the verified worker resumes", async t => {
+  const { old, next } = await staged(t);
+  const started = [];
+  const child = Promise.withResolvers();
+  const lock = t.mock.method(fs, "writeFileSync", () => { throw Object.assign(new Error(), { code: "ENOSPC" }); });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const result = supervise({ updater: old, trialTime: 50, start(version) {
+    started.push(version);
+    return version ? { ended: child.promise, stop: () => child.resolve(1) } : { ended: Promise.resolve(0) };
+  } });
+  t.mock.timers.tick(50);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [next.version]);
+  t.mock.timers.tick(50);
+  await new Promise(resolve => setImmediate(resolve));
+  lock.mock.restore();
+  assert.deepEqual(started, [next.version, null]);
+  assert.equal(await result, 0);
 });

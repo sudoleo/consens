@@ -48,6 +48,7 @@ struct Stay {
     /// The one the system may be showing right now must not go away under it.
     menus: [Option<Menu>; 2],
     begun: bool,
+    reported: Option<Option<bool>>,
     awake: Awake,
     again: Option<Instant>,
     leaving: bool,
@@ -56,6 +57,17 @@ struct Stay {
 impl Stay {
     fn start(&mut self) {
         self.again = None;
+        self.reported = None;
+        #[cfg(target_os = "macos")]
+        match system::Adoption::prepare() {
+            Ok(adoption) => self.program.adoption = adoption,
+            Err(()) => {
+                self.state.connection = "handover".into();
+                self.refresh_menu();
+                self.show();
+                return;
+            }
+        }
         let tell = self.tell.clone();
         if !self.program.start(move |news| {
             let _ = tell.send_event(News::Program(news));
@@ -91,13 +103,11 @@ impl Stay {
                 self.program.send("connect");
             }
         }
-        if let Some(on) = self.state.autostart_after(&before) {
+        if let Some(on) = self.state.autostart_after(&before)
+            && self.state.autostart != Some(on)
+        {
             system::set_autostart(on);
             self.state.autostart = system::autostart();
-            // A copy that cannot begin by itself leaves this to the one that can.
-            if self.state.adopt && self.state.autostart.is_some() {
-                self.program.send("adopted");
-            }
         }
         if self.state.running.len() != before.running.len()
             && let Some(mains) = system::mains()
@@ -195,6 +205,21 @@ impl Stay {
             self.look = look;
         }
         self.state.autostart = system::autostart();
+        if self.reported != Some(self.state.autostart) {
+            self.reported = Some(self.state.autostart);
+            self.program.send(match self.state.autostart {
+                Some(true) => "autostart on",
+                Some(false) => "autostart off",
+                None => "autostart unknown",
+            });
+        }
+        if self.state.adopt && self.state.autostart == Some(true) {
+            #[cfg(target_os = "macos")]
+            if let Some(adoption) = self.program.adoption.take() {
+                adoption.finish();
+            }
+            self.program.send("adopted");
+        }
         let menu = menu::build(&view::menu(&self.state, system::now()));
         if let Some(tray) = &self.tray {
             tray.set_menu(Some(Box::new(menu.clone())));
@@ -230,11 +255,9 @@ impl Stay {
             LEAVE => self.show_window(Shown::new(LEAVE, "", Why::Chosen, &self.state)),
             ACCESS => self.show_window(Shown::new(ACCESS, "", Why::Chosen, &self.state)),
             _ if command.starts_with(HOLD) => self.show_window(Shown::new(HOLD, command[HOLD.len()..].trim(), Why::Chosen, &self.state)),
+            AUTOSTART if self.state.connection == "handover" => self.start(),
             AUTOSTART => {
                 system::set_autostart(!system::autostart().unwrap_or(false));
-                if self.state.adopt {
-                    self.program.send("adopted");
-                }
                 self.refresh_menu();
             }
             "quit" => self.leaving = true,
@@ -303,6 +326,7 @@ pub fn run() {
         first: true,
         menus: [None, None],
         begun: false,
+        reported: None,
         awake: Awake::default(),
         again: None,
         leaving: false,

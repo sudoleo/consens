@@ -3,6 +3,10 @@
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
+mod mac_adoption;
+#[cfg(target_os = "macos")]
+pub use mac_adoption::Adoption;
+#[cfg(target_os = "macos")]
 mod mac_menu;
 #[cfg(target_os = "macos")]
 mod mac_move;

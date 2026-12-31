@@ -132,14 +132,36 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
    [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
    [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
-2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
-   SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
-   Programm im Terminal danach. Befehle:
+2. Die Skripte in `static/connect` prüfen vor dem ersten Paket die Plattform,
+   den Prozessor, den Platz (512 MiB) und die Schreibrechte für Programm,
+   Starter und Node. Windows braucht ab 10 Version 1809 ein 64-Bit-System
+   (x64 oder ARM64), macOS mindestens 13.5. Bei emulierter Shell entscheidet
+   der Prozessor des Systems. Wenn der Store gesperrt ist, funktioniert der
+   PowerShell-Weg unabhängig davon, soweit ihn die IT erlaubt. Eine falsche
+   Shell oder eine Richtlinie kann schon den Aufruf des Skripts verhindern.
+   Darum muss die Anleitung vor dem Kopieren PowerShell nennen.
+
+   Node kommt mit der im Skript festgelegten SHA-256-Prüfsumme nach
+   `~/.consens/node/<Paketname>`. Ein vorhandenes ausführbares Node derselben
+   Fassung und Architektur darf bleiben, auch im Ordner einer älteren Installation.
+   Die Skripte prüfen das Connect-Paket mit dem öffentlichen Ed25519-Schlüssel
+   aus `connect/release-key.mjs`, Größe, SHA-256 und einem Versionsaufruf.
+   Erst danach ersetzen sie den Starter atomar. Der Dienst kann bis dahin
+   und während einer laufenden Sitzung weiter seinen bisherigen Pfad benutzen.
+   Ein Abbruch hinterlässt höchstens Dateien neben dem laufenden Programm.
+   Die Deinstallation nimmt alle Laufzeitfassungen unter `node/` mit.
+
+   Ist der Rechner gekoppelt, bleibt die Kopplung bei erneutem Aufruf erhalten.
+   Der Installer ruft `repair` auf. Kennt das signierte Paket diesen Befehl noch
+   nicht, zeigt er mit `status` den Zustand der Verbindung an. Die Aktualisierung
+   übernimmt der Aufseher mit Rückweg. Für ein anderes Konto dient ausdrücklich
+   `consens-connect pair`. Sonst startet `consens-connect pair <code>`, ohne Code
+   fragt das Programm im Terminal danach. Befehle:
    - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
    - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
 
    macOS führt ein Programm ohne App in „Datenschutz & Sicherheit“ unter seinem Dateinamen. Deshalb
-   legt das Skript dort eine Kopie von Node als `node/bin/consens` an (auf APFS ohne eigenen Platz, mit
+   legt das Skript dort eine Kopie von Node als `bin/consens` neben Node an (auf APFS ohne eigenen Platz, mit
    der Unterschrift von Node), und der Dienst startet sie (`connect/listed.mjs`). Eine ältere Installation
    läuft weiter als „node“, bis jemand das Skript neu ausführt oder die KI den [Computer bedienen](#den-computer-bedienen)
    soll: Mit dem Namen gelten die Freigaben nicht mehr, und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
@@ -349,11 +371,16 @@ Die Seite im Fenster kommt aus der App, kann nichts laden und darf nur um das bi
 was sie gerade zeigt; Klicks eines Skripts zählen nicht. Token und Code verlassen den
 Computer nicht über sie.
 
-Findet die App eine Installation aus dem Terminal, entfernt sie deren Dienst und
-arbeitet mit denselben Chats und derselben Verbindung weiter. Weil dieser Dienst mit dem
-Computer begann, merkt sich das Programm die Übernahme (`adopt` in `settings.json`, noch
-bevor es ihn entfernt) und meldet sie, bis die Hülle ihren eigenen Autostart eingetragen
-hat und `adopted` antwortet.
+Die App arbeitet mit denselben Chats und derselben Verbindung weiter. Auf dem Mac
+prüft die Hülle vor der Übernahme eines eigenen LaunchAgent die Zuordnung zu
+`CONSENS_HOME` und den tatsächlichen Status des Anmeldeobjekts. Ohne Freigabe
+bleibt der alte Dienst in Betrieb, das Menü bietet einen neuen Versuch an.
+Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Das Programm merkt
+sich die Übernahme (`adopt` in `settings.json`) vor dem Anhalten des Dienstes.
+Die plist bleibt bis zur ersten Meldung der gekoppelten App erhalten. Endet
+der Start davor, lädt die Hülle den unveränderten Dienst wieder. Nur bei
+aktivem Autostart quittiert die Hülle mit `adopted`. Für die Diagnose meldet sie
+`autostart on|off|unknown` beim Start und bei Änderungen im Menü.
 
 **Autostart** trägt die App erst nach dem Verbinden ein und beim Trennen wieder aus
 oder nach der Übernahme einer solchen Installation (macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
@@ -6112,6 +6139,14 @@ Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher,
 die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
+`Service.inspect()` und `Service.repair()` in `connect/service.mjs` liefern
+`{ok, reason}`. Ein laufendes Programm bleibt bei der Reparatur aktiv.
+Ohne laufendes Programm muss der lokale Kontrollsocket nach dem Einrichten
+antworten. Eine angenommene Windows-Aufgabe allein reicht nicht. Bei einer
+Sperre Autostart bzw. Anmeldeobjekte prüfen, bei Firmenrichtlinien die IT
+fragen. Bis dahin kann `consens-connect run` im offenen Terminal laufen.
+Eine andere Installation und eine eingerichtete App haben Vorrang.
+
 **Weckzeiten** (`connect/clock.mjs`, `clock.json` im Ordner des Kontos): Wer im Programm eine
 braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stellt sie mit
 `clock.set({ id, kind, at, grace, data })`. Sie übersteht Schlaf und Neustart und klingelt höchstens
@@ -6150,10 +6185,17 @@ Aufseher prüft sie vor dem Start. Erreicht der Probelauf (`trial`) nicht binnen
 drei Minuten `welcome`, läuft wieder die alte Fassung. Das laufende Programm
 meldet dem Aufseher die erste Verbindung direkt über den Prozesskanal. So endet
 die Frist auch, wenn der Datenträger nicht einmal Platz für die Sperrdatei hat.
-Ein fehlgeschlagener Rückfall bei laufendem Prozess wird nach drei Minuten
-erneut versucht, solange die Verbindung ausbleibt. Ein älterer Aufseher kennt
+Scheitert das Speichern des Rückfalls, bekommt das Programm noch einmal
+drei Minuten für die Bestätigung. Bleibt es stumm und stimmt die Prüfsumme
+der alten Fassung, startet diese auch bei voller Platte. Ein älterer Aufseher kennt
 nur die Bestätigung über die Datei. Ein neuer Versuch mit
-derselben Version folgt frühestens nach einem Tag. Nach `welcome` bleibt ein
+derselben Version folgt frühestens nach einem Tag. Die zurückgekehrte Fassung
+meldet im lokalen Status `update.result = "rolled_back"`, `rolledBackFrom` und
+`rolledBackAt` (Millisekunden). Das gilt auch bei gesperrter Kandidatin oder
+wenn deren Start synchron scheitert. Lässt sich nach dem Ende des Prozesses
+der Rückfall nicht speichern, startet der Aufseher die vorherige Fassung
+nur mit passender Prüfsumme. Sie holt den Eintrag bei der nächsten Bestätigung
+nach. Nach `welcome` bleibt ein
 ausstehender Dateitausch als `pending` vermerkt, damit der Aufseher den erreichten
 Dienst weiterlaufen lässt. Connect ersetzt die Startdatei atomar, bestätigt dann
 die Fassung und räumt erst danach ältere Dateien auf. Bei einem Schreibfehler
@@ -6191,6 +6233,13 @@ jeden Abruf Pflicht.
    vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass sie dem Stand von `connect/`
    entspricht. Das gehört vor jeden Deploy.
 3. Mit dem Deploy nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
+
+**Installationsprobe** in `.github/workflows/desktop.yml`: nachts oder mit
+dem Eingabefeld `installation` auf Windows x64 und ARM64 sowie Intel-Mac
+und Apple-Chip. `desktop/tests/installation.mjs` braucht einen frischen
+GitHub-Rechner, denn es legt für dessen Benutzer wirklich den Dienst an.
+Die Pakete aus dem Checkout sind mit einem Wegwerfschlüssel signiert.
+Kopplung, Download und Updates laufen gegen einen lokalen Testserver.
 
 **Eine neue Fassung von Codex oder Node**: Version und Prüfsummen in
 `connect/programs.mjs` bzw. in beiden Installationsskripten. Bei Codex und bei der
