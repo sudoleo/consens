@@ -564,7 +564,7 @@
     rememberSelection(value);
     if (words && !questionField()?.value.trim()) App.composerDrafts.land(draftOf(words));
     render();
-    questionField()?.focus();
+    questionField()?.focus({ preventScroll: true });
   }
   // The other side cannot take this conversation: the chat stays where it
   // is, and a new one begins with the pick; what stands in the field, its
@@ -577,7 +577,7 @@
     rememberSelection(value);
     render();
     App.composerDrafts.land(message);
-    if (message.text?.trim()) input?.focus();
+    if (message.text?.trim()) input?.focus({ preventScroll: true });
   }
   function activityHost(key) {
     const host = byId("agentAnswerActivity");

@@ -133,14 +133,14 @@ body.is-hero:not(.direct-comparison-active) {
     background: transparent; color: var(--ink);
     font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 20px;
     cursor: pointer;
-    transition: background-color var(--dur-press) var(--ease-standard), margin-left var(--dur-layer) var(--ease-standard);
+    transition: background-color var(--dur-press) var(--ease-standard), margin-left var(--dur-layer) var(--ease-standard), max-width var(--dur-state) var(--ease-standard);
   }
   .chat-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-title svg {
     flex: 0 0 16px; width: 16px; height: 16px;
     fill: none; stroke: var(--ink-3); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
   }
-  .chat-title:disabled { color: var(--ink); cursor: default; }
+  .chat-title:disabled { color: var(--ink); opacity: 1; cursor: default; }
   .chat-title:disabled svg, .chat-title.is-renaming { display: none; }
   .chat-title[aria-expanded="true"] { background-color: var(--selected); }
   .chat-title:focus-visible, .top-new-run:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
@@ -160,6 +160,9 @@ body.is-hero:not(.direct-comparison-active) {
 
 @media (min-width: 1100px) {
   :is(.chat-title:not([hidden]), .chat-title-field) { height: 34px; margin-left: 14px; }
+  /* Once the text runs under the bar, a long name keeps to the room beside it: over its lines it could not be read, nor they. */
+  .is-scrolled .chat-title:not([hidden]) { max-width: max(96px, (100vw - var(--app-sidebar-offset, 0px) - var(--title-lane) - 704px) / 2 - 22px); }
+  body.is-sidebar-collapsed .is-scrolled .chat-title:not([hidden]) { max-width: max(160px, (100vw - var(--title-lane) - 704px) / 2 - 100px); }
   body.agent-sidebar-open .chat-title { --title-lane: var(--agent-panel-width, 346px); }
   /* The closed sidebar leaves New chat here. Out of the row, so that the name glides with the sidebar instead of stepping aside. */
   body.is-sidebar-collapsed:is(.is-watch-view, :not(.is-hero)) .top-new-run {

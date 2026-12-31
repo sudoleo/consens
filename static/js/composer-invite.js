@@ -57,7 +57,7 @@
     if (!App.isGuestComposer?.()) return false;
     const input = field();
     const text = input?.value || "";
-    if (!text.trim()) { input?.focus(); return true; }
+    if (!text.trim()) { input?.focus({ preventScroll: true }); return true; }
     App.saveQuestionDraft?.(text);
     // The text itself: only exactly this question goes out by itself later,
     // never one typed (or cut short) after this Send. A mode the guest chose
