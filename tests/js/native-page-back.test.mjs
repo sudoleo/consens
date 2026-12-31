@@ -18,6 +18,8 @@ function pages({ app = true, turns = true } = {}) {
   for (const button of document.querySelectorAll(".close-button")) {
     button.addEventListener("click", () => closed.push(button.closest("dialog").id));
   }
+  const errors = [];
+  window.addEventListener("error", event => { errors.push(event.message); event.preventDefault(); });
   const drag = (id, from, to, { rest = true } = {}) => {
     let at = 1000;
     const send = (type, x) => {
@@ -31,7 +33,7 @@ function pages({ app = true, turns = true } = {}) {
     if (rest) at += 400;
     send("pointerup", to);
   };
-  return { document, closed, drag };
+  return { document, closed, drag, errors };
 }
 
 describe("a page of the iPhone app under a finger from the left edge", () => {
@@ -55,6 +57,13 @@ describe("a page of the iPhone app under a finger from the left edge", () => {
     const browser = pages({ app: false });
     browser.drag("help", 4, 250);
     expect(browser.closed).toEqual([]);
+  });
+
+  it("lets a finger down in a dialog that is no page of its own", () => {
+    const { closed, drag, errors } = pages();
+    drag("share", 4, 250);
+    expect(errors).toEqual([]);
+    expect(closed).toEqual([]);
   });
 
   it("calls its button Back, and Close where it is a sheet or a browser's dialog", () => {

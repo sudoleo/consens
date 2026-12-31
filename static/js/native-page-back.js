@@ -37,7 +37,7 @@
     drag = null;
     if (!event.isPrimary || event.pointerType !== "touch" || event.clientX > EDGE || !native() || App.motion?.reduced?.()) return;
     const dialog = event.target.closest?.("dialog");
-    const content = dialog?.matches(PAGES) && dialog.querySelector(":scope > .modal-content:not([aria-hidden])");
+    const content = dialog?.matches(PAGES) ? dialog.querySelector(":scope > .modal-content:not([aria-hidden])") : null;
     if (!content?.contains(event.target)) return;
     drag = { dialog, content, id: event.pointerId, x: event.clientX, y: event.clientY, way: 0, width: content.offsetWidth, pace: App.motion.finger() };
   });

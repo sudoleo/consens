@@ -1,5 +1,5 @@
 {
-  "sources": "970381bf85c9",
+  "sources": "3ba4c48b0996",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -933,7 +933,7 @@
     },
     {
       "name": "native-gestures",
-      "src": "/static/dist/later-native-gestures.052f3581d4b7.js",
+      "src": "/static/dist/later-native-gestures.e35801eb9b52.js",
       "style": "/static/dist/later-native-gestures.b8b3bf088cdb.css"
     },
     {
@@ -1360,6 +1360,7 @@
     "later-memory-notes.a94574bd327e.js",
     "later-mention.74b47e367dca.js",
     "later-mention.0720a6dd1a85.js",
+    "later-native-gestures.052f3581d4b7.js",
     "later-native-passages.af503b6b8a19.css",
     "later-native-passages.ff1bd91746d5.css",
     "later-native-passages.eded9af28d86.js",
