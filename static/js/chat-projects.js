@@ -78,6 +78,7 @@
 //   about(id), chatsOf(id)       one of either kind {id, name, hint, folder}, and its chats, the last used first
 //   leadOf(id), canLead(id)      its project chat, the one that hands out tasks (docs/connect.md "Koordinierender
 //                        Chat"), or null; the computer on which one could begin, or null
+//   mainOf(id)           that one, else the first chat on a computer: what a project opens on a wide screen
 //   newChat(id), startLead(id), leads()   a new chat there, one that becomes the project chat with its first
 //                        message, and whether the next message is that one
 //   rename(id, name), remove(id, {keyboard}), takeOut(id, {keyboard})   the last two with Undo; a folder is only hidden
@@ -966,6 +967,10 @@
   // is an ordinary one of the project.
 
   const leadOf = id => chatsOf(id).find(entry => entry.coordinates === true) || null;
+  // The chat a project is, where its page has no room or no use: the one that hands out its tasks, else the first one on
+  // a computer. Programs that do not say yet when a chat began leave the one that rested longest.
+  const mainOf = id => leadOf(id) || chatsOf(id).filter(entry => bare(entry.id) && !entry.task && !App.connect.isTemporary?.(entry.id))
+    .sort((one, other) => String(one.began || one.timestamp || "").localeCompare(String(other.began || other.timestamp || "")) || one.id.localeCompare(other.id))[0] || null;
   const deviceOf = id => (App.connect?.devices?.() || []).find(device => device.id === id && device.online && device.coordinates) || null;
   function canLead(id) {
     const folder = about(id)?.folder || App.connectFolders?.of?.(newestThere(id));
@@ -1047,7 +1052,7 @@
   }
 
   // Where the words for its new chat stand: on its page, unless its project chat has the field there.
-  const toDraft = (id, options) => (id && leadOf(id) ? newChatIn(id) : App.watch?.openProject?.(id, options));
+  const toDraft = (id, options) => (id && (leadOf(id) || App.watch?.projectChat?.(id)) ? newChatIn(id) : App.watch?.openProject?.(id, options));
 
   // The sidebar's own "New chat" begins in no project.
   document.addEventListener("click", event => {
@@ -1099,7 +1104,7 @@
   App.chatProjects = Object.freeze({
     adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), onPage: id => id === paged, ordered, all, known, nameOf, titled, stateOf, standing, nowOf, halted, bring, hasInstructions, setInstructions, request: call, lost, folderGlyph, arrange, told, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     homeOf, handsOut: id => metaOf(id)?.coordinates === true, placeOf: placeFor, standsIn, glance, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
-    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, canLead, newChat: newChatIn, rename, remove, takeOut,
+    choices, showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, startsIn: () => startsIn, toDraft, about, chatsOf, leadOf, mainOf, canLead, newChat: newChatIn, rename, remove, takeOut,
     menus: { openAt, menuItem, place, close: closeMenu, openAtButton: () => openMenu?.button || null }, startLead, leads, disarm, startNew, begin, made, sketch, awaited, unsaved: id => unsaved.has(id),
     // Where the next new chat works is the project's.
     fixes: () => Boolean(armedId || armedLead || armedFolder), settle: settleDeletes, reset, icons: ICONS,

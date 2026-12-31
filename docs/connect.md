@@ -525,7 +525,7 @@ Pfade, Feldnamen, Frames und Turn-Formen sind die der vorhandenen Agent-Routen
 Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 `{bookmark}` sind dieselbe Kennung (32 Hex-Zeichen, vom Rechner gewürfelt).
 
-- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`.
+- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider` und `began`, wann der Chat begann (Hauptchat eines Projekts, `chatProjects.mainOf`).
   `query` ist auf 500 Zeichen gekürzt. Eine Seite endet auch vor `limit`, wenn sie zu
   groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten.
   `damaged: true` und `unread` (Kennungen): [Beschädigte Chats](#beschädigte-chats)
@@ -1117,10 +1117,10 @@ Bericht, der sagt, wo die Änderungen sind (`placeTold`; `brought: {turn, state,
 - Eine Aufgabe aus einem Programm, das noch auf den Klick des Nutzers wartete, wartet weiter darauf (`combine.mjs brings`): Was er dort zurückgenommen hatte, steht nirgends vermerkt.
 - Eine gestoppte oder abgebrochene Antwort geht nirgendwohin. Nimmt der Nutzer eine Übernahme zurück, wartet dieser Chat ab da auf seinen Klick (`by_hand`).
 - Ab 24 Kopien kann eine ungenutzte automatische oder Aufgaben-Kopie sofort weichen, von der das Projekt alles hat (`Projects.spare`). Ist keine entbehrlich, arbeitet die Aufgabe im Ordner und stellt sich dort an.
-- **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten bis zu vier, solange der Rechner Speicher hat). Automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat.
+- **Alte Kopien gehen von selbst** (`Projects.outdated`, alle 10 Minuten eine, solange der Rechner Speicher hat). Automatische und Aufgaben-Kopien weichen, wenn ihr Chat einen Tag ruht und das Projekt alles hat.
   Nach drei Tagen weicht auch eine, die noch bis zu 300 Dateien und 50 MB für sich allein hat: Diese Dateien, auch von Git ignorierte, kommen vorher geprüft in einen Ordner `~/consens/<Titel> Rest-…` (`Copies.setAside`).
   `moved.kept` nennt ihn, die Leiste am Chat und das Modell sagen es weiter. Mehr als das, eine Verknüpfung oder Unlesbares lässt die Kopie stehen; einen Tag später wird sie wieder geprüft.
-  Was in Git liegt, zählt nur dann als vorhanden, wenn das Git des Projekts selbst jeden Commit erreicht: Branches, Tags, Stashes, Worktrees und alles, worauf die Kopie seit ihrem Beginn stand (`Repository.held`). Eine vorgemerkte Fassung, die in keiner Datei steht, hält die Kopie ebenfalls.
+  Was in Git liegt, zählt nur dann als vorhanden, wenn das Git des Projekts selbst jeden Commit erreicht: jeder Name unter `refs/` außer `remotes`, Stashes und alles, worauf die Kopie seit ihrem Beginn stand (`Repository.held`). Es halten sie auch: ein Worktree, der dort erst entstand, eine vorgemerkte Fassung, die in keiner Datei steht, und eine offene Änderung in einem Ordner, der nicht verglichen wird (etwa `Pods`).
   Vom Nutzer verlangte Kopien und solche mit zurückgenommener Übernahme (`by_hand`) bleiben, bis er sie verwirft.
 
 **Updates.** Die Seite des Projekts zeigt, was geschieht. Von selbst steht dort das Ergebnis jeder Aufgabe. Will der Nutzer mehr, sagt er es dem Projektchat in seinen Worten („ich will Bild-Updates aus jeder Session“):

@@ -153,16 +153,15 @@ function sinceCopy(git, since, name = "HEAD") {
   return [...commits];
 }
 
-/** What the worktrees of a repository stand on, or null where one cannot be read. */
-function besides(git) {
-  const dir = path.join(git, "worktrees"), commits = [];
-  if (!fs.existsSync(dir)) return commits;
-  for (const name of fs.readdirSync(dir)) {
-    const said = readPlain(git, path.join("worktrees", name, "HEAD"), 4096)?.bytes?.toString("utf8").trim();
-    if (COMMIT.test(said)) commits.push(said);
-    else if (!said?.startsWith("ref: refs/heads/")) return null;
-  }
-  return commits;
+/** Whether a copy has only the worktrees it began with. Nobody looks into another one, and what is not committed there stands nowhere else. */
+function sameWorktrees(git, original) {
+  const dir = path.join(git, "worktrees");
+  if (!fs.existsSync(dir)) return true;
+  const said = (common, name, file) => readPlain(common, path.join("worktrees", name, file), 4096)?.bytes?.toString("utf8");
+  return fs.readdirSync(dir).every((name) => ["gitdir", "HEAD"].every((file) => {
+    const own = said(git, name, file);
+    return own !== undefined && own === said(original, name, file);
+  }));
 }
 
 /** The names a repository has for its commits, read where Git keeps them. */
@@ -193,6 +192,15 @@ class Names {
     const dir = path.join(this.common, "refs", kind);
     if (fs.existsSync(dir)) for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) if (entry.isFile()) found.add(["refs", kind, ...path.relative(dir, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep)].join("/"));
     return new Set([...found].map((ref) => this.commit(ref)).filter(Boolean));
+  }
+
+  /** What every name stands for but those of other repositories: branches, tags, notes and whatever else a program put there. */
+  own() {
+    const dir = path.join(this.common, "refs");
+    const kinds = new Set([...this.packed.keys()].map((ref) => ref.split("/")).filter((ref) => ref.length > 2).map(([, kind]) => kind));
+    if (fs.existsSync(dir)) for (const entry of fs.readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) kinds.add(entry.name);
+    kinds.delete("remotes");
+    return new Set([...kinds].flatMap((kind) => [...this.tips(kind)]));
   }
 
   get head() {
@@ -636,8 +644,10 @@ export class Repository {
    * folder names or has stood on since, so that only files can still be
    * missing there. False as well where one cannot be read for certain, where
    * something is unfinished, and where a version is staged that no file has.
+   * `compared(name)`: whether the files of the two folders are compared there.
+   * Git can know files in a folder that is left out of that (`Pods`).
    */
-  async held(folder, original, known, { logs = {} } = {}) {
+  async held(folder, original, known, { logs = {}, compared = () => true } = {}) {
     if (!known.length || !this.program) return false;
     const here = this.within(folder);
     if (here.length !== known.length || known.some((name) => !here.some((repository) => path.join(repository, ".git") === name))) return false;
@@ -645,19 +655,19 @@ export class Repository {
       const git = path.join(folder, repository, ".git"), root = path.join(original, repository), other = gitOf(root, this.home);
       if (other?.root !== root || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return false;
       const source = new Names(other);
-      if (pending(git) || !source.resolved()) return false;
-      const index = indexOf(git);
+      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return false;
+      const index = indexOf(git), inside = repository ? `${repository}/` : "";
       const mine = await this.inside(path.join(folder, repository), async (ask, { names: refs }) => {
         if (refs.git !== git || !refs.resolved()) return null;
         if (parts(await ask("ls-files", "--stage", "-z")).some((line) => line.startsWith("160000"))) return null;
         const open = await ask("status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty");
-        if (parts(open).some((line) => /^(?:U.|.U|[^ ][^ ]) /.test(line))) return null;
-        const recent = sinceCopy(git, logs[`${repository ? `${repository}/` : ""}.git`] || 0), stashed = sinceCopy(git, 0, "refs/stash"), beside = besides(git);
-        return recent && stashed && beside && [...refs.tips("heads"), ...refs.tips("tags"), refs.head.commit, refs.commit("refs/stash"), ...recent, ...stashed, ...beside].filter(Boolean);
+        if (parts(open).some((line) => /^(?:U.|.U|[^ ][^ ]) /.test(line) || !compared(inside + line.slice(3)))) return null;
+        const recent = sinceCopy(git, logs[`${inside}.git`] || 0), stashed = sinceCopy(git, 0, "refs/stash");
+        return recent && stashed && [...refs.own(), refs.head.commit, refs.commit("refs/stash"), ...recent, ...stashed].filter(Boolean);
       });
       if (!mine || pending(git) || index !== indexOf(git)) return false;
       const stashes = sinceCopy(source.common, 0, "refs/stash");
-      const there = new Set([source.head.commit, ...source.tips("heads"), ...(stashes || []), source.commit("refs/stash"), ...source.tips("tags"), ...source.tips("remotes")].filter(Boolean));
+      const there = new Set([source.head.commit, ...source.tips("heads"), ...(stashes || []), source.commit("refs/stash"), ...source.own(), ...source.tips("remotes")].filter(Boolean));
       const open = [...new Set(mine)].filter((commit) => !there.has(commit));
       if (open.length > MOST_TIPS) return false;
       // Asked in the original: a commit it does not know is an error there, and so an answer as well.

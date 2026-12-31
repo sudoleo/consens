@@ -1808,7 +1808,7 @@
    "{count} things waiting"
   ],
   "project-runs": [
-   "Tasks the project chat hands out show up here."
+   "The other chats of this project show up here."
   ],
   "project-chat": [
    "“{title}” reached its limit"

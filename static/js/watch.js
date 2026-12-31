@@ -559,12 +559,12 @@
     });
   }
 
-  // Beside a chat that is wide enough stands all there is to a project (connect-panel.js), so there its project chat is
-  // what opens. Its page is for where only one of the two has room, and for a project that has no such chat yet.
+  // Beside a chat that is wide enough stands all there is to a project (connect-panel.js), so there its main chat is
+  // what opens. Its page is for where only one of the two has room, and for a project without a chat on a computer.
   const besideQuery = window.matchMedia?.("(min-width: 1200px)");
   function projectChat(id) {
     if (!id || !besideQuery?.matches || nativeTabs() || document.documentElement.classList.contains("native-chat")) return "";
-    return window.App.chatProjects?.leadOf?.(id)?.id || "";
+    return window.App.chatProjects?.mainOf?.(id)?.id || "";
   }
   async function openProjectChat(id, chat, focus) {
     const shown = window.App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId === chat && !window.App.runRegistry.opening();

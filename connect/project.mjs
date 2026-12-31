@@ -30,7 +30,8 @@ import { copyPlain, createWorkspace, folded, markOf, openNoLinks, openPlain, ope
 const MAX_FILES = 100_000;
 const AT_ONCE = 64;
 /** So much of a copy nobody uses any more is kept when it goes (`setAside`). One that has more only for itself stays whole. */
-const MOST_KEPT = 300, KEPT_BYTES = 50 * 1024 * 1024;
+export const MOST_KEPT = 300;
+const KEPT_BYTES = 50 * 1024 * 1024;
 /** Belong to a computer and not to a project: in the copy, because programs need them, but never compared. */
 const HEAVY = new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
 /** Say what a program or an agent may do from now on, so no agent takes them over. */
@@ -1109,8 +1110,10 @@ export class Copies {
     const unchanged = copy.git === before;
     if (!repositories.length) return unchanged ? {} : null;
     if ((!unchanged && !names && !held) || !this.repository) return null;
-    const safe = await (held && !unchanged
-      ? this.repository.held(folder, project, repositories, { logs }).then((all) => (all ? {} : null))
+    const aside = new Set(copy.aside);
+    const compared = (name) => name.split("/").every((part, at, parts) => !heavy(part) && !aside.has(parts.slice(0, at + 1).join("/")));
+    const safe = await (held
+      ? this.repository.held(folder, project, repositories, { logs, compared }).then((all) => (all ? {} : null))
       : this.repository.alone(folder, names || [], project, repositories, { unchanged, logs })).catch(() => null);
     if (!safe) return null;
     // The Git subprocesses can take seconds. A new file or operation in

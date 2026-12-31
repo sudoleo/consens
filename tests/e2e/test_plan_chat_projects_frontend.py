@@ -68,7 +68,9 @@ def place(page, chat):
 
 
 def inside(page, project):
-    """The chats on the page of this project."""
+    """The chats on the page of this project, in a window too narrow for its main chat with the others beside it."""
+    if page.viewport_size["width"] >= 1200:
+        page.set_viewport_size({"width": 1180, "height": page.viewport_size["height"]})
     page.evaluate("id => App.watch.openProject(id)", project)
     expect(page.locator("#projectPageTitle")).to_be_visible()
     return page.locator(".project-results .project-from-name")

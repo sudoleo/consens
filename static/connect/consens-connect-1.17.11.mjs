@@ -2003,6 +2003,7 @@ function bookmarkMeta(chat) {
     mode: "Agent",
     model_label: chat.model_label || "",
     timestamp: chat.updated_at,
+    began: chat.created_at,
     pinned: Boolean(chat.pinned_at),
     pinned_at: chat.pinned_at || null,
     project_id: null,
@@ -6931,11 +6932,11 @@ var MOST_FIELDS = 4;
 var OTHER = "_other";
 function fieldsOf(form) {
   const given2 = form?.properties || {}, required = Array.isArray(form?.required) ? form.required : [];
-  const besides4 = (name) => name.endsWith(OTHER) && name.slice(0, -OTHER.length) in given2 && given2[name]?.type === "string" && !required.includes(name);
-  const fields = Object.entries(given2).filter(([name]) => !besides4(name)).map(([name, field]) => {
+  const besides3 = (name) => name.endsWith(OTHER) && name.slice(0, -OTHER.length) in given2 && given2[name]?.type === "string" && !required.includes(name);
+  const fields = Object.entries(given2).filter(([name]) => !besides3(name)).map(([name, field]) => {
     const multiple = field?.type === "array", offered = multiple ? field.items : field;
     const choices = [offered?.oneOf, offered?.anyOf, Array.isArray(offered?.enum) && offered.enum.map((value) => ({ const: value }))].find(Array.isArray) || [];
-    return { name, other: besides4(name + OTHER) ? name + OTHER : "", multiple, question: field?.description || field?.title, choices: choices.filter((one) => typeof one?.const === "string").slice(0, 10) };
+    return { name, other: besides3(name + OTHER) ? name + OTHER : "", multiple, question: field?.description || field?.title, choices: choices.filter((one) => typeof one?.const === "string").slice(0, 10) };
   });
   const answerable = fields.length > 0 && fields.length <= MOST_FIELDS && fields.every(({ choices }) => choices.length) && required.every((name) => fields.some((field) => field.name === name));
   return answerable ? fields : null;
@@ -7834,15 +7835,14 @@ function sinceCopy(git, since, name = "HEAD") {
   }
   return [...commits];
 }
-function besides(git) {
-  const dir = path16.join(git, "worktrees"), commits = [];
-  if (!fs17.existsSync(dir)) return commits;
-  for (const name of fs17.readdirSync(dir)) {
-    const said5 = readPlain(git, path16.join("worktrees", name, "HEAD"), 4096)?.bytes?.toString("utf8").trim();
-    if (COMMIT.test(said5)) commits.push(said5);
-    else if (!said5?.startsWith("ref: refs/heads/")) return null;
-  }
-  return commits;
+function sameWorktrees(git, original) {
+  const dir = path16.join(git, "worktrees");
+  if (!fs17.existsSync(dir)) return true;
+  const said5 = (common, name, file) => readPlain(common, path16.join("worktrees", name, file), 4096)?.bytes?.toString("utf8");
+  return fs17.readdirSync(dir).every((name) => ["gitdir", "HEAD"].every((file) => {
+    const own2 = said5(git, name, file);
+    return own2 !== void 0 && own2 === said5(original, name, file);
+  }));
 }
 var Names = class {
   /** Of what `gitOf` found: a worktree shares all but its own HEAD with the repository it belongs to. */
@@ -7870,6 +7870,16 @@ var Names = class {
       for (const entry3 of fs17.readdirSync(dir, { recursive: true, withFileTypes: true })) if (entry3.isFile()) found.add(["refs", kind, ...path16.relative(dir, path16.join(entry3.parentPath ?? entry3.path, entry3.name)).split(path16.sep)].join("/"));
     }
     return new Set([...found].map((ref) => this.commit(ref)).filter(Boolean));
+  }
+  /** What every name stands for but those of other repositories: branches, tags, notes and whatever else a program put there. */
+  own() {
+    const dir = path16.join(this.common, "refs");
+    const kinds = new Set([...this.packed.keys()].map((ref) => ref.split("/")).filter((ref) => ref.length > 2).map(([, kind]) => kind));
+    if (fs17.existsSync(dir)) {
+      for (const entry3 of fs17.readdirSync(dir, { withFileTypes: true })) if (entry3.isDirectory()) kinds.add(entry3.name);
+    }
+    kinds.delete("remotes");
+    return new Set([...kinds].flatMap((kind) => [...this.tips(kind)]));
   }
   get head() {
     const said5 = start(path16.join(this.git, "HEAD")).trim();
@@ -8291,8 +8301,10 @@ ${plain8.join("")}`);
    * folder names or has stood on since, so that only files can still be
    * missing there. False as well where one cannot be read for certain, where
    * something is unfinished, and where a version is staged that no file has.
+   * `compared(name)`: whether the files of the two folders are compared there.
+   * Git can know files in a folder that is left out of that (`Pods`).
    */
-  async held(folder, original, known4, { logs = {} } = {}) {
+  async held(folder, original, known4, { logs = {}, compared = () => true } = {}) {
     if (!known4.length || !this.program) return false;
     const here = this.within(folder);
     if (here.length !== known4.length || known4.some((name) => !here.some((repository2) => path16.join(repository2, ".git") === name))) return false;
@@ -8300,19 +8312,19 @@ ${plain8.join("")}`);
       const git = path16.join(folder, repository2, ".git"), root = path16.join(original, repository2), other = gitOf(root, this.home);
       if (other?.root !== root || !fs17.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return false;
       const source = new Names(other);
-      if (pending(git) || !source.resolved()) return false;
-      const index = indexOf(git);
+      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return false;
+      const index = indexOf(git), inside5 = repository2 ? `${repository2}/` : "";
       const mine = await this.inside(path16.join(folder, repository2), async (ask, { names: refs }) => {
         if (refs.git !== git || !refs.resolved()) return null;
         if (parts(await ask("ls-files", "--stage", "-z")).some((line8) => line8.startsWith("160000"))) return null;
         const open5 = await ask("status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty");
-        if (parts(open5).some((line8) => /^(?:U.|.U|[^ ][^ ]) /.test(line8))) return null;
-        const recent = sinceCopy(git, logs[`${repository2 ? `${repository2}/` : ""}.git`] || 0), stashed = sinceCopy(git, 0, "refs/stash"), beside = besides(git);
-        return recent && stashed && beside && [...refs.tips("heads"), ...refs.tips("tags"), refs.head.commit, refs.commit("refs/stash"), ...recent, ...stashed, ...beside].filter(Boolean);
+        if (parts(open5).some((line8) => /^(?:U.|.U|[^ ][^ ]) /.test(line8) || !compared(inside5 + line8.slice(3)))) return null;
+        const recent = sinceCopy(git, logs[`${inside5}.git`] || 0), stashed = sinceCopy(git, 0, "refs/stash");
+        return recent && stashed && [...refs.own(), refs.head.commit, refs.commit("refs/stash"), ...recent, ...stashed].filter(Boolean);
       });
       if (!mine || pending(git) || index !== indexOf(git)) return false;
       const stashes = sinceCopy(source.common, 0, "refs/stash");
-      const there2 = new Set([source.head.commit, ...source.tips("heads"), ...stashes || [], source.commit("refs/stash"), ...source.tips("tags"), ...source.tips("remotes")].filter(Boolean));
+      const there2 = new Set([source.head.commit, ...source.tips("heads"), ...stashes || [], source.commit("refs/stash"), ...source.own(), ...source.tips("remotes")].filter(Boolean));
       const open4 = [...new Set(mine)].filter((commit) => !there2.has(commit));
       if (open4.length > MOST_TIPS) return false;
       const only = open4.length ? await this.inside(root, (ask) => ask("rev-list", "--max-count=1", ...open4, "--not", ...[...there2].slice(0, MOST_TIPS))).catch(() => null) : "";
@@ -9753,7 +9765,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.10";
+var VERSION = "1.17.11";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -14538,7 +14550,7 @@ var MOST3 = 10 * 1024 * 1024;
 var sumOf2 = (bytes2) => createHash12("sha256").update(bytes2).digest("hex");
 var native = (name) => name.split("/").join(path31.sep);
 var problem = (code2) => Object.assign(new Error(code2), { code: code2 });
-function besides2() {
+function besides() {
   const word2 = randomBytes7(6).toString("hex");
   return { fresh: `.consens-${word2}.new`, aside: `.consens-${word2}.old` };
 }
@@ -16642,6 +16654,7 @@ var Coordination = class _Coordination {
   /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
   async room() {
     const { projects } = this.runs;
+    if (projects.full === "copies_full") await this.cleaning;
     if (projects.full === "copies_full") await this.cleared(() => projects.spare((id) => this.rests(id), (id) => this.vacate(id)));
     return !projects.full;
   }
@@ -19669,7 +19682,9 @@ var Copies = class {
     const unchanged = copy2.git === before;
     if (!repositories.length) return unchanged ? {} : null;
     if (!unchanged && !names5 && !held || !this.repository) return null;
-    const safe = await (held && !unchanged ? this.repository.held(folder, project, repositories, { logs }).then((all) => all ? {} : null) : this.repository.alone(folder, names5 || [], project, repositories, { unchanged, logs })).catch(() => null);
+    const aside = new Set(copy2.aside);
+    const compared = (name) => name.split("/").every((part2, at2, parts2) => !heavy(part2) && !aside.has(parts2.slice(0, at2 + 1).join("/")));
+    const safe = await (held ? this.repository.held(folder, project, repositories, { logs, compared }).then((all) => all ? {} : null) : this.repository.alone(folder, names5 || [], project, repositories, { unchanged, logs })).catch(() => null);
     if (!safe) return null;
     const latest3 = [];
     const files = await this.look(copy2, latest3);
@@ -20093,7 +20108,7 @@ var Undo = class {
     if (why) return why;
     if (!alike(now2, next)) {
       for (const version of [now2, next]) keep(this.dir(chat), turn, version, true);
-      const names5 = besides2();
+      const names5 = besides();
       record3.doing = { path: file.path, back: back3, from: noted(now2), to: noted(next), after, ...names5 };
       this.mark(chat, turn);
       this.store.write(this.file(chat, turn), record3);
@@ -24241,9 +24256,15 @@ var Projects = class {
     if (consent?.spare && lost.files && !kept) return { unavailable: true };
     const files = kept ? lost.rest.map(({ name }) => name) : lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, by_hand: _byHand, ...chat } = this.store.get(id);
-    this.rememberDiscard(chat);
-    if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot);
-    this.store.save({ ...chat, moved: { after: chat.turn_count, ...twin ? { discarded: twin.id } : {}, ...consent?.spare ? { spare: true } : {}, ...kept?.folder ? { kept: kept.folder } : {}, lost: files.slice(0, MOST7.most), more: Math.max(0, files.length - MOST7.most), ...lost?.pushed ? { pushed: lost.pushed } : {} } });
+    try {
+      this.rememberDiscard(chat);
+      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot);
+      this.store.save({ ...chat, moved: { after: chat.turn_count, ...twin ? { discarded: twin.id } : {}, ...consent?.spare ? { spare: true } : {}, ...kept?.folder ? { kept: kept.folder } : {}, lost: files.slice(0, MOST7.most), more: Math.max(0, files.length - MOST7.most), ...lost?.pushed ? { pushed: lost.pushed } : {} } });
+    } catch (error) {
+      if (kept?.folder && this.store.get(id)?.twin) await removeWorkspace(this.copies.files, kept.folder, kept.made).catch(() => {
+      });
+      throw error;
+    }
     if (twin) await this.copies.drop(twin.id, { checked: true });
     return null;
   }
@@ -24546,20 +24567,20 @@ var Projects = class {
   async clear(id, idle, before, keep3 = false) {
     const free = () => this.may(this.store.get(id), idle);
     const lost = await this.rejoin(id, { spare: true, idle: free }).catch(() => null);
-    if (!lost?.copy || lost.git || lost.files && !keep3 || !free()) return false;
+    if (!lost?.copy || lost.git || lost.files > (keep3 ? MOST_KEPT2 : 0) || !free()) return false;
     return await this.rejoin(id, { copy: lost.copy, seen: lost.seen, spare: true, keep: keep3, idle: free }, () => {
       if (!free()) no6("cancelled");
       return before(id);
     }).catch(() => ({})) === null;
   }
   /**
-   * Lets go what has rested long enough, a few in each round, so that copies
-   * do not pile up. What could not go is looked at again a day later: until
+   * Lets go what has rested long enough, one in each round, for reading all of
+   * a copy keeps other answers waiting. What could not go is looked at again a day later: until
    * then the project may have got the rest of it.
    */
   async outdated(idle, before, now2 = Date.now()) {
     const old = this.sparable(idle).filter(({ id, updated_at: at2 }) => now2 - Date.parse(at2) >= RESTED && now2 - (this.looked.get(id) ?? -Infinity) >= RESTED);
-    for (const { id, updated_at: at2 } of old.slice(0, LOOKED_AT)) {
+    for (const { id, updated_at: at2 } of old.slice(0, 1)) {
       this.looked.set(id, now2);
       if (await this.clear(id, idle, before, now2 - Date.parse(at2) >= RESTED_LONG)) this.looked.delete(id);
     }
@@ -39256,7 +39277,7 @@ var DO4 = {
   decide: ({ runs: runs4 }, { chat, request, id, ...answer }) => runs4 ? runs4.decide(text4(chat), text4(request), text4(id), answer) : "over"
 };
 var onlyLess = (request, most) => ["show", "tools", "remove", "forget", "disable", "decline", "ask"].includes(request?.do) || request?.do === "decide" && request.action === "deny" || request?.do === "grant" && LEVELS.includes(request.level) && Boolean(most) && above(most, request.level);
-var besides3 = (program, request) => request?.do === "tools" ? { tools: extrasOf(program).local() } : {};
+var besides2 = (program, request) => request?.do === "tools" ? { tools: extrasOf(program).local() } : {};
 async function decideHere(program, request) {
   const what = request && typeof request === "object" ? request.do : "";
   if (!Object.hasOwn(DO4, what)) return "invalid";
@@ -42677,7 +42698,7 @@ var App = class {
   /** `request` as in person.mjs. Resolves to how things stand after it, with `error` when it did not work. */
   async person(request) {
     const error = await decideHere(this, request);
-    return { ...this.local(), ...besides3(this, request), error };
+    return { ...this.local(), ...besides2(this, request), error };
   }
   clean() {
     for (const chat of this.store.expired()) if (!this.runs.of(chat.id).length) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
@@ -43649,7 +43670,7 @@ var Desktop = class {
     const { app, device } = this;
     if (!device) return { error: "over" };
     const access = app ? null : accessOf(this.paths, device);
-    const now2 = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), ...besides3({ access, paths: this.paths }, request), holds: [] };
+    const now2 = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), ...besides2({ access, paths: this.paths }, request), holds: [] };
     this.decided = { do: String(request?.do || ""), error: now2.error, count: (this.decided?.count || 0) + 1 };
     this.tell();
     return now2;
@@ -44072,7 +44093,7 @@ var Terminal = class {
     }
     const access = accessOf(this.paths, device, { home: this.home });
     const error = appSetUp(this.paths) && (request.do === "ask" || !onlyLess(request, access.most)) ? "window" : await decideHere({ access, paths: this.paths }, request);
-    return { ...access.local(), ...besides3({ access, paths: this.paths }, request), holds: [], error };
+    return { ...access.local(), ...besides2({ access, paths: this.paths }, request), holds: [], error };
   }
   /** Says why something did not work. Returns whether it did. */
   well({ error }) {

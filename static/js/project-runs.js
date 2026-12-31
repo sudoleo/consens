@@ -1,7 +1,7 @@
 // App.projectRuns: the other chats of a project beside the one on the page, in
 // the panel at its right (connect-panel.js): what needs the person, what is at
 // work, what waits and what is done. A click opens one in the chat's place.
-// The project chat itself is not among them: it is where one comes back to.
+// Its main chat is not among them: it is where one comes back to.
 //
 //   follow(host, project, chat)  draws the runs of that project into `host` and
 //                                goes on doing so; `chat`: the one on the page.
@@ -21,7 +21,7 @@
   let frame = 0, stepped = null, waiting = 0;
 
   const others = project => {
-    const main = projects.leadOf(project)?.id;
+    const main = projects.mainOf(project)?.id;
     return projects.chatsOf(project).filter(chat => chat.id !== main && !App.connect.isTemporary(chat.id));
   };
 
@@ -95,7 +95,7 @@
       return true;
     }
     const at = Object.assign(element("div", "project-runs"), { id: "projectRuns" });
-    const empty = Object.assign(element("p", "project-runs-empty"), { textContent: App.t("Tasks the project chat hands out show up here.") });
+    const empty = Object.assign(element("p", "project-runs-empty"), { textContent: App.t("The other chats of this project show up here.") });
     const more = Object.assign(element("button", "project-runs-more"), { type: "button", textContent: App.t("Show earlier") });
     more.addEventListener("click", () => {
       const after = shown.lists.querySelectorAll('[data-group="done"] .tasks-open').length;

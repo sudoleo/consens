@@ -26,7 +26,7 @@ The field begins a chat{% if has.own_plans %} or writes to the project chat{% en
 ## A project beside its chat {#project-runs}
 words: rechte Leiste, panel, Läufe, sessions, runs, overview, side panel, Übersicht neben dem Chat, Aufgaben rechts, Projekt öffnet Chat, wo ist die Projektseite
 needs: own_plans
-On a computer with a wide window, a project with a project chat opens in that chat. The panel at its right lists the other chats of the project: what needs you, works, waits or is done. Choose one to open it; “…” at the top of the panel has [[Instructions]], [[Rename]] and [[Stop all]]. Close the panel and it stays closed until you open it with the button at the top right. Narrower windows and phones show the page of the project instead.
+On a computer with a wide window, a project opens in its main chat: the project chat, else the first chat it had on your computer. The panel at its right lists the other chats of the project: what needs you, works, waits or is done. Choose one to open it; “…” at the top of the panel has [[Instructions]], [[Rename]] and [[Stop all]]. Close the panel and it stays closed until you open it with the button at the top right. Narrower windows and phones show the page of the project instead.
 
 ## The project chat, which hands out tasks {#project-chat}
 words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Aufgaben verteilen, delegate, parallel, several tasks at once, mehrere Aufgaben gleichzeitig, start chats, Unteraufgaben, project manager, collect results

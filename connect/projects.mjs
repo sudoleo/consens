@@ -36,6 +36,7 @@ import { alike, look, sumOf } from "./exchange.mjs";
 import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
+import { MOST_KEPT } from "./project.mjs";
 import { lies, within } from "./places.mjs";
 import { sessionsOf } from "./store.mjs";
 import { begin, entry } from "./undo.mjs";
@@ -282,10 +283,16 @@ export class Projects {
     if (consent?.spare && lost.files && !kept) return { unavailable: true };
     const files = kept ? lost.rest.map(({ name }) => name) : lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, by_hand: _byHand, ...chat } = this.store.get(id);
-    this.rememberDiscard(chat);
-    if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot);
-    // The intent and the end of the chat's claim must survive a crash together.
-    this.store.save({ ...chat, moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), ...(consent?.spare ? { spare: true } : {}), ...(kept?.folder ? { kept: kept.folder } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}) } });
+    try {
+      this.rememberDiscard(chat);
+      if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot);
+      // The intent and the end of the chat's claim must survive a crash together.
+      this.store.save({ ...chat, moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), ...(consent?.spare ? { spare: true } : {}), ...(kept?.folder ? { kept: kept.folder } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}) } });
+    } catch (error) {
+      // The chat keeps its copy, so nothing was put aside.
+      if (kept?.folder && this.store.get(id)?.twin) await removeWorkspace(this.copies.files, kept.folder, kept.made).catch(() => {});
+      throw error;
+    }
     if (twin) await this.copies.drop(twin.id, { checked: true });
     return null;
   }
@@ -609,7 +616,7 @@ export class Projects {
   async clear(id, idle, before, keep = false) {
     const free = () => this.may(this.store.get(id), idle);
     const lost = await this.rejoin(id, { spare: true, idle: free }).catch(() => null);
-    if (!lost?.copy || lost.git || (lost.files && !keep) || !free()) return false;
+    if (!lost?.copy || lost.git || lost.files > (keep ? MOST_KEPT : 0) || !free()) return false;
     return await this.rejoin(id, { copy: lost.copy, seen: lost.seen, spare: true, keep, idle: free }, () => {
       if (!free()) no("cancelled");
       return before(id);
@@ -617,13 +624,13 @@ export class Projects {
   }
 
   /**
-   * Lets go what has rested long enough, a few in each round, so that copies
-   * do not pile up. What could not go is looked at again a day later: until
+   * Lets go what has rested long enough, one in each round, for reading all of
+   * a copy keeps other answers waiting. What could not go is looked at again a day later: until
    * then the project may have got the rest of it.
    */
   async outdated(idle, before, now = Date.now()) {
     const old = this.sparable(idle).filter(({ id, updated_at: at }) => now - Date.parse(at) >= RESTED && now - (this.looked.get(id) ?? -Infinity) >= RESTED);
-    for (const { id, updated_at: at } of old.slice(0, LOOKED_AT)) {
+    for (const { id, updated_at: at } of old.slice(0, 1)) {
       this.looked.set(id, now);
       if (await this.clear(id, idle, before, now - Date.parse(at) >= RESTED_LONG)) this.looked.delete(id);
     }

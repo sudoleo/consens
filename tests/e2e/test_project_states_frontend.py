@@ -95,6 +95,12 @@ class Project(Scene):
     def leer(self):
         pass
 
+    def ohne(self):
+        """Nobody hands out tasks here: chats like any other, the first of which is where it began."""
+        for number, title, gist, at in ((LEAD, "Test des neuen Projekts", "Womit fangen wir an?", -9), (FIRST, "Zweiter Versuch", "Deine Nachricht ist da.", -5)):
+            self.rows.append(chat_row(number, title, provider="claude", timestamp=_iso(minutes=-1 if number == LEAD else at), began=_iso(minutes=at), gist=gist))
+            self.placed[f"{number:032x}"] = ID
+
     def eine(self):
         self.lead("Ich habe eine Aufgabe verteilt und melde mich, sobald sie fertig ist.", minutes=-4, state="running")
         self.give(AT_WORK[0], "running", minutes=-4, told={"step": STEPS[0], "since": _iso(minutes=-4)})

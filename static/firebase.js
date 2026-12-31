@@ -2736,6 +2736,8 @@ function bookmarkMeta(bookmark) {
     // The project chat, which hands out tasks (chat-projects.js leadOf), and one of those.
     ...(bookmark?.coordinates === true ? { coordinates: true, orders: bookmark.orders || [], order: bookmark.order || "" } : {}),
     ...(bookmark?.task ? { task: bookmark.task } : {}),
+    // When a chat on the user's computer began (chat-projects.js mainOf).
+    ...(bookmark?.began ? { began: bookmark.began } : {}),
   };
 }
 
@@ -2772,9 +2774,12 @@ function upsertBookmarkMeta(bookmark, {
     }
     if (meta.pinned === undefined) Object.assign(meta, { pinned: existing.pinned, pinned_at: existing.pinned_at });
     if (meta.project_id === undefined) meta.project_id = existing.project_id ?? null;
+    if (!meta.began && existing.began) meta.began = existing.began;
     window.bookmarksData[existingIndex] = meta;
     updateBookmarkDOM(meta);
   } else {
+    // One that begins here has been written to once. Its computer says it exactly with the next list.
+    if (runId && !meta.began && meta.timestamp && window.App?.connect?.chat?.(meta.id)) meta.began = meta.timestamp;
     if (prepend) window.bookmarksData.unshift(meta);
     else {
       page?.positions.set(meta.id, window.bookmarksData.length);

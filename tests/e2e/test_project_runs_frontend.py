@@ -74,6 +74,23 @@ def test_a_project_opens_its_chat_with_the_others_beside_it(browser, phase4_serv
         context.close()
 
 
+def test_without_a_chat_that_hands_out_tasks_the_first_one_is_the_project(browser, phase4_server):  # noqa: F811
+    context, page = into(browser, phase4_server, "ohne")
+    try:
+        expect(page.locator("#projectPage")).to_be_hidden()
+        expect(page.locator("body")).to_contain_text("Ich habe die Aufgaben verteilt.")
+        # Written to last or not, it stays the one, and the list has only the other.
+        expect(page.locator("#projectRuns .tasks-name")).to_have_text(["Zweiter Versuch"])
+        expect(page.locator("#chatProjectBack")).to_be_hidden()
+        snap(page, "ohne-mac-hell")
+        page.locator("#projectRuns .tasks-open").click()
+        expect(page.locator("#chatProjectBack")).to_be_visible()
+        page.locator("#chatProjectBack").click()
+        expect(page.locator("body")).to_contain_text("Ich habe die Aufgaben verteilt.")
+    finally:
+        context.close()
+
+
 def test_one_opens_in_the_middle_and_the_way_back_leads_to_the_project_chat(browser, phase4_server):  # noqa: F811
     context, page = into(browser, phase4_server, "frage")
     try:

@@ -45,8 +45,8 @@
     return folder ? { folder } : {};
   }
 
-  // A project chat with its orders, and what it gave to others (order-tasks.js).
-  const orders = ({ coordinates, orders: given, order, task }) => ({ ...(coordinates === true ? { coordinates, orders: given || [], order } : {}), ...(task ? { task: { ...task, pictures: undefined, updates: undefined } } : {}) });
+  // When it began, a project chat with its orders, and what it gave to others (order-tasks.js).
+  const orders = ({ coordinates, orders: given, order, task, began }) => ({ ...(typeof began === "string" && began ? { began } : {}), ...(coordinates === true ? { coordinates, orders: given || [], order } : {}), ...(task ? { task: { ...task, pictures: undefined, updates: undefined } } : {}) });
 
   function keep() {
     clearTimeout(writing);

@@ -142,6 +142,15 @@ test("a copy that rested for a day goes if the project has all of it, without wa
   assert.ok(app.store.chats.size);
 });
 
+test("what was put aside goes again where the copy could not be given up", async (t) => {
+  const { app, after, twin, folder } = await rested(t);
+  fs.writeFileSync(path.join(folder, "small.txt"), "only here");
+  t.mock.method(app.runs.projects.copies, "prepareDiscard", () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); });
+  await after(4);
+  assert.equal(twin().folder, folder);
+  assert.deepEqual(fs.readdirSync(app.runs.projects.copies.files).filter((name) => name.includes("Rest")), []);
+});
+
 test("a small rest only the copy has is put aside after three days, and only then the copy goes", async (t) => {
   const { app, server, chat, after, twin, moved, folder, drivers, say } = await rested(t);
   fs.mkdirSync(path.join(folder, "notes"));
@@ -193,7 +202,7 @@ test("a copy stays whole where its rest is too much, cannot be copied, or change
 });
 
 test("Git in a copy keeps it only for what the project's own Git does not have", async (t) => {
-  const prepare = (project) => { git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
+  const prepare = (project) => { fs.mkdirSync(path.join(project, "Pods")); fs.writeFileSync(path.join(project, "Pods", "lib.txt"), "lib\n"); git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
   const { project, after, twin, folder } = await rested(t, { prepare });
   const stays = async (why) => { await after(4); assert.equal(twin()?.folder, folder, why); };
   const at = (...args) => git(folder, ...args);
@@ -214,6 +223,19 @@ test("Git in a copy keeps it only for what the project's own Git does not have",
   at("stash", "apply", "-q");
   await stays("a stash");
   at("stash", "drop", "-q");
+  at("notes", "add", "-m", "a note");
+  await stays("a note");
+  at("update-ref", "-d", "refs/notes/commits");
+  at("worktree", "add", "-q", "-b", "inner", path.join(".claude", "worktrees", "inner"));
+  fs.writeFileSync(path.join(folder, ".claude", "worktrees", "inner", "open.txt"), "not committed");
+  await stays("a worktree of its own");
+  at("worktree", "remove", "--force", path.join(".claude", "worktrees", "inner"));
+  fs.writeFileSync(path.join(folder, "Pods", "lib.txt"), "changed where nobody compares\n");
+  await stays("a changed file in a folder that is not compared");
+  at("add", "Pods");
+  await stays("the same, staged");
+  at("reset", "-q", "--hard");
+  fs.writeFileSync(path.join(folder, "new.txt"), "ok");
   at("branch", "beside");
   await after(4);
   assert.deepEqual([twin(), fs.existsSync(folder)], [undefined, false]);

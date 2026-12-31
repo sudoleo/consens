@@ -195,6 +195,8 @@ export class Coordination {
   /** Whether one more copy can be made. An old one that nobody needs makes way for it. Without room the task works in the project folder. */
   async room() {
     const { projects } = this.runs;
+    // One round of `tidy` need not have made the room this asks for.
+    if (projects.full === "copies_full") await this.cleaning;
     if (projects.full === "copies_full") await this.cleared(() => projects.spare((id) => this.rests(id), (id) => this.vacate(id)));
     return !projects.full;
   }
