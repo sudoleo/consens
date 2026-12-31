@@ -15905,6 +15905,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   kopierbaren lokalen Zeile. Nur der Nutzer startet die Anmeldung. Ein einzelner bekannter
   Rechner bleibt beim Aufruf für ein Abo auch offline das Ziel, bis jemand einen anderen wählt.
   Rückmeldungen gelten nur für den laufenden Dialog und den gewählten Rechner.
+  Bei `#connect` mit bekannten Computern und bei mehreren möglichen Zielen fragt
+  der Dialog nach. `connect.js` übernimmt `awaiting`, den Programmpfad `path`
+  und `resets_at` als `resetsAt`. Zum Start prüft `firstReady` genau das gewählte
+  Abo und den Rechner erneut. `handOver` übergibt die Gültigkeitsprüfung an
+  `desktop-pairing.js`, das nach Abbruch einen verspäteten Code verwirft.
+  Freiwillige Updates prüfen am selben Computer auch `availableVersion`.
   Beim Öffnen des Rechnermenüs lädt die Seite den Stand erneut und aktualisiert auch die
   eingeblendete Versionsnummer. `GET /agent/connect` übernimmt sie bei verbundenen Geräten
   direkt aus `Line.version` des aktuellen WebSockets, bei getrennten aus der Datenbank.

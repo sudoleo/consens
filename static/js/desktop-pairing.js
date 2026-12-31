@@ -25,12 +25,16 @@
       return;
     }
     // The dialog can run this again after a failed attempt.
-    async function hand() {
-      if (!current()) return;
+    async function hand(active = () => true) {
+      if (!current() || !active()) return;
       const made = await App.connectSetup.newPairing(CHALLENGE.test(call.state) ? { challenge: call.state } : {});
       if (!current()) return;
       const target = address(call, made?.code);
-      if (!target || !made?.pairing_id) throw new Error("That didn’t work. Try again.");
+      if (!active() || !target || !made?.pairing_id) {
+        if (made?.pairing_id) App.connectSetup.cancelCode(made);
+        if (!active()) return;
+        throw new Error("That didn’t work. Try again.");
+      }
       keep({ pairing: String(made.pairing_id) });
       App.connectDesktop.go(target);
     }

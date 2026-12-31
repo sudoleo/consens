@@ -1247,7 +1247,6 @@
   "Changes requested": "Änderungen gewünscht",
   "Checks of pull request #{number} failed. Find out why, fix it and push.": "Im Pull Request #{number} sind Checks fehlgeschlagen. Finde heraus, warum, behebe es und pushe.",
   "Then push.": "Pushe danach.",
-  "From the chat “{title}”": "Aus dem Chat „{title}“",
   "No open notes": "Keine offenen Anmerkungen",
   "1 answer not checked": "1 Antwort nicht geprüft",
   "{count} answers not checked": "{count} Antworten nicht geprüft",
@@ -1583,5 +1582,17 @@
   "Counted from what the programs of your plans record on your computer. Only the sums leave it.": "Gezählt aus dem, was die Programme deiner Abos auf deinem Computer aufzeichnen. Nur die Summen verlassen ihn.",
   "Connect {provider}, and this page shows what your plan uses on your computer.": "Verbinde {provider}, dann siehst du hier, was dein Abo auf deinem Computer verbraucht.",
   "You: {answer}": "Du: {answer}",
-  "Show quote: {quote}": "Zitat zeigen: {quote}"
+  "Show quote: {quote}": "Zitat zeigen: {quote}",
+  "Which computer?": "Welcher Computer?",
+  "Choose the computer to update.": "Wähle den Computer für das Update.",
+  "Sign-in opens on the computer you choose.": "Die Anmeldung öffnet sich auf dem Computer, den du auswählst.",
+  "Choose access on your computer": "Zugriff am Computer festlegen",
+  "Open the app again on your computer. If it still doesn’t connect, try the terminal.": "Öffne das Programm am Computer noch einmal. Bleibt die Verbindung aus, nutze die Terminalzeile.",
+  "Couldn’t load the models. Check your connection and try again.": "Die Modelle konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+  "Use {provider}": "{provider} nutzen",
+  "The provider couldn’t send the model list.": "Der Anbieter konnte die Modellliste nicht senden.",
+  "No models were reported by this computer.": "Dieser Computer hat keine Modelle gemeldet.",
+  "Which plan do you want to start with?": "Mit welchem Abo möchtest du starten?",
+  "OpenAI’s page opens on {computer}. Choose your other account there. Your chats stay.": "Auf {computer} öffnet sich die Seite von OpenAI. Wähle dort dein anderes Konto. Deine Chats bleiben erhalten.",
+  "Waiting for access": "Wartet auf deine Zugriffsentscheidung"
 }

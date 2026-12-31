@@ -17,15 +17,19 @@ On the computer itself, open consens in the browser: [[Settings]] → [[Connecti
 - Mac and Windows: the window offers the small app (on Windows from the Microsoft Store): open it, confirm the account and choose which files the AI may work with. [[Rather in the terminal]] beside the button gives a line instead.
 - Linux, or where there is no app: a line for the terminal, on Windows for PowerShell. Copy, paste, press Enter, answer three questions (account, this browser, files). It is valid for {{ pairing_minutes }} minutes and works once; [[Get a new line]] makes another. It is not meant for root or sudo.
 
+If you already have computers, check the name before signing in. The setup link lets you choose an existing computer or connect this one. If the computer is waiting for an access decision, answer it there.
+
 If a number is shown, it must be the same on both sides. To allow your browser, type y (German: j) and press Enter. Enter alone skips approval. If Connect starts in PowerShell because the background task did not start, leave that window open. Then sign in to the plan. On a phone, the window sends or copies the link for the computer.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
 needs: own_plans
 - ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. The first time about 150 MB more are downloaded there.
-- Claude: If Claude Code is missing, choose [[Set up]] → [[Install]]. If installed, choose [[Settings]] → [[Connections]] → [[Sign in]] beside Claude. Paste the line in a new PowerShell or Terminal window on that computer. Press Enter and sign in with the paid Claude plan in the browser. The window updates automatically. Usage history can appear even when signed out.
+- Claude: If Claude Code is missing, choose [[Set up]] → [[Install]]. If installed, choose [[Settings]] → [[Connections]] → [[Sign in]] beside Claude. The line uses the path reported by Claude Code when available. Paste it in a new PowerShell or Terminal window on that computer. Press Enter and sign in with the paid Claude plan in the browser. The window updates automatically. Usage history can appear even when signed out.
 {% if has.gemini_plan %}- Gemini: [[Set up]] → [[Install]] downloads Google’s Antigravity CLI (about 300 MB, 800 MB during setup). [[Sign in]] opens Google Antigravity on the connected computer. Choose your Gemini account. Google may still require verification after sign-in. Follow its instructions, then return to consens and [[Sign in again]] with the same account. [[Open verification]] reopens the check. For a failed sign-in see [[Sign in with a command]]. To switch accounts use [[Other account]] if offered, otherwise `agy logout` and `agy login` in Terminal. If you see [[Show how]], update Connect or run `agy update`.
 {% endif %}
+
+Start with the plan you connected. If several are ready, choose one. If your limit is reached, wait until the time shown or select another ready plan. If the computer lists no models, use [[Reload models]].
 
 consens never sees the password. Another ChatGPT account: [[Settings]] → [[Connections]] → the computer → tap the row ChatGPT → [[Use another account]]. Another Claude account: sign in to it in Claude Code on that computer.
 

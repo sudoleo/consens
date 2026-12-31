@@ -286,7 +286,12 @@ Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner L
 darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
 Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
-weiter. Am Handy gibt es dort nur den Link zum Verschicken.
+weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
+und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
+Bei mehreren Computern desselben Systems fragt es nach. Nach zwei Minuten
+zeigt es einen nächsten Schritt. Am Handy gibt es dort nur den Link zum Verschicken.
+Ein Abbruch während der Codevergabe verhindert die Weiterleitung und verwirft
+den ungenutzten Code.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Rückfragen einer
@@ -6418,7 +6423,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
-- Claude nicht angemeldet: Die Anleitung zeigt unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
+- Bei der Claude-Anmeldung nutzt die Anleitung den vom Computer gemeldeten
+  absoluten Programmpfad in einfachen Anführungszeichen. Ohne Pfad zeigt sie unter Windows `& "$HOME/.local/bin/claude.exe" auth login`,
   sonst `~/.local/bin/claude auth login`. Nach der Anmeldung aktualisiert sich der Stand von selbst.
 - Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
   früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
@@ -6917,6 +6923,16 @@ Kopieren. Dabei merkt sich das Konto den Wunsch (`plan_wish`) 14 Tage: Die Einri
 öffnet sich am Computer einmal von selbst, wenn sonst kein Fenster offen ist, und das
 Handy wartet weiter, auch nach dem Neuladen. Kommt der Computer, geht es am Handy weiter
 und der Wunsch ist erledigt.
+
+**Rechner und Abo.** Der Einrichtungslink fragt bei vorhandenen Computern, wo die
+Anmeldung geöffnet werden soll. Ein eigener Kopplungscode legt den Computer fest.
+Bei `awaiting: "access"` wartet die Seite auf die Entscheidung am Rechner.
+Nur ein verfügbares Modell auf genau diesem Computer erlaubt den Start. Bei
+mehreren bereiten Abos ohne ausdrückliche Wahl fragt der Dialog nach. Ist das
+Abo leer, zählt das späteste erschöpfte Zeitfenster, sonst `resets_at` des
+Anbieters in Millisekunden. Ein anderes Abo braucht einen Klick. Eine leere
+Modellliste lässt sich neu laden. Beim ChatGPT-Kontowechsel startet die Seite
+nur die Anmeldung und blendet die bisherigen Kontohinweise sofort aus.
 
 **Fertig.** Mit ChatGPT als einzigem Abo folgt auf die Anmeldung direkt das Willkommen,
 um das OpenAI bittet (wessen Abo zählt, wo der Verbrauch steht), einmal je Konto

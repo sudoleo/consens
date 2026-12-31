@@ -742,13 +742,14 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         dialog.get_by_role("button", name="Verstanden").click()
         expect(dialog).to_be_hidden()
         expect(page.locator("#questionInput")).to_be_focused()
-        assert page.evaluate("App.agentChat.pick().model_id") == "plan:claude:opus"
+        assert page.evaluate("App.agentChat.pick().model_id") == "plan:chatgpt:gpt-5.6-sol"
         assert len({tuple(item["window"]) for item in places.values()}) == 1, places
         assert len({tuple(item["main"]) for item in places.values()}) == 1, places
         assert not [key for key, item in places.items() if item["over"] > 0], places
 
-        # Said once: the next time "Get started" ends it.
+        # No plan was requested this time. The choice is explicit.
         dialog = open_setup(page)
+        dialog.get_by_role("button", name="ChatGPT nutzen").click()
         dialog.get_by_role("button", name="Loslegen").click()
         expect(dialog).to_be_hidden()
     finally:
@@ -1858,7 +1859,7 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
 
 @VIEWS
 def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
-    """Out of one account and to the page for the next, without a second search for the button."""
+    """Open the new sign-in without giving up the current account first."""
     computer = Computer(device())
     context, page = open_app(browser, phase4_server, computer, view)
     try:
@@ -1879,7 +1880,7 @@ def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
         dialog = page.locator("#connectDialog")
         expect(dialog).to_contain_text("Anmeldung am Mac offen")
         ways = [path.rsplit("/", 1)[1] for _, path in computer.calls if "/providers/chatgpt/" in path]
-        assert ways == ["logout", "login"]
+        assert ways == ["login"]
         page.wait_for_timeout(400)
         shot(page, f"anderes-konto-anmeldung-{suffix(view)}")
     finally:

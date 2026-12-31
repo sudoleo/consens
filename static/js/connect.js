@@ -79,6 +79,8 @@
       .filter(item => ["five_hour", "seven_day"].includes(item?.window) && Number.isFinite(item.used))
       .map(item => ({ window: item.window, left: Math.min(1, Math.max(0, 1 - item.used)), resetsAt: text(item.resets_at) }));
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
+      ...(typeof raw?.path === "string" && raw.path.length <= 4096 ? { path: raw.path } : {}),
+      ...(Number.isSafeInteger(raw?.resets_at) && raw.resets_at > 0 && raw.resets_at <= 8640000000000000 ? { resetsAt: raw.resets_at } : {}),
       subscription: typeof raw?.subscription === "string" && /^[a-f0-9]{24}$/.test(raw.subscription) ? raw.subscription : "",
       account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
   }
@@ -119,6 +121,7 @@
     // `unheard`: its program speaks of other plans and not of this one, so it is from before it.
     for (const id of state.allowed) providers[id] = { ...readProvider(told[id]), ...(raw.online === true && !told[id] && Object.keys(told).length ? { unheard: true } : {}) };
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
+      ...(raw.awaiting === "access" ? { awaiting: "access" } : {}),
       availableVersion: text(raw.available_version, 40),
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
@@ -543,7 +546,7 @@
   // The moment a used-up window is free again: the latest one that is empty.
   function resetOf(provider) {
     const times = (provider?.usage || []).filter(item => item.left <= 0.001).map(item => Date.parse(item.resetsAt)).filter(Number.isFinite);
-    return times.length ? Math.max(...times) : 0;
+    return times.length ? Math.max(...times) : provider?.resetsAt || 0;
   }
 
   // "Used up until …": on the same day the hour says it.
