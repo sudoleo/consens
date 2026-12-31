@@ -11,7 +11,7 @@ const unix = fs.readFileSync("static/connect/install.sh", "utf8");
 const windows = fs.readFileSync("static/connect/install.ps1", "utf8");
 const posix = { skip: process.platform === "win32" };
 
-function attempt({ system = "Darwin", machine = "x86_64", chip = 0, release = "13.5", space = 600000, language = "en", unwritable = false, fail = false } = {}) {
+function attempt({ system = "Darwin", machine = "x86_64", chip = 0, release = "13.5", space = 600000, language = "en", unwritable = false, fail = false, reuse = false, shell = "/bin/sh", offline = false, leftovers = false } = {}) {
   const HOME = tempDir(), root = path.join(HOME, ".consens");
   const bin = path.join(HOME, "bin");
   fs.mkdirSync(bin);
@@ -20,6 +20,17 @@ function attempt({ system = "Darwin", machine = "x86_64", chip = 0, release = "1
   const stub = (name, body) => put(path.join(bin, name), body);
   const old = path.join(root, "node", "bin", "node");
   put(old, "echo v20.0.0");
+  if (reuse) put(old, 'if [ "$1" = -p ]; then echo x64; else echo v26.15.1; fi');
+  if (leftovers) {
+    for (const [suffix, pid] of [["123456", 2147483647], ["654321", process.pid], ["789012", 2147483647], ["______", null]]) {
+      const dir = path.join(root, "node", "install." + suffix);
+      fs.mkdirSync(dir);
+      if (pid) fs.writeFileSync(path.join(dir, ".consens-install"), `install.${suffix} ${pid}\n`);
+      fs.writeFileSync(path.join(dir, "node.tar.gz"), "archive");
+      if (suffix === "789012") fs.writeFileSync(path.join(dir, "mine"), "kept");
+    }
+    fs.symlinkSync(bin, path.join(root, "node", "install.abcdef"));
+  }
   if (unwritable) fs.writeFileSync(path.join(root, "app"), "file");
   stub("id", "echo 501");
   stub("uname", '[ "$1" = -s ] && echo ' + system + " || echo " + machine);
@@ -32,7 +43,14 @@ function attempt({ system = "Darwin", machine = "x86_64", chip = 0, release = "1
   // A locked destination after the previous runtime would have moved away.
   stub("mv", 'case "$1" in */node-v*) exit 1 ;; esac; exec /bin/mv "$@"');
   const env = { HOME, LANG: language, PATH: bin + ":/usr/bin:/bin:/usr/sbin:/sbin", CONSENS_BASE: "http://127.0.0.1:1" };
-  const result = spawnSync("/bin/sh", ["static/connect/install.sh"], { env, encoding: "utf8", timeout: 5000 });
+  if (offline) {
+    fs.unlinkSync(path.join(bin, "curl"));
+    for (const name of ["mkdir", "chmod", "mktemp", "rm", "awk", "cmp", "wc", "cat", "sed", "grep"]) {
+      fs.symlinkSync(fs.existsSync("/bin/" + name) ? "/bin/" + name : "/usr/bin/" + name, path.join(bin, name));
+    }
+    env.PATH = bin;
+  }
+  const result = spawnSync(shell, ["static/connect/install.sh"], { env, encoding: "utf8", timeout: 5000 });
   assert.ifError(result.error);
   const requests = path.join(HOME, "downloads");
   return { text: result.stderr + result.stdout, downloads: fs.existsSync(requests) ? fs.readFileSync(requests, "utf8") : "", old };
@@ -45,7 +63,7 @@ test("a failed switch never moves the last Node into the cleanup directory", pos
 });
 
 test("old macOS, 32-bit, no space and an unwritable destination stop before any payload", posix, () => {
-  for (const [options, why] of [[{ release: "13.4.1" }, /13\.5/], [{ machine: "i386" }, /64/], [{ space: 123 }, /512/], [{ unwritable: true }, /writ|permission/i]]) {
+  for (const [options, why] of [[{ release: "13.4.1" }, /13\.5/], [{ machine: "i386" }, /64/], [{ space: 123 }, /448/], [{ unwritable: true }, /writ|permission/i]]) {
     const { downloads, text } = attempt(options);
     assert.deepEqual(downloads, "", text);
     assert.match(text, why);
@@ -107,4 +125,53 @@ test("PowerShell replaces an existing launcher atomically and a failed replaceme
     [IO.File]::ReadAllText("$PWD/launcher")
   `);
   if (output !== undefined) assert.match(output, /interrupted\s+new/);
+});
+
+test("a reusable runtime fits on a smaller drive and only abandoned installer folders go", posix, () => {
+  const { old, downloads, text } = attempt({ space: 500000, reuse: true, fail: true, leftovers: true });
+  assert.match(downloads, /manifest.json/, text);
+  const store = path.dirname(path.dirname(old));
+  assert.equal(fs.existsSync(path.join(store, "install.123456")), false);
+  for (const name of ["install.654321", "install.789012/mine", "install.______", "install.abcdef"]) assert.ok(fs.existsSync(path.join(store, name)));
+});
+
+test("a direct zsh invocation works without alternative runtimes", { skip: !fs.existsSync("/bin/zsh") }, () => {
+  const { downloads, text } = attempt({ shell: "/bin/zsh", fail: true });
+  assert.match(downloads, /nodejs.org/, text);
+});
+
+test("missing download tools are named before network advice", posix, () => {
+  const { text } = attempt({ offline: true });
+  assert.match(text, /curl.*wget/i);
+  assert.doesNotMatch(text, /VPN/);
+});
+
+test("the installation probe only accepts the exact invalid-code failure", async () => {
+  const { checkExit } = await import("../../desktop/tests/installer-result.mjs");
+  const { say } = await import("../../connect/text.mjs");
+  const message = say("error.invalid_code", "en");
+  for (const error of [null, { code: 97 }, { code: 1, killed: true }, { code: 1, signal: "SIGTERM" }]) {
+    assert.throws(() => checkExit(error, message, "invalid_code"));
+  }
+  assert.throws(() => checkExit({ code: 1 }, message + "\ncrash", "invalid_code"));
+  checkExit({ code: 1 }, message, "invalid_code");
+});
+
+test("PowerShell skips unknown and active folders but reclaims its orphan", t => {
+  const part = windows.slice(windows.indexOf("    foreach ($old in Get-ChildItem"), windows.indexOf("    foreach ($folder in"));
+  const output = powershell(t, `
+    $store = $PWD
+    foreach ($name in 'a', 'b', 'c', 'd') {
+      $label = 'install.' + $name * 32
+      $folder = Join-Path $store $label
+      [IO.Directory]::CreateDirectory($folder) | Out-Null
+      $owner = if ($name -eq 'a') { $PID } else { 99999999 }
+      if ($name -ne 'b') { [IO.File]::WriteAllText((Join-Path $folder '.consens-install'), "$label $owner") }
+      if ($name -eq 'c') { [IO.File]::WriteAllText((Join-Path $folder 'mine'), "keep") }
+      [IO.File]::WriteAllText((Join-Path $folder 'node.zip'), "archive")
+    }
+    ${part}
+    Get-ChildItem -LiteralPath $store -Directory | Sort-Object Name | ForEach-Object { $_.Name.Substring(8,1) }
+  `);
+  if (output !== undefined) assert.equal(output.replace(/\s/g, ""), "abc");
 });

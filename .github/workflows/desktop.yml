@@ -63,11 +63,13 @@ jobs:
           architecture: ${{ matrix.arch }}
           cache: npm
       - run: npm ci
+      - name: Pinned pseudo-terminal for the interactive installer
+        run: npm ci --ignore-scripts --prefix desktop/tests/pty
       - name: A signed test release, the native installer and the real login service
         run: node desktop/tests/installation.mjs ${{ matrix.arch }}
       - name: Installer errors and service repair
         if: ${{ !cancelled() }}
-        run: node --test tests/connect/installer_guard.test.mjs tests/connect/service_repair.test.mjs
+        run: node --test desktop/tests/installer-files.mjs tests/connect/installer_guard.test.mjs tests/connect/service_repair.test.mjs
 
   mac:
     if: ${{ !inputs.installation && !inputs.windows_plans && !inputs.computer && !github.event.pull_request.draft }}

@@ -1,11 +1,13 @@
 /** Connects this computer to one consens account, after the person at it has seen whose account that is. */
 import fs from "node:fs";
+import path from "node:path";
 import os from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
+import { Access } from "./access.mjs";
 import { PLATFORM } from "./app.mjs";
 import { accountDir, forgetIn, locked, noSpace, readJson, reserve, sweep, sweepUnfinished, writeJson } from "./paths.mjs";
 import { lives } from "./process.mjs";
@@ -123,7 +125,7 @@ async function progress({ base, token }, request, waiting) {
 
 /** A window asks for access together with the account. In a terminal the browser's
  * number must match first; only then can the page see the open access question. */
-export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, choose, print = console.log, onDecline = (key) => print(say(key, lang)),
+export async function pair({ paths, code, verifier, installing = false, base = BASE, ask = askTerminal, confirm, choose, print = console.log, onDecline = (key) => print(say(key, lang)),
   request = globalThis.fetch, lang, current = () => true }) {
   const server = checkBase(base);
   const mark = () => readJson(paths.pairing, null, { damaged: null });
@@ -151,6 +153,8 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
   const account = plainAddress(said.account);
   const browser = readBrowser(said.key);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
+
+  if (installing && before?.base === server && before.account.toLowerCase() === account.toLowerCase()) return { kept: true };
 
   // An invalid or older code must not even displace a question. The order
   // comes from the server, independent of when the inspection arrived.
@@ -191,8 +195,9 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
       if (await confirm(account, browser?.name || "") !== true) return decline();
     } else {
       const previous = readJson(paths.device, null, { damaged: null });
-      if (previous?.token && previous.account !== account) print(say("pair.other", lang, { account: previous.account }));
-      if (!yes(await ask(say("pair.confirm", lang, { account })))) {
+      if (!installing && previous?.token && previous.account !== account) print(say("pair.other", lang, { account: previous.account }));
+      const question = installing && before ? say("pair.switch", lang, { previous: plainAddress(before.account), account }) : say("pair.confirm", lang, { account });
+      if (!yes(await ask(question))) {
         onDecline("pair.declined");
         return decline();
       }
@@ -215,6 +220,7 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
     device = { id, token, account, key, base: server, name, ...(order ? { order } : {}) };
     if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
     if (!active()) return null;
+    if (installing && before?.base === server && before.key === key) return { kept: true };
     try {
       room.write(device);
       if (pending) locked(paths.device, (held) => {
@@ -237,6 +243,12 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
     try {
       saved = locked(paths.device, (held) => {
         if (!active() || !held()) return false;
+        if (installing && before) {
+          // A different account has its own access file. Prepare that before giving up the current connection.
+          if (before.key === key) throw new Error("account");
+          const file = path.join(accountDir(paths, key), "access.json");
+          new Access({ file, device: id, own: [paths.home, paths.files] }).begin(level, browser);
+        }
         room.settle();
         sweep(paths.left);
         return true;

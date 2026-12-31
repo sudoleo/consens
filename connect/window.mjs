@@ -53,7 +53,7 @@ function run(given) {
 }`;
 
 /** Resolves to what was clicked, or to null when no window could be shown or it was taken away. */
-function show(question) {
+export function show(question) {
   let child;
   const said = new Promise((resolve) => {
     child = execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", SCRIPT, JSON.stringify({ sure: SURE, ...question })], (error, out) => {

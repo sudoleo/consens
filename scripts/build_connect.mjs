@@ -10,6 +10,7 @@
  *
  * Only a build signs. Verification on a checkout or in CI needs no private key.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -73,6 +74,32 @@ export function broken(out = OUT, trusts = trusted) {
   }
 }
 
+/** Check the installed bytes, including both installers' trust anchors, before publishing any new instructions. */
+export function checkInstallation(out = OUT, trusts = trusted) {
+  const why = broken(out, trusts);
+  if (why) throw new Error(why);
+  const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json")));
+  const guards = ["install.sh", "install.ps1"].map(file =>
+    fs.readFileSync(path.join(out, file), "utf8").match(/\/\/ BEGIN signature[\s\S]+?\/\/ END signature/)?.[0].replaceAll("\r", ""));
+  if (!guards[0] || guards[0] !== guards[1]) throw new Error("Installer signature checks differ");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "connect-release-"));
+  try {
+    const home = path.join(dir, "home");
+    const entry = "consens-connect.mjs";
+    fs.mkdirSync(path.join(home, "app"), { recursive: true });
+    fs.copyFileSync(path.join(out, manifest.file), path.join(dir, entry));
+    fs.copyFileSync(path.join(out, "manifest.json"), path.join(dir, "manifest.json"));
+    const env = { ...process.env, HOME: dir, USERPROFILE: dir, CONSENS_HOME: home, CONSENS_FILES: path.join(dir, "files"), CONSENS_SERVICE: "off" };
+    const options = { cwd: dir, env, timeout: 30_000, encoding: "utf8", windowsHide: true, stdio: "pipe" };
+    const mode = execFileSync(process.execPath, ["--input-type=commonjs", "-", dir, home], { ...options, input: guards[0] });
+    const launcher = path.join(home, "app", entry);
+    if (mode.trim() !== "pair" || !fs.readFileSync(launcher).equals(fs.readFileSync(path.join(dir, entry)))) throw new Error("Installer chose a different package");
+    execFileSync(process.execPath, [path.join(ROOT, "scripts/check_connect_install.mjs"), launcher], options);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function main(argv) {
   if (argv[0] === "--new-key") return newKey(argv[1]);
   if (argv[0] === "--out") return fs.writeFileSync(path.resolve(argv[1]), await bundle());
@@ -83,6 +110,14 @@ async function main(argv) {
       process.exitCode = 1;
     }
     return undefined;
+  }
+  if (argv.includes("--check") && argv.includes("--release")) {
+    try { checkInstallation(); }
+    catch (error) {
+      console.error("Connect installation check failed:", error.message);
+      process.exitCode = 1;
+      return;
+    }
   }
   const bytes = await bundle();
   const manifestFile = path.join(OUT, "manifest.json");

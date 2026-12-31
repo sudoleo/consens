@@ -41,7 +41,12 @@ const folders = (dir) => {
 export const countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path.join(paths.accounts, account, "chats")).length, 0);
 
 export async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn, request }) {
-  if (service.ours()) await service.remove();
+  try {
+    if (service.ours()) await service.remove();
+  } catch {
+    // Keep the command, registration and credentials together for another attempt.
+    return { serviceFailed: true };
+  }
   await tell(paths, "stop", { timeout: 5000 });
   for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1000 }); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
   const signedIn = Boolean(account.record()?.refresh_token);

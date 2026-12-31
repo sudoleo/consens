@@ -103,6 +103,10 @@ const MESSAGES = {
   "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
   "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],
+  "pair.switch": [
+    "Dieser Computer ist mit {previous} verbunden. Mit {account} kannst du deine Abos hier nutzen. Zu diesem Konto wechseln? Deine Chats bleiben gespeichert. (j/n, Enter = nein) ",
+    "This computer is connected to {previous}. With {account} you can use your plans here. Switch to that account? Your chats stay saved. (y/n, Enter = no) ",
+  ],
   "pair.other": [
     "Dieser Computer ist im Moment mit {account} verbunden. Diese Verbindung wird ersetzt, die Chats bleiben gespeichert.",
     "This computer is currently connected to {account}. That connection will be replaced, its chats stay stored.",
@@ -468,6 +472,10 @@ In a single chat you can always choose less, and change this later: consens-conn
     "This computer holds {count} chats from your plans. They exist only here. Delete them too? (y/n) ",
   ],
   "uninstall.kept": ["Die Chats bleiben in {folder}.", "The chats stay in {folder}."],
+  "uninstall.service": [
+    "Der Hintergrundstart ließ sich nicht entfernen. Die Installation bleibt erhalten. Versuche es mit {command} uninstall erneut.",
+    "Could not remove background startup. The installation is still in place. Try {command} uninstall again.",
+  ],
   "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
   "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
   "uninstall.listed": [

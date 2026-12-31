@@ -643,7 +643,7 @@ test("an installation from the terminal is taken over, a second app stands back"
   const paths = locate({ CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens") });
   fs.mkdirSync(paths.home, { recursive: true });
   let stopped = 0;
-  const old = await listen(paths, { status: () => ({ pid: 1 }), stop: () => { stopped += 1; setTimeout(() => old.close(), 20); return {}; } });
+  const old = await listen(paths, { status: () => ({ pid: 1, busy: false }), stop: () => { stopped += 1; setTimeout(() => old.close(), 20); return {}; } });
   const one = await app(t, { paired: true, home, service: { ours: () => true } });
   assert.deepEqual([one.started, one.removed.length, stopped], [true, 1, 1]);
   await one.is("ready");
@@ -850,4 +850,59 @@ test("a replacement queued behind another action cannot stop a later connection"
   }
   assert.equal(close.mock.callCount(), 0);
   assert.equal(readDevice(one.paths).id, "latest");
+});
+
+test("the app does not take a running reply or an unknown legacy status without confirmation", async t => {
+  for (const status of [{ pid: 7, busy: true }, { pid: 7, update: { holding: { answers: 1 } } }, { pid: 7 }]) {
+    const one = await app(t, { start: false, service: { ours: () => true, prepareAdoption: async () => true },
+      confirmInterruption: async () => false });
+    let stopped = 0;
+    const old = await listen(one.paths, { status: () => status, stop: () => { stopped++; old.close(); return {}; } });
+    t.after(() => old.close());
+    assert.equal(await one.program.start(), false);
+    assert.deepEqual([one.removed.length, stopped, one.program.is("adopt")], [0, 0, false]);
+  }
+});
+
+test("old shell commands cannot confirm a new pairing or increase its access", async t => {
+  const one = await app(t);
+  one.program.connectWith(CODE);
+  await one.at("confirm");
+  for (const command of ["confirm all", "confirm folder", "confirm own", "decline"]) {
+    one.program.receive(command);
+    assert.equal(one.program.attempt?.step, "confirm");
+    assert.equal(readDevice(one.paths), null);
+  }
+  confirm(one.program, "own");
+  await one.is("ready");
+  assert.equal(one.program.access.most, "own");
+  one.program.receive("confirm all");
+  assert.equal(one.program.access.most, "own");
+});
+
+test("a reply starting after the desktop status check vetoes handover", async t => {
+  const one = await app(t, { start: false, service: { ours: () => true }, confirmInterruption: async () => assert.fail() });
+  const old = await listen(one.paths, { status: () => ({ pid: 8, busy: false }), stop: request => {
+    assert.deepEqual(request, { pid: 8, idle: true });
+    return { error: "busy" };
+  } });
+  t.after(() => old.close());
+  assert.equal(await one.program.start(), false);
+  assert.deepEqual([one.removed.length, one.program.is("adopt")], [0, false]);
+});
+
+test("after explicit confirmation the app takes over the same busy process", async t => {
+  const events = [];
+  const one = await app(t, { start: false, paired: true, service: { ours: () => true },
+    confirmInterruption: async () => { events.push("confirmed"); return true; } });
+  const old = await listen(one.paths, { status: () => ({ pid: 7, busy: true }), stop: request => {
+    events.push(request);
+    old.close();
+    return {};
+  } });
+  t.after(() => old.close());
+  assert.equal(await one.program.start(), true);
+  assert.deepEqual(events, ["confirmed", { pid: 7, idle: false }]);
+  assert.equal(one.removed.length, 1);
+  await one.is("ready");
 });

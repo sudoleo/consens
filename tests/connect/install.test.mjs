@@ -218,7 +218,7 @@ test("installing again replaces the running service, and removing takes the file
     const calls = [];
     const service = new Service({
       paths: locate({ CONSENS_HOME: home }), command: ["/node", "/x.mjs", "run"], home, platform, uid: 501,
-      execute: async (program, args) => { calls.push([program, ...args].join(" ")); return { code: 0 }; },
+      execute: async (program, args) => { calls.push([program, ...args].join(" ")); return { code: 0, stdout: args.includes("/Query") ? fs.readFileSync(service.file, "utf16le") : "" }; },
     });
     assert.equal(await service.install(), true);
     assert.match(calls[0], new RegExp(first));
@@ -423,4 +423,48 @@ test("doctor finds deferred project copies even while the service is stopped", a
       assert.ok(!text.includes(paths.files));
     }
   }
+});
+
+test("an installer line keeps the same account and switches only after an explicit yes and saved access", async t => {
+  const { main } = await import("../../connect/cli.mjs");
+  const paths = place(t);
+  const old = { id: "original", token: TOKEN, account: "first@example.com", key: KEY };
+  const key = "d1".repeat(12);
+  const next = { device_id: "new", token: "cns_dev_" + "b".repeat(43), account_key: key };
+  const pages = { "/connect/pair/inspect": { account: old.account }, "/connect/device": () => [204, ""],
+    "/connect/pair": () => [201, next] };
+  const server = await FakeServer.open(t, { pages });
+  writeJson(paths.device, { ...old, base: server.base });
+  const original = fs.readFileSync(paths.device);
+  const repairs = t.mock.method(Service.prototype, "repair", async () => ({ ok: true, reason: null }));
+  const lines = [];
+  const line = (...answers) => main(["repair", "K7QXM-3PRTA", "--home", paths.home, "--base", server.base, "--no-service"], {
+    env: { LANG: "en", CONSENS_FILES: paths.files }, print: text => lines.push(text), ask: async prompt => {
+      lines.push(prompt);
+      assert.equal(readDevice(paths).id, old.id);
+      assert.ok(!server.left.includes("Bearer " + old.token));
+      return answers.shift() ?? null;
+    },
+  });
+  assert.equal(await line(), 0);
+  assert.equal(repairs.mock.callCount(), 1);
+  pages["/connect/pair/inspect"] = { account: "next@example.com" };
+  for (const answer of ["", "no", null]) {
+    lines.length = 0;
+    assert.equal(await line(answer), 1);
+    assert.match(lines.join(" "), /first@example.com.*next@example.com.*switch/is);
+    assert.deepEqual(fs.readFileSync(paths.device), original);
+  }
+  assert.ok(!server.asked.includes("/connect/pair"));
+  assert.equal(await line("yes", null), 1);
+  const access = path.join(paths.accounts, key, "access.json");
+  fs.mkdirSync(access, { recursive: true });
+  assert.equal(await line("yes", ""), 1);
+  assert.ok(!server.left.includes("Bearer " + old.token));
+  assert.deepEqual(fs.readFileSync(paths.device), original);
+  fs.rmdirSync(access);
+  assert.equal(await line("yes", ""), 0);
+  assert.equal(readDevice(paths).id, next.device_id);
+  assert.equal(readJson(access).most, "own");
+  assert.equal(server.left.at(-1), "Bearer " + old.token);
 });

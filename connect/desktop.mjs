@@ -24,7 +24,8 @@ import { logger, survive } from "./log.mjs";
 import { PAIR_ERRORS, checkBase, cleanCode, connectedAs, forgetToken, leaving, pair, readDevice, release, unwritten } from "./pair.mjs";
 import { besides, decideHere, onlyLess } from "./person.mjs";
 import { changeSettings, readJson } from "./paths.mjs";
-import { run } from "./process.mjs";
+import { POWERSHELL, run } from "./process.mjs";
+import { show } from "./window.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { setPower } from "./resources.mjs";
 import { forgetHistory } from "./spent.mjs";
@@ -39,9 +40,25 @@ const COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnec
 const PATIENCE = 10_000;
 const CHAT = /^[0-9a-f]{32}$/;
 
+/** Older services cannot say whether it is safe to stop. Closing the prompt always keeps them. */
+async function confirmHandover() {
+  const de = language() === "de";
+  const title = de ? "Connect in der App übernehmen?" : "Move Connect to the app?";
+  const text = de ? "Die Übernahme beendet laufende Antworten und Projekte. Trotzdem jetzt übernehmen?"
+    : "Moving now will stop any running replies and projects. Continue?";
+  if (process.platform === "darwin") {
+    const { said } = show({ title, text, buttons: de ? ["Abbrechen", "Jetzt übernehmen"] : ["Cancel", "Move now"] });
+    return (await said)?.button === 1;
+  }
+  if (process.platform !== "win32") return false;
+  const script = `Add-Type -AssemblyName PresentationFramework; [Windows.MessageBox]::Show('${text}', '${title}', 'YesNo', 'Warning', 'No')`;
+  const result = await run(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 120_000 });
+  return result.code === 0 && result.stdout.trim() === "Yes";
+}
+
 export class Desktop {
-  constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, app = {} }) {
-    Object.assign(this, { paths, entry, base: checkBase(base), service, send, open, log, patience, options: app });
+  constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, confirmInterruption = confirmHandover, app = {} }) {
+    Object.assign(this, { paths, entry, base: checkBase(base), service, send, open, log, patience, confirmInterruption, options: app });
     this.drivers = drivers || realDrivers({ paths, log, entry });
     this.app = null;
     this.attempt = null;
@@ -71,13 +88,25 @@ export class Desktop {
     }
     // An installation from the terminal: from now on the app does its work, with the same chats and the same connection.
     const served = this.service.ours();
+    if (served && this.service.prepareAdoption && !await this.service.prepareAdoption()) return false;
+    if (!other && await taken(this.paths)) return false;
+    if (other) {
+      const idle = other.busy === false && !other.update?.holding?.answers;
+      if (!idle && !await this.confirmInterruption()) return false;
+      const reply = await tell(this.paths, `stop ${JSON.stringify({ pid: other.pid, idle })}`, { timeout: 5000 });
+      if (!reply || reply.error) return false;
+    }
     if (served) {
-      if (this.service.prepareAdoption && !await this.service.prepareAdoption()) return false;
       // Written down first: whatever ends this program now, the app still hears that it has to begin with the computer.
       this.set("adopt", true);
-      await this.service.remove();
+      try {
+        await this.service.remove();
+      } catch (error) {
+        this.set("adopt", false);
+        this.log("handover_failed", { error: error.code || error.name });
+        return false;
+      }
     }
-    if (other) await tell(this.paths, "stop", { timeout: 5000 });
     // One that ends lets go of its place last, and one that hangs keeps it.
     for (let i = 0; (other || served) && i < 100 && await taken(this.paths); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
     this.door = await listen(this.paths, {

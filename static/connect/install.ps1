@@ -12,6 +12,9 @@ $ProgressPreference = 'SilentlyContinue'
 function Install-ConsensConnect([string]$Code) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+    # PowerShell 7 can turn even an expected native exit code into an exception.
+    $PSNativeCommandUseErrorActionPreference = $false
+    $required = 24
     $nodeVersion = '26.15.1'
     $nodeSums = @{
         'x64' = 'd2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e'
@@ -35,8 +38,8 @@ function Install-ConsensConnect([string]$Code) {
             $errorNumber = $cause.HResult -band 0xffff
             Write-Verbose "$($cause.GetType().Name) $errorNumber, line $($problem.InvocationInfo.ScriptLineNumber)"
         }
-        if ($errorNumber -in 39,112,1816 -or ($drive -and $drive.AvailableFreeSpace -lt 512MB)) {
-            Stop-Install "Zu wenig Platz. Gib mindestens 512 MiB auf dem Laufwerk von $root frei und versuche es erneut." "Not enough space. Free at least 512 MiB on the drive containing $root and retry."
+        if ($errorNumber -in 39,112,1816 -or ($drive -and $drive.AvailableFreeSpace -lt ($required * 1MB))) {
+            Stop-Install "Zu wenig Platz. Gib mindestens $required MiB auf dem Laufwerk von $root frei und versuche es erneut." "Not enough space. Free at least $required MiB on the drive containing $root and retry."
         }
         if ($errorNumber -in 32,33,225,226) {
             Stop-Install "Eine Datei in $root ist gesperrt. Warte auf den Virenscan und versuche es erneut. Frage bei einer Sperre die IT." "A file in $root is locked. Wait for the antivirus scan and retry. If blocked, ask IT."
@@ -101,11 +104,25 @@ function Install-ConsensConnect([string]$Code) {
     }
     $root = [IO.Path]::GetFullPath($root)
     $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
-    if ($drive.AvailableFreeSpace -lt 512MB) { Stop-Storage }
     [IO.Directory]::CreateDirectory($root) | Out-Null
     # Only this user, the system and its administrators, whatever the folder above allows.
     & "$env:SystemRoot\System32\icacls.exe" $root /inheritance:r /grant:r "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
     if ($LASTEXITCODE) { Stop-Storage }
+    $id = [Guid]::NewGuid().ToString('N')
+    $store = Join-Path $root 'node'
+    [IO.Directory]::CreateDirectory($store) | Out-Null
+    foreach ($old in Get-ChildItem -LiteralPath $store -Directory -Filter 'install.*') {
+        if ($old.Name -notmatch '^install\.[0-9a-f]{32}$' -or ($old.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        $mark = Join-Path $old.FullName '.consens-install'
+        if (-not [IO.File]::Exists($mark) -or ([IO.File]::GetAttributes($mark) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        $owner = [IO.File]::ReadAllText($mark)
+        if ($owner -notmatch '^install\.[0-9a-f]{32} ([1-9][0-9]{0,8})$' -or $owner -ne "$($old.Name) $($Matches[1])") { continue }
+        if (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue) { continue }
+        # The ZIP installer writes only files here, never a directory or a junction.
+        $ours = '.consens-install', 'node.zip', 'node.exe', 'LICENSE', 'manifest.json', 'consens-connect.mjs', 'launcher', 'start.cmd', 'start.cmd.backup'
+        if (Get-ChildItem -LiteralPath $old.FullName -Force | Where-Object { $_.Name -notin $ours -or $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }) { continue }
+        Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
     foreach ($folder in 'node', 'app', 'bin') {
         $dir = Join-Path $root $folder
         [IO.Directory]::CreateDirectory($dir) | Out-Null
@@ -113,14 +130,13 @@ function Install-ConsensConnect([string]$Code) {
         [IO.File]::Create($probe).Dispose()
         [IO.File]::Delete($probe)
     }
-    $id = [Guid]::NewGuid().ToString('N')
-    $store = Join-Path $root 'node'
     $work = Join-Path $store "install.$id"
     [IO.Directory]::CreateDirectory($work) | Out-Null
     $oldOptions = $env:NODE_OPTIONS
     $oldPath = $env:NODE_PATH
     $oldHome = $env:CONSENS_HOME
     try {
+        [IO.File]::WriteAllText((Join-Path $work '.consens-install'), "install.$id $PID")
         $env:NODE_OPTIONS = $null
         $env:NODE_PATH = $null
         $env:CONSENS_HOME = $root
@@ -134,7 +150,10 @@ function Install-ConsensConnect([string]$Code) {
                 if (Test-Node $candidate) { $node = $candidate; break }
             }
         }
-        if (-not (Test-Node $node)) {
+        $download = -not (Test-Node $node)
+        if ($download) { $required = 192 }
+        if ($drive.AvailableFreeSpace -lt ($required * 1MB)) { Stop-Storage }
+        if ($download) {
             Say 'Node wird geladen, etwa 35 MB.' 'Downloading Node, about 35 MB.'
             $zip = Join-Path $work 'node.zip'
             Get-File "$mirror/v$nodeVersion/$name.zip" $zip
@@ -191,7 +210,35 @@ function read(name) {
   catch (error) { if (error.code !== 'ENOENT') process.exit(4); }
 }
 const token = read('device.json')?.token;
-console.log(token && digest(token) !== read('left.json')?.token ? 'repair' : 'pair');
+const paired = token && digest(token) !== read('left.json')?.token;
+try {
+  const app = path.join(home, 'app');
+  const current = path.join(app, 'current.json');
+  const entry = path.join(app, 'consens-connect.mjs');
+  const bytes = file => {
+    try { return fs.readFileSync(file); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  };
+  const launcher = bytes(entry);
+  let state;
+  try { state = paired && JSON.parse(bytes(current) || '{}'); }
+  catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+  const matches = (file, sum) => file?.length && digest(file) === sum;
+  const valid = state && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(state.version) && /^[a-f0-9]{64}$/.test(state.sha256);
+  const selected = valid && bytes(path.join(app, 'versions', state.version + '.mjs'));
+  const keep = valid && (matches(selected, state.sha256) || matches(launcher, state.sha256));
+  // A trial still needs the old launcher for rollback. Never run a damaged file to identify it.
+  const previous = keep && (state.trial || state.pending) && matches(launcher, state.previousSha256);
+  const ready = keep ? (previous || matches(launcher, state.sha256) ? launcher : selected) : fs.readFileSync(program);
+  if (!launcher?.equals(ready)) {
+    const staged = path.join(work, 'launcher');
+    fs.writeFileSync(staged, ready, { flag: 'wx', mode: 0o600, flush: true });
+    fs.renameSync(staged, entry);
+  }
+  // With no selection the supervisor runs the verified launcher itself.
+  if (!keep) fs.rmSync(current, { force: true });
+} catch { process.exit(4); }
+console.log(paired ? 'repair' : 'pair');
 // END signature
 '@
         $action = $verify | & $node --input-type=commonjs - $work $root
@@ -204,17 +251,10 @@ console.log(token && digest(token) !== read('left.json')?.token ? 'repair' : 'pa
         $wrapper = Join-Path $work 'start.cmd'
         [IO.File]::WriteAllText($wrapper, $start, [Text.Encoding]::ASCII)
         $entry = Join-Path $root 'app\consens-connect.mjs'
-        if ($action -eq 'pair' -or -not (Test-Path -LiteralPath $entry) -or (Get-Item -LiteralPath $entry).Length -eq 0) {
-            Set-InstalledFile $program $entry
-        }
         Set-InstalledFile $wrapper (Join-Path $root 'bin\consens-connect.cmd')
         if ($action -eq 'repair') {
-            Say "Dieser Computer ist schon verbunden. Die Kopplung bleibt erhalten." 'This computer is already connected. Keeping its pairing.'
-            if (Test-Path -LiteralPath $program) { $entry = $program }
-            $message = & $node $entry repair
-            # Public installers and signed releases can arrive in either order.
-            if ($LASTEXITCODE -eq 2) { & $node $entry status }
-            else { $message | Write-Host }
+            & $node $program repair $Code
+            if ($LASTEXITCODE -eq 2) { & $node $program status }
         } elseif ($Code) { & $node $entry pair $Code }
         else { & $node $entry pair }
         $global:LASTEXITCODE = $LASTEXITCODE

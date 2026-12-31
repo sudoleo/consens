@@ -84,7 +84,7 @@ class Cli {
     this.print(say(key, this.lang, { command: this.name, ...values }));
   }
 
-  async pair([code]) {
+  async pair([code], installing = false) {
     const interrupted = new AbortController();
     const stop = () => interrupted.abort();
     const ask = async (question) => {
@@ -97,16 +97,23 @@ class Cli {
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
     for (const signal of signals) process.once(signal, stop);
     try {
-      if (appSetUp(this.paths) || await this.hosted()) return await this.pairInWindow(code, ask, interrupted.signal);
+      if (appSetUp(this.paths) || await this.hosted()) {
+        if (installing) return this.repair();
+        return await this.pairInWindow(code, ask, interrupted.signal);
+      }
       previous = readDevice(this.paths);
       const log = previous && logger(this.paths);
-      device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
+      device = await pair({ paths: this.paths, code, installing, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask,
         onDecline: (reason) => { this.declined = reason; },
         choose: () => this.first(ask), current: () => !interrupted.signal.aborted && !appSetUp(this.paths) });
-      // The old pairing has ended even if the new access cannot be saved.
+      if (device?.kept) {
+        this.say("pair.still", { account: previous.account });
+        return this.repair();
+      }
       if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
       this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
+      if (installing && ["expired_code", "invalid_code", "used_code", "replaced_code"].includes(error.code)) return this.repair();
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: before.account });
       return 1;
@@ -124,7 +131,7 @@ class Cli {
     // Before anything connects: what an earlier connection was allowed is over. Without it there is no connection either.
     let failed = "";
     try {
-      if (!beginAccess(this.paths, device, level, device.browser)) failed = "network";
+      if (!(installing && previous) && !beginAccess(this.paths, device, level, device.browser)) failed = "network";
     } catch (error) {
       failed = unwritten(error).code;
     }
@@ -396,11 +403,12 @@ class Cli {
     else this.say(key === "doctor.manual" ? "repair.failed" : key);
   }
 
-  async repair() {
+  async repair([code] = []) {
     if (!readDevice(this.paths)) {
       this.say("unpaired");
       return 1;
     }
+    if (code) return this.pair([code], true);
     if (appSetUp(this.paths) || await this.hosted()) {
       this.serviceProblem("desktop");
       return 1;
@@ -411,7 +419,7 @@ class Cli {
       return 0;
     }
     this.serviceProblem(result?.reason);
-    if (result?.reason !== "desktop") this.say("pair.no_service");
+    if (!["desktop", "busy"].includes(result?.reason)) this.say("pair.no_service");
     return 1;
   }
 
@@ -432,9 +440,13 @@ class Cli {
     const count = countChats(this.paths);
     const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
     const stays = await this.signInsStay();
-    const { signedIn, revoked, listed } = await uninstall({
+    const { signedIn, revoked, listed, serviceFailed } = await uninstall({
       paths: this.paths, service: this.service, account: new ChatGPTAccount(this.paths.chatgpt), claude: new RealClaude({ paths: this.paths }), chats,
     });
+    if (serviceFailed) {
+      this.say("uninstall.service");
+      return 1;
+    }
     this.say("uninstall.done");
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
     stays();

@@ -397,10 +397,18 @@ def create_pairing(request: Request, payload: PairingRequest | None = None):
         raise _unavailable("pairing", exc) from None
     # The configured address, never the request's Host header: it ends up in
     # a command the user runs.
-    unix = f"curl -fsSL {SITE_URL}/static/connect/install.sh | sh -s -- {code}"
-    return {**pairing, "code": code, "commands": {
-        "mac": unix, "linux": unix,
-        "windows": f"& ([scriptblock]::Create((irm {SITE_URL}/static/connect/install.ps1))) {code}"}}
+    script = f"{SITE_URL}/static/connect/install.sh"
+    unix = (
+        f"if command -v curl >/dev/null; then curl -fsSL {script} | sh -s -- {code}; "
+        f"elif command -v wget >/dev/null; then wget -qO- {script} | sh -s -- {code}; "
+        "else echo 'Bitte curl oder wget installieren. / Please install curl or wget.' >&2; fi"
+    )
+    windows = (
+        "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { "
+        "Write-Error 'PowerShell ist eingeschraenkt. Frage deine IT. / PowerShell is restricted. Ask IT.' "
+        f"}} else {{ & ([scriptblock]::Create((irm {SITE_URL}/static/connect/install.ps1))) {code} }}"
+    )
+    return {**pairing, "code": code, "commands": {"mac": unix, "linux": unix, "windows": windows}}
 
 
 @router.get("/agent/connect/pairings/{pairing_id}")
