@@ -7845,14 +7845,17 @@ function sinceCopy(git, since, name = "HEAD") {
   }
   return [...commits];
 }
-function sameWorktrees(git, original) {
+function sameWorktrees(folder, git, original) {
   const dir = path16.join(git, "worktrees");
   if (!fs17.existsSync(dir)) return true;
   const said5 = (common, name, file) => readPlain(common, path16.join("worktrees", name, file), 4096)?.bytes?.toString("utf8");
+  const { birthtimeMs, ctimeMs } = fs17.statSync(folder);
+  const began = process.platform === "linux" && birthtimeMs === ctimeMs ? 0 : birthtimeMs;
+  const untouched = (record3) => fs17.readdirSync(record3, { recursive: true, withFileTypes: true }).every((entry3) => entry3.isDirectory() || fs17.lstatSync(path16.join(entry3.parentPath ?? entry3.path, entry3.name)).mtimeMs < began);
   return fs17.readdirSync(dir).every((name) => ["gitdir", "HEAD"].every((file) => {
     const own2 = said5(git, name, file);
     return own2 !== void 0 && own2 === said5(original, name, file);
-  }));
+  }) || untouched(path16.join(dir, name)));
 }
 var Names = class {
   /** Of what `gitOf` found: a worktree shares all but its own HEAD with the repository it belongs to. */
@@ -8338,7 +8341,7 @@ ${plain8.join("")}`);
       const git = path16.join(folder, repository2, ".git"), root = path16.join(original, repository2), other = gitOf(root, this.home);
       if (other?.root !== root || !fs17.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return false;
       const source = new Names(other);
-      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return false;
+      if (pending(git) || !source.resolved() || !sameWorktrees(folder, git, source.common)) return false;
       const index = indexOf(git), inside5 = repository2 ? `${repository2}/` : "";
       const mine = await this.inside(path16.join(folder, repository2), async (ask, { names: refs }) => {
         if (refs.git !== git || !refs.resolved()) return null;
@@ -9791,7 +9794,7 @@ import path24 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // connect/version.mjs
-var VERSION = "1.17.12";
+var VERSION = "1.17.13";
 var PROTOCOL = 2;
 
 // connect/providers/chatgpt.mjs
@@ -19777,6 +19780,7 @@ var Copies = class {
     if (now2 && !sameFiles(again, now2) || !this.ours(copy2) || !this.here(copy2)) return null;
     const before = standing(folder, repositories);
     const unchanged = copy2.git === before;
+    if (!names5 && statOf(folder, posix(WORKTREES)) && fs36.readdirSync(path36.join(folder, WORKTREES)).some((name) => name !== ".DS_Store")) return null;
     if (!repositories.length) return unchanged ? {} : null;
     if (!unchanged && !names5 && !held || !this.repository) return null;
     const aside = new Set(copy2.aside);

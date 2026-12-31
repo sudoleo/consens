@@ -1188,6 +1188,8 @@ export class Copies {
     if ((now && !sameFiles(again, now)) || !this.ours(copy) || !this.here(copy)) return null;
     const before = standing(folder, repositories);
     const unchanged = copy.git === before;
+    // It stays out of every copy, so what is there came later, and `look` does not see it.
+    if (!names && statOf(folder, posix(WORKTREES)) && fs.readdirSync(path.join(folder, WORKTREES)).some((name) => name !== ".DS_Store")) return null;
     if (!repositories.length) return unchanged ? {} : null;
     if ((!unchanged && !names && !held) || !this.repository) return null;
     const aside = new Set(copy.aside);

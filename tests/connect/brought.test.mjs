@@ -202,8 +202,12 @@ test("a copy stays whole where its rest is too much, cannot be copied, or change
 });
 
 test("Git in a copy keeps it only for what the project's own Git does not have", async (t) => {
-  const prepare = (project) => { fs.mkdirSync(path.join(project, "Pods")); fs.writeFileSync(path.join(project, "Pods", "lib.txt"), "lib\n"); git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); };
+  const prepare = (project) => { fs.mkdirSync(path.join(project, "Pods")); fs.writeFileSync(path.join(project, "Pods", "lib.txt"), "lib\n"); git(project, "init", "-q", "-b", "main"); git(project, "add", "."); git(project, "commit", "-qm", "start"); for (const name of ["older", "used"]) git(project, "worktree", "add", "-q", "-b", name, `${project}-${name}`); };
   const { project, after, twin, folder } = await rested(t, { prepare });
+  // What the project does with its own worktrees later is no work of the copy, which still has their records.
+  git(project, "worktree", "remove", "--force", `${project}-older`);
+  git(project, "branch", "-D", "older");
+  git(`${project}-used`, "checkout", "-q", "--detach");
   const stays = async (why) => { await after(4); assert.equal(twin()?.folder, folder, why); };
   const at = (...args) => git(folder, ...args);
   at("commit", "-q", "--allow-empty", "-m", "only in the copy");
@@ -229,7 +233,18 @@ test("Git in a copy keeps it only for what the project's own Git does not have",
   at("worktree", "add", "-q", "-b", "inner", path.join(".claude", "worktrees", "inner"));
   fs.writeFileSync(path.join(folder, ".claude", "worktrees", "inner", "open.txt"), "not committed");
   await stays("a worktree of its own");
-  at("worktree", "remove", "--force", path.join(".claude", "worktrees", "inner"));
+  fs.renameSync(path.join(folder, ".claude", "worktrees", "inner"), path.join(folder, ".claude", "worktrees", "moved"));
+  await stays("one that was moved past Git");
+  fs.rmSync(path.join(folder, ".git", "worktrees", "inner"), { recursive: true });
+  await stays("one whose record is gone");
+  fs.rmSync(path.join(folder, ".claude", "worktrees"), { recursive: true });
+  const gone = path.join(path.dirname(folder), "gone");
+  at("worktree", "add", "-q", "--detach", gone);
+  git(gone, "commit", "-q", "--allow-empty", "-m", "on no branch");
+  fs.rmSync(gone, { recursive: true });
+  await stays("a commit only a worktree that is gone knows");
+  fs.rmSync(path.join(folder, ".git", "worktrees", "gone"), { recursive: true });
+  assert.deepEqual(fs.readdirSync(path.join(folder, ".git", "worktrees")).map((name) => name.replace(/.*-/, "")).sort(), ["older", "used"]);
   fs.writeFileSync(path.join(folder, "Pods", "lib.txt"), "changed where nobody compares\n");
   await stays("a changed file in a folder that is not compared");
   at("add", "Pods");

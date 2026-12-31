@@ -154,15 +154,26 @@ function sinceCopy(git, since, name = "HEAD") {
   return [...commits];
 }
 
-/** Whether a copy has only the worktrees it began with. Nobody looks into another one, and what is not committed there stands nowhere else. */
-function sameWorktrees(git, original) {
+/**
+ * Whether a copy has only the worktrees it began with. Nobody looks into
+ * another one, and what is not committed there stands nowhere else. The
+ * project may have removed or used its own since. Then the record in the copy
+ * counts as taken over while nothing in it is newer than the copy. That its
+ * folder is missing says nothing: it can have been moved.
+ */
+function sameWorktrees(folder, git, original) {
   const dir = path.join(git, "worktrees");
   if (!fs.existsSync(dir)) return true;
   const said = (common, name, file) => readPlain(common, path.join("worktrees", name, file), 4096)?.bytes?.toString("utf8");
+  const { birthtimeMs, ctimeMs } = fs.statSync(folder);
+  // Some disks on Linux keep no birth and name the last change instead.
+  const began = process.platform === "linux" && birthtimeMs === ctimeMs ? 0 : birthtimeMs;
+  const untouched = (record) => fs.readdirSync(record, { recursive: true, withFileTypes: true })
+    .every((entry) => entry.isDirectory() || fs.lstatSync(path.join(entry.parentPath ?? entry.path, entry.name)).mtimeMs < began);
   return fs.readdirSync(dir).every((name) => ["gitdir", "HEAD"].every((file) => {
     const own = said(git, name, file);
     return own !== undefined && own === said(original, name, file);
-  }));
+  }) || untouched(path.join(dir, name)));
 }
 
 /** The names a repository has for its commits, read where Git keeps them. */
@@ -675,7 +686,7 @@ export class Repository {
       const git = path.join(folder, repository, ".git"), root = path.join(original, repository), other = gitOf(root, this.home);
       if (other?.root !== root || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return false;
       const source = new Names(other);
-      if (pending(git) || !source.resolved() || !sameWorktrees(git, source.common)) return false;
+      if (pending(git) || !source.resolved() || !sameWorktrees(folder, git, source.common)) return false;
       const index = indexOf(git), inside = repository ? `${repository}/` : "";
       const mine = await this.inside(path.join(folder, repository), async (ask, { names: refs }) => {
         if (refs.git !== git || !refs.resolved()) return null;
