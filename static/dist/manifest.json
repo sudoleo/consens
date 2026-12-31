@@ -1,5 +1,5 @@
 {
-  "sources": "bc582b66fc51",
+  "sources": "d11b68e642bd",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -847,7 +847,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.339430e99596.js",
+      "src": "/static/dist/app.a5e48be3810f.js",
       "module": false,
       "defer": true
     }
@@ -927,7 +927,7 @@
     {
       "name": "native-gestures",
       "src": "/static/dist/later-native-gestures.052f3581d4b7.js",
-      "style": "/static/dist/later-native-gestures.f092765d9578.css"
+      "style": "/static/dist/later-native-gestures.01deb1ae58fa.css"
     },
     {
       "name": "native-passages",
@@ -1137,7 +1137,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "aa638ef1c3f6",
+      "hash": "c5affa850abe",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1266,8 +1266,8 @@
   "previous_assets": [
     "app.7877c9944613.css",
     "app.640fc7102f9f.css",
+    "app.339430e99596.js",
     "app.6cac2087203b.js",
-    "app.f3129fe024a5.js",
     "auth.51d417ae1d6a.js",
     "auth.80f1e8cccf8b.js",
     "demo.61fd576c8eaf.js",
@@ -1353,8 +1353,8 @@
     "later-memory-notes.a94574bd327e.js",
     "later-mention.74b47e367dca.js",
     "later-mention.0720a6dd1a85.js",
+    "later-native-gestures.f092765d9578.css",
     "later-native-gestures.930ed74d02d8.css",
-    "later-native-gestures.652aed173305.css",
     "later-native-passages.af503b6b8a19.css",
     "later-native-passages.ff1bd91746d5.css",
     "later-native-passages.eded9af28d86.js",

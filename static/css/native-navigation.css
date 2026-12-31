@@ -1304,4 +1304,7 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
   html.native-page-turns #feedbackModal #feedbackForm input { min-height: 48px; }
   html.native-page-turns #feedbackModal .feedback-submit { min-height: 50px; border-radius: 999px; font-size: 16px; }
   html.native-page-turns #feedbackModal .close-button::after { content: ""; position: absolute; inset: -6px; }
+  /* Words, where the page has room for signs only. */
+  html.native-page-turns .composer-comparison-status { font-size: 13px; }
+  html.native-page-turns .composer-comparison-status::after { content: none; }
 }
