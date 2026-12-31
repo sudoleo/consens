@@ -1307,4 +1307,22 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
   /* Words, where the page has room for signs only. */
   html.native-page-turns .composer-comparison-status { font-size: 13px; }
   html.native-page-turns .composer-comparison-status::after { content: none; }
+  /* A question on the side has the head of the picture and the file:
+     close on the left, the name in the middle, under it who answers. */
+  html.native-page-turns .side-chat-head {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) 44px 44px;
+    gap: 0;
+    padding: max(4px, env(safe-area-inset-top, 0px)) 8px 4px;
+  }
+  html.native-page-turns .side-chat .side-chat-title { grid-area: 1 / 2; font-size: 17px; text-align: center; }
+  html.native-page-turns .side-chat-model { grid-area: 2 / 2; justify-content: center; margin: 0; font-size: 13px; }
+  html.native-page-turns .side-chat-model > span:last-child { flex: 0 1 auto; }
+  html.native-page-turns .side-chat-head > .side-chat-tool { grid-area: 1 / 3 / span 2; align-self: center; color: var(--ink); }
+  html.native-page-turns .side-chat-head > .side-chat-tool ~ .side-chat-tool { grid-column: 4; }
+  html.native-page-turns .side-chat-head > .side-chat-close { grid-area: 1 / 1 / span 2; place-self: center start; width: 44px; height: 44px; color: var(--ink); }
+  html.native-page-turns .side-chat-empty { max-width: none; font-size: 15px; }
+  html.native-page-turns .side-chat-list { font-size: 17px; }
+  html.native-page-turns .side-chat .side-chat-input:is(*, :focus) { min-height: 40px; padding-block: 8px; font-size: 17px; }
+  html.native-page-turns .side-chat-send { width: 40px; height: 40px; }
 }
