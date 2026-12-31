@@ -1000,6 +1000,12 @@
       hasDraft: () => Boolean(line(goal.value)) || (Boolean(line(task.value)) && !unfinished()),
       isBusy: () => state.busy,
       load: loadOptions,
+      // Without the slide: the sheet itself is still coming in.
+      openRow(kind) {
+        if (!planRows[kind] || state.busy) return;
+        drawLevel(kind);
+        planLevel?.focus();
+      },
       // The dialog opens with the user's own plan chosen, `kind` where it is to be that one.
       preferPlan: kind => plan?.prefer(kind),
       destroy() {

@@ -5,7 +5,8 @@
 // (agent-activity.js).
 // A quiet button puts it into the panel beside the chat instead (connect-panel.js,
 // on the servers' chats agent-delegation.js), another one there back over the
-// field. The choice holds for this browser. Only a panel that stands beside the
+// field, and the helpers go along (helper-bar.js), which then have no button of
+// their own. The choice holds for this browser. Only a panel that stands beside the
 // chat shows the plan: closed, or over the chat on a narrow window, it would
 // hide it, and the plan is over the field.
 (function () {
@@ -13,7 +14,7 @@
   const App = window.App = window.App || {};
   const LIST = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.2l1.7 1.7L8.8 5.6M12.5 7.3H20M4 16.2l1.7 1.7 3.1-3.3M12.5 16.3H20"/></svg>';
 
-  const choice = App.fieldBar.choice("consensio.planBeside");
+  const { choice } = App.fieldBar;
   let parts = null, side = null;
   // The run on the page: { key, shown }, `shown` its plan as it is drawn.
   let now = null;
@@ -72,6 +73,7 @@
     choice.beside = value;
     if (value && !slot()) home()?.open();
     put(true);
+    App.helperBar?.settle?.();
     (value ? side?.back : parts?.away)?.focus({ preventScroll: true });
   }
 
@@ -110,8 +112,26 @@
     place.hidden = true;
   }
 
+  // Its button moves the helpers too, so it says so, and theirs gives way.
+  let told = "";
+  function tell() {
+    const both = Boolean(App.helperBar?.stands?.());
+    if (parts) App.fieldBar.named(parts.away, both ? "Show the plan and the helpers beside the chat" : "Show the plan beside the chat");
+    if (side) App.fieldBar.named(side.back, both ? "Show the plan and the helpers over the message field" : "Show the plan over the message field");
+    const state = `${leads()} ${beside()}`;
+    if (state === told) return;
+    told = state;
+    App.helperBar?.settle?.();
+  }
+  const leads = () => Boolean(stands && parts && !parts.away.hidden);
+  const beside = () => Boolean(side?.root.parentNode);
+
   // `same`: the run was on the page before, so the line may glide.
   function put(same) {
+    set(same);
+    tell();
+  }
+  function set(same) {
     const shown = now?.shown, place = shown && choice.beside ? slot() : null;
     if (place) drawSide(place, shown);
     else clearSide();
@@ -158,5 +178,5 @@
     return { key: now.key, open: bar.open, toggle: bar.line, words, count, rows: plan.list.children };
   }
 
-  App.planBar = Object.freeze({ follow, settle, visibleRows });
+  App.planBar = Object.freeze({ follow, settle, visibleRows, leads, beside });
 })();

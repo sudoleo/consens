@@ -19,7 +19,7 @@ function boot({ kept = null, beside = null, wide = true } = {}) {
     body: '<div id="planBar" class="helper-bar plan-bar" hidden></div><textarea id="questionInput"></textarea>',
     before(win) {
       if (kept) win.sessionStorage.setItem("consensio.planBar", kept);
-      if (beside) win.localStorage.setItem("consensio.planBeside", beside);
+      if (beside) win.localStorage.setItem("consensio.linesBeside", beside);
       win.matchMedia = query => ({ matches: query.includes("1200px") && wide, addEventListener() {} });
     },
   });
@@ -117,7 +117,7 @@ describe("App.planBar", () => {
     slot.querySelector(".bar-move").click();
     expect([bar.hidden, slot.hidden, slot.children.length]).toEqual([false, true, 0]);
     expect(find(".plan-bar-count").textContent).toBe("2 / 3");
-    expect(window.localStorage.getItem("consensio.planBeside")).toBe("off");
+    expect(window.localStorage.getItem("consensio.linesBeside")).toBe("off");
   });
 
   it("is never hidden with the panel: closed, or with a helper alone in it, the plan is over the field", async () => {

@@ -2119,7 +2119,7 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   wird vor jedem Lauf, nach dem Warten in der Schlange und direkt bevor der Auftrag hinausgeht.
   Eine Aufgabe für eine Arbeitskopie bleibt an diese gebunden. Ist die Kopie verworfen oder lässt sich bei
   einer gespeicherten Aufgabe nach dem Verwerfen das bestätigte Ziel nicht mehr ermitteln, gilt `folder_changed`.
-  Erst die erneute Wahl des Ordners unter „Ändern“ bestätigt die Arbeit im Original.
+  Erst die erneute Wahl des Ordners („Ordner wählen“ am Grund der Pause oder „Ändern“) bestätigt die Arbeit im Original.
 
   | Abweichung | Was geschieht | Wieder an |
   |---|---|---|

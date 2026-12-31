@@ -144,7 +144,7 @@ needs: own_plans
 
 Next to the time of the latest visible report in its chat, [[Pause schedule]] stops future runs and [[Resume schedule]] turns them back on. The computer must be online and resuming needs its approval for this browser. If the task was switched off after an account, access or folder change, check it under [[Scheduled]] first.
 
-It runs only while the computer is on and connected; a run missed by more than {{ watch_late_hours }} hours is skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes, but its command can give up sooner. To let it run alone, switch on [[Full auto]] in its chat (not with the Git condition). When the account, the folder or the access changes, the task is switched off until one resumes it.
+It runs only while the computer is on and connected; a run missed by more than {{ watch_late_hours }} hours is skipped. If a step needs a yes, it waits {{ ask_minutes }} minutes, but its command can give up sooner. To let it run alone, switch on [[Full auto]] in its chat (not with the Git condition). When the account, the folder or the access changes, the task is switched off until one resumes it. Open the task under [[Scheduled]]: it says why, with the button that helps, such as [[Choose a folder]] or [[Resume]].
 
 [[Same local Git commit. Skipped without asking a model.]] is no fault: nothing had changed. [[Run now]] starts one at once. Tasks planned in the Claude or ChatGPT app are shown too, not those from chatgpt.com. [[Take over into consens]] copies one. If the time difference changes with the seasons, choose a local time for the copy. Pause the original in its app or it runs twice.
 

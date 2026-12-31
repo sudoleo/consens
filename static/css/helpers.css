@@ -70,14 +70,13 @@
 .helper-bar-line > .chevron { --chevron-size: 12px; --chevron-turn: 180deg; justify-self: center; color: var(--ink-3); }
 .helper-bar-line[aria-expanded="true"] > .chevron { --chevron-turn: 0deg; }
 .helper-bar-line:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.helper-bar-controls { display: flex; align-items: stretch; }
-.helper-bar-controls > .helper-bar-line { min-width: 0; }
+.helper-bar-controls { position: relative; }
 .helper-bar-dismiss {
-  display: grid; place-items: center; flex: none; width: 38px; padding: 0;
+  position: absolute; right: 34px; bottom: 5px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
   color: var(--ink-3); background: transparent; border: 0; border-radius: 50%; cursor: pointer;
 }
 .helper-bar-dismiss[hidden] { display: none; }
-.helper-bar-dismiss svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
+.helper-bar-dismiss svg { width: 13px; height: 13px; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
 .helper-bar-dismiss:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-bar-list {
   --fade-top: 0px; --fade-bottom: 0px;
@@ -99,7 +98,7 @@
 }
 @media (pointer: coarse) {
   .helper-bar-line { height: 44px; }
-  .helper-bar-dismiss { width: 44px; }
+  .helper-bar-dismiss { right: 27px; bottom: 0; width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .helper-bar-line, .helper-bar-line > .chevron { transition: none; }
@@ -146,8 +145,11 @@
 .bar-move:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-bar { position: relative; }
 .helper-bar .bar-move { position: absolute; right: 34px; bottom: 5px; }
-.helper-bar.can-dismiss .bar-move { right: 72px; }
-.helper-bar.can-move .helper-bar-line > :is(.plan-bar-count, .helper-time) { margin-right: 30px; }
+/* One column for the button that moves the lines or puts one away, one for the
+   chevron: the two lines over each other stand alike. */
+.helper-bar.can-dismiss .bar-move { right: 64px; }
+.helper-bar:is(.can-move, .can-dismiss) .helper-bar-line > :is(.plan-bar-count, .helper-time) { margin-right: 30px; }
+.helper-bar.can-dismiss:has(.bar-move:not([hidden])) .helper-bar-line > .helper-time { margin-right: 60px; }
 .plan-slot[hidden] { display: none; }
 .plan-side { padding: 6px 2px 10px; border-bottom: 1px solid var(--line-soft); }
 .plan-side-head { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--ink-3); font-size: var(--font-size-xs); }
@@ -161,7 +163,8 @@
   .bar-move { width: 44px; height: 44px; }
   .helper-bar .bar-move { right: 27px; bottom: 0; }
   .helper-bar.can-dismiss .bar-move { right: 71px; }
-  .helper-bar.can-move .helper-bar-line > :is(.plan-bar-count, .helper-time) { margin-right: 42px; }
+  .helper-bar:is(.can-move, .can-dismiss) .helper-bar-line > :is(.plan-bar-count, .helper-time) { margin-right: 42px; }
+  .helper-bar.can-dismiss:has(.bar-move:not([hidden])) .helper-bar-line > .helper-time { margin-right: 86px; }
 }
 
 /* --- The window --------------------------------------------------------------- */

@@ -3,8 +3,8 @@
 // (plan-bar.js) and its helpers (helper-bar.js) stand there: among the live
 // lines of the chat they went up with every message that came in and slid down
 // again. A list opens on that click alone and stays as it was left for as long
-// as the tab lives. Either line can stand in the panel beside the chat instead:
-// the button for that and the kept choice are here too.
+// as the tab lives. Both can stand in the panel beside the chat instead: one
+// button moves them together, and it and the kept choice are here too.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -19,24 +19,28 @@
     button.type = "button";
     button.className = "bar-move";
     button.innerHTML = beside ? BESIDE : OVER_FIELD;
-    button.title = App.t(label);
-    button.setAttribute("aria-label", App.t(label));
+    named(button, label);
     button.addEventListener("click", () => move(beside));
     return button;
   }
-
-  // Where one of the lines stands, kept in this browser under `kept`.
-  function choice(kept) {
-    let beside = false;
-    try { beside = localStorage.getItem(kept) === "on"; } catch (_) { /* over the field then */ }
-    return {
-      get beside() { return beside; },
-      set beside(value) {
-        beside = value;
-        try { localStorage.setItem(kept, value ? "on" : "off"); } catch (_) { /* for this page then */ }
-      },
-    };
+  function named(button, label) {
+    if (button.title === App.t(label)) return;
+    button.title = App.t(label);
+    button.setAttribute("aria-label", button.title);
   }
+
+  // Where the lines stand, both at one place, kept in this browser. Under the
+  // older names each had a choice of its own.
+  const KEPT = "consensio.linesBeside", OLDER = ["consensio.planBeside", "consensio.helpersBeside"];
+  let there = false;
+  try { there = (localStorage.getItem(KEPT) ?? (OLDER.some(name => localStorage.getItem(name) === "on") ? "on" : "off")) === "on"; } catch (_) { /* over the field then */ }
+  const choice = Object.freeze({
+    get beside() { return there; },
+    set beside(value) {
+      there = value;
+      try { localStorage.setItem(KEPT, value ? "on" : "off"); } catch (_) { /* for this page then */ }
+    },
+  });
 
   // `host`: the element in the field. `id`: the list's. `kept`: under which
   // name it is remembered whether the list is open. `label` names the list,
@@ -165,7 +169,7 @@
     };
   }
 
-  App.fieldBar = Object.freeze({ create, mover, choice,
+  App.fieldBar = Object.freeze({ create, mover, named, choice,
     wide: () => !wideQuery || wideQuery.matches,
     onWide: run => wideQuery?.addEventListener?.("change", run) });
 })();

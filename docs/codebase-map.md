@@ -6255,10 +6255,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     rechts, `data-presentation="page"`). Watch: Status, die letzten 30 Blicke,
     „What it found“, „Done when“ und „Schedule“ zum Ändern (`PATCH`; die
     Zeitzone ist die der Watch, die des Browsers nur für eine ohne),
-    Email/Telegram, Open chat, Pause/Resume, End Watch (`App.confirm`). Plan:
-    Zeitplan, Ort, Modell, die letzten Läufe und der Auftrag. Aus der App
-    eines Anbieters nur zum Lesen, hier angelegt mit Open chat, Run now,
-    Pause/Resume, Change und Delete (`planActions`). Der Chat einer Watch, die die Seite mit eigenem Chat anlegte
+    Email/Telegram, Open chat, Pause/Resume, End Watch (`App.confirm`). Kopf
+    beider Arten: Bild neben Titel und Status (`parts.state`). Fest am Fuß stehen
+    nur Open chat, Run now und Pause/Resume; Beenden und Löschen stehen am Ende
+    des Inhalts (`.wd-detail-end`). Plan: der Grund einer Pause mit dem Knopf, der
+    hilft (`planProblem`; `App.planTasks.remedy` nennt „folder“, „resume“, „change“
+    oder nichts), die letzten Läufe (ab fünf erst drei, „Show all“), dann die Gruppen
+    „Task“ (Zeitplan, Ort, Modell, Prüfer, Auftrag, ein „Change“ für alles) und
+    „Notifications“ (`group`). Eine Aufgabe ohne eigenen Namen heißt in Liste und
+    Panel nach dem ersten Satz ihres Auftrags (`planTitle`). Aus der App
+    eines Anbieters nur zum Lesen. Der Chat einer Watch, die die Seite mit eigenem Chat anlegte
     (`own_chat`), öffnet erst nach ihrem ersten beantworteten Lauf, davor ein
     Hinweis; eine Watch aus der Pille in so einem Chat hat `own_chat: false`.
     Beim Bearbeiten am Handy zeigt die Seite nur die Aufgabe und den Editor,
@@ -6356,7 +6362,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Stufe erlaubt, und nennt keinen Tarif;
   Wochentage kommen aus `App.format.weekday`.
 - **`watch-sheet.js`** (seit 2026-11-03) — `App.watchSheet.open({chatId,
-  task, trigger, source, onStarted})`: das Blatt (`<dialog class="modal
+  task, trigger, source, onStarted, at})` (`at: 'folder'` öffnet gleich diese Zeile): das Blatt (`<dialog class="modal
   watch-sheet">`, `App.modalDialog`) mit demselben Feld (`mode: 'sheet'`),
   für die Pille unter einer Antwort (startet in diesem Chat), „New“
   auf der Seite und Starts außerhalb. Ab 641 px blendet der zentrierte Dialog
@@ -17262,7 +17268,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Leiste für diese Aufträge aus. Das gilt beim Chatwechsel weiter. Neue oder wieder aktive
   Aufträge zeigen die Leiste erneut. Der Verlauf behält die Ergebnisse.
   Der Knopf `.bar-move` schiebt sie ab 1200 px in den Helferabschnitt von `#connectPanel`
-  (`localStorage` `consensio.helpersBeside`, unabhängig vom Plan). Die Zeilen dort zeichnet
+  (`localStorage` `consensio.linesBeside`, gemeinsam mit dem Plan; stehen beide da, hat nur die Zeile des Plans den Knopf). Die Zeilen dort zeichnet
   `connect-panel.js drawTeam`, `helper-bar.js` setzt nur Rückweg und Ausblenden in `.helpers-slot`.
   `connectPanel.room()` sagt, ob der Abschnitt zu sehen ist (`beside`), ein Klick ihn zeigen könnte
   (`free`) oder nicht (`""`); jeder Wechsel ruft `helperBar.settle()`. Umgekehrt fragt die Leiste
@@ -17294,7 +17300,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Live-Zeilen rutschte er bei jeder Nachricht des Nutzers. Ring pulsiert nur während der Arbeit.
   Ein leiser Knopf schiebt ihn ab 1200 px in die Leiste neben dem Chat (`.plan-slot` in
   `#connectPanel` oder `#agentSidebar`), einer dort zurück; die Wahl bleibt im Browser
-  (`localStorage` `consensio.planBeside`). Nur dieser Klick öffnet die Leiste. Ist sie zu, liegt sie
+  (`localStorage` `consensio.linesBeside`, die Helfer gehen mit). Nur dieser Klick öffnet die Leiste. Ist sie zu, liegt sie
   über dem Chat oder steht ein Helfer allein darin, steht der Plan über dem Feld: Er ist nie weg.
   `App.sideLane.docked()` sagt, wer neben dem Chat steht, und ruft bei jedem Wechsel
   `App.planBar.settle()`.

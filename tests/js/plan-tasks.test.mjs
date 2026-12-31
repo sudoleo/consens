@@ -98,7 +98,8 @@ describe("tasks of the user's own plan", () => {
     const panel = it.$("dialog.wd-detail");
     expect([...panel.querySelectorAll(".wd-find-text")].map(text)).toEqual(["Three issues are open.", "Missed: MacBook was off or asleep."]);
     expect(panel.querySelector(".wd-find-late")).toBeNull();
-    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(text)).toEqual(["Open chat", "Run now", "Pause", "Delete"]);
+    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(text)).toEqual(["Open chat", "Run now", "Pause"]);
+    expect(text(panel.querySelector(".wd-sheet-main > .wd-detail-end"))).toBe("Delete");
     expect(text(panel.querySelector(".wd-plan-note"))).toContain("counts towards that plan");
     it.press(".wd-detail-actions button", "Open chat");
     expect(it.window.openBookmark).toHaveBeenCalledWith(`d1.${CHAT}`);
@@ -162,7 +163,7 @@ describe("tasks of the user's own plan", () => {
     it.press(".wd-detail-actions button", "Resume");
     await vi.waitFor(() => expect(it.sent("PATCH")[1]).toEqual(["PATCH", `/planned/${ID}`, { enabled: true }, true]));
     await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Pause"));
-    it.press(".wd-detail-actions button", "Delete");
+    it.press(".wd-detail-end", "Delete");
     await vi.waitFor(() => expect(it.$(".aw-row")).toBeNull());
     expect(it.sent("DELETE")[0][3]).toBe(false);
   });
@@ -293,7 +294,8 @@ describe("tasks of the user's own plan", () => {
     expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("Claude on MacBook may be signed in with another account now. Resume the task if it is to run with that one.");
     await it.opened(ID);
     expect(text(it.$(".wd-detail .wd-find-text"))).toBe("Another account may have been signed in to Claude.");
-    it.press(".wd-detail-actions button", "Resume");
+    expect(it.$$(".wd-detail-actions button").map(text)).toEqual(["Run now"]);
+    it.press(".wd-problem button", "Resume");
     await vi.waitFor(() => expect(it.sent("PATCH")).toEqual([["PATCH", `/planned/${ID}`, { enabled: true }, true]]));
     await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Pause"));
   });
@@ -302,10 +304,15 @@ describe("tasks of the user's own plan", () => {
     const it = boot({ tasks: [task({ enabled: false, off: "folder_changed", next: null })],
       answer: async (method, _path, body) => { if (method === "PATCH" && !body.project?.again) throw Object.assign(new Error("no"), { code: "folder_changed" }); } });
     await it.page();
-    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("Another folder is in its place now. Choose the folder again under “Change”.");
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("Another folder is in its place now. Choose the folder again.");
     await it.opened(ID);
-    it.press(".wd-detail .wd-pill", "Change");
+    // Nothing that would only be refused is offered.
+    expect(it.$$(".wd-detail-actions button")).toEqual([]);
+    it.press(".wd-problem button", "Choose a folder");
     const sheet = it.$("dialog.watch-sheet");
+    // The list of folders stands there at once.
+    expect(sheet.querySelector('[data-key="folder:f1"]')).toBeTruthy();
+    sheet.querySelector(".wc-done").click();
     sheet.querySelector(".wc-start").click();
     await vi.waitFor(() => expect(text(sheet)).toContain("Another folder is in its place now. Choose the folder again."));
     expect(it.sent("PATCH")[0][2].project).toEqual({ id: "f1", access: "folder" });
@@ -326,7 +333,7 @@ describe("tasks of the user's own plan", () => {
     await it.page();
     await it.opened(ID);
     it.press(".wd-detail-actions button", "Run now");
-    await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Resume"));
+    await vi.waitFor(() => expect(it.$$(".wd-problem button").map(text)).toEqual(["Resume"]));
     expect(text(it.$(".toast"))).toContain("Another account may be signed in on MacBook now. Resume the task if it is to run with that one.");
   });
 
@@ -408,11 +415,32 @@ describe("tasks of the user's own plan", () => {
     }
   });
 
+  it("is called by its first sentence where nobody named it, and by the whole name otherwise", async () => {
+    const long = "Go through the open issues of the week. Then write a…";
+    const it = boot({ tasks: [task({ name: long }), task({ id: "b".repeat(32), name: long, given: long }), task({ id: "d".repeat(32), name: "Compare prices bzw. Offers of today" })] });
+    await it.page();
+    expect(it.$$(".aw-row .aw-title").map(text).sort()).toEqual(["Compare prices bzw. Offers of today", "Go through the open issues of the week", long]);
+    await it.opened(ID);
+    expect(text(it.$(".wd-detail .wd-sheet-title"))).toBe("Go through the open issues of the week");
+  });
+
+  it("begins with the last three of many runs and shows all with a click", async () => {
+    const it = boot({ tasks: [task({ chat: CHAT, runs: Array.from({ length: 6 }, (_, index) => ({ ...done, at: ago(2 + index) })) })] });
+    await it.page();
+    await it.opened(ID);
+    expect(it.$$(".wd-find")).toHaveLength(3);
+    it.press(".wd-finds-more", "Show all 6 runs");
+    expect(it.$$(".wd-find")).toHaveLength(6);
+    expect(it.$(".wd-finds-more")).toBeNull();
+    expect(it.window.document.activeElement).toBe(it.$(".wd-finds-list"));
+  });
+
   it("offers a single time neither a pause nor a wait for news", async () => {
     const it = boot({ tasks: [task({ when: { every: "once", at: soon }, rhythm: { every: "once", n: 1, times: [soon] } })] });
     await it.page();
     await it.opened(ID);
-    expect(it.$$(".wd-detail-actions button").map(text)).toEqual(["Run now", "Delete"]);
+    expect(it.$$(".wd-detail-actions button").map(text)).toEqual(["Run now"]);
+    expect(text(it.$(".wd-detail-end"))).toBe("Delete");
     expect(it.$('.wd-detail [data-key="only_news"]')).toBeNull();
   });
 
@@ -501,7 +529,8 @@ describe("tasks of the user's own plan", () => {
     const away = boot({ online: false, stored: { uid: "u1", devices: { d1: { name: "MacBook", own: [task({ chat: CHAT })], ownAt: Date.now() - HOUR } } } });
     await away.page();
     await away.opened(ID);
-    expect(away.$$(".wd-detail-actions button").map(node => [text(node), node.disabled])).toEqual([["Open chat", false], ["Run now", true], ["Pause", true], ["Delete", true]]);
+    expect(away.$$(".wd-detail-actions button").map(node => [text(node), node.disabled])).toEqual([["Open chat", false], ["Run now", true], ["Pause", true]]);
+    expect(away.$(".wd-detail-end").disabled).toBe(true);
     expect(away.$(".wd-detail .wd-pill").disabled).toBe(true);
     expect(text(away.$(".wd-plan-note"))).toContain("isn’t reachable");
   });

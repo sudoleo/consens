@@ -4,7 +4,8 @@
 // it the helper (connect-helpers.js).
 // A quiet button puts them into the panel beside the chat instead, where its
 // own section of helpers has them (connect-panel.js), another one there back
-// over the field. The choice is the browser's, apart from the plan's. Where that
+// over the field. The plan goes along, and where both stand its button is the one
+// for both (plan-bar.js). The choice is the browser's. Where that
 // section can't be seen (panel closed, one level down, covered, over the chat on
 // a narrow window) they are over the field.
 (function () {
@@ -35,7 +36,7 @@
   document.getElementById("helperBar")?.before(status);
 
   const CLOSE = '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></svg>';
-  const choice = App.fieldBar.choice("consensio.helpersBeside");
+  const { choice } = App.fieldBar;
 
   let parts = null, side = null;
   // The run on the page: { key, device, away, signature, helpers, finished }, or
@@ -43,6 +44,8 @@
   let now = null;
   // How many helpers the line over the field has, 0 while it is not there.
   let stands = 0;
+  // Whether there is a panel they could go to.
+  let movable = false;
   // Keep the choice across chat switches, but never hide a new assignment.
   const dismissed = new Map();
 
@@ -98,6 +101,7 @@
     if (side.back.parentNode !== place) place.replaceChildren(side.dismiss, side.back);
     if (!now.finished && document.activeElement === side.dismiss) side.back.focus({ preventScroll: true });
     side.dismiss.hidden = !now.finished;
+    side.back.hidden = Boolean(App.planBar?.beside?.());
     place.hidden = false;
   }
   function clearSide() {
@@ -111,6 +115,7 @@
     choice.beside = value;
     if (value && App.connectPanel?.room?.() !== "beside") App.connectPanel?.open?.();
     put(true);
+    App.planBar?.settle?.();
     (value ? side?.back : parts?.away)?.focus({ preventScroll: true });
   }
 
@@ -125,6 +130,7 @@
     const state = JSON.stringify([now?.key, where(now?.key), App.fieldBar.wide()]);
     if (state === told) return;
     told = state;
+    App.planBar?.settle?.();
     App.connectPanel?.helpersMoved?.();
   }
 
@@ -142,9 +148,10 @@
       tell();
       return;
     }
-    const stood = same && stands, still = parts.away.hidden === !room;
+    const stood = same && stands, still = movable === Boolean(room);
     stands = shown.length;
-    parts.away.hidden = !room;
+    movable = Boolean(room);
+    parts.away.hidden = !movable || Boolean(App.planBar?.leads?.());
     parts.host.classList.toggle("can-move", Boolean(room));
     if (stood && (!parts.bar.open || stood === stands)) draw(now);
     else parts.bar.show(() => draw(now), { still: !same });
@@ -277,7 +284,7 @@
 
   function visibleRows() {
     // Where the line can be moved the page draws it, with the button for that.
-    if (!now?.helpers || !parts || parts.host.hidden || parts.host.inert || !parts.away.hidden) return null;
+    if (!now?.helpers || !parts || parts.host.hidden || parts.host.inert || movable) return null;
     const { bar, words, doing, time, sign, rows, dismiss } = parts;
     return { open: bar.open, toggle: bar.line, dismiss: now.finished ? dismiss : null,
       words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
@@ -287,5 +294,5 @@
     return key === now?.key ? now?.helpers : null;
   }
 
-  App.helperBar = Object.freeze({ follow, settle, where, visibleRows, current });
+  App.helperBar = Object.freeze({ stands: () => Boolean(now?.helpers), follow, settle, where, visibleRows, current });
 })();

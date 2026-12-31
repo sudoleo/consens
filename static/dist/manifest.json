@@ -1,5 +1,5 @@
 {
-  "sources": "7811d3fde315",
+  "sources": "dc19913bce5c",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -849,7 +849,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d11b5cc0a21c.js",
+      "src": "/static/dist/app.d6be334cbfaf.js",
       "module": false,
       "defer": true
     }
@@ -1002,8 +1002,8 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.ef20dd84e00d.js",
-      "style": "/static/dist/later-watches.e19847ecb679.css"
+      "src": "/static/dist/later-watches.57b7e721a583.js",
+      "style": "/static/dist/later-watches.50a5c8eddf39.css"
     },
     {
       "name": "account-line",
@@ -1136,7 +1136,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.a8e80ebd4402.css",
+    "app": "/static/dist/app.f84a29611584.css",
     "home": "/static/dist/home.d48dba6a03af.css",
     "landing": "/static/dist/landing.22871f85f1ab.css",
     "public": "/static/dist/public.7f6b829c60da.css"
@@ -1144,7 +1144,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "93f1477119e4",
+      "hash": "b99ff96cb2b5",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1271,10 +1271,10 @@
     }
   },
   "previous_assets": [
-    "app.290ed14f0dec.css",
-    "app.01f7bd5879e7.css",
+    "app.2eb64a80de6a.css",
+    "app.b1a16664b640.css",
+    "app.d11b5cc0a21c.js",
     "app.441cc0524678.js",
-    "app.49e48d4d9fc9.js",
     "auth.469bac3988ce.js",
     "auth.51d417ae1d6a.js",
     "demo.61fd576c8eaf.js",
@@ -1422,10 +1422,10 @@
     "later-usage.c527cf2befe9.css",
     "later-usage.9b728a9a5405.js",
     "later-usage.547d18a85c69.js",
-    "later-watches.6fbcc3f1d418.css",
-    "later-watches.4a970504abd5.css",
+    "later-watches.b71c0dab66ba.css",
+    "later-watches.e19847ecb679.css",
+    "later-watches.ef20dd84e00d.js",
     "later-watches.8f2a36db7de1.js",
-    "later-watches.147fb382561d.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.13ac1e09e4b0.css",
     "later-workspace-view.ea18344064ac.css",

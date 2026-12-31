@@ -13,7 +13,7 @@ words: helpers Claude, helpers ChatGPT, subagents Claude Code, Codex helper, Hel
 needs: own_plans
 In a chat on the own Claude or ChatGPT plan, asking for helpers starts up to {{ helpers }} per answer, or as many as the person names, at most {{ helpers_most }}. A line above the message field shows how many are working, done or waiting. Open it to see each task, write to a helper, answer its question or stop it.
 
-On a wide window the small button at the right of that line ([[Show the helpers beside the chat]]) moves them into the panel at the right, below the plan; [[Show the helpers over the message field]] brings them back. This browser remembers the choice, separately from the plan's. While the panel is closed or shows something else, they are above the message field.
+On a wide window the small button at the right of that line ([[Show the helpers beside the chat]]) moves them into the panel at the right, below the plan; [[Show the helpers over the message field]] brings them back. Where the plan stands there too, its line has the one button for both. This browser remembers the choice. While the panel is closed or shows something else, they are above the message field.
 
 Once all helpers have stopped working, tap × ([[Hide finished helpers]]) to hide the line. When a helper starts again, only the new group and anyone still working appear. Previous results stay in the steps of the finished answer, and in the panel under [[Earlier]].
 

@@ -289,6 +289,12 @@
 
   // --- the list: rows, and what they stand under -------------------------------
 
+  // A task nobody named is called by the beginning of its words: its first sentence is enough, where it is one.
+  function planTitle(item) {
+    const [, words, end] = (item.source === 'consens' && !item.given && /^(.{10,70}?\p{L}{3})([.!?])\s/u.exec(item.name)) || [];
+    return words && !/(?:bzw|inkl|exkl|evtl|etc)$/i.test(words) ? words + (end === '?' ? end : '') : item.name;
+  }
+
   function planMark(item, size = '') {
     const frame = el('span', 'aw-picture is-plan' + (size ? ' is-' + size : ''));
     frame.setAttribute('aria-hidden', 'true');
@@ -360,12 +366,12 @@
     // Another app starts it: where and when, and the way into consens.
     if (item.source !== 'consens' && group !== 'ended') {
       const next = now ? [App.t('Running now')] : item.enabled ? ahead(item.next) : [App.t('Paused')];
-      return { id: item.key, group, sign, now, theirs: true, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, away: item.away, when: [],
+      return { id: item.key, group, sign, now, theirs: true, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: planTitle(item), away: item.away, when: [],
         line: sign === 'needs' ? words : [schedules.placeOf(item), next.filter(Boolean).join(', ')].filter(Boolean).join(' · '), own: sign === 'needs' && own,
         take: App.planTasks?.takeable(item) ? opener => App.watchSheet.open({ taken: item, task: item.prompt, trigger: opener, source: 'watch_page', onStarted: () => restoreFocus({ id: item.key }) }) : null,
         open: opener => openDetail(item.key, opener) };
     }
-    return { id: item.key, group, sign, now, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, line: words, own, away: item.away,
+    return { id: item.key, group, sign, now, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: planTitle(item), line: words, own, away: item.away,
       when: past ? [last || item.last ? App.format.relative(last?.at || item.last) : ''] : now ? [App.t('Running now')] : group === 'paused' ? [] : ahead(item.next),
       dialog: !chat, open: opener => (chat ? openPlanChat(item) : openDetail(item.key, opener)) };
   }
@@ -788,10 +794,12 @@
     title.id = className + '-title';
     dialog.setAttribute('aria-labelledby', title.id);
     const main = el('div', 'wd-sheet-main');
-    content.append(close, head, title, main);
+    // What stands under the title, beside the picture (one Watch's panel).
+    const state = el('div', 'wd-sheet-state');
+    content.append(close, head, title, state, main);
     dialog.append(content);
     document.body.append(dialog);
-    return { dialog, content, head, title, main, close };
+    return { dialog, content, head, title, state, main, close };
   }
 
   const webhookAccess = () => App.t('The Agent can read this chat and research public web pages. Results stay in the chat. Each run uses your allowance.');
@@ -1288,6 +1296,7 @@
 
   // --- one task of a plan: its panel ------------------------------------------------
 
+  // More than four runs begin with the last three: the panel is about the task, not its history.
   function planRuns(item) {
     const box = el('section', 'wd-finds is-runs');
     box.append(el('h3', 'wd-finds-title', App.t('Last runs')));
@@ -1296,12 +1305,17 @@
       return box;
     }
     const list = el('ul', 'wd-finds-list');
-    for (const run of item.runs) {
+    list.tabIndex = -1;
+    list.dataset.focusKey = 'runs';
+    const all = item.runs.length <= 4 || page.detail.allRuns === item.key;
+    for (const run of all ? item.runs : item.runs.slice(0, 3)) {
       const kind = planKind(run);
       const entry = el('li', 'wd-find is-' + kind);
       const said = item.source === 'consens' && run.state !== 'running' ? App.planSchedules.ownRun(item, run) : null;
       const words = said ? said.own && said.words : run.text || run.needs;
       const copy = el('span', 'wd-find-copy');
+      // Two lines say enough where the whole answer is a click away.
+      if (item.chat || run.url || (run.id && item.takes)) copy.classList.add('is-short');
       copy.append(words ? data('span', 'wd-find-text', words)
         : el('span', 'wd-find-text is-quiet', said ? said.words : App.t(run.state === 'running' ? 'Running now.' : kind === 'missed' ? 'It did not finish.' : 'It ran.')));
       if (run.changed && run.code !== 'source_overtaken' && run.code !== 'source_unreadable') copy.append(el('span', 'wd-find-late', App.t('Local Git commit changed.')));
@@ -1333,6 +1347,14 @@
       list.append(entry);
     }
     box.append(list);
+    if (!all) {
+      const more = button('wd-finds-more', App.t('Show all {count} runs', { count: item.runs.length }), () => {
+        page.detail.allRuns = item.key;
+        renderDetail({ focus: 'runs' });
+      });
+      more.dataset.focusKey = 'runs-more';
+      box.append(more);
+    }
     const closed = App.planSchedules.closedText(item);
     if (closed) box.append(data('p', 'wd-plan-note', closed));
     return box;
@@ -1377,10 +1399,22 @@
     if (page.detail?.id === item.key) renderDetail({ focus: key });
   };
 
+  // A group of the panel: its name, beside it what changes all of it, below it the rows.
+  function group(key, name, className = '') {
+    const section = el('section', 'wd-group');
+    const head = el('div', 'wd-group-head');
+    const title = el('h3', 'wd-group-title', App.t(name));
+    title.id = 'wdGroup-' + key;
+    section.setAttribute('aria-labelledby', title.id);
+    head.append(title);
+    const rows = el('div', 'wd-settings' + className);
+    section.append(head, rows);
+    return { section, head, title, rows };
+  }
+
   // Whom a task made here tells, and of what. Its computer keeps the answer.
   function planTelling(item) {
-    const box = el('section', 'wd-settings');
-    box.setAttribute('aria-label', App.t('Notifications'));
+    const { section, rows: box } = group('telling', 'Notifications');
     const add = (key, label, note) => box.append(toggle(key, App.t(label), App.t(note), item[key], flipPlan(item, key)));
     if (item.when?.every !== 'once') add('only_news', 'Only notify me about news', 'Every answer stays in the chat.');
     if (mailOn()) add('mail', 'Email', 'Says that it ran, without the answer');
@@ -1388,7 +1422,7 @@
     const telegram = telegramOf(item);
     if (telegram) box.append(telegram);
     box.querySelectorAll('.wd-switch').forEach(control => { control.disabled = item.away; });
-    return box;
+    return section;
   }
 
   async function openPlanChat(item, chat = App.connect.chatId(item.device, item.chat)) {
@@ -1409,34 +1443,60 @@
     return foot;
   }
 
-  // What can be done with a task made here. One click at a time, and none while its computer is away.
-  function planActions(item) {
-    const tasks = App.planTasks;
+  // Something done with a task made here. One click at a time, and none while its computer is away.
+  function planButton(item, key, label, run, className = '') {
+    const control = button('wd-button' + className, App.t(label), async () => {
+      page.detail.sheet.main.querySelectorAll('[data-acts]').forEach(one => { one.disabled = true; });
+      const done = await run(item);
+      if (page.detail?.id !== item.key) return;
+      if (key === 'delete' && done) closeDetail();
+      else renderDetail({ focus: key });
+    });
+    control.dataset.focusKey = key;
+    control.dataset.acts = '';
+    control.disabled = item.away;
+    return control;
+  }
+
+  const resumeButton = (item, className) => planButton(item, 'pause', 'Resume', App.planTasks.resume, className);
+
+  function planActions(item, remedy) {
     const running = item.runs[0]?.state === 'running' || item.runs[0]?.state === 'needs';
     const box = document.createDocumentFragment();
     if (item.chat) {
-      const chat = button('wd-button is-primary is-wide', App.t('Open chat'), () => openPlanChat(item));
+      const chat = button('wd-button is-wide' + (remedy ? '' : ' is-primary'), App.t('Open chat'), () => openPlanChat(item));
       chat.dataset.focusKey = 'chat';
       box.append(chat);
     }
     const more = el('div', 'wd-detail-more');
-    const add = (key, label, run, className = '') => {
-      const control = button('wd-button' + className, App.t(label), async () => {
-        more.querySelectorAll('button').forEach(one => { one.disabled = true; });
-        const done = await run(item);
-        if (page.detail?.id !== item.key) return;
-        if (key === 'delete' && done) closeDetail();
-        else renderDetail({ focus: key });
-      });
-      control.dataset.focusKey = key;
-      control.disabled = item.away || (key === 'run' && running);
-      more.append(control);
-    };
-    add('run', 'Run now', tasks.runNow);
-    // A single time is changed or deleted, never paused.
-    if (!item.over && !(item.enabled && item.when?.every === 'once')) add('pause', item.enabled ? 'Pause' : 'Resume', item.enabled ? tasks.pause : tasks.resume);
-    add('delete', 'Delete', tasks.remove, ' is-danger');
-    box.append(more);
+    // Without its folder it would only be refused.
+    if (!remedy || remedy === 'resume') {
+      const run = planButton(item, 'run', 'Run now', App.planTasks.runNow);
+      run.disabled = item.away || running;
+      more.append(run);
+    }
+    // A single time is changed or deleted, never paused. What a problem needs stands beside its words.
+    if (!remedy && !item.over && !(item.enabled && item.when?.every === 'once')) more.append(item.enabled ? planButton(item, 'pause', 'Pause', App.planTasks.pause) : resumeButton(item));
+    if (more.childElementCount) box.append(more);
+    return box;
+  }
+
+  function changePlan(item, className, label, { at = '', key = 'schedule' } = {}) {
+    const change = button(className, App.t(label), () => App.watchSheet.open({ item, at, task: item.prompt, trigger: change, source: 'watch_page',
+      onStarted: () => renderDetail({ focus: 'schedule' }) }));
+    change.dataset.focusKey = key;
+    change.disabled = item.away;
+    return change;
+  }
+
+  // Why it no longer runs, and the one button that helps.
+  function planProblem(item, remedy) {
+    const box = el('section', 'wd-problem');
+    const why = el('p', 'wd-problem-text', App.planTasks.offText(item));
+    why.setAttribute('data-i18n-skip', '');
+    box.append(why);
+    if (remedy === 'resume') box.append(resumeButton(item, ' is-primary'));
+    else if (remedy) box.append(changePlan(item, 'wd-button is-primary', remedy === 'folder' ? 'Choose a folder' : 'Change', { at: remedy === 'folder' ? 'folder' : '', key: 'remedy' }));
     return box;
   }
 
@@ -1448,9 +1508,10 @@
     const { sheet: parts } = page.detail;
     const opened = parts.main.querySelector('.wd-prompt')?.open === true && parts.dialog.dataset.item === item.key;
     parts.dialog.dataset.item = item.key;
-    parts.title.textContent = item.name;
+    parts.title.textContent = planTitle(item);
     parts.title.setAttribute('data-i18n-skip', '');
-    parts.head.replaceChildren(planMark(item, 'large'));
+    parts.title.classList.toggle('is-short', Boolean(item.prompt));
+    parts.head.replaceChildren(planMark(item));
     const now = schedules.running(item);
     const status = el('p', 'wd-detail-status');
     const paused = own && !item.enabled && !item.over && item.when?.every !== 'once';
@@ -1458,43 +1519,41 @@
       : item.next ? App.t('Next run {when}', { when: App.format.upcoming(item.next) }) : App.t('Active'));
     words.setAttribute('data-i18n-skip', '');
     status.append(el('span', 'wd-status-dot ' + (now ? 'is-now' : item.enabled && !item.over ? 'is-on' : 'is-off')), words);
-    const sections = [status];
+    parts.state.replaceChildren(status);
+    const sections = [];
+    const remedy = own && item.off ? App.planTasks.remedy(item) : '';
     if (item.about) sections.push(data('p', 'wd-plan-about', item.about));
-    if (item.off) {
-      const why = el('p', 'wd-plan-about', App.planTasks.offText(item));
-      why.setAttribute('data-i18n-skip', '');
-      sections.push(why);
-    }
+    if (own && item.off) sections.push(planProblem(item, remedy));
     sections.push(planRuns(item));
-    const facts = el('section', 'wd-settings is-facts');
-    facts.setAttribute('aria-label', App.t('Details'));
+    const { section: task, head, title, rows: facts } = group('task', 'Task', ' is-facts');
     const fact = (key, label, value) => { if (value) facts.append(setting(key, App.t(label), value, { valueData: true })); };
     if (own) {
-      const change = button('wd-pill', App.t('Change'), () => App.watchSheet.open({ item, task: item.prompt, trigger: change, source: 'watch_page',
-        onStarted: () => renderDetail({ focus: 'schedule' }) }));
-      change.dataset.focusKey = 'schedule';
-      change.disabled = item.away;
-      facts.append(setting('schedule', App.t('Schedule'), schedules.rhythmText(item), { valueData: true, action: change }));
-    } else fact('schedule', 'Schedule', schedules.rhythmText(item));
+      const change = changePlan(item, 'wd-pill', 'Change');
+      change.id = 'wdGroup-task-change';
+      change.setAttribute('aria-labelledby', `${change.id} ${title.id}`);
+      head.append(change);
+    }
+    fact('schedule', 'Schedule', schedules.rhythmText(item));
     if (!own) fact('place', 'Runs in', item.where === 'computer' ? App.t('{place} on {computer}', { place: schedules.placeOf(item), computer: item.computer }, 'watch schedule') : schedules.placeOf(item));
     fact('folder', 'Folder', item.folder || (item.project?.access === 'all' ? App.t('Whole computer') : ''));
     if (item.if_changed) fact('if_changed', 'Run only when', App.t('Local Git commit changes'));
     fact('model', 'Model', schedules.modelText(item.model));
     if (own) fact('reader', 'Reviewer', item.check ? item.check.model || 'consens' : App.t('Off'));
-    sections.push(facts);
-    if (own && !item.over) sections.push(planTelling(item));
     if (item.prompt) {
       const prompt = el('details', 'wd-prompt');
       prompt.open = opened;
       prompt.append(el('summary', 'wd-prompt-title', App.t('What it is told')), data('p', 'wd-prompt-text', item.prompt));
-      sections.push(prompt);
+      facts.append(prompt);
     }
+    sections.push(task);
     const foot = el('div', 'wd-detail-actions');
     const about = el('p', 'wd-plan-note', schedules.about(item));
     about.setAttribute('data-i18n-skip', '');
     // What stands in the way of the buttons stays beside them. The rest scrolls, or a small phone shows little else.
-    if (own && !item.away) sections.push(about);
+    if (own && !item.away) task.append(about);
     else foot.append(about);
+    if (own && !item.over) sections.push(planTelling(item));
+    if (own) sections.push(planButton(item, 'delete', 'Delete', App.planTasks.remove, ' is-danger wd-detail-end'));
     const twice = schedules.twiceText(item) || (item.takes && item.cut && !item.over ? App.t('Its text is too long for consens to take the task over.') : '');
     if (twice) {
       const note = el('p', 'wd-plan-note', twice);
@@ -1506,14 +1565,14 @@
       Object.assign(open, { href: item.url, target: '_blank', rel: 'noopener' });
       foot.append(open);
     }
-    if (own) foot.append(planActions(item));
+    if (own) foot.append(planActions(item, remedy));
     else if (App.planTasks.takeable(item)) {
       const take = button('wd-button is-wide', App.t('Take over into consens'), () => App.watchSheet.open({ taken: item, task: item.prompt, trigger: take, source: 'watch_page',
         onStarted: () => renderDetail({ focus: 'take' }) }));
       take.dataset.focusKey = 'take';
       foot.append(take);
     }
-    parts.main.replaceChildren(...sections, pairUp(foot));
+    parts.main.replaceChildren(...sections, ...(foot.childElementCount ? [pairUp(foot)] : []));
     if (keep) parts.main.querySelector(`[data-focus-key="${keep}"]`)?.focus({ preventScroll: true });
   }
 
@@ -1578,10 +1637,12 @@
     const active = document.activeElement;
     const keep = focus || (parts.dialog.contains(active) ? active.dataset.focusKey || '' : '');
     parts.title.textContent = watch.task;
+    parts.title.classList.remove('is-short');
     parts.title.setAttribute('data-i18n-skip', '');
-    parts.head.replaceChildren(picture(watch, 'large'));
+    parts.head.replaceChildren(picture(watch));
+    parts.state.replaceChildren(statusLine(watch));
     const once = isOnce(watch);
-    const sections = (once ? [statusLine(watch), outcomeOf(watch)] : [statusLine(watch), !watch.event_type && activity(watch), finds(watch)]).filter(Boolean);
+    const sections = (once ? [outcomeOf(watch)] : [!watch.event_type && activity(watch), finds(watch)]).filter(Boolean);
     if (watch.status === 'active' || watch.status === 'paused') sections.push(settings(watch));
     const actions = el('div', 'wd-detail-actions');
     const chat = button('wd-button is-primary is-wide', App.t('Open chat'), () => openChat(watch));
@@ -1593,7 +1654,7 @@
       const pause = button('wd-button', App.t(watch.status === 'active' ? 'Pause' : 'Resume'),
         () => act(watch, watch.status === 'active' ? '/pause' : '/resume', { focus: 'pause' }));
       pause.dataset.focusKey = 'pause';
-      const stop = button('wd-button is-danger', App.t(once ? 'Delete task' : 'End Watch'), () => end(watch));
+      const stop = button('wd-button is-danger wd-detail-end', App.t(once ? 'Delete task' : 'End Watch'), () => end(watch));
       stop.dataset.focusKey = 'end';
       const now = button('wd-button', App.t('Run now'), async () => {
         if (App.aiConsent && !(await App.aiConsent.ensure())) return;
@@ -1601,10 +1662,11 @@
       });
       now.dataset.focusKey = 'run';
       now.disabled = looking(watch);
-      more.append(...(watch.status === 'active' && !watch.event_type ? [now] : []), ...(once ? [] : [pause]), stop);
-      actions.append(more);
+      more.append(...(watch.status === 'active' && !watch.event_type ? [now] : []), ...(once ? [] : [pause]));
+      if (more.childElementCount) actions.append(more);
+      sections.push(stop);
     }
-    parts.main.replaceChildren(...sections, pairUp(actions));
+    parts.main.replaceChildren(...sections, ...(actions.childElementCount ? [pairUp(actions)] : []));
     if (changes.has(watch.id)) markChanging(watch.id, true);
     if (nativePage() && detail.editing) parts.content.scrollTop = 0;
     if (keep) {

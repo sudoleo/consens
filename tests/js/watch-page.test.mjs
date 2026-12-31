@@ -645,7 +645,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
       .toEqual(["A look did not finish. It tried again on schedule.", "Two new listings, both over budget."]);
     expect([...panel.querySelectorAll(".wd-setting-label")].map(node => node.textContent))
       .toEqual(["Task", "Done when", "Schedule", "Email", "Telegram"]);
-    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(node => node.textContent)).toEqual(["Open chat", "Run now", "Pause", "End Watch"]);
+    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(node => node.textContent)).toEqual(["Open chat", "Run now", "Pause"]);
     const pause = () => [...panel.querySelectorAll(".wd-detail-more button")].find(button => /^(Pause|Resume)$/.test(button.textContent));
     pause().click();
     await vi.waitFor(() => expect(server.calls).toContainEqual(["POST", "/agent/watches/w1/pause", {}]));
@@ -658,7 +658,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
     await vi.waitFor(() => expect(panel.querySelector('.wd-setting[data-key="telegram"] .wd-switch').getAttribute("aria-checked")).toBe("false"));
     // The switch keeps the focus across the redraw.
     expect(window.document.activeElement).toBe(panel.querySelector('.wd-setting[data-key="telegram"] .wd-switch'));
-    [...panel.querySelectorAll(".wd-detail-more button")].find(button => button.textContent === "End Watch").click();
+    panel.querySelector(".wd-detail-end").click();
     await vi.waitFor(() => expect(server.calls).toContainEqual(["POST", "/agent/watches/w1/stop", {}]));
     expect(window.App.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "End this Watch?", danger: true }));
     // Ended, it keeps only Open chat and leaves the list for the foot.
@@ -797,7 +797,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
     await window.App.watchDashboard.render();
     document.querySelector('.aw-row[data-watch-id="w1"] .aw-open').click();
     const panel = detail(document);
-    [...panel.querySelectorAll(".wd-detail-more button")].find(button => button.textContent === "End Watch").click();
+    panel.querySelector(".wd-detail-end").click();
     await vi.waitFor(() => expect(server.calls).toContainEqual(["POST", "/agent/watches/w1/stop", {}]));
     await vi.waitFor(() => expect(panel.querySelector(".wd-settings")).toBeNull());
     window.App.modalDialog.close(panel);
@@ -1809,7 +1809,7 @@ describe("One-time tasks", () => {
     expect([...panel.querySelectorAll(".wd-setting")].map(row => row.dataset.key)).toEqual(["task", "schedule", "email", "telegram"]);
     // No looks to count, nothing to pause, no chat before it ran.
     expect(panel.querySelector(".wd-activity")).toBeNull();
-    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(button => button.textContent)).toEqual(["Run now", "Delete task"]);
+    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(button => button.textContent)).toEqual(["Run now"]);
     panel.querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
     expect(panel.querySelector(".wc-segments").hidden).toBe(true);
     const [day] = panel.querySelectorAll("input.wc-time");

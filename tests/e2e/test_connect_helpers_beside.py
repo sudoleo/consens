@@ -12,6 +12,7 @@ from test_connect_panel_frontend import Desk, begin, calls_for_help, fits, level
 from test_connect_plan_frontend import plan
 
 THERE, BACK = "Helfer neben dem Chat zeigen", "Helfer über dem Eingabefeld zeigen"
+BOTH_THERE, BOTH_BACK = "Plan und Helfer neben dem Chat zeigen", "Plan und Helfer über dem Eingabefeld zeigen"
 
 
 def picture(page, name):
@@ -25,37 +26,52 @@ def picture(page, name):
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK], ids=suffix)
-def test_the_helpers_go_beside_the_chat_and_back(browser, phase4_server, view):
+def test_plan_and_helpers_go_beside_the_chat_and_back_with_one_button(browser, phase4_server, view):
     desk = Desk(helped=[helper(ONE, "Alte Verweise suchen", "claude", "done", gist="Drei Verweise führen ins Leere.")])
     context, page = begin(browser, phase4_server, view, desk)
     try:
         helpers = team()[1:]
         calls_for_help(page, helpers)
-        frame(page, "activity", **plan(2))
         bar, panel = page.locator("#helperBar"), page.locator("#connectPanel")
         section = panel.locator(".connect-panel-team")
         rows = section.locator(":scope > .helper-rows .helper-row")
-        there, back = page.get_by_role("button", name=THERE), page.get_by_role("button", name=BACK)
-        expect(page.locator("#planBar")).to_be_visible()
+        there, back = (page.get_by_role("button", name=name, exact=True) for name in (THERE, BACK))
         bar.locator(".helper-bar-line").click()
         expect(bar.locator(".helper-row")).to_have_count(3)
         page.locator("#helperBar:not(.is-moving)").wait_for()
         # The button covers neither the time nor the chevron.
         move, time, chevron = there.bounding_box(), bar.locator(".helper-bar-line > .helper-time").bounding_box(), bar.locator(".helper-bar-line > .chevron").bounding_box()
         assert time["x"] + time["width"] <= move["x"] and move["x"] + move["width"] <= chevron["x"] + 1
-        picture(page, f"helfer-vorher-{suffix(view)}")
+        bar.locator(".helper-bar-line").click()
+        page.locator("#helperBar:not(.is-moving)").wait_for()
 
-        there.click()
+        # With the plan over them its line has the one button for both, and the two lines stand alike.
+        plan_bar = page.locator("#planBar")
+        frame(page, "activity", **plan(2))
+        both, over = page.get_by_role("button", name=BOTH_THERE), page.get_by_role("button", name=BOTH_BACK)
+        expect(both).to_have_count(1)
+        expect(there).to_have_count(0)
+        page.locator("#planBar:not(.is-moving)").wait_for()
+        told(page, [{**one, "state": "done", "step": None, "ended_at": one["since"], "gist": "Fertig."} for one in helpers], "succeeded")
+        hide = bar.get_by_role("button", name="Fertige Helfer ausblenden")
+        expect(hide).to_be_visible()
+        middle = "node => { const box = node.getBoundingClientRect(); return Math.round(box.left + box.width / 2); }"
+        assert both.evaluate(middle) == hide.evaluate(middle)
+        assert plan_bar.locator(".chevron").evaluate(middle) == bar.locator(".helper-bar-line > .chevron").evaluate(middle)
+        right = "node => Math.round(node.getBoundingClientRect().right)"
+        assert plan_bar.locator(".plan-bar-count").evaluate(right) == bar.locator(".helper-bar-line > .helper-time").evaluate(right)
+        picture(page, f"helfer-vorher-{suffix(view)}")
+        told(page, helpers)
+
+        both.click()
         expect(rows).to_have_count(3)
         expect(bar).to_be_hidden()
-        expect(back).to_be_focused()
-        # The plan has a choice of its own.
-        expect(page.locator("#planBar")).to_be_visible()
+        expect(plan_bar).to_be_hidden()
+        expect(over).to_be_focused()
+        expect(back).to_have_count(0)
         expect(section.get_by_text("Früher")).to_be_visible()
         level(panel)
         assert fits(page)
-        picture(page, f"helfer-nachher-{suffix(view)}")
-        page.get_by_role("button", name="Plan neben dem Chat zeigen").click()
         expect(panel.locator(".plan-side")).to_be_visible()
         level(panel)
         assert panel.locator(".plan-side").bounding_box()["y"] < section.bounding_box()["y"] < panel.get_by_text("MacBook Pro").bounding_box()["y"]
@@ -75,11 +91,11 @@ def test_the_helpers_go_beside_the_chat_and_back(browser, phase4_server, view):
         expect(rows).to_have_count(3)
         expect(bar).to_be_hidden()
 
-        back.click()
+        over.click()
         expect(bar).to_be_visible()
-        expect(there).to_be_focused()
+        expect(both).to_be_focused()
         expect(rows).to_have_count(0)
-        expect(panel.locator(".plan-side")).to_be_visible()
+        expect(panel.locator(".plan-side")).to_have_count(0)
     finally:
         context.close()
 

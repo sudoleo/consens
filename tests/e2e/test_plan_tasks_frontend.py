@@ -26,6 +26,14 @@ FITS = """async one => {
 }"""
 
 
+# The title is there in full height, beside the picture and over the state.
+HEAD = """one => {
+    const [picture, title, state] = [".wd-sheet-head", ".wd-sheet-title", ".wd-sheet-state"].map(name => one.querySelector(name).getBoundingClientRect());
+    const top = one.querySelector(".wd-sheet-content").getBoundingClientRect().top;
+    return title.height >= 18 && title.top > top && picture.right < title.left && title.bottom <= state.top + 1;
+}"""
+
+
 def own(number, name, when, **more):
     return {"id": f"{number:032x}", "source": "consens", "name": name, "given": "", "about": "", "prompt": name, "rhythm": {"every": "other", "n": 1, "times": []}, "when": when, "enabled": True, "off": "",
             "next": at(hours=20), "last": None, "over": False, "folder": "", "project": {"id": "", "access": "own"}, "provider": "claude", "model_id": OPUS, "reasoning_effort": "default", "model": "Claude Opus 5.6",
@@ -107,10 +115,12 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         plan_rows(page).filter(has_text="Downloads").locator(".aw-open").click()
         panel = page.locator("dialog.wd-detail[open]")
         expect(panel).to_contain_text("Dieser Ordner ist auf MacBook Pro nicht mehr erlaubt.")
+        assert panel.evaluate(HEAD)
+        assert panel.evaluate(FITS)
         shot(page, f"abo-abgeschaltet-{name}")
         page.keyboard.press("Escape")
         plan_rows(page).filter(has_text="Rezept").locator(".aw-open").click()
-        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Jetzt ausführen", "Pausieren", "Löschen"])
+        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Jetzt ausführen", "Pausieren"])
         panel.get_by_role("button", name="Pausieren").click()
         expect(panel.get_by_role("button", name="Fortsetzen")).to_be_focused()
         panel.get_by_role("button", name="Jetzt ausführen").click()
@@ -129,6 +139,8 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         expect(panel).to_contain_text("Verpasst: MacBook Pro war aus oder im Ruhezustand.")
         expect(panel).to_contain_text("Der Prüfer hat 1 Anmerkung.")
         expect(panel.locator('[data-key="reader"]')).to_contain_text("GPT-6 Terra")
+        # A long title takes two lines and stays whole beside the picture.
+        assert panel.evaluate(HEAD)
         shot(page, f"abo-aufgabe-{name}")
         mail = panel.get_by_role("switch", name="E-Mail")
         mail.click()
@@ -136,6 +148,35 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         assert doer.asked_for[-1] == ("PATCH", f"/planned/{ISSUES['id']}", {"mail": False})
         shot(page, f"abo-mitteilungen-{name}")
         assert panel.evaluate(FITS)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_what_stopped_a_task_has_the_button_that_helps(browser, phase4_server, view):
+    doer = Doer(own=TASKS)
+    context, page = open_page(browser, phase4_server, doer, view)
+    try:
+        plan_rows(page).filter(has_text="Downloads").locator(".aw-open").click()
+        panel = page.locator("dialog.wd-detail[open]")
+        # Nothing at the foot that would only be refused.
+        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Chat öffnen"])
+        panel.locator(".wd-problem").get_by_role("button", name="Ordner wählen").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        first = sheet.locator('.wc-choice[data-key^="folder:"]').first
+        expect(first).to_be_visible()
+        shot(page, f"abo-ordner-{suffix(view)}")
+        first.click()
+        level(sheet, ".wc-done")
+        sheet.locator(".wc-start").click()
+        expect(sheet).to_have_count(0)
+        expect(panel.locator(".wd-problem")).to_have_count(0)
+        expect(panel.get_by_role("button", name="Pausieren")).to_be_visible()
+        [(method, _, body)] = doer.asked_for
+        assert (method, body["enabled"], body["project"]["again"]) == ("PATCH", True, True)
+        panel.locator(".wd-sheet-content").evaluate("node => { node.scrollTop = node.scrollHeight; }")
+        expect(panel.get_by_role("button", name="Löschen")).to_be_in_viewport(ratio=1)
+        shot(page, f"abo-ende-{suffix(view)}")
     finally:
         context.close()
 
@@ -463,7 +504,8 @@ def test_a_watch_can_do_what_a_task_of_a_plan_can(browser, phase4_server, view):
     try:
         page.locator('.aw-row:not(.is-new, [data-watch-id^="plan:"]) .aw-open').first.click()
         panel = page.locator("dialog.wd-detail[open]")
-        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Chat öffnen", "Jetzt ausführen", "Pausieren", "Watch beenden"])
+        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Chat öffnen", "Jetzt ausführen", "Pausieren"])
+        expect(panel.locator(".wd-detail-end")).to_have_text("Watch beenden")
         shot(page, f"watch-{suffix(view)}-{view[0]}")
         assert panel.locator(".wd-detail-more button").evaluate_all("all => all.every(one => one.scrollWidth <= one.clientWidth)")
         assert panel.evaluate(FITS)

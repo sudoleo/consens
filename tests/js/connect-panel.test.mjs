@@ -559,7 +559,7 @@ describe("App.connectPanel", () => {
   });
 
   describe("with the running helpers moved beside the chat", () => {
-    const KEPT = "consensio.helpersBeside";
+    const KEPT = "consensio.linesBeside";
     function team(options = {}) {
       const env = boot({ realHelpers: true, bar: true, ...options });
       const { window, document } = env, { App } = window;

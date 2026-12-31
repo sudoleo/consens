@@ -6,8 +6,9 @@
 // changes a task of the user's own plan (plan-tasks.js): `item` is one to
 // change, `proposal` one the AI of a chat prepared, `taken` one of the Claude or
 // ChatGPT app to take over, `plan` begins with it, "claude" or "chatgpt" with that one.
+// `at` opens one of its rows at once, such as "folder".
 //
-//   App.watchSheet.open({ chatId, task, trigger, source, onStarted, item, proposal, taken, plan })
+//   App.watchSheet.open({ chatId, task, trigger, source, onStarted, item, proposal, taken, plan, at })
 (function () {
   'use strict';
   const App = window.App = window.App || {};
@@ -70,7 +71,7 @@
     current = null;
   }
 
-  function open({ chatId = '', task = '', trigger = null, source = '', onStarted = null, item = null, proposal = null, taken = null, plan = false } = {}) {
+  function open({ chatId = '', task = '', trigger = null, source = '', onStarted = null, item = null, proposal = null, taken = null, plan = false, at = '' } = {}) {
     if (!window.auth?.currentUser) {
       App.watchUi?.requireAccount?.({ question: task }, trigger);
       return;
@@ -93,6 +94,7 @@
       focus.focus();
     }
     sheet.composer.resize();
+    if (at) sheet.composer.openRow(at);
   }
 
   App.watchSheet = { open, close: closeSheet };

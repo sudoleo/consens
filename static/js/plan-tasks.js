@@ -109,18 +109,25 @@
     const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     const WHY = {
       access_denied: "{computer} no longer allows this access. Allow it there again, then resume the task.",
-      folder_unknown: "This folder is no longer allowed on {computer}. Choose one under “Change”.",
-      access_changed: "Its chat has less access now. Choose the folder again under “Change”.",
+      folder_unknown: "This folder is no longer allowed on {computer}. Choose another one.",
+      access_changed: "Its chat has less access now. Choose the folder again.",
       device_unknown: "The browser it was planned with is no longer allowed on {computer}. Resume it here if it is to go on.",
       chat_gone: "Its chat was deleted. If you resume it, it starts a new one.",
       chat_damaged: "A file of its chat is damaged on {computer}. If you resume it, it starts a new one.",
       account_changed: "{provider} on {computer} may be signed in with another account now. Resume the task if it is to run with that one.",
       account_unsure: "It was unclear which account is signed in to {provider} on {computer}. Resume the task if it is to go on.",
-      folder_changed: "Another folder is in its place now. Choose the folder again under “Change”.",
+      folder_changed: "Another folder is in its place now. Choose the folder again.",
       disk_full: "{computer} has no space left.",
       not_saved: "{computer} couldn’t save the change yet and keeps trying. The task doesn’t run for now. If consens restarts there before it is saved, the task goes on as before.",
     };
-    return t(WHY[item.off] || "It cannot run like this any more. Look at it under “Change”.", where);
+    return t(WHY[item.off] || "It cannot run like this any more. Look at how it is set up.", where);
+  }
+
+  // What helps: "resume", another "folder", a look at how it is set up ("change"), or nothing that can be done here.
+  function remedy({ off }) {
+    if (["folder_unknown", "folder_changed", "access_changed"].includes(off)) return "folder";
+    if (["access_denied", "device_unknown", "chat_gone", "chat_damaged", "account_changed", "account_unsure"].includes(off)) return "resume";
+    return ["disk_full", "not_saved"].includes(off) ? "" : "change";
   }
 
   // Why a run did not happen or did not finish.
@@ -659,5 +666,5 @@
   }
   App.planSchedules.subscribe(draw);
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
+  App.planTasks = Object.freeze({ card, control, targets, offText, remedy, runText, repeats, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
 })();
