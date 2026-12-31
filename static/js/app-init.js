@@ -340,7 +340,8 @@
           // Files alone are a message too: they go out under their names.
           const written = Boolean(String(window.App.quote?.compose?.(text) ?? text).trim())
             || Boolean(window.App.attachments?.messageText?.());
-          const hasMessage = !agent || written;
+          // The app's arrow is dark only when it sends; a page answers the press.
+          const hasMessage = written || (!agent && !window.App.native);
           // A stored Agent choice waits for the account's Agent access instead
           // of sending as Compare in the moment before it arrives.
           const mode = window.App.agentChat?.modeState?.();

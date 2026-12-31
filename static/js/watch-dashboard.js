@@ -925,7 +925,7 @@
         const active = document.activeElement;
         if (closed && (!active || active === document.body || parts.dialog.contains(active))) restoreFocus({ id: closed });
       } });
-      swipeBack(parts);
+      App.later?.load('native-gestures', { quiet: true });
       // A page's way back (top left on a phone); the cross stays for the panel.
       const back = el('span', 'wd-back');
       back.innerHTML = SVG.back;
@@ -1517,57 +1517,10 @@
     if (keep) parts.main.querySelector(`[data-focus-key="${keep}"]`)?.focus({ preventScroll: true });
   }
 
-  // A finger from the left edge takes the panel back, as on every other page. An editor keeps what is typed: only its buttons leave it.
-  function swipeBack({ dialog, content }) {
-    let drag = null;
-    const place = way => { content.style.transition = 'none'; content.style.translate = `${way}px 0`; dialog.style.setProperty('--away', way / drag.width); };
-    content.addEventListener('pointerdown', event => {
-      drag = null;
-      if (!event.isPrimary || event.pointerType !== 'touch' || event.clientX > 24 || !nativePage() || page.detail.editing || App.motion?.reduced?.()) return;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, way: 0, width: content.offsetWidth, pace: App.motion.finger() };
-    });
-    content.addEventListener('pointermove', event => {
-      if (drag?.id !== event.pointerId) return;
-      const across = event.clientX - drag.x;
-      drag.pace.add(event.clientX, event.timeStamp);
-      if (!drag.moving) {
-        if (Math.abs(across) < 8 && Math.abs(event.clientY - drag.y) < 8) return;
-        if (across < Math.abs(event.clientY - drag.y)) { drag = null; return; }
-        Object.assign(drag, { moving: true, from: across });
-        content.setPointerCapture?.(event.pointerId);
-        content.querySelectorAll('[data-pressed]').forEach(row => row.removeAttribute('data-pressed'));
-      }
-      drag.way = Math.max(0, across - drag.from);
-      drag.frame ||= requestAnimationFrame(() => { if (drag) { drag.frame = 0; place(drag.way); } });
-    });
-    const release = event => {
-      if (drag?.id !== event.pointerId) return;
-      const { moving, way, width, pace, frame } = drag;
-      cancelAnimationFrame(frame);
-      if (!moving) { drag = null; return; }
-      place(way);
-      drag = null;
-      const lifted = event.type === 'pointerup', speed = lifted ? pace.speed(event.timeStamp) : 0;
-      const goes = lifted && (speed > .5 ? way > width * .05 : speed > -.5 && way > width / 3);
-      const rest = goes ? width - way : way;
-      const { duration, easing } = App.motion.carry(Math.max(1, rest), width, goes ? speed : -speed, 'page');
-      // On from the finger: the panel's own transition, with the finger's speed and without its wait.
-      void content.offsetWidth;
-      dialog.style.setProperty('--wait', '0ms');
-      content.style.transition = `translate ${duration}ms ${easing}`; // i18n-ignore
-      content.style.translate = '';
-      dialog.style.removeProperty('--away');
-      const dim = dialog.animate([{ opacity: 1 - way / width }, { opacity: goes ? 0 : 1 }], { duration, easing, fill: 'both', pseudoElement: '::before' });
-      if (goes) closeDetail();
-      setTimeout(() => { dim.cancel(); content.style.transition = ''; dialog.style.removeProperty('--wait'); }, duration + 60);
-    };
-    content.addEventListener('pointerup', release);
-    content.addEventListener('pointercancel', release);
-  }
-
   // On a phone an editor is a page over the panel: it comes from the right, back it goes the same way.
   function turnDetail() {
     const { sheet: { dialog, content }, editing, shown = '', left = 0 } = page.detail;
+    dialog.toggleAttribute('data-turns-back', !editing);
     page.detail.shown = editing;
     if (!nativePage() || !dialog.open || editing === shown || App.motion?.reduced?.() || typeof content.animate !== 'function') return null;
     dialog.querySelector('.wd-ghost')?.remove();
@@ -1849,6 +1802,9 @@
     await page.rest;
   }
 
+  // The page pulled down (native-pull.js): false where nobody answered.
+  const renew = () => load().then(fresh => { if (fresh) draw(); return true; }, () => false);
+
   function failureNote(message) {
     const box = el('div', 'aw-alert');
     box.setAttribute('role', 'alert');
@@ -2080,7 +2036,7 @@
   });
   document.getElementById('watchDashNew')?.addEventListener('click', event => compose({ trigger: event.currentTarget }));
   App.watchDashboard = {
-    render, refresh: render, renderGuest, renderSkeleton, focusWatch, addCreated, compose,
+    render, refresh: render, renew, renderGuest, renderSkeleton, focusWatch, addCreated, compose,
     // A notification can take the reader straight from a result to another chat.
     commitPending: closeDetail, reset,
   };

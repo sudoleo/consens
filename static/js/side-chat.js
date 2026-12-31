@@ -182,7 +182,7 @@
     return Array.from(new Uint8Array(digest, 0, 16), byte => byte.toString(16).padStart(2, "0")).join("");
   }
 
-  const changedChat = () => new Error(t("This chat has changed. Reload the page before asking again."));
+  const changedChat = () => new Error(t("This chat has changed. Open it again before you ask."));
 
   async function create(state, signal) {
     // Older computers ignore "replaces". After a lost reply look first,

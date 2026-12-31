@@ -19,6 +19,6 @@
   window.addEventListener("pageshow", sync);
   toggle.addEventListener("change", () => {
     try { localStorage.setItem(pasteGuard.key, toggle.checked ? "1" : "0"); }
-    catch (_) { sync(); window.App.showPopup("Couldn’t save this setting in your browser."); }
+    catch (_) { sync(); window.App.showPopup("Couldn’t save this setting on this device."); }
   });
 })();

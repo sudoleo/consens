@@ -306,6 +306,10 @@
         },
         "static/js/chat-scroll.js",
         {
+          "file": "static/js/chat-hold.js",
+          "note": "App.chatHold: in the iPhone app the text in view stays where it is when something above it changes and nobody moved the page along. chat-scroll.js calls it before each layout reaches the screen; far-turns.js and thread-history.js say when they moved the page themselves."
+        },
+        {
           "file": "static/js/thread-glide.js",
           "note": "App.threadGlide: what is in view glides to its new place when a live line joins or leaves. agent-activity.js settle() runs its changes through it, chat-scroll.js toEndNow() scrolls in the same step."
         },
@@ -824,6 +828,21 @@
       ]
     },
     {
+      "name": "native-gestures",
+      "note": "The iPhone app's fingers that nothing waits for: a list pulled before the group is there only springs back, a page has its button.",
+      "when": "html.native-app",
+      "files": [
+        {
+          "file": "static/js/native-pull.js",
+          "note": "History, Tasks, Projects, All chats (App.accountLine.refresh) and Scheduled (App.watchDashboard.renew), asked again by a pull."
+        },
+        {
+          "file": "static/js/native-page-back.js",
+          "note": "A finger from the left edge takes back a Watch (watch-dashboard.js), Help, the shared links or the archive."
+        }
+      ]
+    },
+    {
       "name": "native-passages",
       "note": "Several quoted passages in one message, a comment to each. In a browser memory-edit.js and composer-quote.js ask for it with the first quote, in the iPhone app composer-quote.js asks for it at startup.",
       "provides": {
@@ -1205,6 +1224,7 @@
             "commitPending": null,
             "compose": false,
             "renderSkeleton": null,
+            "renew": null,
             "reset": null
           }
         }
@@ -1249,6 +1269,7 @@
             "begin": null,
             "end": null,
             "stopRun": null,
+            "refresh": null,
             "elsewhere": []
           }
         }

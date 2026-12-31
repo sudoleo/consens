@@ -393,7 +393,9 @@
     if ((session.automatic || session.handsFree) && obscured()) return interrupted(session);
     const elapsed = Math.floor((performance.now() - session.started) / 1000);
     const left = Math.max(0, 90 - elapsed);
-    const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+    const clock = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    // Counts up like every recorder, and only near its limit says what is left.
+    const time = left > 15 ? clock(elapsed) : App.t("{time} left", { time: clock(left) });
     if (timer.textContent !== time) timer.textContent = time;
     if (!left) finish("limit");
   }

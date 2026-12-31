@@ -42,6 +42,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
         if (behavior === "smooth") { if (Math.abs(top - y) > .5) ride = { by: top - y, done: 0, at: now + 40 }; return; }
         y = top; window.dispatchEvent(new window.Event("scroll"));
       });
+      window.scrollBy = ({ top, behavior }) => window.scrollTo({ top: y + top, behavior });
       window.ResizeObserver = class { constructor(fn) { resize = fn; } observe(node, options) { observed.set(node, options); } };
     }
   });
@@ -156,11 +157,24 @@ describe("conversation scroll", () => {
     expect(scrollChat).toHaveBeenLastCalledWith("field", "follow", 2457);
   });
 
+  it("goes most of a long way to a sent message itself, and lets the phone ride only the rest", () => {
+    const { app, scrollChat, chat } = nativeStream();
+    app.scroll(300);
+    chat.sent();
+    app.tick(1);
+    // Moved there by the phone, the window stood empty until it was drawn.
+    expect(app.window.scrollY).toBe(2280);
+    expect(scrollChat).not.toHaveBeenCalled();
+    app.tick(1);
+    expect(scrollChat.mock.calls).toEqual([["field", "send", 2400]]);
+  });
+
   it.each(["touch", "selection", "run", "hidden", "up", "modal"])(
     "stops a native send on %s and ignores a late refusal", async reason => {
       const { app, scrollChat, chat } = nativeStream();
       let reply;
       scrollChat.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+      app.scroll(1650);
       chat.sent();
       app.tick(2);
       app.scroll(1700);
@@ -670,6 +684,24 @@ describe("conversation scroll", () => {
     edge -= 300;
     app.tick();
     expect(app.window.scrollY).toBe(780);
+    app.dom.window.close();
+  });
+
+  it("reckons the next correction from where the page will be, while iOS still reports the place before", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    app.scroll(1200);
+    const moved = [];
+    app.window.scrollBy = ({ top }) => { moved.push(top); };
+    const { carry, settled } = app.window.App.chatScroll;
+    carry(-60);
+    expect(settled()).toBe(1140);
+    carry(-40);
+    expect(moved).toEqual([-60, -40]);
+    expect(settled()).toBe(1100);
+    // Somewhere else altogether it was the reader.
+    app.window.scrollTo({ top: 1500 });
+    expect(settled()).toBe(1500);
     app.dom.window.close();
   });
 

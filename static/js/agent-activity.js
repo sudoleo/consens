@@ -148,9 +148,11 @@
   function searchingLabel(item) {
     const queries = searchQueries(item);
     if (item.status !== 'running' || !queries.length) return null;
-    const query = queries[0].length > 80 ? `${queries[0].slice(0, 79)}…` : queries[0];
+    // Cut at a word: a letter left of one ("A…") passed for English, and the
+    // whole line stayed untranslated. For the same reason translated here.
+    const query = queries[0].length > 80 ? `${queries[0].slice(0, 79).replace(/\s+\S*$/, '')}…` : queries[0];
     const more = queries.length - 1;
-    return more ? `Searching the web · ${query} (+${more})` : `Searching the web · ${query}`;
+    return more ? App.t('Searching the web · {query} (+{more})', { query, more }) : App.t('Searching the web · {query}', { query });
   }
   // "Read source · arxiv.org" only when the page was really read (the server
   // sends `read` from the fetch result); a failed or refused read says so.
@@ -679,6 +681,12 @@
     view.previewMotion = null;
     dropPaced(view);
   }
+  // One word stands where two lines did: the page keeps their height until the
+  // answer has grown into it, or it would slip down over its new end.
+  function giveWay(view, change = () => clearPreview(view)) {
+    if (view.preview.hidden || offscreenUpdate || !App.chatScroll?.letGo) change();
+    else App.chatScroll.letGo(view.preview, change);
+  }
   // The live lines move as one surface, so nothing under them jumps while
   // the reasoning comes in. Every change to them goes through settle(): their
   // height glides from the old to the new, the lines that stay slide from
@@ -770,7 +778,7 @@
     // glides. Growing the height instead pushed the status down behind the
     // field until the page had scrolled after it.
     if (App.threadGlide?.fits(preview)) {
-      App.threadGlide.run(preview, change, gone => leave(preview, gone.filter(line => left(line.node))));
+      App.threadGlide.run(preview, change, { leave: gone => leave(preview, gone.filter(line => left(line.node))) });
       return true;
     }
     if (nativeChat()) { change(); return true; }
@@ -1341,6 +1349,24 @@
       motion(node, [{ opacity: .65 }, { opacity: 1 }], () => {}, 160);
     }, Math.max(0, line.at + line.hold - now) + 20);
     return line.text;
+  }
+  // Between two steps the line of the last one stands a moment, under a
+  // thought: the next step takes it over. Taken out and put back with every
+  // call, it moved everything around it twice, and came back with old words.
+  const STEP_GAP_MS = 1500;
+  function lastStep(view) {
+    const line = view.previewNodes.has('calm-status') && view.paced?.get('calm-status');
+    if (!line || WAITS.has(line.text)) { view.stepOver = 0; dropPacedStep(view); return ''; }
+    const now = performance.now();
+    view.stepOver ||= now;
+    const left = Math.max(line.at + line.hold, view.stepOver + STEP_GAP_MS) - now;
+    if (left <= 0) { view.stepOver = 0; dropPacedStep(view); return ''; }
+    wake(view, left + 20);
+    return line.text;
+  }
+  function dropPacedStep(view) {
+    clearTimeout(view.paced?.get('calm-status')?.timer);
+    view.paced?.delete('calm-status');
   }
   function dropThought(view) {
     clearTimeout(view.paced?.get('calm-thought')?.timer);
@@ -2815,7 +2841,7 @@
     const change = () => { land(view, messages, answering, below, true); clearPreview(view); };
     if (!height) { change(); return; }
     const before = host.getBoundingClientRect().bottom;
-    const moved = App.chatScroll?.foldAbove?.(host, change);
+    const moved = App.chatScroll?.foldAbove?.(host, change, replaced);
     if (moved === undefined) change();
     const left = moved ?? before - host.getBoundingClientRect().bottom;
     const way = left - replaced;
@@ -3441,8 +3467,13 @@
           text: pace(view, 'calm-thought', thought, thoughtDwell(thought)) });
         else dropThought(view);
         // While it thinks, the thought itself is the sign of work.
+        if (step || !thought) view.stepOver = 0;
         if (step || !thought) lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true,
           text: pace(view, 'calm-status', heading, WAITS.has(heading) ? WAIT_DWELL_MS : stepDwell(heading)) });
+        else {
+          const kept = lastStep(view);
+          if (kept) lines.push({ id: 'calm-status', kind: 'step', current: false, fade: true, text: kept });
+        }
         if (aside && (aside.id === 'waiting' || !lines.some(item => item.kind === 'said'))) lines.push(aside);
       }
     }
@@ -3631,7 +3662,9 @@
       // neither a measurement nor a restart of the motion in progress.
       const single = lines.length === 1 && view.previewNodes.size === 1 && lines[0].fade
         && view.previewNodes.get(lines[0].id)?._fadeText === lines[0].text;
-      if (!appearing && (single || handoff || ((telling || writingSteps) && answering !== view.answered))) update();
+      const begins = answering !== view.answered && (telling || writingSteps);
+      if (!appearing && begins) giveWay(view, update);
+      else if (!appearing && (single || handoff)) update();
       else if (!appearing) settle(view, update, fixed);
       else {
         update();
@@ -3648,7 +3681,7 @@
         }
       }
     } else if (closes) { /* gone already */ }
-    else if (answering || pictured) clearPreview(view);
+    else if (answering || pictured) giveWay(view);
     else hidePreview(view);
     view.answered = answering;
     view.writingSteps = writingSteps;

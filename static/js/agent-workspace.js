@@ -48,6 +48,7 @@
   const ICONS = {
     document: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6',
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    share: 'M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2',
     chat: 'M18.5 4h-13A2.5 2.5 0 0 0 3 6.5v8A2.5 2.5 0 0 0 5.5 17H7v3.5l4.5-3.5h7a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 18.5 4zM12 7.5v6M9 10.5h6',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     warning: 'M12 4 2.5 20h19zM12 10v4M12 17h.01',
@@ -404,11 +405,13 @@
   // ---- rendering ----------------------------------------------------------------
   function downloadChip(chatId, file, context, withLabel) {
     const control = node('button', withLabel ? 'agent-files-chip' : 'agent-files-icon-btn'); control.type = 'button';
-    control.setAttribute('aria-label', `Download ${file.name}${context}`);
+    // In the app, App.saveFile opens the iPhone's share sheet.
+    const shares = Boolean(App.native?.can('save-file'));
+    control.setAttribute('aria-label', shares ? `Share ${file.name}${context}` : `Download ${file.name}${context}`);
     // Size and expiry are details for the pointer, not for the row. Part by
     // part (docs/i18n.md).
     control.title = [App.t(`Download ${file.name}`), size(file.size), App.t(expiry(file))].filter(Boolean).join(' · ');
-    control.append(icon('download'));
+    control.append(icon(shares ? 'share' : 'download'));
     if (withLabel) control.append(node('span', 'agent-files-chip-type', extension(file)));
     const available = ['ready', 'partial'].includes(file.status) && expiry(file) !== 'Expired';
     control.disabled = !available;
@@ -868,6 +871,26 @@
     // Closing the sheet rejects as well.
     await navigator.share({ files }).catch(() => {});
   }
+  function inView(element) {
+    const box = element.getBoundingClientRect();
+    return box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
+  }
+  // The list of files can come long after the text (a poor mobile line). Its
+  // pictures then open their room over words somebody reads: in the app these
+  // glide out of the way, however far, and where the reader is past the
+  // pictures the page goes along instead.
+  function projectInView() {
+    const column = document.documentElement.classList.contains('native-chat') && document.querySelector('.container');
+    if (!column || !App.threadGlide?.fits(column)) { project(); return; }
+    const had = new Set(column.querySelectorAll('.agent-vm-picture'));
+    App.threadGlide.run(column, () => {
+      project();
+      App.chatHold?.check();
+      for (const figure of column.querySelectorAll('.agent-vm-picture')) {
+        if (!had.has(figure) && inView(figure)) App.threadGlide.enter(figure);
+      }
+    }, { far: Infinity });
+  }
   function fadeIn(element) {
     if (!element.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: App.motion?.ms?.('state') ?? 200,
@@ -889,7 +912,7 @@
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Preview is not available in this browser.'));
+      reader.onerror = () => reject(new Error('This file can’t be previewed here.'));
       reader[how](blob);
     });
   }
@@ -999,7 +1022,10 @@
           // A skipped history turn keeps its outer height until far-turns wakes it.
           const restore = !figure._shape && !figure.hasAttribute('data-gallery-size') && figure.closest('.container')
             ? App.chatScroll?.preserveAbove?.(figure.closest('.thread-history-turn.is-far') || figure) : null;
-          figure.classList.remove('is-loading');
+          const grow = () => figure.classList.remove('is-loading');
+          if (restore || figure._shape || !document.documentElement.classList.contains('native-chat')
+              || !inView(figure) || !App.threadGlide?.fits(figure)) grow();
+          else App.threadGlide.run(figure, grow);
           restore?.();
           fadeIn(img);
         }, { once: true });
@@ -1517,7 +1543,7 @@
       error = App.userError(failure, { fallback: 'Try again.' }); revision++;
       away = failure.code === 'device_offline';
     }
-    project();
+    projectInView();
   }
   function pump() {
     if (timer || inflight || !waiting) return;

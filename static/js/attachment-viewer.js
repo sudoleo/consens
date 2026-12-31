@@ -281,7 +281,7 @@
     return new Promise(function (resolve, reject) {
       const reader = new FileReader();
       reader.onload = function () { resolve(String(reader.result || "")); };
-      reader.onerror = function () { reject(new Error("Preview is not available in this browser.")); };
+      reader.onerror = function () { reject(new Error("This file can’t be previewed here.")); };
       reader[how](blob);
     });
   }
@@ -776,7 +776,7 @@
       try {
         viewerBody.appendChild(textPreview(base64Text(att.data), att.name));
       } catch (e) {
-        viewerBody.appendChild(viewerNotice(window.App.attachments.kindLabel(att.mime), "Preview is not available in this browser."));
+        viewerBody.appendChild(viewerNotice(window.App.attachments.kindLabel(att.mime), "This file can’t be previewed here."));
       }
     } else {
       try {
@@ -789,7 +789,7 @@
       } catch (e) {
         const fallback = document.createElement("p");
         fallback.className = "attachment-viewer-notice";
-        fallback.textContent = "Preview is not available in this browser.";
+        fallback.textContent = "This file can’t be previewed here.";
         viewerBody.appendChild(fallback);
       }
     }

@@ -274,7 +274,7 @@ sucht sie im Fenster):
   WebKit es hat: WebKit setzt `bouncesHorizontally`/`Vertically` bei jeder
   Aktualisierung aus der `overscroll-behavior` der Seite, die Seite sagt
   also selbst, wo sie nachfedert. Der leere Startbildschirm federt nicht
-  (`html.is-start-at-rest`, components-input.css),
+  (`html.is-start-at-rest`, components-input.css; die Seiten darüber wie Geplant schon),
   mit offener Tastatur schon: Erst dieses Nachfedern lässt die Scroll-View
   dem Finger folgen, und nur dann nimmt ein Zug nach unten die Tastatur mit
   (`keyboardDismissMode`). Hinter der Seite liegt `Ground`
@@ -390,6 +390,13 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
 - **Projekte** haben im Verlauf keine Zeile. Der Eintrag „Projekte“ darüber zeigt
   Punkt, Ring oder Haken, wenn eins jemanden braucht, arbeitet oder fertig ist.
+- **Eine Liste über ihren Anfang hinaus nach unten ziehen** fragt nach Neuem
+  (`native-pull.js`): Verlauf, Aufgaben, Projekte und „Alle Chats“ gleichen mit
+  dem Server ab (`App.accountLine.refresh`), Geplant lädt die Watches neu. Die
+  Listen bleiben auch ohne das aktuell. iOS bewegt die Liste, die Seite liest
+  nur die negative Scrollposition. Ab 84 px gibt es einen leichten Impuls und
+  die Anfrage, nach dem Loslassen hält ein Streifen den Ring, bis die Antwort
+  da ist, mindestens 0,6 s. Antwortet niemand, sagt es ein Hinweis.
 - **Eine Chatzeile im Verlauf nach links ziehen** zeigt daneben Anheften,
   Löschen und Erledigt (`native-list-swipe.js`): dieselben Aktionen wie im
   Menü der Zeile, mit derselben Rückfrage oder demselben „Rückgängig“. Weit
@@ -441,12 +448,19 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Eine geplante Aufgabe** (`watch-dashboard.js`) öffnet im selben Tempo.
   Aufgabe, Ziel und Zeitplan kommen als eigene Seite von rechts
   (`turnDetail`). Ein Finger vom linken Rand nimmt die Aufgabe zurück
-  (`swipeBack`), aber nicht beim Bearbeiten: Dort ginge Getipptes verloren.
+  (`native-page-back.js`), aber nicht beim Bearbeiten (`data-turns-back`
+  fehlt dann): Dort ginge Getipptes verloren.
   Hinter der Tastatur steht beim Bearbeiten eine deckende Fläche, sonst
   scheint die Liste durch.
-- **Ein Chat aus dem Archiv:** Das Archiv gleitet hinunter, das Profil darunter
-  verschwindet sofort (`openChat` in `chat-archive.js`). Mit seinem Ausblenden
-  leuchtete die Kontoseite zwischen Archiv und Chat kurz auf.
+- **Hilfe, Geteilte Links und Archivierte Chats** kommen wie die Seiten im
+  Profil von rechts, mit Zurück links und dem Finger vom linken Rand. Es sind
+  eigene `<dialog>`; `native-page-back.js` setzt `html.native-page-turns`,
+  daran hängen Bewegung und Aussehen (`native-navigation.css`). Links und
+  Chats stehen in einer Karte.
+- **Ein Chat aus dem Archiv:** Das Archiv geht nach links (`goes-on`), wie der
+  Verlauf darunter, das Profil verschwindet sofort (`openChat` in
+  `chat-archive.js`). Mit seinem Ausblenden leuchtete die Kontoseite zwischen
+  Archiv und Chat kurz auf.
 - **Ein Bild, das man nach unten wegwischt,** läuft vom Finger aus weiter und
   bleibt durchsichtig, bis es weg ist (`pullToClose` in `image-zoom.js`).
 - **Der Chat lässt sich nicht seitlich schieben.** Tabellen, Code, Formeln und
@@ -491,7 +505,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   dem Tastatur-Symbol im nativen Chat und im Web-Feld die Tastatur und lässt
   den Text stehen.
   Das Chat-Feld hat auf beiden
-  Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich.
+  Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich. Ein iPhone mit
+  Home-Taste hat unten keinen sicheren Bereich; `ShellView` gibt dort 8 Punkte dazu,
+  die auch die Seite als `env(safe-area-inset-bottom)` sieht.
   Beim Schließen der Tastatur gleitet die Leiste hinter ihr zurück.
 - Die Prüfer stehen auf dem regulären Startbildschirm über dem
   Eingabefeld, auch beim Schreiben und nach einem Tabwechsel.
@@ -815,7 +831,8 @@ von `App.popover` oder `App.modalDialog` ist.
 - **Das Modell-Menü** in der Kopfzeile nennt höchstens fünf Modelle mit dem
   Zeichen des Anbieters (`mark`), zuletzt gewählte zuerst; jedes verbundene
   Abo und consens sind dabei. Darunter „Alle Modelle“, „Nachdenken“ und
-  „Prüfer“ mit ihrem Wert. Die Prüfer eines eigenen Abos stehen dort und an der
+  „Prüfer“ mit ihrem Wert. Darin schaltet „Antworten prüfen“ das Prüfen; wer
+  Prüfer wählt, während es aus ist, schaltet es damit ein. Die Prüfer eines eigenen Abos stehen dort und an der
   Zeile über dem Feld als Liste, je Quelle eine Zeile mit ihrem Modell, das
   antwortende Abo zuletzt. Wem sie gehört, sagt das Zeichen; Worte stehen dort
   nur, wenn eine Quelle gerade nicht kann. „Modell und Stufe“ öffnet beides
@@ -879,6 +896,7 @@ Bei leerer Eingabe ohne Anhänge, Zitat oder laufende Antwort erkennt
 ein lokales Modell Sprache und anschließend etwa 1,6 Sekunden Pause.
 Es gilt auch beim Diktieren direkt nach dem App-Start. Weiterreden
 unterbricht den Countdown. Eine Denkpause kann genügen.
+Die Zeit zählt hoch, in den letzten 15 Sekunden steht dort, wie viel bleibt.
 Nach 90 Sekunden wartet ein Startdiktat oder Diktat mit Pausenoption
 auf Bestätigung. Beim manuellen Diktat ohne Pausenoption wird der
 Text am Zeitlimit zum Entwurf. Abbruch und der Hintergrundwechsel

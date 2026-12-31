@@ -452,7 +452,7 @@ def test_a_replaced_side_chat_never_gets_the_stale_tabs_question(browser, journe
         with page.expect_response(lambda r: r.url.endswith('/side') and r.request.method == 'POST') as reopened:
             panel.locator('.side-chat-send').click()
         assert reopened.value.json()['created'] is False
-        expect(panel.locator('.side-chat-problem')).to_contain_text('Reload the page')
+        expect(panel.locator('.side-chat-problem')).to_contain_text('Open it again before you ask')
         chats = app.settled()['collections']['chats']
         assert not chats[other.json()['chat_id']]['children'].get('turns')
     finally:

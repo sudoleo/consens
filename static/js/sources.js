@@ -851,6 +851,11 @@ function linkifyAgentSources(containerEl, sources) {
       fragment.append(document.createTextNode(punctuation[1]));
       after.nodeValue = after.nodeValue.slice(punctuation[1].length);
     }
+    // A review's mark may hold the sentence's end by itself: the pill follows it there too.
+    const marked = !punctuation && !(hostLabel && !brackets) && after?.nodeType === Node.ELEMENT_NODE
+      && after.matches('.cx-claim') && /^[.!?]+$/.test(after.textContent)
+      && !/^\S/.test(after.nextSibling?.textContent || '') && after;
+    if (marked) fragment.append(marked);
     fragment.append(createSourceRef(cited ? { ...ref, label: label.replace(/\s+/g, ' ') } : ref));
     link.replaceWith(fragment);
   }

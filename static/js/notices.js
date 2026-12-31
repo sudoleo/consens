@@ -58,6 +58,7 @@
   const CLOSE_ICON = '<svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">'
     + '<path d="M4 4l8 8M12 4l-8 8"/></svg>';
 
+  let gliding = null;
   function ensureHost() {
     if (host?.isConnected) return host;
     host = document.getElementById("appToasts");
@@ -70,6 +71,23 @@
       document.body.append(host);
     }
     return host;
+  }
+
+  // In the app's chat a line already up goes to its new place instead of
+  // hopping there: the arrow to the newest message comes in under it. A
+  // window's line follows the window frame by frame and needs no glide.
+  function glide(region, change) {
+    const chat = document.documentElement.classList.contains("native-chat") && region.parentNode === document.body
+      && region.animate && region.querySelector(".toast.is-shown")
+      && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!chat) { change(); return; }
+    const before = region.getBoundingClientRect().bottom;
+    gliding?.cancel();
+    change();
+    const from = before - region.getBoundingClientRect().bottom;
+    if (Math.abs(from) < 1) return;
+    gliding = region.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }],
+      { duration: App.motion?.ms("sheet") || 240, easing: App.motion?.ease("out") || "ease-out" });
   }
 
   // Where the line sits: just above the composer when there is one on
@@ -132,7 +150,10 @@
       const over = top - (region.offsetHeight || 48) - 12 >= 56 ? top : main?.height && main.top < bottomEdge ? main.top : 0;
       if (over) lift = Math.max(lift, window.innerHeight - over + 4);
     }
-    region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
+    const given = `${Math.round(lift)}px`;
+    if (region.style.getPropertyValue("--toast-lift") !== given) {
+      glide(region, () => region.style.setProperty("--toast-lift", given));
+    }
     // Over the middle of the field, which moves with the sidebar and every panel beside the chat.
     if (rect?.width && (project || !document.body.classList.contains("is-watch-view"))) {
       region.style.setProperty("--toast-center", `${Math.round(rect.left + rect.width / 2)}px`);

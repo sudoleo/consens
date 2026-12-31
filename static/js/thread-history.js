@@ -265,6 +265,14 @@
   // Emptied by someone else, or on another page's place.
   const stands = () => rest.stretch.parentNode === rest.history;
 
+  // By the difference, as in far-turns.js: a position is a frame old while
+  // the page coasts.
+  function moveTo(top) {
+    const by = top - window.scrollY;
+    if (Math.abs(by) > .5) window.scrollBy({ top: by, behavior: "instant" });
+    window.App.chatHold?.accept();
+  }
+
   // `count` turns more, above the ones that stand.
   function build(count, until = Infinity, returning = false) {
     const { history, stretch } = rest;
@@ -272,6 +280,7 @@
     // text by itself (overflow-anchor) has nothing added to it.
     const end = () => history.getBoundingClientRect().bottom + window.scrollY;
     const before = end(), y = window.scrollY;
+    const inView = isNative() && stretch.getBoundingClientRect().bottom > 0;
     const built = [], taken = [];
     while (rest.turns.length && built.length < count && (!built.length || performance.now() < until)) {
       taken.push(rest.turns.pop());
@@ -299,8 +308,13 @@
     // A browser can anchor to the temporary height during the insert, even
     // when the stretch absorbs all of it. Only a real overflow moves the page.
     const to = y + (grown > room ? Math.round(end() - before) : 0);
-    if (Math.abs(window.scrollY - to) > .5) window.scrollTo({ top: to, left: window.scrollX, behavior: "instant" });
+    moveTo(to);
     if (!waiting()) setNote();
+    // Where the reader looks at the empty stretch (a tap on the clock goes to
+    // the very beginning) its text comes in softly.
+    if (inView && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      for (const node of nodes) node.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: window.App.motion?.ms("state") || 200, easing: "ease-out" });
+    }
     settleLater();
   }
 
@@ -325,7 +339,7 @@
     // Against where the page is now: a browser that holds the text by itself
     // has moved it already, and by whole pixels.
     const to = Math.max(0, y + Math.round(shift));
-    if (Math.abs(window.scrollY - to) > .5) window.scrollTo({ top: to, left: window.scrollX, behavior: "instant" });
+    moveTo(to);
     if (rest) soon();
   }
   function settleLater() {

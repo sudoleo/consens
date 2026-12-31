@@ -52,7 +52,7 @@ function longChat(pages = {}, buildMs = 20) {
     if (this.className === "thread-earlier") return { top: -y, bottom: room() - y };
     return { top: topOf(this) - y, bottom: topOf(this) + tall(this) - y, height: tall(this) };
   };
-  window.scrollTo = vi.fn(({ top }) => { window.scrollY = top; });
+  window.scrollBy = vi.fn(({ top }) => { window.scrollY += top; });
   const settle = async () => {
     for (let i = 0; i < 400; i += 1) {
       await Promise.resolve();
@@ -108,7 +108,7 @@ describe("a window of a long chat", () => {
     await chat.settle();
     await chat.rest();
     expect(chat.questions()).toEqual(names("A", 79, 80));
-    expect(chat.window.scrollTo).not.toHaveBeenCalled();
+    expect(chat.window.scrollBy).not.toHaveBeenCalled();
     expect(chat.room()).toBe(0);
     chat.document.body.classList.remove("is-watch-view", "is-project-view");
     chat.window.dispatchEvent(new chat.window.CustomEvent("consensio:view-changed", { detail: { page: "" } }));
@@ -256,7 +256,7 @@ describe("a window of a long chat", () => {
       expect(chat.room() - y).toBeLessThan(-2000);
       expect(chat.screenTop("A60")).toBe(59 * TURN - y);
     }
-    expect(chat.window.scrollTo).not.toHaveBeenCalled();
+    expect(chat.window.scrollBy).not.toHaveBeenCalled();
   });
 
   it("shows the first message to whoever goes straight to the top", async () => {
@@ -268,6 +268,20 @@ describe("a window of a long chat", () => {
     expect(chat.questions()).toEqual(names("A", 1, 60));
     expect(chat.screenTop("A1")).toBe(0);
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
+  });
+
+  it("lets the text fade in on the phone only where the reader looks at the empty stretch", async () => {
+    const chat = longChat();
+    chat.document.documentElement.classList.add("native-chat");
+    const faded = [];
+    chat.window.HTMLElement.prototype.animate = function animate(frames) { faded.push([this.dataset.turnId, Object.keys(frames[0])]); };
+    chat.followup.renderStoredTurns(turns("A", 1, 60, { consensus: "word ".repeat(480) }));
+    chat.scroll(60 * TURN - SCREEN);
+    await chat.settle();
+    expect(faded).toEqual([]);
+    chat.scroll(0);
+    await chat.settle();
+    expect(faded.find(([id]) => id === "A1")).toEqual(["A1", ["opacity"]]);
   });
 
   it("removes the spare room on the phone before a fling can reach the blank above the first question", async () => {
@@ -304,7 +318,7 @@ describe("a window of a long chat", () => {
     expect(chat.rows()).toHaveLength(20);
     expect(chat.room()).toBe(10 * 300);
     await chat.rest();
-    expect(chat.window.scrollTo).not.toHaveBeenCalled();
+    expect(chat.window.scrollBy).not.toHaveBeenCalled();
     chat.window.dispatchEvent(new chat.window.Event("touchend"));
     await chat.rest();
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
@@ -362,7 +376,7 @@ describe("a window of a long chat", () => {
     chat.followup.renderStoredTurns(marked(turns("A", 42, 61), "c41"));
     expect(chat.rows().slice(0, standing.length)).toEqual(standing);
     expect(chat.questions().at(-1)).toBe("A 61");
-    expect(chat.window.scrollTo).not.toHaveBeenCalled();
+    expect(chat.window.scrollBy).not.toHaveBeenCalled();
     chat.scroll(0);
     await chat.settle();
     expect(chat.asked.mock.calls.at(-1)).toEqual(["A", "c20"]);

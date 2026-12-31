@@ -36,8 +36,8 @@
     ended: "The answer ended early.",
   });
   const PERMISSION_NOTE = Object.freeze({
-    granted: "Allowed in this browser.",
-    default: "Your browser asks once when you switch it on.",
+    granted: App.native ? "Allowed on this iPhone." : "Allowed in this browser.",
+    default: App.native ? "Your iPhone asks once when you switch it on." : "Your browser asks once when you switch it on.",
     denied: App.native ? "Switched off in the iPhone’s Settings under Notifications." : "Blocked in this browser’s site settings.",
   });
 

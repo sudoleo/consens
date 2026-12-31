@@ -1545,7 +1545,9 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 @keyframes activity-dot-breathe { 50% { opacity: .35; } }
 .agent-activity-reasoning { color: var(--agent-trace-ink); white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--trace-lh); font-size: var(--font-size-ui); }
 .agent-activity-tool, .agent-activity-current { color: var(--agent-ink); overflow-wrap: anywhere; font-size: var(--font-size-ui); line-height: var(--trace-lh); }
-.agent-activity-current > strong { display: block; font-weight: 500; }
+/* One weight, running or done: with another one the words broke elsewhere and
+   jumped between the lines with every step. */
+.agent-activity-current > strong { display: block; font-weight: 400; }
 /* -8px: the head's 36px row already holds air under its words. Every line
    stands --trace-gap from the next, as in the opened timeline: with nothing
    else marking a step, lines of one step standing closer together than the
@@ -1653,7 +1655,6 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-activity-thought > .agent-thought-title + p { margin-top: var(--space-1); }
 .agent-activity-thought.has-titles > p:not(.agent-thought-title) { color: var(--ink-3); }
 .agent-progress-step { margin: 0 0 var(--trace-gap); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
-.agent-current-status { font-weight: 500; }
 /* The thought stands over the step it led to: read once, it steps back. */
 .agent-progress-thought:not(.agent-current-status) { margin-bottom: var(--space-1); color: var(--ink-3); }
 /* The offer to say when the run is done (run-notify.js): a quiet word at the
@@ -1685,17 +1686,16 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
   .agent-current-status,
   .agent-activity:is(.is-running, .is-refining) :is(.agent-activity-tool[data-status="running"], .agent-activity-current:not(.is-paused)) > strong {
     position: relative; width: fit-content; max-width: 100%; overflow: clip; color: var(--ink);
+    &::after {
+      --veil: color-mix(in srgb, var(--bg-color, #fff) 40%, transparent);
+      content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 200%; pointer-events: none;
+      background: linear-gradient(100deg, var(--veil) 28%, transparent 48%, transparent 52%, var(--veil) 72%) 0 0 / 50% 100% repeat-x;
+      will-change: transform;
+      animation: label-shine var(--dur-beat) var(--ease-linear) infinite;
+    }
   }
   .agent-current-status > .agent-progress-tail { display: none; }
   .agent-activity:is(.is-running, .is-refining) .agent-activity-current > strong { display: inline-block; }
-  .agent-current-status::after,
-  .agent-activity:is(.is-running, .is-refining) :is(.agent-activity-tool[data-status="running"], .agent-activity-current:not(.is-paused)) > strong::after {
-    --veil: color-mix(in srgb, var(--bg-color, #fff) 40%, transparent);
-    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 200%; pointer-events: none;
-    background: linear-gradient(100deg, var(--veil) 28%, transparent 48%, transparent 52%, var(--veil) 72%) 0 0 / 50% 100% repeat-x;
-    will-change: transform;
-    animation: label-shine var(--dur-beat) var(--ease-linear) infinite;
-  }
 }
 /* settle() appends fading copies after the live lines. Counting those
    absolute boxes would add a full gap to the page during the fade. */

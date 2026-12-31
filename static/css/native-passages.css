@@ -157,10 +157,10 @@ html:root .chat-input-container > .composer-quote.has-passages:not([hidden]) {
   }
   /* As tall as with a note, so nothing moves once there is one. */
   &.is-asked {
+    min-height: 55px;
     & .passage-note { display: none; }
     & .composer-quote-text {
       grid-area: 1 / 2 / span 2 / auto;
-      min-height: 39px;
       white-space: normal;
       display: -webkit-box;
       -webkit-line-clamp: 2;

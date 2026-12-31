@@ -819,6 +819,7 @@
    "Error in the draft",
    "Fewer than two complete model answers arrived, so no comparison was possible",
    "Files can only be added in the chat itself.",
+   "It isn’t clear yet how your previous message ended. Close consens.io and open this chat again before you go on.",
    "Logging in didn’t work this time.",
    "Model not recorded",
    "Model used for this saved answer: {storedLabel}",
@@ -843,7 +844,6 @@
    "The model provider declined the request. This needs a check of the provider settings on our side.",
    "The model provider rejected this request. Try another chat model, or start a new chat if this one is long or has large files.",
    "The model provider stopped responding. Everything received up to that point has been saved.",
-   "The previous follow-up has not received a final server status yet. Reload this page and reopen the saved conversation before continuing.",
    "The response could not be completed. Available results have been saved.",
    "The saved check is incomplete",
    "The server connection ended before the response finished. The available results have been saved.",
@@ -933,8 +933,8 @@
    "The key did not reach your workspace. Try again.",
    "The messages of this chat are gone, so it can’t be continued. Start a new chat.",
    "The new chat couldn’t be created. Try again.",
-   "The response couldn’t be checked. Your message is saved in this tab. Reload to try again.",
-   "The stop wasn’t confirmed. Make sure you’re logged in and reload this tab.",
+   "The response couldn’t be checked. Your message is saved.",
+   "The stop wasn’t confirmed. Make sure you’re logged in.",
    "The stopped answer hasn’t ended yet. Your message is back in the field.",
    "This action could not be started.",
    "This action is already running.",
@@ -1682,7 +1682,7 @@
    "Started over",
    "The chat couldn’t be kept. Try again.",
    "The side chat expired. Your question starts a new one.",
-   "This chat has changed. Reload the page before asking again.",
+   "This chat has changed. Open it again before you ask.",
    "This couldn’t be loaded."
   ],
   "chat-states": [
@@ -1696,13 +1696,14 @@
   ],
   "drafts": [
    "Draft storage is full. Some older drafts lost their files. Attach them again before sending.",
-   "The browser couldn’t save your draft files. Send them before you reload or close this tab."
+   "The files in your draft couldn’t be saved on this device. Send them before you close consens.io."
   ],
   "notifications": [
    "<0>Notify me when it’s done</0> <1>Tells you when a message is answered or waits for you.</1>",
    "<0>Only when a chat needs my input</0> <1>Get questions and requests for approval. Finished and failed answers stay silent.</1>",
    "A limit was reached.",
    "Allowed in this browser.",
+   "Allowed on this iPhone.",
    "Blocked in this browser’s site settings.",
    "Couldn’t save your notification preference. Try again.",
    "Get alerts for questions and failures. Finished answers appear in the Live Activity.",
@@ -1717,7 +1718,8 @@
    "This browser’s notification service isn’t supported.",
    "Waiting for your decision.",
    "Your answer is ready.",
-   "Your browser asks once when you switch it on."
+   "Your browser asks once when you switch it on.",
+   "Your iPhone asks once when you switch it on."
   ],
   "chat-full": [
    "A temporary chat isn’t saved to your chats.",
@@ -1955,7 +1957,7 @@
    "Leave this blank if you want to stop the Watch yourself.",
    "Log in to start watching.",
    "Log in to start watching. Your question waits for you.",
-   "Logging in isn’t possible right now. Check your connection and reload to try again.",
+   "Logging in isn’t possible right now. Check your connection and open this page again.",
    "New Watch",
    "Reached its goal",
    "Return to start",
@@ -2217,7 +2219,7 @@
    "Couldn’t upload ·",
    "Couldn’t upload · {error}",
    "Downloads the file on the page",
-   "File uploads are unavailable. Reload and retry.",
+   "Files can’t be uploaded right now. Close consens.io, open it again and retry.",
    "Files couldn’t load",
    "Log in to send files with your question.",
    "MB per file.",
@@ -2293,7 +2295,6 @@
    "Loading preview…",
    "Log in to open files.",
    "Open this chat to preview the file.",
-   "Preview is not available in this browser.",
    "Resize the preview",
    "Share file",
    "Show thumbnails",
@@ -2306,6 +2307,7 @@
    "The preview could not be loaded.",
    "There are several files with this name in the project.",
    "There is no preview of this file. Download it to open it.",
+   "This file can’t be previewed here.",
    "This file can’t be shown here. Text up to 512 KB, PDFs and pictures up to 3 MB open here, but no files that may hold passwords or keys.",
    "This file is too large to preview. Download it to open it.",
    "This file type cannot be previewed here. Download it to open it."
@@ -2482,7 +2484,7 @@
    "Open workspace",
    "Opening a terminal in the workspace…",
    "Opening your tabs…",
-   "Paused while this tab was in the background, to save your workspace time.",
+   "Paused while consens.io was in the background, to save your workspace time.",
    "Setting up the browser. This happens once.",
    "Show the page at its real size, to move it by dragging",
    "Starting the screen…",
@@ -2492,10 +2494,10 @@
    "The agent is working in the workspace. Try again when its response is done.",
    "The agent waits.",
    "The computer the agent works on, with the same files and rights: no administrator rights, and only package sources online.",
-   "The terminal could not load. Reload the page and try again.",
+   "The terminal couldn’t load. Close it and open it again.",
    "The terminal opened in another window, so this one closed.",
    "The view closed after an hour. Open it again to go on.",
-   "The view could not load. Reload the page and try again.",
+   "The view couldn’t load. Close it and open it again.",
    "The workspace opened in another window, so this view closed.",
    "Watch and steer the agent’s browser",
    "Watching. Click the screen to take over.",
@@ -2742,7 +2744,7 @@
    "It couldn’t become a memory",
    "It no longer goes with your questions. This can’t be undone.",
    "It still goes with your questions. Turn it into memories to edit, sort and undo each one on its own.",
-   "Log in to set up your memory — it lives on your account, not in this browser.",
+   "Log in to set up your memory — it lives on your account, not on this device.",
    "Looking for a related memory…",
    "Looking for the matching memory…",
    "Memory couldn’t be updated. Try again.",
@@ -3186,6 +3188,7 @@
    "Chat options: {title}",
    "Edit prompts",
    "Find in chat",
+   "This list couldn’t be refreshed. Try again.",
    "{first} and {last} cross-check",
    "{name} cross-checks"
   ],
@@ -3410,7 +3413,7 @@
   ],
   "paste-warning": [
    "<0>Warn when pasting API keys</0> <1>This browser checks pasted text locally before saving a draft. It can flag examples and miss keys, especially in sentences.</1>",
-   "Couldn’t save this setting in your browser.",
+   "Couldn’t save this setting on this device.",
    "Only detected lines can be removed. Other keys may still be saved in drafts and sent with your message.",
    "Paste unchanged",
    "Possible API key in pasted text",
@@ -3542,7 +3545,7 @@
    "The AI's reason: {why}",
    "The code has ten characters, for example K7QXM-3PRTA.",
    "The link is on its way to {address}. It goes on here by itself then.",
-   "The same number appears on your computer. Allow this browser there only if they match.",
+   "The same number appears on your computer. Allow this device there only if they match.",
    "This Mac is out of space. Free some up, then try again.",
    "This applies from the next question on.",
    "This computer is currently connected to {account}. That connection will be replaced, its chats stay stored.",
@@ -3739,7 +3742,7 @@
    "Continue in browser",
    "Different device or code? Press only Enter to skip the request.",
    "Different device or code? Press only Return to skip the request.",
-   "Files open here once this browser is allowed on the computer.",
+   "Files open here once this device is allowed on the computer.",
    "If both match, type “y” (“j” in German) and press Enter.",
    "If both match, type “y” (“j” in German) and press Return.",
    "In a private window this lasts until you close it.",
@@ -3946,7 +3949,7 @@
    "You allowed it once",
    "Your choice counts for all chats on this computer. You can change it in Settings under Connections.",
    "consens cannot use this folder. To protect your files, choose the project folder or a worktree outside protected folders such as .claude and .git.",
-   "{computer} is asking something else than what stands here. Reload the page and look again.",
+   "{computer} is asking something else than what stands here. Open this chat again and look.",
    "{count} models answered",
    "{count} models are answering…",
    "{name} asks in the chat's folder before each command that does more than read.",
@@ -4490,7 +4493,7 @@
    "A planned task did not run. First choose one of the answers in its chat.",
    "A planned task was switched off.",
    "All tasks on {computer} are too long together. Shorten this one or delete another.",
-   "Allow this browser on {computer} to see what Claude and ChatGPT do there on a schedule.",
+   "Allow this device on {computer} to see what Claude and ChatGPT do there on a schedule.",
    "An answer in its chat is still to continue after a limit.",
    "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.",
    "Another account may have been signed in to {provider}.",
@@ -5792,6 +5795,12 @@
    "plan-undo",
    "allow-device",
    "file-preview"
+  ],
+  "static/js/native-page-back.js": [
+   "iphone-layout"
+  ],
+  "static/js/native-pull.js": [
+   "iphone-layout"
   ],
   "static/js/native-chat.js": [
    "iphone-layout"

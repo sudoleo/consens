@@ -64,7 +64,7 @@
   async function open(said, node = null) {
     const chat = chatNow(), own = App.connect.chat(chat);
     if (node && reading?.node === node) return;
-    if (!able(chat)) { App.toast?.({ message: t("Files open here once this browser is allowed on the computer.") }); return; }
+    if (!able(chat)) { App.toast?.({ message: t("Files open here once this device is allowed on the computer.") }); return; }
     reading?.node?.removeAttribute("aria-busy");
     const mine = reading = { node }, generation = App.authState?.generation;
     const current = () => reading === mine && chatNow() === chat && App.authState?.generation === generation;

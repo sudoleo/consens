@@ -50,7 +50,7 @@ function chat({ native = true, count = 40, extra = {}, apps = {}, list = turns(c
   const tall = row => (row.classList.contains("is-far") ? parseFloat(row.style.getPropertyValue("--turn-height")) : QUESTION + answerHeight(row));
   const room = () => parseFloat(history.querySelector(".thread-earlier")?.style.height) || 0;
   window.scrollY = 0;
-  window.scrollTo = vi.fn(({ top }) => { window.scrollY = top; });
+  window.scrollBy = vi.fn(({ top }) => { window.scrollY += top; });
   window.HTMLElement.prototype.getClientRects = () => ({ length: 1 });
   window.HTMLElement.prototype.getBoundingClientRect = function rect() {
     const box = (top, height) => ({ top: top - window.scrollY, bottom: top + height - window.scrollY, height });

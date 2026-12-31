@@ -887,7 +887,7 @@
   });
   window.addEventListener("consensio:auth-unavailable", () => {
     if (onWatchPagePath()) {
-      renderWatchLoginHint("Logging in isn’t possible right now. Check your connection and reload to try again.");
+      renderWatchLoginHint("Logging in isn’t possible right now. Check your connection and open this page again.");
     }
   });
 })();

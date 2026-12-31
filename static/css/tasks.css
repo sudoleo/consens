@@ -314,6 +314,7 @@ body.is-project-view #questionInput.project-field-lifting { opacity: 0; }
 .is-large.is-long .project-entry-line { font-size: 1.0625rem; letter-spacing: 0; }
 .is-large .project-entry-words { overflow-wrap: anywhere; white-space: normal; text-wrap: pretty; }
 .is-bare.project-entry.is-large .project-from-name { color: var(--ink); font-size: 1.25rem; white-space: normal; }
+.is-bare.project-entry.is-large .project-entry-ways { top: 11px; }
 .is-large .project-entry-pictures { --radius-sm: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: auto; height: auto; margin: 4px 16px 16px; border-radius: 0; position: relative; z-index: 1; }
 .project-entry.is-large .agent-vm-picture.is-step { --picture-max-height: min(300px, 36svh); margin: 0; }
 @media (min-width: 641px) {

@@ -832,7 +832,7 @@
     const copy = big("Copy the line", () => { taken(); App.copyText(code.textContent, copy.lastChild); }, { focus: "copy" });
     code.addEventListener("copy", taken);
     const number = node("p", "connect-number");
-    number.append(data("strong"), node("span", "", "The same number appears on your computer. Allow this browser there only if they match."));
+    number.append(data("strong"), node("span", "", "The same number appears on your computer. Allow this device there only if they match."));
     const again = big("Get a new line", () => { pair(); draw(); focusTarget()?.focus({ preventScroll: true }); }, { focus: "copy" });
     const state = stateLine("waiting", "");
     state.lastChild.setAttribute("data-i18n-skip", "");

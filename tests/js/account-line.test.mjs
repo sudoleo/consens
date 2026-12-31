@@ -187,6 +187,21 @@ describe("App.accountLine", () => {
     expect(back.mock.calls[1][0].detail).toEqual({ known: false });
   });
 
+  it("compares the list and asks the computers when somebody pulls it down", async () => {
+    const { window, ui, state, line } = boot();
+    const computers = vi.fn();
+    window.addEventListener("consensio:computer-changed", event => computers(event.detail));
+    await settle();
+    expect(await line.refresh()).toBe(true);
+    expect(ui.compare).toHaveBeenCalledTimes(1);
+    expect(computers).toHaveBeenCalledWith({ known: true });
+    state.compared = null;
+    expect(await line.refresh()).toBe(false);
+    line.end();
+    expect(await line.refresh()).toBe(false);
+    expect(ui.compare).toHaveBeenCalledTimes(2);
+  });
+
   it("belongs to one account: a sign-out ends it, and what was on its way is not taken in", async () => {
     const { lines, line, ui, open } = boot();
     await settle();

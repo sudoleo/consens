@@ -305,7 +305,7 @@
       if (owner?.keepConversationLock) {
         throw new RunRegistryError(
           "conversation_uncertain",
-          "The previous follow-up has not received a final server status yet. Reload this page and reopen the saved conversation before continuing."
+          "It isn’t clear yet how your previous message ended. Close consens.io and open this chat again before you go on."
         );
       }
       if (ownerRunId) conversationLocks.delete(conversationLockKey);

@@ -1895,6 +1895,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   derselbe Zug neben einer Zeile nicht den Verlauf wegschiebt.
   Tests in `tests/js/native-list-swipe.test.mjs`, `tests/e2e/test_ios_navigation.py`
   und `ios/ConsensTests/SwipeMotionTests.swift`.
+- **`native-pull.js`** (Gruppe `native-gestures`, lädt nach dem ersten Bild in
+  `html.native-app`): eine Liste nach unten ziehen fragt nach Neuem
+  ([ios-app.md](ios-app.md)). Verlauf, Aufgaben, Projekte, Alle Chats:
+  `App.accountLine.refresh`; Geplant: `App.watchDashboard.renew`; `false`
+  heißt, dass niemand geantwortet hat. Test: `tests/js/native-pull.test.mjs`.
+- **`native-page-back.js`** (dieselbe Gruppe): ein Finger vom linken Rand nimmt
+  eine Seite zurück, die als `<dialog>` über einem Tab liegt (Hilfe, Geteilte
+  Links, Archiv, eine geplante Aufgabe mit `data-turns-back`). Sie schließt
+  über ihre eigene Taste. Test: `tests/js/native-page-back.test.mjs`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -2186,7 +2195,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
-    `consensio:field-room` und wenn sich die Größe des Felds ändert, am Handy
+    `consensio:field-room` und wenn sich die Größe des Felds ändert, im Chat der
+    iPhone-App gleitend, am Handy
     ebenso mit einem Blatt, das unter ihr aufgeht oder höher wird), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
@@ -5877,6 +5887,34 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sofort. Dialoge, versteckte Tabs,
   Run-/Kontowechsel stoppen ausstehende Animationen. Verhaltenstests liegen in
   `tests/js/chat-scroll.test.mjs` und `tests/e2e/test_chat_scroll_frontend.py`.
+  **Kein Text springt (`chat-hold.js`, `App.chatHold`, nur `html.native-chat`):**
+  Wer etwas über dem Leser ändert, zieht die Seite selbst mit (`preserveAbove`,
+  `far-turns.js`, `thread-history.js`). Für alles andere merkt sich
+  `App.chatHold` die oberste Stelle, die im Blick beginnt, und vergleicht sie
+  bei jedem Scroll-Ereignis und in `changed()` aus dem `ResizeObserver`, also
+  vor dem Malen (`check`). Steht sie woanders, verschiebt
+  `App.chatScroll.carry(by)` die Seite um den Unterschied. Wer selbst
+  verschoben hat, sagt es mit `accept()`. `keep(node, change)` öffnet Platz
+  über einer sichtbaren Nachricht (die Zeile zum Modellwechsel): Sie steht,
+  das Ältere gleitet hoch (`threadGlide`). `overflow-anchor` ist dort aus,
+  sonst zöge WebKit zusätzlich. Korrigiert wird immer um den Unterschied
+  (`scrollBy`), nie auf eine Position: iOS scrollt von sich aus weiter, und
+  `scrollY` ist im Ausrollen ein Bild alt. Auch nach einer eigenen
+  Verschiebung meldet iOS noch ein, zwei Bilder lang die Stelle davor;
+  `settled()` in `chat-scroll.js` rechnet mit der erwarteten, sonst zählte die
+  nächste Korrektur doppelt (etwas faltet sich über mehrere Bilder). Messen
+  lässt sich das nur im Film, nicht an `scrollY`. `stay(node, ms)` hält einen
+  bestimmten Knopf: „Weniger anzeigen“, während der Text darüber zuklappt
+  (`holdLine(edge)` reicht in der App dorthin weiter). Kommt die Dateiliste
+  nach dem Text (`agent-workspace.js projectInView`), gleitet er den Bildern
+  aus dem Weg, beliebig weit (`threadGlide.run(…, { far })`). Frühere
+  Nachrichten, auf deren leeren Platz jemand gerade schaut, blenden ein
+  (`thread-history.js build`). Tests: `tests/js/chat-hold.test.mjs`.
+  Eine Nachricht, die gewartet hat und von selbst rausgeht, holt niemanden
+  mehr ans Ende, der oben liest (`readsOn` in `agent-chat.js`). Liegt eine
+  gesendete Nachricht mehr als einen Bildschirm entfernt, geht die Seite den
+  Weg bis auf 120 px selbst und übergibt nur den Rest an UIKit; von dort
+  gefahren stand das Fenster ein Bild lang leer.
   `tests/e2e/test_chat_reading_geometry.py` misst Absatzposition, Chatende
   und Tastaturabstand in Chromium mit simulierten iPhone-Ereignissen.
   Der gefuehrte Lauf `#consensusRun` lag als Container-Kind im Thread (unter
@@ -9807,7 +9845,10 @@ Schritt im geöffneten Verlauf). Technisch liegt ein Schleier in der Seitenfarbe
 über den Worten. Der Compositor verschiebt zwei gleiche Verläufe um genau
 eine Textbreite, sodass das Licht am Anfang wieder eintritt, während es das
 Ende verlässt. `updateTool` lässt die Überschrift bei weiteren Suchbegriffen
-stehen, damit der Schimmer weiterläuft. Die Punkte stehen weiter im Text (`write`,
+stehen, damit der Schimmer weiterläuft. In einem geschlossenen `<details>` und in der geschlossenen
+Seitenleiste des Telefons ruhen alle Animationen (`motion.css`): WebKit rechnet
+unsichtbare selbst in jedem Bild, und der sichtbare Schimmer verlor dabei
+Bilder. Die Punkte stehen weiter im Text (`write`,
 `.agent-progress-tail`), sichtbar aber nur, wo das Licht ruht (reduzierte Bewegung,
 erzwungene Farben). Bewegung ab dem Klick ist nötig, weil bis zum ersten Wort des
 Modells 0,7–2,3 s vergehen (p50 je Modell). Die Uhr im Kopf (`updateClock`) wartet per

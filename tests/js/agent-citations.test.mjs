@@ -119,6 +119,20 @@ it('applies citations after review markers without changing the checked answer o
   dom.window.close();
 });
 
+it('follows the end of the sentence also where a review marked it by itself', () => {
+  const {window: w, dom} = setup();
+  const body = w.document.createElement('div');
+  const url = 'https://example.org/evidence', sources = [{url, title: 'Evidence'}];
+  body.innerHTML = `<p><span class="cx-claim">So the </span><a href="${url}">official page</a><span class="cx-claim">.</span> More.</p>`;
+  w.linkifyAgentSources(body, sources);
+  expect(body.textContent).toBe('So the official page.example.org More.');
+  // The mark goes on past the full stop: the pill keeps its place.
+  body.innerHTML = `<p>So the <a href="${url}">official page</a><span class="cx-claim">. More.</span></p>`;
+  w.linkifyAgentSources(body, sources);
+  expect(body.textContent).toBe('So the official pageexample.org. More.');
+  dom.window.close();
+});
+
 it('lets a pill stand in for a link label that only repeats its domain', () => {
   const {window: w, dom} = setup();
   const markdown = '- Plattform (über seine Website [njaped.no](https://njaped.no/)) und Diagnostik.\n'

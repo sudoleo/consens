@@ -544,7 +544,10 @@
         // Only a drawing the reader waited for comes into view; one that is
         // there at once (drawn before) stands.
         if (!place.dataset.drawn) place.classList.add("is-arriving");
-        fill(place);
+        // In view, what stands below glides to the drawing's own height.
+        const box = place.getBoundingClientRect(), glide = window.App?.threadGlide;
+        if (!restore && box.height && box.bottom > 0 && box.top < window.innerHeight && glide?.fits(place)) glide.run(place, () => fill(place));
+        else fill(place);
         restore?.();
       });
     }

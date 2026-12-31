@@ -217,7 +217,7 @@ def test_reloading_a_duplicate_keeps_the_question_and_queue_until_the_server_can
         expect(duplicate.get_by_text("The response couldn’t be checked.", exact=False).first).to_be_visible()
         assert duplicate.evaluate(pending) == original
         expect(duplicate.locator("#questionInput")).to_have_value("")
-        duplicate.reload(wait_until="domcontentloaded")
+        duplicate.get_by_role("button", name="Try again", exact=True).click()
         expect(duplicate.locator("#questionInput")).to_have_value("Compare rates\n\nOnly 2026")
         assert not duplicate.evaluate(pending)
         assert len(posted) == 1 and len(checked) == 3

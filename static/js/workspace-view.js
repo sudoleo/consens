@@ -149,7 +149,7 @@
     locked: 'The workspace is closed on this account by consens.io’s safety rules until we have looked at it.',
     reconnecting: 'Reconnecting…',
     lost: 'The connection to the workspace ended. Reconnect to go on.',
-    paused: 'Paused while this tab was in the background, to save your workspace time.',
+    paused: 'Paused while consens.io was in the background, to save your workspace time.',
     watching: 'Watching. Click the screen to take over.',
   };
   // What the start does in each phase the server reports, in order, over the
@@ -204,7 +204,7 @@
     lost: 'The connection to the terminal ended. Start a new one to go on.',
     error: 'The terminal is not reachable right now. Try again in a moment.',
     replaced: 'The terminal opened in another window, so this one closed.',
-    unavailable: 'The terminal could not load. Reload the page and try again.',
+    unavailable: 'The terminal couldn’t load. Close it and open it again.',
   };
   // One line above the picture, gone while the bar says whose turn it is.
   const HINTS = {
@@ -1445,7 +1445,7 @@
     } catch (error) {
       clearTimeout(view?.slow);
       loading('browser', false);
-      say('The view could not load. Reload the page and try again.');
+      say('The view couldn’t load. Close it and open it again.');
       return;
     }
     if (!view) return;

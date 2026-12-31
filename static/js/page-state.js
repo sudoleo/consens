@@ -27,7 +27,7 @@
     ["#appSidebar", ".active", "body", "is-sidebar-over"],
     ["#appSidebar", ".is-dragging", "body", "is-sidebar-dragged"],
     ["#watchDashboard", ".is-empty", "body", "is-watch-page-empty"],
-    ["body", ".is-hero:not(.keyboard-open)", "html", "is-start-at-rest"],
+    ["body", ".is-hero:not(.keyboard-open, .is-watch-view)", "html", "is-start-at-rest"],
     ["body", ".dark-mode", "html", "is-dark"],
   ];
   // Layers, wherever they stand in the page. `is-held` is the one scroll

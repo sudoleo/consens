@@ -180,7 +180,7 @@
         if (kept) mark(place);
         else if (!named) mark(null);
         if (!kept || marker()?.tab !== tab) {
-          App.showPopup?.("The browser couldn’t save your draft files. Send them before you reload or close this tab.");
+          App.showPopup?.("The files in your draft couldn’t be saved on this device. Send them before you close consens.io.");
         }
       });
   }

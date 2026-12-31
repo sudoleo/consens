@@ -196,7 +196,13 @@ def test_native_menus_keep_the_start_clear_and_choose_only_current_actions(brows
         page.wait_for_function("() => snapshots.at(-1).reviewers === ''", timeout=4000)
         assert page.evaluate("snapshots.at(-1).providers") == ""
         key, rows = native_menu(page, "model")
-        assert not titled(rows, "Reviewers")["children"][0]["checked"]
+        off = titled(rows, "Reviewers")["children"]
+        assert off[0]["title"] == "Check answers" and not off[0]["checked"]
+        presets = next(row for row in off if row.get("section"))["children"]
+        assert not any(row["checked"] for row in presets)
+        # Picking reviewers while they are off brings them back.
+        assert command(page, "choice", key=key, index=presets[0]["run"])
+        page.wait_for_function("() => snapshots.at(-1).reviewers !== ''", timeout=4000)
         key, rows = native_menu(page, "options")
         assert {"Camera", "Photos", "Files"} <= {row.get("title") for row in menu_items(rows)}
         ahead = page.evaluate("App.nativeChat.menusAhead(snapshots.at(-1)).options")

@@ -389,6 +389,9 @@
   // archive still covers it: fading, it would light up between the two.
   function openChat(id) {
     const settings = document.getElementById("systemPromptModal");
+    // In the iPhone app it leaves with History below it, to the left (native-navigation.css).
+    dialog.classList.add("goes-on");
+    setTimeout(() => dialog.classList.remove("goes-on"), 600);
     close();
     if (App.modalDialog?.isOpen?.(settings)) {
       settings.style.transition = "none";

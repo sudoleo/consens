@@ -1037,7 +1037,7 @@ describe("the workspace view after the runtime audit", () => {
       await vi.advanceTimersByTimeAsync(1_500);
       expect(socket.closed).toBe(true);
       expect(FakeRFB.made[0].disconnected).toBe(true);
-      expect(status(env).textContent).toBe("Paused while this tab was in the background, to save your workspace time.");
+      expect(status(env).textContent).toBe("Paused while consens.io was in the background, to save your workspace time.");
       await vi.advanceTimersByTimeAsync(60_000);
       expect(FakeSocket.last).toBe(socket);
       visibility("visible");
@@ -1077,7 +1077,7 @@ describe("the workspace view after the runtime audit", () => {
       expect(status(env).textContent).toBe("Reconnecting…");
       await vi.advanceTimersByTimeAsync(120_000);
       expect(FakeSocket.last).toBe(socket);
-      expect(status(env).textContent).toBe("Paused while this tab was in the background, to save your workspace time.");
+      expect(status(env).textContent).toBe("Paused while consens.io was in the background, to save your workspace time.");
       visibility("visible");
       env.document.dispatchEvent(new env.window.Event("visibilitychange"));
       expect(FakeSocket.last).not.toBe(socket);

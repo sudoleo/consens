@@ -424,6 +424,7 @@ html.is-held {
 @media (forced-colors: active) {
   .chevron,
   html.native-tabs-ready .project-top > .project-back::before,
+  html.native-tabs-ready.native-page-turns :is(#helpModal, #chatArchiveDialog, #shareModal)[data-presentation="page"] > .modal-content > .close-button::before,
   .agent-session > summary::after,
   .agent-activity-chevron,
   .agent-vm.has-output > summary::after,

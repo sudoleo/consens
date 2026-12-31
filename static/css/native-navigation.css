@@ -471,7 +471,7 @@ html.native-app :is(h1, .passage-row, .settings-page-title, .native-history-head
   }
   html.native-tabs-ready #bookmarksContainer:empty + .native-history-empty { margin-top: 24svh; }
   /* Where a chat goes that is settled: at the end of the list it leaves. */
-  html.native-tabs-ready body:not(.is-guest) .sidebar-head:not(.is-searching) ~ .sidebar-content .native-history-archive {
+  html.native-tabs-ready.native-page-turns body:not(.is-guest) .sidebar-head:not(.is-searching) ~ .sidebar-content .native-history-archive {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -490,8 +490,8 @@ html.native-app :is(h1, .passage-row, .settings-page-title, .native-history-head
     &:active { background: var(--hover); }
   }
   /* Under an empty list it means something only once a chat went there. */
-  html.native-tabs-ready #bookmarksContainer:empty ~ .native-history-archive { justify-content: center; }
-  html.native-tabs-ready #bookmarksContainer:empty ~ .native-history-archive:not(.has-count) { display: none !important; }
+  html.native-tabs-ready.native-page-turns #bookmarksContainer:empty ~ .native-history-archive { justify-content: center; }
+  html.native-tabs-ready.native-page-turns #bookmarksContainer:empty ~ .native-history-archive:not(.has-count) { display: none !important; }
 
   html.native-tabs-ready body.is-watch-view .app-mobile-header {
     height: env(safe-area-inset-top, 0px);
@@ -860,6 +860,67 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     border-radius: 50%;
     &:active { opacity: .68; }
   }
+  /* Opened by a row with a chevron, they come and go as the pages of Settings do:
+     from the right, Back at the left, a finger from the edge. native-page-back.js sets the class, these rules
+     load with it. */
+  html.native-tabs-ready.native-page-turns :is(#helpModal, #chatArchiveDialog, #shareModal)[data-presentation="page"] {
+    --wait: calc(var(--dur-press) / 2);
+    transition-duration: calc(var(--dur-page) + var(--wait));
+    &::before, & > .modal-content { transition-duration: var(--dur-page); transition-timing-function: var(--ease-slide); transition-delay: var(--wait); }
+    &:not([open]) > .modal-content { translate: 100% 0; }
+    &.goes-on {
+      --wait: var(--dur-press);
+      &::before { display: none; }
+      &:not([open]) > .modal-content { translate: -100% 0; }
+    }
+    &[style*="--away"]::before { opacity: calc(1 - var(--away)); transition: none; }
+    & :is(.modal-content, .faq-body, .chat-archive-body, #shareModalBody) { touch-action: pan-y; }
+    /* The line under the title comes with the first scroll, as in Settings. */
+    & > .modal-content { timeline-scope: --page-scroll; }
+    & :is(.faq-body, .chat-archive-body, #shareModalBody) { scroll-timeline: --page-scroll y; }
+    & > .modal-content > :is(.faq-header, h2) {
+      border-bottom-color: transparent;
+      animation: page-bar-line var(--ease-linear) both;
+      animation-timeline: --page-scroll;
+      animation-range: 0 8px;
+    }
+    & > .modal-content > .close-button {
+      right: auto;
+      left: calc(16px + env(safe-area-inset-left, 0px));
+      padding: 0 2px 0 0;
+      color: var(--ink);
+      & > .close-icon { display: none; }
+    }
+    & :is(.chat-archive-list, .share-list) {
+      margin: 12px 0 0;
+      border-radius: 20px;
+      background: var(--ground);
+      overflow: hidden;
+      &:empty { display: none; }
+      & > li {
+        padding: 0 4px 0 16px;
+        border-radius: 0;
+        &:not(:first-child) { background: linear-gradient(var(--line-soft), var(--line-soft)) 16px 0 / 100% 1px no-repeat; }
+        &:is(.has-menu, :has(> :is(.chat-archive-open, .share-list-question):active)) { background-color: var(--hover); }
+      }
+    }
+    & .share-list { margin-inline: 16px; }
+    & .chat-archive-open { padding-inline: 0; background: none; }
+    & .chat-archive-list .chat-archive-name { font-size: 17px; }
+  }
+  html.native-tabs-ready.native-page-turns :is(#helpModal, #chatArchiveDialog, #shareModal)[data-presentation="page"] > .modal-content > .close-button::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    rotate: 90deg;
+    background: currentColor;
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+  }
+  @keyframes page-bar-line { to { border-bottom-color: var(--line-soft); } }
+  @starting-style {
+    html.native-tabs-ready.native-page-turns :is(#helpModal, #chatArchiveDialog, #shareModal)[data-presentation="page"][open] > .modal-content { translate: 100% 0; }
+  }
   /* As every other page. Back, the list is painted first: without the wait 40% of the way is gone in the first picture. */
   html.native-tabs-ready dialog.wd-detail[data-presentation="page"] {
     --wait: calc(var(--dur-press) / 2);
@@ -950,33 +1011,34 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     }
   }
   #systemPromptModal[data-presentation="page"] #dictationSetting.is-settings-page {
+    display: flex;
+    flex-direction: column;
     & > h4 { display: none; }
-    & .settings-switch-row.custom-checkbox-label {
-      padding: 8px 14px;
-      min-height: 54px;
+    & .settings-switch-row.custom-checkbox-label,
+    & #revokeDictation:not([hidden]) {
+      padding: 4px 16px;
+      min-height: 52px;
+      width: 100%;
       box-sizing: border-box;
-      border-radius: 18px;
+      border: 0;
+      border-radius: var(--radius-md);
       background: var(--well);
+      box-shadow: inset 0 0 0 1px var(--line-soft);
+      font-size: 16px;
     }
     & p {
-      margin: 8px 8px 23px;
+      margin: 8px 16px 24px;
       color: var(--ink-2);
-      line-height: 1.45;
-      font-size: 15px;
+      line-height: 1.4;
+      font-size: 13px;
     }
-    & > div:not([hidden]) ~ #dictationWithdrawHint {
-      padding-top: 20px;
-      border-top: 1px solid var(--line-soft);
-    }
-    & #dictationWithdrawHint { margin-bottom: 12px; }
     & #revokeDictation:not([hidden]) {
-      min-height: 46px;
-      width: 100%;
-      background: var(--well);
-      border-color: var(--line-soft);
-      font-size: 16px;
-      font-weight: 500;
+      color: var(--dispute);
+      font-weight: var(--font-weight-regular);
+      justify-content: flex-start;
     }
+    /* What a row does stands under it, as with the switches. */
+    & #dictationWithdrawHint { order: 1; }
   }
   /* The native model menu owns reviewers. Examples stay in the document
      for the + menu and for hosts that fall back to the web editor. */
@@ -1176,4 +1238,91 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     --cx-dots: color-mix(in srgb, var(--ink) 44%, transparent);
     --cx-dots-size: max(1.2px, .07em);
   }
+}
+
+/* native-pull.js. The ring stands above the list's first line, where only a
+   pull shows it; the strip under it opens once the finger is gone. */
+.native-pull {
+  position: relative;
+  height: 0;
+  pointer-events: none;
+  transition: height var(--dur-state) var(--ease-standard);
+  & > .spinner {
+    position: absolute;
+    left: calc(50% - 11px);
+    bottom: 12px;
+    width: 22px;
+    height: 22px;
+    border-width: 2px;
+    opacity: var(--pull, 0);
+    transform: rotate(calc(var(--pull, 0) * 360deg));
+    animation: none;
+    transition: opacity var(--dur-state) var(--ease-standard);
+  }
+  &.is-held { height: 46px; }
+  &.is-busy > .spinner { opacity: 1; animation: spinner-turn var(--dur-spin) var(--ease-linear) infinite; }
+  &.is-over > .spinner { opacity: 0; }
+}
+
+/* A failed answer: note, buttons and link share the text's left edge. */
+@media (max-width: 640px) {
+  html.native-page-turns .agent-answer-error { border-left: 0; padding: 4px 0; font-size: 17px; line-height: 1.4; }
+  html.native-page-turns .agent-answer-error:has(+ .agent-answer-error-actions:not([hidden])) { margin-bottom: 10px; }
+  html.native-page-turns .agent-answer-error-actions { gap: 8px; padding-left: 0; }
+  html.native-page-turns .agent-answer-error-actions:not([data-quiet]) button { padding: 0 16px; font-size: 15px; }
+  html.native-page-turns #agentRecover:not([hidden]) { min-height: 44px; margin-top: 0; padding: 0; font-size: 15px; }
+
+  /* A picture to be sent is the picture, its cross in the corner. A file beside it is as tall. */
+  html.native-page-turns #attachmentBar { align-items: stretch; }
+  html.native-page-turns #attachmentBar .attachment-chip:not(.attachment-picture) .attachment-chip-remove { align-self: center; }
+  html.native-page-turns #attachmentBar .attachment-picture {
+    border: 0;
+    border-radius: 16px;
+    & .attachment-chip-preview { min-height: 0; padding: 0; }
+    & .attachment-chip-thumb, & .attachment-chip-icon { width: 64px; height: 64px; border-radius: 0; }
+    & .attachment-passage { bottom: 5px; left: 5px; }
+    & .attachment-chip-remove {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 40px;
+      height: 40px;
+      padding: 0 0 8px 8px;
+      background: none;
+      color: #fff;
+      &::before { content: ""; position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%; background: rgb(0 0 0 / .62); }
+      & .close-icon { position: relative; width: 12px; height: 12px; }
+    }
+  }
+  /* Files under a picture keep their distance, the formats start where the title does. */
+  html.native-page-turns .agent-answer-pictures { margin-bottom: 14px; }
+  html.native-page-turns .agent-doc-downloads { margin-left: 69px; }
+  html.native-page-turns .file-viewer-table { min-width: 100%; }
+  /* Feedback has the fields and the button of the other sheets. */
+  html.native-page-turns #feedbackModal :is(textarea, input) { border-radius: 14px; padding: 12px 14px; }
+  html.native-page-turns #feedbackModal #feedbackForm textarea { min-height: 128px; }
+  html.native-page-turns #feedbackModal #feedbackForm input { min-height: 48px; }
+  html.native-page-turns #feedbackModal .feedback-submit { min-height: 50px; border-radius: 999px; font-size: 16px; }
+  html.native-page-turns #feedbackModal .close-button::after { content: ""; position: absolute; inset: -6px; }
+  /* Words, where the page has room for signs only. */
+  html.native-page-turns .composer-comparison-status { font-size: 13px; }
+  html.native-page-turns .composer-comparison-status::after { content: none; }
+  /* A question on the side has the head of the picture and the file:
+     close on the left, the name in the middle, under it who answers. */
+  html.native-page-turns .side-chat-head {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) 44px 44px;
+    gap: 0;
+    padding: max(4px, env(safe-area-inset-top, 0px)) 8px 4px;
+  }
+  html.native-page-turns .side-chat .side-chat-title { grid-area: 1 / 2; font-size: 17px; text-align: center; }
+  html.native-page-turns .side-chat-model { grid-area: 2 / 2; justify-content: center; margin: 0; font-size: 13px; }
+  html.native-page-turns .side-chat-model > span:last-child { flex: 0 1 auto; }
+  html.native-page-turns .side-chat-head > .side-chat-tool { grid-area: 1 / 3 / span 2; align-self: center; color: var(--ink); }
+  html.native-page-turns .side-chat-head > .side-chat-tool ~ .side-chat-tool { grid-column: 4; }
+  html.native-page-turns .side-chat-head > .side-chat-close { grid-area: 1 / 1 / span 2; place-self: center start; width: 44px; height: 44px; color: var(--ink); }
+  html.native-page-turns .side-chat-empty { max-width: none; font-size: 15px; }
+  html.native-page-turns .side-chat-list { font-size: 17px; }
+  html.native-page-turns .side-chat .side-chat-input:is(*, :focus) { min-height: 40px; padding-block: 8px; font-size: 17px; }
+  html.native-page-turns .side-chat-send { width: 40px; height: 40px; }
 }
