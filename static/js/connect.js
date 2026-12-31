@@ -81,6 +81,7 @@
     const attempt = raw?.attempt;
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
       ...(Number.isSafeInteger(attempt?.at) && { attempt }),
+      ...(/^[a-f0-9]{32}$/.test(raw?.target) && { target: raw.target }),
       busy: raw?.busy === true, modelsStale: raw?.models_stale === true,
       ...(typeof raw?.path === "string" && raw.path.length <= 4096 ? { path: raw.path } : {}),
       ...(Number.isSafeInteger(raw?.resets_at) && raw.resets_at > 0 && raw.resets_at < 4102444800000 ? { resetsAt: raw.resets_at } : {}),
@@ -554,7 +555,8 @@
   // The moment a used-up window is free again: the latest one that is empty.
   function resetOf(provider) {
     const times = (provider?.usage || []).filter(item => item.left <= 0.001).map(item => Date.parse(item.resetsAt)).filter(Number.isFinite);
-    return Math.max(provider?.resetsAt || 0, ...times.filter(at => at < 4102444800000));
+    const reset = Math.max(provider?.resetsAt || 0, ...times.filter(at => at < 4102444800000));
+    return provider?.detail === "limit_reached" && !provider.resetsAt && reset <= Date.now() ? 0 : reset;
   }
 
   // "Used up until …": on the same day the hour says it.

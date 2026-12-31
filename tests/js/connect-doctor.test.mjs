@@ -271,3 +271,13 @@ it("lets setup take over an alternative and explains Gemini's own updates", asyn
   expect(App.connectSetup.usePlan).toHaveBeenCalledWith("claude");
   expect(App.agentChat.choosePlan).not.toHaveBeenCalled();
 });
+
+it("signs the Claude update shown in the diagnostic row", async () => {
+  const target = "a".repeat(32);
+  const row = { ...check("claude.version", "fail", "update_required", "claude.update"), target };
+  const { connect, press, find } = await page({ rows: [row, ok] });
+  expect(find("pre").textContent).not.toContain(target);
+  press("claude.version");
+  await pause();
+  expect(connect.ask).toHaveBeenCalledWith("mac", "POST", "/doctor/repair", { id: "claude.update", target }, { sign: true });
+});

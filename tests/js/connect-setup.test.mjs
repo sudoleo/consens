@@ -891,7 +891,8 @@ it("returns from the Claude instructions to both plans and lets diagnostics sele
 
 it.each(["install", "update"])("signs only the selected %s and asks again after the installation changes", async action => {
   const mac = machine({ installs: 3 });
-  mac.providers.claude = action === "install" ? { state: "absent" } : { state: "error", detail: "update_required" };
+  const target = "a".repeat(32);
+  mac.providers.claude = action === "install" ? { state: "absent" } : { state: "error", detail: "update_required", target };
   const { App, open, w, button } = await wizard([mac]);
   const sent = [];
   App.connectKey = { sent: async ({body, sign, line}) => {
@@ -902,7 +903,7 @@ it.each(["install", "update"])("signs only the selected %s and asks again after 
   const d = open({plan:"claude"});
   expect(d.textContent).not.toContain("for your user account only");
   button(action === "install" ? "Install" : "Update").click();
-  await vi.waitFor(() => expect(sent).toEqual([{ body: {action}, sign: true, line: "POST /providers/claude/install" }]));
+  await vi.waitFor(() => expect(sent).toEqual([{ body: action === "install" ? {action} : {action, target}, sign: true, line: "POST /providers/claude/install" }]));
   await vi.waitFor(() => expect(button(action === "install" ? "Update" : "Install")).toBeTruthy());
   expect(d.textContent).toContain("changed");
   expect(w.fetch.mock.calls.filter(([url]) => url.includes("/install"))).toHaveLength(0);

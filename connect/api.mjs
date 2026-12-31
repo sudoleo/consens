@@ -1134,7 +1134,7 @@ export class Api {
 
   async repair(asked) {
     this.access.admit(asked, { always: true });
-    return json(200, await this.doctor.repair(asked.json.id));
+    return json(200, await this.doctor.repair(asked.json.id, asked.json.target));
   }
 
   /** The person wants this computer spared (easy.mjs). On, others wait for it, so where browsers are approved one of them has to say so. */
@@ -1638,10 +1638,11 @@ export class Api {
     this.access.admit(asked, { always: true });
     const { proof, ...body } = asked.json;
     const action = Object.keys(body).length ? body.action : "install";
-    if (!["install", "update"].includes(action) || Object.keys(body).length > 1) return refuse(422, "invalid_request");
+    const keys = action === "update" && asked.plan === "claude" ? ["action", "target"] : ["action"];
+    if (!["install", "update"].includes(action) || Object.keys(body).some(key => !keys.includes(key))) return refuse(422, "invalid_request");
     // Acknowledge only after the program was rechecked. The download can outlive the request.
     await new Promise((resolve, reject) => {
-      this.install(asked.plan, action, resolve).then(resolve, reject);
+      this.install(asked.plan, action, resolve, body.target).then(resolve, reject);
     });
     return json(202, {});
   }

@@ -202,6 +202,7 @@ export function planChecks(id, status, codex) {
   else if (!missing && (usable || state === "signed_out")) add("version", "ok", "compatible");
   else add("version", "info", "unknown");
 
+  if (id === "claude" && rows.at(-1).repair === "claude.update" && status.target) rows.at(-1).target = status.target;
   if (busy) add("login", "info", state === "installing" ? "unknown" : state);
   else if (attempt) {
     const why = loginMessage(attempt.detail);
@@ -304,7 +305,8 @@ export async function diagnose({ paths, service, base, drivers, request = global
     }
     if (terminal) {
       if (!status) { local.push(localPlan(id, paths, config)); continue; }
-      local.push([status.state === "limited" ? null : status.state === "ready", ...describe(id, status)]);
+      const failed = status.attempt || status.models_stale;
+      local.push([failed ? false : status.state === "limited" ? null : status.state === "ready", ...describe(id, status)]);
     }
     const installed = id === "chatgpt" && (expected || status?.models) ? codex() : undefined;
     for (const result of planChecks(id, status, installed)) add(result);
@@ -329,6 +331,7 @@ export async function examine(options) {
   const { checks, local } = await diagnose({ ...options, terminal: true });
   for (const row of checks) {
     if (row.id === "account" || row.id === "server" || row.key === "doctor.unknown") continue;
+    if (row.values.name && local.some(([, key, values]) => key === row.key && values?.name === row.values.name)) continue;
     const value = line(row);
     if (row.key === "doctor.disk_low") value[0] = false;
     local.push(value);

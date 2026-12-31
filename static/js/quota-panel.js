@@ -177,7 +177,9 @@
     usage.dataset.key = "usage:" + source.id;
     usage.setAttribute("aria-label", source.name + ": " + window.App.t("View usage"));
     usage.append(node("span", "", "View usage"), icon(OUT));
-    return usage;
+    var notes = node("span", "limits-notes", "No details yet");
+    notes.append(" ", usage);
+    return notes;
   }
 
   function drawSource(source) {
@@ -199,7 +201,9 @@
     if (source.plan !== "consens" && !source.rows.length) {
       var message = source.limited ? "Usage limit reached"
         : externalUsage ? "Check your remaining allowance in ChatGPT settings." : "No details yet";
-      group.append(node("span", "limits-notes", message));
+      var note = node("span", "limits-notes", message);
+      if (externalUsage && !source.limited) note.prepend(window.App.t("No details yet"), ". ");
+      group.append(note);
     }
     if (source.watches) {
       var watches = node("div", "limits-watches");

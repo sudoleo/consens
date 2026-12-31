@@ -248,3 +248,139 @@ test("a full window in the past stays expired after being reported again", async
   assert.equal(plans.shown().chatgpt.usage.length, 0);
   assert.equal(plans.usedUp("chatgpt"), false);
 });
+
+for (const refused of [false, true]) test("a superseded renewal leaves the active registration and its lock alone " + refused, async t => {
+  const { driver: { account }, paths } = await setup(t);
+  const started = Promise.withResolvers(), answer = Promise.withResolvers();
+  account.post = () => { started.resolve(); return answer.promise; };
+  const renewing = account.accessToken({ margin: 5000 });
+  await started.promise;
+  const other = new ChatGPTAccount(paths.chatgpt);
+  fs.writeFileSync(other.lockFile, "another");
+  other.save(record("b"));
+  writeJson(other.renewed, { ...other.record(), access_token: "b2" });
+  if (refused) answer.reject(Object.assign(new Error(), { code: "signed_out" }));
+  else answer.resolve({ access_token: "a2", refresh_token: "rotated" });
+  await assert.rejects(renewing, { code: "signed_out" });
+  assert.equal(await other.accessToken(), "b2");
+  assert.equal(fs.readFileSync(other.lockFile, "utf8"), "another");
+});
+
+test("only the holder can use a still valid token when renewal is temporarily unavailable", async t => {
+  const { driver: { account } } = await setup(t);
+  account.request = async () => new Response("", { status: 503 });
+  assert.equal(await account.accessToken({ margin: 5000 }), "a");
+  account.request = async () => {
+    fs.writeFileSync(account.lockFile, "another");
+    return new Response("", { status: 503 });
+  };
+  await assert.rejects(account.accessToken({ margin: 5000 }), { code: "provider_busy" });
+  assert.equal(fs.readFileSync(account.lockFile, "utf8"), "another");
+});
+
+test("a sleeping owner retains the registration lock, a dead owner releases it", async t => {
+  const { driver: { account }, paths } = await setup(t);
+  const started = Promise.withResolvers(), answer = Promise.withResolvers();
+  account.post = () => { started.resolve(); return answer.promise; };
+  const renewing = account.accessToken({ margin: 5000 });
+  await started.promise;
+  const ago = new Date(Date.now() - 61000);
+  fs.utimesSync(account.lockFile, ago, ago);
+  const second = new ChatGPTAccount(paths.chatgpt);
+  const other = t.mock.method(second, "post", async () => ({ access_token: "wrong" }));
+  const waiting = second.accessToken({ margin: 3100 });
+  await new Promise(resolve => setTimeout(resolve, 120));
+  answer.resolve({ access_token: "new" });
+  assert.deepEqual(await Promise.all([renewing, waiting]), ["new", "new"]);
+  assert.equal(other.mock.callCount(), 0);
+  fs.writeFileSync(account.lockFile, "2147483647 dead");
+  assert.equal(await second.accessToken({ margin: 5000 }), "wrong");
+});
+
+test("the distributed program respects the approval boundary on rollback", { skip: !fs.existsSync(legacy) }, async t => {
+  const { paths, plans } = await setup(t);
+  const fixture = path.join(tempDir(t), "distributed.mjs");
+  fs.writeFileSync(fixture, fs.readFileSync(legacy, "utf8") + "\nexport { RealChatGPT, Providers, Balancer, departs };");
+  const old = await import((await import("node:url")).pathToFileURL(fixture).href);
+  const file = path.join(paths.home, "balance.json");
+  await new Balancer({ providers: plans, file }).set(true, "en");
+  const order = await agree(plans, { plans: ["chatgpt"] });
+  plans.report("chatgpt", [{ window: "five_hour", used: 1, resets_at: Date.now() / 1000 + 600 }]);
+  const check = async same => {
+    const providers = new old.Providers({ paths, drivers: { chatgpt: new old.RealChatGPT({ paths }) } });
+    providers.allowed = ["chatgpt"];
+    t.after(() => providers.stop());
+    await providers.refresh();
+    assert.equal(new old.Balancer({ providers, file }).holds("chatgpt"), same);
+    assert.equal(old.departs(providers, order, { plans: ["chatgpt"] }) === "", same);
+    assert.equal(providers.usedUp("chatgpt"), same);
+  };
+  await check(true);
+  await plans.login();
+  await check(false);
+});
+
+test("an ambiguous legacy account is measured per computer", async t => {
+  const { plans } = await setup(t);
+  assert.equal(plans.shown().chatgpt.subscription, "");
+});
+
+test("sign-out remains possible when a full disk leaves an empty lock", async t => {
+  const { driver: { account }, paths } = await setup(t);
+  const inactive = path.join(paths.chatgpt, "2222222222222222.json");
+  writeJson(inactive, { ...record("other"), registration: "2".repeat(16) });
+  const { writeFileSync } = fs;
+  t.mock.method(fs, "writeFileSync", (file, value, options) => {
+    if (file !== account.lockFile) return writeFileSync(file, value, options);
+    writeFileSync(file, "", options);
+    throw Object.assign(new Error(), { code: "ENOSPC" });
+  });
+  assert.equal(await account.signOut({ attempts: 0 }), false);
+  assert.equal(account.registration, null);
+  assert.ok(!fs.existsSync(account.lockFile));
+  assert.ok(fs.existsSync(inactive));
+});
+
+test("a failed local sign-out while signing in can be retried", async t => {
+  const { plans, driver } = await setup(t);
+  driver.account.getJson = async () => ({ revocation_endpoint: "https://auth.openai.com/revoke" });
+  driver.account.request = async () => new Response("");
+  const pending = Promise.withResolvers();
+  const login = driver.login.bind(driver);
+  driver.login = async progress => { progress("signing_in"); await pending.promise; };
+  const signing = plans.login();
+  const { rmSync } = fs;
+  const fail = t.mock.method(fs, "rmSync", (file, ...args) => {
+    if (file === driver.account.file) throw Object.assign(new Error(), { code: "EPERM" });
+    return rmSync(file, ...args);
+  });
+  await assert.rejects(plans.logout(), { code: "EPERM" });
+  fail.mock.restore();
+  pending.resolve();
+  await signing;
+  await plans.refresh();
+  assert.equal(plans.shown().chatgpt.state, "ready");
+  driver.login = login;
+  await plans.login();
+  assert.equal(await driver.account.accessToken(), "b");
+});
+
+for (const phase of ["startup", "logout"]) test("only inactive registrations of this program are removed on " + phase, async t => {
+  const { driver: { account }, paths } = await setup(t);
+  const active = account.file;
+  const left = path.join(paths.chatgpt, "2222222222222222.json");
+  const foreign = path.join(paths.chatgpt, "3333333333333333.json");
+  const temporary = left + ".2147483647.01234567";
+  writeJson(left, { ...record("other"), registration: "2".repeat(16) });
+  writeJson(foreign, { client_id: "unrelated" });
+  writeJson(temporary, record("other"));
+  if (phase === "startup") {
+    const driver = new RealChatGPT({ paths });
+    await driver.look();
+    assert.equal(await driver.account.accessToken(), "a");
+    assert.ok(fs.existsSync(active));
+  } else await account.signOut({ attempts: 0 });
+  assert.ok(fs.existsSync(foreign));
+  assert.ok(!fs.existsSync(left));
+  assert.ok(!fs.existsSync(temporary));
+});

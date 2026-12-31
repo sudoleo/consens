@@ -1808,11 +1808,15 @@ def test_decline_checks_the_desktop_proof_and_ends_only_the_named_code(server):
 
 def test_provider_path_only_reaches_the_owner_while_online(server, caplog):
     path = f"/Users/{MARKER}/Büro/claude"
-    computer = server.connected(hello={"providers": {"claude": {"state": "signed_out", "path": path}}})
+    target = "ac" * 16
+    status = {"state": "error", "detail": "update_required", "path": path, "target": target}
+    computer = server.connected(hello={"providers": {"claude": status}})
     own = server.client.get("/agent/connect", headers=headers()).json()
     assert own["devices"][0]["providers"]["claude"]["path"] == path
+    assert own["devices"][0]["providers"]["claude"]["target"] == target
     assert MARKER not in server.client.get("/agent/connect", headers=headers(OTHER)).text
     until(lambda: server.repo.list(UID)[0]["providers"].get("claude"))
+    assert target not in str(server.repo.list(UID))
     assert MARKER not in str(server.repo.list(UID))
     assert MARKER not in caplog.text
     computer.send(t="providers", providers={"claude": {"state": "limited", "path": path, "resets_at": 1800000000000}})

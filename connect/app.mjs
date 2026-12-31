@@ -244,7 +244,7 @@ export class App {
     this.runs.standing.goesOn = (id) => this.coordination.goesOn(id);
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan, action, accepted) => this.installProgram(plan, awake, action, accepted), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), fast: this.fast, easy: this.easy, goEasy: (on) => this.goEasy(on), holding: () => this.holding, balancer: this.balancer, spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, coordination: this.coordination, search, install: (plan, action, accepted, target) => this.installProgram(plan, awake, action, accepted, target), signIn: (verify) => this.providers.drivers.gemini?.signIn?.serve(this.providers, verify), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.api.doctor = new Doctor(this, { terminal, service: ownName?.service });
@@ -415,12 +415,12 @@ export class App {
     }
   }
 
-  async installProgram(id, awake, action, accepted) {
+  async installProgram(id, awake, action, accepted, target) {
     const installer = this.providers.drivers[id]?.installer;
     if (!installer || !this.providers.allowed.includes(id)) throw new Refusal(409, "program_changed");
     const free = awake.hold();
     try {
-      await installer.serve(this.providers, action, accepted);
+      await installer.serve(this.providers, action, accepted, target);
     } catch (error) {
       if (error.code === "program_changed") throw new Refusal(409, error.code);
       throw error;

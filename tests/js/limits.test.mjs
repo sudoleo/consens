@@ -204,8 +204,9 @@ describe('the window', () => {
       expect(group(host).querySelector('.limits-manage').href).toBe('https://chatgpt.com/settings/usage');
       expect(group(host).querySelector('.limits-manage').getAttribute('aria-label')).toBe('ChatGPT: View usage');
       expect(group(host).querySelector('.limit-bar')).toBeNull();
+      expect(group(host).textContent).toContain('No details yet');
     }
-    expect(group('settingsQuotaSources').querySelector('.limits-notes').textContent).toBe('Check your remaining allowance in ChatGPT settings.');
+    expect(group('settingsQuotaSources').querySelector('.limits-notes').textContent).toContain('Check your remaining allowance in ChatGPT settings.');
   });
 
   it('says one short thing under a limit that gets tight, and nothing under the others', async () => {

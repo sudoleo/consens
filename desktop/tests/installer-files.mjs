@@ -69,7 +69,12 @@ for (const shell of windows ? ["powershell.exe", "pwsh.exe"] : ["/bin/sh", "pwsh
         seed(app.stateFile, state, JSON.stringify({ version: saved.version, sha256: saved.sha256 }));
         seed(app.file(saved.version), version, previous);
         seed(app.launcher, launcher, previous);
-        const { stdout } = await exec(shell, args, { env, timeout: 30_000 });
+        const { stdout } = await exec(shell, args, { env, timeout: 30_000 }).catch(async error => {
+          const version = ps && await exec(shell, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]).catch(() => null);
+          const reason = [shell, version?.stdout.trim(), process.arch, what, error.code, error.stderr].filter(Boolean).join(" ");
+          if (process.env.GITHUB_ACTIONS) console.error("::error::" + reason.replace(/[\r\n]+/g, " "));
+          throw new Error(reason, { cause: error });
+        });
         assert.ok(stdout.includes("verified " + (paired ? "status" : "pair")), what + stdout);
         const expected = paired && state === "present" && (version === "present" || launcher === "present") ? previous : bytes;
         assert.deepEqual(fs.readFileSync(app.launcher), expected, what);

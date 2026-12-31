@@ -220,7 +220,7 @@ posix("it stays as it is where the person or another program sees to it", async 
   assert.equal(asked.length, 0);
 });
 
-for (const change of ["install", "update", "legacy", "version", "link", "doctor"]) posix("signed Claude operation rechecks " + change, async t => {
+for (const change of ["install", "update", "legacy", "version", "link", "doctor", "slow"]) posix("signed Claude operation rechecks " + change, async t => {
   const { app, server, browser, drivers } = await granted(t);
   const home = tempDir(t);
   const command = targetOf(home), old = path.join(home, ".local/share/claude/versions/2.0.0");
@@ -232,19 +232,76 @@ for (const change of ["install", "update", "legacy", "version", "link", "doctor"
   const calls = [];
   const run = async () => { calls.push(1); return { code: 1 }; };
   const driver = drivers.claude;
-  driver.installer = new ClaudeInstaller({ home, find: async () => current, run, upgrade: run });
+  driver.installer = new ClaudeInstaller({ home, run, upgrade: run, find: async () => {
+    if (change === "slow") await new Promise(resolve => setTimeout(resolve, 600));
+    return current;
+  } });
   driver.program = { ...current };
-  driver.program.installation = driver.installer.identify?.(current);
-  app.providers.states.claude = { state: "error", detail: "update_required", path: command };
+  const target = driver.installer.offer(driver.program);
+  app.providers.states.claude = { state: "error", detail: "update_required", path: command, target };
   if (change === "update") { fs.unlinkSync(command); current = null; }
-  if (change === "version") current = { ...current, version: "2.0.1" };
+  if (["version", "slow"].includes(change)) current = { ...current, version: "2.0.1" };
   if (["link", "doctor"].includes(change)) {
     fs.writeFileSync(old + "-other", "");
     fs.unlinkSync(command);
     fs.symlinkSync(old + "-other", command);
   }
   const action = change === "install" ? "install" : "update";
-  const result = change === "doctor" ? await browser.send(server, "POST /doctor/repair", { id: "claude.update" })
-    : await browser.send(server, "POST /providers/claude/install", change === "legacy" ? {} : { action });
+  const result = ["doctor", "slow"].includes(change) ? await browser.send(server, "POST /doctor/repair", { id: "claude.update", target })
+    : await browser.send(server, "POST /providers/claude/install", change === "legacy" ? {} : { action, ...(action === "update" && { target }) });
   assert.deepEqual([result.status, result.json.code, calls.length], [409, "program_changed", 0]);
+});
+
+test("a Claude update offer expires and is retired when installation ownership becomes uncertain", t => {
+  const installer = new ClaudeInstaller({ home: tempDir(t) });
+  const program = {};
+  installer.identify = () => "recognized";
+  const first = installer.offer(program);
+  assert.equal(installer.offer(program), first);
+  installer.identify = () => null;
+  assert.equal(installer.offer({}), undefined);
+  installer.identify = () => "recognized";
+  const next = installer.offer(program);
+  assert.notEqual(next, first);
+  t.mock.method(Date, "now", () => installer.offerFor.until);
+  assert.equal(installer.matches(program, next), false);
+  assert.notEqual(installer.offer(program), next);
+});
+
+for (const doctor of [false, true]) posix("a Claude update follows the selected installation through a status refresh " + doctor, async t => {
+  const { app, server, browser, paths } = await granted(t);
+  const { RealClaude } = await import("../../connect/providers/index.mjs");
+  const home = tempDir(t), command = path.join(home, "claude"), calls = [];
+  function select(name) {
+    const file = path.join(home, name, "Caskroom/claude-code/2.0.0/claude");
+    const manager = path.join(home, name, "bin/brew");
+    for (const one of [file, manager]) {
+      fs.mkdirSync(path.dirname(one), { recursive: true });
+      fs.writeFileSync(one, "");
+    }
+    fs.rmSync(command, { force: true });
+    fs.symlinkSync(file, command);
+    return manager;
+  }
+  select("first");
+  const find = async () => ({ command, version: "2.0.0", outdated: true });
+  const driver = app.providers.drivers.claude = new RealClaude({ paths, find });
+  driver.installer = new ClaudeInstaller({ home, find, upgrade: async file => { calls.push(file); return { code: 1 }; } });
+  const refresh = async () => {
+    await app.providers.refresh("claude");
+    return doctor ? (await server.ask("GET", "/doctor?id=claude.version")).json.checks[0].target : app.providers.shown().claude.target;
+  };
+  const submit = target => doctor ? browser.send(server, "POST /doctor/repair", { id: "claude.update", target })
+    : browser.send(server, "POST /providers/claude/install", { action: "update", target });
+  const first = await refresh();
+  const manager = select("second");
+  const second = await refresh();
+  for (const target of [first, undefined]) {
+    const result = await submit(target);
+    assert.deepEqual([result.status, result.json.code, calls], [409, "program_changed", []]);
+  }
+  assert.match(second, /^[a-f0-9]{32}$/);
+  assert.notEqual(first, second);
+  assert.equal((await submit(second)).status, doctor ? 200 : 202);
+  assert.deepEqual(calls, [manager]);
 });

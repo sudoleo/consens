@@ -15569,16 +15569,27 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
 - Anbieterstatus (`connect/providers/index.mjs`, `connect_state.providers_of`) enthält den Pfad von
   Claude Code oder Gemini nur auf der offenen Leitung des eigenen Kontos. `connect._note_seen` entfernt
-  ihn vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
+  ihn und die kurzlebige Claude-Kennung `target` vor dem Speichern. Bei `limited` zählt `resets_at` in Unix-Millisekunden, beim ChatGPT-Download
   nennt `download_mb` die ungefähre Größe. Nach der Anmeldung kommen Status und Modellliste gemeinsam.
   `App.chatGPTBusy` sperrt den Kontowechsel bei laufender Arbeit. `siwc.mjs` prüft Berechtigung und
   Modellzugriff vor dem atomaren Wechsel der Registrierung. Tokenhilfe und Websuche bleiben an die
-  Registrierung der Sitzung gebunden. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
+  Registrierung der Sitzung gebunden. `refresh.lock` nennt Prozess und Besitzer.
+  Erneuerungen prüfen beide zusammen mit der Registrierung, auch nach einer Pause.
+  Die erste Statusabfrage und die Abmeldung entfernen unter der Sperre inaktive
+  eigene Registrierungsdateien. `profile` hält die Identität neuer Anmeldungen
+  getrennt von Altfreigaben. Der lokale Kontoschlüssel trennt Benutzer und Workspaces auch
   für `agreed.mjs`, `balancer.mjs` und den Verbrauch. Ohne eindeutige Zuordnung zählt die einzelne
-  Registrierung. `attempt` meldet einen gescheiterten Wechsel unabhängig vom aktiven Konto,
+  Registrierung. Bei alten ChatGPT-Anmeldungen ohne `subscription` trennt `limits.js`
+  die Rechner. Codex 0.179.0 meldet bei `account/read` keine Workspace-ID.
+  Der zusätzliche Abruf liefert dann keinen Messwert. `runs.mjs` speichert
+  `refused_owner` nur lokal im Helferchat. `helpers.mjs` prüft die Ablehnung
+  bei der Fortsetzung gegen das aktive Konto. `attempt` meldet einen gescheiterten Wechsel unabhängig vom aktiven Konto,
   `models_stale` kennzeichnet die letzte bestätigte Liste desselben Kontos.
   Mit `installs: 3` prüft `vendor.mjs` die signierte Aktion, das aufgelöste Ziel, die Version und den
-  Installationsweg. Die Diagnose liest nach einer Reparatur alle Zeilen des Anbieters neu und nutzt
+  Installationsweg. Einrichtung und Diagnose unterschreiben für Claude-Updates
+  das angezeigte `target` mit. `vendor.mjs` bindet es für bis zu 15 Minuten an
+  den lokalen Befund. Änderungen führen vor dem Start zu `409 program_changed`.
+  Die Diagnose liest nach einer Reparatur alle Zeilen des Anbieters neu und nutzt
   bei Bedarf die Offlinehilfe passend zu `host`. `App.connectDetail(plan, detail, state)` übersetzt die
   Kennungen. Fehlt das Programm, beschreibt `provider_busy` die Erreichbarkeit beim Download.
   [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/registration.test.mjs`,
@@ -16384,13 +16395,18 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   über `inspect()` den geladenen Befehl und `CONSENS_HOME`. Bei Arbeit oder einem
   belegten Kontrollsocket ohne Status meldet `repair()` den Grund `busy`.
   Scheitert das Entfernen, bleibt die Installation für den nächsten Versuch erhalten.
+  Der Installer weist vor dem Kontowechsel auf die Unterbrechung laufender Arbeit hin.
+  Scheitert der Dienststart danach, startet `cli.mjs` Connect im Terminal.
   `scripts/build_connect.mjs --check --release` prüft Signatur und Quellstand,
+  Versionsfolge und Prüfsumme gegen `scripts/connect-release.json`,
   beide Installationsprüfungen und mit `scripts/check_connect_install.mjs` die
   gespeicherte Standardfreigabe. Die Installationsprobe im Desktop-Workflow
   benutzt ein Pseudoterminal und echte Dienste auf Wegwerfrechnern.
 - `update.mjs` prüft das signierte Connect-Paket und vor dem Start die gespeicherte
   Prüfsumme. In `app/current.json` bezeichnet `trial` den Probelauf und `pending` einen
-  noch offenen Austausch der Startdatei nach `welcome`. Erst nach dem Austausch
+  noch offenen Austausch der Startdatei nach `welcome`. Beide Merkmale bleiben
+  bis zur Bestätigung gesetzt, damit auch die Aufseher von 1.17.13 und 1.17.17
+  nach einem Absturz zurückkehren können. Erst nach dem Austausch
   bestätigt `settle` die Fassung. Das erste `welcome` beendet über IPC die
   Zeitgrenze des Aufsehers unabhängig vom freien Speicherplatz. Die einzige
   Vorgängerkopie bleibt bis zur Bestätigung erhalten. Ein Absturz vor dem

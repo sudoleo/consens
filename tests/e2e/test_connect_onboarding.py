@@ -64,6 +64,8 @@ def changed_installation(page, dialog):
         response = received.value
         body = response.request.post_data_json
         assert body.pop("proof")["sign"]
+        if action == "update":
+            assert re.fullmatch(r"[a-f0-9]{32}", body.pop("target"))
         assert body == {"action": action}
         assert response.status == 409 and response.json()["code"] == "program_changed"
         expect(dialog).to_contain_text("Die Installation hat sich geändert")

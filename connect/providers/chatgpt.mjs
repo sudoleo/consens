@@ -902,7 +902,7 @@ export async function readCodexUsage({ command, user, workspace, env = childEnv(
       onMessage: ({ id, method, result }) => {
         if (method || id !== step) return;
         const { type, chatgptUserId, chatgptAccountId } = result?.account || {};
-        if (!result || (step === 1 && (type !== "chatgpt" || !user || !workspace || chatgptUserId !== user || chatgptAccountId !== workspace))) resolve(null);
+        if (!result || (step === 1 && (type !== "chatgpt" || !user || !workspace || (result.userId ?? chatgptUserId) !== user || chatgptAccountId !== workspace))) resolve(null);
         else if (step === 2) resolve(result.rateLimitsByLimitId?.codex || result.rateLimits);
         else {
           if (step === 0) lines.send({ method: "initialized" });

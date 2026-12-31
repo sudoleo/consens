@@ -54,7 +54,8 @@ test("whatever comes back instead of the usage is no usage, and no error", posix
 const identity = { user: "person", workspace: "workspace" };
 const signedIn = (account) => ({ result: { account, requiresOpenaiAuth: true } });
 const CODEX = {
-  "account/read": signedIn({ type: "chatgpt", email: "Max@example.org", chatgptUserId: "person", chatgptAccountId: "workspace", planType: "plus" }),
+  // Only an extended response with an explicit workspace identifier can yield a reading.
+  "account/read": { result: { userId: "person", account: { type: "chatgpt", email: "Max@example.org", chatgptAccountId: "workspace", planType: "plus" }, requiresOpenaiAuth: true } },
   "account/rateLimits/read": { result: {
     rateLimits: { limitId: "codex_one_model", primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: 1 }, secondary: null },
     rateLimitsByLimitId: { codex: { limitId: "codex", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: null } } },
@@ -470,4 +471,12 @@ test("aborting a standalone poll ends the wait without a response from either pr
   }
   assert.deepEqual(await Promise.all(pending), [null, null]);
   assert.ok(!one.question());
+});
+
+test("Codex 0.179.0 names a user and a workspace label, leaving usage unknown", posix, async t => {
+  const result = { userId: identity.user, requiresOpenaiAuth: true,
+    account: { type: "chatgpt", email: "Max@example.org", workspaceName: identity.workspace, planType: "plus" } };
+  const fake = codex(t, { ...CODEX, "account/read": { result } });
+  assert.equal(await readCodexUsage({ command: fake.command, ...identity }), null);
+  assert.deepEqual(fake.said(), ["initialize", "initialized", "account/read"]);
 });

@@ -826,8 +826,8 @@
     },
     connected: {
       key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, connect.allowed().map(plan => {
-        const { state, detail, plan: tariff, account, unheard, modelsStale, busy } = programState(plan);
-        return [plan, state, detail, tariff, account, unheard, modelsStale, busy, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
+        const { state, detail, plan: tariff, account, unheard, modelsStale, busy, target } = programState(plan);
+        return [plan, state, detail, tariff, account, unheard, modelsStale, busy, target, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
       })],
       draw: drawConnected,
     },
@@ -945,7 +945,7 @@
 
   // What was asked for, done by `device` with the maker's own program. It takes
   // that only from a browser that was allowed there.
-  async function start(device, plan, what) {
+  async function start(device, plan, what, target) {
     flow.error = "";
     if (what === "upgrade") return update(device);
     if (what === "continue" || what === "instructions") {
@@ -959,7 +959,7 @@
     const before = flow.doing;
     const verify = what === "verify";
     const installing = what === "install" || what === "update";
-    const payload = installing ? { action: what } : verify ? { verify: true } : {};
+    const payload = installing ? { action: what, ...(what === "update" && { target }) } : verify ? { verify: true } : {};
     if (!verify) flow.doing = { ...before, [plan]: { device, what: installing ? "install" : what, at: Date.now() } };
     draw();
     try {
@@ -1163,7 +1163,7 @@
       } else if (PROVIDERS[plan].program) {
         const now = programState(plan), { setup } = PROVIDERS[plan];
         const [what, label] = programWay(computer(), plan, now) || [];
-        const way = what && button("connect-btn is-quiet is-small", label, () => start(flow.device, plan, what));
+        const way = what && button("connect-btn is-quiet is-small", label, () => start(flow.device, plan, what, now.target));
         if (way) { way.dataset.focus = `${what}-${plan}`; way.setAttribute("aria-label", [PROVIDERS[plan].name, t(label)].join(": ")); }
         rows.append(programRowIn(plan, now, way));
         if (now.state === "signing_in") write(rows.lastChild.querySelector("small"), words.signing);

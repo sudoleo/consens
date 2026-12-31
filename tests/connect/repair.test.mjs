@@ -29,7 +29,7 @@ async function fixture(t) {
     minutes: async () => { hits.push("sleep"); return 0; },
   };
   app.api.doctor = new Doctor(app, measure);
-  const repair = id => browser.send(server, "POST /doctor/repair", { id });
+  const repair = id => browser.send(server, "POST /doctor/repair", { id, ...(id === "claude.update" && { target: app.providers.states.claude.target }) });
   return { app, providers: app.providers, server, browser, paths, hits, service, repair, measure };
 }
 
@@ -112,7 +112,7 @@ test("an install is a single job across tabs, an update respects a foreign insta
   job.resolve();
   await request;
   assert.equal((await server.ask("GET", "/doctor?id=claude.program")).json.checks[0].state, "ok");
-  providers.states.claude = { state: "error", detail: "update_required" };
+  providers.states.claude = { state: "error", target: "a".repeat(32), detail: "update_required" };
   driver.program = { outdated: true, command: "/test" };
   driver.keeper = { own: () => false, off: () => false, keep: async () => { hits.push("update"); driver.program.outdated = false; } };
   assert.equal((await repair("claude.update")).json.key, "doctor.update_manual");
@@ -128,12 +128,12 @@ test("an explicit Claude update uses only the package manager identified by the 
   const program = { command: "/test/claude", outdated: true };
   driver.program = program;
   driver.installer = { end() {}, updateFor: () => null };
-  providers.states.claude = { state: "error", detail: "update_required" };
+  providers.states.claude = { state: "error", target: "a".repeat(32), detail: "update_required" };
   t.mock.method(app.api, "install", async id => { hits.push(id); providers.states[id] = ready; });
   assert.equal((await repair("claude.update")).json.key, "doctor.update_manual");
   assert.deepEqual(hits, []);
   for (const manager of ["brew", "npm", "winget"]) {
-    providers.states.claude = { state: "error", detail: "update_failed" };
+    providers.states.claude = { state: "error", target: "a".repeat(32), detail: "update_failed" };
     driver.installer.updateFor = command => command === program.command ? [manager, []] : null;
     assert.equal((await repair("claude.update")).json.key, "doctor.compatible");
     await repair("claude.update");

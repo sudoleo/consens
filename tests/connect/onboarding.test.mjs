@@ -243,13 +243,13 @@ test("only an explicit install request updates the identified Claude installatio
     await plans.refresh();
     await installer.install();
     assert.equal(calls.length, 0);
-    driver.program.installation = installer.identify(driver.program);
+    const tag = installer.offer(driver.program);
     if (!manager) {
       await assert.rejects(installer.serve(plans, "update"), { code: "program_changed" });
       assert.equal(calls.length, 0);
       continue;
     }
-    await installer.serve(plans, "update");
+    await installer.serve(plans, "update", undefined, tag);
     assert.deepEqual(calls.map(c => c.slice(0, 2)), [[path.join(home, manager), args.map(a => a === "." ? home : a)]]);
     assert.deepEqual(states.map(s => s.state), ["error", "installing", "signed_out"]);
   }

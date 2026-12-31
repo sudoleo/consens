@@ -29,3 +29,13 @@ def test_setup_hears_about_attempts_work_and_model_freshness_while_ready():
         after = providers_of({"chatgpt": {**ready, **change}})
         assert not same_states(before, after)
         assert not same_states(after, before)
+
+
+def test_only_opaque_claude_update_targets_reach_the_setup_screen():
+    def state(target):
+        return providers_of({"claude": {"state": "error", "detail": "update_required", "target": target}})
+
+    assert state("1" * 32)["claude"]["target"] == "1" * 32
+    assert not same_states(state("1" * 32), state("2" * 32))
+    for other in ("/private/folder", "1" * 31, 123, None):
+        assert "target" not in state(other)["claude"]

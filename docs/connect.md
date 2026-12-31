@@ -168,10 +168,12 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 
    Der Installer übergibt bei einer bestehenden Verbindung den Code an
    `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
-   Für ein anderes Konto nennt das Terminal beide Adressen und fragt nach
-   dem Wechsel. Enter oder ein fehlendes Terminal lassen alles beim alten
+   Für ein anderes Konto nennt das Terminal beide Adressen und weist vor der
+   Bestätigung darauf hin, dass der Wechsel laufende Antworten und Aufgaben
+   unterbricht. Enter oder ein fehlendes Terminal lassen alles beim alten
    Konto. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
-   ersetzt das Programm die Verbindung. Ohne Code repariert `repair` nur
+   ersetzt das Programm die Verbindung. Startet der Dienst nach dem Wechsel
+   nicht, läuft Connect im offenen Terminal weiter. Ohne Code repariert `repair` nur
    den Dienst. Kennt eine ältere signierte Fassung diesen Befehl noch nicht,
    zeigt der Installer `status`. Ohne Verbindung startet `pair <code>`.
 
@@ -301,9 +303,13 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   Pfade, Steuerzeichen und Werte über 1024 Zeichen. Der Pfad bleibt auf der offenen Leitung des eigenen
   Kontos und fehlt in Firestore und im Protokoll. Die Oberfläche muss ihn für die jeweilige Shell als
   einzelnes Argument schützen, auch bei Leerzeichen, Umlauten und Apostrophen.
+  Bei einem möglichen Claude-Update steht zusätzlich `target` auf der offenen
+  Leitung. Diese zufällige Kennung aus 32 kleinen Hex-Zeichen gilt höchstens
+  15 Minuten für das gefundene Programm, seine Version und seinen Paketmanager.
 - Bei `limited` gibt `resets_at` den bekannten Zeitpunkt in Unix-Millisekunden an. Auch ein später
   gemeldetes volles Fenster zählt. Die halbe Stunde, die das Programm bei unbekannter Zeit intern
-  wartet, wird nie als Zeitpunkt ausgegeben. Die Zeit in `usage[].resets_at` bleibt eine ISO-Zeit.
+  wartet, wird nie als Zeitpunkt ausgegeben. Ein bereits abgelaufenes Fenster
+  hebt eine neue Ablehnung ohne Rücksetzzeit nicht auf. Die Zeit in `usage[].resets_at` bleibt eine ISO-Zeit.
 - Bei ChatGPT heißt `installing`, dass das Zusatzprogramm noch fehlt. `download_mb` ist dessen ungefähre
   Downloadgröße. Vor dem Auspacken prüft das Programm die fest hinterlegte Prüfsumme. Ein abgerissener
   Download räumt seinen Arbeitsordner weg und die nächste Anmeldung kann ihn erneut starten.
@@ -314,7 +320,8 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
   `account_key` als Schlüssel. Sie gilt nur innerhalb eines consens-Kontos. Ohne
   E-Mail kann ChatGPT ebenfalls eine Kennung bilden. Die lokale Identität gehört zum bestätigten
   Benutzer und Workspace. Fehlt die eindeutige Zuordnung, gilt sie für genau eine Registrierung.
-  Die Kennung einer bereits gespeicherten Anmeldung bleibt beim Update erhalten.
+  Eine Altanmeldung ohne Workspace behält beim Update ihre lokalen Freigaben.
+  Ohne `subscription` zeigt die Verbrauchsansicht die Rechner einzeln an.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - Nach dem Anmelden liest das Programm Zustand und Modelle zusammen neu. Solange es darauf wartet, bleibt
@@ -690,7 +697,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)
 - `GET /holding` → `{answers, chats: [{id, title}], projects: [Name], more, viewing, other}`: worauf ein
   Update noch wartet („Updates“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen))
-- `GET /doctor?key=&id=` und `POST /doctor/repair {id, proof}`: [Verbindung prüfen und reparieren](#verbindung-prüfen-und-reparieren)
+- `GET /doctor?key=&id=` und `POST /doctor/repair {id, target?, proof}`: [Verbindung prüfen und reparieren](#verbindung-prüfen-und-reparieren)
 - `GET /load` → `{cpu, memory: {free, total, state}, disk: {free, total, low}}`: [Auslastung](#auslastung)
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
@@ -3996,7 +4003,18 @@ Der Hilfsprozess und die Websuche prüfen bei jedem Abruf die Registrierung der 
 Ein Wechsel wartet auf laufende Arbeit, auch auf Prüfer, Helfer und Hintergrundaufgaben.
 Die neue Anmeldung bleibt bis zur Prüfung der Freigabe und der Modellliste getrennt.
 Connect schreibt eine eigene Datei, ersetzt dann `active.json` atomar und räumt danach auf.
-Die vorige Fassung kann beide Dateiformate lesen. Wiederverwendbare Sitzungen werden geschlossen.
+Die vorige Fassung kann den Token weiterhin lesen. Bei unveränderter Altanmeldung
+bleiben Zuordnung und Freigaben auch auf dem Rückweg erhalten. Bei neuen Anmeldungen
+stehen Mailadresse und Benutzerkennung im Feld `profile`. In 1.17.17 kann dann
+eine erneute Anmeldung und Zustimmung nötig sein. Wiederverwendbare Sitzungen werden geschlossen.
+
+Die Registrierungssperre nennt den Prozess und eine zufällige Kennung pro Zugriff.
+Ein Zeitsprung beendet keine lebende Sperre. Vor dem Übernehmen einer Erneuerung
+und vor dem Entfernen von Anmeldedaten prüft Connect Sperre und Registrierung.
+Zwischendateien der Erneuerung gehören zur einzelnen Registrierung. Beim Start
+und Abmelden räumt Connect unter der Sperre eindeutig eigene, inaktive Dateien
+auf. Scheitert das Abmelden, prüft das Programm die gespeicherte Anmeldung erneut.
+Eine im Helferchat gespeicherte Limitablehnung zählt nur für das damalige Konto.
 Der Token bleibt außerhalb der Umgebung. Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
 anderen lesen.
 
@@ -5775,7 +5793,7 @@ Parts of the running project, as its page shows them:
 ## Verbindung prüfen und reparieren
 
 `doctor.mjs` liefert die gemeinsamen Prüfungen für Terminal und Seite. `GET /doctor` antwortet mit
-`{checks: [{id, state, key, values, repair?}]}`. Der Zustand ist `ok`, `warn`, `fail` oder `info`.
+`{checks: [{id, state, key, values, repair?, target?}]}`. Der Zustand ist `ok`, `warn`, `fail` oder `info`.
 Der optionale Parameter `key` nennt den Browser wie bei `GET /access`. Ohne ihn bestätigt der Rechner
 keine Freigabe für diese Seite. `id` grenzt eine Nachfrage auf eine Prüfung oder einen Anbieter ein.
 Die laufende Leitung belegt die Erreichbarkeit. Das Terminal kann auch ohne Leitung fragen und nennt
@@ -5786,9 +5804,11 @@ Desktop-App gemeldeten Autostart, die Browserfreigabe, freien Platz und Ruhezust
 Je freigeschaltetem Abo zeigt sie Installation, Versionsverträglichkeit, Anmeldung, Modelle und Limit.
 Es zählt nur eine vom Anbieter gemeldete Zeit. Die Prüfung startet kein Anbieterprogramm, holt keine
 Zugangsdaten und verbraucht kein Abo. `GET /agent/connect?diagnosis=1` liest die Rechnerliste, ohne die
-gewöhnliche Nachricht `refresh` auszulösen.
+gewöhnliche Nachricht `refresh` auszulösen. Im Terminal melden ein fehlgeschlagener
+Kontowechsel und eine veraltete Modellliste den Fehler jeweils einmal mit
+Ausrufezeichen und Rückgabewert 1, auch bei weiter nutzbarem Konto.
 
-`POST /doctor/repair {id, proof}` verlangt immer die [Unterschrift](#unterschrift) eines erlaubten
+`POST /doctor/repair {id, target?, proof}` verlangt immer die [Unterschrift](#unterschrift) eines erlaubten
 Browsers. `repair.mjs` prüft die Kennung und den aktuellen Stand. `service` fragt `Service.repair()`,
 `<anbieter>.install` den eigenen Installer, `.update` den Aktualisierer des Anbieters, `.models` und
 `.refresh` die Statusabfrage dieses Anbieters, `.login` und `chatgpt.switch` die Anmeldung.
@@ -5800,6 +5820,7 @@ oder eine Anmeldung offen, kommt der Zwischenstand. Die Seite liest jeweils alle
 Anbieters nach. Bei einem Verbindungsabbruch wechselt sie zur Offlinehilfe. Diese zeigt für ältere
 Programme `run` und `doctor`. Hinweise zur Desktop-App erscheinen nur bei bekannter Desktop-Installation
 und passendem Download. Die Kontoprüfung nennt mit `checked_at` den Stand des letzten Abrufs.
+Für `claude.update` unterschreibt der Browser auch `target` aus der angezeigten Versionszeile.
 Bei Claude Code nutzt die Reparatur den Installer, wenn er den ursprünglichen Installationsweg
 eindeutig erkennt. Andernfalls bleibt es bei der Anleitung. Die Seite wählt keinen Paketmanager aus.
 
@@ -5952,8 +5973,13 @@ den Stand nicht her (Codex verweigert damit `account/rateLimits/read`). Hat der 
 Codex selbst installiert und lassen sich Benutzer und Workspace **beide** eindeutig zuordnen, fragt das Programm
 dieses Codex, im gleichen Takt wie Claude: unverändert gestartet als `codex app-server`, in
 seinem eigenen Ordner, nur mit `account/read` und `account/rateLimits/read`, ohne Modell und ohne
-Kosten. Antworten laufen darüber nie. Eine übereinstimmende Mailadresse allein reicht dafür nicht. Ohne
-eigenes Codex bleibt der Verweis auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
+Kosten. Antworten laufen darüber nie. Codex 0.179.0 liefert in
+[`account/read`](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountResponse.ts)
+die Benutzerkennung `userId`, im
+[Konto](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/Account.ts)
+aber nur den Namen des Workspace. Name und Mailadresse reichen für die Zuordnung nicht aus.
+Ohne Messwert meldet die Oberfläche fehlende Angaben und verlinkt auf die
+[Verbrauchsseite](https://chatgpt.com/settings/usage).
 Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
 Hat sich inzwischen jemand anderes angemeldet, zählt nichts mehr, was eine Antwort des vorigen
 Kontos meldet, weder Fenster noch Limit (`Runs.current`). Das gilt auch nach der Rückkehr
@@ -6043,9 +6069,10 @@ Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
   auch die Links und [Paketordner von WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/settings).
   Die erste geeignete Fassung liefert `path` für die Zeile mit
   [`auth login`](https://code.claude.com/docs/en/cli-reference). Nur der Nutzer führt sie aus.
-- **Aktualisieren** unterschreibt `{action: "update"}`, Installieren `{action: "install"}`.
-  Der leere Auftrag älterer Seiten gilt nur für die Erstinstallation. Bei einer Änderung von
-  Ziel, Version oder Installationsweg kommt vor dem Start `409 program_changed`.
+- **Aktualisieren** unterschreibt `{action: "update", target}`, Installieren `{action: "install"}`.
+  Der leere Auftrag älterer Seiten gilt nur für die Erstinstallation. Bei einer fehlenden
+  oder abgelaufenen Kennung und bei einer Änderung von Ziel, Version oder Installationsweg
+  kommt vor dem Start `409 program_changed`. Eine neue Statusabfrage ersetzt keine Bestätigung.
   Automatisch aktualisieren lässt sich nur eine bekannte Benutzerinstallation. Native Installationen
   nutzen `update`, Pakete ihren eigenen Homebrew-Kanal, das zugehörige Node und npm unter demselben
   Präfix oder WinGet im Benutzerbereich. Bei unklarer Zuordnung oder systemweiter Installation
@@ -6312,8 +6339,10 @@ wenn deren Start synchron scheitert. Lässt sich nach dem Ende des Prozesses
 der Rückfall nicht speichern, startet der Aufseher die vorherige Fassung
 nur mit passender Prüfsumme. Sie holt den Eintrag bei der nächsten Bestätigung
 nach. Nach `welcome` bleibt ein
-ausstehender Dateitausch als `pending` vermerkt, damit der Aufseher den erreichten
-Dienst weiterlaufen lässt. Endet ein noch unbestätigter Probelauf oder eine
+ausstehender Dateitausch als `pending` vermerkt. Bis der Austausch bestätigt ist,
+bleibt auch `trial` gesetzt. So können die Aufseher aus 1.17.13 und 1.17.17 nach
+einem Absturz dieselbe Rückfallentscheidung treffen. Sie beenden die Zeitgrenze
+für den laufenden Prozess bereits mit der Meldung über den Prozesskanal. Endet ein noch unbestätigter Probelauf oder eine
 Fassung im Zustand `pending` mit einem Fehler, kehrt der Aufseher sofort zur
 geprüften Vorgängerfassung zurück. Das gilt auch nach `welcome`. Ein normaler
 Stopp und ein zweiter Aufseher mit `ALREADY` lassen den Stand unverändert.
@@ -6347,6 +6376,9 @@ jeden Abruf Pflicht.
    müssen alle Rechner das Installationsskript noch einmal ausführen.
 2. **Einmal vor dem Veröffentlichen, nicht nach jeder Änderung:** `connect/version.mjs` erhöhen, dann `npm run build:connect` und die Dateien einchecken. Der Bau nutzt
    `CONSENS_CONNECT_SIGNING_KEY` oder die Datei `~/.consens-release/connect-signing-key.pem` außerhalb des Projekts.
+   Der Bau hält Version und Prüfsumme getrennt vom Paket in
+   `scripts/connect-release.json` fest. Die Datei gehört zum selben Commit.
+   Bau und Freigabeprüfung verlangen für andere Bytes eine höhere Version.
    Für unveränderte Bytes bleibt die gültige Signatur erhalten. Ohne gültige Signatur bricht der Bau vor dem Schreiben ab.
    Bis dahin liegt in `static/connect` die letzte veröffentlichte Fassung, auch wenn `connect/` schon weiter ist. Die Version
    steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
