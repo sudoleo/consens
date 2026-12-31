@@ -2219,19 +2219,18 @@ p.memory-field-hint {
     display: none;
   }
 
+  /* A card of its own, as the field above it. */
   #systemPromptModal[data-presentation="page"] .is-settings-page .memory-edit-delete {
     display: flex;
     align-items: center;
-    width: calc(100% + 40px);
+    width: 100%;
     min-height: 52px;
-    margin: 28px -20px 0;
-    padding: 0 20px;
+    margin-top: 16px;
+    padding: 0 16px;
     border: 0;
-    background: transparent;
-    background-image: linear-gradient(var(--line-soft), var(--line-soft)), linear-gradient(var(--line-soft), var(--line-soft));
-    background-position: 20px 0, 20px 100%;
-    background-size: 100% 1px;
-    background-repeat: no-repeat;
+    border-radius: var(--radius-md);
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
     color: var(--dispute);
     font: inherit;
     font-size: 17px;
