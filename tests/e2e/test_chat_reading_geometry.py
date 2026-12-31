@@ -39,7 +39,8 @@ def test_folding_above_the_reader_keeps_the_answer_in_place(browser, phase4_serv
         more.tap()
         page.wait_for_function("() => !document.querySelector('#threadAskText[data-disclosing]')")
         expect(more).to_have_attribute("aria-expanded", "false")
-        page.wait_for_function("() => !document.body.classList.contains('chat-scroll-holding')")
+        # What a frame shows, not a layout asked for before the page was moved with it.
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
         after = line.bounding_box()["y"]
         print("Fold", reduced, "line shift (px)", after - before)
         assert abs(after - before) <= 2, (before, after, start, page.evaluate("scrollY"))

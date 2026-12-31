@@ -1023,7 +1023,8 @@
           const restore = !figure._shape && !figure.hasAttribute('data-gallery-size') && figure.closest('.container')
             ? App.chatScroll?.preserveAbove?.(figure.closest('.thread-history-turn.is-far') || figure) : null;
           const grow = () => figure.classList.remove('is-loading');
-          if (restore || figure._shape || !inView(figure) || !App.threadGlide?.fits(figure)) grow();
+          if (restore || figure._shape || !document.documentElement.classList.contains('native-chat')
+              || !inView(figure) || !App.threadGlide?.fits(figure)) grow();
           else App.threadGlide.run(figure, grow);
           restore?.();
           fadeIn(img);
