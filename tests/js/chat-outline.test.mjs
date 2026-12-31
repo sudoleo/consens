@@ -30,6 +30,8 @@ it("names every question of a long chat and marks the one being read", async () 
   const { lines, document, settled, nav } = await boot();
   expect(lines().map(line => line.textContent)).toEqual(["One", "Two", "Three", "Four"]);
   expect(lines().map(line => line.getAttribute("aria-current"))).toEqual([null, null, "true", null]);
+  // Bright are the two whose question or answer is on the screen.
+  expect(lines().map(line => line.classList.contains("is-seen"))).toEqual([false, true, true, false]);
   // Earlier messages join at the top, a shorter chat has no lines.
   const history = document.getElementById("threadHistory");
   history.insertAdjacentHTML("afterbegin", TURN("Zero", -2000));

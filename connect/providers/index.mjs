@@ -166,6 +166,8 @@ export class RealChatGPT {
   constructor({ paths, program, tokenCommand, openPage, log = () => {} }) {
     Object.assign(this, { paths, program, tokenCommand, openPage, log });
     this.account = new ChatGPTAccount(paths.chatgpt);
+    /** Whether the person wants fast answers (fast.mjs). */
+    this.fast = () => false;
   }
 
   async look() {
@@ -238,6 +240,7 @@ export class RealChatGPT {
       command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: this.tokenCommand,
       token: () => this.account.accessToken(), log: this.log,
       ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
+      ...(mend || review ? {} : { fast: () => this.fast() }),
     });
     opened.ready.then(() => { passOn(path.join(codexHome, "models_cache.json"), shared); takeBack(); }).catch(() => {});
     opened.gone.then(takeBack).catch(() => {});

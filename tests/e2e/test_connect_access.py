@@ -1313,10 +1313,10 @@ class Habits(Station):
     def __init__(self, **more):
         super().__init__({**device(), "later": 2, "load": 2}, **more)
         self.tools = [dict(item) for item in TOOLS]
-        self.auto = self.easy = self.uses = False
+        self.auto = self.easy = self.uses = self.fast = False
 
     def list(self, key):
-        return {**super().list(key), "later": {"auto": self.auto}, "easy": {"on": self.easy}, "computer": {"on": self.uses}}
+        return {**super().list(key), "later": {"auto": self.auto}, "easy": {"on": self.easy}, "fast": {"on": self.fast}, "computer": {"on": self.uses}}
 
     def reach(self, route):
         path = route.request.url.split("/connect/d/", 1)[1].split("/", 1)[1]
@@ -1333,6 +1333,9 @@ class Habits(Station):
         if path == "load/easy":
             self.easy = route.request.post_data_json["on"]
             return _json(route, {"easy": {"on": self.easy, "times": 0, "ms": 0}})
+        if path == "fast":
+            self.fast = route.request.post_data_json["on"]
+            return _json(route, {"fast": {"on": self.fast}})
         return super().reach(route)
 
 
@@ -1353,7 +1356,7 @@ def test_settings_sort_what_belongs_to_a_computer(browser, phase4_server, view):
         expect(settings.locator(".connect-group")).to_have_count(3)
         expect(settings).not_to_contain_text("undefined")
         # Drawn anew with each look at the computer, so each is looked up at the moment itself.
-        uses, later, easy = (settings.get_by_role("switch", name=name) for name in ("KI darf diesen Computer bedienen", "Nach einem Limit weiter", "Rechner schonen"))
+        uses, later, fast, easy = (settings.get_by_role("switch", name=name) for name in ("KI darf diesen Computer bedienen", "Nach einem Limit weiter", "Schnelle Antworten von ChatGPT", "Rechner schonen"))
         expect(easy).to_be_visible()
         picture(page, "12-verbindungen", view)
         expect(uses).not_to_be_checked()
@@ -1364,9 +1367,11 @@ def test_settings_sort_what_belongs_to_a_computer(browser, phase4_server, view):
         expect(uses).not_to_be_checked()
         later.click()
         expect(later).to_be_checked()
+        fast.click()
+        expect(fast).to_be_checked()
         easy.click()
         expect(easy).to_be_checked()
-        assert station.auto and station.easy
+        assert station.auto and station.fast and station.easy
         page.evaluate("() => document.querySelector('#ownPlansSettings [role=switch][aria-label=\"Rechner schonen\"]').scrollIntoView({ block: 'nearest' })")
         picture(page, "12b-verbindungen-schalter", view)
         assert fits(page)

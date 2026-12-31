@@ -26,14 +26,14 @@ The field begins a chat{% if has.own_plans %} or writes to the project chat{% en
 ## A project beside its chat {#project-runs}
 words: rechte Leiste, panel, Läufe, sessions, runs, overview, side panel, Übersicht neben dem Chat, Aufgaben rechts, Projekt öffnet Chat, wo ist die Projektseite
 needs: own_plans
-On a computer with a wide window, a project opens in its main chat: the project chat, else the first chat it had on your computer. The panel at its right lists the other chats of the project: what needs you, works, waits or is done. Choose one to open it; “…” at the top of the panel has [[Instructions]], [[Rename]] and [[Stop all]]. Close the panel and it stays closed until you open it with the button at the top right. Narrower windows and phones show the page of the project instead.
+On a computer with a wide window, a project opens in its main chat: the project chat, else the first chat it had on your computer. The project has a narrow panel of its own at the right, which is always there. It lists the agents at work in the other chats: who needs you, works, waits or is done. Below the current step of a working one stand the steps before it. Choose one to open its chat; “…” at the top of the panel has [[Instructions]], [[Rename]] and [[Stop all]]. Files, branch and helpers of the chat you are reading are behind [[This chat]] at the bottom. Narrower windows and phones show the page of the project instead.
 
 ## The project chat, which hands out tasks {#project-chat}
 words: Projektchat, coordinator, Koordinator, orchestrate, distribute tasks, Aufgaben verteilen, delegate, parallel, several tasks at once, mehrere Aufgaben gleichzeitig, start chats, Unteraufgaben, project manager, collect results
 needs: own_plans
-One project chat coordinates the work. It gives each task its own chat, sends instructions and receives the results. The first message on the project page starts it when you choose a model of your own plan on a reachable computer with a current consens program and a folder. A project with no folder chat yet begins an ordinary chat.
+One project chat manages the work. It gives each task its own chat, steers those chats, receives the results and reports to you. It does only the smallest things itself. The first message on the project page starts it with a model of your own plan on a reachable computer with a current consens program, in a folder or with the whole computer. Without a folder it finds the right one. Otherwise an ordinary chat begins.
 
-Tap the speech bubble ([[Open project chat]]) at the top for all of it. A dot marks a new answer. [[Back to project]] at its top left returns to your place on the project page. On a phone, tap the left arrow there. This also works for pinned chats. The keyboard keeps you on the project page. Sending a message opens the project chat.
+Tap the speech bubble ([[Open project chat]]) at the top for all of it. A dot marks a new answer. [[Back to project]] at its top left returns to your place on the project page. On a phone, tap the left arrow there. The keyboard keeps you on the project page. Sending a message opens the project chat.
 
 Tap “Working on 3 things” or “3 things done” under its answer for tasks and pictures. Answer questions in their row or on the project page. A dot at [[Projects]] means you are needed. Search finds individual tasks. Alerts tell you when someone needs you. The browser or the iPhone Live Activity shows when all tasks are done.
 

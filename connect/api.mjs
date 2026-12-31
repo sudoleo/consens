@@ -10,6 +10,7 @@ import { LEVELS, OWN, Refusal, above, keyed, publicProject } from "./access.mjs"
 import { Branches } from "./branch.mjs";
 import { Carried, left, readCarried } from "./carried.mjs";
 import { ownWords } from "./checks.mjs";
+import { leads } from "./coordinate.mjs";
 import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { pageOf, said } from "./guide.mjs";
@@ -77,8 +78,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install = () => {}, signIn = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, fast, goEasy, holding, balancer, spent, later, fixer, letters, coordination, search, install, signIn, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.shortening = new Shortening(runs);
     this.arriving = new Map();
@@ -122,6 +123,7 @@ export class Api {
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/load/easy", this.spare],
       ["POST", "/computer", this.letUse],
+      ["POST", "/fast", this.hasten],
       ["POST", "/balance", this.balance],
       ["POST", "/schedules", this.scheduled],
       ["POST", "/schedules/open", this.openRun],
@@ -592,7 +594,7 @@ export class Api {
     if (apart && !place.path) return refuse(422, "invalid_request");
     // The one that coordinates a project is that from its first message on, and works beside the folder (coordinate.mjs).
     const coordinates = body.coordinates === true && !right && !side && !this.store.get(id).turn_count;
-    if (coordinates && (!place.path || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
+    if (coordinates && (!leads(place) || apart || models.length > 1 || current.temporary)) return refuse(422, "invalid_request");
     if (current.coordinates && (apart || models.length > 1)) return refuse(422, "invalid_request");
     const taskCopy = current.started_by && right?.letters?.[0]?.kind === "task" && this.runs.projects.copies.roomy();
     const crowded = apart && !automatic && !taskCopy && this.runs.projects.full;
@@ -1087,6 +1089,15 @@ export class Api {
     return json(200, { computer: this.runs.computer.shown() });
   }
 
+  /** Whether ChatGPT answers fast (fast.mjs). On, it can use up the plan sooner, so where browsers are approved one of them has to say so. */
+  hasten(asked) {
+    const { on } = asked.json;
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
+    if (on) this.access.admit(asked, { always: this.access.state.devices.length > 0 });
+    this.fast.set(on);
+    return json(200, { fast: { on: this.fast.on } });
+  }
+
   /** The person lets this computer balance their plans (balancer.mjs). On, a conversation can go to another provider by itself, so where browsers are approved one of them has to say so. */
   async balance(asked) {
     const { on, lang } = asked.json;
@@ -1189,7 +1200,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, auto_folder: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on }, fast: { on: this.fast.on }, balance: this.balancer.shown(), ...(this.runs.computer?.shown() ? { computer: this.runs.computer.shown() } : {}) });
   }
 
   /** What a person at the computer has to type where no window opens. */

@@ -2838,6 +2838,13 @@
   "can it reach our intranet",
   "let it test my site by clicking around"
  ],
+ "plan-fast": [
+  "Kann ich ChatGPT schneller machen?",
+  "ChatGPT ist mir zu langsam, gibt es einen Turbo?",
+  "Wo schalte ich Fast ein?",
+  "Can I turn on fast mode for Codex?",
+  "Warum antwortet ChatGPT hier langsamer als in Codex?"
+ ],
  "plan-computer": [
   "Kannst du meinen PC steuern?",
   "Funktioniert die Steuerung meines PCs aus consens?",

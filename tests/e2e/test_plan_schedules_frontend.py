@@ -148,7 +148,7 @@ def test_the_tasks_of_both_plans_stand_among_the_watches(browser, phase4_server,
         # First what consens starts, then what the other apps do.
         expect(plan_rows(page)).to_have_count(6)
         titles = page.locator(".aw-section-title").all_text_contents()
-        assert (titles[0], titles[-1]) == ("Neu", "Noch nicht in consens")
+        assert (titles[0], titles[-1]) == ("Neues", "Noch nicht in consens")
         theirs = page.locator(".aw-section", has_text="Noch nicht in consens")
         expect(theirs.locator(".aw-row")).to_have_count(6)
         expect(theirs.locator(".aw-row", has_text="Neues aus der Klimaforschung")).to_contain_text("Cloud von Claude · ")

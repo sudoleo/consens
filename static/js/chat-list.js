@@ -139,6 +139,14 @@
     const id = meta && meta.project_id !== undefined ? meta.project_id : row.dataset.projectId;
     return id && known.has(id) ? id : null;
   }
+  // A task stands beside the project chat that gave it from its first row on. consens says so a little later, or not
+  // at all where somebody took it out (chat-projects.js put).
+  const PLACED_WITHIN_MS = 60_000;
+  function besideGiver(meta, metas, known) {
+    if (!meta?.task?.by || meta.project_id || meta.out || !(Date.now() - Date.parse(meta.task.begun) < PLACED_WITHIN_MS)) return null;
+    const giver = metas.get(meta.task.by), row = [...document.querySelectorAll("#bookmarksContainer > .bookmark")].find(({ dataset }) => dataset.id === meta.task.by);
+    return giver || row ? projectOf(row || document.createElement("div"), giver, known) : null;
+  }
 
   function createHeading(group) {
     const heading = document.createElement("h3");
@@ -211,7 +219,7 @@
     // Whose project a chat stands in: the account's own, else the one of the project chat that works in the same folder.
     const own = App.chatProjects?.ordered?.() || [];
     const known = new Set(own.map(project => project.id));
-    const accountProject = row => projectOf(row, metas.get(row.dataset.id), known);
+    const accountProject = row => projectOf(row, metas.get(row.dataset.id), known) || besideGiver(metas.get(row.dataset.id), metas, known);
     const projects = new Map(own.map(project => [project.id, project]));
     const members = new Map(own.map(project => [project.id, []])), placeOf = new Map();
     const strays = [];
@@ -557,7 +565,7 @@
   // metadata in place, so never reuse this across operations.
   function projectLookup(metas = new Map((window.bookmarksData || []).map(meta => [meta?.id, meta]))) {
     const known = new Set((App.chatProjects?.ordered?.() || []).map(project => project.id));
-    return row => projectOf(row, metas.get(row.dataset.id), known);
+    return row => projectOf(row, metas.get(row.dataset.id), known) || besideGiver(metas.get(row.dataset.id), metas, known);
   }
 
   App.chatList = Object.freeze({ endPress, neighbour, openNeighbour, sync, draftsChanged, groupOf, toTime, projectLookup });

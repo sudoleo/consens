@@ -4,9 +4,9 @@
 // level down in the panel, the arrow at its top back again. It opens on its
 // button and then stays while the user goes from chat to chat; on
 // anything narrower than a desktop it covers the chat and closes with it.
-// Beside a chat of a project it also has the project's other chats
-// (project-runs.js). There it comes by itself on a desktop, and goes with the
-// project, until the user closes it once.
+// Beside a chat of a project it is the project's own on a desktop: narrower,
+// always there and with the project's other chats alone (project-runs.js). What
+// belongs to the open chat is one level down there, behind "This chat".
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -35,10 +35,10 @@
   const TAKEN = ["workspace-view-docked", "side-chat-docked"];
   // These lie over the panel, in its place.
   const OVER = ["side-chat-docked", "file-viewer-docked"];
+  const NO_ROOM = [...TAKEN, ...OVER, "answer-reader-docked"];
   const stands = names => names.some(name => document.body.classList.contains(name));
   // Folded once, the files stay so in every chat.
   const FILES_KEY = "consensio.panelFiles.v1";
-  const RUNS_KEY = "consensio.projectRuns.v1";
   const OPEN = { mac: "Open in Finder", windows: "Open in Explorer", linux: "Open folder" };
 
   const uid = () => window.auth?.currentUser?.uid || "";
@@ -83,8 +83,6 @@
   let returnTo = null;
   // Nobody opened it: beside a project's chat it came, and with the project it goes.
   let itself = false;
-  // The chat it was offered to already: closed there by something else, it does not come back.
-  let greeted = "";
   // The chat on the page: { chat, device, running, turns: [{id, question, helpers, changes}], latest }
   let now = null;
   // The level below: { kind, body, leave, from }
@@ -184,20 +182,14 @@
   // ---- The project of the chat -------------------------------------------------------
 
   const homeOf = chat => App.chatProjects?.homeOf?.(chat) || "";
-  const away = () => { try { return localStorage.getItem(RUNS_KEY) === "shut"; } catch (_) { return false; } };
-  function wish(open) {
-    if (!now || !wide() || !homeOf(now.chat)) return;
-    try { if (open) localStorage.removeItem(RUNS_KEY); else localStorage.setItem(RUNS_KEY, "shut"); } catch (_) { /* this page remembers it */ }
-  }
+  // Beside the chat stands the project's own panel, which nobody closes.
+  const lane = () => Boolean(now) && wide() && Boolean(homeOf(now.chat));
   // A project's page lays the project chat behind itself: there is no chat to stand beside yet.
   function greet() {
     if (!now || document.body.classList.contains("is-watch-view")) return;
     const home = homeOf(now.chat);
     if (!home) { if (opened && itself && !below) shut(); return; }
-    if (greeted === now.chat) return;
-    if (!wide() || stands(TAKEN) || stands(OVER)) return;
-    greeted = now.chat;
-    if (opened || away()) return;
+    if (opened || !wide() || stands(NO_ROOM)) return;
     open(null, { quiet: true });
     itself = true;
   }
@@ -304,7 +296,9 @@
       try { if (made.open) localStorage.removeItem(FILES_KEY); else localStorage.setItem(FILES_KEY, "folded"); } catch (_) { /* this page remembers it */ }
     });
     const team = element("section", "connect-panel-block connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said, tools]), segments, list, earlier]);
-    const top = element("div", "connect-panel-level", [header(title, [menu]), element("div", "connect-panel-scroll", [waits, runs, plan, team, running, where, work, made])]);
+    const more = element("div", "connect-panel-block connect-panel-more"), own = element("div", "connect-panel-own", [team, running, where, work, made]);
+    more.hidden = true;
+    const top = element("div", "connect-panel-level", [header(title, [menu]), element("div", "connect-panel-scroll", [waits, runs, plan, more, own])]);
     const second = header(under);
     second.prepend(turnBack);
     const body = element("div", "connect-panel-scroll");
@@ -317,7 +311,7 @@
     scrim.hidden = true;
     scrim.setAttribute("aria-hidden", "true");
     scrim.addEventListener("click", () => leave());
-    parts = { panel, scrim, top, lower, title, under, turnBack, options: menu, runs, waits, running, where, work, made, files, team, said, segments, list, old, earlier, body };
+    parts = { panel, scrim, top, lower, title, under, turnBack, options: menu, runs, more, own, waits, running, where, work, made, files, team, said, segments, list, old, earlier, body };
     panel.addEventListener("keydown", keys);
     swipe();
     // What had the focus can go while it covers the page: Escape still leads out.
@@ -359,13 +353,16 @@
   }
   // A file or a side chat that opens over a helper takes its place.
   if (typeof MutationObserver === "function") {
-    let covered = stands(OVER), away = onPage();
+    let covered = stands(OVER), away = onPage(), roomy = !stands(NO_ROOM);
     new MutationObserver(() => {
       if (!window.document?.body) return;
       if (away !== onPage()) { away = !away; place(); }
       const before = covered;
       covered = stands(OVER);
       if (covered && !before && opened && alone) shut();
+      const free = !stands(NO_ROOM);
+      if (free && !roomy) greet();
+      roomy = free;
       if (covered !== before) App.helperBar?.settle();
     }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   }
@@ -373,7 +370,7 @@
   // seen beside the chat, "free" where a click could bring it there, else "".
   function room() {
     if (!now || !wide() || stands(OVER)) return "";
-    return opened && !alone && !below ? "beside" : "free";
+    return opened && !alone && !below && !lane() ? "beside" : "free";
   }
 
   function keys(event) {
@@ -407,7 +404,7 @@
     draw();
     askGit();
     showFiles();
-    if (!quiet) (below ? parts.turnBack : parts.top.querySelector("[data-close]")).focus({ preventScroll: true });
+    if (!quiet) (below ? parts.turnBack : lane() ? parts.title : parts.top.querySelector("[data-close]")).focus({ preventScroll: true });
   }
 
   // A running project is opened from the chat or from here (project-view.js).
@@ -442,10 +439,9 @@
     return true;
   }
 
-  // The user closes it: beside the next chat of a project it stays closed.
+  // The project's own stays where it is: out of a level of it leads the way back.
   function leave() {
-    if (opened && !alone) wish(false);
-    shut({ back: true });
+    if (lane() && !alone) back(); else shut({ back: true });
   }
 
   function shut({ back: focus = false } = {}) {
@@ -467,6 +463,8 @@
     // It belongs to the chat: a page such as Tasks has the whole width, and back in the chat it stands there again.
     const visible = opened && Boolean(now) && !onPage(), sheet = visible && !wide();
     App.sideLane?.("connect", visible, sheet);
+    panel.classList.toggle("is-lane", visible && lane() && !alone);
+    slim();
     panel.setAttribute("role", sheet ? "dialog" : "complementary");
     panel.toggleAttribute("aria-modal", sheet);
     if (sheet) panel.setAttribute("aria-modal", "true");
@@ -487,6 +485,14 @@
     if (reduced?.matches) { gone(); return; }
     for (const node of [panel, scrim]) node.classList.add("is-leaving");
     leaving = setTimeout(gone, (pageQuery?.matches ? App.motion?.ms?.("sheet-out") ?? 200 : 200) + 40);
+  }
+
+  // The project's chats need less room than what a level of theirs shows.
+  function slim() {
+    const on = opened && lane() && !below && !alone && !onPage(), { classList } = document.body;
+    if (classList.contains("is-project-lane") === on) return;
+    if (opened) App.chatScroll?.holdLine?.();
+    classList.toggle("is-project-lane", on);
   }
 
   // --- One level down ----------------------------------------------------------------
@@ -518,6 +524,7 @@
     parts.top.inert = deeper;
     parts.lower.inert = !deeper;
     parts.panel.setAttribute("aria-labelledby", (deeper ? parts.under : parts.title).id);
+    slim();
   }
 
   function finish() {
@@ -537,9 +544,17 @@
     if (alone && opened) { shut({ back: !still }); return; }
     const { from } = below;
     const held = parts.lower.contains(document.activeElement);
-    turn(false);
     finish();
-    if (!still && held) (from?.isConnected ? from : parts.top.querySelector("[data-close]")).focus({ preventScroll: true });
+    turn(false);
+    if (!still && held) (from?.isConnected ? from : parts.more.querySelector("button") || parts.top.querySelector("[data-close]")).focus({ preventScroll: true });
+  }
+
+  // What the panel says of a chat outside a project, beside one of a project.
+  function showOwn(from) {
+    const body = down({ kind: "chat", title: App.t("This chat"), from, leave: () => { parts.more.after(parts.own); parts.own.hidden = lane(); } });
+    if (!body) return;
+    body.append(parts.own);
+    parts.own.hidden = false;
   }
 
   // A helper opened anywhere in the chat is read here, beside it. Its own window
@@ -791,6 +806,8 @@
       const project = projectOf(now.chat), home = homeOf(now.chat);
       say(parts.title, App.chatProjects?.about?.(home)?.name || (inProject(project) ? project.name : App.t("This chat")));
       drawRuns(home);
+      rows(parts.more, lane() ? [{ key: "chat", glyph: "options", words: App.t("This chat"), arrow: true, run: showOwn }] : []);
+      if (below?.kind !== "chat") parts.own.hidden = lane();
       rows(parts.waits, waiting(now));
       rows(parts.running, [...browserOf(now), ...simulatorOf(now), ...projectsOf(now)]);
       rows(parts.where, whereabouts(now, project));
@@ -807,11 +824,11 @@
     const opener = event.target.closest?.("#connectPanelButton");
     // Beside a helper that stands there alone it leads to the rest of the chat's.
     if (opener && opened && alone) openHere();
-    else if (opener) { if (opened) leave(); else { open(opener); wish(true); } }
+    else if (opener) { if (opened && lane()) { if (!below) showOwn(opener); } else if (opened) leave(); else open(opener); }
     const browser = event.target.closest?.("#browserButton");
-    if (browser && now) { if (opened && below?.kind === "browser") shut(); else App.browserView.open(now.chat, { from: browser }); }
+    if (browser && now) { if (opened && below?.kind === "browser") leave(); else App.browserView.open(now.chat, { from: browser }); }
     const phone = event.target.closest?.("#simulatorButton");
-    if (phone && now) { if (opened && below?.kind === "simulator") shut(); else App.simulatorView.open(now.chat, { from: phone }); }
+    if (phone && now) { if (opened && below?.kind === "simulator") leave(); else App.simulatorView.open(now.chat, { from: phone }); }
     if (event.target.closest?.(".connect-panel-earlier > summary")) parts.earlier.dataset.asked = "true";
   });
   document.addEventListener("consensio:reader-opening", () => shut());

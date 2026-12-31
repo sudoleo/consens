@@ -1,6 +1,7 @@
 // App.projectRuns: the other chats of a project beside the one on the page, in
 // the panel at its right (connect-panel.js): what needs the person, what is at
-// work, what waits and what is done. A click opens one in the chat's place.
+// work, what waits and what is done. One at work also shows the steps before
+// the one it is at, so that it can be watched. A click opens one in the chat's place.
 // Its main chat is not among them: it is where one comes back to.
 //
 //   follow(host, project, chat)  draws the runs of that project into `host` and
@@ -12,6 +13,9 @@
   const App = window.App = window.App || {};
   // So many done ones as a glance takes in; the rest is a click away.
   const SHOWN_DONE = 4;
+  // Steps before the current one, as this page has seen them go by.
+  const SHOWN_STEPS = 2;
+  const SAME_ANSWER_MS = 10_000;
   const WORKS = ["running", "queued", "later"], NEEDS = ["asking", "failed"];
   const GROUPS = [["you", "Needs you"], ["running", "Working"], ["queued", "Waiting"], ["done", "Done"]];
   const projects = App.chatProjects;
@@ -19,6 +23,33 @@
 
   let shown = null;                // { host, project, chat, list, lists, empty, more, all }
   let frame = 0, stepped = null, waiting = 0;
+
+  // chat -> { since, now, before: [words] }, of the answer at work
+  const trails = new Map();
+  function trail(task, row) {
+    let host = row.querySelector(":scope > .project-runs-steps");
+    if (task.state !== "running") { trails.delete(task.id); host?.remove(); return; }
+    const words = App.connectTasks.line(task);
+    let known = trails.get(task.id);
+    // Open on the page, the same answer began a moment earlier or later than its computer says.
+    if (!known || Math.abs(known.since - task.since) > SAME_ANSWER_MS) trails.set(task.id, known = { since: task.since, now: words, before: [] });
+    if (known.now !== words) {
+      known.before = [known.now, ...known.before.filter(one => one !== known.now && one !== words)].slice(0, SHOWN_STEPS);
+      known.now = words;
+    }
+    if (!known.before.length) { host?.remove(); return; }
+    if (!host) {
+      host = element("div", "project-runs-steps");
+      // What it does now stands in the row; read out, the past would only repeat it.
+      host.setAttribute("aria-hidden", "true");
+      host.setAttribute("data-i18n-skip", "");
+      row.append(host);
+    }
+    const said = known.before.join("\n");
+    if (host.dataset.said === said) return;
+    host.dataset.said = said;
+    host.replaceChildren(...known.before.map(one => Object.assign(element("span", ""), { textContent: one })));
+  }
 
   const others = project => {
     const main = projects.mainOf(project)?.id;
@@ -95,7 +126,7 @@
       return true;
     }
     const at = Object.assign(element("div", "project-runs"), { id: "projectRuns" });
-    const empty = Object.assign(element("p", "project-runs-empty"), { textContent: App.t("The other chats of this project show up here.") });
+    const empty = Object.assign(element("p", "project-runs-empty"), { textContent: App.t("The agents at work on this project show up here.") });
     const more = Object.assign(element("button", "project-runs-more"), { type: "button", textContent: App.t("Show earlier") });
     more.addEventListener("click", () => {
       const after = shown.lists.querySelectorAll('[data-group="done"] .tasks-open').length;
@@ -104,7 +135,7 @@
       shown.lists.querySelectorAll('[data-group="done"] .tasks-open')[after]?.focus({ preventScroll: true });
     });
     host.replaceChildren(at, more, empty);
-    shown = { host, project, chat, lists: at, list: App.taskRows.list(at, GROUPS), empty, more, all: false };
+    shown = { host, project, chat, lists: at, list: App.taskRows.list(at, GROUPS, { below: trail }), empty, more, all: false };
     draw();
     return true;
   }

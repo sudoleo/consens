@@ -5,7 +5,7 @@
  *
  *   {models: {claude: [...], chatgpt: [...]},
  *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
- *            steps: [{command, output, exit_code, prints}], work: [{command | changed, kind, note, source, code}],
+ *            steps: [{command, output, exit_code, prints, takes}], work: [{command | changed, kind, note, source, code}],
  *            files: {path: text}, runs: [command], uses: [[tool, input]],
  *            halt: {command, kind, quote, reason}, remembers: [changes], without}],
  *    whole: [{changed, code, kind, note}]}
@@ -13,7 +13,7 @@
  * `ask` is a piece of the question. A mend answers the finding whose sentence
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
  * that step on a used-up plan. `steps` are commands before the answer, which
- * run only here (with `prints` said while one runs, until there is a file "step"; what was written into the answer is read then), `files` are written into the chat's folder as an agent edits
+ * run only here (with `prints` said while one runs, until there is a file "step", `takes` is how many ms one runs; what was written into the answer is read then), `files` are written into the chat's folder as an agent edits
  * them, `runs` are commands that really run there, `uses` calls of the program's own tools as the model reaches them (what came
  * back goes into the file "used"), `asks` a question to the person whose answer it waits for ({question, options}), `work` what a reviewer notes on one of all these, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
@@ -88,7 +88,7 @@ class ScriptedSession extends FakeSession {
     }
     this.log.asked = said.ask;
     timed(folder, "asked");
-    for (const [i, { command, output = "", exit_code = 0, prints }] of (paused ? [] : said.steps || []).entries()) {
+    for (const [i, { command, output = "", exit_code = 0, prints, takes = 300 }] of (paused ? [] : said.steps || []).entries()) {
       emit({ k: "tool", id: `step-${i}`, name: "command", state: "running", command });
       if (prints) {
         emit({ k: "printed", id: `step-${i}`, text: prints, cut: false });
@@ -96,7 +96,7 @@ class ScriptedSession extends FakeSession {
         for (const note of this.notes.splice(0)) emit({ k: "note", ...note });
       }
       // The last one runs until somebody stops it, where that is what the script is about.
-      do await sleep(300); while (said.halt && i === said.steps.length - 1 && !this.stopping && this.alive);
+      do await sleep(takes); while (said.halt && i === said.steps.length - 1 && !this.stopping && this.alive);
       emit({ k: "tool", id: `step-${i}`, name: "command", command, ...(this.stopping ? { state: "failed" } : { state: "succeeded", output, exit_code }) });
       if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
     }

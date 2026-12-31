@@ -179,34 +179,35 @@ body.is-hero:not(.direct-comparison-active) {
   body.is-sidebar-collapsed #chatProjectBack:not([hidden]) ~ :is(.chat-title:not([hidden]), .chat-title-field) { margin-left: 4px; }
 }
 
-/* The questions of a long chat beside its text (chat-outline.js): lines, and under a pointer the list of them. */
+/* The questions of a long chat at its left edge (chat-outline.js): lines, and under a pointer the list of them. */
 .chat-outline { display: none; }
 @media (hover: hover) and (pointer: fine) {
   @media (min-width: 1200px) {
-    body:not(.is-watch-view, .file-viewer-docked, .answer-reader-docked) .chat-outline:not([hidden]) {
+    body:not(.is-watch-view, .answer-reader-docked) .chat-outline:not([hidden]) {
       display: block; position: sticky; z-index: 5; top: 46vh; height: 0;
     }
     body.agent-sidebar-open .chat-outline { --outline-lane: var(--agent-panel-width, 346px); }
+    body.file-viewer-docked .chat-outline { --outline-lane: var(--file-viewer-width, 0px); }
     .chat-outline-list {
-      /* The room between the text and what stands beside it, of which the lines keep to the inner side. */
+      /* The room between the text and what stands beside it: the lines keep to its outer side. */
       --outline-room: calc((100vw - var(--app-sidebar-offset, 0px) - var(--outline-lane, 0px) - 100%) / 2);
-      position: absolute; right: calc(-20px - clamp(0px, var(--outline-room) - 28px, 32px)); top: 0;
+      position: absolute; left: calc(clamp(0px, var(--outline-room) - 24px, 10px) - max(var(--outline-room), 24px)); top: 0;
       display: flex; flex-direction: column; box-sizing: border-box;
       max-height: 56vh; padding: 6px 0; border: 1px solid transparent; border-radius: var(--radius-md);
       transform: translateY(-50%);
       overflow: hidden;
     }
     .chat-outline button {
-      position: relative; flex: 0 1 14px; min-height: 5px; width: 20px; padding: 0; border: 0;
+      position: relative; flex: 0 1 12px; min-height: 5px; width: 20px; padding: 0; border: 0;
       background: none; color: var(--ink-3); cursor: pointer;
       font: inherit; font-size: var(--font-size-sm); line-height: 20px; text-align: left;
     }
     .chat-outline button::before {
-      content: ""; position: absolute; right: 4px; top: calc(50% - 1px); width: 10px; height: 2px; border-radius: 1px;
+      content: ""; position: absolute; left: 5px; top: calc(50% - 1px); width: 10px; height: 2px; border-radius: 1px;
       background: var(--ink-3); opacity: .45;
-      transition: width var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard);
+      transition: opacity var(--dur-state) var(--ease-standard);
     }
-    .chat-outline button[aria-current]::before { width: 16px; background: var(--ink); opacity: 1; }
+    .chat-outline button.is-seen::before { background: var(--ink); opacity: .85; }
     .chat-outline button > span { display: none; }
     .chat-outline-list:is(:hover, :focus-within) {
       width: 300px; padding: 6px; overflow-y: auto; overscroll-behavior: contain;

@@ -18,7 +18,7 @@ import { departs, sameTarget } from "./agreed.mjs";
 import { Beside } from "./beside.mjs";
 import { left } from "./carried.mjs";
 import { chatTools } from "./chats_tool.mjs";
-import { Coordination } from "./coordinate.mjs";
+import { Coordination, leads } from "./coordinate.mjs";
 import { fixingNote } from "./check_fixer.mjs";
 import { brings, combine } from "./combine.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
@@ -1330,10 +1330,12 @@ export class Runs {
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean((run.check?.mend || run.check?.liveHints) && run.check.depth === "along");
-    const auto = !run.fixedPermissions && !run.side && !readOnly && !desk && (run.early?.auto || this.auto(chatId));
+    // It leads the project also while that has no folder: then it reaches the computer to find one, and has the tools of one that leads.
+    const manages = Boolean(chat.coordinates && leads(place));
+    const auto = !run.fixedPermissions && !run.side && !readOnly && !manages && (run.early?.auto || this.auto(chatId));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
-    const raise = Boolean(run.raises && !run.parent && !run.planned && !desk && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
+    const raise = Boolean(run.raises && !run.parent && !run.planned && !manages && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
     const locates = Boolean(access === "all" && !place.id && !run.parent && !run.unprompted && !run.side && !run.several && !desk &&
       !chat.copy && !chat.started_by && !chat.twin && !chat.apart && (run.early ? run.early.signed : chat.signed));
     const chats = run.parent || run.side ? [] : chatTools(chat, place);
@@ -1354,7 +1356,7 @@ export class Runs {
       entry.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry = { key, who, generation, locates, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, shared: run.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: Boolean(desk), auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
+      entry = { key, who, generation, locates, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, shared: run.shared, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), coordinates: manages, auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || readOnly || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1383,9 +1385,9 @@ export class Runs {
       entry.opened = {
         chat: chatId, workspace: folder, reads, pictures: entry.pictures, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
-          profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk,
+          profile, commands, auto, model, label: turn.agent_settings.label, access, locates: locates && Boolean(door), collects: chatFolder(place, chat), rules: place.path ? projectRules(desk || folder) : [], coordinates: desk || manages,
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : !(run.parent ? this.owner(chatId) : chat).twin || !place.path ? "" : brings(chat) ? "task" : "chat",
-          reads: reads.filter((one) => !run.reads.includes(one) && !run.shared?.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !desk && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !desk && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !desk && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
+          reads: reads.filter((one) => !run.reads.includes(one) && !run.shared?.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && !manages && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && !manages && this.simulator?.way(entry)), computer: Boolean(door && !run.parent && !manages && this.computer?.way(entry)), shows: Boolean(door && !run.parent && !run.side), tells: Boolean(door && provider === "claude" && !run.parent && !run.side), handbook: Boolean(door && !run.parent && this.handbook?.able), raise: Boolean(door) && raise,
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.

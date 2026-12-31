@@ -440,8 +440,8 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true, onSpent = null }) {
-    Object.assign(this, { workspace, reads, model, effort, instructions, commands, access, review, mend, log, onIdleLimits, onSpent, patience, thread: session || "" });
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, fast = () => false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true, onSpent = null }) {
+    Object.assign(this, { workspace, reads, model, effort, instructions, commands, access, review, mend, log, onIdleLimits, onSpent, patience, fast, thread: session || "" });
     this.unknown = new Unknown("chatgpt", log);
     // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
     this.look = token && !mend && search ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder" || access === "read", token, base: baseUrl })
@@ -720,9 +720,23 @@ export class ChatGPTSession {
     return end.k === "done" && !done ? { k: "failed", code: "not_shortened", session: end.session } : end;
   }
 
+  /** What Codex calls the fast way of this model, null where it has none or the person does not want it. */
+  async tier() {
+    if (!this.fast()) return null;
+    this.tiers ||= this.request("model/list", { includeHidden: true }).then(({ data }) => {
+      const { serviceTiers = [] } = (Array.isArray(data) ? data : []).find((one) => one?.model === this.model || one?.id === this.model) || {};
+      return serviceTiers.find((one) => /^fast$/i.test(one?.name))?.id || null;
+    }, () => null);
+    return this.tiers;
+  }
+
   async start(turn, what) {
+    const tier = await this.tier();
+    // Codex keeps it for the turns after this one, so what was fast has to be told that it no longer is.
+    const pace = tier || this.paced ? { serviceTier: tier } : {};
+    this.paced = tier;
     const { turn: started } = await this.request("turn/start", {
-      threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}), ...what,
+      threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}), ...pace, ...what,
     }).catch(error => {
       if (missingThread(error.detail, this.thread)) error.code = "session_lost";
       throw error;

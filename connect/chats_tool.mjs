@@ -11,7 +11,7 @@
  */
 import { publicProject } from "./access.mjs";
 import { REASON } from "./balance.mjs";
-import { Coordination, MOST_STARTED, PAUSED, UPDATE_CHARS } from "./coordinate.mjs";
+import { Coordination, leads, MOST_STARTED, PAUSED, UPDATE_CHARS } from "./coordinate.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
@@ -46,7 +46,7 @@ const APART = 6;
 export function chatTools(chat, place) {
   if (!chat || chat.side_of || chat.parent) return [];
   const writes = !chat.temporary && place?.access && place.access !== "own";
-  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : []), ...(writes && chat.coordinates && place.path ? ["start_chat"] : []), ...(chat.started_by ? ["post_update"] : [])];
+  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : []), ...(writes && chat.coordinates && leads(place) ? ["start_chat"] : []), ...(chat.started_by ? ["post_update"] : [])];
 }
 
 const refused = (reason) => ({ parts: [reason], failed: true });
@@ -155,6 +155,7 @@ export class ChatTools {
     const run = [...this.runs.running.values()].find((one) => one.entry === entry);
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
     if (!chatTools(this.store.get(run.chat), run.place).includes(name)) return refused("There is no such tool.");
+    if (run.locating && name === "start_chat") return refused("Wait for work_in_folder before starting chats.");
     if (run.paused && ["message_chat", "start_chat"].includes(name)) return refused(`${PAUSED} Nothing was ${name === "start_chat" ? "started" : "sent"}.`);
     this.runs.underWay(run);
     run.came = true;

@@ -160,6 +160,8 @@
       guides: raw.guides >= 1,
       // Whether a chat there can hand the tasks of its project to chats of their own (chat-projects.js "The project chat").
       coordinates: raw.coordinates >= 1,
+      // Also before the project has a folder, on the whole computer.
+      leadsAnywhere: raw.coordinates >= 2,
       // Which programs of the plans it can put there, and open the sign-in of (connect-setup.js).
       installs: Number.isInteger(raw.installs) ? raw.installs : 0,
       // Whether it can tell how a chat's project stands in Git (connect-git.js).

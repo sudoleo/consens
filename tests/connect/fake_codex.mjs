@@ -133,6 +133,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     const fake = JSON.parse(fs.readFileSync(path.join(here, "fake.json"), "utf8"))[method];
     if (fake) say({ id, ...fake });
   }
+  else if (method === "model/list") say({ id, result: { data: [{ id: "gpt-test", model: "gpt-test", serviceTiers: [{ id: "priority", name: "Fast", description: "2x speed, increased usage" }] }, { id: "gpt-plain", model: "gpt-plain", serviceTiers: [] }], nextCursor: null } });
   else if (method === "mcpServerStatus/list") say({ id, result: { data: [{ name: params.serverName, runtimeStatus: shut(params.serverName) ? "authenticationRequired" : "failed", tools: {} }], nextCursor: null } });
   else if (method === "mcpServer/oauth/login") {
     say({ id, result: { authorizationUrl: "https://login.example/authorize?state=secret", loginId: "l-1" } });

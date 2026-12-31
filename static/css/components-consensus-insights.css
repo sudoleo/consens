@@ -1355,13 +1355,6 @@ html.native-app .cx-sheet-card.cx-card-audit .cx-sheet-primary { border-radius: 
 /* Das "vs" ist ein Wort in der Groesse und dem Grau der Metazeilen, ohne
    Haarlinien und ohne Ampelfarbe: die Schwere traegt allein der Punkt im
    Kartenkopf. */
-.diff-versus-mark {
-  display: block;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-regular);
-  line-height: var(--line-height-ui);
-  color: var(--ink-2);
-}
 
 /* Alte Daten: die Ueberschrift erzaehlt beide Seiten. Offen sagen es die
    Seiten selbst, also steht sie nur im zugeklappten Zustand. */
@@ -1451,10 +1444,6 @@ html.native-app .cx-sheet-card.cx-card-audit .cx-sheet-primary { border-radius: 
   display: inline-block;
   margin-right: 8px;
   color: var(--ink-2);
-}
-
-.diff-position-answer {
-  color: inherit;
 }
 
 /* Wo eine Seite steht, vor ihrem Satz: "In the answer", dann "In contrast".
@@ -1764,7 +1753,6 @@ html.native-app .cx-sheet-card.cx-card-audit .cx-sheet-primary { border-radius: 
     color: var(--text-color);
   }
 }
-
 
 .resolve-model-toggle:focus-visible .resolve-model-name {
   text-decoration: underline;

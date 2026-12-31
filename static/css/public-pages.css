@@ -1080,12 +1080,6 @@ canvas {
 
 :is(#differencesView, .diff-view) .diff-sides { display: flex; flex-direction: column; gap: 24px; padding-top: 4px; }
 
-:is(#differencesView, .diff-view) .diff-versus-mark {
-  display: block;
-  color: var(--ink-2);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-ui);
-}
 
 
 /* Wie in der App (components-consensus-insights.css): der Satz der Antwort

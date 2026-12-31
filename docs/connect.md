@@ -1083,9 +1083,17 @@ Tests: `tests/connect/letters.test.mjs`, im Browser `tests/e2e/test_connect_lett
 
 Für den Nutzer heißt er **Projektchat**: ein Chat des Projekts, der Aufgaben an eigene Chats gibt, ihnen schreibt und
 hört, was dabei herauskam (`connect/coordinate.mjs`). Er entsteht mit seiner ersten Nachricht: `POST /agent` mit
-`coordinates: true`, unterschrieben, mit einem Ordner als Projekt, ohne eigene Kopie und an ein Modell. Danach ist er es
+`coordinates: true`, unterschrieben, mit einem Ordner als Projekt oder mit Zugriff auf den ganzen Rechner, ohne eigene Kopie und an ein Modell. Danach ist er es
 immer (`coordinates` im Chat und in `bookmark_meta`); eine spätere Nachricht macht keinen dazu. Er begann, weil der Nutzer
 es wollte: Kein Chat wird von selbst zum Projektchat, und nur er hat `start_chat`.
+
+**Er führt und arbeitet nicht selbst.** Seine Anweisungen (`MANAGES` in `connect/instructions.mjs`) sagen ihm: Aufgaben
+abgeben, die Chats steuern, berichten; selbst erledigt er nur Kleinstes, etwa eine Auskunft oder ein kurzes Nachsehen.
+
+**Ohne Ordner** (`leads` in `connect/coordinate.mjs`: ein Ordner oder `access: "all"`) sucht er das Projekt aus der Bitte und legt es
+mit `work_in_folder` fest. Vorher lehnt `start_chat` ab. Danach ist es sein Projekt wie ein gewählter Ordner; sein eigener Arbeitsordner
+und der Zugriff bleiben. Ein Programm, das das kann, meldet `coordinates: 2`; bei `1` braucht der erste Chat einen Ordner
+(`leadsAnywhere` in `static/js/connect.js`).
 
 | Werkzeug | |
 |---|---|
@@ -1767,6 +1775,18 @@ erfährt niemand. Hält sich der Rechner zwei Minuten ruhig, verschwindet es und
 Tests: `tests/connect/{strain,load,relief}.test.mjs`, `tests/js/connect-strain.test.mjs`,
 `tests/e2e/test_connect_strain_frontend.py`. Sie füttern Messwerte und Prozesslisten (`tests/connect/struggles.mjs`);
 keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TEST_STRAIN=<Datei>`.
+
+## Schnelle Antworten von ChatGPT
+
+OpenAI bietet für ein Modell eine schnelle Bedienung an („Fast“, 1,5- bis 2-mal so schnell), die bei den meisten Modellen den Plan
+schneller aufbraucht. Der Schalter gilt für den Rechner (`fast.mjs`, `fast.json` je Verbindung), ist aus, bis ihn jemand einschaltet, und
+steht in den Einstellungen unter „Verbindungen“ beim Rechner. `POST /fast {on}` → `{fast: {on}}` (Einschalten unterschrieben, sobald
+Browser freigegeben sind), dasselbe steht in `GET /access`; nennt ein Programm es dort nicht, fehlt der Schalter.
+
+Codex sagt in `model/list`, wie die schnelle Bedienung eines Modells heißt (`serviceTiers`, der Eintrag „Fast“); gefragt wird einmal je
+Sitzung und nur, wenn der Schalter an ist. `turn/start` nennt sie als `serviceTier`. Codex behält sie für die folgenden Fragen, deshalb
+nimmt ein ausdrückliches `null` sie nach dem Ausschalten zurück. Es gilt ab der nächsten Frage für Chats, Aufgaben und Helfer,
+nicht für Prüfer und Nachbesserungen. Tests: `tests/connect/fast.test.mjs`.
 
 ## Rechner schonen
 
@@ -6659,11 +6679,12 @@ einen Helfer; ein Punkt daran heißt, dass etwas auf den Nutzer wartet. Ab
 1200 px steht sie neben dem Chat und bleibt beim Wechsel zu einem anderen Chat offen,
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
-Neben einem Chat eines Projekts trägt sie dessen Namen, „…“ (`project-menu.js`) und zuoberst nach
-dem, was auf den Nutzer wartet, die übrigen Chats des Projekts (`project-runs.js`): was jemanden
-braucht, arbeitet, wartet und fertig ist. Dort kommt sie ab 1200 px von selbst und geht, wenn der
-Nutzer das Projekt verlässt. Schließt er sie, bleibt sie zu, bis er sie wieder öffnet
-(`consensio.projectRuns.v1`).
+Neben einem Chat eines Projekts ist sie ab 1200 px dessen eigene: schmaler (`body.is-project-lane`), immer da und
+ohne Kreuz. Sie trägt den Namen des Projekts, „…“ (`project-menu.js`) und nach dem, was auf den Nutzer wartet, nur
+die übrigen Chats des Projekts (`project-runs.js`): was jemanden braucht, arbeitet, wartet und fertig ist; unter
+einem, der arbeitet, die zwei Schritte davor, soweit diese Seite sie gesehen hat. Was sonst in der Leiste steht, liegt
+eine Ebene tiefer hinter „Dieser Chat“, in der gewohnten Breite. Sie geht, wenn der Nutzer das Projekt verlässt,
+und macht nur Platz für eine Datei, einen Nebenchat oder eine Antwort im Lesefenster.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
 Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem

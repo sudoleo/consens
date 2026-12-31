@@ -106,6 +106,7 @@ test("it works beside the project folder: it reads there, holds nobody up and ha
   assert.deepEqual([options.workspace, options.access], [chat.folder, "folder"]);
   assert.ok(options.reads.includes(project));
   assert.ok(options.instructions.includes(`The project lies in ${project}. You can read it there, not change it`));
+  assert.match(options.instructions, /You are its manager, not its worker[\s\S]*Do only the smallest things yourself/);
   const names = app.runs.toolbox.tools({ chat: main, provider: "claude", place: { ...chat.project, path: project }, coordinates: true }).map(({ name }) => name);
   assert.ok(names.includes("start_chat"));
   for (const name of ["delegate", "start_project", "look_at_page", "ask_for_access"]) assert.ok(!names.includes(name), name);
@@ -847,7 +848,39 @@ test("an order to go on after a limit that ends without an answer is told", asyn
   assert.equal(app.store.get(id).owes[0].told, turn.id);
 });
 
-test("only a first message in a folder makes a chat the one that coordinates", async (t) => {
+test("on the whole computer it leads without a folder, finds the project's and gives the tasks to it from then on", async (t) => {
+  const one = await setup(t, { access: "all" });
+  const { app, server, browser, drivers, folder, project } = one, ALL = { id: "", access: "all" };
+  const lead = await newChat(server), say = (text, more = {}) => browser.send(server, "POST /agent", question(lead, text, { project: ALL, ...more }));
+  const begun = (title) => [...app.store.chats.values()].find((chat) => chat.started_by?.chat === lead && chat.title === title);
+  await say(`use ${JSON.stringify([["start_chat", { title: "Without", task: "Look for a name." }]])}`, { coordinates: true });
+  assert.equal(app.store.get(lead).coordinates, true);
+  const { instructions, access } = drivers.claude.log.find(({ text }) => text?.includes('"Without"'));
+  assert.equal(access, "all");
+  assert.match(instructions, /You are its manager, not its worker[\s\S]*No folder is chosen for it yet[\s\S]*call work_in_folder/i);
+  const names = app.runs.toolbox.tools({ chat: lead, provider: "claude", place: { ...ALL, path: "" }, coordinates: true, locates: true }).map(({ name }) => name);
+  for (const name of ["start_chat", "message_chat", "work_in_folder"]) assert.ok(names.includes(name), name);
+  for (const name of ["delegate", "start_project", "look_at_page", "use_computer", "ask_for_access"]) assert.ok(!names.includes(name), name);
+  const without = begun("Without");
+  assert.deepEqual([without.project.id, without.project.access, without.twin], ["", "all", undefined]);
+  await until(() => drivers.claude.log.some(({ text }) => text?.startsWith("[Written by the app") && text.includes('"Without"')));
+  await one.quiet();
+
+  await say(`use ${JSON.stringify([["work_in_folder", { path: project }], ["start_chat", { title: "Within", task: "Mend the cart." }]])}`);
+  const found = app.store.get(lead);
+  assert.deepEqual([found.project.id, found.project.access, found.coordinates], [folder, "all", true]);
+  assert.notEqual(found.folder, project, "its own folder stays the one it works in");
+  const within = begun("Within");
+  assert.deepEqual([within.project.id, within.project.access], [folder, "all"]);
+  assert.ok(within.twin, "the task has its own copy of the project");
+  await one.quiet();
+  await browser.send(server, "POST /agent", question(lead, "and now", { project: { id: folder, access: "all" } }));
+  const next = drivers.claude.log.findLast(({ text }) => text?.includes("and now"));
+  assert.ok(next.instructions.includes(`The project lies in ${project}. You can read it there, not change it`));
+  assert.equal(next.access, "folder");
+});
+
+test("only a first message in a folder, or on the whole computer, makes a chat the one that coordinates", async (t) => {
   const one = await setup(t);
   const plain = await newChat(one.server);
   assert.equal((await one.say(plain, "x", { coordinates: true, project: { id: "", access: "own" } })).status, 422);
