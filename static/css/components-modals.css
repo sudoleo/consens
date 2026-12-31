@@ -3287,22 +3287,17 @@ span.settings-row-chevron {
   }
 
   #systemPromptModal[data-presentation="page"] .is-settings-page #deleteAccountBtn {
-    display: flex;
-    align-items: center;
-    width: calc(100% + 40px);
+    width: 100%;
     max-width: none;
     min-height: 52px;
-    margin: 20px -20px 0;
-    padding: 0 20px;
+    margin: 12px 0 0;
+    padding: 0 16px;
     border: 0;
-    border-radius: 0;
-    background: transparent;
-    background-image: linear-gradient(var(--line-soft), var(--line-soft)), linear-gradient(var(--line-soft), var(--line-soft));
-    background-position: 20px 0, 20px 100%;
-    background-size: 100% 1px;
-    background-repeat: no-repeat;
+    border-radius: var(--radius-md);
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
     color: var(--dispute);
-    font-size: 17px;
+    font-size: 16px;
     font-weight: var(--font-weight-regular);
     text-align: left;
   }

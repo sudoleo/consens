@@ -1011,33 +1011,34 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     }
   }
   #systemPromptModal[data-presentation="page"] #dictationSetting.is-settings-page {
+    display: flex;
+    flex-direction: column;
     & > h4 { display: none; }
-    & .settings-switch-row.custom-checkbox-label {
-      padding: 8px 14px;
-      min-height: 54px;
+    & .settings-switch-row.custom-checkbox-label,
+    & #revokeDictation:not([hidden]) {
+      padding: 4px 16px;
+      min-height: 52px;
+      width: 100%;
       box-sizing: border-box;
-      border-radius: 18px;
+      border: 0;
+      border-radius: var(--radius-md);
       background: var(--well);
+      box-shadow: inset 0 0 0 1px var(--line-soft);
+      font-size: 16px;
     }
     & p {
-      margin: 8px 8px 23px;
+      margin: 8px 16px 24px;
       color: var(--ink-2);
-      line-height: 1.45;
-      font-size: 15px;
+      line-height: 1.4;
+      font-size: 13px;
     }
-    & > div:not([hidden]) ~ #dictationWithdrawHint {
-      padding-top: 20px;
-      border-top: 1px solid var(--line-soft);
-    }
-    & #dictationWithdrawHint { margin-bottom: 12px; }
     & #revokeDictation:not([hidden]) {
-      min-height: 46px;
-      width: 100%;
-      background: var(--well);
-      border-color: var(--line-soft);
-      font-size: 16px;
-      font-weight: 500;
+      color: var(--dispute);
+      font-weight: var(--font-weight-regular);
+      justify-content: flex-start;
     }
+    /* What a row does stands under it, as with the switches. */
+    & #dictationWithdrawHint { order: 1; }
   }
   /* The native model menu owns reviewers. Examples stay in the document
      for the + menu and for hosts that fall back to the web editor. */
