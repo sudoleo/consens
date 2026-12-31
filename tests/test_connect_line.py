@@ -12,6 +12,8 @@ import logging
 import queue
 import re
 import socket
+import shutil
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -212,8 +214,11 @@ def message(**fields):
 def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mail(server):
     made = server.client.post("/agent/connect/pairings", headers=headers()).json()
     assert made["commands"]["mac"] == made["commands"]["linux"]
-    assert made["commands"]["mac"] == f"curl -fsSL {SITE_URL}/static/connect/install.sh | sh -s -- {made['code']}"
-    assert made["commands"]["windows"].endswith(f"{SITE_URL}/static/connect/install.ps1))) {made['code']}")
+    unix, windows = made["commands"]["mac"], made["commands"]["windows"]
+    for tool in ("curl -fsSL", "wget -qO-"):
+        assert f"{tool} {SITE_URL}/static/connect/install.sh | sh -s -- {made['code']}" in unix
+    assert f"{SITE_URL}/static/connect/install.ps1))) {made['code']}" in windows
+    assert windows.index("LanguageMode") < windows.index("[scriptblock]")
     asked = server.client.post("/connect/pair/inspect", json={"code": made["code"]})
     assert asked.json() == {"account": f"{UID}@example.com"} and asked.headers["cache-control"] == "private, no-store"
     paired = server.client.post("/connect/pair", json={"code": made["code"], "name": "Max' <b>Mac</b>", "platform": "darwin",
@@ -1823,9 +1828,25 @@ def test_rollback_only_on_the_live_line_never_in_the_database(server):
         return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
 
     assert shown()["update"] == update
+    line = server.hub.get(UID, computer.id)
+    line.rollback = {**update, "rolledBackAt": update["rolledBackAt"] - 86_400_000}
+    assert shown()["online"] and "update" not in shown()
+    line.rollback = update
     computer.close()
     until(lambda: not shown()["online"])
     assert "update" not in shown()
     assert "rolledBackFrom" not in str(server.db.documents)
     for wrong in [[], None, {"result": "other"}, {**update, "rolledBackFrom": MARKER}, {**update, "rolledBackAt": True}]:
         assert connect_state.rollback_of(wrong) is None
+
+def test_installation_line_explains_missing_tools_before_trying_to_download(server, tmp_path):
+    commands = server.client.post("/agent/connect/pairings", headers=headers()).json()["commands"]
+    if shell := shutil.which("sh"):
+        result = subprocess.run([shell, "-c", commands["mac"]], capture_output=True, text=True,
+                                env={"PATH": str(tmp_path)}, timeout=10)
+        assert "curl oder wget" in result.stderr
+    if powershell := shutil.which("pwsh") or shutil.which("powershell"):
+        script = "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; " + commands["windows"]
+        result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+                                capture_output=True, text=True, timeout=15)
+        assert "PowerShell is restricted" in result.stderr and "InvalidOperation" not in result.stderr

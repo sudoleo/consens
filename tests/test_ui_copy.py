@@ -68,6 +68,7 @@ SIGN_IN_ELSEWHERE = {
     "The program couldn’t identify the account. Sign in again.",
     "Your sign-in has expired.",
     "Sign-in was canceled.",
+    "To switch accounts with this version of Connect, sign out of ChatGPT first and then sign in again.",
     "Check the default browser on your computer, then sign in again.",
     "On this computer, sign out in Antigravity CLI, then sign in with the other account.",
     "consens is signed in to ChatGPT as {account}.",

@@ -32,7 +32,16 @@ needs: own_plans
 {% if has.gemini_plan %}- Gemini: [[Set up]] → [[Install]] downloads Google’s Antigravity CLI (about 300 MB, 800 MB during setup). [[Sign in]] opens Google Antigravity on the connected computer. Choose your Gemini account. Google may still require verification after sign-in. Follow its instructions, then return to consens and [[Sign in again]] with the same account. [[Open verification]] reopens the check. For a failed sign-in see [[Sign in with a command]]. To switch accounts use [[Other account]] if offered, otherwise `agy logout` and `agy login` in Terminal. If you see [[Show how]], update Connect or run `agy update`.
 {% endif %}
 
-consens never sees the password. Another ChatGPT account: [[Settings]] → [[Connections]] → the computer → tap the row ChatGPT → [[Use another account]]. For Claude switch accounts in Claude Code.
+consens never sees the password. For Claude switch accounts in Claude Code.
+
+## Switch the ChatGPT account on a connected computer {#plan-switch-account}
+words: anderes ChatGPT-Konto, Kontowechsel, Konto wechseln, falsches Abo, bisheriges Konto, Konto unverändert, use another ChatGPT account, switch account, same email, workspace
+needs: own_plans
+Wait for running work to finish. Choose [[Settings]] → [[Connections]] → the computer → ChatGPT → [[Use another account]]. Choose the other account on OpenAI’s page.
+
+If the switch is canceled, rejected or fails, the working account stays connected. Check which account is shown. Choose [[Retry]] or [[Keep using this account]]. Approvals apply only to the same clearly identified workspace.
+
+On an older version, choose [[Update Connect]] if offered. Otherwise, sign out of ChatGPT first and sign in again. This ends the previous sign-in even if the new one fails.
 
 ## Finish setup and choose the first model {#finish-plan-setup}
 words: Alles bereit, Loslegen, Modell fehlt, erstes Modell, beide Abos, welches Abo, five computers, fünf Computer, Zeile kopieren, PowerShell, Intel, ARM64

@@ -552,7 +552,14 @@ describe('the card of a message that stopped', () => {
     const shared = card(connect, 'limit_reached', { plan: 'chatgpt' });
     expect(shared).toMatchObject({ title: 'Your ChatGPT limit for consens is used up', body: expect.not.stringMatching(/free again|signed in/) });
     expect(shared.actions.some(({ href }) => /chatgpt\.com/.test(href))).toBe(true);
-    expect(shared.actions).toContainEqual(['switch-account', 'Use another account']);
+    const change = ['switch-account', 'Use another account'];
+    expect(shared.actions).not.toContainEqual(change);
+    for (const [installs, busy, offered] of [[2, false, false], [3, true, false], [3, false, true]]) {
+      connect.devices()[0].installs = installs;
+      connect.devices()[0].providers.chatgpt.busy = busy;
+      const actions = card(connect, 'limit_reached', { plan: 'chatgpt' }).actions;
+      expect(actions.some(action => action[0] === change[0])).toBe(offered);
+    }
     connect.devices()[0].providers.chatgpt.account = 'c…o@g…l.com';
     expect(card(connect, 'limit_reached', { plan: 'chatgpt' }).body).toMatch(/^consens is signed in to ChatGPT as c…o@g…l\.com\. /);
   });

@@ -2563,6 +2563,14 @@
   "the number shown must match, where do I check",
   "get a fresh pairing line"
  ],
+ "plan-switch-account": [
+  "Wie wechsle ich das ChatGPT-Konto auf meinem Mac?",
+  "Ist mein altes Abo noch aktiv, wenn ich bei OpenAI abbreche?",
+  "ChatGPT-Konto unverändert, was mache ich jetzt?",
+  "How do I use another ChatGPT account?",
+  "I cannot switch ChatGPT accounts while an answer is running",
+  "Warum fehlt Anderes Konto verwenden?"
+ ],
  "plan-sign-in": [
   "Wo logge ich mich mit meinem OpenAI-Konto ein?",
   "Claude Code installieren lassen",

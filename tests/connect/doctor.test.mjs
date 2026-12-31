@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { main } from "../../connect/cli.mjs";
 import { listen } from "../../connect/control.mjs";
-import { examine } from "../../connect/doctor.mjs";
+import { describe, examine, planChecks } from "../../connect/doctor.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { ChatGPTAccount, PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { say } from "../../connect/text.mjs";
@@ -22,6 +22,14 @@ const nativeTempDir = () => fs.realpathSync.native(tempDir());
 const place = () => locate({ CONSENS_HOME: path.join(nativeTempDir(), "home"), CONSENS_FILES: path.join(nativeTempDir(), "files") });
 const disks = (lines) => lines.filter(([, key]) => key.startsWith("doctor.disk"));
 const link = (target, dir) => fs.symlinkSync(target, dir, process.platform === "win32" ? "junction" : "dir");
+
+test("an unreachable download is not a busy account in status or diagnostics", () => {
+  for (const id of ["claude", "gemini"]) {
+    const status = { state: "absent", detail: "provider_busy" };
+    assert.equal(describe(id, status)[0], "doctor.download");
+    assert.equal(planChecks(id, status)[0].key, "doctor.download");
+  }
+});
 
 test("doctor follows independent drives for Connect, chat history and working files without reading projects", async t => {
   const paths = place();

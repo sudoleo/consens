@@ -133,13 +133,22 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
    [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
 2. Die Skripte in `static/connect` prüfen vor dem ersten Paket die Plattform,
-   den Prozessor, den Platz (512 MiB) und die Schreibrechte für Programm,
+   den Prozessor, den nötigen Platz und die Schreibrechte für Programm,
    Starter und Node. Windows braucht ab 10 Version 1809 ein 64-Bit-System
    (x64 oder ARM64), macOS mindestens 13.5. Bei emulierter Shell entscheidet
    der Prozessor des Systems. Wenn der Store gesperrt ist, funktioniert der
    PowerShell-Weg unabhängig davon, soweit ihn die IT erlaubt. Eine falsche
    Shell oder eine Richtlinie kann schon den Aufruf des Skripts verhindern.
-   Darum muss die Anleitung vor dem Kopieren PowerShell nennen.
+   Die Zeile prüft vor dem Laden den Sprachmodus von PowerShell. Unter macOS
+   und Linux verwendet sie curl oder wget und erklärt, wenn beide fehlen.
+
+   Bei vorhandenem passendem Node reserviert die Platzprüfung 24 MiB für
+   Connect und den Austausch der Dateien. Fehlt auf dem Mac die passende
+   Kopie mit eigenem Namen, kommt deren Größe dazu. Bei einem neuen Node
+   rechnet die Prüfung für Download und Entpacken mit insgesamt 448 MiB auf
+   dem Mac, 320 MiB auf Linux und 192 MiB auf Windows. Vorher räumt sie nur
+   Arbeitsordner mit eigener, zum Ordner passender Markierung und beendeter
+   Prozessnummer auf. Alte unmarkierte Ordner bleiben liegen.
 
    Node kommt mit der im Skript festgelegten SHA-256-Prüfsumme nach
    `~/.consens/node/<Paketname>`. Ein vorhandenes ausführbares Node derselben
@@ -151,14 +160,20 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Ein Abbruch hinterlässt höchstens Dateien neben dem laufenden Programm.
    Die Deinstallation nimmt alle Laufzeitfassungen unter `node/` mit.
 
-   Ist der Rechner gekoppelt, bleibt die Kopplung bei erneutem Aufruf erhalten.
-   Der Installer ruft `repair` auf. Kennt das signierte Paket diesen Befehl noch
-   nicht, zeigt er mit `status` den Zustand der Verbindung an. Die Aktualisierung
-   übernimmt der Aufseher mit Rückweg. Für ein anderes Konto dient ausdrücklich
-   `consens-connect pair`. Sonst startet `consens-connect pair <code>`, ohne Code
-   fragt das Programm im Terminal danach. Befehle:
-   - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
-   - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
+   Ohne Kopplung ersetzt das geprüfte Paket die Startdatei. Eine veraltete
+   Versionsauswahl gilt dann nicht mehr. Bei einer Reparatur zählt die
+   gespeicherte Prüfsumme. Eine intakte Versionsdatei kann die Startdatei
+   wiederherstellen, sonst hilft das geprüfte Paket. Chats, Freigaben,
+   Kopplung und Einstellungen bleiben dabei erhalten.
+
+   Der Installer übergibt bei einer bestehenden Verbindung den Code an
+   `repair <code>`. Beim selben Konto bleibt die Verbindung erhalten.
+   Für ein anderes Konto nennt das Terminal beide Adressen und fragt nach
+   dem Wechsel. Enter oder ein fehlendes Terminal lassen alles beim alten
+   Konto. Erst nach Zustimmung, Kopplung und gespeicherter Zugriffsstufe
+   ersetzt das Programm die Verbindung. Ohne Code repariert `repair` nur
+   den Dienst. Kennt eine ältere signierte Fassung diesen Befehl noch nicht,
+   zeigt der Installer `status`. Ohne Verbindung startet `pair <code>`.
 
    macOS führt ein Programm ohne App in „Datenschutz & Sicherheit“ unter seinem Dateinamen. Deshalb
    legt das Skript dort eine Kopie von Node als `bin/consens` neben Node an (auf APFS ohne eigenen Platz, mit
@@ -420,8 +435,14 @@ Die App arbeitet mit denselben Chats und derselben Verbindung weiter. Auf dem Ma
 prüft die Hülle vor der Übernahme eines eigenen LaunchAgent die Zuordnung zu
 `CONSENS_HOME` und den tatsächlichen Status des Anmeldeobjekts. Ohne Freigabe
 bleibt der alte Dienst in Betrieb, das Menü bietet einen neuen Versuch an.
-Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Das Programm merkt
-sich die Übernahme (`adopt` in `settings.json`) vor dem Anhalten des Dienstes.
+Die Hülle übergibt den bestätigten Pfad als `CONSENS_ADOPT`. Bei laufender
+Arbeit oder einer Fassung ohne Auskunft darüber fragt die App ausdrücklich,
+ob sie laufende Antworten und Projekte beenden darf. Abbrechen behält den
+Dienst. Ein zunächst freier Prozess prüft beim Stopp noch einmal, ob eine
+Antwort oder ein Projekt begonnen hat. Ein belegter Socket ohne Antwort
+verhindert die Übernahme. Das Programm merkt sich die Übergabe über `adopt`
+in `settings.json`. Eine ältere Hülle darf ohne Kennung keinen neuen
+Kopplungsversuch bestätigen oder ablehnen. Hülle und Programm zusammen aktualisieren.
 Die plist bleibt bis zur ersten Meldung der gekoppelten App erhalten. Endet
 der Start davor, lädt die Hülle den unveränderten Dienst wieder. Nur bei
 aktivem Autostart quittiert die Hülle mit `adopted`. Für die Diagnose meldet sie
@@ -4597,7 +4618,7 @@ nichts hier verspricht das.
 Enter wählt „Neuer Ordner“ (3). Auch eine ungültige Auswahl bleibt bei dieser Stufe.
 Ohne Terminal zum Antworten bricht die Kopplung ab. „Ganzer Computer“ (1) braucht
 eine zweite, ausdrücklich bestätigte Frage, auch bei `access all`. Enter heißt dort Nein.
-Bei `access` behält Enter die bestehende Auswahl. `repair` versucht für eine bestehende
+Bei `access` behält Enter die bestehende Auswahl. `repair` ohne Code versucht für eine bestehende
 Terminalinstallation den Hintergrundstart wiederherzustellen. Es koppelt keinen Rechner.
 
 **Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
@@ -6231,6 +6252,11 @@ läuft, hält das Programm den Computer wach.
 
 `Service.inspect()` und `Service.repair()` in `connect/service.mjs` liefern
 `{ok, reason}`. Ein laufendes Programm bleibt bei der Reparatur aktiv.
+Bei laufender Arbeit oder ausbleibender Statusantwort trotz belegtem Socket
+meldet die Reparatur `busy` und kann später wiederholt werden. Die Prüfung
+vergleicht den geladenen Startbefehl und das Home-Verzeichnis mit der Installation.
+Verweigert das Betriebssystem das Entfernen, bleiben Registrierung und Programm
+für einen weiteren Versuch mit `uninstall` erhalten.
 Ohne laufendes Programm muss der lokale Kontrollsocket nach dem Einrichten
 antworten. Eine angenommene Windows-Aufgabe allein reicht nicht. Bei einer
 Sperre Autostart bzw. Anmeldeobjekte prüfen, bei Firmenrichtlinien die IT
@@ -6287,7 +6313,12 @@ der Rückfall nicht speichern, startet der Aufseher die vorherige Fassung
 nur mit passender Prüfsumme. Sie holt den Eintrag bei der nächsten Bestätigung
 nach. Nach `welcome` bleibt ein
 ausstehender Dateitausch als `pending` vermerkt, damit der Aufseher den erreichten
-Dienst weiterlaufen lässt. Connect ersetzt die Startdatei atomar, bestätigt dann
+Dienst weiterlaufen lässt. Endet ein noch unbestätigter Probelauf oder eine
+Fassung im Zustand `pending` mit einem Fehler, kehrt der Aufseher sofort zur
+geprüften Vorgängerfassung zurück. Das gilt auch nach `welcome`. Ein normaler
+Stopp und ein zweiter Aufseher mit `ALREADY` lassen den Stand unverändert.
+Ist die Startdatei noch die einzige Kopie des Vorgängers, sichert Connect
+sie vor dem Austausch. Connect ersetzt die Startdatei atomar, bestätigt dann
 die Fassung und räumt erst danach ältere Dateien auf. Bei einem Schreibfehler
 wiederholt es den Abschluss nach 30 Sekunden, beim nächsten `welcome` oder
 nach dem Neustart. Bis der Austausch gelingt, merkt sich Connect die höchste
@@ -6321,8 +6352,20 @@ jeden Abruf Pflicht.
    steigt nur zusammen mit dem Bau, denn der Server nennt sie den Rechnern.
    `node scripts/build_connect.mjs --check` läuft mit den Tests und prüft mit dem öffentlichen Schlüssel, dass die Fassung dort
    vollständig, signiert und die genannte ist. `--check --release` verlangt auch, dass sie dem Stand von `connect/`
-   entspricht. Das gehört vor jeden Deploy.
-3. Mit dem Deploy nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
+   entspricht. Die Prüfung lässt beide Installer denselben Prüfschritt verwenden
+   und führt die geprüfte Fassung mit einem Testkonto ohne Dienst aus. Enter
+   muss in der Zugriffsdatei `own` („Neuer Ordner“) speichern.
+3. **Vor der Freigabe des Onboardings** eine höhere Fassung als 1.17.17
+   zusammen mit den passenden Desktop-Paketen vorbereiten. 1.17.17 nimmt bei
+   Enter Vollzugriff an. In alten Terminalfassungen ausdrücklich **3** wählen.
+   `node scripts/build_connect.mjs --check --release` und die Installationsprobe
+   mit dem Freigabestand ausführen. Desktop-Hülle und Programm als Einheit prüfen.
+4. Signierte Desktop-Downloads bereitstellen und prüfen. Nur die tatsächlich
+   verfügbaren Fassungen anbieten. Server, Oberfläche, Anleitung, beide Installer,
+   Manifest und das dazugehörige signierte Programm gemeinsam freigeben.
+   Erst dann nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
+   Die ausgelieferten URLs und die Einrichtung anschließend mit einem neuen
+   Profil kontrollieren.
 
 **Installationsprobe** in `.github/workflows/desktop.yml`: nachts oder mit
 dem Eingabefeld `installation` auf Windows x64 und ARM64 sowie Intel-Mac
@@ -6330,6 +6373,15 @@ und Apple-Chip. `desktop/tests/installation.mjs` braucht einen frischen
 GitHub-Rechner, denn es legt für dessen Benutzer wirklich den Dienst an.
 Die Pakete aus dem Checkout sind mit einem Wegwerfschlüssel signiert.
 Kopplung, Download und Updates laufen gegen einen lokalen Testserver.
+Der ungültige Code muss mit genau seiner Fehlermeldung und Exitcode 1 enden.
+Die erfolgreiche Installation läuft im Pseudoterminal bis zum Dienststart.
+Die Probe bestätigt das Testkonto und drückt bei der Zugriffsfrage Enter.
+Sie liest die gespeicherte Zugriffsstufe und prüft die Online-Verbindung.
+Beim Wechsel zu einem anderen Konto muss Enter die bestehende Kopplung
+und den laufenden Prozess erhalten. Ein eigener Test prüft, dass das
+Pseudoterminal unerwartete Abbrüche meldet und sich danach beendet.
+`desktop/tests/installer-files.mjs` prüft zusätzlich je Shell je 27 Kombinationen
+der drei Dateien mit und ohne Kopplung gegen ein kleines Testprogramm.
 
 **Eine neue Fassung von Codex oder Node**: Version und Prüfsummen in
 `connect/programs.mjs` bzw. in beiden Installationsskripten. Bei Codex und bei der

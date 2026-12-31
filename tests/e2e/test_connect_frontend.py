@@ -1898,7 +1898,7 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
 @VIEWS
 def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
     """Open the new sign-in without giving up the current account first."""
-    computer = Computer(device())
+    computer = Computer({**device(), "installs": 3})
     context, page = open_app(browser, phase4_server, computer, view)
     try:
         if view[0] < 700:

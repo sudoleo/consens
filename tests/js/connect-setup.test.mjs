@@ -355,7 +355,7 @@ it("clears the previous refusal in Settings as well as setup as soon as the othe
 });
 
 it("switches accounts without signing out first or showing the old account during the request", async () => {
-  const mac = machine();
+  const mac = machine({ installs: 3 });
   mac.providers.chatgpt.account = "old…@example.org";
   const { App, calls, document } = await wizard([mac], { settings: true });
   void App.connectSetup.switchAccount("mac");
@@ -762,6 +762,20 @@ it.each([
   expect(open({ device: mac.id, plan }).textContent).toContain(App.connectDetails[detail]);
 });
 
+it.each([["claude", "Anthropic"], ["gemini", "Google"]])("explains an unreachable %s download in setup and settings", async (plan, maker) => {
+  const mac = machine({ installs: 3 });
+  mac.providers[plan] = { state: "absent", detail: "provider_busy" };
+  const { App, open, document } = await wizard([mac], { settings: true, plans: [plan] });
+  const dialog = open({ device: mac.id, plan });
+  for (const view of [dialog, document.querySelector("#ownPlansSettings")]) {
+    expect(view.textContent).toContain(maker + " isn’t reachable right now.");
+    expect(view.textContent).not.toContain("current work");
+  }
+  expect(dialog.querySelector("a.connect-link").href).toBe(App.connect.PROVIDERS[plan].setup);
+  expect(App.connect.blocked(App.connect.devices()[0], plan).words).toContain(maker + " isn’t reachable right now.");
+  expect(App.connectDetail(plan, "provider_busy", "signed_out")).toContain("current work");
+});
+
 it("does not keep a provider executable in the browser after the dialog closes", async () => {
   const mac = machine();
   const path = "/Users/Private/claude";
@@ -898,15 +912,28 @@ it.each(["1.0.0", "1.1.0", "1.2.0"])("only offers a real Connect upgrade before 
   const mac = machine({ installs: 2, available_version: version });
   const { App, calls, document } = await wizard([mac], { settings: true });
   const upgrade = version === "1.2.0";
-  expect(document.body.textContent).toContain(upgrade ? "Update Connect" : "may sign you out");
-  if (upgrade) {
-    await App.connectSetup.switchAccount("mac");
-    expect(calls.some(s => s.includes("/login"))).toBe(false);
-  }
+  expect(document.body.textContent).toContain(upgrade ? "Update Connect" : "sign out of ChatGPT first");
+  await App.connectSetup.switchAccount("mac");
+  expect(calls.some(s => s.includes("/login"))).toBe(false);
+  expect(document.body.textContent).not.toContain("Use another account");
   mac.providers.claude = { state: "error", detail: "update_required" };
   await App.connect.load({force:true});
   App.connectSetup.open({plan:"claude"});
   expect(document.getElementById("connectDialog").textContent).toContain(upgrade ? "Update Connect" : "where you installed it");
+});
+
+it("retains a stale list without presenting it as an account failure, then clears the warning", async () => {
+  const mac = machine({ installs: 3 });
+  const { App, document, open, refresh } = await wizard([mac], { settings: true });
+  const dialog = open({ plan: "chatgpt" });
+  const notice = App.connectDetail("chatgpt", "models_stale");
+  for (const stale of [true, false]) {
+    Object.assign(mac.providers.chatgpt, { models_stale: stale, detail: stale ? "models_unavailable" : "" });
+    await refresh();
+    for (const view of [dialog, document.querySelector("#ownPlansSettings")]) expect(view.textContent.includes(notice)).toBe(stale);
+    expect(dialog.textContent).not.toMatch(/Other account|couldn’t send/);
+    expect(dialog.dataset.step).toBe("4");
+  }
 });
 
 it.each(["canceled", "rejected", "failed"])("reports a %s switch beside the retained account in both places", async result => {

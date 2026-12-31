@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { listen } from "../../connect/control.mjs";
+import { uninstall } from "../../connect/uninstall.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { Service, launchAgent } from "../../connect/service.mjs";
 import { tempDir } from "./helpers.mjs";
@@ -15,6 +17,9 @@ function setup(platform, more = {}) {
     home, paths, platform, uid: 501, command: ["node", "/entry", "run"], wait: async () => {},
     status: async () => ({ pid: 3 }), execute: async (_, args) => {
       calls.push(args);
+      if (args.includes("/Query")) return { code: 0, stdout: fs.readFileSync(service.file, "utf16le") };
+      if (args.includes("print")) return { code: 0, stdout: `program = node\narguments = {\n  node\n  /entry\n  run\n}\nCONSENS_HOME => ${paths.home}` };
+      if (args.includes("show")) return { code: 0, stdout: `UnitFileState=enabled\nExecStart={ path=node ; argv[]=node /entry run ; }\nEnvironment=CONSENS_HOME=${paths.home}` };
       return { code: 0, stdout: "" };
     }, ...more,
   });
@@ -54,6 +59,7 @@ test("Windows distinguishes refusal, a disabled task and a queued task that neve
 test("a disabled LaunchAgent is reported immediately and can be repaired after approval", async () => {
   const { service, calls } = setup("darwin");
   let disabled = true;
+  const enabled = service.execute;
   service.execute = async (_, args) => {
     calls.push(args[0]);
     return { code: 0, stdout: disabled ? '"io.consens.connect" => disabled' : "" };
@@ -63,6 +69,7 @@ test("a disabled LaunchAgent is reported immediately and can be repaired after a
   assert.ok(!calls.includes("bootout") && !calls.includes("enable"));
   assert.deepEqual(await service.repair(), { ok: false, reason: "disabled" });
   disabled = false;
+  service.execute = enabled;
   assert.ok((await service.repair()).ok);
 });
 
@@ -88,4 +95,82 @@ test("a Mac without confirmed login registration keeps its LaunchAgent, a handov
   await service.remove();
   assert.ok(calls.some(args => args[0] === "bootout"));
   assert.equal(fs.readFileSync(service.file, "utf8"), original);
+});
+
+for (const platform of ["darwin", "win32", "linux"]) {
+  test(platform + ": no repair during work or when the socket does not answer", async t => {
+    const { service, calls, paths } = setup(platform, { status: undefined });
+    let answering = false;
+    const door = await listen(paths, { status: () => answering ? { pid: 7, busy: true } : new Promise(() => {}) });
+    t.after(() => door.close());
+    for (answering of [false, true]) {
+      assert.deepEqual(await service.repair(), { ok: false, reason: "busy" });
+      assert.deepEqual(calls, []);
+    }
+  });
+
+  test(platform + ": a refused removal preserves the registration for retry", async () => {
+    const { service } = setup(platform);
+    assert.ok(await service.install());
+    const original = service.execute;
+    service.execute = async () => ({ code: 1 });
+    await assert.rejects(service.remove(), { code: service.failure });
+    assert.equal(service.ours(), true);
+    service.execute = original;
+    await service.remove();
+    assert.equal(service.installed(), false);
+  });
+}
+
+test("a failed launchctl query is not evidence that login is enabled", async () => {
+  const { service } = setup("darwin");
+  await service.install();
+  service.execute = async () => ({ code: 1, stdout: "" });
+  assert.deepEqual(await service.inspect(), { ok: false, reason: "launchagent" });
+});
+
+test("Windows checks both the registered program and home even with a matching file", async () => {
+  const { service } = setup("win32");
+  await service.install();
+  const task = fs.readFileSync(service.file, "utf16le");
+  for (const target of ["/entry", service.paths.home, "conhost.exe"]) {
+    service.execute = async () => ({ code: 0, stdout: task.replace(target, "other") });
+    assert.deepEqual(await service.inspect(), { ok: false, reason: "other_installation" }, target);
+  }
+});
+
+for (const platform of ["darwin", "linux"]) {
+  test(platform + ": the loaded service must start this program in this home", async () => {
+    const { service, paths } = setup(platform);
+    await service.install();
+    const execute = service.execute;
+    for (const target of ["/entry", paths.home]) {
+      service.execute = async (...args) => {
+        const { code, stdout } = await execute(...args);
+        return { code, stdout: stdout.replace(target, "other") };
+      };
+      assert.deepEqual(await service.inspect(), { ok: false, reason: "other_installation" });
+    }
+  });
+}
+
+test("uninstall stops before deleting the command or the connection if removal fails", async () => {
+  const { service, paths } = setup("linux");
+  await service.install();
+  fs.writeFileSync(paths.device, "kept");
+  service.execute = async () => ({ code: 1 });
+  assert.deepEqual(await uninstall({ paths, service }), { serviceFailed: true });
+  assert.ok(service.ours());
+  assert.equal(fs.readFileSync(paths.device, "utf8"), "kept");
+});
+
+test("every Linux service operation uses systemctl from the system", async () => {
+  const { service } = setup("linux");
+  const programs = [];
+  const execute = service.execute;
+  service.execute = async (program, ...rest) => { programs.push(program); return execute(program, ...rest); };
+  await service.install();
+  await service.inspect();
+  await service.remove();
+  assert.ok(programs.length >= 5 && programs.every(program => program === "/usr/bin/systemctl"), programs.join());
 });

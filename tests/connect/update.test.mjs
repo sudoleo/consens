@@ -16,7 +16,7 @@ import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RESTART, Updater, newer, supervise, trusted } from "../../connect/update.mjs";
 import { RELEASE_KEY } from "../../connect/release-key.mjs";
 import { VERSION } from "../../connect/version.mjs";
-import { broken, bundle, describe } from "../../scripts/build_connect.mjs";
+import { broken, bundle, checkInstallation, describe } from "../../scripts/build_connect.mjs";
 import { FakeServer, connected, newChat, question, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -293,7 +293,7 @@ test("a partial trial is never started or copied, even after a welcome", async (
       started.push(version);
       return { ended: Promise.resolve(0) };
     } });
-    assert.deepEqual(started, [null]);
+    assert.deepEqual(started, [welcomed ? old.version : null]);
     assert.equal(old.state.version, old.version);
     assert.equal(old.state.refused, next.version);
   }
@@ -415,6 +415,10 @@ test("an answer begun during a download finishes even when a queued request is s
   await until(() => server.page.mock.calls.some(({ arguments: [request] }) => request.url === file));
   const answer = server.request("POST", "/agent", question(chat, "hush"));
   await until(() => answer.text().includes("Hello"));
+  const live = await tell(paths, "status");
+  assert.equal(live.busy, true);
+  assert.deepEqual(await tell(paths, "stop " + JSON.stringify({ pid: live.pid, idle: true })), { error: "busy" });
+  assert.deepEqual(await tell(paths, "stop " + JSON.stringify({ pid: live.pid + 1 })), { error: "over" });
   const queued = server.request("POST", "/agent", waiting);
   await until(() => queued.text().includes("queued"));
   download.resolve();
@@ -625,4 +629,75 @@ test("a silent trial with no space left gets a last chance for a welcome, then t
   lock.mock.restore();
   assert.deepEqual(started, [next.version, null]);
   assert.equal(await result, 0);
+});
+
+for (const phase of ["trial", "pending"]) {
+  test("a crashed " + phase + " after welcome gives way to the verified predecessor", async t => {
+    const { old, next } = await staged(t);
+    if (phase === "pending") {
+      failOnce(t, file => file === next.launcher);
+      assert.equal(next.settle(), false);
+    }
+    const starts = [];
+    const result = await supervise({ updater: old, start(version, welcome) {
+      starts.push(version);
+      assert.ok(starts.length <= 3);
+      welcome();
+      return { ended: Promise.resolve(version === next.version ? 1 : 0) };
+    } });
+    assert.equal(result, 0);
+    assert.deepEqual(starts, [next.version, phase === "pending" ? old.version : null]);
+    assert.equal(old.state.refused, next.version);
+  });
+
+  test("a second supervisor leaves the " + phase + " untouched", async t => {
+    const { old, next } = await staged(t);
+    if (phase === "pending") {
+      failOnce(t, file => file === next.launcher);
+      assert.equal(next.settle(), false);
+    }
+    const before = fs.readFileSync(old.stateFile);
+    assert.equal(await supervise({ updater: old, start(version) {
+      assert.equal(version, next.version);
+      return { ended: Promise.resolve(3) };
+    } }), 3);
+    assert.deepEqual(fs.readFileSync(old.stateFile), before);
+  });
+}
+
+test("a crash after the launcher rename still has a verified predecessor", async t => {
+  const { old, next } = await staged(t);
+  failOnce(t, file => file === next.stateFile && fs.readFileSync(next.launcher, "utf8") === "new program");
+  assert.equal(next.settle(), false);
+  assert.ok(old.state.pending);
+  const started = [];
+  assert.equal(await supervise({ updater: old, start(version) {
+    started.push(version);
+    return { ended: Promise.resolve(version === old.version ? 0 : 1) };
+  } }), 0);
+  assert.deepEqual(started, [next.version, old.version]);
+  assert.equal(fs.readFileSync(old.launcher, "utf8"), "old program");
+});
+
+test("release check uses both installer guards and the access saved by the bundled CLI", async () => {
+  const out = tempDir();
+  const own = key(out);
+  const trusts = manifest => trusted(manifest, own.key);
+  const install = name => path.join(out, "install." + name);
+  for (const ext of ["ps1", "sh"]) fs.writeFileSync(install(ext), fs.readFileSync("static/connect/install." + ext, "utf8").replace(RELEASE_KEY, own.key));
+  const publish = bytes => {
+    const manifest = describe(bytes, VERSION, own.file);
+    writeJson(path.join(out, "manifest.json"), manifest);
+    fs.writeFileSync(path.join(out, manifest.file), bytes);
+  };
+  const bytes = await bundle();
+  publish(bytes);
+  checkInstallation(out, trusts);
+  const unsafe = String(bytes).replace(/(answer\.trim\(\) === "2" \? "folder" : )"own"/, '$1"all"');
+  assert.ok(unsafe !== String(bytes));
+  publish(Buffer.from(unsafe));
+  assert.throws(() => checkInstallation(out, trusts), /Enter must grant only New folder/);
+  publish(bytes);
+  fs.writeFileSync(install("ps1"), fs.readFileSync(install("ps1"), "utf8").replace(own.key, RELEASE_KEY));
+  assert.throws(() => checkInstallation(out, trusts), /signature checks differ/);
 });

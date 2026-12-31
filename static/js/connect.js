@@ -581,7 +581,7 @@
     }
     if (provider.unheard) return { kind: "old", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
     const { program } = PROVIDERS[plan];
-    const words = App.connectDetail?.(plan, provider.detail);
+    const words = App.connectDetail?.(plan, provider.detail, provider.state);
     if (words) return { words, kind: provider.detail.startsWith("update_") ? "outdated" : provider.state === "absent" ? "missing" : "signed_out" };
     if (program && provider.state === "absent") {
       return { kind: "missing", words: t("{program} isn’t installed on {computer}.", { program, computer: device.name }) };
@@ -854,11 +854,13 @@
       // OpenAI says no time for what other apps use, and an app can have a cap of its own. Whose plan it is
       // stands here as well: with two accounts the other one can have plenty left.
       if (plan === "chatgpt" && !Number.isFinite(reset)) {
-        const account = text(state.devices.find(item => item.id === device)?.providers?.[plan]?.account);
+        const computer = state.devices.find(item => item.id === device);
+        const account = text(computer?.providers[plan]?.account);
+        const change = computer?.online && computer.installs >= 3 && !computer.providers[plan]?.busy;
         const cap = t("Your plan can still have room: ChatGPT lets you set a limit for each app.");
         return partial("Your ChatGPT limit for consens is used up",
           account ? `${t("consens is signed in to ChatGPT as {account}.", { account })} ${cap}` : cap,
-          [...(free ? again : []), usage, ["switch-account", "Use another account"], ...next.slice(0, 1)]);
+          [...(free ? again : []), usage, ...(change ? [["switch-account", "Use another account"]] : []), ...next.slice(0, 1)]);
       }
       return partial(t(free ? "Your {provider} plan was used up" : "Your {provider} plan is used up", vars),
         free ? t("It is free again now.")

@@ -7,7 +7,7 @@
   async function under(body, turn) {
     if (!body) return;
     pending.delete(body);
-    if (App.connectMoreCard) return App.connectMoreCard.under(body, turn);
+    if (App.later?.ready?.("connect-more") !== false) return App.connectMoreCard?.under(body, turn);
     if (body.id !== "agentAnswerBody" || turn?.status !== "completed" || !turn.access_wanted) return;
     const generation = App.authState?.generation;
     pending.set(body, turn);

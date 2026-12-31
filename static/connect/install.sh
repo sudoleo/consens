@@ -10,6 +10,8 @@
 main() {
   set -eu
   umask 077
+  [ -z "${ZSH_VERSION:-}" ] || setopt LOCAL_OPTIONS NONOMATCH
+  required=24
 
   node_version=26.15.1
   base=${CONSENS_BASE:-https://www.consens.io}
@@ -57,22 +59,42 @@ main() {
   fi
   unset NODE_OPTIONS NODE_PATH
   mkdir -p "$home" && chmod 700 "$home" || storage
+  name=node-v$node_version-$system-$processor
+  # Only an installer with this private directory name and a dead owner left it behind.
+  for old in "$home/node"/install.??????; do
+    mark=$old/.consens-install
+    [ -d "$old" ] && [ ! -L "$old" ] && [ -f "$mark" ] && [ ! -L "$mark" ] || continue
+    read -r label owner < "$mark" || continue
+    [ "$label" = "${old##*/}" ] || continue
+    case $owner in ''|*[!0-9]*|0) continue ;; esac
+    kill -0 "$owner" 2>/dev/null && continue
+    rm -f "$old/node.tar.gz" "$old/manifest.json" "$old/consens-connect.mjs" "$old/launcher" "$old/start" "$old/named" || continue
+    rm -rf "$old/$name" || continue
+    rm -f "$mark" && rmdir "$old" 2>/dev/null || true
+  done
+
   for dir in "$home" "$home/node" "$home/bin" "$home/app"; do
     mkdir -p "$dir" && probe=$(mktemp "$dir/.write.XXXXXX") && rm -f "$probe" || storage
   done
-  space=$(df -Pk "$home" | awk 'END {print $4}')
-  case $space in ''|*[!0-9]*) storage ;; esac
-  [ "$space" -ge 524288 ] || full
-  work=$(mktemp -d "$home/node/install.XXXXXX") || storage
-  trap 'rm -rf "$work"' EXIT
-  trap 'exit 130' INT TERM HUP
 
   # A running service has an absolute path. Its runtime must stay there even after a power cut.
-  name=node-v$node_version-$system-$processor
   runtime=
   for candidate in "$home/node/$name" "$home/node/$name".* "$home/node"; do
     if usable "$candidate/bin/node"; then runtime=$candidate; break; fi
   done
+  if [ -z "$runtime" ]; then
+    # Compressed archive, unpacked runtime and, on a Mac, room for the named copy.
+    if [ "$system" = darwin ]; then required=448; else required=320; fi
+  elif [ "$system" = darwin ] && ! cmp -s "$runtime/bin/node" "$runtime/bin/consens"; then
+    required=$((required + $(wc -c < "$runtime/bin/node") / 1048576 + 1))
+  fi
+  space=$(df -Pk "$home" | awk 'END {print $4}')
+  case $space in ''|*[!0-9]*) storage ;; esac
+  [ "$space" -ge "$((required * 1024))" ] || full
+  work=$(mktemp -d "$home/node/install.XXXXXX") || storage
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 130' INT TERM HUP
+  printf '%s %s\n' "${work##*/}" "$$" > "$work/.consens-install" || storage
   if [ -z "$runtime" ]; then
     say "Node wird geladen, etwa 50 MB." "Downloading Node, about 50 MB."
     fetch "$mirror/v$node_version/$name.tar.gz" "$work/node.tar.gz"
@@ -122,7 +144,35 @@ function read(name) {
   catch (error) { if (error.code !== 'ENOENT') process.exit(4); }
 }
 const token = read('device.json')?.token;
-console.log(token && digest(token) !== read('left.json')?.token ? 'repair' : 'pair');
+const paired = token && digest(token) !== read('left.json')?.token;
+try {
+  const app = path.join(home, 'app');
+  const current = path.join(app, 'current.json');
+  const entry = path.join(app, 'consens-connect.mjs');
+  const bytes = file => {
+    try { return fs.readFileSync(file); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  };
+  const launcher = bytes(entry);
+  let state;
+  try { state = paired && JSON.parse(bytes(current) || '{}'); }
+  catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+  const matches = (file, sum) => file?.length && digest(file) === sum;
+  const valid = state && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(state.version) && /^[a-f0-9]{64}$/.test(state.sha256);
+  const selected = valid && bytes(path.join(app, 'versions', state.version + '.mjs'));
+  const keep = valid && (matches(selected, state.sha256) || matches(launcher, state.sha256));
+  // A trial still needs the old launcher for rollback. Never run a damaged file to identify it.
+  const previous = keep && (state.trial || state.pending) && matches(launcher, state.previousSha256);
+  const ready = keep ? (previous || matches(launcher, state.sha256) ? launcher : selected) : fs.readFileSync(program);
+  if (!launcher?.equals(ready)) {
+    const staged = path.join(work, 'launcher');
+    fs.writeFileSync(staged, ready, { flag: 'wx', mode: 0o600, flush: true });
+    fs.renameSync(staged, entry);
+  }
+  // With no selection the supervisor runs the verified launcher itself.
+  if (!keep) fs.rmSync(current, { force: true });
+} catch { process.exit(4); }
+console.log(paired ? 'repair' : 'pair');
 // END signature
 VERIFY
   ) || case $? in 2) broken ;; 4) storage ;; *) blocked ;; esac
@@ -135,25 +185,21 @@ VERIFY
     printf 'exec "$home/%s" "$home/app/consens-connect.mjs" "$@"\n' "$relative"
   } >"$work/start" || storage
   chmod 700 "$work/start" || storage
-  entry=$home/app/consens-connect.mjs
-  # A connected installation already has a supervisor. It tries a newer release
-  # when idle and retains its known good version until the server answers.
-  if [ ! -s "$entry" ] || [ "$action" = pair ]; then
-    mv -f "$work/consens-connect.mjs" "$entry" || storage
-  fi
   mv -f "$work/start" "$home/bin/consens-connect" || storage
   if [ "$action" = repair ]; then
-    say "Dieser Computer ist schon verbunden. Die Kopplung bleibt erhalten." \
-        "This computer is already connected. Keeping its pairing."
-    [ -s "$work/consens-connect.mjs" ] && entry=$work/consens-connect.mjs
+    entry=$work/consens-connect.mjs
     result=0
-    message=$(CONSENS_HOME="$home" "$node" "$entry" repair) || result=$?
-    # Public installers and signed releases can arrive in either order.
+    # Questions must reach the terminal before the installer waits for an answer.
+    if [ -t 1 ]; then
+      CONSENS_HOME="$home" "$node" "$entry" repair "${1:-}" || result=$?
+    else
+      message=$(CONSENS_HOME="$home" "$node" "$entry" repair "${1:-}") || result=$?
+      [ "$result" = 2 ] || printf '%s\n' "$message"
+    fi
     if [ "$result" = 2 ]; then
       CONSENS_HOME="$home" "$node" "$entry" status
       return
     fi
-    printf '%s\n' "$message"
     return "$result"
   fi
   rm -rf "$work"
@@ -168,13 +214,13 @@ usable() {
 }
 
 full() {
-  stop "Zu wenig Platz. Gib mindestens 512 MiB auf dem Laufwerk von $home frei und starte die Installation erneut." \
-       "Not enough space. Free at least 512 MiB on the drive containing $home and run the installer again."
+  stop "Zu wenig Platz. Gib mindestens $required MiB auf dem Laufwerk von $home frei und starte die Installation erneut." \
+       "Not enough space. Free at least $required MiB on the drive containing $home and run the installer again."
 }
 
 storage() {
   free=$(df -Pk "$home" 2>/dev/null | awk 'END {print $4+0}')
-  if [ -n "$free" ] && [ "$free" -lt 524288 ]; then full; fi
+  if [ -n "$free" ] && [ "$free" -lt "$((required * 1024))" ]; then full; fi
   stop "Schreiben in $home fehlgeschlagen. Prüfe deine Schreibrechte und versuche es erneut. Ist eine Datei gesperrt, warte auf den Virenscan oder frage die IT." \
        "Cannot write to $home. Check write permissions and retry. If a file is locked, wait for the antivirus scan or ask IT."
 }
@@ -202,8 +248,11 @@ fetch() {
   result=0
   if command -v curl >/dev/null 2>&1; then
     curl -fsSL --retry 2 --connect-timeout 20 -o "$2" "$1" 2>/dev/null || result=$?
-  else
+  elif command -v wget >/dev/null 2>&1; then
     wget -q -O "$2" "$1" || result=$?
+  else
+    stop "Für den Download brauchst du curl oder wget. Bitte deine IT um die Installation." \
+         "Downloading requires curl or wget. Ask IT to install one of them."
   fi
   case $result in 0) return ;; 23|3) storage ;; esac
   stop "Download von $1 fehlgeschlagen. Prüfe Netzwerk, Firewall, VPN und Proxy. Bitte im Firmennetz die IT, diese Adresse zu prüfen." \

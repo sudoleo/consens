@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { describe, planChecks, serviceProblem, startup, versionCheck } from "../../connect/doctor.mjs";
 import { Doctor } from "../../connect/repair.mjs";
+import { Service } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { Browser } from "./browser.mjs";
 import { granted, until } from "./helpers.mjs";
@@ -76,6 +77,15 @@ test("remote repairs require a fresh proof from the approved browser, reject unk
   assert.equal((await server.ask("POST", "/doctor/repair", signed)).status, 403);
   assert.equal((await repair("service")).json.state, "ok");
   assert.deepEqual(hits, ["service"]);
+});
+
+test("a busy local service returns a translated warning through the signed repair route", async t => {
+  const { paths, service, repair } = await fixture(t);
+  const local = new Service({ paths, home: paths.home, status: async () => ({ pid: 3, busy: true }) });
+  service.repair = () => local.repair();
+  const { status, json } = await repair("service");
+  assert.deepEqual([status, json.state, json.key, json.repair], [200, "warn", "doctor.busy", "service"]);
+  words(json);
 });
 
 test("a model list refresh affects only its own plan and never runs a question", async t => {

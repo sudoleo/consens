@@ -44,7 +44,7 @@ describe("App.connectMore", () => {
     const loads = [];
     let finish;
     app.authState = { generation: 1 };
-    app.later = { load: name => new Promise(resolve => { loads.push(name); finish = resolve; }) };
+    app.later = { ready: () => false, load: name => new Promise(resolve => { loads.push(name); finish = resolve; }) };
     await show(turn({ access_wanted: null }));
     expect(loads).toEqual([]);
     for (const change of [() => show(null), () => app.authState.generation++, () => {}]) {

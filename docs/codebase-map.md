@@ -15579,7 +15579,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `models_stale` kennzeichnet die letzte bestätigte Liste desselben Kontos.
   Mit `installs: 3` prüft `vendor.mjs` die signierte Aktion, das aufgelöste Ziel, die Version und den
   Installationsweg. Die Diagnose liest nach einer Reparatur alle Zeilen des Anbieters neu und nutzt
-  bei Bedarf die Offlinehilfe passend zu `host`. `App.connectDetail(plan, detail)` übersetzt die Kennungen.
+  bei Bedarf die Offlinehilfe passend zu `host`. `App.connectDetail(plan, detail, state)` übersetzt die
+  Kennungen. Fehlt das Programm, beschreibt `provider_busy` die Erreichbarkeit beim Download.
   [Vertrag](connect.md#rechner-verbinden), Tests in `tests/connect/registration.test.mjs`,
   `onboarding.test.mjs`, `vendor.test.mjs`, `test_connect_state.py` und `tests/js/connect-doctor.test.mjs`.
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
@@ -15982,7 +15983,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und beim Kompatibilitätsversuch. `installs >= 3` signalisiert Anbieterupdates,
   signierte Aktionswahl und geschützte ChatGPT-Wechsel. Der Dialog wertet
   `attempt` getrennt vom weiter gültigen Anbieterstatus aus und sperrt den
-  Wechsel bei `busy`. Auf `program_changed` folgt eine neue Wahl.
+  Wechsel bei `busy`. Der direkte Wechsel in den Einstellungen und auf der Limitkarte
+  setzt `installs >= 3` voraus. Bei `models_stale` bleibt die Liste mit Hinweis nutzbar.
+  Auf `program_changed` folgt eine neue Wahl.
   `connectAccount.attach`, `connectFunnel.step/error/close` und der Aufruf
   `connectDoctor.open({device, opener})` (Geräte-ID) sind optional.
   Beim Öffnen des Rechnermenüs lädt die Seite den Stand erneut und aktualisiert auch die
@@ -16374,13 +16377,24 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `static/connect/install.sh` und `install.ps1` prüfen Betriebssystem,
   Architektur, Speicher und Schreibrechte vor dem Download. Sie installieren Node
   neben der bisherigen Fassung, prüfen das signierte Paket und schalten den
-  Starter atomar um. `connect/service.mjs` liefert über `inspect()` und `repair()`
-  den Zustand des Hintergrundstarts. Eine Reparatur lässt laufende Sitzungen in Ruhe.
+  Starter atomar um. Der Platzbedarf hängt von der vorhandenen Laufzeit ab.
+  Nur markierte Arbeitsordner beendeter Installer werden aufgeräumt. Ohne aktive
+  Verbindung gilt das geprüfte Paket. Bei Reparaturen dient die gespeicherte
+  Prüfsumme zum Wiederherstellen der Startdatei. `connect/service.mjs` prüft
+  über `inspect()` den geladenen Befehl und `CONSENS_HOME`. Bei Arbeit oder einem
+  belegten Kontrollsocket ohne Status meldet `repair()` den Grund `busy`.
+  Scheitert das Entfernen, bleibt die Installation für den nächsten Versuch erhalten.
+  `scripts/build_connect.mjs --check --release` prüft Signatur und Quellstand,
+  beide Installationsprüfungen und mit `scripts/check_connect_install.mjs` die
+  gespeicherte Standardfreigabe. Die Installationsprobe im Desktop-Workflow
+  benutzt ein Pseudoterminal und echte Dienste auf Wegwerfrechnern.
 - `update.mjs` prüft das signierte Connect-Paket und vor dem Start die gespeicherte
   Prüfsumme. In `app/current.json` bezeichnet `trial` den Probelauf und `pending` einen
   noch offenen Austausch der Startdatei nach `welcome`. Erst nach dem Austausch
   bestätigt `settle` die Fassung. Das erste `welcome` beendet über IPC die
-  Zeitgrenze des Aufsehers unabhängig vom freien Speicherplatz.
+  Zeitgrenze des Aufsehers unabhängig vom freien Speicherplatz. Die einzige
+  Vorgängerkopie bleibt bis zur Bestätigung erhalten. Ein Absturz vor dem
+  Abschluss führt auch bei `pending` zurück, `ALREADY` lässt den Stand unverändert.
   `work.mjs` wiederholt einen offenen Abschluss und
   prüft `App.idle` vor Abruf und Neustart. Der lokale Befehl `status` unterscheidet den
   letzten Versuch von der letzten erfolgreichen Prüfung (`update` am Kontrollsocket).
@@ -17575,8 +17589,13 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   Desktop-Fragen binden `confirm` und `decline` an die Versuch-ID, der Stopp
   aus `cli.mjs` gilt nur dem bisherigen Gerät. Die erste Auswahl ist `own`,
   `all` verlangt eine zweite Bestätigung. Auch nachträgliche Freigaben prüft
-  `person.mjs` auf Bestätigung und passende Verbindung. `repair` im Terminal
-  ruft die Dienstreparatur ohne Kopplung auf. Der Desktopstatus enthält
+  `person.mjs` auf Bestätigung und passende Verbindung. Ohne Code repariert
+  `repair` nur den Dienst. Mit Installationscode prüft `pair.mjs` das Konto.
+  Nur nach einem ausdrücklichen Ja und gespeicherter neuer Freigabe ersetzt
+  der Installer die Verbindung. Vor der Übernahme eines Dienstes prüft die
+  Desktop-App `status.busy`. Bei unbekannter oder laufender Arbeit braucht sie
+  die ausdrückliche Bestätigung der Unterbrechung. Sonst prüft `work.mjs`
+  nochmals beim Stopp, ob es noch frei ist. Der Desktopstatus enthält
   `autostart` und `update.available`. Unter dem Lock von `device.json` müssen
   Versuch und bisherige Verbindung noch stimmen, sonst gibt das Programm den
   verspätet ausgestellten Token zurück. Trennen und Widerruf beenden auch eine

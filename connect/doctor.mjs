@@ -349,6 +349,7 @@ export function describe(id, { state, detail, account, path: file, attempt, mode
   const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
   if (attempt) return [`doctor.${loginMessage(attempt.detail)}`, values];
   if (stale) return ["doctor.models_stale", values];
+  if (state === "absent" && detail === "provider_busy") return ["doctor.download", values];
   if (explained.includes(detail)) return [`doctor.${detail}`, values];
   if (detail === "account_unnamed") return [`state.${detail}.${id}`, values];
   if (id === "claude" && state === "signed_out") {

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import { appSetUp, tell } from "./control.mjs";
+import { appSetUp, taken, tell } from "./control.mjs";
 import { noSpace, replace } from "./paths.mjs";
 import { run, system } from "./process.mjs";
 
@@ -56,9 +56,21 @@ WantedBy=default.target
 `;
 }
 
+const taskLine = (command, home) => ["--headless", ...command, "--home", home].map(worded).join(" ");
+
+// Task Scheduler serializes XML entities differently from the installer.
+function taskAction(text) {
+  const part = name => {
+    const matches = [...text.matchAll(new RegExp(`<${name}>([^<]*)</${name}>`, "gi"))];
+    if (matches.length !== 1) return null;
+    return matches[0][1].replace(/&(?:#(\d+)|#x([\da-fA-F]+)|(amp|quot|apos|lt|gt));/g, (_, dec, hex, entity) =>
+      entity ? { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" }[entity] : String.fromCodePoint(dec ? Number(dec) : parseInt(hex, 16)));
+  };
+  return part("Command")?.toLowerCase() === "conhost.exe" ? part("Arguments") : null;
+}
+
 export function windowsTask({ command, home, user }) {
-  const [program, ...args] = command;
-  const line = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
+  const line = taskLine(command, home);
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
@@ -108,22 +120,45 @@ export class Service {
 
   async disabled() {
     if (this.platform !== "darwin") return false;
-    const { stdout } = await this.execute("/bin/launchctl", ["print-disabled", `gui/${this.uid}`], { timeout: 5000 });
+    const { code, stdout } = await this.execute("/bin/launchctl", ["print-disabled", `gui/${this.uid}`], { timeout: 5000 });
+    if (code !== 0) throw new Error("launchctl");
     return /"io\.consens\.connect"\s*=>\s*(disabled|true)\b/.test(stdout || "");
   }
 
-  /** A saved XML file is not proof that Windows accepted the task. */
+  async task() {
+    const { code, stdout } = await this.execute(system("schtasks"), ["/Query", "/TN", TASK, "/XML"], { timeout: 5000 });
+    if (code !== 0) return null;
+    return (stdout || "").replaceAll("\0", "");
+  }
+
+  /** Ask the manager for the loaded program as well as checking our saved registration. */
   async inspect() {
     try {
       if (!this.installed()) return this.result("missing");
       if (!this.ours()) return this.result("other_installation");
       if (await this.disabled()) return this.result("disabled");
+      const { home } = this.paths;
       if (this.platform === "win32") {
-        const { code, stdout } = await this.execute(system("schtasks"), ["/Query", "/TN", TASK, "/XML"], { timeout: 5000 });
-        if (code !== 0) return this.result("scheduler");
-        // schtasks may write UTF-16 to a pipe.
-        if (/<Enabled>\s*false\s*<\/Enabled>/i.test((stdout || "").replaceAll("\0", ""))) return this.result("disabled");
-      } else if (this.platform === "linux" && !await this.call("systemctl", "--user", "is-enabled", UNIT)) return this.result("disabled");
+        const task = await this.task();
+        if (!task) return this.result("scheduler");
+        if (/<Enabled>\s*false\s*<\/Enabled>/i.test(task)) return this.result("disabled");
+        if (taskAction(task) !== taskLine(this.command, home)) return this.result("other_installation");
+      } else if (this.platform === "darwin") {
+        const { code, stdout } = await this.execute("/bin/launchctl", ["print", `gui/${this.uid}/${LABEL}`], { timeout: 5000 });
+        if (code !== 0 || !stdout) return this.result("launchagent");
+        const args = /^\s*arguments = \{\n([\s\S]*?)^\s*\}/m.exec(stdout)?.[1].trim().split(/\n\s*/);
+        const lines = stdout.split("\n").map(line => line.trim());
+        if (!lines.includes(`program = ${this.command[0]}`) || !lines.includes(`CONSENS_HOME => ${home}`)
+          || JSON.stringify(args) !== JSON.stringify(this.command)) return this.result("other_installation");
+      } else {
+        const { code, stdout } = await this.execute("/usr/bin/systemctl", ["--user", "show", UNIT, "-p", "ExecStart", "-p", "Environment", "-p", "UnitFileState"], { timeout: 5000 });
+        if (code !== 0 || !stdout) return this.result("systemd");
+        if (!/^UnitFileState=enabled$/m.test(stdout)) return this.result("disabled");
+        const start = /^ExecStart=(.+)$/m.exec(stdout)?.[1];
+        const env = /^Environment=(.+)$/m.exec(stdout)?.[1];
+        if (!start?.includes(`{ path=${this.command[0]} ; argv[]=${this.command.join(" ")} ;`)
+          || ![`CONSENS_HOME=${home}`, `"CONSENS_HOME=${home}"`].includes(env)) return this.result("other_installation");
+      }
       return this.result();
     } catch (error) {
       return this.failed(error);
@@ -136,6 +171,11 @@ export class Service {
       if (this.installed() && !this.ours()) return this.result("other_installation");
       const live = await this.status();
       if (live?.host === "desktop" || appSetUp(this.paths)) return this.result("desktop");
+      if (live ? (!live.pid || live.busy || live.stopping || live.update?.holding?.answers) : await taken(this.paths)) return this.result("busy");
+      if (this.platform === "win32" && this.installed()) {
+        const task = await this.task();
+        if (task !== null && (!task || taskAction(task) !== taskAction(fs.readFileSync(this.file, "utf16le")))) return this.result("other_installation");
+      }
       if (!await this.install({ running: Boolean(live) })) return this.result(this.reason);
       if (live) return this.inspect();
       // A scheduled task may have been queued without ever starting.
@@ -173,8 +213,8 @@ export class Service {
         ok = running || await this.begin();
       } else if (this.platform === "linux") {
         this.save(systemdUnit(options));
-        ok = await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT)
-          && (running || await this.call("systemctl", "--user", "restart", UNIT));
+        ok = await this.call("/usr/bin/systemctl", "--user", "daemon-reload") && await this.call("/usr/bin/systemctl", "--user", "enable", UNIT)
+          && (running || await this.call("/usr/bin/systemctl", "--user", "restart", UNIT));
       } else {
         const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os.userInfo().username}` : os.userInfo().username;
         this.save(Buffer.from(`\ufeff${windowsTask({ ...options, user })}`, "utf16le"));
@@ -218,15 +258,27 @@ export class Service {
   }
 
   async remove() {
-    if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
-    else if (this.platform === "linux") await this.call("systemctl", "--user", "disable", "--now", UNIT);
-    else {
+    const failed = () => { throw Object.assign(new Error("service removal"), { code: this.failure }); };
+    if (!this.ours()) failed();
+    const before = fs.readFileSync(this.file);
+    if (this.platform === "darwin") {
+      if (!await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`)) failed();
+    } else if (this.platform === "linux") {
+      if (!await this.call("/usr/bin/systemctl", "--user", "disable", "--now", UNIT)) failed();
+    } else {
+      const task = await this.task();
+      if (!task || !taskAction(task) || taskAction(task) !== taskAction(before.toString("utf16le"))) failed();
+      // An idle task has nothing to end. Deletion is the acknowledgement that registration is gone.
       await this.call(system("schtasks"), "/End", "/TN", TASK);
-      await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
+      if (!await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F")) failed();
     }
     if (this.adopting || (this.platform === "darwin" && process.argv[2] === "desktop" && process.env.CONSENS_ADOPT === this.file)) return;
-    fs.rmSync(this.file, { force: true });
-    if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
+    if (!before.equals(fs.readFileSync(this.file))) failed();
+    fs.unlinkSync(this.file);
+    if (this.platform === "linux" && !await this.call("/usr/bin/systemctl", "--user", "daemon-reload")) {
+      this.save(before);
+      failed();
+    }
   }
 
   installed() {

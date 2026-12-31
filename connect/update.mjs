@@ -44,6 +44,7 @@ const VERSION_FORM = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const REFUSED_FOR = 24 * 60 * 60_000;
 /** The child's exit code for "start the version named in current.json". */
 export const RESTART = 75;
+export const ALREADY = 3;
 
 export function newer(version, than) {
   const [a, b] = [version, than].map((value) => (VERSION_FORM.test(value || "") ? value.split(".").map(Number) : null));
@@ -166,6 +167,9 @@ export class Updater {
         // Installations from an older supervisor have no saved digest.
         const installed = { version, previous, sha256: sha256 || digest(bytes), refused, refused_at };
         if (!launcher?.equals(bytes)) {
+          // On the first update the launcher may be the only copy of the previous release.
+          if (VERSION_FORM.test(previous) && previousSha256 && launcher && digest(launcher) === previousSha256
+            && !complete(this.file(previous), previousSha256)) writePrivate(this.file(previous), launcher, held);
           if (!pending) writeJson(this.stateFile, { ...installed, previousSha256, previousPending, pending: true }, held);
           writePrivate(this.launcher, bytes, held);
         }
@@ -191,6 +195,10 @@ export class Updater {
       const { state } = this;
       if (version && version !== state.version) return false;
       if (!state.trial && !(incomplete && state.pending)) return false;
+      if (state.pending && VERSION_FORM.test(state.previous) && state.previousSha256 && !complete(this.launcher, state.previousSha256)) {
+        const previous = contents(this.file(state.previous));
+        if (previous && digest(previous) === state.previousSha256) writePrivate(this.launcher, previous, held);
+      }
       const pending = state.previousPending;
       writeJson(this.stateFile, {
         version: state.previous, sha256: state.previousSha256, refused: state.version, refused_at: Date.now(),
@@ -247,7 +255,7 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
         clearTimeout(timer);
       });
     } catch (error) {
-      if (trial && undo(version)) continue;
+      if ((trial || pending) && undo(version)) continue;
       throw error;
     }
     let retrying = false;
@@ -268,10 +276,14 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
     if (trial && own && !connected) timer = setTimeout(check, trialTime);
     const code = await child.ended;
     clearTimeout(timer);
-    if (reverted || (code === RESTART && (!trial || updater.state.version !== version || !updater.state.trial))) continue;
+    if (code === ALREADY) return code;
+    const state = updater.state;
+    const unconfirmed = (trial || pending) && state.version === version && (state.trial || state.pending);
+    if (reverted || (code === RESTART && !unconfirmed)) continue;
     // Somebody ended it on purpose. That says nothing about the version, which goes on proving itself next time.
     if (code === 0) return code;
-    if (trial && !connected && updater.state.trial && updater.state.version === version && undo(version)) continue;
+    // A welcome protects a living worker from the deadline. Only settle confirms it across a crash.
+    if (unconfirmed && undo(version)) continue;
     return code;
   }
 }

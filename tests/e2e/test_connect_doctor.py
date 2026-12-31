@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect
 from test_connect_access import Station
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    MAC, VIEWS, _json, open_app, phase4_server, shot, suffix,
+    MAC, VIEWS, _json, device, open_app, open_setup, phase4_server, provider, shot, suffix,
 )
 
 
@@ -18,6 +18,11 @@ class Diagnosis(Station):
         path = urlsplit(request.url).path
         if path.endswith("/doctor"):
             self.calls.append((request.method, "/doctor"))
+            if self.devices[0]["providers"]["chatgpt"]["state"] == "limited":
+                return _json(route, {"checks": [
+                    {"id": "chatgpt.limit", "state": "warn", "key": "doctor.limit", "repair": "chatgpt.another"},
+                    {"id": "claude.models", "state": "ok", "key": "doctor.models", "values": {"count": 2}},
+                ]})
             if "id=claude" in request.url:
                 return _json(route, {"checks": [
                     {"id": "claude.models", "state": "ok", "key": "doctor.models", "values": {"count": 2}},
@@ -37,6 +42,26 @@ class Diagnosis(Station):
             return _json(route, {"id": body["id"], "state": "ok", "key": "doctor.running" if service else "doctor.models",
                                  "values": {} if service else {"count": 2}})
         return super().reach(route)
+
+
+def test_diagnosis_passes_the_alternative_to_setup_before_changing_the_chat(browser, phase4_server):
+    station = Diagnosis(device(chatgpt=provider("chatgpt", "limited", used=(1, 0.6))))
+    context, page = open_app(browser, phase4_server, station)
+    try:
+        before = page.evaluate("App.agentChat.pick().model_id")
+        setup = open_setup(page, "{plan:'chatgpt'}")
+        expect(setup).to_have_attribute("data-step", "3")
+        setup.get_by_role("button", name="Verbindung prüfen und reparieren").click()
+        doctor = page.locator("#connectDoctorDialog")
+        doctor.get_by_role("button", name="Claude nutzen").click()
+        expect(doctor).to_be_hidden()
+        expect(setup).to_have_attribute("data-step", "4")
+        expect(setup).to_contain_text("Claude")
+        assert page.evaluate("App.agentChat.pick().model_id") == before
+        setup.get_by_role("button", name="Loslegen").click()
+        page.wait_for_function("() => App.agentChat.pick().model_id.startsWith('plan:claude:')")
+    finally:
+        context.close()
 
 
 @VIEWS

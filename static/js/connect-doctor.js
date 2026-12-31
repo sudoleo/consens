@@ -222,10 +222,13 @@
     const words = el("div");
     words.append(el("strong", "", title(row.id)), el("p", "", result(row)));
     node.append(marker, words);
-    const label = actionLabel(row);
+    const switching = row.repair === "chatgpt.switch";
+    const working = switching && current.device?.providers?.chatgpt?.busy;
+    if (working && row.key !== "doctor.provider_busy") words.append(el("p", "", App.connectDetail("chatgpt", "provider_busy")));
+    const label = switching && current.device?.installs < 3 ? "" : actionLabel(row);
     if (label) {
       const act = button(t(label), () => repair(current, row, node));
-      act.disabled = current.busy;
+      act.disabled = current.busy || Boolean(working);
       node.append(act);
     }
     return node;

@@ -18,8 +18,11 @@ window.App.connectDetails = Object.freeze({
   plan_permission: "Allow consens to use your ChatGPT plan when OpenAI asks.",
 });
 
-window.App.connectDetail = (plan, detail) => {
+window.App.connectDetail = (plan, detail, state) => {
   const { connectDetails, t } = window.App;
+  // A missing program reports the download server, not a running chat.
+  if (state === "absent" && detail === "provider_busy") return t("{maker} isn’t reachable right now.", window.App.connect.PROVIDERS[plan]);
+  if (state === "absent" && detail === "disk_full") return t("There’s no space left on this computer.");
   if (detail === "update_manual" && plan === "gemini") return t("Update Antigravity CLI where you installed it.");
   return Object.hasOwn(connectDetails, detail) ? t(connectDetails[detail]) : "";
 };

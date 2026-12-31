@@ -826,8 +826,8 @@
     },
     connected: {
       key: () => [flow.device, flow.plan, computer().name, system(), computer().installs, computer().availableVersion, App.connectAccess?.of(flow.device)?.key?.state, undecided(), Boolean(flow.asked.chatgpt), flow.error, connect.allowed().map(plan => {
-        const { state, detail, plan: tariff, account, unheard } = programState(plan);
-        return [plan, state, detail, tariff, account, unheard, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
+        const { state, detail, plan: tariff, account, unheard, modelsStale, busy } = programState(plan);
+        return [plan, state, detail, tariff, account, unheard, modelsStale, busy, pick(plan)?.id, pick(plan)?.label, connect.leftOf?.(computer(), plan)?.words, connect.blocked?.(computer(), plan)?.words];
       })],
       draw: drawConnected,
     },
@@ -866,7 +866,7 @@
     if (unheard) return ["Connect on that computer is out of date", null];
     if (plan === "gemini" && verifying({ state, detail })) return ["Google needs verification", null];
     if (detail === "not_eligible") return ["Not with this account", null];
-    const explanation = App.connectDetail?.(plan, detail) || detailText(detail);
+    const explanation = App.connectDetail(plan, detail, state) || detailText(detail);
     if (explanation) return [explanation, state === "signed_out" ? signIn : setup];
     if (state === "absent") return [t("{program} is missing", { program }), setup];
     if (detail === "update_required") return [t("{program} is out of date", { program }), setup];
@@ -941,7 +941,6 @@
           !expired && foot(closed ? quiet("Sign in again", again, "login-gemini") : quiet("Open verification", reopen, "verify-gemini"))))];
   }
 
-  const MISSED = { provider_busy: "{maker} isn’t reachable right now.", disk_full: "There’s no space left on this computer." };
   const FAILED = "That didn’t work. Try again.";
 
   // What was asked for, done by `device` with the maker's own program. It takes
@@ -1066,7 +1065,7 @@
   }
 
   const busyReason = "ChatGPT is still working. Wait for it to finish before switching accounts.";
-  const legacyNotice = "This version of Connect may sign you out if you switch accounts.";
+  const legacyNotice = "To switch accounts with this version of Connect, sign out of ChatGPT first and then sign in again.";
   function switchResult(device) {
     const provider = device.providers.chatgpt;
     if (!provider || changingAccount(device.id) || !["ready", "limited"].includes(provider.state)) return null;
@@ -1115,11 +1114,14 @@
       const words = item.querySelector(".connect-plan-words");
       words.querySelector("small").replaceWith(data("small", "", model.label || model.id));
       words.append(data("small", "", current.account || t(tariffOf(current))));
+      if (current.modelsStale) words.append(node("small", "", App.connectDetail(plan, "models_stale")));
       if (left?.words) words.append(data("small", "", left.words));
       rows.append(item);
     }
     const chatgpt = chosen === "chatgpt";
-    const retry = plans.includes("chatgpt") && !switchResult(computer()) && detailText(planState("chatgpt").detail);
+    const provider = planState("chatgpt");
+    const retry = plans.includes("chatgpt") && computer().installs >= 3 && !provider.busy && !provider.modelsStale
+      && !switchResult(computer()) && detailText(provider.detail);
     const note = chatgpt && !retry && !welcomed() ? (App.tokenBudget?.view?.()?.state === "out"
       ? t("Messages to ChatGPT count towards your plan. From {time} other AIs can check answers too.", { time: App.tokenBudget.resetInfo().clock })
       : "Messages to ChatGPT count towards your plan. Below each answer you can have other AIs check it.") : "";
@@ -1152,19 +1154,23 @@
         let done = node("span", "connect-ready");
         done.append(scene.icon("ready"), node("span", "", "Ready to use"));
         if (!chosen) done = usePlan(plan);
-        rows.append(planRowIn(plan, detailText(detail) || tariffOf({ plan: tariff, account }), done));
+        const hint = App.connectDetail(plan, planState(plan).modelsStale ? "models_stale" : detail);
+        rows.append(planRowIn(plan, hint || tariffOf({ plan: tariff, account }), done));
       } else if (state === "limited" || state === "ready") {
         const blocked = connect.blocked(computer(), plan);
-        const reason = blocked?.words || detailText(detail) || App.connectDetails.models_empty;
+        const reason = blocked?.words || App.connectDetail(plan, detail) || App.connectDetails.models_empty;
         rows.append(planRowIn(plan, reason, blocked ? node("span") : quiet("Reload models", reloadModels, `reload-${plan}`)));
       } else if (PROVIDERS[plan].program) {
-        const now = programState(plan), { maker, setup } = PROVIDERS[plan];
+        const now = programState(plan), { setup } = PROVIDERS[plan];
         const [what, label] = programWay(computer(), plan, now) || [];
         const way = what && button("connect-btn is-quiet is-small", label, () => start(flow.device, plan, what));
         if (way) { way.dataset.focus = `${what}-${plan}`; way.setAttribute("aria-label", [PROVIDERS[plan].name, t(label)].join(": ")); }
         rows.append(programRowIn(plan, now, way));
         if (now.state === "signing_in") write(rows.lastChild.querySelector("small"), words.signing);
-        if (now.state === "absent" && now.detail && !App.connectDetail?.(plan, now.detail) && !detailText(now.detail) && !note) { note = MISSED[now.detail] ? t(MISSED[now.detail], { maker }) : FAILED; guide = setup; }
+        if (now.state === "absent" && now.detail && !note) {
+          if (["provider_busy", "disk_full"].includes(now.detail)) guide = way && setup;
+          else if (!App.connectDetail?.(plan, now.detail) && !detailText(now.detail)) { note = FAILED; guide = way && setup; }
+        }
         if (what === "install" || what === "update" || now.state === "installing") coming.push(plan);
       }
       else if (state === "installing") rows.append(planRowIn(plan, "Downloading Codex (about 150 MB)…", spinner()));
@@ -1172,10 +1178,10 @@
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "OpenAI hasn’t enabled this account for consens", quiet("Other account", () => login(plan, flow.device), "login")));
       else {
         signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: Boolean(chosen), focus: "login" });
-        if (!note) note = detailText(detail) || (detail === "provider_busy" ? t(MISSED.provider_busy, { maker: "OpenAI" }) : "") || (state === "error" || detail === "provider_error" ? FAILED : "");
+        if (!note) note = App.connectDetail(plan, detail, state) || (state === "error" || detail === "provider_error" ? FAILED : "");
       }
     }
-    const said = note ? foot(node("span", "is-error", note), guide && link("connect-link", "Show how", guide))
+    const said = note || guide ? foot(note && node("span", "is-error", note), guide && link("connect-link", "Show how", guide))
       : foot(coming.length ? node("span", "", origin(coming)) : node("span", "", signIn ? "If needed, your computer downloads Codex (about 150 MB)." : words.awake));
     return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true, low: true }),
       body(headline(words.connected),
@@ -2035,9 +2041,12 @@
     const ways = node("div", "connect-plan-ways");
     ways.append(link("connect-link", "Manage usage", PROVIDERS[plan].usage));
     if (plan === "chatgpt") {
-      const change = action(device, "switch", upgrade ? "Update Connect" : "Use another account", event => switchAccount(device.id, event.currentTarget));
-      if (provider.busy) change.disabled = true;
-      ways.append(change, action(device, "logout", "Sign out", () => signOut(device)));
+      if (!legacy || upgrade) {
+        const change = action(device, "switch", upgrade ? "Update Connect" : "Use another account", event => switchAccount(device.id, event.currentTarget));
+        if (provider.busy) change.disabled = true;
+        ways.append(change);
+      }
+      ways.append(action(device, "logout", "Sign out", () => signOut(device)));
     }
     details.append(...[facts.childElementCount ? facts : null, ways].filter(Boolean));
     item.append(details);
@@ -2181,12 +2190,9 @@
     const user = connect.user();
     const device = connect.devices().find(item => item.id === id);
     if (!device?.providers.chatgpt || device.providers.chatgpt.busy) return;
-    if (device.installs < 3 && canUpgrade(device)) return update(id);
-    const agreed = device.installs < 3
-      ? await App.confirm({ title: "Use another ChatGPT account?", confirmLabel: "Continue",
-        body: [t("OpenAI’s page opens on {computer}. Choose your other account there. Your chats stay.", { computer: device.name }), t(legacyNotice)].join(" ") })
-      : await App.confirmConnectSwitch(device.name);
-    if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && !item.providers.chatgpt?.busy)) return;
+    if (device.installs < 3) return canUpgrade(device) ? update(id) : undefined;
+    const agreed = await App.confirmConnectSwitch(device.name);
+    if (!agreed || user !== connect.user() || !connect.devices().some(item => item.id === id && item.online && item.installs >= 3 && !item.providers.chatgpt?.busy)) return;
     open({ opener, plan: "chatgpt", device: id, switching: true });
     login("chatgpt", id);
   }

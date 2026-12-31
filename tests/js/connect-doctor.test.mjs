@@ -171,6 +171,23 @@ it("offers installation without asking a signed-in ChatGPT user to change accoun
   expect(find('[data-check="chatgpt.program"] p').textContent).toContain("150 MB");
 });
 
+it("keeps a deferred service repair visible as a warning without reporting failure or success", async () => {
+  const { find, press } = await page({ ask: async (_, method) => method === "POST"
+    ? check("service", "warn", "busy", "service") : { checks: [check("service", "warn", "not_running", "service")] } });
+  press("service");
+  await pause();
+  expect(find('[data-check="service"]').dataset.tone).toBe("warn");
+  expect(find('[data-check="service"] p').textContent).toContain("Wait for all replies");
+  expect(find("dialog").textContent).not.toMatch(/Everything looks good|repair failed/);
+});
+
+it("explains running ChatGPT work and prevents a switch until the next check", async () => {
+  const { find } = await page({ raw: { installs: 3, providers: { chatgpt: { busy: true } } },
+    rows: [check("chatgpt.login", "ok", "signed_in", "chatgpt.switch")] });
+  expect(find('[data-check="chatgpt.login"]').textContent).toContain("Wait for the current work");
+  expect(find('[data-check="chatgpt.login"] button').disabled).toBe(true);
+});
+
 it("shows the fallback for a blocked Windows service and explains why a busy repair stopped", async () => {
   const service = check("service", "warn", "scheduler", "service");
   const { find, press } = await page({ raw: { platform: "windows" }, ask: async (_, method) => {

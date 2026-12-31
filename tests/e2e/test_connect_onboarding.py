@@ -13,8 +13,76 @@ from playwright.sync_api import expect
 from test_auth_dialog import LINK_PERSISTENCE, RECORDING_AUTH_STUB
 from test_connect_checks_real import CLAUDE, GPT, Computer, ROOT, UID, account, ask  # noqa: F401
 from test_connect_frontend import APPS, DARK, DESKTOP, MAC_BROWSER, ON_A_MAC, PHONE, serve_download, shot
-from test_connect_real import serving
+from test_connect_real import Device, serving
 from test_phase4_frontend import FIREBASE_APP_STUB
+
+
+def test_diagnosis_reopens_the_complete_installer_lines(browser, tmp_path, account):
+    with serving(tmp_path, CONNECT_CHATGPT="all") as (base, _):
+        options = {"viewport": {"width": 1280, "height": 800}, "user_agent": MAC_BROWSER}
+        device = Device(browser, base, options, tmp_path, "desk")
+        page = device.page
+        try:
+            page.evaluate("""() => {
+                Object.defineProperty(navigator, "clipboard", {value: {writeText: async line => window.line = line}});
+                App.connectDoctor.open({device: "removed"});
+            }""")
+            doctor = page.locator("#connectDoctorDialog")
+            with page.expect_response("**/agent/connect/pairings") as received:
+                doctor.get_by_role("button", name="Neue Verbindung erstellen").click()
+            expect(doctor).to_be_hidden()
+            commands = received.value.json()["commands"]
+            dialog = page.locator("#connectDialog")
+            for system in ("Mac", "Windows"):
+                dialog.get_by_role("radio", name=system, exact=True).click()
+                code = dialog.get_by_role("code")
+                expect(code).to_have_text(commands[system.lower()])
+                copy = dialog.get_by_role("button", name="Zeile kopieren")
+                expect(copy).to_be_in_viewport(ratio=1)
+                copy.click()
+                page.wait_for_function("value => window.line === value", arg=commands[system.lower()])
+                assert code.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            assert not device.errors
+        finally:
+            device.context.close()
+
+
+def changed_installation(page, dialog):
+    for action in ("install", "update"):
+        label = "Installieren" if action == "install" else "Aktualisieren"
+        button = dialog.get_by_role("button", name=f"Claude: {label}", exact=True)
+        expect(button).to_be_visible(timeout=14000)
+        if action == "update":
+            result = page.evaluate("""async () => {
+              const {id} = App.connect.devices()[0];
+              try { await App.connect.ask(id, "POST", "/providers/claude/install", {}, {sign:true}); }
+              catch (error) { return [error.status, error.code]; }
+            }""")
+            assert result == [409, "program_changed"]
+        with page.expect_response("**/providers/claude/install") as received:
+            button.click()
+        response = received.value
+        body = response.request.post_data_json
+        assert body.pop("proof")["sign"]
+        assert body == {"action": action}
+        assert response.status == 409 and response.json()["code"] == "program_changed"
+        expect(dialog).to_contain_text("Die Installation hat sich geändert")
+
+
+def failed_switch(page, dialog):
+    page.locator("#editSystemPromptBtn").click()
+    page.locator("#settingsTabConnections").click()
+    settings = page.locator("#ownPlansSettings")
+    settings.get_by_role("button", name=re.compile("ChatGPT")).click()
+    settings.get_by_role("button", name="Anderes Konto verwenden").click()
+    page.locator("#appConfirmDialog .confirm-accept").click()
+    expect(dialog).to_contain_text("Du bist weiterhin mit", timeout=14000)
+    expect(settings).to_contain_text("Du bist weiterhin mit")
+    expect(dialog.get_by_role("button", name="Loslegen")).to_have_count(0)
+    provider = page.evaluate("App.connect.devices()[0].providers.chatgpt")
+    assert provider["state"] == "ready" and provider["attempt"]["detail"] == "browser_failed"
+    assert provider["account"] in dialog.inner_text()
+    shot(page, "wechsel-programm")
 
 
 @pytest.mark.parametrize("plan", ["chatgpt", "claude", "both"])
@@ -23,7 +91,8 @@ def test_guest_through_first_answer(browser, tmp_path, account, plan, second):
     view = {"chatgpt": DESKTOP, "claude": DARK, "both": PHONE}[plan]
     question = "Wie viele Minuten hat eine Stunde?"
     answer = "Eine Stunde hat 60 Minuten."
-    script = {"models": {"claude": CLAUDE, "chatgpt": GPT}, "says": [{"ask": question, "answer": answer}]}
+    changing = plan == "claude" and not second
+    script = {"changingProgram": changing, "models": {"claude": CLAUDE, "chatgpt": GPT}, "says": [{"ask": question, "answer": answer}]}
     with ExitStack() as stack:
         home = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="setup-"))).resolve()
         (home / "script.json").write_text(json.dumps(script), encoding="utf-8")
@@ -67,6 +136,7 @@ def test_guest_through_first_answer(browser, tmp_path, account, plan, second):
         dialog.get_by_role("button", name="Lieber im Terminal").click()
         dialog.get_by_role("button", name="Zeile kopieren").click()
         page.wait_for_function("() => !!window.line")
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_in_viewport(ratio=1)
         shot(page, f"{plan}-zeile")
         code = re.search(r"\b[0-9A-Z]{5}-[0-9A-Z]{5}\b", page.evaluate("window.line"))[0]
         out = stack.enter_context((tmp_path / "terminal.log").open("w", encoding="utf-8"))
@@ -81,6 +151,8 @@ def test_guest_through_first_answer(browser, tmp_path, account, plan, second):
                 other = Computer(base, home, CONSENS_TEST_REAL="")
                 stack.callback(other.close)
             (home / "access").touch()
+            if changing:
+                changed_installation(page, dialog)
             if plan != "claude":
                 dialog.get_by_role("button", name="Weiter mit ChatGPT").click()
             expect(dialog).to_have_attribute("data-step", "4", timeout=18000)
@@ -103,9 +175,12 @@ def test_guest_through_first_answer(browser, tmp_path, account, plan, second):
             devices = page.evaluate("App.connect.devices().map(({name}) => name)")
             assert len(devices) == 1 + second
             assert "Studio" in devices
+            assert page.evaluate("App.connect.devices().find(d => d.name === 'Studio').installs") == 3
             selected = "claude" if choose_claude else "chatgpt"
             assert page.evaluate("App.agentChat.pick().model_id").startswith(f"plan:{selected}:")
             assert list(home.glob("accounts/*/chats/*/turns/*.json"))
+            if plan == "chatgpt" and not second:
+                failed_switch(page, dialog)
             assert not errors
         finally:
             process.terminate()
