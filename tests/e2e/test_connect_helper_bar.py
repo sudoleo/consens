@@ -149,6 +149,10 @@ def test_scrolling_while_a_helper_reports_moves_all_lines_together(browser, phas
         first = page.locator(".agent-progress > :not(.agent-current-status)").first
         expect(first).to_be_visible()
         still(page)
+        # The page follows its new height to the end first. That scroll would take the wheel's place.
+        page.evaluate("() => { window.__rest = { at: '', frames: 0 }; }")
+        page.wait_for_function("""() => { const at = `${scrollY} ${document.documentElement.scrollHeight}`, rest = window.__rest;
+            rest.frames = at === rest.at ? rest.frames + 1 : 0; rest.at = at; return rest.frames > 20; }""")
         page.mouse.move(160, 170)
         page.mouse.wheel(0, -1000)
         page.wait_for_function("() => scrollY === 0")

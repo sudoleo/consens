@@ -421,6 +421,11 @@ FRAMES = """() => { const seen = window.__frames = []; let last = '';
     if (String(now) !== last) { last = String(now); seen.push(now); } requestAnimationFrame(look); }; look(); }"""
 
 
+# A motion that gives way to the next one is cancelled, not finished.
+RESTED = """() => Promise.allSettled(document.querySelector('.agent-progress').getAnimations({ subtree: true })
+  .filter(motion => motion.effect.getTiming().iterations === 1).map(motion => motion.finished))"""
+
+
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
 def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view):
     computer = Team(device())
@@ -458,11 +463,14 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         told(page, [{**item, "state": "done"} if item["state"] == "running" else item for item in team()], "succeeded")
         expect(page.locator(".agent-progress > .agent-letters", has_text="4 Helfer sind fertig")).to_be_visible()
         tops = "() => [...document.querySelectorAll('.agent-progress > :is(.agent-progress-update, .agent-user-message)')].map(node => Math.round(node.getBoundingClientRect().top + scrollY))"
+        # The new line makes its room by gliding (thread-glide.js): a place counts once they have come to it.
+        page.evaluate(RESTED)
         stood = page.evaluate(tops)
         assert len(stood) == 3
         frame(page, "delta", text="Das Sparkonto bringt am meisten. Hier steht der Vergleich der drei Angebote.")
         expect(page.locator("#agentAnswerBody")).to_contain_text("drei Angebote.")
         page.wait_for_timeout(400)
+        page.evaluate(RESTED)
         assert page.evaluate(tops) == pytest.approx(stood, abs=1)
         order = page.evaluate("() => [...document.querySelectorAll('.agent-progress > *')].map(node => node.textContent.trim())")
         assert order[-2:] == ["Mache ich. Es kommt als eigene Zeile dazu.", "4 Helfer sind fertig"], order

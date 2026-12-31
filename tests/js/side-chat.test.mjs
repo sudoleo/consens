@@ -6,7 +6,19 @@ import { loadScripts } from "./helpers/appWindow.mjs";
  * sends, how an answer that is handed over takes its review, and that it
  * closes with the chat it stands beside.
  */
-const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise(resolve => setTimeout(resolve, 0)); };
+// A hash comes from another thread, on a busy machine later than any number of turns of this one.
+const hashing = new Set();
+const subtle = { digest: (...given) => {
+  const work = crypto.subtle.digest(...given);
+  hashing.add(work);
+  return work.finally(() => hashing.delete(work));
+} };
+const settle = async () => {
+  for (let i = 0; i < 6; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (hashing.size) { await Promise.allSettled(hashing); i = 0; }
+  }
+};
 const turnOf = (question, answer, more = {}) => ({ id: "t".repeat(32), question, consensus: answer, status: "completed",
   execution_mode: "agent", client_request_id: "r1", created_at: "2026-12-22T10:00:00Z", sources: [], ...more });
 
@@ -20,7 +32,7 @@ function boot({ side = null, plan = false, knows = true, signs = false, ready = 
     before(window) {
       window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
       window.TextEncoder = TextEncoder;
-      Object.defineProperty(window.crypto, "subtle", { value: crypto.subtle });
+      Object.defineProperty(window.crypto, "subtle", { value: subtle });
       window.fetch = vi.fn(async (url, options) => {
         const method = options.method || "GET", body = options.body ? JSON.parse(options.body) : null;
         calls.push([method, url, body]);

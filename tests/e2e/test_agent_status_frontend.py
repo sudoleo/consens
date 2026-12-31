@@ -125,8 +125,10 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         assert second["y"] >= first["y"] + first["height"] + 12
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         expect(page.locator("#agentAnswerBody")).to_be_empty()
-        counts = page.evaluate("""() => ({first:__agentMotion.filter(m => m.target === __firstProgress).length,
-          updates:__agentMotion.filter(m => m.target.matches('.agent-progress p')).length})""")
+        # Each line fades in once. Gliding on for the next one (thread-glide.js) moves it, never its ink.
+        counts = page.evaluate("""() => { const fades = __agentMotion.filter(m => m.frames.some(f => 'opacity' in f));
+          return {first:fades.filter(m => m.target === __firstProgress).length,
+            updates:fades.filter(m => m.target.matches('.agent-progress p')).length}; }""")
         assert counts == ({"first": 1, "updates": 2} if quiet == "none" else {"first": 0, "updates": 0})
         page.evaluate("() => { window.__motionCount = __agentMotion.length; App.agentChat.project(App.runRegistry.visible()); }")
         assert page.evaluate("__agentMotion.length === __motionCount")
@@ -201,9 +203,11 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         if quiet == "none":
             # Only a column that changes height or moves a line can take
             # longer than a label. Its travel is bounded by the viewport.
+            # A new line's fade first waits until the text over it has left.
             assert page.evaluate("""__agentMotion.every(({frames, options}) => {
                 const travel = frames.some(f => f.height || f.marginTop || f.marginBottom || f.transform);
-                return options.duration <= (travel ? App.motion.ms('layer') + App.motion.ms('press') : 220);
+                const waits = frames.some(f => f.offset && f.opacity === 0);
+                return options.duration <= (travel ? App.motion.ms('layer') + App.motion.ms('press') : waits ? 300 : 220);
             })""")
             if width == 320:
                 # The lines make way once, with the first word. The

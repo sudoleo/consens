@@ -65,7 +65,7 @@ test("the service goes on as consens, or as before when nothing answers", async 
   assert.equal(await moveService({ paths, service: service("consens"), ask: async () => ({ listed: "node" }), comesUp: 30, every: 5 }), false);
   assert.equal(fs.readFileSync(file, "utf8"), before);
   assert.equal(await moveService({ paths, service: service("consens"), ask: async () => ({ listed: "consens" }) }), true);
-  assert.match(fs.readFileSync(file, "utf8"), /bin\/consens<\/string>/);
+  assert.match(fs.readFileSync(file, "utf8"), /bin[\\/]consens<\/string>/);
 });
 
 test("after the move macOS asks for one thing after the other, and only once", async (t) => {

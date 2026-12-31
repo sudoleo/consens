@@ -261,9 +261,12 @@ def test_what_was_to_go_on_by_itself_does_not_once_the_question_is_asked_elsewhe
     expect(answer(page)).to_contain_text("Told: Plan the move / refill 3600 pack the kitchen")
     expect(other.locator("#agentPlanCard").get_by_role("button", name=offer)).to_be_visible()
     # Above the new message nothing says any more that it goes on by itself.
-    above = page.locator("#threadHistory .plan-card-title")
-    expect(above).to_have_text("Dein Claude-Abo ist aufgebraucht")
+    expect(page.locator("#threadHistory .plan-card:visible")).to_have_count(0)
     expect(page.locator("#threadHistory")).not_to_contain_text(coming)
+    # Why the plan stopped is said where the other model goes on (model-switch.js).
+    page.locator("#threadAsk .thread-switch").click()
+    expect(page.locator("#threadAsk .thread-switch-detail")).to_contain_text("Dein Claude-Abo ist aufgebraucht")
+    expect(page.locator("#threadAsk")).not_to_contain_text(coming)
     looks(page, "umgezogen")
     saved(page, first)
     expect(card.get_by_role("button", name=offer)).to_be_visible()

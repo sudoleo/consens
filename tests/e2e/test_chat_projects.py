@@ -32,8 +32,8 @@ def _agent(page):
 
 
 # Where the field was drawn, frame by frame: read once the frame is painted, for its glide begins in the last moment before.
-WATCH = """() => { window.frames_ = []; const box = document.querySelector('.input-section .chat-input-container'), painted = new MessageChannel();
-  painted.port1.onmessage = () => { window.frames_.push(Math.round(box.getBoundingClientRect().bottom)); if (window.frames_.length < 90) requestAnimationFrame(look); };
+WATCH = """() => { window.frames_ = []; window.times_ = []; const box = document.querySelector('.input-section .chat-input-container'), painted = new MessageChannel();
+  painted.port1.onmessage = () => { window.frames_.push(Math.round(box.getBoundingClientRect().bottom)); window.times_.push(performance.now()); if (window.frames_.length < 90) requestAnimationFrame(look); };
   const look = () => painted.port2.postMessage(0);
   requestAnimationFrame(look); }"""
 
@@ -77,7 +77,12 @@ def test_a_new_project_begins_with_a_message_and_is_nothing_before(journey):
     assert abs(feet[0] - (before['y'] + before['height'])) <= 2, feet[:4]
     steps = [after - at for at, after in zip(feet, feet[1:])]
     assert min(steps) >= -2, feet
-    assert max(steps) <= .6 * (feet[-1] - feet[0]), feet
+    # A machine that paints nothing for a while shows a long way at once. That is no jump of the page.
+    times = page.evaluate('() => window.times_')
+    paused = [after - at for at, after in zip(times, times[1:])]
+    way = feet[-1] - feet[0]
+    assert all(step <= .6 * way or pause > 50 for step, pause in zip(steps, paused)), list(zip(feet, times))
+    assert any(feet[0] < foot < feet[-1] for foot in feet), feet
     page.wait_for_function('q => App.runRegistry.list().some(r => r.question === q && r.status === "succeeded")', arg=question, timeout=180000)
     j.producer_finished()
     j.settled(bookmark=True)

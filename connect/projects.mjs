@@ -37,7 +37,7 @@ import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
 import { MOST_KEPT } from "./project.mjs";
-import { lies, within } from "./places.mjs";
+import { lies, realFolder, within } from "./places.mjs";
 import { sessionsOf } from "./store.mjs";
 import { begin, entry } from "./undo.mjs";
 import { folded, removeWorkspace, written } from "./workspace.mjs";
@@ -122,7 +122,8 @@ export class Projects {
       const key = copyOf(chat);
       if (!key) continue;
       const folder = chat.copy ? chat.folder : chat.twin.folder;
-      if (!folder || !within(folder, real) || !lies(folder, real)) continue;
+      // `real` has the long names of Windows, the record can have a short one (RUNNER~1).
+      if (!folder || !within(realFolder(folder) || folder, real) || !lies(folder, real)) continue;
       try {
         const copy = this.copies.get(key);
         const owner = chat.parent ? this.store.get(chat.parent.chat) : chat;

@@ -8,7 +8,7 @@ from native_support import native_db, tree
 from test_file_storage_transactions import cloud_files, save
 
 
-AREAS = {"api_access", "memory_connections", "connect_devices", "push_devices", "ops_tokens", "agent_workspace", "user_subcollections", "chats", "waitlist_feedback", "tier_audit", "owned_shares", "pending_results",
+AREAS = {"apple_sign_in", "api_access", "memory_connections", "connect_devices", "push_devices", "ops_tokens", "agent_workspace", "user_subcollections", "chats", "waitlist_feedback", "tier_audit", "owned_shares", "pending_results",
     "answer_receipts", "orphan_watches", "agent_watches", "watch_indexes", "watch_brief", "memory_review", "notification_outbox",
     "persistence_guards", "email_follows", "sign_in_links", "profile", "firebase_auth"}
 
