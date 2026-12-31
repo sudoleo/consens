@@ -13,19 +13,16 @@ One can try ChatGPT Free. OpenAI decides at sign-in whether the account and work
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
-Open /app#connect on the computer itself, the model menu or [[Settings]] → [[Connections]] → {% if has.gemini_plan %}[[Connect a plan]]{% else %}[[Connect Claude or ChatGPT]]{% endif %}. Check the consens email and use [[Switch account]] if needed. Choose ChatGPT, Claude or [[Both plans]]. If only one is available, setup skips this choice. Reopen in the same tab to continue.
+On the computer open /app#connect, the model menu or [[Settings]] → [[Connections]] → {% if has.gemini_plan %}[[Connect a plan]]{% else %}[[Connect Claude or ChatGPT]]{% endif %}. On a phone, send or copy the link. Check the email and [[Switch account]] if needed. If offered, choose ChatGPT, Claude or [[Both plans]]. Pick a connected computer for sign-in or add this one. Resume in the same tab.
 {% set apps = downloads() %}
-{% if apps.mac is defined %}- Mac download (macOS 13.5 or later): open it and confirm the account. {% if apps.mac_intel is defined %}For Intel use the link under the button.{% else %}For Intel use the Terminal line.{% endif %}
-{% endif %}
-{% if apps.windows is defined %}- Windows: get consens from the Microsoft Store, open it and confirm the account.
-{% endif %}
-{% if apps %}[[Rather in the terminal]] gives the other way.
-{% endif %}
-- Without a download, including Linux: copy the line into Terminal or Windows PowerShell. Press Enter. It works once for {{ pairing_minutes }} minutes. Use [[Get a new line]] on expiry or [[Code already used?]] to replace it immediately. Do not use root or sudo.
+{% if apps.mac is defined %}- Open the Mac download (macOS 13.5+). For Intel use {% if apps.mac_intel is defined %}the link below the button{% else %}the Terminal line{% endif %}.
+{% endif %}{% if apps.windows is defined %}- On Windows open consens from the Microsoft Store.
+{% endif %}{% if apps %}- Or choose [[Rather in the terminal]].
+{% endif %}- For terminal setup (including Linux), paste the line in Terminal or PowerShell and press Enter. Avoid root and sudo. It works once for {{ pairing_minutes }} minutes. [[Code already used?]] replaces it.
 
-Check the full consens email address before you connect. If it is wrong, cancel, sign in to the right account on consens.io and start again. If a number appears, compare it with the one in the browser. Type y (j in German) only if they match. No or Enter cancels the connection and leaves the browser unapproved. After a cancellation or interruption, open the app again or choose [[Get a new line]] in the browser. Your chats stay on the computer.
+Check the full consens email. If wrong, cancel and sign in again on consens.io. Compare any number with the browser. Confirm only a match (y or German j). Here Enter cancels. After an interruption reopen the app or choose [[Get a new line]].
 
-The initial choice is [[New folder]] (Enter in the terminal). To allow [[Whole computer]], choose it and then confirm full access separately. If Connect starts in PowerShell because the background task did not start, leave that window open. Then sign in to the plan. On a phone, the window sends or copies the link for the computer. See /help/connect#setup for blocked downloads or a failed start. If you have connected computers already, choose where to open the login page or connect this computer.
+Enter at the access question selects [[New folder]]. [[Whole computer]] needs separate confirmation. Keep PowerShell open if the background task failed. Then sign in to your plan. See /help/connect#setup for help.
 
 ## Sign in to Claude or ChatGPT {#plan-sign-in}
 words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, installieren, signed out, abgemeldet, wrong account, anderes Konto, use another account, claude login, authenticate, bei Claude anmelden, log in to ChatGPT, Claude Code fehlt, wo melde ich mein Abo an, sign in with my ChatGPT, anderes Claude Konto{% if has.gemini_plan %}, Gemini anmelden, Google-Konto bestätigen, QR-Code Gemini, verify Google account, Google still needs confirmation{% endif %}
@@ -46,7 +43,7 @@ If the line won’t copy, it is selected for manual copying with Command+C or Ct
 
 [[Everything is ready]] names the computer, account when known, model and the plan your first question counts toward. [[Get started]] selects it and puts the cursor in the chat. Nothing is sent until you ask. If offered, [[Check and repair connection]] is available on errors and beside each computer in [[Connections]].
 
-If several plans are ready and you have not picked one yet, choose which to start with. If your limit is reached, wait until the time shown or select another ready plan. If the computer lists no models, use [[Reload models]].
+If several plans are ready and you have not picked one yet, choose which to start with. With [[Both plans]] you can change the first model here even after signing in to ChatGPT. If your limit is reached, wait until the time shown or select another ready plan. If the computer lists no models, use [[Reload models]].
 
 ## What the AI may do on the computer {#plan-access}
 words: permission, access level, Zugriff, Rechte, which files, welche Dateien, sicher, safe, no folder, your folders, whole computer, ganzer Computer, Ordner freigeben, allow folder, ändern, limit access, was darf der auf meinem Rechner, kann der alles lesen, can it read my files, darf er auf meine Fotos, access to everything, einschränken, nur einen Ordner erlauben, mehr Rechte geben, allow more, dangerous, gefährlich, löscht er was
@@ -103,7 +100,7 @@ In the background it needs little memory. A computer connected in the terminal h
 words: command line, CLI, consens-connect, terminal commands, Befehle, status, doctor, logout, headless, server ohne Bildschirm, Diagnose, im Terminal prüfen, command to check, Kommandozeile, Befehlsliste, server without display, ssh
 needs: own_plans
 Only on a computer that was connected in the terminal; with the app, use its menu. Mac and Linux: `~/.consens/bin/consens-connect <command>`, Windows: `& "$HOME\.consens\bin\consens-connect.cmd" <command>`.
-- `status`: connection and plans · `doctor`: finds problems
+- `status`: connection and plans · `doctor`: finds problems · `repair`: repairs background startup
 - `login`, `logout`: sign in to or out of ChatGPT
 - `access`, `folder`: what the AI may work with · `devices`: allowed devices · `tools`: own skills and tools
 - `asks`: answer open questions and devices · `commands on|off`: allow or turn off commands on this computer

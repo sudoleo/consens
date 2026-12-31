@@ -8,7 +8,7 @@ Open [[Settings]] → [[Connections]] for the computer or use [[Check and repair
 
 - Choose the button beside a problem. The result is checked again. If a task is running, wait for it to finish. For browser approval, compare the code on both devices and confirm only on the computer.
 - For an app, choose Start at login in its menu. On Mac check System Settings → General → Login Items & Extensions. On Windows check Settings → Apps → Startup. For a terminal installation use [[Repair startup]] or [[Start service]]. Another installation stays untouched.
-- If the program is too old for these checks, update it on the computer. If an access question is still open, answer it there first. If the pairing has expired, use [[Create a new connection]].
+- If the program is too old for these checks, update it on the computer. If an access question is still open, answer it there first. If the pairing has expired, use [[Create a new connection]]. If setup reports an interrupted connection, reopen the program or choose [[Get a new line]].
 - A company network or policy may block a download or startup. [[Help for your IT team]] gives a text to copy. For an unexplained problem, [[View support report]] shows the complete report before [[Copy report]]. It leaves out names, addresses, keys, paths and chat content. Nothing is sent automatically.
 
 ## An answer could not start {#plan-not-started}
@@ -55,7 +55,7 @@ In [[Check and repair connection]], look under the plan for the reset time. If t
 ## Program or Claude Code out of date {#plan-update}
 words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, warum kommt das Update nicht, update waits, wartet, Programm aktualisieren, how do I update, update Claude Code
 needs: own_plans
-- consens program: {% if downloads() %}if installed as an app, use its icon → get the new version. Otherwise {% endif %}[[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display. If the new program fails to start, Connect returns to its last working version. It waits a day before retrying that same version.
+- consens program: {% if downloads() %}if installed as an app, use its icon → get the new version. Otherwise {% endif %}[[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Open the menu next to a connected computer to see its running version. If a newer version is available, the menu shows it too. Connect waits for answers and running projects to finish; the menu names what it is waiting for. End that, or leave it: the update then comes by itself. Reloading the page only refreshes the display. If the new program fails to start, Connect returns to its last working version. The update window shows which version is running again. Leave it running. It waits a day before retrying that same version.
 - For Claude Code, use the update offered for the detected installation. If consens cannot identify its source, use the original installer or package manager on that computer. For the native installer run `claude update`. For Homebrew run `brew upgrade claude-code` or `brew upgrade claude-code@latest` for the latest channel. For WinGet use `winget upgrade Anthropic.ClaudeCode`. For a global npm installation use `npm install -g @anthropic-ai/claude-code@latest` with the original npm prefix.
 {% if has.gemini_plan %}- Antigravity CLI (Gemini): run `agy update` there.
 {% endif %}
@@ -90,19 +90,14 @@ needs: own_plans
 ## Setting it up fails {#plan-setup-trouble}
 words: pairing failed, line not valid, code expired, wrong account in window, installation failed, Einrichtung klappt nicht, five computers, Code ungültig, PowerShell error, can't install, Verbindung klappt nicht, Zeile funktioniert nicht, command does not work, Fehler beim Einrichten, installer fails, Fenster zeigt falsches Konto, hängt beim Verbinden, connection line expired, pairing
 needs: own_plans
-- The line or code is no longer valid: it lasts {{ pairing_minutes }} minutes and works once. Get a new one.
-- Already {{ computers }} computers: disconnect one first.
-- The window or terminal shows the wrong account: cancel (terminal: n), sign in to the right account in the browser, start again.
-- Use 64-bit Windows 10 version 1809 or later, or macOS 13.5 or later. The installer chooses x64 or ARM64. Keep 512 MiB free and check write access to .consens in your user folder.
-- If the Microsoft Store is unavailable, choose the terminal option. Use Windows PowerShell. Command Prompt (cmd) cannot run the line. If a policy blocks it, ask IT.
-- For a failed download, ask IT to check the address, firewall, VPN and proxy. For a locked file, wait for the antivirus scan. For an invalid checksum or signature, download again from consens.io.
-- Run an interrupted installer again. Pairing, settings and chats stay. If startup is blocked, check Startup Apps on Windows or General → Login Items on Mac. Retry the repair. For terminal installations use `consens-connect run` and leave the window open.
-- If the Mac app cannot take over, keep the old service. Move the app to Applications, allow it in Login Items, and retry from its menu.
-- If Claude Code is missing, choose [[Set up]] → [[Install]], even if you have the Claude app. Run the sign-in line in PowerShell or Terminal on the connected computer.
-- For ChatGPT the first download is about 150 MB. If it stops, check the network and free space, then try again.
-- If the sign-in window did not open, check the default browser on that computer. Start a fresh sign-in if the previous one expired.
-- If the model list could not load, check the connection there and reopen [[Connections]]. If a provider returned no usable models, check the account and plan. Starting a chat requires at least one available model.
-- consens is unreachable: a company network may block it; try another network.
+- Each code works once for {{ pairing_minutes }} minutes. Get a new line if needed. At {{ computers }} computers disconnect one first. Wrong account? Cancel (n), sign in again in the browser and retry.
+- Use 64-bit Windows 10 1809+ or macOS 13.5+. Setup picks x64 or ARM64. Allow 512 MiB and write access to .consens in your user folder.
+- Store unavailable? Use PowerShell instead of cmd. Ask IT about policy blocks or downloads (address, firewall, VPN, proxy). Try another network if consens is unreachable.
+- For locked files wait for antivirus. For invalid signatures or checksums download again from consens.io. Rerun interrupted setup. Pairing, settings and chats stay.
+- Check Windows Startup Apps or Mac Login Items and retry repair. For terminal installs leave `consens-connect run` open. If Mac takeover fails keep the service, move the app to Applications, allow Login Items and retry in its menu.
+- Even with the Claude app, missing Claude Code needs [[Set up]] → [[Install]]. Run the sign-in line there in PowerShell or Terminal. If ChatGPT’s first download stops, check network and space (150 MB).
+- Check the default browser there if sign-in did not open. Restart expired sign-ins.
+- If models failed to load, check the connection there and reopen [[Connections]]. If none are available, check the account and plan. A chat needs a model.
 
 ## Copies and projects cause trouble {#plan-copy-trouble}
 words: copy wasn't finished, too many copies, too large for copy, no space left, kein Speicherplatz, project not running, crashed, port taken, Kopie fehlgeschlagen, startet nicht, damaged file, disk full, Kopie kaputt, copy failed, Festplatte voll, no space, Server stürzt ab, Port belegt, port already in use

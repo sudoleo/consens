@@ -134,6 +134,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
 
   app = new App({
     paths, device, log, openPage, ownName, windows: hasScreen() && !appSetUp(paths),
+    link: { update: () => updater.check },
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       onConnected?.();

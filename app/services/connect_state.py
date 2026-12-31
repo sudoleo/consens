@@ -46,6 +46,14 @@ def version_of(value: object) -> str:
     return value if isinstance(value, str) and _VERSION.fullmatch(value) else ""
 
 
+def rollback_of(value: object) -> dict | None:
+    if isinstance(value, dict) and value.get("result") == "rolled_back":
+        version, at = version_of(value.get("rolledBackFrom")), value.get("rolledBackAt")
+        if version and type(at) is int and 10**12 <= at < 10**13:
+            return {"result": "rolled_back", "rolledBackFrom": version, "rolledBackAt": at}
+    return None
+
+
 def access_of(value: object) -> int:
     """Which form of "working on real projects" the program knows, 0 for none."""
     return value if type(value) is int and 0 < value < 100 else 0

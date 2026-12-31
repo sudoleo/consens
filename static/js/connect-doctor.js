@@ -12,6 +12,7 @@
   };
   const plans = { program: "{provider} installation", version: "{provider} version", login: "{provider} account", models: "{provider} models", limit: "{provider} limit" };
   const messages = {
+    ...Object.fromEntries(Object.entries(App.connectDetails).map(([key, text]) => ["doctor." + key, text])),
     "doctor.paired": "Logged in",
     "doctor.approved": "Approved",
     "doctor.unapproved": "Approval on the computer is still missing.",
@@ -20,7 +21,6 @@
     "doctor.program": "Version {version}",
     "doctor.outdated": "Version {version} is installed. Version {available} is available.",
     "doctor.rollback": "The update didn’t start. Version {version} is still running.",
-    "doctor.update_failed": "The update failed. You can try again.",
     "doctor.auto": "The app starts when you log in.",
     "doctor.no_auto": "The app doesn’t start when you log in.",
     "doctor.check_auto": "Check “Start at login” in the consens menu.",
@@ -39,23 +39,14 @@
     "doctor.download": "The download failed. Check your network and try again.",
     "doctor.compatible": "Compatible",
     "doctor.update_required": "Out of date",
-    "doctor.update_manual": "Update it the same way you installed it.",
     "doctor.installing": "Downloading the program…",
     "doctor.signing_in": "Finish signing in on the computer.",
     "doctor.signed_in": "Signed in",
     "doctor.signed_out": "Signed out",
     "doctor.not_eligible": "This account or workspace can’t use the plan here.",
-    "doctor.plan_permission": "OpenAI didn’t grant access to this plan.",
-    "doctor.claude_api": "Claude Code needs a paid plan. An API key won’t work.",
-    "doctor.claude_free": "Claude Code needs a paid plan.",
     "doctor.account_unnamed": "The program couldn’t identify the account. Sign in again.",
     "doctor.verify": "Google needs verification on the computer.",
-    "doctor.login_expired": "Your sign-in has expired.",
-    "doctor.browser_failed": "Check the default browser on your computer, then sign in again.",
-    "doctor.network_unreachable": "The provider couldn’t be reached. Check the network.",
     "doctor.provider_error": "The provider didn’t respond as expected.",
-    "doctor.models_empty": "The provider didn’t list any models.",
-    "doctor.models_unavailable": "The list couldn’t be loaded.",
     "doctor.available": "No limit reached in the last report",
     "doctor.working": "Checking the result…",
     "doctor.repair_failed": "The repair failed. Check again or view the report.",
@@ -387,8 +378,7 @@
     if (action === "manual" || row.key === "doctor.update_manual") return guide(run, row, node, "Use the original installer or package manager on the computer, then check again.", plan);
     if (plan === "claude" && ["login", "switch"].includes(action)) return guide(run, row, node, "Open Claude Code on this computer and sign in with a paid plan. To change accounts, use /login there.", plan);
     if (plan === "gemini" && action === "switch") return guide(run, row, node, "On this computer, sign out in Antigravity CLI, then sign in with the other account.", plan);
-    if (plan === "chatgpt" && action === "switch" && !await App.confirm({ title: "Use another ChatGPT account?",
-      body: t("OpenAI will open on {computer}. Choose the account there. Your chats stay.", { computer: run.device.name }), confirmLabel: "Continue" })) return;
+    if (plan === "chatgpt" && action === "switch" && !await App.confirmConnectSwitch(run.device.name)) return;
     await post(run, row.repair, action ? plan : row.id);
   }
 

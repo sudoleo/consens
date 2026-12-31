@@ -24,14 +24,9 @@
 
   // Telemetrie-Wrapper (Guard um window.trackUmamiEvent).
   function trackAppEvent(eventName, eventData = {}) {
-    if (window.App.connectFunnel && !eventData?.step) {
-      if (eventName === "app_connect_opened") return window.App.connectFunnel.step("opened");
-      if (eventName === "app_connect_download") return window.App.connectFunnel.step("download");
-      if (eventName === "app_connect_computer") return window.App.connectFunnel.step("computer_connected");
-    }
-    if (typeof window.trackUmamiEvent === "function") {
-      window.trackUmamiEvent(eventName, eventData);
-    }
+    try {
+      window.trackUmamiEvent?.(eventName, eventData);
+    } catch (_) { /* A failed counter must not interrupt setup or answer delivery. */ }
   }
 
   // Core events (docs/analytics.md): one "ask" per sent question and one

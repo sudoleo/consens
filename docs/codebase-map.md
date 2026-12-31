@@ -1313,9 +1313,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
   Configwerte sowie den sicheren Umami-Wrapper (bis zu 20 Ereignisse warten auf
   das Skript) und stellt Agent-/Auth-/Skeleton-
-  First-Paint ohne Inline-Skript her. Für die Einrichtung ergänzt das mit
-  `connect-setup` geladene `connect-funnel.js` die drei bestehenden
-  `App.trackAppEvent`-Ereignisse über `App.connectFunnel.step(name)`.
+  First-Paint ohne Inline-Skript her. Das mit `connect-setup` geladene
+  `connect-funnel.js` führt alle neun Schritte über `App.connectFunnel.step(name)`
+  zusammen und gibt jedes Ereignis höchstens einmal an `App.trackAppEvent` weiter.
   `trackAnswer` zählt die erste erfolgreiche eigene Abo-Antwort nach Abschluss.
   Nach den Filtern von Umami lässt `consensioBeforeSend` nur Systemgruppe, Schritt
   und ggf. Fehlergruppe an `POST /api/connect-funnel` durch. `connect_funnel.py`
@@ -15950,6 +15950,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Abo und den Rechner erneut. `handOver` übergibt die Gültigkeitsprüfung an
   `desktop-pairing.js`, das nach Abbruch einen verspäteten Code verwirft.
   Freiwillige Updates prüfen am selben Computer auch `availableVersion`.
+  Der Worker übermittelt den Rückfall im optionalen `hello.update`. Nur die laufende
+  `Line.rollback` hält ihn vor. `GET /agent/connect` zeigt ihn einen Tag lang an.
+  `connect-details.js` teilt die Anbietertexte und die Bestätigung für den
+  ChatGPT-Kontowechsel zwischen Einrichtung und Diagnose. Verschwindet ein
+  Rechner während `awaiting: "access"`, bietet der Dialog eine neue Kopplung an.
   Der Dialog leitet seine vier Schritte aus Abo-Auswahl (`flow.scope`),
   Kopplung, Zugriff und verfügbaren Modellen ab. `flow.plan` bestimmt das
   Startmodell. Beim Schließen merkt sich der Tab die Auswahl pro Konto in

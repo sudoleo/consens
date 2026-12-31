@@ -434,6 +434,10 @@
           "note": "App.agentWatch: shared Watch state and report actions. Loads the editor only for an answer with a proposal."
         },
         {
+          "file": "static/js/connect-details.js",
+          "note": "App.connectDetails: provider messages shared by connect-setup and connect-doctor."
+        },
+        {
           "file": "static/js/connect.js",
           "note": "App.connect: the user's own Claude and ChatGPT plans (docs/connect.md): what the page knows of the connected computers, the plan models of the picker, the card of a message that stopped there, and the one place that sends a plan chat's requests to its computer. Before agent-chat.js, chat-list.js and every module that asks it at runtime; firebase.js leaves the access in App.planAccess."
         },

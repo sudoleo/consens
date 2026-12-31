@@ -1711,5 +1711,10 @@
   "The line installs consens and Node.js in your user folder so the AI can use your plan on this computer. You decide what it can access.": "Die Zeile installiert consens und Node.js in deinem Benutzerordner. So kann die KI dein Abo auf diesem Computer nutzen. Du bestimmst, worauf sie zugreifen darf.",
   "If scripts are blocked by your organization, ask your IT team.": "Blockiert deine Organisation Skripte, frag deine IT.",
   "To remove it later, run this command and choose whether to keep your chats.": "Zum Entfernen führst du später diesen Befehl aus. Du entscheidest, ob du deine Chats behältst.",
-  "Code already used?": "Code verbraucht?"
+  "Code already used?": "Code verbraucht?",
+  "The update couldn’t start": "Das Update konnte nicht starten",
+  "Version {failed} didn’t start. Version {version} is running again. Leave consens open. It will retry automatically after a day.": "Version {failed} ist nicht gestartet. Version {version} läuft wieder. Lass consens geöffnet. Nach einem Tag versucht es das Update automatisch noch einmal.",
+  "Claude Code is missing. Install it on this computer.": "Claude Code fehlt. Installiere es auf diesem Computer.",
+  "The connection was interrupted": "Die Verbindung wurde unterbrochen",
+  "Open consens on your computer again or get a new line. Your chats are still there.": "Öffne consens am Computer erneut oder hol dir eine neue Zeile. Deine Chats bleiben erhalten."
 }

@@ -289,6 +289,8 @@ def list_computers(request: Request):
         # An open line passed the check with the version it has now.
         if line is not None and line.version and connect_state.outdated(line.version, before=PROGRAM_VERSION):
             row["available_version"] = PROGRAM_VERSION
+        if line is not None and line.rollback and line.rollback["rolledBackAt"] + 86_400_000 > time.time() * 1000:
+            row["update"] = line.rollback
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
                    version=line.version if line is not None else row["version"],
                    update_required=line is None and connect_state.outdated(row["version"]),
@@ -762,6 +764,7 @@ async def computer_line(websocket: WebSocket):
         return
     line = Line(websocket, device)
     line.version = version
+    line.rollback = connect_state.rollback_of(hello.get("update"))
     line.checks = connect_state.checks_of(hello.get("check"))
     line.chats = connect_state.chats_of(hello.get("chats"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since

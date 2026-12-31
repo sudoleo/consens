@@ -37,7 +37,7 @@ from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core import security
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
-from app.services import account_changes, account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, live_board, push
+from app.services import account_changes, account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, connect_state, live_board, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive
 from app.services.connect_devices import FirestoreConnectDevices
@@ -1813,3 +1813,19 @@ def test_provider_path_only_reaches_the_owner_while_online(server, caplog):
     computer.send(t="providers", providers={"claude": {"state": "limited", "path": path, "resets_at": 1800000000000}})
     until(lambda: server.hub.get(UID, computer.id).providers["claude"]["state"] == "limited")
     assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"]["claude"]["resets_at"] == 1800000000000
+
+
+def test_rollback_only_on_the_live_line_never_in_the_database(server):
+    update = {"result": "rolled_back", "rolledBackAt": int(time.time() * 1000), "rolledBackFrom": "1.18.0"}
+    computer = server.connected(hello={"version": "1.17.17", "update": {**update, "extra": MARKER}})
+
+    def shown():
+        return server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+
+    assert shown()["update"] == update
+    computer.close()
+    until(lambda: not shown()["online"])
+    assert "update" not in shown()
+    assert "rolledBackFrom" not in str(server.db.documents)
+    for wrong in [[], None, {"result": "other"}, {**update, "rolledBackFrom": MARKER}, {**update, "rolledBackAt": True}]:
+        assert connect_state.rollback_of(wrong) is None

@@ -26,12 +26,12 @@ function boot() {
 it("counts each step once and waits for a successful own-plan answer, even after closing the finished setup", () => {
   const { a, f, events, answer, sent, w } = boot();
   answer("ok");
-  a.trackAppEvent("app_connect_opened");
+  f.step("opened");
   f.step("plan_chosen");
   w.auth.currentUser = { uid: "u" };
   f.step("plan_chosen");
-  a.trackAppEvent("app_connect_download");
-  a.trackAppEvent("app_connect_computer");
+  f.step("download");
+  f.step("computer_connected");
   f.step("computer_connected");
   for (const step of ["access_decided", "provider_ready", "setup_done"]) f.step(step);
   f.close();
@@ -77,9 +77,9 @@ it.each(["dnt", "gpc", "operator", "optOut", "bot"])("no count for %s", reason =
 });
 
 it("never breaks setup when the tracker throws", () => {
-  const { w, a, f } = boot();
+  const { w, answer, f } = boot();
   w.trackUmamiEvent = () => { throw Error("offline"); };
-  expect(() => { a.trackAppEvent("app_connect_opened"); f.step("plan_chosen"); f.close(); }).not.toThrow();
+  expect(() => { f.step("opened"); f.step("plan_chosen"); f.step("setup_done"); f.close(); answer("ok"); }).not.toThrow();
 });
 
 it("shows the current full relay address, switches by click only and replaces it on account change", () => {

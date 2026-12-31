@@ -123,6 +123,8 @@
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
       ...(raw.awaiting === "access" ? { awaiting: "access" } : {}),
       availableVersion: text(raw.available_version, 40),
+      ...(raw.online && raw.update?.result === "rolled_back" && Number.isSafeInteger(raw.update.rolledBackAt)
+        ? { rollback: text(raw.update.rolledBackFrom, 40) } : {}),
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
       consensHelpers: raw.consens_helpers === true,

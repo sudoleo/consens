@@ -164,11 +164,12 @@ export async function startup(live, service) {
 }
 
 export function serviceProblem(reason) {
-  const key = {
+  const reasons = {
     other_installation: "doctor.other", desktop: "doctor.check_auto", disabled: "doctor.disabled", permission: "doctor.permission",
     disk_full: "doctor.no_space", scheduler: "doctor.scheduler", launchagent: "doctor.launchagent", systemd: "doctor.systemd",
     not_running: "doctor.not_running",
-  }[reason] || "doctor.manual";
+  };
+  const key = Object.hasOwn(reasons, reason) ? reasons[reason] : "doctor.manual";
   const repair = reason === "desktop" ? "settings" : ["other_installation", "disk_full"].includes(reason) ? "" : "service";
   return check("service", "warn", key, {}, repair);
 }
@@ -189,9 +190,10 @@ export function planChecks(id, status, codex) {
   const updating = ["update_required", "update_manual", "update_failed"].includes(detail);
   const busy = ["signing_in", "installing"].includes(state);
   const missing = id === "chatgpt" ? codex === false : state === "absent";
-  const failed = ["disk_full", "provider_busy", "network_unreachable", "provider_error", "cancelled"].includes(detail);
+  const missingReason = ["claude_missing", "network_unreachable"].includes(detail) ? detail
+    : ["provider_busy", "provider_error", "cancelled"].includes(detail) ? "download" : "missing";
   if (state === "installing") add("program", "info", "installing");
-  else if (missing) add("program", "warn", detail === "disk_full" ? "no_space" : failed ? "download" : "missing", detail === "disk_full" ? "" : "install");
+  else if (missing) add("program", "warn", detail === "disk_full" ? "no_space" : missingReason, detail === "disk_full" ? "" : "install");
   else if (state && (updating || usable || state !== "error" || detail === "not_eligible")) add("program", "ok", "installed");
   else add("program", "info", "unknown");
   if (updating) add("version", "fail", detail, detail === "update_manual" ? "manual" : "update");
@@ -199,7 +201,9 @@ export function planChecks(id, status, codex) {
   else add("version", "info", "unknown");
 
   if (busy) add("login", "info", state === "installing" ? "unknown" : state);
-  else if (usable) add("login", "ok", "signed_in", "switch");
+  else if (usable && (["browser_failed", "login_expired"].includes(detail) || (detail === "network_unreachable" && status.models?.length))) {
+    add("login", "warn", detail, "switch");
+  } else if (usable) add("login", "ok", "signed_in", "switch");
   else if (updating || (missing && id !== "chatgpt")) add("login", "info", "unknown");
   else if (["not_eligible", "plan_permission", "claude_api", "claude_free", "account_unnamed"].includes(detail)) add("login", "fail", detail, "switch");
   else if (id === "gemini" && detail?.startsWith("verification_")) add("login", "fail", "verify", "verify");
@@ -209,8 +213,9 @@ export function planChecks(id, status, codex) {
   } else add("login", "fail", detail === "network_unreachable" ? detail : "provider_error", "refresh");
 
   const count = status?.models?.filter(model => model?.id).length || 0;
-  if (!usable || status.models === undefined) add("models", "info", "unknown");
-  else if (!count) add("models", "fail", detail === "models_unavailable" ? detail : "models_empty", "models");
+  if (usable && ["models_empty", "models_unavailable", "network_unreachable"].includes(detail) && !count) add("models", "fail", detail, "models");
+  else if (!usable || status.models === undefined) add("models", "info", "unknown");
+  else if (!count) add("models", "fail", "models_empty", "models");
   else add("models", "ok", "models", "", { count });
   const until = usable && resetTime(status);
   if (state === "limited" || until) add("limit", "warn", "limit", "another", until ? { until: new Date(until).toISOString() } : {});

@@ -219,3 +219,19 @@ test("service failures give the right help, a foreign service and an app cannot 
   assert.equal((await repair("service")).json.repair, "settings");
   assert.deepEqual(hits, ["attempt"]);
 });
+
+test("diagnostics preserve setup details even when the previous account is ready", () => {
+  for (const [plan, state, detail, part] of [
+    ["claude", "absent", "claude_missing", "program"], ["claude", "error", "update_manual", "version"],
+    ["claude", "error", "update_failed", "version"], ["claude", "signed_out", "claude_free", "login"],
+    ["claude", "signed_out", "claude_api", "login"], ["claude", "signed_out", "login_expired", "login"],
+    ["chatgpt", "ready", "browser_failed", "login"], ["chatgpt", "ready", "models_empty", "models"],
+    ["chatgpt", "ready", "models_unavailable", "models"], ["claude", "ready", "network_unreachable", "models"],
+  ]) {
+    const rows = lookup(planChecks(plan, { state, detail, models: detail === "browser_failed" ? ready.models : [] }, true));
+    const problem = rows[plan + "." + part];
+    assert.equal(problem.key, "doctor." + detail);
+    words(problem);
+    if (detail === "browser_failed") assert.equal(problem.repair, "chatgpt.switch");
+  }
+});

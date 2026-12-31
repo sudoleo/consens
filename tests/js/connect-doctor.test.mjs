@@ -18,7 +18,7 @@ async function page({ rows = [ok], raw = {}, ask, unavailable, id = "mac", devic
     PROVIDERS: { claude: { name: "Claude", program: "Claude Code" }, chatgpt: { name: "ChatGPT" }, gemini: { name: "Gemini" } },
     ask: vi.fn(ask || (async () => { if (unavailable) throw unavailable; return { checks: rows }; })),
   };
-  const { window, document } = loadScripts(["static/js/modal-dialog.js", "static/js/connect-doctor.js"], { before(win) {
+  const { window, document } = loadScripts(["static/js/modal-dialog.js", "static/js/connect-details.js", "static/js/connect-doctor.js"], { before(win) {
     if (offline) Object.defineProperty(win.navigator, "onLine", { value: false });
     win.App = {
       connect, connectKey: { of: vi.fn(async () => ({ id: key })) },
@@ -198,4 +198,12 @@ it("leaves a manual account change on the computer and asks only for the updated
     ["mac", "GET", "/doctor?id=claude"],
   ]);
   expect(find(".doctor-good")).toBeTruthy();
+});
+
+it("uses the setup messages for all provider details without exposing the executable", async () => {
+  const { App } = await page();
+  const rows = Object.keys(App.connectDetails).map(key => check("claude.login", "warn", key));
+  const { find } = await page({ rows, raw: { providers: { claude: { path: "/Users/Private/claude" } } } });
+  for (const text of Object.values(App.connectDetails)) expect(find(".doctor-content").textContent).toContain(text);
+  expect(find("pre").textContent).not.toContain("/Users/Private");
 });

@@ -144,12 +144,7 @@ test("repair works on the existing connection only, never on a second installati
   const calls = [];
   let reason = null;
   t.mock.method(Service.prototype, "ours", () => false);
-  const original = Service.prototype.repair;
-  t.after(() => {
-    if (original) Service.prototype.repair = original;
-    else delete Service.prototype.repair;
-  });
-  Service.prototype.repair = async function () { calls.push(this.paths.home); return { ok: !reason, reason }; };
+  t.mock.method(Service.prototype, "repair", async function () { calls.push(this.paths.home); return { ok: !reason, reason }; });
   assert.equal(await run([], ["repair"]), 1);
   assert.deepEqual(calls, []);
   writeJson(paths.device, { id: "original", token: token("a"), account: ACCOUNT, key: KEY, base: server.base });
@@ -275,3 +270,14 @@ for (const late of ["older", "newer"]) {
     assert.equal(fs.existsSync(paths.pairing), false);
   });
 }
+
+test("a server from 1.17.17 ignores the extra fields and needs no progress or decline route", async t => {
+  const { paths, run, calls } = await setup(t, {
+    "/connect/pair/inspect": { account: ACCOUNT },
+    "/connect/pair": { device_id: device.device_id, account_key: KEY, token: device.token },
+  });
+  assert.equal(await run(["n"]), 1);
+  assert.equal(await run(["y", ""]), 0);
+  assert.equal(accessOf(paths, readDevice(paths)).most, "own");
+  assert.deepEqual(calls, []);
+});

@@ -9,7 +9,7 @@ import { isMainThread } from "node:worker_threads";
 import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
-import { describe, examine, plansOf } from "./doctor.mjs";
+import { describe, examine, plansOf, serviceProblem } from "./doctor.mjs";
 import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { OwnName, moveService } from "./own_name.mjs";
@@ -295,6 +295,7 @@ class Cli {
     const off = !live.online && readJson(this.paths.status, {}, { damaged: {} })?.reason === "disabled";
     this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
     if (live.update?.pending) this.say("status.pending");
+    if (live.update?.result === "rolled_back") this.say("doctor.rollback", { version: live.version });
     if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
     if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
     const { available, holding } = live.update || {};
@@ -389,8 +390,10 @@ class Cli {
   }
 
   serviceProblem(reason) {
-    const known = ["missing", "other_installation", "disabled", "permission", "disk_full", "scheduler", "launchagent", "systemd", "not_running", "desktop"];
-    this.say(`repair.${known.includes(reason) ? reason : "failed"}`);
+    const { key } = serviceProblem(reason);
+    // When the repair itself failed, suggesting the same command again would lead in circles.
+    if (reason === "missing" || reason === "not_running") this.say(`repair.${reason}`);
+    else this.say(key === "doctor.manual" ? "repair.failed" : key);
   }
 
   async repair() {
@@ -402,7 +405,7 @@ class Cli {
       this.serviceProblem("desktop");
       return 1;
     }
-    const result = await this.service.repair?.().catch(() => null);
+    const result = await this.service.repair().catch(() => null);
     if (result?.ok) {
       this.say("repair.done");
       return 0;

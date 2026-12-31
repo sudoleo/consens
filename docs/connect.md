@@ -307,8 +307,12 @@ providers: {claude: Provider, chatgpt: Provider, gemini: Provider}}`
 
 ## Einrichten ohne Terminal (Mac und Windows)
 
-Der Dialog zeigt vier Schritte. Wer schon einen Anbieter oder Computer gewählt
-hat, setzt dort fort. Die Schritte folgen dem tatsächlichen Stand des Computers.
+Der Dialog zeigt vier Schritte. Die Einrichtung und die Diagnose erklären die
+Anbieterkennungen mit denselben Texten aus `connect-details.js`. Auch bei
+`ready` kann der Kontowechsel gescheitert oder die Modellliste leer sein.
+Nach einer abgebrochenen Zugriffsfrage bietet der Dialog eine neue Zeile an.
+Wer schon einen Anbieter oder Computer gewählt hat, setzt dort fort.
+Die Schritte folgen dem tatsächlichen Stand des Computers.
 
 1. ChatGPT, Claude oder beide auswählen. Bei nur einem freigeschalteten Anbieter
    steht die Wahl schon fest. Gemini erscheint nur bei Freischaltung.
@@ -325,7 +329,8 @@ hat, setzt dort fort. Die Schritte folgen dem tatsächlichen Stand des Computers
    Eine ausgelassene Browserfreigabe lässt sich nachholen. Installieren und
    Freigeben erfordern jeweils eine Entscheidung.
 4. „Alles bereit“ zeigt den Computer, das Konto soweit bekannt, das Modell und
-   die Verfügbarkeit. „Loslegen“ setzt das angekündigte Modell für die erste Frage
+   die Verfügbarkeit. Bei „Beide Abos“ lässt sich das erste Modell auch nach der
+   Anmeldung bei ChatGPT noch wechseln. „Loslegen“ setzt es für die erste Frage
    und fokussiert das Eingabefeld. Es sendet nichts.
 
 Beim Schließen merkt sich der Tab die Auswahl für das angemeldete Konto
@@ -365,7 +370,12 @@ Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasse
 Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
 weiter. Auch bei einem freiwilligen Update merkt sich das Fenster den Computer
 und wartet, bis er online ist und keine neuere Version mehr angeboten wird.
-Bei mehreren Computern desselben Systems fragt es nach. Nach zwei Minuten
+Bei mehreren Computern desselben Systems fragt es nach. Nach einem Rückfall
+meldet der Worker bereits in `hello.update` das Ergebnis `rolled_back`,
+`rolledBackFrom` und `rolledBackAt` (Millisekunden). Die Seite sieht die drei
+Felder über `GET /agent/connect` nur auf der offenen Leitung und für einen Tag.
+Sie zeigt sofort die weiterlaufende Version und wann der nächste Versuch folgt.
+Ältere Programme und Server lassen die Angabe weg. Nach zwei Minuten
 zeigt es einen nächsten Schritt. Am Handy gibt es dort nur den Link zum Verschicken.
 Ein Abbruch während der Codevergabe verhindert die Weiterleitung und verwirft
 den ungenutzten Code.

@@ -246,3 +246,9 @@ test("only a server offering gzip gets packed JSON and text downloads, under the
   assert.equal(JSON.parse(gunzipSync(Buffer.concat(answer.parts))).turns[0].consensus, text);
   assert.equal(server.said.filter((m) => m.t === "res" && m.gzip).length, 2);
 });
+
+test("the replacement worker only announces the failed version and time", async t => {
+  const update = { result: "rolled_back", rolledBackFrom: "1.18.0", rolledBackAt: Date.now() };
+  const { server } = await computer(t, { link: { update: () => ({ ...update, pending: true, extra: "private" }) } });
+  assert.deepEqual(server.hellos[0].update, update);
+});
